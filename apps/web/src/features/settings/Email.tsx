@@ -2,31 +2,29 @@ import {
   TurnOffCalendarDialog,
   type TurnOffCalendarTarget,
 } from '@app/features/calendar/components/TurnOffCalendarDialog';
+import { formatLocale, t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import {
   ENABLE_INBOX_RESYNC,
   ENABLE_INBOX_SYNC_STATUS,
 } from '@core/constant/featureFlags';
 import { useEmail, useUserId } from '@core/context/user';
-import {
-  useAddInboxFlow,
-  useEmailLinks,
-  useEmailLinksStatus,
-} from '@core/email-link';
+import { useAddInboxFlow, useEmailLinks } from '@core/email-link';
+import { BetaBadge } from '@core/email-link/BetaBadge';
 import {
   calendarConsentScopes,
   reconnectScopes,
 } from '@core/email-link/consent';
-import { OutlookBetaBadge } from '@core/email-link/OutlookBetaBadge';
-import type { EmailProvider } from '@core/email-link/ProviderDialog';
 import { fireAndForget } from '@core/util/fireAndForget';
 import GmailIcon from '@icon/gmail-color.svg';
 import OutlookIcon from '@icon/outlook-color.svg';
 import ArrowsClockwiseIcon from '@icon/system/regular/arrows-clockwise.svg?component-solid';
 import CalendarSlashIcon from '@icon/system/regular/calendar-slash.svg?component-solid';
+import EnvelopeIcon from '@icon/system/regular/envelope.svg?component-solid';
 import { Telemetry } from '@macro-inc/observability';
 import {
   fetchEmailConnectionProviders,
+  useImapAvailable,
   useOutlookAvailable,
 } from '@queries/auth/outlook-link';
 import {
@@ -34,14 +32,18 @@ import {
   estimateEtaSeconds,
   getBackfillProgress,
 } from '@queries/email/backfill';
-import { useRemoveInboxMutation } from '@queries/email/link';
 import {
-  type Link as EmailLink,
-  SyncStatus,
-} from '@service-email/generated/schemas';
+  useEmailLinksQuery,
+  useRemoveInboxMutation,
+} from '@queries/email/link';
+import type { Link as EmailLink } from '@service-email/generated/schemas/link';
+import type { MailboxIssue } from '@service-email/generated/schemas/mailboxIssue';
+import { SyncStatus } from '@service-email/generated/schemas/syncStatus';
+import type { UserProvider } from '@service-email/generated/schemas/userProvider';
 import { cn, Dialog, Panel, Tooltip } from '@ui';
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
+import { ImapMailboxSettings } from './ImapMailboxSettings';
 import { InboxSettingsOperations } from './InboxSettingsOperations';
 import { ConnectAction } from './integration-ui';
 import {
@@ -56,12 +58,12 @@ import { clearSignatureState } from './SignatureSection';
  * Outlook checks that new connections are open first. Repeated clicks while a
  * connection is starting are ignored.
  */
-export function useConnectInbox(): (provider?: EmailProvider) => void {
+export function useConnectInbox(): (provider?: UserProvider) => void {
   const startAddInbox = useAddInboxFlow();
   // Not a disabled state: disabling the opener drops focus to <body>, which
   // is where closing the provider chooser would then return it.
   let addingInbox = false;
-  const connectEmail = (provider?: EmailProvider) =>
+  const connectEmail = (provider?: UserProvider) =>
     Telemetry.span('email.link.connect', async (span) => {
       span.setAttr('email.link.provider', provider ?? 'choose');
       try {
@@ -91,15 +93,15 @@ export function EmailCard(props: { class?: string } = {}) {
   const email = useEmail();
   const userId = useUserId();
 
-  const { query: emailLinksQuery, resyncInbox } = useEmailLinks();
-  const emailActive = useEmailLinksStatus();
+  const { resyncInbox } = useEmailLinks();
+  // Retain removing inboxes until their background teardown completes.
+  const emailLinksQuery = useEmailLinksQuery(undefined, {
+    includeRemoving: true,
+  });
   const startAddInbox = useAddInboxFlow();
 
   const removeInboxMutation = useRemoveInboxMutation({
-    onSuccess: (_data, linkId) => {
-      clearSignatureState(linkId);
-      toast.success('Inbox removed');
-    },
+    onSuccess: (_data, linkId) => clearSignatureState(linkId),
     onError: () => toast.failure('Failed to remove inbox. Please try again.'),
   });
   const [removeTarget, setRemoveTarget] = createSignal<{
@@ -127,12 +129,24 @@ export function EmailCard(props: { class?: string } = {}) {
 
   const onConnectEmail = useConnectInbox();
   const outlookOffered = useOutlookAvailable();
-  const hasInbox = () =>
+  const imapOffered = useImapAvailable();
+  const listed = () =>
     Boolean(inboxes().primary) || inboxes().others.length > 0;
+  const hasInbox = () =>
+    emailLinksQuery.isSuccess &&
+    emailLinksQuery.data.links.some((link) => !link.removing);
   const handleResyncInbox = async (linkId: string) => {
     setResyncingIds((prev) => new Set(prev).add(linkId));
     await resyncInbox(linkId).match(
       (res) => {
+        if (res.provider_retry_at) {
+          toast.alert(
+            `Paused by your provider until ${PROVIDER_RETRY_FORMAT().format(
+              new Date(res.provider_retry_at)
+            )}`
+          );
+          return;
+        }
         toast.success(
           res.already_in_progress
             ? 'Sync already in progress'
@@ -158,7 +172,7 @@ export function EmailCard(props: { class?: string } = {}) {
   return (
     <>
       <div class={cn('flex flex-col gap-2', props.class)}>
-        <Show when={emailActive()}>
+        <Show when={listed()}>
           <Show when={inboxes().primary}>
             {(primary) => (
               <InboxRow
@@ -280,7 +294,7 @@ export function EmailCard(props: { class?: string } = {}) {
             <IntegrationRow
               icon={<OutlookIcon />}
               title="Connect an Outlook account"
-              badge={<OutlookBetaBadge />}
+              badge={<BetaBadge />}
               description="Sync an Outlook.com or Microsoft 365 inbox into Macro Email."
             >
               <ConnectAction
@@ -291,11 +305,28 @@ export function EmailCard(props: { class?: string } = {}) {
             </IntegrationRow>
           </SettingsSurface>
         </Show>
+        <Show when={imapOffered()}>
+          <SettingsSurface>
+            <IntegrationRow
+              icon={<EnvelopeIcon />}
+              title="Connect an IMAP inbox"
+              badge={<BetaBadge />}
+              description="Read incoming mail with IMAP and send with SMTP."
+            >
+              <ConnectAction
+                label="Connect"
+                ariaLabel="Connect an IMAP inbox"
+                onClick={() => onConnectEmail('IMAP')}
+              />
+            </IntegrationRow>
+          </SettingsSurface>
+        </Show>
       </div>
 
       <TurnOffCalendarDialog
         target={turnOffCalendarTarget()}
         onClose={() => setTurnOffCalendarTarget(null)}
+        english
       />
 
       <Dialog
@@ -356,6 +387,26 @@ async function outlookAvailable(): Promise<boolean> {
   }
 }
 
+// The Email settings card is not translated yet, so its text stays English.
+const PROVIDER_RETRY_FORMAT = () =>
+  new Intl.DateTimeFormat(formatLocale(), {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+function mailboxIssueText(issue: MailboxIssue): string {
+  const generic =
+    'Mailbox sync needs attention. Macro keeps retrying; reconnect the inbox if it continues.';
+  return match(issue)
+    .with(
+      'credentials_unreadable',
+      () =>
+        "Macro can't read this mailbox's saved password. Reconnect to continue."
+    )
+    .with('unknown', () => generic)
+    .exhaustive(() => generic);
+}
+
 function isSyncFailure(status: SyncStatus): boolean {
   return (
     status === SyncStatus.ERROR ||
@@ -405,12 +456,12 @@ function BackfillProgressBar(props: { progress: BackfillProgress }) {
     return seconds === undefined ? undefined : formatEta(seconds);
   });
   return (
-    <div class="flex w-60 flex-col gap-2">
-      <span class="flex items-center gap-1.5 text-xs text-ink-muted">
+    <div class="flex w-60 max-w-full flex-col gap-2">
+      <span class="flex min-h-5 items-center gap-1.5 text-xs text-ink-muted">
         <ArrowsClockwiseIcon class="size-3 shrink-0 animate-spin" />
         Backfilling…
       </span>
-      <div class="flex items-center gap-6 whitespace-nowrap text-xs text-ink-muted">
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-ink-muted">
         <span>
           {props.progress.completed.toLocaleString()} of{' '}
           {props.progress.total.toLocaleString()} threads
@@ -440,21 +491,23 @@ function Chip(props: { label: string }) {
 // flow, which re-links and backfills.
 function DisabledPrimaryRow(props: { email: string; onEnable: () => void }) {
   return (
-    <SettingsSurface class="flex flex-wrap items-center justify-between gap-3 min-h-14 px-4 py-3">
-      <div class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <ProviderIcon provider="GMAIL" />
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="ph-no-capture text-sm truncate text-ink-muted">
-            {props.email}
-          </span>
-          <Chip label="Primary" />
-          <Chip label="Disabled" />
+    <SettingsSurface class="flex items-center gap-3 min-h-14 px-4 py-3">
+      <ProviderIcon provider="GMAIL" />
+      <div class="min-w-0 flex flex-1 flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0 flex flex-1 basis-52 flex-col gap-0.5">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+            <span class="ph-no-capture max-w-full text-sm font-medium truncate text-ink-muted">
+              {props.email}
+            </span>
+            <Chip label="Primary" />
+            <Chip label="Disabled" />
+          </div>
+          <span class="text-xs text-ink-muted">Sync disabled</span>
         </div>
-        <span class="text-xs text-ink-muted">Sync disabled</span>
+        <Button variant="secondary" size="md" onClick={props.onEnable}>
+          Enable
+        </Button>
       </div>
-      <Button variant="secondary" size="md" onClick={props.onEnable}>
-        Enable
-      </Button>
     </SettingsSurface>
   );
 }
@@ -463,11 +516,16 @@ function ProviderIcon(props: { provider: EmailLink['provider'] }) {
   return (
     <span
       aria-hidden="true"
-      class="flex size-9 shrink-0 items-center justify-center [&_svg]:size-6"
+      class="flex size-9 shrink-0 items-center justify-center self-start [&_svg]:size-6"
     >
-      <Show when={props.provider === 'OUTLOOK'} fallback={<GmailIcon />}>
-        <OutlookIcon />
-      </Show>
+      <Switch fallback={<EnvelopeIcon />}>
+        <Match when={props.provider === 'OUTLOOK'}>
+          <OutlookIcon />
+        </Match>
+        <Match when={props.provider === 'GMAIL'}>
+          <GmailIcon />
+        </Match>
+      </Switch>
     </span>
   );
 }
@@ -483,134 +541,232 @@ function InboxRow(props: {
   onRemove: () => void;
   onTurnOffCalendar: () => void;
 }) {
+  const syncStatusShown = () =>
+    ENABLE_INBOX_SYNC_STATUS &&
+    !props.link.mailbox_issue &&
+    !props.link.removing;
+  // Alone, the borderless Remove lines its label up with the text above it.
+  const removeLeads = () => {
+    const { link } = props;
+    const imap = link.provider === 'IMAP';
+    const turnsOffCalendar =
+      props.isOwn &&
+      !imap &&
+      (!link.needs_calendar_permission || link.has_calendar_data);
+    return !(
+      link.needs_reauth ||
+      (!imap && link.needs_calendar_permission) ||
+      turnsOffCalendar ||
+      (props.isOwn && imap) ||
+      ENABLE_INBOX_RESYNC
+    );
+  };
   return (
     <SettingsSurface class="flex flex-col">
-      <div class="flex flex-wrap items-center justify-between gap-3 min-h-14 py-3 px-4">
-        <div class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <ProviderIcon provider={props.link.provider} />
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="ph-no-capture text-sm truncate">
-              {props.link.email_address}
-            </span>
-            <Show when={props.isPrimary}>
-              <Chip label="Primary" />
-            </Show>
-            <Show when={!props.isPrimary && !props.isOwn}>
-              <Chip label="Shared" />
+      <div class="flex items-center gap-3 min-h-14 py-3 px-4">
+        <ProviderIcon provider={props.link.provider} />
+        {/* Actions that don't fit wrap under the text, at its left edge. */}
+        <div class="min-w-0 flex flex-1 flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0 flex flex-1 basis-52 flex-col gap-0.5">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+              <span class="ph-no-capture max-w-full text-sm font-medium truncate">
+                {props.link.email_address}
+              </span>
+              <Show when={props.isPrimary}>
+                <Chip label="Primary" />
+              </Show>
+              <Show when={!props.isPrimary && !props.isOwn}>
+                <Chip label="Shared" />
+              </Show>
+            </div>
+            <div class="flex flex-wrap items-start gap-x-2 gap-y-1">
+              <span class="flex min-h-5 items-center gap-2 text-xs text-ink-muted">
+                {match(props.link.provider)
+                  .with('GMAIL', () => 'Gmail')
+                  .with('OUTLOOK', () => 'Outlook / Microsoft 365')
+                  .with('IMAP', () => 'IMAP / SMTP')
+                  .exhaustive(() => 'Other email')}
+                <Show when={props.link.provider !== 'GMAIL'}>
+                  <BetaBadge />
+                </Show>
+              </span>
+              <Show
+                when={
+                  !props.link.removing &&
+                  (!props.link.needs_reauth ||
+                    props.link.mailbox_issue === 'credentials_unreadable') &&
+                  props.link.mailbox_issue
+                }
+              >
+                {(issue) => (
+                  <span class="text-xs/5 text-failure">
+                    {mailboxIssueText(issue())}
+                  </span>
+                )}
+              </Show>
+              <Show
+                when={!props.link.removing && props.link.unreadable_messages}
+              >
+                {(count) => (
+                  <span class="text-xs/5 text-ink-muted">
+                    {count() === 1
+                      ? '1 message could not be read'
+                      : `${count()} messages could not be read`}
+                  </span>
+                )}
+              </Show>
+              <Show when={props.link.removing}>
+                <span
+                  role="status"
+                  class="flex min-h-5 items-center gap-1 text-xs text-ink-muted"
+                >
+                  <ArrowsClockwiseIcon class="size-3 animate-spin" />
+                  {t('emailAccounts.removing')}
+                </span>
+              </Show>
+              {/* Live backfill progress (connection gateway) wins over the coarse
+                  sync_status while a backfill is actively running; it has its
+                  own line below. */}
+              <Show
+                when={
+                  syncStatusShown() &&
+                  !getBackfillProgress(props.link.id) &&
+                  props.link.sync_status !== SyncStatus.UP_TO_DATE
+                }
+              >
+                <span
+                  class="flex min-h-5 items-center gap-1 text-xs"
+                  classList={{
+                    'text-failure': isSyncFailure(props.link.sync_status),
+                    'text-ink-muted': !isSyncFailure(props.link.sync_status),
+                  }}
+                >
+                  <Show when={props.link.sync_status === SyncStatus.SYNCING}>
+                    <ArrowsClockwiseIcon class="size-3 animate-spin" />
+                  </Show>
+                  {syncStatusLabel(props.link.sync_status)}
+                </span>
+              </Show>
+            </div>
+            <Show
+              when={syncStatusShown() && getBackfillProgress(props.link.id)}
+            >
+              {(progress) => <BackfillProgressBar progress={progress()} />}
             </Show>
           </div>
-          <Show
-            when={props.link.provider === 'OUTLOOK'}
-            fallback={<span class="text-xs text-ink-muted">Gmail</span>}
-          >
-            <span class="flex items-center gap-2 text-xs text-ink-muted">
-              Outlook / Microsoft 365
-              <OutlookBetaBadge />
-            </span>
-          </Show>
-          <Show when={ENABLE_INBOX_SYNC_STATUS}>
-            <Switch
-              fallback={
-                <Show when={props.link.sync_status !== SyncStatus.UP_TO_DATE}>
-                  <span
-                    class="flex items-center gap-1 text-xs"
-                    classList={{
-                      'text-failure': isSyncFailure(props.link.sync_status),
-                      'text-ink-muted': !isSyncFailure(props.link.sync_status),
-                    }}
-                  >
-                    <Show when={props.link.sync_status === SyncStatus.SYNCING}>
-                      <ArrowsClockwiseIcon class="size-3 animate-spin" />
-                    </Show>
-                    {syncStatusLabel(props.link.sync_status)}
-                  </span>
-                </Show>
-              }
-            >
-              {/* Live backfill progress (connection gateway) wins over the coarse
-                  sync_status while a backfill is actively running. */}
-              <Match when={getBackfillProgress(props.link.id)}>
-                {(progress) => <BackfillProgressBar progress={progress()} />}
-              </Match>
-            </Switch>
-          </Show>
-        </div>
-        <div class="flex max-w-full flex-wrap items-center gap-2 shrink-0">
-          <Show when={props.link.needs_reauth}>
-            <Button
-              variant="primary"
-              size="md"
-              onClick={props.onReconnect}
-              aria-label={`Reconnect ${props.link.email_address}`}
-            >
-              Reconnect
-            </Button>
-          </Show>
-          {/* Explicitly enabling calendar also restores mailbox access when
+          <Show when={!props.link.removing}>
+            <div class="flex max-w-full flex-wrap items-center gap-2 shrink-0">
+              <Show
+                when={
+                  props.link.needs_reauth &&
+                  (props.link.provider !== 'IMAP' || props.isOwn)
+                }
+              >
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={props.onReconnect}
+                  aria-label={`Reconnect ${props.link.email_address}`}
+                >
+                  Reconnect
+                </Button>
+              </Show>
+              {/* A delegate can't reconnect an IMAP inbox: the password is the
+              owner's. */}
+              <Show
+                when={
+                  props.link.needs_reauth &&
+                  props.link.provider === 'IMAP' &&
+                  !props.isOwn
+                }
+              >
+                <span class="text-xs text-ink-muted">
+                  Ask the inbox owner to reconnect.
+                </span>
+              </Show>
+              {/* Explicitly enabling calendar also restores mailbox access when
               the Google grant has expired. */}
-          <Show when={props.link.needs_calendar_permission}>
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={props.onEnableCalendar}
-              aria-label={`Enable calendar for ${props.link.email_address}`}
-            >
-              Enable calendar
-            </Button>
-          </Show>
-          {/* Only the owner sees this: turning calendar off deletes the
+              <Show
+                when={
+                  props.link.provider !== 'IMAP' &&
+                  props.link.needs_calendar_permission
+                }
+              >
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={props.onEnableCalendar}
+                  aria-label={`Enable calendar for ${props.link.email_address}`}
+                >
+                  Enable calendar
+                </Button>
+              </Show>
+              {/* Only the owner sees this: turning calendar off deletes the
               inbox's calendar data, which a delegate must not do. Offered
               whenever that data exists, not only while the grant satisfies
               today's capability check — an inbox synced under an earlier scope
               set still has events to remove. */}
-          <Show
-            when={
-              props.isOwn &&
-              (!props.link.needs_calendar_permission ||
-                props.link.has_calendar_data)
-            }
-          >
-            <Tooltip label="Turn off calendar">
-              <Button
-                variant="secondary"
-                size="icon-sm"
-                onClick={props.onTurnOffCalendar}
-                aria-label={`Turn off calendar for ${props.link.email_address}`}
-              >
-                <CalendarSlashIcon class="size-4" />
-              </Button>
-            </Tooltip>
-          </Show>
-          <Show when={ENABLE_INBOX_RESYNC}>
-            <Tooltip label="Force sync">
-              <Button
-                variant="secondary"
-                size="icon-sm"
-                disabled={
-                  props.resyncing ||
-                  (ENABLE_INBOX_SYNC_STATUS &&
-                    props.link.sync_status === SyncStatus.SYNCING)
+              <Show
+                when={
+                  props.isOwn &&
+                  props.link.provider !== 'IMAP' &&
+                  (!props.link.needs_calendar_permission ||
+                    props.link.has_calendar_data)
                 }
-                onClick={props.onResync}
-                aria-label={`Force sync ${props.link.email_address}`}
               >
-                <ArrowsClockwiseIcon class="size-4" />
-              </Button>
-            </Tooltip>
+                <Tooltip label="Turn off calendar">
+                  <Button
+                    variant="secondary"
+                    size="icon-sm"
+                    onClick={props.onTurnOffCalendar}
+                    aria-label={`Turn off calendar for ${props.link.email_address}`}
+                  >
+                    <CalendarSlashIcon class="size-4" />
+                  </Button>
+                </Tooltip>
+              </Show>
+              <Show when={props.isOwn && props.link.provider === 'IMAP'}>
+                <ImapMailboxSettings
+                  linkId={props.link.id}
+                  emailAddress={props.link.email_address}
+                  onReconnect={props.onReconnect}
+                />
+              </Show>
+              <Show when={ENABLE_INBOX_RESYNC}>
+                <Tooltip label="Force sync">
+                  <Button
+                    variant="secondary"
+                    size="icon-sm"
+                    disabled={
+                      props.resyncing ||
+                      (ENABLE_INBOX_SYNC_STATUS &&
+                        props.link.sync_status === SyncStatus.SYNCING)
+                    }
+                    onClick={props.onResync}
+                    aria-label={`Force sync ${props.link.email_address}`}
+                  >
+                    <ArrowsClockwiseIcon class="size-4" />
+                  </Button>
+                </Tooltip>
+              </Show>
+              <Tooltip label="Remove inbox">
+                <Button
+                  variant="ghost"
+                  size="md"
+                  class={removeLeads() ? '-ml-2' : undefined}
+                  onClick={props.onRemove}
+                  aria-label={`Remove ${props.link.email_address}`}
+                >
+                  Remove
+                </Button>
+              </Tooltip>
+            </div>
           </Show>
-          <Tooltip label="Remove inbox">
-            <Button
-              variant="ghost"
-              size="md"
-              onClick={props.onRemove}
-              aria-label={`Remove ${props.link.email_address}`}
-            >
-              Remove
-            </Button>
-          </Tooltip>
         </div>
       </div>
-      <InboxSettingsOperations linkId={props.link.id} />
+      <Show when={!props.link.removing}>
+        <InboxSettingsOperations linkId={props.link.id} />
+      </Show>
     </SettingsSurface>
   );
 }

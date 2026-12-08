@@ -22,6 +22,14 @@ export default {
   recent: 'Recent',
   settings: 'Settings',
 
+  // A view's own navigation: the sidebar toggle, and back to the list
+  showSidebar: 'Show sidebar',
+  hideSidebar: 'Hide sidebar',
+  showNavigation: 'Show navigation',
+  hideNavigation: 'Hide navigation',
+  sidebar: 'Sidebar',
+  backToList: 'Back',
+
   // Go-to shortcuts
   goTo: 'Go to {{label}}',
   goToPage: 'Go to page',
@@ -50,7 +58,7 @@ export default {
   more: 'More',
   moreOptions: 'More options',
   create: 'Create',
-  getMobileApp: 'Get the mobile app',
+  downloads: 'Downloads',
   help: 'Help',
   helpMessage: 'Message support',
   helpCall: 'Book a call',
@@ -60,7 +68,7 @@ export default {
   // Customize sidebar
   customizeSidebar: 'Customize sidebar',
   customizeSidebarDescription:
-    'Choose which apps appear in the sidebar and drag to reorder them. Home always stays first.',
+    'Choose which apps appear in the sidebar and drag to reorder them. Macro opens to the top app.',
   moveItemUp: 'Move {{label}} up',
   moveItemDown: 'Move {{label}} down',
   dragToReorder: 'Drag to reorder',
@@ -74,10 +82,7 @@ export default {
   updateWebFailedLoadDescription:
     "Part of Macro couldn't load because a new version is out. Reload the page to use it.",
   updateReload: 'Reload',
-  updateReadyTitle: 'Update ready',
-  updateBundleDescription:
-    'A new version of the Macro desktop app has downloaded. Update to start using it.',
-  updateAction: 'Update',
+  updateApplied: 'Page reloaded to start latest version of Macro.',
   updateDesktopReadyTitle: 'Desktop app update ready',
   updateNativeDescription:
     'Restart Macro to install it, or keep working and it installs when you quit.',
@@ -85,4 +90,11 @@ export default {
   updateNativePreparingDescription:
     'Saving your work before Macro restarts to install the update.',
   updatePreparingRestart: 'Preparing to restart…',
+  updateDesktopFailedTitle: "Couldn't install the desktop app update",
+  updateNativeFailedDownloadingDescription:
+    'Macro is still on the version you had. The update is downloading again so you can try again.',
+  updateNativeFailedDescription:
+    'Macro is still on the version you had. Restart Macro to try installing the update again.',
+  updateDownloading: 'Downloading…',
+  updateTryAgain: 'Try again',
 };

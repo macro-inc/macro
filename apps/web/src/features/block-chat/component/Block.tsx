@@ -9,6 +9,7 @@ import { NotificationReadMarker } from '@notifications';
 import { Show } from 'solid-js';
 import { chatBlockData } from '../signal/chatBlockData';
 import { Chat } from './Chat';
+import { ChatSkeleton } from './chat-skeleton';
 import { ChatSidePanelSections } from './sidepanel/ChatSidePanelSections';
 
 export default function ChatBlock() {
@@ -18,7 +19,7 @@ export default function ChatBlock() {
   const name = useBlockDocumentName(DEFAULT_CHAT_NAME);
 
   return (
-    <DocumentBlockContainer title={name()}>
+    <DocumentBlockContainer loadingFallback={<ChatSkeleton />} title={name()}>
       <div class="size-full" tabIndex={-1}>
         <NotificationReadMarker
           notificationSource={notificationSource}

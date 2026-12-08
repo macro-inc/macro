@@ -6,12 +6,15 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::GenericErrorResponse;
-use model::version::ApiVersionEnum;
-use models_permissions::share_permission::access_level::OwnerAccessLevel;
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
+use permissions_types::share_permission::access_level::OwnerAccessLevel;
+use shared_types::response::GenericErrorResponse;
+use shared_types::version::ApiVersionEnum;
 use sqlx::PgPool;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(serde::Deserialize)]
 pub struct Params {

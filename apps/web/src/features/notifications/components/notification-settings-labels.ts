@@ -1,25 +1,48 @@
 import { t } from '@app/lib/i18n';
-import type { ChannelNotificationKind } from '@service-notification/generated/schemas/channelNotificationKind';
 import { match } from 'ts-pattern';
 import type { NotificationPreset } from '../core/channel-notification-settings';
+import type {
+  NotificationSettingKind,
+  NotificationSettingsSubject,
+} from '../core/notification-kinds';
 
-export function presetLabel(preset: NotificationPreset) {
+export function presetLabel(
+  preset: NotificationPreset,
+  subject: NotificationSettingsSubject = 'channel'
+) {
   return match(preset)
-    .with('all', () => t('channelSections.notifyAll'))
-    .with('involving', () => t('channelSections.notifyInvolving'))
+    .with('all', () =>
+      match(subject)
+        .with('channel', () => t('channelSections.notifyAll'))
+        .with('agent_session', () =>
+          t('agentNotificationSettings.notifyEverything')
+        )
+        .exhaustive()
+    )
+    .with('involving', () =>
+      match(subject)
+        .with('channel', () => t('channelSections.notifyInvolving'))
+        .with('agent_session', () =>
+          t('agentNotificationSettings.notifyWhenNeeded')
+        )
+        .exhaustive()
+    )
     .with('custom', () => t('channelSections.notifyCustom'))
     .with('nothing', () => t('channelSections.notifyNothing'))
     .exhaustive();
 }
 
 /** The preset's name where it summarizes the current setting. */
-export function presetSummary(preset: NotificationPreset) {
+export function presetSummary(
+  preset: NotificationPreset,
+  subject: NotificationSettingsSubject = 'channel'
+) {
   return preset === 'custom'
     ? t('channelSections.notifyCustomShort')
-    : presetLabel(preset);
+    : presetLabel(preset, subject);
 }
 
-export function notificationKindLabel(kind: ChannelNotificationKind) {
+export function notificationKindLabel(kind: NotificationSettingKind) {
   return match(kind)
     .with('channel_message_send', () =>
       t('channelSections.kindTopLevelMessages')
@@ -31,5 +54,12 @@ export function notificationKindLabel(kind: ChannelNotificationKind) {
     .with('channel_access_requested', () =>
       t('channelSections.kindJoinRequests')
     )
+    .with('agent_session_settled', () =>
+      t('agentNotificationSettings.kindTurnEnded')
+    )
+    .with('agent_session_waiting_for_input', () =>
+      t('agentNotificationSettings.kindWaitingForInput')
+    )
+    .with('ping', () => t('agentNotificationSettings.kindPings'))
     .exhaustive();
 }

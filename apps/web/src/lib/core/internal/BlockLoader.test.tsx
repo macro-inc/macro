@@ -35,6 +35,8 @@ vi.mock('@core/block', () => ({
     return Object.assign(signal, { get: signal[0], set: signal[1] });
   },
   useIsNestedBlock: () => nested,
+  defineBlock: <T,>(definition: T) => definition,
+  LoadErrors: {},
 }));
 const analytics = vi.hoisted(() => ({ track: vi.fn(), pageView: vi.fn() }));
 vi.mock('@app/lib/analytics/analytics-context', () => ({
@@ -69,6 +71,8 @@ vi.mock('@app/features/access-requests/access-requests', () => ({
   },
 }));
 
+import { definition as companyDefinition } from '@block-company/definition';
+import { definition as contactDefinition } from '@block-contact/definition';
 import {
   blockErrorSignal,
   blockLoadRetrySignal,
@@ -135,6 +139,7 @@ it('recovers a cold file load once from its identity after missing-mirror retire
           name: 'pdf',
           description: 'PDF',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -202,6 +207,7 @@ it('rechecks the generation when an accepted result reaches the resource publica
           name: 'md',
           description: 'Document',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -252,6 +258,7 @@ it('does not reset the retry budget when both resource deliveries are retired', 
           name: 'md',
           description: 'Document',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -297,6 +304,7 @@ it('cleans a stale successful load and honors a fresh denial after one recovery'
           name: 'md',
           description: 'Document',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -333,6 +341,7 @@ it('stops after one superseded recovery and leaves the existing retry error', as
           name: 'pdf',
           description: 'PDF',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -368,6 +377,7 @@ it('preserves an open email disclosure on initial and unchanged access confirmat
             name: 'email',
             description: 'Email',
             accepted: {},
+            loading: () => null,
             component: () => null,
             load,
           }}
@@ -422,6 +432,7 @@ it('retains access confirmed before a lightweight loader finishes', async () => 
           name: 'email',
           description: 'Email',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -458,6 +469,7 @@ it('keeps document permissions unavailable until its pending load finishes', asy
           name: 'write',
           description: 'Document',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -475,7 +487,7 @@ it('keeps document permissions unavailable until its pending load finishes', asy
   expect(load).toHaveBeenCalledTimes(1);
 });
 
-it.each(['MISSING', 'GONE', 'INVALID'] as const)(
+it.each(['MISSING', 'GONE', 'INVALID', 'PENDING'] as const)(
   'keeps document permissions unavailable after a %s load failure',
   async (code) => {
     const failed = Promise.withResolvers<void>();
@@ -494,6 +506,7 @@ it.each(['MISSING', 'GONE', 'INVALID'] as const)(
             name: 'write',
             description: 'Document',
             accepted: {},
+            loading: () => null,
             component: () => null,
             load,
           }}
@@ -539,6 +552,7 @@ it.each(['view', undefined] as const)(
             name: 'md',
             description: 'Document',
             accepted: {},
+            loading: () => null,
             component: () => null,
             load,
           }}
@@ -587,6 +601,7 @@ it('reconciles a stale permission-bearing load on a later unchanged confirmation
           name: 'md',
           description: 'Document',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -620,6 +635,7 @@ it('drops a revoked open document, cleans its source, and loads fresh credential
         name: 'md',
         description: 'Document',
         accepted: {},
+        loading: () => null,
         component: () => null,
         load,
       }}
@@ -650,6 +666,7 @@ it('records an open of a block that tracks history', async () => {
         name: 'md',
         description: 'Document',
         accepted: {},
+        loading: () => null,
         component: () => null,
         load: async () => ok({ id: 'md' }),
       }}
@@ -659,7 +676,6 @@ it('records an open of a block that tracks history', async () => {
   expect(trackBlockOpened).toHaveBeenCalledWith({
     itemId: '01a1460f-3198-7650-9b32-a43b49108e47',
     blockName: 'md',
-    client: expect.any(Function),
   });
 });
 
@@ -673,6 +689,7 @@ it('reports an open for a block without open history that asks for it', async ()
         name: 'database',
         description: 'Database',
         accepted: {},
+        loading: () => null,
         component: () => null,
         openTrackingEnabled: false,
         openAnalyticsEnabled: true,
@@ -690,6 +707,29 @@ it('reports an open for a block without open history that asks for it', async ()
   expect(trackBlockOpened).not.toHaveBeenCalled();
 });
 
+it("leaves a company's or contact's history row to its view, which knows the id it answers for", async () => {
+  nested = false;
+  // The id can name a record merged into another, which has no history row.
+  for (const definition of [contactDefinition, companyDefinition]) {
+    render(() => (
+      <BlockLoader
+        id="merged-record"
+        source={{ type: 'dss', id: 'merged-record' }}
+        definition={{ ...definition, component: () => null }}
+      />
+    ));
+    await vi.waitFor(() =>
+      expect(analytics.track).toHaveBeenCalledWith('open_entity', {
+        entityType: definition.name,
+        entityId: 'merged-record',
+      })
+    );
+    expect(analytics.pageView).toHaveBeenCalledWith(definition.name);
+    cleanup();
+  }
+  expect(trackBlockOpened).not.toHaveBeenCalled();
+});
+
 it('reports no open for a block without open history by default', async () => {
   nested = false;
   render(() => (
@@ -700,6 +740,7 @@ it('reports no open for a block without open history by default', async () => {
         name: 'calendar',
         description: 'Calendar',
         accepted: {},
+        loading: () => null,
         component: () => null,
         openTrackingEnabled: false,
         load: async () => ok({ id: 'calendar' }),
@@ -745,6 +786,7 @@ it('holds the enclosing view until both data and component code are ready', asyn
             name: 'email',
             description: 'Email',
             accepted: {},
+            loading: () => null,
             component: lazy(async () => {
               await code.promise;
               return { default: () => null };

@@ -50,14 +50,13 @@ export type ConsolidatedFilter = {
 
   // Searchable filter props (for In/From style filters)
   searchableOptions?: Accessor<SearchableOption[]>;
+  searchableOptionsLoading?: Accessor<boolean>;
   createSource?: SearchableOptionSourceFactory;
   activeSearchableIds?: Accessor<string[]>;
   onSearchableChange?: (ids: string[]) => void;
   searchPlaceholder?: string;
   isPopupOpen?: Accessor<boolean>;
   setPopupOpen?: (v: boolean) => void;
-  /** Keep options in their given order instead of pinning selected first. */
-  preserveOptionOrder?: boolean;
   searchFooter?: JSX.Element;
 };
 
@@ -269,13 +268,13 @@ const SearchableValueSegment = (props: {
     <SearchableMultiSelect
       source={source}
       options={options}
+      optionsLoading={props.filter.searchableOptionsLoading}
       activeIds={activeIds}
       onChange={handleChange}
       placeholder={placeholder()}
       placement="bottom-start"
       open={open}
       onOpenChange={setOpen}
-      preserveOrder={props.filter.preserveOptionOrder}
       footer={props.filter.searchFooter}
     >
       <Combobox.Trigger
@@ -400,6 +399,9 @@ export const ConsolidatedFilterChip = (props: ConsolidatedFilterChipProps) => {
             props.mobile && 'bg-active border-none'
           )}
           size="icon-sm"
+          aria-label={t('viewMenus.removeFilter', {
+            category: props.filter.categoryLabel,
+          })}
           onClick={(e) => {
             e.stopPropagation();
             props.filter.onRemoveAll();

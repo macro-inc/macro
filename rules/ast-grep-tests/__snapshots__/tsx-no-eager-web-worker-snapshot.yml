@@ -1,0 +1,12 @@
+id: tsx-no-eager-web-worker
+snapshots:
+  ? |
+    const eager = new Worker(new URL('./w.ts', import.meta.url), { type: 'module' });
+    export function Widget() {
+      return <div>{String(Boolean(eager))}</div>;
+    }
+  : labels:
+    - source: 'new Worker(new URL(''./w.ts'', import.meta.url), { type: ''module'' })'
+      style: primary
+      start: 14
+      end: 80

@@ -12,16 +12,17 @@ import type {
   ApiThread as Thread,
   UpsertScheduledResponse,
 } from '@service-email/generated/schemas';
+import { captureGraphqlSoupUpdateConnection } from '@service-storage/graphql-soup';
+import { mailCacheProfile } from '@service-storage/mail-cache-profile';
 import { type InfiniteData, useMutation } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import type { Accessor } from 'solid-js';
+import { queryAccountSession } from '../auth/account-scope';
 import { queryClient } from '../client';
-import { refetchSoupEntity } from '../soup/cache';
 import { revalidateMailImportanceLists } from '../soup/graphql/mail-list-revalidation';
 import { invalidateAllSoup } from '../soup/normalized-cache';
 import { type UndoHandle, useUndoableMutation } from '../undo';
 import { type MutationCallbacks, withCallbacks } from '../utils';
-import { invalidateEmailFolderQueries } from './folder-cache';
 import {
   createGraphqlEmailThreadQuery,
   fetchGraphqlEmailThread,
@@ -114,6 +115,9 @@ export type ThreadQueryData = {
 export type ThreadQueryResult<TData> = {
   /** Canonical identity for this route, including a resolved offline handle. */
   readonly resolvedThreadId: string;
+  /** Waiting for the cache to say whether the route is a local draft; the
+   * thread is not requested meanwhile. */
+  readonly isResolvingIdentity: boolean;
   readonly data: TData | undefined;
   readonly error: Error | null;
   readonly isLoading: boolean;
@@ -162,17 +166,18 @@ export function useThreadQuery<TData = ThreadQueryData>(
   const select = () =>
     options?.().select ?? (selectThreadQueryData as ThreadQuerySelector<TData>);
 
-  const { query, resolvedThreadId } = createGraphqlEmailThreadQuery<TData>(
-    threadId,
-    () => ({
+  const { query, resolvedThreadId, identityPending } =
+    createGraphqlEmailThreadQuery<TData>(threadId, () => ({
       enabled: options?.().enabled !== false,
       select: select(),
-    })
-  );
+    }));
 
   return {
     get resolvedThreadId() {
       return resolvedThreadId();
+    },
+    get isResolvingIdentity() {
+      return identityPending();
     },
     get data() {
       return query.data;
@@ -235,9 +240,7 @@ export function useMarkThreadAsUnreadMutation(
     mutationFn: (params: MarkThreadAsUnreadParams) =>
       markEmailThreadUnread(params, options?.observeQueuedSettlement ?? false),
     ...withCallbacks<MarkThreadAsUnreadResult, Error, MarkThreadAsUnreadParams>(
-      {
-        onSettled: () => invalidateEmailFolderQueries(),
-      },
+      {},
       callbacks
     ),
   }));
@@ -284,14 +287,17 @@ export async function trackExternalThreadArchive(
  * `useUndoableArchiveThreadMutation` does through its mutation callbacks.
  */
 async function replayThreadArchive(params: ArchiveThreadParams) {
+  const session = queryAccountSession();
   let disposition: EmailArchiveDisposition | undefined;
   try {
     disposition = await archiveEmailThread({
       id: params.threadId,
       value: params.archive,
+      awaitQueuedSettlement: true,
     });
   } finally {
-    if (disposition !== 'queued') invalidateEmailPreviews();
+    if (queryAccountSession() === session && disposition !== 'queued')
+      invalidateEmailPreviews();
   }
 }
 
@@ -340,10 +346,6 @@ type SendMessageParams = {
   message: ApiDraftInput;
   /** Target inbox for a non-primary inbox; sent as the X-Email-Link-Id header. */
   linkId?: string;
-  /** Skip the post-send soup refresh, e.g. when the thread is about to be
-   *  marked done and removed from soup views — the refetch would race the
-   *  removal and re-insert the row. */
-  skipSoupRefetch?: boolean;
 };
 
 /**
@@ -362,21 +364,13 @@ export function useSendMessageMutation(
       ),
     ...withCallbacks<SendMessageResponse, Error, SendMessageParams>(
       {
-        onSuccess: (data, vars) => {
+        onSuccess: () => {
           try {
             analytics.track('email_message_sent');
           } catch (error) {
             Telemetry.error(error);
           }
           try {
-            const threadID = data.message.thread_db_id;
-            // Refresh the thread's soup item so inbox views stop showing it
-            // as a draft once the message is sent.
-            if (threadID && !vars.skipSoupRefetch) {
-              void refetchSoupEntity(threadID, 'emailThread').catch(
-                Telemetry.error
-              );
-            }
             void queryClient
               .invalidateQueries({
                 queryKey: emailKeys.previews._def,
@@ -531,9 +525,19 @@ export async function blockSenderWithToast(
   });
 }
 
-function invalidateSenderFilterLists() {
+async function invalidateSenderFilterLists(
+  pushWasCapped: boolean | undefined,
+  stayedConnected: (() => boolean) | undefined
+) {
   invalidateAllSoup();
-  fireAndForget(revalidateMailImportanceLists(), 'email-sender-filter');
+  let unmaintainedOnly = false;
+  if (pushWasCapped === false && stayedConnected?.()) {
+    const { outcome } = await mailCacheProfile();
+    unmaintainedOnly =
+      (outcome === 'browser' || outcome === 'native_supported') &&
+      stayedConnected();
+  }
+  await revalidateMailImportanceLists(unmaintainedOnly);
 }
 
 async function upsertSenderFilterWithToast(
@@ -543,6 +547,7 @@ async function upsertSenderFilterWithToast(
 ) {
   const label = isImportant ? 'Signal' : 'Noise';
 
+  const connection = captureGraphqlSoupUpdateConnection();
   const result = await emailClient.upsertEmailFilter(
     {
       email_address: senderEmail,
@@ -559,7 +564,10 @@ async function upsertSenderFilterWithToast(
   }
 
   const filterId = result.value.filter.id;
-  invalidateSenderFilterLists();
+  fireAndForget(
+    invalidateSenderFilterLists(result.value.push_was_capped, connection),
+    'email-sender-filter'
+  );
 
   toast.success(`Sender marked as ${label}`, {
     dismissStyle: 'icon',
@@ -570,6 +578,7 @@ async function upsertSenderFilterWithToast(
         label: 'Undo',
         icon: ArrowCounterClockwise,
         onClick: async () => {
+          const connection = captureGraphqlSoupUpdateConnection();
           const undoResult = await emailClient.deleteEmailFilter(
             { id: filterId },
             linkId
@@ -577,7 +586,13 @@ async function upsertSenderFilterWithToast(
           if (undoResult.isErr()) {
             toast.failure('Failed to undo', { subtext: senderEmail });
           } else {
-            invalidateSenderFilterLists();
+            fireAndForget(
+              invalidateSenderFilterLists(
+                undoResult.value?.push_was_capped,
+                connection
+              ),
+              'email-sender-filter'
+            );
             toast.success('Sender filter removed');
           }
         },

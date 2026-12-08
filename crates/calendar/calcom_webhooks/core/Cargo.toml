@@ -1,0 +1,17 @@
+[package]
+edition = "2024"
+name = "calcom_webhooks_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chrono = { workspace = true, features = ["serde"] }
+hex = { workspace = true }
+hmac = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }

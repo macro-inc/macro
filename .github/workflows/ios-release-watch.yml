@@ -128,16 +128,16 @@ jobs:
           # updater manifest, editor config and Markdown docs. `apple`/`ios` paths
           # stay included: gen/apple is the Xcode project. Plus one thing outside that tree: the
           # version of the client cache wasm package
-          # (crates/client/cache-wasm/Cargo.toml). The app compiles the cache crates
+          # (crates/local_cache/cache_wasm/Cargo.toml). The app compiles the cache crates
           # natively, and the team bumps that version when a cache change must ship, so
-          # the bump — not every edit under crates/client — is the native signal. The
+          # the bump — not every edit under crates/local_cache/cache_* — is the native signal. The
           # release stamps uploaded builds with the hash, the merge gate compares the
           # approved build's stamp against the merge result's, and the drift / head guards
           # compare commits with it. Must match nativeTreeHash() in
           # apps/web/scripts/ios-app-store.mjs and the iOS Native Check's change
           # detection (web_app_check_main/ios_native_check.rs).
           NATIVE_TREE_PATH=apps/web/tauri
-          CACHE_WASM_MANIFEST=crates/client/cache-wasm/Cargo.toml
+          CACHE_WASM_MANIFEST=crates/local_cache/cache_wasm/Cargo.toml
           export NATIVE_TREE_EXCLUDE='(^|/)(android|macos|linux|windows)([_./-]|$)|(^|/)desktop([./-]|$)|\.(android|macos|linux|windows)\.|\.md$|^desktop-release\.json$|^\.helix/'
 
           # native_tree_listing <commit>: what the hash covers — the filtered ls-tree
@@ -162,7 +162,11 @@ jobs:
           # cache_wasm_version <commit>: the `version` of the client cache wasm package
           # at that commit ("none" before the package existed).
           cache_wasm_version() {
-            git show "$1:${CACHE_WASM_MANIFEST}" 2>/dev/null \
+            # Older commits have it in a former client group, under the package name.
+            { git show "$1:${CACHE_WASM_MANIFEST}" 2>/dev/null \
+              || git show "$1:crates/clients/cache_wasm/Cargo.toml" 2>/dev/null \
+              || git show "$1:crates/clients/cache-wasm/Cargo.toml" 2>/dev/null \
+              || git show "$1:crates/client/cache-wasm/Cargo.toml" 2>/dev/null; } \
               | sed -n 's/^version *= *"\([^"]*\)".*/\1/p' | head -1 | grep . || echo none
           }
 

@@ -212,6 +212,141 @@ describe('universal draft lifecycle', () => {
     await tick();
     expect(state.fields().query).toBe('budget');
   });
+  it('keeps what a search found when formatting leaves its words, and starts other kinds over', async () => {
+    const capabilities = source({
+      classify: vi.fn(async (_text, revision) => ({
+        revision,
+        scores: scored('search'),
+      })),
+    });
+    const state = mount(capabilities);
+    state.setText('search messages from Julia about budget');
+    await tick();
+    expect(state.draft().intent).toBe('search');
+    const extractions = vi.mocked(capabilities.extract).mock.calls.length;
+    const classifications = vi.mocked(capabilities.classify).mock.calls.length;
+
+    state.reformat('**search messages from Julia about budget**');
+    await tick();
+    expect(state.draft().text).toBe(
+      '**search messages from Julia about budget**'
+    );
+    expect(capabilities.extract).toHaveBeenCalledTimes(extractions);
+    expect(capabilities.classify).toHaveBeenCalledTimes(classifications);
+    expect(state.pending()).toBe(false);
+
+    state.choose('note');
+    await tick();
+    const noteExtractions = vi.mocked(capabilities.extract).mock.calls.length;
+    state.reformat('search messages from Julia about **budget**');
+    await tick();
+    expect(capabilities.extract).toHaveBeenCalledTimes(noteExtractions + 1);
+    expect(capabilities.extract).toHaveBeenLastCalledWith(
+      'search messages from Julia about **budget**',
+      'note',
+      expect.any(Number)
+    );
+  });
+  it('brings a draft back with what inference found, inferring again only once it changes', async () => {
+    const searchSource = () =>
+      source({
+        classify: vi.fn(async (_text, revision) => ({
+          revision,
+          scores: scored('search'),
+        })),
+        extract: vi.fn(async (_text, intent, revision) => ({
+          intent,
+          revision,
+          suggestions: {
+            query: 'budget',
+            recipients: [],
+            guests: [],
+            searchFilters: searchFiltersSchema.parse({
+              type: 'channels',
+              channels: { in: [], from: ['Julia'] },
+            }),
+          },
+        })),
+      });
+    const first = mount(searchSource());
+    first.setText('search messages from Julia about budget');
+    await tick();
+    expect(first.fields().query).toBe('budget');
+
+    const observe = vi.fn();
+    const again = { ...searchSource(), initialDraft: first.draft(), observe };
+    const reopened = mount(again);
+    expect(observe).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'changed', restoredInference: true })
+    );
+    expect(reopened.draft().intent).toBe('search');
+    expect(reopened.fields().query).toBe('budget');
+    expect(reopened.fields().searchFilters).toBe(first.fields().searchFilters);
+    expect(reopened.scores()).toEqual(scored('search'));
+    expect(reopened.pending()).toBe(false);
+    await tick();
+    expect(again.classify).not.toHaveBeenCalled();
+    expect(again.extract).not.toHaveBeenCalled();
+    expect(reopened.fields().query).toBe('budget');
+
+    reopened.setText('search messages from Julia about forecast');
+    expect(reopened.draft().inferred).toBeUndefined();
+    await tick();
+    expect(again.classify).toHaveBeenCalledOnce();
+    expect(again.extract).toHaveBeenCalledOnce();
+
+    const { scores: _, ...extractedOnly } = first.draft().inferred ?? {};
+    const observeUnclassified = vi.fn();
+    const unclassified = {
+      ...searchSource(),
+      initialDraft: { ...first.draft(), inferred: extractedOnly },
+      observe: observeUnclassified,
+    };
+    const classifiedLater = mount(unclassified);
+    expect(
+      observeUnclassified.mock.calls
+        .map(([event]) => event)
+        .find((event) => event.event === 'changed')
+    ).not.toHaveProperty('restoredInference');
+    await tick();
+    expect(unclassified.classify).toHaveBeenCalledOnce();
+    expect(unclassified.extract).not.toHaveBeenCalled();
+    expect(classifiedLater.fields().query).toBe('budget');
+    expect(classifiedLater.pending()).toBe(false);
+  });
+  it('extracts a draft brought back after its extraction failed', async () => {
+    const first = mount(
+      source({ extract: vi.fn().mockRejectedValue(new Error('timeout')) })
+    );
+    first.setText('Call John tomorrow at 3');
+    await tick();
+    expect(first.error()).toBe('timeout');
+    expect(first.draft().inferred?.extracted).toBeUndefined();
+    const again = source({ initialDraft: first.draft() });
+    mount(again);
+    await tick();
+    expect(again.classify).not.toHaveBeenCalled();
+    expect(again.extract).toHaveBeenCalledOnce();
+  });
+  it('infers a draft brought back before its inference finished', async () => {
+    const first = mount();
+    first.setText('Call John tomorrow at 3');
+    const observe = vi.fn();
+    const again = source({ initialDraft: first.draft(), observe });
+    mount(again);
+    const changed = observe.mock.calls
+      .map(([event]) => event)
+      .find((event) => event.event === 'changed');
+    expect(changed).toBeDefined();
+    expect(changed).not.toHaveProperty('restoredInference');
+    await tick();
+    expect(again.classify).toHaveBeenCalledOnce();
+    expect(again.extract).toHaveBeenCalledWith(
+      'Call John tomorrow at 3',
+      'calendar',
+      expect.any(Number)
+    );
+  });
   it('keeps a manually chosen search type in later extraction requests', async () => {
     const capabilities = source({
       classify: vi.fn(async (_text, revision) => ({
@@ -236,7 +371,7 @@ describe('universal draft lifecycle', () => {
     );
     expect(JSON.parse(state.fields().searchFilters).type).toBe('task');
   });
-  it('pauses search after failed filter extraction until both fields are explicitly chosen', async () => {
+  it('searches the typed words when extraction fails, without an earlier extraction’s filters', async () => {
     const extract = vi.fn(
       async (_text: string, intent: Intent, revision: number) => ({
         intent,
@@ -259,29 +394,68 @@ describe('universal draft lifecycle', () => {
     expect(state.pending()).toBe(true);
     await tick();
     expect(state.pending()).toBe(false);
-    extract.mockRejectedValue(new Error('Extraction unavailable'));
-    state.edit('query', 'forecast');
-    await tick();
-    expect(state.pending()).toBe(true);
-    await state.submit();
-    expect(capabilities.submit).not.toHaveBeenCalled();
-    state.edit(
-      'searchFilters',
-      JSON.stringify(
-        searchFiltersSchema.parse({
-          type: 'channels',
-          channels: { from: ['Julia'], in: [] },
-        })
-      )
-    );
-    await tick();
-    expect(state.pending()).toBe(false);
-    expect(state.fields().query).toBe('forecast');
     expect(JSON.parse(state.fields().searchFilters).channels.from).toEqual([
       'Julia',
     ]);
+    extract.mockRejectedValue(new Error('Extraction unavailable'));
+    state.setText('search messages from Julia about the forecast');
+    await tick();
+    expect(state.pending()).toBe(false);
+    expect(state.fields().query).toBe(
+      'search messages from Julia about the forecast'
+    );
+    expect(state.fields().searchFilters).toBe('');
     await state.submit();
     expect(capabilities.submit).toHaveBeenCalledOnce();
+  });
+  it('submits a search whose words and filters are typed at once, asking no prediction for it', async () => {
+    const extract = vi.fn(
+      async (_text: string, intent: Intent, revision: number) => ({
+        intent,
+        revision,
+        suggestions: {
+          query: 'budget',
+          recipients: [],
+          guests: [],
+          searchFilters: searchFiltersSchema.parse({
+            type: 'channels',
+            channels: { from: ['Julia'], in: [] },
+          }),
+        },
+      })
+    );
+    const capabilities = source({
+      classify: vi.fn(async (_text, revision) => ({
+        revision,
+        scores: scored('search'),
+      })),
+      extract,
+    });
+    const state = mount(capabilities);
+    state.setText('search messages from Julia about budget');
+    await tick();
+    expect(state.pending()).toBe(false);
+    expect(extract).toHaveBeenCalledOnce();
+    extract.mockImplementation(() => new Promise(() => {}));
+    // Typed words alone still wait: the next prediction can bring filters.
+    state.edit('query', 'budget plan');
+    expect(state.pending()).toBe(true);
+    state.edit('searchFilters', '');
+    expect(state.pending()).toBe(false);
+    state.setText('search messages from Julia about the budget plan');
+    await tick();
+    expect(state.pending()).toBe(false);
+    expect(extract).toHaveBeenCalledOnce();
+    await state.submit();
+    expect(capabilities.submit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        intent: 'search',
+        fields: expect.objectContaining({
+          query: 'budget plan',
+          searchFilters: '',
+        }),
+      })
+    );
   });
   it('reveals the classified form and preserves edits while model fields arrive', async () => {
     const capabilities = source({
@@ -662,7 +836,6 @@ describe('universal draft lifecycle', () => {
     await tick();
     expect(state.fields().title).toBe('My call');
     expect(state.fields().start).toBe('');
-    expect(state.validation()).toBe('Choose a valid start and end time');
   });
   it('preserves an explicitly supplied retry identity', async () => {
     const capabilities = source({

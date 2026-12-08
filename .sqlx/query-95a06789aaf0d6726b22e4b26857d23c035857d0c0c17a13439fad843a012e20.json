@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT count(*) AS \"count!\" FROM (\n                SELECT 1 FROM scheduled_action_event_run\n                WHERE action_id = $1 AND event_id >= $2\n                LIMIT $3\n            ) recent\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "95a06789aaf0d6726b22e4b26857d23c035857d0c0c17a13439fad843a012e20"
+}

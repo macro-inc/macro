@@ -1,3 +1,5 @@
+import type { EntityAppearance } from '../../entity-appearance/core/appearance';
+
 /** An item a suggestion is about or produced, or a part of one such as a message. */
 export type SuggestionTarget = {
   entityType: string;
@@ -9,6 +11,10 @@ export type SuggestionTarget = {
 export type SuggestionRun = {
   sessionId: string;
   startedAt: string;
+  /** Asked to stop and not yet stopped: the row says it is stopping. */
+  stopping: boolean;
+  /** The one line the run wrote saying what it did and what it sent; absent until it writes one. */
+  report?: string;
 };
 
 export type SuggestionCategory =
@@ -66,6 +72,13 @@ export type SuggestionKind =
  */
 export type SuggestionStatus = 'open' | 'running' | 'failed' | 'done';
 
+/** A section of the person's work that suggestions are sorted into, such as Security or Hiring. */
+export type Topic = {
+  /** The same from one generation to the next. */
+  key: string;
+  name: string;
+};
+
 /** One proactive suggestion for the person, as the feed shows it. */
 export type Suggestion = SuggestionKind & {
   id: string;
@@ -83,6 +96,10 @@ export type Suggestion = SuggestionKind & {
   /** When it was last written; accepting sends it back, so a card can't take up text it never showed. */
   updatedAt: string;
   about: SuggestionTarget[];
+  /** The section it is in; absent for one that stands alone. */
+  topic?: Topic;
+  /** The icon and colour its generation picked for what it is about; absent, its kind's are shown. */
+  appearance?: EntityAppearance;
   /** What a finished suggestion left to open; absent until it settled. */
   result?: SuggestionTarget;
 };
@@ -97,6 +114,8 @@ export type FeedCounts = Record<SuggestionStatus, number>;
 export type SuggestionFeed = {
   suggestions: Suggestion[];
   counts: FeedCounts;
+  /** The topics of the suggestions that wait or run. */
+  topics: Topic[];
 };
 
 /**
@@ -110,11 +129,11 @@ export function doneWhenTakenUp(suggestion: Suggestion): boolean {
   return suggestion.kind === 'prompt' && suggestion.runMode === 'composer';
 }
 
-/** Where a saved reply draft came from: its thread, and what else its suggestion cites. */
+/** Where a saved reply draft came from: its suggestion and thread. */
 export type DraftOrigin = {
+  /** The suggestion the draft was written for. */
+  suggestion: Pick<Suggestion, 'id' | 'status'>;
   thread: SuggestionTarget;
-  /** The suggestion's other items, without the draft's own thread. */
-  sources: SuggestionTarget[];
 };
 
 /**
@@ -132,16 +151,78 @@ export function draftOrigin(
     if (draft?.partId !== draftId) continue;
 
     return {
+      suggestion: { id: suggestion.id, status: suggestion.status },
       thread: { entityType: draft.entityType, entityId: draft.entityId },
-      sources: suggestion.about.filter(
-        (target) =>
-          target.entityType !== draft.entityType ||
-          target.entityId !== draft.entityId
-      ),
     };
   }
 
   return undefined;
+}
+
+/**
+ * `feed` with the draft `draftId` gone from the cards that link it, as the
+ * server answers once the draft is deleted or sent.
+ */
+export function withoutDraft(
+  feed: SuggestionFeed,
+  draftId: string
+): SuggestionFeed {
+  return {
+    ...feed,
+    suggestions: feed.suggestions.map((suggestion) => {
+      if (suggestion.kind !== 'entity' || suggestion.draft?.partId !== draftId)
+        return suggestion;
+      const { draft: _gone, ...rest } = suggestion;
+      return rest;
+    }),
+  };
+}
+
+/** A draft change Mail publishes, as For you reads it. */
+export type MailDraftChange = {
+  draftId: string;
+  deleted?: boolean;
+  queued?: boolean;
+  sent?: boolean;
+  restoration?: { originalDraftId: string };
+};
+
+export type DraftChangeEffect =
+  | { kind: 'none' }
+  | { kind: 'read' }
+  | {
+      kind: 'drop';
+      feed: SuggestionFeed;
+      read: 'now' | 'not-yet' | 'until-answered';
+      suggestionId: string;
+    };
+
+/**
+ * What a draft change in Mail does to For you. A deleted or sent draft leaves
+ * the card that links it at once, and the feed is read once the server has
+ * the change: not for a delete still queued behind an earlier write, which the
+ * read would find, and after a send until the server closes its suggestion.
+ * Scheduling and unscheduling leave a draft unsent, so they change nothing.
+ */
+export function draftChangeEffect(
+  feed: SuggestionFeed,
+  change: MailDraftChange
+): DraftChangeEffect {
+  if (change.restoration) {
+    const linked =
+      draftOrigin(feed, change.restoration.originalDraftId) ??
+      draftOrigin(feed, change.draftId);
+    return linked ? { kind: 'read' } : { kind: 'none' };
+  }
+  if (!change.deleted && !change.sent) return { kind: 'none' };
+  const origin = draftOrigin(feed, change.draftId);
+  if (!origin) return { kind: 'none' };
+  return {
+    kind: 'drop',
+    feed: withoutDraft(feed, change.draftId),
+    read: change.sent ? 'until-answered' : change.queued ? 'not-yet' : 'now',
+    suggestionId: origin.suggestion.id,
+  };
 }
 
 /** How long someone has waited, in whole hours or days; nothing under an hour. */

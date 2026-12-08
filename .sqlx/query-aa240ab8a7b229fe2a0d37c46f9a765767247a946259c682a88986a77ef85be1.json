@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT ($3::uuid IS NULL OR (attempt_id = $3 AND status = 'running')) AS \"held!\"\n                FROM import_run\n                WHERE user_id = $1 AND source = $2\n                FOR UPDATE\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "held!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "aa240ab8a7b229fe2a0d37c46f9a765767247a946259c682a88986a77ef85be1"
+}

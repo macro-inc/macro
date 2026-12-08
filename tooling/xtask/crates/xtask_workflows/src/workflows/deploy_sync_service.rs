@@ -1,15 +1,15 @@
 //! `Deploy Sync Service` — deploys the `sync_service` Cloudflare Worker
-//! (`services/sync-service`) via wrangler, applying its D1 migrations first.
+//! (`services/sync_service`) via wrangler, applying its D1 migrations first.
 //! Unlike [`crate::workflows::deploy_ai_editing_worker`] this worker is Rust, so
 //! the job needs a toolchain and the wasm target. Call/dispatch-only: push
 //! deploys to dev come through [`crate::workflows::deploy_on_push`] (which owns
 //! deployment ordering) and prod deploys through `release-production`. Generated
 //! into `deploy_sync_service.yml`.
 //!
-//! The job skips migrations, deployment and the wait when the live worker was
-//! built from the same inputs. It compares with the version Cloudflare is
-//! serving, not with the previous push, so runs that were cancelled in the
-//! queue can't make an undeployed change look deployed.
+//! The job skips migrations and deployment when the live worker was built from
+//! the same inputs. It compares with the version Cloudflare is serving, not
+//! with the previous push, so runs that were cancelled in the queue can't make
+//! an undeployed change look deployed.
 
 use gh_workflow::expr::typed::{Bool, Expr, Flag, StepHandle, StepOutput, Str, input};
 use gh_workflow::{
@@ -66,7 +66,11 @@ pub fn deploy_sync_service() -> Workflow {
 fn deploy() -> Job {
     Job::default()
         .name("Deploy to Cloudflare")
-        .runs_on(runners::Runner::Mid.with_cache_tag(vars::SYNC_SERVICE_CACHE_TAG))
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag(vars::SYNC_SERVICE_CACHE_TAG)
+                .with_environment_priority(environment()),
+        )
         .add_step(steps::checkout(false, false))
         .add_step(steps::mount_wasm_cache_volume())
         .add_step(steps::setup_rust_light())
@@ -78,7 +82,6 @@ fn deploy() -> Job {
         .add_step(read_worker_state())
         .add_step(apply_d1_migrations())
         .add_step(deploy_step())
-        .add_step(wait_for_active_objects())
 }
 
 /// [`steps::setup_rust_light`] installs the channel explicitly, which skips
@@ -98,14 +101,14 @@ fn setup_node() -> Step<Use> {
 fn install_deps() -> Step<Run> {
     Step::new("Install dependencies")
         .run("npm ci")
-        .working_directory(xtask_paths::repo_dir!("services/sync-service"))
+        .working_directory(xtask_paths::repo_dir!("services/sync_service"))
 }
 
 /// Fail before migrations or deployment if commenter validation cannot authenticate.
 fn check_secrets() -> Step<Run> {
     Step::new("Check required secrets")
         .run("node scripts/check-deploy-secrets.mjs \"$DEPLOY_ENVIRONMENT\"")
-        .working_directory(xtask_paths::repo_dir!("services/sync-service"))
+        .working_directory(xtask_paths::repo_dir!("services/sync_service"))
         .add_env(("DEPLOY_ENVIRONMENT", environment()))
         .add_env(("CLOUDFLARE_API_TOKEN", vars::CLOUDFLARE_API_TOKEN))
         .add_env(("CLOUDFLARE_ACCOUNT_ID", vars::CLOUDFLARE_ACCOUNT_ID))
@@ -127,8 +130,6 @@ pub(crate) const WORKER_KEY: StepHandle<WorkerKeyOutputs> = StepHandle::new(
 pub(crate) struct WorkerStateOutputs {
     /// Whether the live worker was built from the same inputs.
     pub unchanged: StepOutput<Flag>,
-    /// Seconds left before active Durable Objects run the live version.
-    pub wait_seconds: StepOutput<Str>,
 }
 
 /// The step that compares the inputs with the live worker.
@@ -136,7 +137,6 @@ pub(crate) const WORKER_STATE: StepHandle<WorkerStateOutputs> = StepHandle::new(
     "worker-state",
     WorkerStateOutputs {
         unchanged: StepOutput::new("worker-state", "unchanged"),
-        wait_seconds: StepOutput::new("worker-state", "wait_seconds"),
     },
 );
 
@@ -156,7 +156,7 @@ fn read_worker_state() -> Step<Run> {
     Step::new("Compare with the live worker")
         .run("../../.github/scripts/sync-worker-state.sh")
         .id(WORKER_STATE.id())
-        .working_directory(xtask_paths::repo_dir!("services/sync-service"))
+        .working_directory(xtask_paths::repo_dir!("services/sync_service"))
         .add_env(("ENVIRONMENT", environment()))
         .add_env(("WORKER_KEY", WORKER_KEY.outputs.key.read()))
         .add_env(("CLOUDFLARE_API_TOKEN", vars::CLOUDFLARE_API_TOKEN))
@@ -171,7 +171,7 @@ fn apply_d1_migrations() -> Step<Run> {
             "npx wrangler d1 migrations apply USER_PEER_MAPPING --env \"$DEPLOY_ENVIRONMENT\" --remote",
         )
         .if_condition(worker_changed())
-        .working_directory(xtask_paths::repo_dir!("services/sync-service"))
+        .working_directory(xtask_paths::repo_dir!("services/sync_service"))
         .add_env(("DEPLOY_ENVIRONMENT", environment()))
         .add_env(("CI", "true"))
         .add_env(("CLOUDFLARE_API_TOKEN", vars::CLOUDFLARE_API_TOKEN))
@@ -182,20 +182,9 @@ fn deploy_step() -> Step<Run> {
     Step::new("Deploy with wrangler")
         .run("npx wrangler deploy --env \"$DEPLOY_ENVIRONMENT\" --message \"inputs:$WORKER_KEY\"")
         .if_condition(worker_changed())
-        .working_directory(xtask_paths::repo_dir!("services/sync-service"))
+        .working_directory(xtask_paths::repo_dir!("services/sync_service"))
         .add_env(("DEPLOY_ENVIRONMENT", environment()))
         .add_env(("WORKER_KEY", WORKER_KEY.outputs.key.read()))
         .add_env(("CLOUDFLARE_API_TOKEN", vars::CLOUDFLARE_API_TOKEN))
         .add_env(("CLOUDFLARE_ACCOUNT_ID", vars::CLOUDFLARE_ACCOUNT_ID))
-}
-
-/// Active Durable Objects can defer code adoption for 300 seconds by default.
-/// Keep dependent clients behind that window without forcing sessions to reset
-/// early. Keep this delay aligned with any future `code_update_strategy` change.
-/// `sync-worker-state.sh` holds the 300 seconds; a skipped deployment waits only
-/// for what remains since the live version was deployed.
-fn wait_for_active_objects() -> Step<Run> {
-    Step::new("Wait for active Durable Objects to update")
-        .run("sleep \"$WAIT_SECONDS\"")
-        .add_env(("WAIT_SECONDS", WORKER_STATE.outputs.wait_seconds.read()))
 }

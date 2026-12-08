@@ -1,0 +1,11 @@
+id: tsx-animate-spin-only-in-spinner
+valid:
+  - |
+    <Spinner size="sm" />
+  - |
+    <div class="animate-spin-slow" />
+invalid:
+  - |
+    <SpinnerIcon class="size-4 animate-spin" />
+  - |
+    <svg class="motion-safe:animate-spin" />

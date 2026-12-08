@@ -8,7 +8,11 @@ import {
 import type { EntityActionListState } from '../../next-soup/actions/entity-action-context';
 import type { SoupState } from '../../next-soup/create-soup-state';
 import type { QueryStore } from '../../next-soup/filters/filter-store/query-store';
-import type { CrmRecordRef, CrmRecordSection } from '../core/record';
+import type {
+  CrmMergeSurvivor,
+  CrmRecordRef,
+  CrmRecordSection,
+} from '../core/record';
 
 /** A new `seek` asks to show the same message again. */
 export type CrmCommentTarget = { commentId: string; seek: string };
@@ -21,8 +25,16 @@ export type CrmRecordNavigation = {
   section: Accessor<CrmRecordSection | undefined>;
   /** A Discussion message of the shown record to scroll to. */
   commentTarget: Accessor<CrmCommentTarget | undefined>;
-  /** Shows the last record of `trail` at its Overview. */
+  /**
+   * Brings up and focuses the split already showing the last record of `trail`,
+   * or opens it at its Overview in place.
+   */
   open(trail: readonly CrmRecordRef[]): void;
+  /**
+   * Shows the company or contact the shown one was merged into in its place,
+   * or brings up the split already showing it.
+   */
+  openMerged(survivor: CrmMergeSurvivor): void;
   setSection(section: CrmRecordSection): void;
   item: Accessor<
     | {
@@ -88,7 +100,6 @@ export type CrmWorkspace = {
       'set' | 'isActive' | 'toggle' | 'andIds' | 'orIds'
     >;
     sort: Pick<SoupState['sort'], 'setAll' | 'active' | 'flip'>;
-    grouping: Pick<SoupState['grouping'], 'activeGroupId' | 'setActiveGroupId'>;
   };
   source: {
     error: Accessor<Error | undefined | null>;
@@ -103,10 +114,8 @@ export type CrmWorkspace = {
   setSearchText(value: string): void;
   activeTab: Accessor<string | undefined>;
   setActiveTab: Setter<string | undefined>;
-  stageFilter: Accessor<string[]>;
-  setStageFilter: Setter<string[]>;
-  ownerFilter: Accessor<string[]>;
-  setOwnerFilter: Setter<string[]>;
+  /** Runs `apply`, so the tab it shows replaces the current history entry. */
+  withReplaceHistory(apply: () => void): void;
 };
 const Context = createContext<CrmWorkspace>();
 export const CrmWorkspaceProvider = Context.Provider;

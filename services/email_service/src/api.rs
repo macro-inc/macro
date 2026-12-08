@@ -1,5 +1,6 @@
 mod calendar_event_forward;
 mod calendar_invitations;
+pub(crate) mod draft_reply;
 pub(crate) mod read_receipts;
 use anyhow::Context;
 use axum::Router;
@@ -19,6 +20,8 @@ mod email;
 // Misc
 pub(crate) mod context;
 pub(crate) mod gmail;
+mod imap;
+mod imap_settings;
 mod internal;
 mod middleware;
 mod outlook;
@@ -60,7 +63,7 @@ pub(crate) fn app(state: ApiContext) -> Router {
         )
         .layer(axum::middleware::from_fn_with_state(
             correlation,
-            agent_correlation::inbound::propagate,
+            agent_correlation_inbound::propagate,
         )),
     );
     let health = health::router();
@@ -71,14 +74,16 @@ pub(crate) fn app(state: ApiContext) -> Router {
 /// the code could sign in as the user. A person's responses pass unchanged.
 fn hide_sign_in_emails_from_programs<S: Clone + Send + Sync + 'static>(
     router: Router<S>,
-    authorization: macro_authorization::MacroAuthorizationState<context::AuthorizationService>,
+    authorization: macro_authorization_inbound::MacroAuthorizationState<
+        context::AuthorizationService,
+    >,
 ) -> Router<S> {
     router.layer(axum::middleware::from_fn(move |request, next| {
-        macro_authorization::rewrite_program_json(
+        macro_authorization_inbound::rewrite_program_json(
             authorization.clone(),
             request,
             next,
-            models_email::sign_in_email::hide_sign_in_emails,
+            email_types::sign_in_email::hide_sign_in_emails,
         )
     }))
 }
@@ -115,6 +120,8 @@ fn swagger_ui() -> Router {
 }
 
 fn api_router(state: ApiContext) -> Router<ApiContext> {
+    let agent_mailboxes = state.agent_mailbox_router_state();
+    let mail_admin = state.mail_admin_router_state();
     Router::new()
         .route(
             "/email/threads/{thread_id}/calendar-invitations",
@@ -132,10 +139,39 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
             "/email/threads/{thread_id}/read-receipts",
             axum::routing::get(read_receipts::thread),
         )
+        .route(
+            "/email/threads/{thread_id}/draft-reply",
+            axum::routing::post(draft_reply::draft),
+        )
+        .route(
+            "/email/threads/{thread_id}/draft-reply/origins",
+            axum::routing::get(draft_reply::origins),
+        )
+        .route(
+            "/email/draft-reply/settings",
+            axum::routing::get(draft_reply::get_settings).put(draft_reply::put_settings),
+        )
         // Fetched by recipients' mail clients, so it takes no credentials.
         .route("/opens/{token}", axum::routing::get(read_receipts::pixel))
         .nest("/email", email::router(state))
         .nest("/gmail", gmail::router())
         .nest("/outlook", outlook::router())
-        .nest("/internal", internal::router())
+        .nest("/email/links", imap::router())
+        .nest(
+            "/internal",
+            internal::router()
+                .route(
+                    "/threads/{thread_id}/draft-reply",
+                    axum::routing::post(draft_reply::draft_ahead),
+                )
+                .nest(
+                "/agent-mailboxes",
+                agent_mailbox_inbound::axum_router::internal_agent_mailbox_router(agent_mailboxes),
+            ),
+        )
+        // `POST /internal/admin/mail`: the teammates control plane's `mail`
+        // area, forwarded by agent_harness_service.
+        .merge(agent_mailbox_inbound::admin_router::mail_admin_router(
+            mail_admin,
+        ))
 }

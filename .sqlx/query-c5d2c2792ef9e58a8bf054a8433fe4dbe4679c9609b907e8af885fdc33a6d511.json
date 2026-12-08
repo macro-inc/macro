@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, scheme, host, port, country,\n                   credentials_ciphertext AS \"credentials_ciphertext: KmsCiphertext\",\n                   kms_key_id AS \"kms_key_id: KmsKeyArn\",\n                   encryption_version AS \"encryption_version: SchemeVersion\",\n                   expires_at, generation\n            FROM agent_browser_proxies\n            WHERE lease_agent_id = $1\n              AND status = 'healthy'\n              AND (expires_at IS NULL OR expires_at > now())\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "scheme",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "host",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "port",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "country",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "credentials_ciphertext: KmsCiphertext",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 6,
+        "name": "kms_key_id: KmsKeyArn",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "encryption_version: SchemeVersion",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 8,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "generation",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "c5d2c2792ef9e58a8bf054a8433fe4dbe4679c9609b907e8af885fdc33a6d511"
+}

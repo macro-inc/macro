@@ -1,0 +1,4 @@
+# Verified delivery envelopes and the generic broker publisher have no I/O.
+[place]
+broker = "core"
+"app-webhooks.json" = "facade"

@@ -297,7 +297,7 @@ it('keeps offline reads available before any proof and across a preserved owner 
   const read = () =>
     host.readQuery({ query: '{ user { emailThread { id } } }' });
   await expect(read()).resolves.toMatchObject({ kind: 'hit' });
-  options.onEngineReplaced?.(2, 'opened-existing');
+  options.onEngineReplaced?.(2, 'opened-existing', 'preserved');
   await expect(read()).resolves.toMatchObject({ kind: 'hit' });
 });
 
@@ -405,4 +405,34 @@ it('retains the request generation when a deletion crosses an owner transition',
   await expect(
     host.deleteRecords(['GraphqlSoupDocument:one'], original)
   ).rejects.toBeInstanceOf(StaleCacheAuthorityError);
+});
+
+it('announces a storage reset that keeps the queue when another window proves a denial', async () => {
+  const team = '00000000-0000-4000-8000-000000000001';
+  await host.authority!.transition(state.generation, `${team}:allowed`);
+  const changes: unknown[] = [];
+  host.onCacheGenerationChanged((change) => changes.push(change));
+  const push = (authority: CacheAuthority) =>
+    adapter.onmessage?.(
+      new MessageEvent<WorkerMessage>('message', {
+        data: { kind: 'authority-changed', authority },
+      })
+    );
+
+  state = {
+    ...state,
+    generation: crypto.randomUUID(),
+    policy: `${team}:denied`,
+  };
+  push(state);
+  expect(changes).toEqual([{ storage: 'reset', queue: 'preserved' }]);
+
+  // A regrant keeps what was fetched while denied: nothing was cleared.
+  state = {
+    ...state,
+    generation: crypto.randomUUID(),
+    policy: `${team}:allowed`,
+  };
+  push(state);
+  expect(changes).toHaveLength(1);
 });

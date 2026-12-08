@@ -24,10 +24,10 @@ vi.mock('./queries/public', () => ({
     reschedule: vi.fn(),
   })),
   createPublicBookingSource: vi.fn(),
-  usePublicProfileQuery: vi.fn(() => ({
-    isSuccess: true,
-    isError: false,
-    data: { id: 'team', name: 'Macro', eventTypes: [] },
+  createPublicProfileSource: vi.fn(() => ({
+    profile: () => ({ id: 'team', name: 'Macro', eventTypes: [] }),
+    failure: () => undefined,
+    retry: vi.fn(),
   })),
 }));
 vi.mock('./views/booking-receipt-view', () => ({

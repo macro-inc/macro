@@ -1,0 +1,37 @@
+# teammates_admin
+
+The operator CLI for agent teammates: `teammates_admin --env <local|dev|prod> <area> <verb>` (no
+default environment), areas `status`, `agents`, `hosts`, `computers`, `proxies`, `runtime`, `images`, `mail`
+(all via `src/control_plane.rs`: `POST /internal/admin`, `TEAMMATES_OPERATOR_KEY`, CI's
+`GITHUB_RUN_ID` as actor; the harness forwards `mail` to email_service), `channels`, and `brain-migrations`. Tables, or
+`--json` for scripts; exit codes are `cli::Exit`. `guest serve` (no `--env`) is the root
+guest daemon on an agent computer: it installs and updates the runtime
+(`guest/transaction`), delivers the agent, serves `guest/agent_home`, keeping outcomes till acked. Default feature `operator` is all but `guest`, built musl-static for rollouts;
+the computer image builds `--no-default-features`, free of sqlx, axum, AWS (outside
+workspace-hack).
+
+## Recipes
+
+- A new subcommand's use case lives in the owning domain crate behind its ports, tested there (like
+  `agent_mailbox_core::admin`); this binary has no SQL, raw provider calls or policy. Add
+  `src/<area>.rs` and a `main.rs` variant.
+- Harness commands use `agent-harness-service`'s Doppler config. Each command's use and refusals:
+  [operator guide](../../docs/runbooks/teammates-admin.md).
+- `brain-migrations` reads the agent git index with the selected environment's internal API key file.
+- `runtime publish` (feature `release`, the only one linking the AWS SDK; no `--env`) is the release
+  workflow's: CI's bucket key and `GH_TOKEN`, no control plane.
+
+## Checks
+
+`cargo test -p teammates_admin` (and `--no-default-features` for the guest daemon, and
+`--features release`); use cases are tested in `agent_mailbox`, `team_agents` (both
+`--all-features`) and `hosted_runtimes`.
+
+## Gotchas
+
+- One environment per run, from its own Doppler config; never accept a second environment's
+  credentials. Running against prod needs explicit permission.
+- Print ids, times, counts and brain migration decision metadata. Never print mail, prompts, secrets, guest frames or raw brain files.
+- A destructive command refuses anything this environment doesn't own and proceeds only after
+  `confirm::typed` with the exact id.
+- Read only the config an area needs, so one missing secret never blocks another area.

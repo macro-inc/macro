@@ -6,9 +6,10 @@ use axum::{
     http::{StatusCode, header},
     response::IntoResponse,
 };
-use email::domain::read_receipts::{MessageReadReceipt, ReadReceiptError};
-use entity_access::{
-    domain::models::ViewAccessLevel, inbound::axum_extractors::ThreadAccessLevelExtractor,
+use {email_core::read_receipts::MessageReadReceipt, email_core::read_receipts::ReadReceiptError};
+use {
+    entity_access_core::models::ViewAccessLevel,
+    entity_access_inbound::axum_extractors::ThreadAccessLevelExtractor,
 };
 
 /// A 1×1 transparent GIF.

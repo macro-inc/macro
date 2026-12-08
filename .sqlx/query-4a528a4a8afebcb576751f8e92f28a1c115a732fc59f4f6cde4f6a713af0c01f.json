@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM time_timer WHERE user_id = $1 AND id = $2 RETURNING planned_session_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "planned_session_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "4a528a4a8afebcb576751f8e92f28a1c115a732fc59f4f6cde4f6a713af0c01f"
+}

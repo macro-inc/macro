@@ -101,7 +101,8 @@ function offerOpen(
   frame: UiCommandFrame,
   location: SplitLocation
 ) {
-  const toastId = toast.success(
+  // A question for the person, not a confirmation.
+  const toastId = toast.alert(
     t('agentNavigation.noRoom', { agent: frame.agentName }),
     {
       stack: true,

@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CreateTeamAgentAvatarUrl } from './createTeamAgentAvatarUrl';
+import type { CreateTeamAgentPortrait } from './createTeamAgentPortrait';
 import type { CreateTeamAgentVoice } from './createTeamAgentVoice';
 
 /**
@@ -20,11 +21,10 @@ export interface CreateTeamAgent {
   name: string;
   /** How the agent behaves and talks. Seeds its workspace. */
   personality?: string;
+  portrait?: CreateTeamAgentPortrait;
   /** One key per Invite dialog, reused when the invite is retried, so a
 retry never buys a second computer. */
   purchaseKey: string;
-  /** The computer to buy. */
-  size: string;
   /** The call voice picked in the invite; `None` keeps the starter
 agent's default. */
   voice?: CreateTeamAgentVoice;

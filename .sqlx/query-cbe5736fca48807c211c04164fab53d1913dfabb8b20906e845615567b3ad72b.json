@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE call_recording_parts\n               SET recording_started_at = $2\n             WHERE egress_id = $1\n               AND recording_started_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cbe5736fca48807c211c04164fab53d1913dfabb8b20906e845615567b3ad72b"
+}

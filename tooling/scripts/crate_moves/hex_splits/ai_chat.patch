@@ -1,0 +1,351 @@
+diff --git a/.agents/skills/upgrade-model/SKILL.md b/.agents/skills/upgrade-model/SKILL.md
+index cfe97cd537c..9d0c17d8c9e 100644
+--- a/.agents/skills/upgrade-model/SKILL.md
++++ b/.agents/skills/upgrade-model/SKILL.md
+@@ -21,7 +21,7 @@ These are separate choices; the application no longer has a two-entry
+   requested change affects one of those predefined models.
+ - Check provider-specific behavior and speed support in `crates/ai/agent_loop/src/model/`
+   before assigning a new model the capabilities of its predecessor.
+-- `crates/comms/ai_chat/src/domain/models/model_access.rs` owns the selectable chat
++- `crates/comms/ai_chat/core/src/models/model_access.rs` owns the selectable chat
+   `CHAT_MODELS`, `PAID_DEFAULT_MODEL`, and `FREE_MODEL`. Change the relevant
+   catalog/default and preserve the intended plan restrictions.
+ 
+diff --git a/crates/comms/ai_chat/Cargo.toml b/crates/comms/ai_chat/Cargo.toml
+index 8588ffc0a62..85aebe51610 100644
+--- a/crates/comms/ai_chat/Cargo.toml
++++ b/crates/comms/ai_chat/Cargo.toml
+@@ -47,3 +47,7 @@ ai_chat_outbound = { workspace = true, default-features = false, optional = true
+ entity_access = { workspace = true }
+ entity_access_management = { workspace = true, features = ["ports"] }
+ macro_event_broker = { workspace = true }
++
++[package.metadata.cargo-shear]
++# Preserve the original facade dependency activation; the layer crates use the core crates.
++ignored = ["activity", "entity_access_management", "macro_event_broker"]
+diff --git a/crates/comms/ai_chat/core/Cargo.toml b/crates/comms/ai_chat/core/Cargo.toml
+index 66d4e0d7203..25efb06c4c9 100644
+--- a/crates/comms/ai_chat/core/Cargo.toml
++++ b/crates/comms/ai_chat/core/Cargo.toml
+@@ -8,11 +8,11 @@ version = "0.1.0"
+ default = ["ai_tools", "inbound"]
+ ai_tools = ["inbound"]
+ attachment = ["inbound"]
+-inbound = ["entity_access/inbound"]
++inbound = []
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-activity = { workspace = true }
++activity_core = { workspace = true, default-features = false }
+ ai_toolset = { workspace = true }
+ anyhow = { workspace = true }
+ attachment = { workspace = true }
+@@ -20,11 +20,11 @@ bot_id = { workspace = true }
+ chat_id = { workspace = true }
+ chat_message = { workspace = true, features = ["schema"] }
+ chrono = { workspace = true }
+-entity_access = { workspace = true }
+-entity_access_management = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false }
++entity_access_management_core = { workspace = true, default-features = false, features = ["ports"] }
+ entity_kind = { workspace = true }
+ entity_mutation = { workspace = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ model_owner = { workspace = true }
+diff --git a/crates/comms/ai_chat/core/src/activity.rs b/crates/comms/ai_chat/core/src/activity.rs
+index 9414f78b267..e2a02692e7e 100644
+--- a/crates/comms/ai_chat/core/src/activity.rs
++++ b/crates/comms/ai_chat/core/src/activity.rs
+@@ -3,7 +3,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use ::activity::{
++use ::activity_core::{
+     Action, Activity, ActivitySource, Actor, CommonAction, DomainActivity, EntityType, Ingest,
+     event_time,
+ };
+diff --git a/crates/comms/ai_chat/core/src/activity/test.rs b/crates/comms/ai_chat/core/src/activity/test.rs
+index f47d0e9f108..655db73b778 100644
+--- a/crates/comms/ai_chat/core/src/activity/test.rs
++++ b/crates/comms/ai_chat/core/src/activity/test.rs
+@@ -1,9 +1,9 @@
+-use ::activity::Action;
++use ::activity_core::Action;
+ use entity_kind::EntityType;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+-use macro_event_broker::Event;
++use macro_event_broker_core::Event;
+ 
+ use super::*;
+ use crate::events::{ChatCreatedMetadata, ChatMessageSentMetadata, ChatPermanentlyDeletedMetadata};
+diff --git a/crates/comms/ai_chat/core/src/events.rs b/crates/comms/ai_chat/core/src/events.rs
+index 70b9bff5556..90788e3b040 100644
+--- a/crates/comms/ai_chat/core/src/events.rs
++++ b/crates/comms/ai_chat/core/src/events.rs
+@@ -7,7 +7,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroChatsTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::Owner;
+diff --git a/crates/comms/ai_chat/core/src/events/test.rs b/crates/comms/ai_chat/core/src/events/test.rs
+index 53838e1951b..99b38c6a6b1 100644
+--- a/crates/comms/ai_chat/core/src/events/test.rs
++++ b/crates/comms/ai_chat/core/src/events/test.rs
+@@ -1,4 +1,4 @@
+-use macro_event_broker::{Event, MacroEvent};
++use macro_event_broker_core::{Event, MacroEvent};
+ use macro_event_topics::{MacroChatsTopic, Topic};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde_json::{Value, json};
+diff --git a/crates/comms/ai_chat/core/src/models/error.rs b/crates/comms/ai_chat/core/src/models/error.rs
+index 06ad9da1777..f099744fcb6 100644
+--- a/crates/comms/ai_chat/core/src/models/error.rs
++++ b/crates/comms/ai_chat/core/src/models/error.rs
+@@ -1,4 +1,4 @@
+-use entity_access::domain::models::AccessError;
++use entity_access_core::models::AccessError;
+ use thiserror::Error;
+ 
+ /// A `Result` alias where the error type is [`ChatErr`].
+diff --git a/crates/comms/ai_chat/core/src/ports/chat.rs b/crates/comms/ai_chat/core/src/ports/chat.rs
+index 6b3777ac4e0..12f4d26bb7c 100644
+--- a/crates/comms/ai_chat/core/src/ports/chat.rs
++++ b/crates/comms/ai_chat/core/src/ports/chat.rs
+@@ -5,7 +5,7 @@ use crate::models::{
+ use ai_toolset::tool_object::UserToolResponse;
+ use attachment::FormattedParts;
+ use chat_message::ChatMessageContent;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/comms/ai_chat/core/src/service/chat.rs b/crates/comms/ai_chat/core/src/service/chat.rs
+index c77fa4f8254..774b1ff80fc 100644
+--- a/crates/comms/ai_chat/core/src/service/chat.rs
++++ b/crates/comms/ai_chat/core/src/service/chat.rs
+@@ -17,13 +17,13 @@ use crate::{
+ };
+ use ai_toolset::{AsyncToolCollection, RequestContext, tool_object::UserToolResponse};
+ use chat_message::{AssistantMessagePart, ChatMessageContent};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt,
+     EntityPermission, OwnerAccessLevel, ViewAccessLevel,
+ };
+-use entity_access_management::domain::ports::EntityAccessManagementService;
++use entity_access_management_core::ports::EntityAccessManagementService;
+ use entity_kind::EntityType;
+-use macro_event_broker::{MacroEventBroker, NoopMacroEventBroker};
++use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::Owner;
+ use permissions_types::share_permission::SharePermissionV2;
+diff --git a/crates/comms/ai_chat/core/src/service/chat/purge_owned.rs b/crates/comms/ai_chat/core/src/service/chat/purge_owned.rs
+index 02a1e9be728..f01ebcdce96 100644
+--- a/crates/comms/ai_chat/core/src/service/chat/purge_owned.rs
++++ b/crates/comms/ai_chat/core/src/service/chat/purge_owned.rs
+@@ -8,10 +8,10 @@ use crate::{
+     models::ChatErr,
+     ports::{ChatRepo, ChatService},
+ };
+-use entity_access::domain::models::EntityAccessReceipt;
+-use entity_access_management::domain::ports::EntityAccessManagementService;
++use entity_access_core::models::EntityAccessReceipt;
++use entity_access_management_core::ports::EntityAccessManagementService;
+ use entity_kind::EntityType;
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use model_owner::Owner;
+ use rootcause::{Report, prelude::*};
+ use shared_entity_registry::{OwnedPurgeOutcome, PurgeOwnedEntity};
+diff --git a/crates/comms/ai_chat/core/src/service/chat/test.rs b/crates/comms/ai_chat/core/src/service/chat/test.rs
+index 052a5c79054..ec6f2631f35 100644
+--- a/crates/comms/ai_chat/core/src/service/chat/test.rs
++++ b/crates/comms/ai_chat/core/src/service/chat/test.rs
+@@ -5,8 +5,8 @@ use ai_toolset::{
+ };
+ use attachment::FormattedParts;
+ use chat_message::{AssistantMessagePart, ChatMessageContent};
+-use entity_access_management::domain::models::EntityAccessManagementError;
+-use macro_event_broker::{EventBrokerError, MacroEvent};
++use entity_access_management_core::models::EntityAccessManagementError;
++use macro_event_broker_core::{EventBrokerError, MacroEvent};
+ use model_owner::Owner;
+ use shared_types::chat::Chat;
+ 
+@@ -781,7 +781,7 @@ async fn copy_chat_by_bot_receipt_is_rejected() {
+     let service = build_service(repo.clone(), broker.clone());
+     let receipt = EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_bot(
+         bot_id::BotId::TEST_A.into_storage_id(),
+-        entity_access::domain::models::BotReceiptScope::Team { team_id: TEAM_ID },
++        entity_access_core::models::BotReceiptScope::Team { team_id: TEAM_ID },
+         CHAT_ID,
+         EntityType::Chat,
+     );
+diff --git a/crates/comms/ai_chat/core/src/service/entity_mutation.rs b/crates/comms/ai_chat/core/src/service/entity_mutation.rs
+index 0db3f73b0d2..ddcdf13eb5c 100644
+--- a/crates/comms/ai_chat/core/src/service/entity_mutation.rs
++++ b/crates/comms/ai_chat/core/src/service/entity_mutation.rs
+@@ -1,6 +1,6 @@
+ //! Unified entity-mutation capability impls for chats.
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
+ };
+ use entity_kind::{Entity, EntityType};
+diff --git a/crates/comms/ai_chat/core/src/service/message.rs b/crates/comms/ai_chat/core/src/service/message.rs
+index 69dffefe741..b2c95d03257 100644
+--- a/crates/comms/ai_chat/core/src/service/message.rs
++++ b/crates/comms/ai_chat/core/src/service/message.rs
+@@ -7,7 +7,7 @@ use attachment::{Attachable, AttachmentService, FormattedParts};
+ use chat_id::ChatId;
+ use chat_message::ChatMessageContent;
+ use entity_kind::{Entity, EntityType};
+-use macro_event_broker::{MacroEventBroker, NoopMacroEventBroker};
++use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
+ use macro_user_id::cowlike::CowLike;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use non_empty::NonEmpty;
+diff --git a/crates/comms/ai_chat/core/src/service/message/test.rs b/crates/comms/ai_chat/core/src/service/message/test.rs
+index 57381700357..929977070cb 100644
+--- a/crates/comms/ai_chat/core/src/service/message/test.rs
++++ b/crates/comms/ai_chat/core/src/service/message/test.rs
+@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
+ use attachment::{AttachmentContent, AttachmentPart, Attachments};
+ use chat_message::Role;
+ use chrono::Utc;
+-use macro_event_broker::{EventBrokerError, MacroEvent};
++use macro_event_broker_core::{EventBrokerError, MacroEvent};
+ use serde_json::json;
+ use shared_types::chat::{ChatMessageWithAttachments, NewAttachment};
+ 
+diff --git a/crates/comms/ai_chat/inbound/Cargo.toml b/crates/comms/ai_chat/inbound/Cargo.toml
+index d31bbca92e4..7d015f492e7 100644
+--- a/crates/comms/ai_chat/inbound/Cargo.toml
++++ b/crates/comms/ai_chat/inbound/Cargo.toml
+@@ -43,6 +43,7 @@ utoipa = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++bot_id = { workspace = true, features = ["test-utils"] }
+ http-body-util = { workspace = true }
+ model_owner = { workspace = true }
+ rootcause = { workspace = true }
+@@ -50,3 +51,7 @@ serde_json = { workspace = true }
+ sqlx = { workspace = true }
+ tokio = { workspace = true }
+ tower = { workspace = true }
++
++[package.metadata.cargo-shear]
++# Dev-only: turns on `bot_id/test-utils` for `BotId::TEST_A`, reached through `entity_access`.
++ignored = ["bot_id"]
+diff --git a/crates/comms/ai_chat/inbound/src/error_response.rs b/crates/comms/ai_chat/inbound/src/error_response.rs
+index c911b5df64b..e25e4670f35 100644
+--- a/crates/comms/ai_chat/inbound/src/error_response.rs
++++ b/crates/comms/ai_chat/inbound/src/error_response.rs
+@@ -11,9 +11,29 @@ use entity_access::domain::models::AccessError;
+ 
+ use ai_chat_core::models::ChatErr;
+ 
+-impl IntoResponse for ChatErr {
++/// A chat domain error on its way out of an HTTP handler.
++#[derive(Debug)]
++pub struct ChatApiError(pub ChatErr);
++
++impl std::fmt::Display for ChatApiError {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        self.0.fmt(formatter)
++    }
++}
++
++impl From<ChatErr> for ChatApiError {
++    fn from(error: ChatErr) -> Self {
++        Self(error)
++    }
++}
++
++/// The result of a chat HTTP handler.
++pub type Result<T, E = ChatApiError> = std::result::Result<T, E>;
++
++impl IntoResponse for ChatApiError {
+     fn into_response(self) -> Response {
+-        let (status, msg) = match &self {
++        let ChatApiError(error) = self;
++        let (status, msg) = match &error {
+             ChatErr::NotFound => (StatusCode::NOT_FOUND, "Not found"),
+             ChatErr::BadRequest(_) => (StatusCode::BAD_REQUEST, "Bad request"),
+             ChatErr::Conflict(_) => (StatusCode::CONFLICT, "Conflict"),
+@@ -24,7 +44,7 @@ impl IntoResponse for ChatErr {
+             ChatErr::Access(AccessError::NotFound(_)) => (StatusCode::NOT_FOUND, "Not found"),
+             ChatErr::Access(AccessError::BadRequest(_)) => (StatusCode::BAD_REQUEST, "Bad request"),
+             ChatErr::Unknown(_) | ChatErr::Access(_) => {
+-                tracing::error!(error=?self, "chat handler error");
++                tracing::error!(error=?error, "chat handler error");
+                 (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
+             }
+         };
+diff --git a/crates/comms/ai_chat/inbound/src/error_response/test.rs b/crates/comms/ai_chat/inbound/src/error_response/test.rs
+index 11a9c9940f8..80ea19f002b 100644
+--- a/crates/comms/ai_chat/inbound/src/error_response/test.rs
++++ b/crates/comms/ai_chat/inbound/src/error_response/test.rs
+@@ -20,6 +20,6 @@ fn maps_domain_errors_to_status_codes() {
+     ];
+ 
+     for (error, status) in cases {
+-        assert_eq!(error.into_response().status(), status);
++        assert_eq!(ChatApiError::from(error).into_response().status(), status);
+     }
+ }
+diff --git a/crates/comms/ai_chat/inbound/src/http/router.rs b/crates/comms/ai_chat/inbound/src/http/router.rs
+index 33934220764..40de7f154f3 100644
+--- a/crates/comms/ai_chat/inbound/src/http/router.rs
++++ b/crates/comms/ai_chat/inbound/src/http/router.rs
+@@ -22,8 +22,9 @@ use serde::{Deserialize, Serialize};
+ use shared_types::response::StringIDResponse;
+ use utoipa::ToSchema;
+ 
++use crate::error_response::Result;
+ use crate::http::extractors::UserPermissionsState;
+-use ai_chat_core::models::{ChatErr, CreateChatArgs, GetChatResponse, PatchChatArgs, Result};
++use ai_chat_core::models::{ChatErr, CreateChatArgs, GetChatResponse, PatchChatArgs};
+ use ai_chat_core::ports::ChatService;
+ 
+ /// Shared state for the chat router, wrapping a [`ChatService`] implementation,
+diff --git a/crates/comms/ai_chat/inbound/src/lib.rs b/crates/comms/ai_chat/inbound/src/lib.rs
+index f00d4c1a456..8ac08a71bc8 100644
+--- a/crates/comms/ai_chat/inbound/src/lib.rs
++++ b/crates/comms/ai_chat/inbound/src/lib.rs
+@@ -3,7 +3,7 @@
+ //!
+ //! Inbound adapters for the chat domain.
+ 
+-mod error_response;
++pub mod error_response;
+ 
+ #[cfg(feature = "attachment")]
+ pub mod attachment;
+diff --git a/crates/comms/ai_chat/outbound/Cargo.toml b/crates/comms/ai_chat/outbound/Cargo.toml
+index f08d520a8b8..508a5ecc31e 100644
+--- a/crates/comms/ai_chat/outbound/Cargo.toml
++++ b/crates/comms/ai_chat/outbound/Cargo.toml
+@@ -15,7 +15,6 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ ai_chat_core = { workspace = true, default-features = false }
+ anyhow = { workspace = true }
+ attachment = { workspace = true }
+-chat_id = { workspace = true }
+ chat_message = { workspace = true, features = ["schema"] }
+ chrono = { workspace = true }
+ entity_access = { workspace = true }

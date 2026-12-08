@@ -61,6 +61,19 @@ type Args = {
   projectionQueueArn: pulumi.Input<string>;
   /** S3 buckets the service needs access to. */
   bucketArns: (pulumi.Output<string> | string)[];
+  /**
+   * The bucket of teammate runtime releases (`TEAMMATE_RUNTIME_BUCKET`): the
+   * service reads its release records and presigns bundle downloads under
+   * `agent-runtime-bundles/`, presigns image file downloads under
+   * `firecracker-images/`, and touches nothing else in it.
+   */
+  teammateRuntimeBucket: string;
+  /**
+   * Whether operators can open a shell in a task with ECS Exec (`aws ecs
+   * execute-command`): the service's `enableExecuteCommand` and the task
+   * role's Session Manager channels. Stack config `operator_exec`.
+   */
+  operatorExec: boolean;
 };
 
 /**
@@ -103,6 +116,7 @@ export class AgentHarnessService extends pulumi.ComponentResource {
       secretKeyArns,
       queueArns,
       bucketArns,
+      teammateRuntimeBucket,
     } = args;
 
     this.domain = getServiceUrl(ServiceUrl.AGENT_HARNESS_SERVICE_URL);
@@ -233,6 +247,71 @@ export class AgentHarnessService extends pulumi.ComponentResource {
           )
         : undefined;
 
+    // The release rollout pass lists and reads the release records, and
+    // guests download bundles through URLs it presigns with this role, so
+    // those need GetObject too. Listing is limited to the runtime's prefix,
+    // so the shared bucket's other keys stay hidden; S3 then answers a
+    // missing record with 403, and the catalog confirms it is missing with a
+    // listing of its exact key.
+    const teammateRuntimeBucketArn = `arn:aws:s3:::${teammateRuntimeBucket}`;
+    const teammateRuntimePolicy = new aws.iam.Policy(
+      `${BASE_NAME}-teammate-runtime-policy`,
+      {
+        name: `${BASE_NAME}-teammate-runtime-policy-${stack}`,
+        policy: {
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Effect: 'Allow',
+              Action: ['s3:GetObject'],
+              // Image files are only presigned for hosts to download.
+              Resource: [
+                `${teammateRuntimeBucketArn}/agent-runtime-bundles/*`,
+                `${teammateRuntimeBucketArn}/firecracker-images/*`,
+              ],
+            },
+            {
+              Effect: 'Allow',
+              Action: ['s3:ListBucket'],
+              Resource: [teammateRuntimeBucketArn],
+              Condition: {
+                StringLike: { 's3:prefix': ['agent-runtime-bundles/*'] },
+              },
+            },
+          ],
+        },
+        tags,
+      },
+      { parent: this }
+    );
+
+    // ECS Exec's channels, which the task's SSM agent opens as the task role.
+    const operatorExecPolicy = args.operatorExec
+      ? new aws.iam.Policy(
+          `${BASE_NAME}-operator-exec-policy`,
+          {
+            name: `${BASE_NAME}-operator-exec-policy-${stack}`,
+            policy: {
+              Version: '2012-10-17',
+              Statement: [
+                {
+                  Effect: 'Allow',
+                  Action: [
+                    'ssmmessages:CreateControlChannel',
+                    'ssmmessages:CreateDataChannel',
+                    'ssmmessages:OpenControlChannel',
+                    'ssmmessages:OpenDataChannel',
+                  ],
+                  Resource: '*',
+                },
+              ],
+            },
+            tags,
+          },
+          { parent: this }
+        )
+      : undefined;
+
     this.role = new aws.iam.Role(
       `${BASE_NAME}-role`,
       {
@@ -253,7 +332,9 @@ export class AgentHarnessService extends pulumi.ComponentResource {
           secretsManagerPolicy.arn,
           queuePolicy.arn,
           efsPolicy.arn,
+          teammateRuntimePolicy.arn,
           ...(s3Policy ? [s3Policy.arn] : []),
+          ...(operatorExecPolicy ? [operatorExecPolicy.arn] : []),
         ],
         tags,
       },
@@ -471,6 +552,7 @@ export class AgentHarnessService extends pulumi.ComponentResource {
         deploymentMaximumPercent: 200,
         // Keep dev and production replicated, including during rolling updates.
         desiredCount: 2,
+        enableExecuteCommand: args.operatorExec,
         // ALB checks /health every 10s and fails the target after two
         // misses (~20s). HTTP does not listen until after DB, AWS config,
         // and JWT secrets, so a 0s grace period trips the circuit breaker

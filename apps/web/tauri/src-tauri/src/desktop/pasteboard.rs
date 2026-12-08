@@ -59,9 +59,6 @@ fn stage_file(
     source: &std::path::Path,
     staging_dir: &std::path::Path,
 ) -> Result<StagedPasteboardFile, String> {
-    use sha2::{Digest, Sha256};
-    use std::io::Read;
-
     let name = source
         .file_name()
         .and_then(|name| name.to_str())
@@ -74,24 +71,8 @@ fn stage_file(
     let size = std::fs::copy(source, &target)
         .map_err(|error| format!("failed to stage pasted file: {error}"))?;
 
-    let mut file = std::fs::File::open(&target)
-        .map_err(|error| format!("failed to open staged file: {error}"))?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0; 1024 * 1024];
-    loop {
-        let read = file
-            .read(&mut buffer)
-            .map_err(|error| format!("failed to hash staged file: {error}"))?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-    }
-    let sha256 = hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let (sha256, _) = super::upload_files::sha256_file(&target)
+        .map_err(|error| format!("failed to hash staged file: {error}"))?;
 
     Ok(StagedPasteboardFile {
         mime_type: mime_guess::from_path(&name)

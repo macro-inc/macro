@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT request.id, request.lease_holder IS NOT NULL AS \"attempted!\"\n            FROM agent_runtime_update request\n            JOIN hosted_runtime computer ON computer.id = request.computer_id\n            WHERE request.outcome IS NULL AND request.lease_until <= now()\n              AND computer.host_id = ANY($1)\n              AND (request.channel IS NULL\n                   OR pg_try_advisory_xact_lock(\n                          hashtextextended('release-rollout:' || request.channel, 0)))\n            ORDER BY request.lease_until, request.id LIMIT 1\n            FOR UPDATE OF request SKIP LOCKED\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "attempted!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "9d02d0e7e100f4d295bec5351499410664b6406cc68461c31d6885a9c8bc3a23"
+}

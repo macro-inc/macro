@@ -1,0 +1,23 @@
+[package]
+edition = "2024"
+name = "entity_registry_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+bot_id = { workspace = true }
+chrono = { workspace = true }
+macro_authorization_core = { workspace = true, default-features = false }
+model_owner = { workspace = true }
+shared_entity_registry = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true, features = ["test-utils"] }
+harness_id = { workspace = true }
+macro_user_id = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+uuid = { workspace = true, features = ["v7"] }

@@ -2,6 +2,7 @@ import { match } from 'ts-pattern';
 import { sentenceText } from './knobs';
 import type { StepDraft } from './routine-steps';
 import { eventScopeKind, type RoutineTriggerDraft } from './routine-triggers';
+import { mentionsAsText } from './template';
 
 const firstLine = (value: string) => value.trim().split('\n')[0]?.trim() ?? '';
 
@@ -15,7 +16,7 @@ export function stepHeadline(step: StepDraft): {
     .returnType<{ title: string; summary: string; mode?: string }>()
     .with({ kind: 'agent' }, (step) => ({
       title: 'Ask AI',
-      summary: firstLine(step.instructions),
+      summary: firstLine(mentionsAsText(step.instructions)),
     }))
     .with({ kind: 'code' }, (step) => ({
       title: step.title.trim() || 'Run code',

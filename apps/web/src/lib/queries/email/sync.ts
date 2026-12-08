@@ -2,16 +2,14 @@ import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_INBOX_SYNC_STATUS } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { queryClient } from '@queries/client';
+import { revalidateMailFolderLists } from '@queries/soup/graphql/mail-list-revalidation';
 import { invalidateAllSoup } from '@queries/soup/normalized-cache';
-import {
-  BackfillStatus,
-  type RefreshEmailEvent,
-  RefreshEmailEventOneOfOneoneEvent,
-  RefreshEmailEventOneOfOnethreeEvent,
-} from '@service-email/generated/schemas';
+import { BackfillStatus } from '@service-email/generated/schemas/backfillStatus';
+import type { RefreshEmailEvent } from '@service-email/generated/schemas/refreshEmailEvent';
+import { RefreshEmailEventOneOfOneoneEvent } from '@service-email/generated/schemas/refreshEmailEventOneOfOneoneEvent';
+import { RefreshEmailEventOneOfOnethreeEvent } from '@service-email/generated/schemas/refreshEmailEventOneOfOnethreeEvent';
 import { leadingAndTrailing, throttle } from '@solid-primitives/scheduled';
 import { clearBackfillProgress, setBackfillProgress } from './backfill';
-import { invalidateEmailFolderQueries } from './folder-cache';
 import { emailKeys } from './keys';
 import { invalidateEmailLinks } from './link';
 
@@ -25,7 +23,7 @@ const throttledBackfillSoupRefresh = leadingAndTrailing(
 
 const throttledFolderRefresh = leadingAndTrailing(
   throttle,
-  () => fireAndForget(invalidateEmailFolderQueries(), 'email-folders'),
+  () => fireAndForget(revalidateMailFolderLists(), 'email-folders'),
   BACKFILL_SOUP_REFRESH_INTERVAL
 );
 
@@ -42,15 +40,15 @@ function asRefreshEmailEvent(payload: unknown): RefreshEmailEvent | undefined {
 /**
  * Handles `refresh_email` websocket events. Steady-state mutations
  * (`upsert_message`, `update_labels`, `delete_message`) already invalidate soup
- * through the notification-driven path. Spam/Trash use isolated REST previews,
- * so refresh those lists explicitly without refetching cache-maintained views.
+ * through the notification-driven path. Spam/Trash lists have no local folder
+ * membership, so read them again without refetching cache-maintained views.
  *
  * Backfill produces no notifications, so these are its only refresh signals.
  * `backfill_progress` carries live progress: it refetches soup (throttled,
  * because the backend emits one event per batch of threads) and on `complete`
  * refetches the links list so the inbox's `sync_status` settles out of
- * `SYNCING`, with a toast. The legacy `backfill` event now only signals
- * failure. `photo_synced` refetches the links list so the inbox's derived
+ * `SYNCING`, with a toast. The `backfill` event carries a folder import's
+ * completion, without thread counts, or a legacy job's failure. `photo_synced` refetches the links list so the inbox's derived
  * `photo_url` lands once its self-contact photo finishes uploading.
  * `focus_updated` belongs to the mounted Focus list (see `useEmailFocusQuery`).
  */
@@ -76,6 +74,7 @@ export function handleRefreshEmail(payload: unknown): void {
   if (event.event === 'link_removed') {
     clearBackfillProgress(event.link_id);
     invalidateAllSoup();
+    fireAndForget(revalidateMailFolderLists(), 'email-folders');
     invalidateEmailLinks();
     return;
   }
@@ -87,9 +86,17 @@ export function handleRefreshEmail(payload: unknown): void {
     return;
   }
 
-  // Backfill failed — settle the links row out of `SYNCING` and surface it.
-  // Progress and completion now arrive as `backfill_progress` instead.
+  // Folder imports (IMAP) have no thread counts, so they send completion
+  // here; legacy jobs also send failure here. Counted jobs report progress
+  // and completion as `backfill_progress` instead.
   if (event.event === 'backfill') {
+    if (event.status === BackfillStatus.complete) {
+      throttledBackfillSoupRefresh();
+      throttledFolderRefresh();
+      clearBackfillProgress(event.link_id);
+      invalidateEmailLinks();
+      return;
+    }
     if (event.status === BackfillStatus.failed) {
       clearBackfillProgress(event.link_id);
       invalidateEmailLinks();
@@ -106,6 +113,7 @@ export function handleRefreshEmail(payload: unknown): void {
   // `SYNCING` with a toast.
   if (event.event === RefreshEmailEventOneOfOnethreeEvent.backfill_progress) {
     throttledBackfillSoupRefresh();
+    throttledFolderRefresh();
 
     if (event.status === BackfillStatus.complete) {
       clearBackfillProgress(event.link_id);

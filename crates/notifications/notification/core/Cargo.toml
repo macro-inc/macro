@@ -1,0 +1,53 @@
+[package]
+edition = "2024"
+name = "notification_core"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tool = ["dep:schemars", "notification_state/schema"]
+clear_ios_push = []
+docs = ["dep:aquamarine"]
+schema = ["dep:utoipa", "macro_user_id/schema", "notification_state/schema"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+aquamarine = { version = "0.6", optional = true }
+broadcast = { workspace = true }
+chrono = { workspace = true }
+cowlike = { workspace = true }
+either = { workspace = true }
+entity_kind = { workspace = true }
+futures = { workspace = true }
+hex = { workspace = true }
+hmac = { workspace = true }
+itertools = { workspace = true }
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_event_topics = { workspace = true }
+macro_user_id = { workspace = true }
+notification_state = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+pagination_types = { workspace = true }
+rate_limit_core = { workspace = true, default-features = false }
+rootcause = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+tokio-retry = { workspace = true }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+url = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
+rate_limit_core = { workspace = true, default-features = false, features = ["testing"] }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }

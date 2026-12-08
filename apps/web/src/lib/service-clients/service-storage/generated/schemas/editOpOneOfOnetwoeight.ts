@@ -4,21 +4,17 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { AnimationSpec } from './animationSpec';
 import type { EditOpOneOfOnetwoeightOp } from './editOpOneOfOnetwoeightOp';
 
 /**
- * Replaces a slide's animations (its main sequence, which plays as the
-presenter clicks through the slide) with these, in playback order;
-`[]` removes them all. An entry matching an animation the slide has
-(same shape, class, effect, and paragraph, and direction when given)
-keeps it, with its other settings unless the entry gives them, so
-listing the current animations in a new order reorders them.
-Animations started by clicking a shape (triggers) are kept.
+ * Changes a slide's layout. Placeholders are matched to the new layout's
+placeholders by type and index and take their position; placeholders
+without a match stay where they are. Content is kept, and the new
+layout's other placeholders are added empty.
  */
 export type EditOpOneOfOnetwoeight = {
-  /** Animations in playback order. */
-  animations: AnimationSpec[];
+  /** Layout name (e.g. "Title Only"), as listed in the deck's layouts. */
+  layout: string;
   op: EditOpOneOfOnetwoeightOp;
   /**
    * Slide id.

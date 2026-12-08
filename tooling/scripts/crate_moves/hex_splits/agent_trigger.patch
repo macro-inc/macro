@@ -1,0 +1,850 @@
+diff --git a/crates/agents/agent_trigger/core/Cargo.toml b/crates/agents/agent_trigger/core/Cargo.toml
+index fdd1c3266a8..33fbb4a6fc9 100644
+--- a/crates/agents/agent_trigger/core/Cargo.toml
++++ b/crates/agents/agent_trigger/core/Cargo.toml
+@@ -5,44 +5,45 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-admission = ["dep:ai_billing"]
+-outbound = ["admission", "channels/ports"]
++admission = ["dep:ai_billing_core", "dep:ai_usage_core"]
++outbound = ["admission", "channels_core/ports"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-agent_session = { workspace = true }
+-ai_billing = { workspace = true, optional = true }
++agent_session_core = { workspace = true }
++ai_billing_core = { workspace = true, optional = true }
++ai_usage_core = { workspace = true, optional = true }
+ anyhow = { workspace = true }
+ async-trait = { workspace = true }
+ bot_id = { workspace = true }
+ bots = { workspace = true, features = ["ports"] }
+ channel_sender = { workspace = true }
+-channels = { workspace = true, default-features = true, features = ["ports"] }
++channels_core = { workspace = true, default-features = true, features = ["ports"] }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, features = ["ports"] }
+-macro_event_broker = { workspace = true }
++entity_access_core = { workspace = true, features = ["ports"] }
++macro_event_broker_core = { workspace = true }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+-messages = { workspace = true, default-features = true, features = ["broker", "ports"] }
+-project = { workspace = true, features = ["ports"] }
+-properties = { workspace = true }
++messages_core = { workspace = true, default-features = true, features = ["broker", "ports"] }
++project_core = { workspace = true, features = ["ports"] }
++properties_core = { workspace = true }
+ properties_types = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+ sha2 = { workspace = true }
+ strum = { workspace = true }
+-system_properties = { workspace = true }
++system_properties_core = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true, features = ["rt", "time"] }
+ tracing = { workspace = true }
+ trigger_context = { workspace = true }
+ 
+ [dev-dependencies]
+-agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
++agent_session_core = { workspace = true, features = ["test-utils"] }
+ bot_id = { workspace = true, features = ["test-utils"] }
+-messages = { workspace = true, default-features = true, features = ["test-utils"] }
++messages_core = { workspace = true, features = ["test-utils"] }
+ mockall = { workspace = true }
+ model_owner = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/agents/agent_trigger/core/src/broker_events.rs b/crates/agents/agent_trigger/core/src/broker_events.rs
+index 2659e3d89e9..095f7f946b5 100644
+--- a/crates/agents/agent_trigger/core/src/broker_events.rs
++++ b/crates/agents/agent_trigger/core/src/broker_events.rs
+@@ -8,15 +8,15 @@
+ //! beside them, which those consumers drop as unknown: only the new surface
+ //! waits for them to roll, never a channel mention.
+ 
+-use agent_session::domain::model::AgentSessionId;
++use agent_session_core::model::AgentSessionId;
+ use bot_id::BotId;
+-use channels::domain::broker_events::{ChannelEventAttachment, ChannelMessagePostedMetadata};
+-use channels::domain::models::ChannelType;
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use channels_core::broker_events::{ChannelEventAttachment, ChannelMessagePostedMetadata};
++use channels_core::models::ChannelType;
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroAgentSessionsTopic;
+ use macro_uuid::Uuid;
+-use messages::domain::events::{MessageEventAttachment, MessagePostedMetadata};
+-use messages::domain::models::MessageParent;
++use messages_core::events::{MessageEventAttachment, MessagePostedMetadata};
++use messages_core::models::MessageParent;
+ use serde::{Deserialize, Serialize};
+ 
+ use trigger_context::TriggerContext;
+diff --git a/crates/agents/agent_trigger/core/src/context.rs b/crates/agents/agent_trigger/core/src/context.rs
+index 88ea5956701..258ff18b559 100644
+--- a/crates/agents/agent_trigger/core/src/context.rs
++++ b/crates/agents/agent_trigger/core/src/context.rs
+@@ -1,7 +1,7 @@
+ //! Reading why an agent was called, for the trigger events that call it.
+ 
+-use agent_session::domain::error::Result;
+-use messages::domain::events::MessagePostedMetadata;
++use agent_session_core::error::Result;
++use messages_core::events::MessagePostedMetadata;
+ use trigger_context::{
+     AddressedBy, ContextPerson, DiscussionContext, FollowUpContext, TriggerContext,
+ };
+diff --git a/crates/agents/agent_trigger/core/src/conversations.rs b/crates/agents/agent_trigger/core/src/conversations.rs
+index 9ed64c4b76a..1c3c38cc835 100644
+--- a/crates/agents/agent_trigger/core/src/conversations.rs
++++ b/crates/agents/agent_trigger/core/src/conversations.rs
+@@ -1,13 +1,13 @@
+ //! Routing for a channel where an agent persona converses: messages there are
+ //! turns for it, with no mention needed.
+ 
+-use agent_session::domain::{
++use agent_session_core::{
+     agent_conversation::{AgentConversation, AgentConversationRepo},
+     error::{AgentSessionError, Result},
+ };
+ use bots::domain::ports::{AgentDmEligibility, BotError};
+-use channels::domain::channel_agents::{ChannelAgentKind, ChannelAgentRepo};
+-use messages::domain::{events::MessagePostedMetadata, models::MessageParent};
++use channels_core::channel_agents::{ChannelAgentKind, ChannelAgentRepo};
++use messages_core::{events::MessagePostedMetadata, models::MessageParent};
+ 
+ use super::broker_events::TriggerDecision;
+ 
+diff --git a/crates/agents/agent_trigger/core/src/conversations/test.rs b/crates/agents/agent_trigger/core/src/conversations/test.rs
+index aab843b22dc..70b3e3f05bd 100644
+--- a/crates/agents/agent_trigger/core/src/conversations/test.rs
++++ b/crates/agents/agent_trigger/core/src/conversations/test.rs
+@@ -1,7 +1,7 @@
+ use super::*;
+-use agent_session::domain::{agent_conversation::ConversationSession, model::AgentSessionId};
++use agent_session_core::{agent_conversation::ConversationSession, model::AgentSessionId};
+ use bot_id::BotId;
+-use channels::domain::{channel_agents::ChannelAgent, ports::ChannelMutationErr};
++use channels_core::{channel_agents::ChannelAgent, ports::ChannelMutationErr};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use std::sync::{
+diff --git a/crates/agents/agent_trigger/core/src/processing.rs b/crates/agents/agent_trigger/core/src/processing.rs
+index c38cd9f5453..1035881b7c9 100644
+--- a/crates/agents/agent_trigger/core/src/processing.rs
++++ b/crates/agents/agent_trigger/core/src/processing.rs
+@@ -1,12 +1,12 @@
+ //! Shared committed-post processing for agent trigger consumers.
+ 
+-use agent_session::domain::error::AgentSessionError;
+-use agent_session::domain::ports::AgentSessionRepo;
+-use channels::domain::models::ChannelType;
+-use macro_event_broker::{EventBrokerError, MacroEvent as _, MacroEventBroker};
++use agent_session_core::error::AgentSessionError;
++use agent_session_core::ports::AgentSessionRepo;
++use channels_core::models::ChannelType;
++use macro_event_broker_core::{EventBrokerError, MacroEvent as _, MacroEventBroker};
+ use macro_uuid::Uuid;
+-use messages::domain::events::MessagePostedMetadata;
+-use messages::domain::models::MessageParent;
++use messages_core::events::MessagePostedMetadata;
++use messages_core::models::MessageParent;
+ 
+ use super::broker_events::{AgentSessionMacroEvent, AgentTriggerEventName};
+ use super::context::{DiscussionReader, discussion_trigger};
+@@ -35,7 +35,7 @@ pub trait ChannelTypeLookup: Send + Sync + 'static {
+     fn channel_type(
+         &self,
+         channel_id: Uuid,
+-    ) -> impl Future<Output = agent_session::domain::error::Result<Option<ChannelType>>> + Send;
++    ) -> impl Future<Output = agent_session_core::error::Result<Option<ChannelType>>> + Send;
+ }
+ 
+ /// Failure while evaluating or publishing one message event.
+@@ -43,7 +43,7 @@ pub trait ChannelTypeLookup: Send + Sync + 'static {
+ pub enum ProcessMessageEventError {
+     /// The assignment's discussion could not be read or created.
+     #[error("failed to open the task assignment discussion: {0}")]
+-    Discussion(#[source] messages::domain::ports::MessageError),
++    Discussion(#[source] messages_core::ports::MessageError),
+     /// Trigger evaluation could not read its session or bot context.
+     #[error(transparent)]
+     Evaluate(#[from] AgentSessionError),
+diff --git a/crates/agents/agent_trigger/core/src/project_assignment.rs b/crates/agents/agent_trigger/core/src/project_assignment.rs
+index 8d7a0d698e7..3ead0e325a5 100644
+--- a/crates/agents/agent_trigger/core/src/project_assignment.rs
++++ b/crates/agents/agent_trigger/core/src/project_assignment.rs
+@@ -3,18 +3,21 @@
+ use std::collections::HashMap;
+ 
+ use channel_sender::ChannelSender;
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{AccessError, BotAccessScope, EntityAccessReceipt, EntityType, RequiredPermission},
+     ports::EntityAccessService,
+ };
+-use project::domain::{
++use project_core::{
+     events::InitiativeEventActor,
+     models::{InitiativeError, InitiativeId},
+ };
+-use properties::domain::events::EntityPropertyUpdatedMetadata;
+-use properties::{EditReceipt, PropertiesErr, PropertiesService, ViewReceipt};
++use properties_core::error::PropertiesErr;
++use properties_core::events::EntityPropertyUpdatedMetadata;
++use properties_core::model::{EditReceipt, ViewReceipt};
++use properties_core::service::PropertiesService;
+ use properties_types::{EntityType as PropertyEntityType, service::property_value::PropertyValue};
+-use system_properties::{SystemPropertiesService, SystemPropertyKey};
++use system_properties_core::model::SystemPropertyKey;
++use system_properties_core::service::SystemPropertiesService;
+ 
+ #[cfg(test)]
+ mod test;
+diff --git a/crates/agents/agent_trigger/core/src/project_assignment/test.rs b/crates/agents/agent_trigger/core/src/project_assignment/test.rs
+index 16968315bca..0c9649261ca 100644
+--- a/crates/agents/agent_trigger/core/src/project_assignment/test.rs
++++ b/crates/agents/agent_trigger/core/src/project_assignment/test.rs
+@@ -1,12 +1,12 @@
+ use super::*;
+ use channel_sender::ChannelSender;
+ use chrono::Utc;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, Entity, EntityAccessReceipt, EntityPermission, RequiredPermission,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+-use project::domain::events::InitiativeEventActor;
++use project_core::events::InitiativeEventActor;
+ use properties_types::shared::EntityReference;
+ 
+ fn user() -> MacroUserIdStr<'static> {
+diff --git a/crates/agents/agent_trigger/core/src/service.rs b/crates/agents/agent_trigger/core/src/service.rs
+index c817eaa7d65..d7a176c83b6 100644
+--- a/crates/agents/agent_trigger/core/src/service.rs
++++ b/crates/agents/agent_trigger/core/src/service.rs
+@@ -8,17 +8,19 @@ use std::sync::Arc;
+ mod test;
+ 
+ #[cfg(feature = "admission")]
+-use ai_billing::{AiAdmissionService, AiFeature, DisabledAiAdmissionService};
++use ai_billing_core::{AiAdmissionService, DisabledAiAdmissionService};
++#[cfg(feature = "admission")]
++use ai_usage_core::AiFeature;
+ 
+-use agent_session::domain::error::Result;
+-use agent_session::domain::model::{AgentSession, AgentSessionId, ThreadSession};
+-use agent_session::domain::ports::AgentSessionRepo;
++use agent_session_core::error::Result;
++use agent_session_core::model::{AgentSession, AgentSessionId, ThreadSession};
++use agent_session_core::ports::AgentSessionRepo;
+ use bot_id::BotId;
+ use bots::domain::models::{Agent, AgentChannelScope, Bot, BotKind, BotOwner};
+-use entity_access::domain::models::EntityAccessReceipt;
+-use messages::domain::mentions::bot_mention_ids;
+-use messages::domain::service::MessageWrite;
+-use messages::domain::{events::MessagePostedMetadata, models::MessageParent};
++use entity_access_core::models::EntityAccessReceipt;
++use messages_core::mentions::bot_mention_ids;
++use messages_core::service::MessageWrite;
++use messages_core::{events::MessagePostedMetadata, models::MessageParent};
+ 
+ use channel_sender::ChannelSender;
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -29,7 +31,7 @@ use crate::thread_window::{ThreadMessage, render_transcript, thread_window};
+ use crate::yield_event::{
+     AgentSessionEventDecision, NoEventReason, PotentialTriggerEvent, is_own_message, yield_event,
+ };
+-use messages::domain::agent_hops::{MAX_AGENT_HOPS, agent_hops};
++use messages_core::agent_hops::{MAX_AGENT_HOPS, agent_hops};
+ 
+ /// Messages kept either side of a point where the agent spoke or was spoken to.
+ /// Wide enough to carry the exchange around it, narrow enough that a long
+diff --git a/crates/agents/agent_trigger/core/src/service/test.rs b/crates/agents/agent_trigger/core/src/service/test.rs
+index ffa48ff42d4..53a7f765f84 100644
+--- a/crates/agents/agent_trigger/core/src/service/test.rs
++++ b/crates/agents/agent_trigger/core/src/service/test.rs
+@@ -6,16 +6,16 @@ mod call;
+ mod configured_agent;
+ mod task_assignment;
+ 
+-use agent_session::domain::error::AgentSessionError;
+-use agent_session::domain::model::{AgentSession, AgentSessionId, SessionStatus, ThreadSession};
+-use agent_session::domain::ports::MockAgentSessionRepo;
++use agent_session_core::error::AgentSessionError;
++use agent_session_core::model::{AgentSession, AgentSessionId, SessionStatus, ThreadSession};
++use agent_session_core::ports::MockAgentSessionRepo;
+ use bots::domain::models::{Agent, AgentChannelScope, AgentMcpServers, Bot, BotKind, BotOwner};
+ use channel_sender::ChannelSender;
+ use chrono::Utc;
+ use macro_user_id::cowlike::CowLike;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+-use messages::domain::models::SimpleMention;
++use messages_core::models::SimpleMention;
+ 
+ use crate::broker_events::TriggerDecision;
+ 
+@@ -94,7 +94,7 @@ fn system_bot(bot_id: BotId) -> Bot {
+ 
+ fn message(mentions: Vec<SimpleMention>) -> MessagePostedMetadata {
+     MessagePostedMetadata {
+-        parent: messages::domain::models::MessageParent::Channel(Uuid::from_u128(1)),
++        parent: messages_core::models::MessageParent::Channel(Uuid::from_u128(1)),
+         message_id: Uuid::from_u128(2),
+         thread_id: Some(Uuid::from_u128(3)),
+         root_id: Uuid::from_u128(3),
+@@ -114,7 +114,7 @@ fn session(id: AgentSessionId, bot_id: BotId) -> AgentSession {
+         pull_request_url: None,
+         task_id: None,
+         id,
+-        name: agent_session::domain::model::DEFAULT_AGENT_SESSION_NAME.to_owned(),
++        name: agent_session_core::model::DEFAULT_AGENT_SESSION_NAME.to_owned(),
+         archived: None,
+         owner_id: model_owner::Owner::User(
+             MacroUserIdStr::try_from_email("owner@example.com").expect("valid macro user id"),
+@@ -127,7 +127,7 @@ fn session(id: AgentSessionId, bot_id: BotId) -> AgentSession {
+         harness: "harness".to_owned(),
+         repo_url: Some("https://example.com/repo".to_owned()),
+         workspace: "/workspace".to_owned(),
+-        sandbox_size: agent_session::domain::model::SandboxSize::Default,
++        sandbox_size: agent_session_core::model::SandboxSize::Default,
+         instructions: None,
+         mcp_servers: Default::default(),
+         acp_session_id: None,
+@@ -135,8 +135,8 @@ fn session(id: AgentSessionId, bot_id: BotId) -> AgentSession {
+         status: SessionStatus::NoMessages,
+         created_at: Utc::now(),
+         modified_at: Utc::now(),
+-        source: agent_session::domain::model::SessionSource::User,
+-        visibility: agent_session::domain::model::SessionVisibility::Listed,
++        source: agent_session_core::model::SessionSource::User,
++        visibility: agent_session_core::model::SessionVisibility::Listed,
+     }
+ }
+ 
+@@ -213,7 +213,7 @@ fn allow_invocation(
+     parent: &MessageParent,
+     root_id: Uuid,
+ ) -> std::pin::Pin<Box<dyn Future<Output = Result<Option<AuthorizedInvocation>>> + Send>> {
+-    use entity_access::domain::models::{AccessLevel, Entity, EntityPermission, ParticipantRole};
++    use entity_access_core::models::{AccessLevel, Entity, EntityPermission, ParticipantRole};
+     let access = EntityAccessReceipt::try_new_authenticated_user(
+         user.clone(),
+         Entity {
+diff --git a/crates/agents/agent_trigger/core/src/service/test/admission.rs b/crates/agents/agent_trigger/core/src/service/test/admission.rs
+index abf312c2e78..3edcaa9ff6a 100644
+--- a/crates/agents/agent_trigger/core/src/service/test/admission.rs
++++ b/crates/agents/agent_trigger/core/src/service/test/admission.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use ai_billing::{AdmissionFuture, AiAdmissionError, DenyReason};
++use ai_billing_core::{AdmissionFuture, AiAdmissionError, DenyReason};
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ 
+ struct Admission {
+@@ -45,7 +45,7 @@ async fn rejection_skips_the_entire_judge_including_image_preparation_and_acks()
+             if with_image {
+                 posted
+                     .attachments
+-                    .push(messages::domain::events::MessageEventAttachment {
++                    .push(messages_core::events::MessageEventAttachment {
+                         attachment_id: Uuid::from_u128(5),
+                         entity_type: "static_image".to_owned(),
+                         entity_id: "image-to-caption".to_owned(),
+diff --git a/crates/agents/agent_trigger/core/src/sources.rs b/crates/agents/agent_trigger/core/src/sources.rs
+index 6bdf7fd609e..5f702b04e27 100644
+--- a/crates/agents/agent_trigger/core/src/sources.rs
++++ b/crates/agents/agent_trigger/core/src/sources.rs
+@@ -13,12 +13,12 @@ mod test;
+ use super::processing::TriggerInput;
+ use super::project_assignment::ProjectTaskAdded;
+ use super::task_assignment::TaskAssignment;
+-use macro_event_broker::{MacroEvent as _, MacroEventCollection};
++use macro_event_broker_core::{MacroEvent as _, MacroEventCollection};
+ use macro_uuid::Uuid;
+-use messages::outbound::broker::{MessageMacroEvent, MessageTopicEvent};
+-use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
++use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
++use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
+ 
+-macro_event_broker::declare_topics!(MessageTriggerEvents: MessageMacroEvent, PropertyMacroEvent);
++macro_event_broker_core::declare_topics!(MessageTriggerEvents: MessageMacroEvent, PropertyMacroEvent);
+ 
+ /// A decoded broker record from the trigger source.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+diff --git a/crates/agents/agent_trigger/core/src/sources/test.rs b/crates/agents/agent_trigger/core/src/sources/test.rs
+index 7feffce3172..481899c70d9 100644
+--- a/crates/agents/agent_trigger/core/src/sources/test.rs
++++ b/crates/agents/agent_trigger/core/src/sources/test.rs
+@@ -1,10 +1,10 @@
+ use super::*;
+ use channel_sender::ChannelSender;
+ use chrono::Utc;
+-use macro_event_broker::MessageParts;
++use macro_event_broker_core::MessageParts;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::events::MessagePostedMetadata;
+-use messages::domain::models::MessageParent;
++use messages_core::events::MessagePostedMetadata;
++use messages_core::models::MessageParent;
+ 
+ struct Record {
+     topic: &'static str,
+@@ -24,12 +24,12 @@ impl MessageParts for Record {
+     }
+ }
+ 
+-fn record<E: macro_event_broker::MacroEvent>(event: &E) -> Record
++fn record<E: macro_event_broker_core::MacroEvent>(event: &E) -> Record
+ where
+     E::EventPayload: serde::Serialize,
+ {
+     Record {
+-        topic: <<E::EventPayload as macro_event_broker::TopicEvent>::Topic as macro_event_broker::Topic>::TOPIC_STR,
++        topic: <<E::EventPayload as macro_event_broker_core::TopicEvent>::Topic as macro_event_broker_core::Topic>::TOPIC_STR,
+         key: event.key().to_owned(),
+         payload: serde_json::to_vec(event.event()).unwrap(),
+     }
+@@ -66,7 +66,7 @@ fn the_message_source_carries_the_persisted_parent_through() {
+         })
+     );
+ 
+-    let patched = MessageMacroEvent::patched(messages::domain::events::MessagePatchedMetadata {
++    let patched = MessageMacroEvent::patched(messages_core::events::MessagePatchedMetadata {
+         completed_reply: None,
+         parent: MessageParent::parse("document", "doc-1").unwrap(),
+         message_id: Uuid::from_u128(2),
+@@ -94,12 +94,12 @@ fn the_trigger_reads_messages_and_properties() {
+ 
+ #[test]
+ fn a_task_joining_a_project_decodes_as_a_project_addition() {
+-    use project::domain::models::InitiativeId;
+-    use properties::domain::events::EntityPropertyUpdatedMetadata;
++    use project_core::models::InitiativeId;
++    use properties_core::events::EntityPropertyUpdatedMetadata;
+     use properties_types::{
+         EntityType, service::property_value::PropertyValue, shared::EntityReference,
+     };
+-    use system_properties::SystemPropertyKey;
++    use system_properties_core::model::SystemPropertyKey;
+ 
+     let project = InitiativeId::generate();
+     let user = MacroUserIdStr::try_from_email("asker@example.com").unwrap();
+@@ -143,14 +143,14 @@ fn completed_bot_reply_mentions_reach_the_existing_trigger_path() {
+         sender: ChannelSender::new_from_bot(bot_id::MACRO_NEW_BOT_ID),
+         triggered_by: Some(sender().as_ref().to_owned()),
+         content: "handoff".into(),
+-        mentions: vec![messages::domain::models::SimpleMention {
++        mentions: vec![messages_core::models::SimpleMention {
+             entity_type: "bot".into(),
+             entity_id: bot_id::CURSOR_BOT_ID.into_storage_id().to_string(),
+         }],
+         attachments: vec![],
+         created_at: Utc::now(),
+     };
+-    let patched = MessageMacroEvent::patched(messages::domain::events::MessagePatchedMetadata {
++    let patched = MessageMacroEvent::patched(messages_core::events::MessagePatchedMetadata {
+         completed_reply: Some(posted.clone()),
+         parent: posted.parent.clone(),
+         message_id: posted.message_id,
+@@ -171,9 +171,9 @@ fn completed_bot_reply_mentions_reach_the_existing_trigger_path() {
+         .as_object_mut()
+         .unwrap()
+         .remove("completed_reply");
+-    let older: messages::outbound::broker::MessageTopicEvent =
++    let older: messages_core::events::MessageTopicEvent =
+         serde_json::from_value(old_payload).unwrap();
+     assert!(
+-        matches!(older, messages::outbound::broker::MessageTopicEvent::Patched(p) if p.completed_reply.is_none())
++        matches!(older, messages_core::events::MessageTopicEvent::Patched(p) if p.completed_reply.is_none())
+     );
+ }
+diff --git a/crates/agents/agent_trigger/core/src/task_assignment.rs b/crates/agents/agent_trigger/core/src/task_assignment.rs
+index e95a85f54bd..01defb14d97 100644
+--- a/crates/agents/agent_trigger/core/src/task_assignment.rs
++++ b/crates/agents/agent_trigger/core/src/task_assignment.rs
+@@ -2,25 +2,25 @@
+ 
+ use std::collections::HashSet;
+ 
+-use agent_session::domain::error::{AgentSessionError, Result as AgentResult};
++use agent_session_core::error::{AgentSessionError, Result as AgentResult};
+ use chrono::{DateTime, Utc};
+ use trigger_context::origin::{AgentActor, Caller, Lineage};
+ use trigger_context::{TaskAssignedContext, TaskSnapshot, TriggerContext, TriggerOrigin};
+ 
+ use crate::context::PeopleDirectory;
+-use agent_session::domain::ports::AgentSessionRepo;
++use agent_session_core::ports::AgentSessionRepo;
+ use bot_id::{BotId, BotIdStr};
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+-use messages::domain::{
++use messages_core::{
+     api::MessageCommands,
+     models::{MessageAttribution, MessageParent, PostMessage, PostMessageNotificationPolicy},
+     service::MessageWrite,
+ };
+-use properties::domain::events::EntityPropertyUpdatedMetadata;
++use properties_core::events::EntityPropertyUpdatedMetadata;
+ use properties_types::{EntityType, service::property_value::PropertyValue};
+-use system_properties::SystemPropertyKey;
++use system_properties_core::model::SystemPropertyKey;
+ 
+ mod project_context;
+ pub use project_context::ProjectTaskAssignmentContext;
+@@ -64,7 +64,7 @@ pub trait TaskAssignmentContext: Send + Sync + 'static {
+     /// Missing or no-longer-task documents yield no work; read failures are retried.
+     fn task_brief(
+         &self,
+-        access: entity_access::domain::models::EntityAccessReceipt<MessageWrite>,
++        access: entity_access_core::models::EntityAccessReceipt<MessageWrite>,
+     ) -> impl Future<Output = AgentResult<Option<TaskBrief>>> + Send;
+ }
+ 
+@@ -352,10 +352,10 @@ async fn assignment_discussion(
+     assignment: &TaskAssignment,
+     bot_id: BotId,
+     discussion_id: Uuid,
+-    access: entity_access::domain::models::EntityAccessReceipt<MessageWrite>,
++    access: entity_access_core::models::EntityAccessReceipt<MessageWrite>,
+     commands: &dyn MessageCommands,
+-) -> Result<Option<messages::domain::models::Message>, ProcessMessageEventError> {
+-    use entity_access::domain::models::{BotReceiptScope, EntityAccessReceipt};
++) -> Result<Option<messages_core::models::Message>, ProcessMessageEventError> {
++    use entity_access_core::models::{BotReceiptScope, EntityAccessReceipt};
+     // Agent availability and the assigning user's capability were checked by
+     // authorize_task_assignment. The response spends that same capability.
+     let access = EntityAccessReceipt::try_new_bot(
+@@ -367,7 +367,7 @@ async fn assignment_discussion(
+         *access.entity_permission(),
+     )
+     .map_err(|_| {
+-        ProcessMessageEventError::Discussion(messages::domain::ports::MessageError::Forbidden)
++        ProcessMessageEventError::Discussion(messages_core::ports::MessageError::Forbidden)
+     })?;
+     let message = commands
+         .post_from_event(
+diff --git a/crates/agents/agent_trigger/core/src/task_assignment/project_context.rs b/crates/agents/agent_trigger/core/src/task_assignment/project_context.rs
+index 49882266db2..f262b0fda7b 100644
+--- a/crates/agents/agent_trigger/core/src/task_assignment/project_context.rs
++++ b/crates/agents/agent_trigger/core/src/task_assignment/project_context.rs
+@@ -1,10 +1,10 @@
+ //! Current project context for an authorized task assignment.
+ 
+-use agent_session::domain::error::{AgentSessionError, Result};
++use agent_session_core::error::{AgentSessionError, Result};
+ use channel_sender::ChannelSender;
+-use entity_access::domain::models::{EntityAccessAuth, EntityAccessReceipt};
+-use messages::domain::service::MessageWrite;
+-use project::domain::{events::InitiativeEventActor, lookup::InitiativeReader};
++use entity_access_core::models::{EntityAccessAuth, EntityAccessReceipt};
++use messages_core::service::MessageWrite;
++use project_core::{events::InitiativeEventActor, lookup::InitiativeReader};
+ use trigger_context::ProjectRef;
+ 
+ use crate::project_assignment::{ProjectAssignmentAccess, ProjectMemberships};
+diff --git a/crates/agents/agent_trigger/core/src/task_assignment/project_context/test.rs b/crates/agents/agent_trigger/core/src/task_assignment/project_context/test.rs
+index 65d8174f4f8..4192aa3c7c3 100644
+--- a/crates/agents/agent_trigger/core/src/task_assignment/project_context/test.rs
++++ b/crates/agents/agent_trigger/core/src/task_assignment/project_context/test.rs
+@@ -4,13 +4,13 @@ use crate::{
+     task_assignment::MockTaskAssignmentContext,
+ };
+ use bot_id::BotId;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, AccessLevel, BotReceiptScope, Entity, EntityPermission, EntityType,
+     RequiredPermission,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+-use project::domain::models::{InitiativeBasic, InitiativeError, InitiativeId};
+-use properties::{EditReceipt, ViewReceipt};
++use project_core::models::{InitiativeBasic, InitiativeError, InitiativeId};
++use properties_core::model::{EditReceipt, ViewReceipt};
+ use std::{collections::HashMap, pin::Pin};
+ use trigger_context::ProjectRef;
+ 
+diff --git a/crates/agents/agent_trigger/core/src/task_assignment/test.rs b/crates/agents/agent_trigger/core/src/task_assignment/test.rs
+index 8884d0164d5..9bedecc7903 100644
+--- a/crates/agents/agent_trigger/core/src/task_assignment/test.rs
++++ b/crates/agents/agent_trigger/core/src/task_assignment/test.rs
+@@ -1,9 +1,9 @@
+ use super::*;
+ use crate::sources::{MessageTriggerEvents, TriggerEvents};
+ use chrono::Utc;
+-use macro_event_broker::{Event, MacroEvent, MacroEventCollection};
+-use messages::domain::ports::MessageError;
+-use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, MacroEventCollection};
++use messages_core::ports::MessageError;
++use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
+ use properties_types::EntityReference;
+ 
+ fn brief() -> TaskBrief {
+@@ -133,8 +133,8 @@ fn only_task_assignees_with_an_invoking_user_trigger() {
+ 
+ fn access(
+     assignment: &TaskAssignment,
+-) -> entity_access::domain::models::EntityAccessReceipt<MessageWrite> {
+-    use entity_access::domain::models::{
++) -> entity_access_core::models::EntityAccessReceipt<MessageWrite> {
++    use entity_access_core::models::{
+         AccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
+     };
+     EntityAccessReceipt::try_new_authenticated_user(
+@@ -150,9 +150,9 @@ fn access(
+     .unwrap()
+ }
+ 
+-fn discussion(assignment: &TaskAssignment) -> messages::domain::models::Message {
+-    messages::domain::models::Message {
+-        kind: messages::domain::models::MessageKind::Message,
++fn discussion(assignment: &TaskAssignment) -> messages_core::models::Message {
++    messages_core::models::Message {
++        kind: messages_core::models::MessageKind::Message,
+         id: discussion_id(assignment.event_id, BotId::TEST_A),
+         parent: assignment.parent.clone(),
+         thread_id: None,
+@@ -175,7 +175,7 @@ fn discussion(assignment: &TaskAssignment) -> messages::domain::models::Message
+ 
+ #[tokio::test]
+ async fn opens_one_bot_response_without_the_private_prompt() {
+-    use messages::domain::api::MockMessageCommands;
++    use messages_core::api::MockMessageCommands;
+     let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+     let event_id = discussion_id(assignment.event_id, BotId::TEST_A);
+     let mut commands = MockMessageCommands::new();
+@@ -212,7 +212,7 @@ async fn opens_one_bot_response_without_the_private_prompt() {
+ 
+ #[tokio::test]
+ async fn a_replayed_assignment_reuses_its_persisted_discussion() {
+-    use messages::domain::api::MockMessageCommands;
++    use messages_core::api::MockMessageCommands;
+     let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+     let message = discussion(&assignment);
+     let mut commands = MockMessageCommands::new();
+@@ -235,7 +235,7 @@ async fn a_replayed_assignment_reuses_its_persisted_discussion() {
+ 
+ #[tokio::test]
+ async fn deleted_or_unrelated_discussions_cannot_start_a_session() {
+-    use messages::domain::api::MockMessageCommands;
++    use messages_core::api::MockMessageCommands;
+     let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+     for variant in 0..4 {
+         let mut message = discussion(&assignment);
+@@ -271,7 +271,7 @@ async fn deleted_or_unrelated_discussions_cannot_start_a_session() {
+ 
+ #[tokio::test]
+ async fn a_discussion_failure_does_not_yield_an_opening_message() {
+-    use messages::domain::api::MockMessageCommands;
++    use messages_core::api::MockMessageCommands;
+     let assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+     let mut commands = MockMessageCommands::new();
+     commands
+@@ -327,8 +327,8 @@ impl MacroEventBroker for RecordedEvents {
+         &self,
+         event: &E,
+     ) -> Result<
+-        tokio::task::JoinHandle<Result<(), macro_event_broker::EventBrokerError>>,
+-        macro_event_broker::EventBrokerError,
++        tokio::task::JoinHandle<Result<(), macro_event_broker_core::EventBrokerError>>,
++        macro_event_broker_core::EventBrokerError,
+     > {
+         self.0
+             .lock()
+@@ -341,8 +341,8 @@ impl MacroEventBroker for RecordedEvents {
+ #[tokio::test]
+ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes() {
+     use crate::service::*;
+-    use agent_session::domain::{model::ThreadSession, ports::MockAgentSessionRepo};
+-    use messages::domain::api::MockMessageCommands;
++    use agent_session_core::{model::ThreadSession, ports::MockAgentSessionRepo};
++    use messages_core::api::MockMessageCommands;
+ 
+     let mut assignment = TaskAssignment::from_update(Uuid::now_v7(), &update()).unwrap();
+     assignment.bots = vec![bot_id::CODEX_BOT_ID];
+@@ -382,7 +382,7 @@ async fn authorized_assignment_publishes_the_task_brief_for_toolless_runtimes()
+         MockImplicitTriggerJudge::new(),
+         history,
+     );
+-    let project_id = project::domain::models::InitiativeId::generate();
++    let project_id = project_core::models::InitiativeId::generate();
+     let mut context = MockTaskAssignmentContext::new();
+     context
+         .expect_task_brief()
+diff --git a/crates/agents/agent_trigger/core/src/yield_event.rs b/crates/agents/agent_trigger/core/src/yield_event.rs
+index 572da63c4f0..8706a321c29 100644
+--- a/crates/agents/agent_trigger/core/src/yield_event.rs
++++ b/crates/agents/agent_trigger/core/src/yield_event.rs
+@@ -1,10 +1,10 @@
+ //! What one incoming message means for one bot.
+ 
+-use agent_session::domain::model::{AgentSessionId, ThreadSession};
++use agent_session_core::model::{AgentSessionId, ThreadSession};
+ use bot_id::BotId;
+ use channel_sender::ChannelSender;
+-use messages::domain::events::MessagePostedMetadata;
+-use messages::domain::mentions::bot_mention_ids;
++use messages_core::events::MessagePostedMetadata;
++use messages_core::mentions::bot_mention_ids;
+ 
+ use crate::broker_events::{ThreadMessageKind, TriggerDecision};
+ 
+diff --git a/crates/integrations/webhook/core/Cargo.toml b/crates/integrations/webhook/core/Cargo.toml
+index 07b9958a157..0b933f3e5c7 100644
+--- a/crates/integrations/webhook/core/Cargo.toml
++++ b/crates/integrations/webhook/core/Cargo.toml
+@@ -8,7 +8,7 @@ version = "0.1.0"
+ default = ["ports"]
+ ports = ["dep:serde_json", "dep:url"]
+ ingestion = [
+-  "dep:agent_session_core", "dep:agent_trigger", "dep:channels_core",
++  "dep:agent_session_core", "dep:agent_trigger_core", "dep:channels_core",
+   "dep:call_core", "dep:documents_core", "dep:entity_access_core", "dep:futures",
+   "dep:user_events", "dep:password_events", "dep:uuid", "ports",
+ ]
+@@ -23,7 +23,7 @@ schema = [
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_session_core = { workspace = true, default-features = false, optional = true }
+-agent_trigger = { workspace = true, optional = true }
++agent_trigger_core = { workspace = true, optional = true }
+ anyhow = { workspace = true }
+ call_core = { workspace = true, default-features = false, optional = true }
+ channels_core = { workspace = true, default-features = false, optional = true }
+diff --git a/crates/integrations/webhook/core/src/ingestion.rs b/crates/integrations/webhook/core/src/ingestion.rs
+index de4573f647f..af4aa323d49 100644
+--- a/crates/integrations/webhook/core/src/ingestion.rs
++++ b/crates/integrations/webhook/core/src/ingestion.rs
+@@ -16,7 +16,7 @@ use crate::{
+     ports::{WebhookEventEnqueuer, WebhookRepo, WebhookWorkspaceResolver},
+ };
+ use agent_session_core::events::{AgentSessionLifecycleEvent, AgentSessionLifecycleEventName};
+-use agent_trigger::domain::broker_events::AgentTriggerTopicEvent;
++use agent_trigger_core::broker_events::AgentTriggerTopicEvent;
+ use call_core::notification_events::CallNotificationEvent;
+ use channels_core::broker_events::ChannelTopicEvent;
+ use chrono::Utc;
+@@ -606,11 +606,11 @@ impl TriggerAudience {
+ pub(crate) fn normalized_agent_trigger_event(
+     event: &Event<AgentTriggerTopicEvent>,
+ ) -> Result<(NormalizedWebhookEvent, TriggerAudience), WebhookEventIngestionError> {
+-    use agent_trigger::domain::broker_events::AgentTriggerEventName;
++    use agent_trigger_core::broker_events::AgentTriggerEventName;
+ 
+     let (bot_id, audience) = match &event.event {
+         AgentTriggerTopicEvent::New(
+-            agent_trigger::domain::broker_events::NewAgentSessionEvent::AssignedToTask(assigned),
++            agent_trigger_core::broker_events::NewAgentSessionEvent::AssignedToTask(assigned),
+         ) => Some((assigned.bot_id, TriggerAudience::parent(&assigned.parent))),
+         AgentTriggerTopicEvent::New(new) => match (new.mention(), new.requested()) {
+             (Some(mention), _) => Some((
+diff --git a/crates/integrations/webhook/core/src/ingestion/stream.rs b/crates/integrations/webhook/core/src/ingestion/stream.rs
+index 8ee7f4c3bfd..4fd457c2087 100644
+--- a/crates/integrations/webhook/core/src/ingestion/stream.rs
++++ b/crates/integrations/webhook/core/src/ingestion/stream.rs
+@@ -12,7 +12,7 @@ use crate::{
+     stream::{StreamAudience, StreamCandidateEvent},
+ };
+ use agent_session_core::events::AgentSessionLifecycleEvent;
+-use agent_trigger::domain::broker_events::AgentTriggerTopicEvent;
++use agent_trigger_core::broker_events::AgentTriggerTopicEvent;
+ use call_core::notification_events::CallNotificationEvent;
+ use channels_core::broker_events::ChannelTopicEvent;
+ use documents_core::events::DocumentTopicEvent;
+diff --git a/crates/integrations/webhook/core/src/ingestion/test.rs b/crates/integrations/webhook/core/src/ingestion/test.rs
+index cdf27e7852f..bd810378c79 100644
+--- a/crates/integrations/webhook/core/src/ingestion/test.rs
++++ b/crates/integrations/webhook/core/src/ingestion/test.rs
+@@ -1468,9 +1468,8 @@ async fn entity_access_internal_error_is_not_transient() {
+     assert!(!error.is_transient());
+ }
+ 
+-fn agent_trigger_new_event() -> Event<agent_trigger::domain::broker_events::AgentTriggerTopicEvent>
+-{
+-    use agent_trigger::domain::broker_events::{
++fn agent_trigger_new_event() -> Event<agent_trigger_core::broker_events::AgentTriggerTopicEvent> {
++    use agent_trigger_core::broker_events::{
+         AgentBotMentionedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
+     };
+ 
+@@ -1495,8 +1494,8 @@ fn agent_trigger_new_event() -> Event<agent_trigger::domain::broker_events::Agen
+ }
+ 
+ fn agent_trigger_requested_event()
+--> Event<agent_trigger::domain::broker_events::AgentTriggerTopicEvent> {
+-    use agent_trigger::domain::broker_events::{
++-> Event<agent_trigger_core::broker_events::AgentTriggerTopicEvent> {
++    use agent_trigger_core::broker_events::{
+         AgentSessionRequestedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
+     };
+ 
+@@ -1515,9 +1514,9 @@ fn agent_trigger_requested_event()
+     ))
+ }
+ 
+-fn agent_trigger_document_event()
+--> Event<agent_trigger::domain::broker_events::AgentTriggerTopicEvent> {
+-    use agent_trigger::domain::broker_events::{
++fn agent_trigger_document_event() -> Event<agent_trigger_core::broker_events::AgentTriggerTopicEvent>
++{
++    use agent_trigger_core::broker_events::{
+         AgentMentionedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
+     };
+ 
+@@ -1541,9 +1540,9 @@ fn agent_trigger_document_event()
+     ))
+ }
+ 
+-fn agent_trigger_existing_event()
+--> Event<agent_trigger::domain::broker_events::AgentTriggerTopicEvent> {
+-    use agent_trigger::domain::broker_events::{
++fn agent_trigger_existing_event() -> Event<agent_trigger_core::broker_events::AgentTriggerTopicEvent>
++{
++    use agent_trigger_core::broker_events::{
+         AgentTriggerTopicEvent, ChannelEventMetadata, ExistingAgentSessionEvent,
+     };
+ 
+@@ -1551,7 +1550,7 @@ fn agent_trigger_existing_event()
+         ExistingAgentSessionEvent::Channel(ChannelEventMetadata {
+             bot_id: bot_id::BotId::new_from_uuid(uuid::Uuid::from_u128(0xB07)),
+             session_id: agent_session_core::model::AgentSessionId::TEST_A,
+-            kind: agent_trigger::domain::broker_events::ThreadMessageKind::MentionThread,
++            kind: agent_trigger_core::broker_events::ThreadMessageKind::MentionThread,
+             message: ChannelMessagePostedMetadata {
+                 channel_id: uuid::Uuid::from_u128(1),
+                 message_id: uuid::Uuid::from_u128(2),
+@@ -1591,7 +1590,7 @@ async fn a_document_trigger_is_gated_by_its_document() {
+ }
+ 
+ fn agent_trigger_task_assignment_event() -> Event<AgentTriggerTopicEvent> {
+-    use agent_trigger::domain::broker_events::{AgentAssignedToTaskEvent, NewAgentSessionEvent};
++    use agent_trigger_core::broker_events::{AgentAssignedToTaskEvent, NewAgentSessionEvent};
+ 
+     Event::new(AgentTriggerTopicEvent::New(
+         NewAgentSessionEvent::AssignedToTask(AgentAssignedToTaskEvent {
+diff --git a/crates/integrations/webhook/core/src/stream/test.rs b/crates/integrations/webhook/core/src/stream/test.rs
+index ded16874da7..98670b0862f 100644
+--- a/crates/integrations/webhook/core/src/stream/test.rs
++++ b/crates/integrations/webhook/core/src/stream/test.rs
+@@ -978,7 +978,7 @@ fn requested_session_candidate_for(
+     requester: &str,
+     runtime_user: Option<&str>,
+ ) -> StreamCandidateEvent {
+-    use agent_trigger::domain::broker_events::{
++    use agent_trigger_core::broker_events::{
+         AgentSessionRequestedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
+     };
+     let event = macro_event_broker_core::Event::new(AgentTriggerTopicEvent::New(

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO imap_message_locations (link_id, folder_id, uid_validity, uid, message_id,\n                fingerprint, flags, modseq, gmail_labels, fresh_since, vanished_at, unreadable_reason)\n            SELECT\n                $1,\n                d.folder_id,\n                d.uid_validity,\n                d.uid,\n                d.message_id,\n                decode(d.fingerprint, 'base64'),\n                ARRAY(SELECT jsonb_array_elements_text(d.flags)),\n                d.modseq,\n                CASE WHEN d.gmail_labels IS NULL THEN NULL\n                    ELSE ARRAY(SELECT jsonb_array_elements_text(d.gmail_labels)) END,\n                d.fresh_since,\n                NULL,\n                d.unreadable_reason\n            FROM jsonb_to_recordset($2::jsonb) AS d (folder_id text, uid_validity bigint, uid bigint,\n                message_id text, fingerprint text, flags jsonb, modseq bigint, gmail_labels jsonb,\n                fresh_since timestamptz, unreadable_reason text)\n            ON CONFLICT (link_id, folder_id, uid_validity, uid) DO UPDATE SET\n                message_id = EXCLUDED.message_id,\n                fingerprint = EXCLUDED.fingerprint,\n                flags = EXCLUDED.flags,\n                modseq = EXCLUDED.modseq,\n                gmail_labels = EXCLUDED.gmail_labels,\n                fresh_since = EXCLUDED.fresh_since,\n                vanished_at = NULL,\n                needs_refresh = false,\n                unreadable_reason = EXCLUDED.unreadable_reason\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70f8aefbc0ff74df4ddb7002eb603181aaa1b1699696f0b490cdc7fb4b1ca8ef"
+}

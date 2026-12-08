@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { autoUpdate } from '@floating-ui/dom';
 import {
@@ -81,7 +82,7 @@ export function NavigationSheet(props: JSX.HTMLAttributes<HTMLDivElement>) {
               setSheet((current) => (current === element ? undefined : current))
             );
           }}
-          aria-label="Sidebar"
+          aria-label={t('nav.sidebar')}
           opaque
           style={{
             left: `${bounds()?.left ?? 0}px`,

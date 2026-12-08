@@ -11,6 +11,8 @@ import { dssGraphqlFetch } from './graphql-soup';
 
 // Delivery already has a durable email journal. Never pass these operations
 // through the normalized-cache exchange or its general mutation queue.
+// `queries/email/graphql/delivered-send.ts` reads a delivered send's status
+// through the cache once more, only to write its message there.
 const client = createClient({
   url: `${SERVER_HOSTS['document-storage-service']}/items/soup/graphql`,
   preferGetMethod: false,

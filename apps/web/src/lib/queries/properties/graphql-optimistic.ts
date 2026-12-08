@@ -14,6 +14,7 @@ import type {
 // The concrete module (not the `@property/utils` barrel): the barrel pulls
 // in UI/side-effect imports that break in non-browser test environments.
 import { isInstantiatedProperty } from '@property/utils/typeGuards';
+import { writeStoredDate } from '@property/utils/whole-day';
 import type { SoupPropertyFieldsFragment } from '../../service-clients/service-storage/graphql/generated/graphql';
 
 type GraphqlPropertyValue = NonNullable<SoupPropertyFieldsFragment['value']>;
@@ -52,7 +53,8 @@ export function apiValuesToGraphqlPropertyValue(
       return apiValues.value != null
         ? {
             __typename: 'GraphqlDatePropertyValue',
-            dateValue: apiValues.value.toISOString(),
+            dateValue: writeStoredDate(apiValues.value, apiValues.hasTime),
+            dateHasTime: apiValues.hasTime === true,
           }
         : null;
     case 'DATE_RANGE': {

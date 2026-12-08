@@ -5,12 +5,16 @@ import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
 import { InlineNumberEditor } from '../editors/inline/InlineNumberEditor';
 import { InlineTextEditor } from '../editors/inline/InlineTextEditor';
+import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type {
+  DateApiValue,
+  DateProperty,
   EntityProperty,
   NumberProperty,
   SelectProperty,
   StringProperty,
 } from '../types';
+import { formatDateValue } from '../utils/formatting';
 import { getSelectValues } from '../utils/typeGuards';
 import { useProperty } from './context';
 import { Root } from './Root';
@@ -234,6 +238,7 @@ function EditorToggle() {
       </button>
       <input aria-label="Search" />
       <button onClick={() => ctx.closeEditor()}>Close</button>
+      <button onClick={() => ctx.restoreFocus()}>Restore focus</button>
     </>
   );
 }
@@ -263,6 +268,25 @@ it('returns focus to the pill after the editor took it', async () => {
   fireEvent.click(pill);
   search.focus();
   fireEvent.click(screen.getByText('Close'));
+  await nextTask();
+
+  expect(document.activeElement).toBe(pill);
+});
+
+it('returns focus to the pill once a dialog the closed editor opened lets it go', async () => {
+  const { search, pill } = renderEditor();
+
+  pill.focus();
+  fireEvent.click(pill);
+  search.focus();
+  fireEvent.click(screen.getByText('Close'));
+  await nextTask();
+  // A dialog takes focus, then leaves the page with none as it closes.
+  search.focus();
+  search.blur();
+  expect(document.activeElement).toBe(document.body);
+
+  fireEvent.click(screen.getByText('Restore focus'));
   await nextTask();
 
   expect(document.activeElement).toBe(pill);
@@ -487,4 +511,135 @@ it('drops a saved pick once a store source changes in place', async () => {
   );
 
   expect(screen.getByRole('button').textContent).toBe('task,doc');
+});
+
+it('rolls back a failed multi-task dependency pick and forgets its picked names', async () => {
+  const dependency: EntityProperty = {
+    ...priority,
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.BLOCKING,
+    displayName: 'Blocking',
+    valueType: 'ENTITY',
+    isMultiSelect: true,
+    specificEntityType: 'TASK',
+    value: [{ entity_id: 'original', entity_type: 'TASK' }],
+  };
+  const rejected = Promise.withResolvers<void>();
+  function PickDependencies() {
+    const ctx = useProperty();
+    const ids = () => {
+      const current = ctx.property();
+      return current.valueType === 'ENTITY'
+        ? current.value?.map((ref) => ref.entity_id).join(',')
+        : '';
+    };
+    const pick = async () => {
+      try {
+        await ctx.onSave?.(
+          ctx.property(),
+          {
+            valueType: 'ENTITY',
+            refs: [
+              { entity_id: 'editable', entity_type: 'TASK' },
+              { entity_id: 'view-only', entity_type: 'TASK' },
+            ],
+          },
+          new Map([['view-only', 'Read-only task']])
+        );
+      } catch {
+        // The mutation owns the failure message.
+      }
+    };
+    return (
+      <>
+        <output>{ids()}</output>
+        <span>{ctx.pickedEntityName('view-only')}</span>
+        <button onClick={() => fireAndForget(pick(), 'property-test')}>
+          Pick dependencies
+        </button>
+      </>
+    );
+  }
+  render(() => (
+    <Root property={dependency} canEdit onSave={() => rejected.promise}>
+      <PickDependencies />
+    </Root>
+  ));
+  fireEvent.click(screen.getByText('Pick dependencies'));
+  expect(screen.getByRole('status').textContent).toBe('editable,view-only');
+  expect(screen.getByText('Read-only task')).toBeTruthy();
+  rejected.reject(new Error('Access denied'));
+  await expect(rejected.promise).rejects.toThrow('Access denied');
+  await Promise.resolve();
+  expect(screen.getByRole('status').textContent).toBe('original');
+  expect(screen.queryByText('Read-only task')).toBeNull();
+});
+
+const due: DateProperty = {
+  propertyId: 'due-assignment',
+  propertyDefinitionId: 'due-definition',
+  displayName: 'Due Date',
+  isMultiSelect: false,
+  owner: { scope: 'system' },
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+  valueType: 'DATE',
+  value: new Date('2026-12-06T03:00:00Z'),
+  hasTime: true,
+};
+
+function PickDate(props: { label: string; value: DateApiValue }) {
+  const ctx = useProperty();
+  const pick = async () => {
+    await ctx.onSave?.(ctx.property(), props.value);
+  };
+  return (
+    <button onClick={() => fireAndForget(pick(), 'property-root-test')}>
+      {props.label}
+    </button>
+  );
+}
+
+/** Shows a date property's pill text through a save that never lands. */
+function renderHeldDate(source: DateProperty, pick: DateApiValue) {
+  render(() => (
+    <Root
+      property={source}
+      canEdit
+      onSave={() => Promise.withResolvers<void>().promise}
+    >
+      {(shown) => {
+        const date = () => shown() as DateProperty;
+        return (
+          <>
+            <output>
+              {formatDateValue(date().value!, date().hasTime, true)}
+            </output>
+            <PickDate label="Pick" value={pick} />
+          </>
+        );
+      }}
+    </Root>
+  ));
+  fireEvent.click(screen.getByText('Pick'));
+  return screen.getByRole('status').textContent;
+}
+
+it('shows a whole day picked from a timed date while it saves', () => {
+  const wholeDay = new Date('2026-12-06T00:00:00Z');
+
+  expect(renderHeldDate(due, { valueType: 'DATE', value: wholeDay })).toBe(
+    formatDateValue(wholeDay, false, true)
+  );
+});
+
+it('shows a time added to a whole day while it saves', () => {
+  const { hasTime: _, ...wholeDayDue } = due;
+  const timed = new Date('2026-12-07T02:00:00Z');
+
+  expect(
+    renderHeldDate(
+      { ...wholeDayDue, value: new Date('2026-12-06T00:00:00Z') },
+      { valueType: 'DATE', value: timed, hasTime: true }
+    )
+  ).toBe(formatDateValue(timed, true, true));
 });

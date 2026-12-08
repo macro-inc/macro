@@ -84,6 +84,7 @@ const _fileTypeColors: Record<BlockName | BlockAlias | 'default', string> = {
   unknown: defaultFileColor,
   task: defaultFileColor,
   snippet: 'bg-snippet/20 group/item',
+  slides: 'bg-pink/20 group/item',
   skill: 'bg-chat/20 group/item',
   routine: 'bg-chat/20 group/item',
   pr: defaultFileColor,

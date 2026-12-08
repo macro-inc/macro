@@ -13,11 +13,14 @@ use super::IndexMetrics;
 #[derive(Clone)]
 pub(crate) struct KafkaProcessingContext {
     pub(crate) agent_session_indexer: Arc<crate::AgentSessionIndexer>,
+    pub(crate) email_indexer: Arc<crate::EmailIndexer>,
     pub(crate) db: PgPool,
     pub(crate) opensearch_client: Arc<OpensearchClient>,
     pub(crate) s3_client: Arc<S3>,
     pub(crate) document_storage_bucket: String,
     pub(crate) lexical_client: Arc<LexicalClient>,
+    /// Word documents' live paragraphs, from document storage.
+    pub(crate) live_word: Arc<crate::outbound::live_word::LiveWordReader>,
     /// Whether calendar events are written to the search index.
     pub(crate) calendar_search_enabled: bool,
     /// Whole-inbox index deletes, run off the consumer's workers.

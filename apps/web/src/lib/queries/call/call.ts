@@ -2,6 +2,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { ThrownResultError, throwOnErr } from '@core/util/result';
+import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { type CallRecord, callServiceClient } from '@service-call/client';
 import type { ActiveCallSummary } from '@service-storage/generated/schemas/activeCallSummary';
@@ -42,6 +43,34 @@ export function requestCallToken(callId: string) {
 }
 
 /**
+ * The call's owner stops recording and transcribing the rest of a live call.
+ * Its record then says where the recording ends.
+ */
+export async function stopCallRecording(callId: string) {
+  const result = await callServiceClient.stopCallRecording(callId);
+  if (result.isOk()) {
+    queryClient.invalidateQueries({
+      queryKey: callKeys.record(callId).queryKey,
+    });
+  }
+  return result;
+}
+
+/**
+ * The call's owner resumes a live call's stopped recording; its record then
+ * lists the recorded parts.
+ */
+export async function resumeCallRecording(callId: string) {
+  const result = await callServiceClient.resumeCallRecording(callId);
+  if (result.isOk()) {
+    queryClient.invalidateQueries({
+      queryKey: callKeys.record(callId).queryKey,
+    });
+  }
+  return result;
+}
+
+/**
  * Declines this ringing call for the user so their other devices stop ringing.
  * Bound to `callId` so a stale incoming-call UI cannot decline a replacement
  * call. Nothing to cache: the call stays active for other members, and the
@@ -53,8 +82,9 @@ export function declineCall(callId: string) {
 
 /**
  * All active calls in channels the user is a member of, newest first. One
- * request app-wide; the websocket
- * call_started/call_ended handlers keep it live.
+ * request app-wide; the websocket call_started/call_ended handlers keep it
+ * live and a gateway reconnect reads it again
+ * (`useRefreshActiveCallsOnReconnect`), so nothing polls it.
  */
 export function useActiveCallsQuery() {
   return useQuery(activeCallsQueryOptions);
@@ -69,7 +99,6 @@ function activeCallsQueryOptions() {
     queryKey: callKeys.allActive.queryKey,
     queryFn: fetchActiveCalls,
     placeholderData: [] as ActiveCallSummary[],
-    refetchInterval: 30_000,
     enabled: ENABLE_CALLS,
   });
 }
@@ -212,10 +241,86 @@ export function useCallRecordQuery(callId: Accessor<string>) {
 function liveCallRecordQueryOptions(callId: string) {
   return queryOptions({
     ...callRecordQueryOptions(callId),
-    // Participants join and leave without an event; poll like the active call.
     staleTime: 0,
-    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
   });
+}
+
+// A token write and its RTC webhook can produce back-to-back frames. Group
+// them before fetching the record, which includes the transcript.
+const RECORD_REFRESH_WINDOW_MS = 500;
+const recordRefreshes = new WeakMap<
+  object,
+  { dirty: boolean; traceparent?: string; promise: Promise<void> }
+>();
+
+/** Refresh the addressed record once any older read has finished. */
+export async function refreshLiveCallRecord(
+  callId: string,
+  traceparent?: string
+) {
+  const filters = { queryKey: callKeys.record(callId).queryKey, exact: true };
+  const cache = queryClient.getQueryCache();
+  const query = cache.find(filters);
+  if (!query) return;
+
+  const pending = recordRefreshes.get(query);
+  if (pending) {
+    pending.dirty = true;
+    pending.traceparent = traceparent ?? pending.traceparent;
+    return pending.promise;
+  }
+
+  const refresh = { dirty: true, traceparent, promise: Promise.resolve() };
+  recordRefreshes.set(query, refresh);
+  refresh.promise = (async () => {
+    try {
+      while (refresh.dirty) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, RECORD_REFRESH_WINDOW_MS)
+        );
+        // Imperative readers use the result to decide whether to stop ringing.
+        // Let them finish even if no record observer is mounted.
+        await query.promise?.catch(() => undefined);
+        if (cache.find(filters) !== query) return;
+
+        const parent = refresh.traceparent;
+        refresh.dirty = false;
+        refresh.traceparent = undefined;
+        const invalidate = () =>
+          queryClient.invalidateQueries(filters, { cancelRefetch: false });
+        if (parent) {
+          await Telemetry.remoteContext(parent).run(() =>
+            Telemetry.span('call.record.refresh', invalidate)
+          );
+        } else {
+          await invalidate();
+        }
+      }
+    } finally {
+      recordRefreshes.delete(query);
+    }
+  })();
+  return refresh.promise;
+}
+
+/** Rebaseline mounted live records when the gateway opens a new socket. */
+export async function refreshObservedLiveCallRecords() {
+  const queries = queryClient.getQueryCache().findAll({
+    queryKey: callKeys.record._def,
+    type: 'active',
+  });
+  await Promise.all(
+    queries.map((query) => {
+      const callId = query.queryKey[2];
+      if (
+        typeof callId === 'string' &&
+        queryClient.getQueryData<CallRecord>(query.queryKey)?.isActive !== false
+      ) {
+        return refreshLiveCallRecord(callId);
+      }
+    })
+  );
 }
 
 /** The call record with current participants, for presence in a live call. */
@@ -236,11 +341,20 @@ export function fetchCallRecord(
 }
 
 /**
+ * Whether a call can be shared with its creator's team: channel calls and
+ * calls imported from another provider (Granola and others) can; standalone
+ * Macro calls never enter team memory.
+ */
+export function isCallTeamShareable(record: CallRecord): boolean {
+  return record.channelId != null || record.source != null;
+}
+
+/**
  * Whether a call is shared with its creator's team: the pending toggle while
  * the call is live, the canonical `view` grant once it is archived.
  */
 export function isCallSharedWithTeam(record: CallRecord): boolean {
-  return record.channelId != null && record.shareWithTeam;
+  return isCallTeamShareable(record) && record.shareWithTeam;
 }
 
 export function sharePermissionFromCallRecord(
@@ -254,9 +368,7 @@ export function sharePermissionFromCallRecord(
 }
 
 export function fetchCallSharePermission(callId: string) {
-  return callServiceClient
-    .getCallRecord(callId)
-    .then((result) => result.map(sharePermissionFromCallRecord));
+  return callServiceClient.getCallSharePermissions(callId);
 }
 
 /** The `sharePermission` patch that shares a call with the team, or revokes it. */
@@ -278,15 +390,15 @@ function patchCachedCallTeamShare(
   record: CallRecord,
   shared: boolean
 ): CallRecord {
+  if (!isCallTeamShareable(record)) {
+    return { ...record, shareWithTeam: false, teamShareAccessLevel: null };
+  }
   return {
     ...record,
-    shareWithTeam: record.channelId != null && shared,
-    teamShareAccessLevel:
-      record.channelId == null
-        ? null
-        : record.isActive
-          ? record.teamShareAccessLevel
-          : buildCallTeamSharePayload(shared).teamShareAccessLevel,
+    shareWithTeam: shared,
+    teamShareAccessLevel: record.isActive
+      ? record.teamShareAccessLevel
+      : buildCallTeamSharePayload(shared).teamShareAccessLevel,
   };
 }
 

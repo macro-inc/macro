@@ -1,11 +1,12 @@
 use super::*;
 use anyhow::Context;
-use calendar_events::domain::{
-    models::{AppliedGoogleGrant, CalendarGrantIntent, GoogleScopeSet},
-    ports::CalendarRepository,
-    service::CalendarService,
-};
 use std::sync::Arc;
+use {
+    calendar_events_core::models::AppliedGoogleGrant,
+    calendar_events_core::models::CalendarGrantIntent,
+    calendar_events_core::models::GoogleScopeSet, calendar_events_core::ports::CalendarRepository,
+    calendar_events_core::service::CalendarService,
+};
 
 pub struct GoogleConnectionGrants<R> {
     pub db: sqlx::PgPool,
@@ -48,12 +49,16 @@ impl<R: CalendarRepository> ConnectionGrants for GoogleConnectionGrants<R> {
     }
 
     async fn clear_reauth(&self, email_link_id: Uuid) {
-        email_db_client::links::update::clear_link_needs_reauth(&self.db, email_link_id)
+        let cleared = email_db_client::links::update::clear_link_needs_reauth(&self.db, email_link_id)
             .await
             .inspect_err(|error| {
                 tracing::warn!(error = ?error, link_id = %email_link_id, "failed to clear the reauth flag after a completed consent");
             })
-            .ok();
+            .is_ok();
+        if cleared {
+            email_outbound::mailbox_pg::parked_work_recovery::resume_link(&self.db, email_link_id)
+                .await;
+        }
     }
 }
 

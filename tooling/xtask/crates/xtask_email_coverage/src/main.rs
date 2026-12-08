@@ -1,7 +1,8 @@
 //! `cargo x email-coverage <command>`
 //!
-//! - `list` writes `crates/email_e2e/coverage/entrypoints.tsv` from the code.
-//! - `list --check` fails when the checked-in file differs from the code.
+//! - `list` writes `crates/testing/email_e2e/coverage/entrypoints.tsv` from the code.
+//! - `list --check` fails when the checked-in list differs from the code or
+//!   a coverage source path is missing.
 //! - `report` joins what the scenarios recorded with the ledger.
 
 use std::path::PathBuf;
@@ -10,7 +11,8 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use rootcause::prelude::*;
 use xtask_email_coverage::{
-    ENTRYPOINTS_PATH, ReportOptions, diff, generate, read_tsv, render_tsv, report,
+    ENTRYPOINTS_PATH, ReportOptions, check_source_paths, diff, generate, read_tsv, render_tsv,
+    report,
 };
 
 #[derive(Parser)]
@@ -27,7 +29,7 @@ struct Cli {
 enum Command {
     /// List every backend email entry point into entrypoints.tsv.
     List {
-        /// Compare with the checked-in file instead of writing it.
+        /// Compare with the checked-in file and validate coverage source paths.
         #[arg(long)]
         check: bool,
     },
@@ -101,6 +103,7 @@ fn list(check: bool) -> Result<ExitCode, Report> {
     }
 
     let checked_in = read_tsv(&path)?;
+    check_source_paths(&root, &checked_in)?;
     let differences = diff(&checked_in, &rows);
     if differences.is_empty() {
         println!(

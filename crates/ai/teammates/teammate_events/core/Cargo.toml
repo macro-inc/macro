@@ -1,0 +1,22 @@
+[package]
+edition = "2024"
+name = "teammate_events_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+chrono = { workspace = true, features = ["serde"] }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["chrono", "uuid"] }
+uuid = { workspace = true, features = ["serde", "v7"] }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

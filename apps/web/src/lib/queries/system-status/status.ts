@@ -139,7 +139,6 @@ export function useSetSystemStatusMutation() {
       await throwOnErr(() => authServiceClient.setSystemStatus(status)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: systemStatusKeys._def });
-      toast.success('Status updated');
     },
     onError: (error: Error) => {
       toast.failure(error.message || "Couldn't update the status");

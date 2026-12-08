@@ -41,16 +41,37 @@ in
             };
             s3.region = config.macro.cluster.region;
           };
-          inherit (host.loki) pattern_ingester querier;
+          inherit (host.loki) pattern_ingester;
+          # Subqueries each replica runs at once, half the host's 4. Every
+          # replica is also an ingester: with 4 each, a line filter over hours
+          # of prod ran all three out of memory within six minutes.
+          querier = host.loki.querier // {
+            max_concurrent = 2;
+          };
           limits_config = host.loki.limits_config // {
-            # The chart sets 15m; the host runs with Loki's 1h. With the
-            # host's parallelism of 4, 15m splits make long queries slower.
+            # The chart sets 15m; the host runs with Loki's 1h. With a
+            # parallelism of 4, 15m splits make long queries slower.
             split_queries_by_interval = null;
+            # Subqueries of one query in flight. On a TSDB index this applies,
+            # not max_query_parallelism, and its default of 128 let one search
+            # take every querier; now one search leaves 2 of the 6 free.
+            tsdb_max_query_parallelism = 4;
           };
           # The host's, without its directory: the chart puts everything under
           # /var/loki, the volume.
           compactor = removeAttrs host.loki.compactor [ "working_directory" ];
           analytics = host.loki.analytics;
+          # Each stream goes to all three replicas and to a pattern ingester,
+          # mostly in other zones; Loki sends both uncompressed by default.
+          structuredConfig = {
+            ingester_client.grpc_client_config.grpc_compression = "snappy";
+            pattern_ingester.client_config.grpc_client_config.grpc_compression = "snappy";
+            # Chunks a subquery takes from S3 per batch, plus any overlapping
+            # them. It holds two batches (one prefetched), each chunk decoded
+            # with its structured-metadata symbols, about 3.5 MB for prod:
+            # Loki's 50 held about 0.5 GB for an hour of prod.
+            storage_config.max_chunk_batch_size = 10;
+          };
         };
 
         singleBinary = {
@@ -64,12 +85,15 @@ in
           topologySpreadConstraints = shared.zoneSpread (
             selector // { "app.kubernetes.io/component" = "single-binary"; }
           );
+          # The chart sets GOMEMLIMIT to 85% of the limit. Idle, a replica
+          # holds about 250 MB live; the rest is for its two subqueries and
+          # the ingester side of every querier's.
           resources = {
             requests = {
               cpu = "100m";
-              memory = "1Gi";
+              memory = "2Gi";
             };
-            limits.memory = "2Gi";
+            limits.memory = "4Gi";
           };
           # The chart publishes starting and stopping pods by default, which
           # would send pushes and queries to a replica replaying its WAL or
@@ -97,6 +121,9 @@ in
         rbac.namespaced = true;
       };
     };
+
+    # Pushes and queries go to the replica in the client's zone.
+    resources.services.loki.spec = shared.sameZone;
 
     resources.networkPolicies.loki.spec = shared.policy {
       inherit selector;

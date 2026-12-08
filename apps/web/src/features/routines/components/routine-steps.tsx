@@ -23,7 +23,11 @@ import {
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
-import type { StepAuthor } from '../context/routine-slots';
+import type {
+  StepAuthor,
+  SubRoutineIconPicker,
+  SubRoutineIconRequest,
+} from '../context/routine-slots';
 import type { UnusableItem } from '../core/knobs';
 import type {
   AgentStepDraft,
@@ -34,6 +38,7 @@ import type { RoutineTarget } from '../core/routine-target';
 import type { RoutineTriggerDraft } from '../core/routine-triggers';
 import { copyStep } from '../core/step-edits';
 import { stepHeadline } from '../core/step-headline';
+import { hasMissingMention } from '../core/template';
 import { AddStep } from './routine-add-step';
 import { CodeStepBody, StepNote } from './routine-code-step';
 import { RoutineSurface, RoutineTray } from './routine-editor';
@@ -50,6 +55,8 @@ export type RoutineStepSlots = {
   }>;
   /** AI that adds and changes steps; without it, steps are added by hand. */
   createStepAuthor?(routine: Accessor<RoutineSoFar>): StepAuthor;
+  /** Opens the icon picker for a sub-routine; without it its icon stays. */
+  changeSubRoutineIcon?(request: SubRoutineIconRequest): SubRoutineIconPicker;
 };
 
 type StepsContextValue = {
@@ -63,6 +70,10 @@ type StepsContextValue = {
   author?: StepAuthor;
   /** Picked items its owner can't use now; their knobs need a new pick. */
   unusableItems: Accessor<readonly UnusableItem[]>;
+  /** Knobs a new routine from a template still needs, `<output>:<name>`. */
+  missingKnobs: Accessor<readonly string[]>;
+  /** Ask AI steps, by id, whose agent a new routine still needs. */
+  missingAgents: Accessor<readonly string[]>;
 };
 
 const StepsContext = createContext<StepsContextValue>();
@@ -81,6 +92,10 @@ export type RoutineStepsProps = {
   slots: RoutineStepSlots;
   /** Picked items its owner can't use now, on a saved routine's page. */
   unusableItems?: readonly UnusableItem[];
+  /** Knobs a new routine from a template still needs, `<output>:<name>`. */
+  missingKnobs?: readonly string[];
+  /** Ask AI steps, by id, whose agent a new routine still needs. */
+  missingAgents?: readonly string[];
 };
 
 /** What every step editor reads: slots and the AI that writes steps. */
@@ -100,6 +115,8 @@ export function StepsProvider(
         fresh: new Set(),
         author,
         unusableItems: () => props.unusableItems ?? [],
+        missingKnobs: () => props.missingKnobs ?? [],
+        missingAgents: () => props.missingAgents ?? [],
       }}
     >
       {props.children}
@@ -111,6 +128,12 @@ export function StepsProvider(
 export function StepList(props: {
   steps: StepDraft[];
   onChange(steps: StepDraft[]): void;
+  /** What shows under a step: the sub-routines it spawns. */
+  after?: Component<{ step: StepDraft }>;
+  /** Whether `after` shows anything under `step`. */
+  hasAfter?(step: StepDraft): boolean;
+  /** Whether steps can be added here; a sub-routine's can't. */
+  addable?: boolean;
 }) {
   const replace = (id: string, next: StepDraft) =>
     props.onChange(props.steps.map((step) => (step.id === id ? next : step)));
@@ -124,6 +147,11 @@ export function StepList(props: {
     props.onChange(steps);
   };
   const ids = () => props.steps.map((step) => step.id);
+  // The tray tucks under the last card, unless something shows beneath it.
+  const attached = () => {
+    const last = props.steps.at(-1);
+    return last !== undefined && !props.hasAfter?.(last);
+  };
   return (
     <div class="grid min-w-0 gap-2">
       <For each={ids()}>
@@ -132,35 +160,48 @@ export function StepList(props: {
           return (
             <Show when={props.steps[index()]}>
               {(step) => (
-                <StepCard
-                  step={step()}
-                  number={index() + 1}
-                  first={index() === 0}
-                  last={index() === props.steps.length - 1}
-                  onChange={(next) => replace(id, next)}
-                  onMove={(delta) => move(id, delta)}
-                  onDuplicate={(copy) => {
-                    const steps = [...props.steps];
-                    steps.splice(index() + 1, 0, copy);
-                    props.onChange(steps);
-                  }}
-                  onRemove={() =>
-                    props.onChange(props.steps.filter((step) => step.id !== id))
-                  }
-                />
+                <>
+                  <StepCard
+                    step={step()}
+                    number={index() + 1}
+                    first={index() === 0}
+                    last={index() === props.steps.length - 1}
+                    // A sub-routine keeps at least one step: nothing adds one.
+                    removable={
+                      (props.addable ?? true) || props.steps.length > 1
+                    }
+                    onChange={(next) => replace(id, next)}
+                    onMove={(delta) => move(id, delta)}
+                    onDuplicate={(copy) => {
+                      const steps = [...props.steps];
+                      steps.splice(index() + 1, 0, copy);
+                      props.onChange(steps);
+                    }}
+                    onRemove={() =>
+                      props.onChange(
+                        props.steps.filter((step) => step.id !== id)
+                      )
+                    }
+                  />
+                  <Show when={props.after}>
+                    {(after) => <Dynamic component={after()} step={step()} />}
+                  </Show>
+                </>
               )}
             </Show>
           );
         }}
       </For>
       {/* Steps are added from a tray under the last card. */}
-      <RoutineTray
-        attached={props.steps.length > 0}
-        // Into the list's gap, and behind the last card's corners.
-        class={props.steps.length > 0 ? '-mt-5' : undefined}
-      >
-        <AddStep steps={props.steps} onChange={props.onChange} />
-      </RoutineTray>
+      <Show when={props.addable ?? true}>
+        <RoutineTray
+          attached={attached()}
+          // Into the list's gap, and behind the last card's corners.
+          class={attached() ? '-mt-5' : undefined}
+        >
+          <AddStep steps={props.steps} onChange={props.onChange} />
+        </RoutineTray>
+      </Show>
     </div>
   );
 }
@@ -197,6 +238,8 @@ type StepCardProps = {
   number: number;
   first: boolean;
   last: boolean;
+  /** Whether Delete step is offered. */
+  removable: boolean;
   onChange(step: StepDraft): void;
   onMove(delta: number): void;
   onDuplicate(copy: StepDraft): void;
@@ -220,7 +263,12 @@ function StepCard(props: StepCardProps) {
       (props.step.kind === 'agent' && !props.step.instructions.trim())
   );
   const isCode = () => props.step.kind === 'code';
-  const shown = () => isCode() || open();
+  // An Ask AI step holding a placeholder for an item to pick stays open, so
+  // the placeholder is always on screen.
+  const shown = () =>
+    isCode() ||
+    open() ||
+    (props.step.kind === 'agent' && hasMissingMention(props.step.instructions));
   const headline = () => stepHeadline(props.step);
   let header: HTMLButtonElement | undefined;
   let group: HTMLDivElement | undefined;
@@ -407,7 +455,9 @@ function StepMenu(
             Move down
             <MenuShortcut>{ALT}↓</MenuShortcut>
           </Dropdown.Item>
+          {/* A routine runs at most one Ask AI step. */}
           <Dropdown.Item
+            disabled={props.step.kind === 'agent'}
             onSelect={() => props.onDuplicate(copyStep(props.step))}
           >
             <CopyIcon class="size-4" />
@@ -415,7 +465,11 @@ function StepMenu(
           </Dropdown.Item>
         </Dropdown.Group>
         <Dropdown.Group>
-          <Dropdown.Item class="text-failure-ink" onSelect={props.onRemove}>
+          <Dropdown.Item
+            class="text-failure-ink"
+            disabled={!props.removable}
+            onSelect={props.onRemove}
+          >
             <TrashIcon class="size-4" />
             Delete step
           </Dropdown.Item>
@@ -478,10 +532,19 @@ function AgentBody(props: {
   onChange(step: StepDraft): void;
 }) {
   const steps = useSteps();
+  const missing = () => steps.missingAgents().includes(props.step.id);
   return (
     <div class="grid min-w-0 gap-3">
       <Field label="Who">
-        <div class="flex min-w-0">
+        {/* A new routine from a template still needs its agent picked. */}
+        <div
+          class={cn(
+            'flex min-w-0 rounded-lg',
+            missing() &&
+              'w-fit max-w-full text-failure ring-1 ring-failure ring-offset-2 ring-offset-surface'
+          )}
+          data-missing-field={missing() ? props.step.id : undefined}
+        >
           <steps.slots.ExecutionPicker
             target={props.step.target}
             onChange={(target) => props.onChange({ ...props.step, target })}

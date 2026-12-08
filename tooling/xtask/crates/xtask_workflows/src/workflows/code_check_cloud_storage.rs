@@ -6,12 +6,20 @@
 //! volume backends onto Namespace's official remote sccache (so there are no
 //! AWS credentials anywhere).
 //!
-//! Critical path: `path-check` (no Rust compile on a warm binary cache) →
-//! `test`. `check` (fmt + clippy), `build-service-bins`, `doppler-config`, and
-//! `graphql-schema-compat` run alongside `test`.
+//! `path-check` (no Rust compile on a warm binary cache) starts `check` (fmt +
+//! clippy), `doppler-config`, and `graphql-schema-compat`. The nextest suite is
+//! built here but is not a PR check: `cloud_storage_tests` runs it for
+//! `main_tests` after a push to `main`, over the packages the changes since
+//! `main` last passed affect.
+//!
+//! No job builds the services' real binaries: the test job compiles each
+//! service's library, and the push to `main` deploys dev from real builds, so a
+//! failure only a real build finds (a recursion limit overflow while
+//! instantiating a `run` body) shows up in that deploy.
 
 use gh_workflow::expr::typed::{
-    Bool, Expr, Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, env,
+    Bool, Expr, Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, always, cancelled, env,
+    github, steps as steps_context,
 };
 use gh_workflow::{Container, Env, Event, Job, Port, Run, Step, Workflow, WorkflowCall};
 use xtask_paths::RuntimePath;
@@ -26,11 +34,13 @@ use crate::workflows::{
 #[cfg(test)]
 mod test;
 
-struct PathCheckOutputs {
+pub(crate) struct PathCheckOutputs {
     /// Whether the cloud storage checks should run at all.
     should_run: JobOutput<Flag>,
     /// Whether a change could affect a service's Doppler config contract.
     doppler_candidates: JobOutput<Flag>,
+    /// Whether RPC TLS or KMS certificate issuance changed.
+    rpc_kms_interop: JobOutput<Flag>,
     /// Whether the GraphQL schema or its compat check changed.
     graphql_schema: JobOutput<Flag>,
     /// The nextest package set: `all`, `none`, or package names.
@@ -41,11 +51,12 @@ struct PathCheckOutputs {
     query_data: JobOutput<Flag>,
 }
 
-const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
+pub(crate) const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
     "path-check",
     PathCheckOutputs {
         should_run: JobOutput::new("path-check", "should_run"),
         doppler_candidates: JobOutput::new("path-check", "doppler_candidates"),
+        rpc_kms_interop: JobOutput::new("path-check", "rpc_kms_interop"),
         graphql_schema: JobOutput::new("path-check", "graphql_schema"),
         rust_packages: JobOutput::new("path-check", "rust_packages"),
         skip_tests: JobOutput::new("path-check", "skip_tests"),
@@ -55,8 +66,7 @@ const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
 
 const CHECK: JobHandle<()> = JobHandle::new("check", ());
 const DOPPLER_CONFIG: JobHandle<()> = JobHandle::new("doppler-config", ());
-const TEST: JobHandle<()> = JobHandle::new("test", ());
-const BUILD_SERVICE_BINS: JobHandle<()> = JobHandle::new("build-service-bins", ());
+pub(crate) const TEST: JobHandle<()> = JobHandle::new("test", ());
 const GRAPHQL_SCHEMA_COMPAT: JobHandle<()> = JobHandle::new("graphql-schema-compat", ());
 
 struct FilterOutputs {
@@ -64,10 +74,15 @@ struct FilterOutputs {
     should_run: StepOutput<Flag>,
     /// The `doppler_candidates` filter's match.
     doppler_candidates: StepOutput<Flag>,
+    /// The `rpc_kms_interop` filter's match.
+    rpc_kms_interop: StepOutput<Flag>,
     /// The `graphql_schema` filter's match.
     graphql_schema: StepOutput<Flag>,
     /// The `query_data` filter's match.
     query_data: StepOutput<Flag>,
+    /// The `suite_changed` filter's match: against a base commit only, the
+    /// files that decide how `Main Tests` runs this suite changed.
+    suite_changed: StepOutput<Flag>,
 }
 
 const FILTER: StepHandle<FilterOutputs> = StepHandle::new(
@@ -75,8 +90,10 @@ const FILTER: StepHandle<FilterOutputs> = StepHandle::new(
     FilterOutputs {
         should_run: StepOutput::new("filter", "should_run"),
         doppler_candidates: StepOutput::new("filter", "doppler_candidates"),
+        rpc_kms_interop: StepOutput::new("filter", "rpc_kms_interop"),
         graphql_schema: StepOutput::new("filter", "graphql_schema"),
         query_data: StepOutput::new("filter", "query_data"),
+        suite_changed: StepOutput::new("filter", "suite_changed"),
     },
 );
 
@@ -115,10 +132,12 @@ pub fn code_check_cloud_storage() -> Workflow {
         .add_job(PATH_CHECK, path_check())
         .add_job(CHECK, check())
         .add_job(DOPPLER_CONFIG, doppler_config())
-        .add_job(TEST, test())
-        .add_job(BUILD_SERVICE_BINS, build_service_bins())
         .add_job(GRAPHQL_SCHEMA_COMPAT, graphql_schema_compat())
 }
+
+/// Where the test job leaves the suite's JUnit reports, one per nextest run.
+const NEXTEST_REPORTS: RuntimePath<'static> =
+    xtask_paths::runtime_path!("/tmp/main-tests-reports/nextest");
 
 /// Where `path-check` keeps the release `xtask_nextest_filter` binary (keyed by
 /// its source trees and `Cargo.lock`) and the target dir that builds it.
@@ -130,16 +149,76 @@ const FILTER_CACHE_DIR: RuntimePath<'static> =
 /// The sccache step supplies only that cache's credentials; nothing compiles through
 /// it here.
 fn path_check() -> Job {
+    path_check_against(None)
+}
+
+/// [`path_check`], against `base` instead of the pull request's base: with
+/// none (`""`), everything runs.
+pub(crate) fn path_check_against(base: Option<Expr<Str>>) -> Job {
+    let every = base.clone().map(|base| base.eq(""));
+    let should_run = match &every {
+        Some(every) => every.clone().or(FILTER.outputs.should_run.read().is_set()),
+        None => FILTER.outputs.should_run.read().is_set(),
+    };
+    // PR merge commits need both parents for `git merge-base`; fetching the
+    // entire repo (every branch) is not required. Against an older commit of
+    // `main` the history reaches back to it, with blobs: the package selection
+    // checks the older commit out when a manifest changed, and the checkout
+    // keeps no credential to fetch a missing blob later.
+    let checkout = match &base {
+        Some(_) => steps::checkout_action(true, false),
+        None => steps::checkout_action(false, false).fetch_depth(2),
+    };
+    // `Main Tests` on `main` keeps its own volume, which no pull request job
+    // writes.
+    let cache_tag = match &base {
+        Some(_) => vars::on_main_or(vars::MAIN_TESTS_CACHE_TAG, vars::CI_CACHE_TAG),
+        None => vars::CI_CACHE_TAG.to_owned(),
+    };
+    let filter = match (&base, &every) {
+        (Some(base), Some(every)) => paths_filter(SUITE_PATHS)
+            .base(base.clone())
+            .r#ref(github().sha())
+            .step()
+            .if_condition(!every.clone()),
+        _ => paths_filter("").step(),
+    };
+    // A change to how `Main Tests` runs this suite runs all of it, so a broken
+    // test command cannot pass by selecting nothing.
+    let should_run = match &base {
+        Some(_) => should_run.or(FILTER.outputs.suite_changed.read().is_set()),
+        None => should_run,
+    };
+    let changed_files = match &base {
+        Some(base) => compute_changed_files().add_env(("MAIN_TESTS_BASE", base.clone())),
+        None => compute_changed_files(),
+    };
+    // `Main Tests` builds the selector from the tested tree rather than take a
+    // build or cargo metadata from the remote cache pull requests write.
+    let selector = match &base {
+        Some(_) => {
+            compute_nextest_filter().add_env(("SUITE_CHANGED", FILTER.outputs.suite_changed.read()))
+        }
+        None => compute_nextest_filter(),
+    };
+    let sccache = match &base {
+        Some(_) => None,
+        None => Some(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME)),
+    };
     Job::default()
         .timeout_minutes(10u32)
-        .runs_on(runners::Runner::Small.with_cache_tag(vars::CI_CACHE_TAG))
+        .runs_on(runners::Runner::Small.with_cache_tag(&cache_tag))
         .add_output(
             PATH_CHECK.outputs.should_run.name(),
-            FILTER.outputs.should_run.read(),
+            should_run.clone().then_else("true", "false"),
         )
         .add_output(
             PATH_CHECK.outputs.doppler_candidates.name(),
             FILTER.outputs.doppler_candidates.read(),
+        )
+        .add_output(
+            PATH_CHECK.outputs.rpc_kms_interop.name(),
+            FILTER.outputs.rpc_kms_interop.read(),
         )
         .add_output(
             PATH_CHECK.outputs.query_data.name(),
@@ -157,24 +236,22 @@ fn path_check() -> Job {
             PATH_CHECK.outputs.skip_tests.name(),
             NEXTEST_FILTER.outputs.skip_tests.read(),
         )
-        // PR merge commits need both parents for `git merge-base`; fetching
-        // the entire repo (every branch) is not required.
-        .add_step(steps::checkout_action(false, false).fetch_depth(2))
+        .add_step(checkout)
         .add_step(steps::setup_rust_light())
-        .add_step(paths_filter())
-        .add_step(compute_changed_files().if_condition(FILTER.outputs.should_run.read().is_set()))
+        .add_step(filter.id(FILTER.id()))
+        .add_step(changed_files.if_condition(should_run.clone()))
         .add_step(
             steps::mount_nextest_filter_cache(FILTER_CACHE_DIR).if_condition(
-                FILTER
-                    .outputs
-                    .should_run
-                    .read()
-                    .is_set()
+                should_run
+                    .clone()
                     .and(steps::trusted_namespace_sccache_context()),
             ),
         )
-        .add_step(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME))
-        .add_step(compute_nextest_filter())
+        .map(|job| match sccache {
+            Some(step) => job.add_step(step),
+            None => job,
+        })
+        .add_step(selector.if_condition(should_run))
 }
 
 /// Why a job that keeps its cargo `target` rebuilds every workspace crate
@@ -206,6 +283,12 @@ fn check() -> Job {
         .add_step(steps::code_mode_assets())
         .add_step(cargo_fmt())
         .add_step(cargo_shear())
+        .add_step(check_rpc_ownership())
+        .add_step(
+            Step::new("verify KMS certificates with Rust mTLS")
+                .run(include_str!("scripts/check_rpc_kms_interop.sh"))
+                .if_condition(PATH_CHECK.outputs.rpc_kms_interop.read().is_set()),
+        )
         .add_step(cargo_clippy())
         .add_step(steps::show_sccache_stats())
         .add_step(steps::teardown_nix())
@@ -225,7 +308,8 @@ fn with_check_env(job: Job) -> Job {
 /// Live Doppler config-contract check for services whose config may have
 /// changed. Runs beside `check`/`test` instead of inside `path-check`, where
 /// computing the bin list compiled an xtask from scratch on every PR. A cheap
-/// path filter gates it; the xtask then picks the exact binaries.
+/// path filter gates it; the xtask then picks the exact binaries. Skipped on
+/// fork pull requests, which get no `DOPPLER_TOKEN`.
 fn doppler_config() -> Job {
     steps::gated_job(&PATH_CHECK.outputs.should_run)
         .timeout_minutes(20u32)
@@ -235,7 +319,8 @@ fn doppler_config() -> Job {
                 .should_run
                 .read()
                 .is_set()
-                .and(PATH_CHECK.outputs.doppler_candidates.read().is_set()),
+                .and(PATH_CHECK.outputs.doppler_candidates.read().is_set())
+                .and(steps::same_repository_context()),
         )
         .runs_on(runners::Runner::RustCi.with_cache_tag(vars::CI_CACHE_TAG))
         .add_env(("CARGO_TARGET_REBUILD_ALL", rebuild_all_reason()))
@@ -281,7 +366,11 @@ fn graphql_schema_compat() -> Job {
 /// cargo nextest against postgres + redis service containers. Skipped when
 /// the path filter selected no Rust packages (Nix-only / unmapped files) or
 /// when `skip_tests` is set (`.sqlx`-only diffs still clippy the snapshot).
-fn test() -> Job {
+/// Only `Main Tests` runs it. On `main` its volume, remote sccache and
+/// code-mode assets are ones no pull request job writes, and it skips the Nix
+/// seed they write, so a pull request cannot shape `main`'s verdict through a
+/// cache.
+pub(crate) fn test() -> Job {
     steps::gated_job(&PATH_CHECK.outputs.should_run)
         .timeout_minutes(20u32)
         .cond(
@@ -293,10 +382,15 @@ fn test() -> Job {
                 .and(PATH_CHECK.outputs.rust_packages.read().ne("none"))
                 .and(PATH_CHECK.outputs.skip_tests.read().is_unset()),
         )
-        .runs_on(runners::Runner::Large.with_cache_tag(vars::CI_CACHE_TAG))
+        .runs_on(runners::Runner::Large.with_cache_tag(&vars::on_main_or(
+            vars::MAIN_TESTS_CACHE_TAG,
+            vars::CI_CACHE_TAG,
+        )))
         .add_env(("CARGO_TARGET_REBUILD_ALL", rebuild_all_reason()))
         .add_env(("RUST_PACKAGES", PATH_CHECK.outputs.rust_packages.read()))
         .add_env(("NEXTEST_TEST_THREADS", vars::NEXTEST_TEST_THREADS))
+        // The default profile, plus a JUnit report (`.config/nextest.toml`).
+        .add_env(("NEXTEST_PROFILE", "ci"))
         .add_env(("REDIS_URI", "redis://127.0.0.1:6379"))
         .map(with_test_compile_env)
         // The default 10-minute idle timeout can stop the server during long
@@ -308,21 +402,97 @@ fn test() -> Job {
         .add_step(steps::start_opensearch().if_condition(runs_opensearch_tests()))
         .add_step(steps::mount_cache_volume())
         .add_step(steps::reuse_cargo_target())
-        .add_step(steps::setup_nix_with_seed())
+        .add_step(clear_junit_report())
+        .add_step(steps::setup_nix())
         .add_step(steps::setup_dev_shell().timeout_minutes(vars::DEV_SHELL_TIMEOUT_MINUTES))
-        .add_step(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME))
+        .add_step(steps::configure_namespace_sccache_named(vars::on_main_or(
+            vars::MAIN_TESTS_CACHE_TAG,
+            vars::CI_SCCACHE_NAME,
+        )))
         .add_step(steps::start_sccache_server())
-        .add_step(steps::code_mode_assets())
+        .add_step(
+            steps::code_mode_assets()
+                .add_env(("CODE_MODE_ASSETS_LOCAL", vars::on_main_or("true", ""))),
+        )
         .add_step(configure_postgres())
         .add_step(prepare_tests())
-        .add_step(run_tests())
-        .add_step(setup_execution_runtime())
-        .add_step(test_execution_runtime())
-        .add_step(steps::create_search_indices().if_condition(runs_opensearch_tests()))
-        .add_step(test_content_search())
+        .add_step(run_tests().id(NEXTEST.id()))
+        .add_step(keep_junit_report("nextest"))
+        .add_step(setup_execution_runtime().id(DENO_SETUP.id()))
+        .add_step(test_execution_runtime().id("deno"))
+        .add_step(keep_junit_report("deno"))
+        .add_step(
+            steps::create_search_indices()
+                .id(OPENSEARCH_SETUP.id())
+                .if_condition(after_the_workspace_run(runs_opensearch_tests())),
+        )
+        .add_step(test_content_search().id("opensearch"))
+        .add_step(keep_junit_report("opensearch"))
+        .add_step(
+            steps::upload_artifact("main-tests-report-cloud-storage", NEXTEST_REPORTS)
+                .add_with(("if-no-files-found", "ignore"))
+                .add_with(("retention-days", 7))
+                .if_condition(always()),
+        )
         .add_step(steps::show_sccache_stats())
         .add_step(steps::teardown_nix())
         .add_step(steps::seal_cargo_target())
+}
+
+/// The workspace nextest run.
+const NEXTEST: StepHandle<()> = StepHandle::new("nextest", ());
+
+/// The Deno runtime's install, before the Deno run.
+const DENO_SETUP: StepHandle<()> = StepHandle::new("deno_setup", ());
+
+/// The search indices' creation, before the content search run.
+const OPENSEARCH_SETUP: StepHandle<()> = StepHandle::new("opensearch_setup", ());
+
+/// The Deno and content search runs start with their own setup step, which
+/// goes on when the workspace run fails, so its failures don't hide theirs;
+/// not when it never started, since the setup they share failed.
+fn after_the_workspace_run(selected: Expr<Bool>) -> Expr<Bool> {
+    (!cancelled())
+        .and(NEXTEST.outcome().ne("skipped"))
+        .and(selected)
+}
+
+/// A run whose setup step (`setup`) succeeded; one that failed or was skipped
+/// leaves nothing to test.
+fn after_its_setup(setup: StepHandle<()>) -> Expr<Bool> {
+    (!cancelled()).and(setup.outcome().eq("success"))
+}
+
+/// Where nextest writes the `ci` profile's JUnit report, on the persistent
+/// target volume.
+const NEXTEST_JUNIT: &str = "target/nextest/ci/junit.xml";
+
+/// Remove a report an earlier job left on the volume as soon as the volume
+/// is mounted, so a run that fails before nextest writes one uploads nothing
+/// rather than a stale report.
+fn clear_junit_report() -> Step<Run> {
+    Step::new("Clear the last JUnit report")
+        .run(r#"rm -f "$NEXTEST_JUNIT""#)
+        .add_env(("NEXTEST_JUNIT", NEXTEST_JUNIT))
+}
+
+/// Move the report the nextest run with step id `name` wrote to
+/// `<name>.xml`, before the next run (Deno, OpenSearch) writes its own in the
+/// same place, for the alert and the main guard to name the tests that
+/// failed. Only once that run ran, so a skipped run never takes another
+/// run's report; one that did not get to write one leaves nothing.
+fn keep_junit_report(name: &str) -> Step<Run> {
+    Step::new(format!("Keep the {name} JUnit report"))
+        .run(indoc::indoc! {r#"
+            if [ -f "$NEXTEST_JUNIT" ]; then
+              mkdir -p "$NEXTEST_REPORTS"
+              mv "$NEXTEST_JUNIT" "$NEXTEST_REPORTS/$REPORT.xml"
+            fi
+        "#})
+        .add_env(("NEXTEST_JUNIT", NEXTEST_JUNIT))
+        .add_env(("NEXTEST_REPORTS", NEXTEST_REPORTS.as_str()))
+        .add_env(("REPORT", name))
+        .if_condition(always().and(steps_context(name).outcome().ne("skipped")))
 }
 
 /// The selections that include `opensearch_client`, whose content search
@@ -334,13 +504,13 @@ fn runs_opensearch_tests() -> Expr<Bool> {
 }
 
 /// Run content search against a real OpenSearch and compare what it returns
-/// with what its matching rules select (`crates/opensearch_client/tests/content_search.rs`).
+/// with what its matching rules select (`crates/clients/vendors/opensearch_client/tests/content_search/`).
 fn test_content_search() -> Step<Run> {
     Step::new("Test content search against OpenSearch")
         .run(include_str!("scripts/run_tests.sh"))
         .add_env(("NEXTEST_RUN_OPENSEARCH_TESTS", "true"))
         .add_env(("SEARCH_TEST_OPENSEARCH_URL", steps::SEARCH_OPENSEARCH_URL))
-        .if_condition(runs_opensearch_tests())
+        .if_condition(after_its_setup(OPENSEARCH_SETUP))
 }
 
 /// The env the jobs that compile for `test` share, so their sccache keys stay
@@ -353,50 +523,6 @@ pub(crate) fn with_test_compile_env(job: Job) -> Job {
         .add_env(("RUSTFLAGS", "-Dwarnings -C link-arg=-fuse-ld=mold"))
 }
 
-/// Build the real binaries of the services whose `run` bodies only a real build
-/// compiles. The script picks them from the selected packages; this gate only
-/// avoids a dev shell when none can match.
-fn build_service_bins() -> Job {
-    steps::gated_job(&PATH_CHECK.outputs.should_run)
-        .timeout_minutes(20u32)
-        .cond(build_service_bins_condition())
-        .runs_on(runners::Runner::Large.with_cache_tag(vars::CI_CACHE_TAG))
-        .add_env(("CARGO_TARGET_REBUILD_ALL", rebuild_all_reason()))
-        .add_env(("RUST_PACKAGES", PATH_CHECK.outputs.rust_packages.read()))
-        .map(with_test_compile_env)
-        .add_env(("SQLX_OFFLINE", "true"))
-        .add_step(steps::checkout(false, false))
-        .add_step(steps::mount_cache_volume())
-        .add_step(steps::reuse_cargo_target())
-        .add_step(steps::setup_nix())
-        .add_step(steps::setup_dev_shell().timeout_minutes(vars::DEV_SHELL_TIMEOUT_MINUTES))
-        .add_step(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME))
-        .add_step(steps::code_mode_assets())
-        .add_step(
-            Step::new("build service binaries").run(include_str!("scripts/build_service_bins.sh")),
-        )
-        .add_step(steps::show_sccache_stats())
-        .add_step(steps::teardown_nix())
-        .add_step(steps::seal_cargo_target())
-}
-
-fn build_service_bins_condition() -> Expr<Bool> {
-    let rust_packages = || PATH_CHECK.outputs.rust_packages.read();
-    PATH_CHECK
-        .outputs
-        .should_run
-        .read()
-        .is_set()
-        .and(PATH_CHECK.outputs.skip_tests.read().is_unset())
-        .and(
-            rust_packages()
-                .eq("all")
-                .or(rust_packages().contains("document_storage_service"))
-                .or(rust_packages().contains("email_service"))
-                .or(rust_packages().contains("authentication_service")),
-        )
-}
-
 /// Whether the selected packages run code through the pinned Deno runtime.
 fn tests_execution_runtime() -> Expr<Bool> {
     let rust_packages = || env("RUST_PACKAGES");
@@ -405,6 +531,9 @@ fn tests_execution_runtime() -> Expr<Bool> {
         .or(rust_packages().contains("code_execution"))
         .or(rust_packages().contains("agent_code_mode"))
         .or(rust_packages().contains("agent_harness_service"))
+        // Holds every_documented_example_type_checks, agent_code_mode's
+        // documented examples run under Deno.
+        .or(rust_packages().contains("backend_integration_tests"))
 }
 
 /// Install the same pinned runtime shipped in the agent harness container.
@@ -412,7 +541,7 @@ fn setup_execution_runtime() -> Step<gh_workflow::Use> {
     DenolandSetupDeno::new("Set up code execution runtime")
         .deno_version("2.9.6")
         .step()
-        .if_condition(tests_execution_runtime())
+        .if_condition(after_the_workspace_run(tests_execution_runtime()))
 }
 
 /// Exercise the real permission boundary, authenticated SDK execution, and
@@ -422,18 +551,25 @@ fn test_execution_runtime() -> Step<Run> {
     Step::new("Test Deno sandbox and authenticated SDK execution")
         .run(include_str!("scripts/run_tests.sh"))
         .add_env(("NEXTEST_RUN_DENO_TESTS", "true"))
-        .if_condition(tests_execution_runtime())
+        .if_condition(after_its_setup(DENO_SETUP))
 }
 
 // --- workflow-specific steps -------------------------------------------------
 
+/// The `suite_changed` filter: the files that decide how `Main Tests` runs
+/// this suite.
+const SUITE_PATHS: &str = "suite_changed:\n  - '.github/workflows/main_tests.yml'\n  - '.github/workflows/cloud_storage_tests.yml'\n  - '.github/actions/**'\n  - 'tooling/xtask/crates/xtask_workflows/**'\n";
+
 /// Detect whether cloud-storage-relevant paths changed, and whether any
 /// change could affect a service's Doppler config contract (a superset of
-/// what `xtask doppler-bins` checks, so the gate never hides a bin).
-fn paths_filter() -> Step<gh_workflow::Use> {
-    DornyPathsFilter::new(
-        "Filter changed paths",
-        indoc::indoc! {r#"
+/// what `xtask doppler-bins` checks, so the gate never hides a bin), plus
+/// `extra`.
+fn paths_filter(extra: &str) -> DornyPathsFilter {
+    DornyPathsFilter::new("Filter changed paths", format!("{FILTERS}{extra}"))
+}
+
+/// [`paths_filter`]'s filters.
+const FILTERS: &str = indoc::indoc! {r#"
                 should_run:
                   - 'Cargo.toml'
                   - 'Cargo.lock'
@@ -460,26 +596,30 @@ fn paths_filter() -> Step<gh_workflow::Use> {
                   - '.github/actions/setup-nix-dev-shell/**'
                   - '.github/actions/teardown-nix/**'
                   - '.github/actions/setup-sccache/**'
+                  - 'infra/stacks/internal-pki/**'
                   - '.github/services-config.json'
                   - .github/workflows/code_check_cloud_storage.yml
                 doppler_candidates:
+                  - 'infra/stacks/internal-pki/**'
                   - '.github/services-config.json'
+                  - '**/src/**/config.rs'
+                  - 'Cargo.lock'
                   - '**/src/config.rs'
                   - '**/src/doppler_config.rs'
                   - '**/Cargo.toml'
                   - 'tooling/xtask/crates/xtask_doppler_bins/**'
                   - .github/workflows/code_check_cloud_storage.yml
+                rpc_kms_interop:
+                  - 'crates/platform/http/macro_rpc/**'
+                  - 'infra/stacks/internal-pki/**'
+                  - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_rpc_kms_interop.sh'
                 graphql_schema:
                   - 'static_assets/schema.graphql'
                   - 'tooling/xtask/crates/xtask_graphql_schema_compat/**'
                   - .github/workflows/code_check_cloud_storage.yml
                 query_data:
                   - '**/.sqlx/**'
-            "#},
-    )
-    .step()
-    .id(FILTER.id())
-}
+            "#};
 
 /// Compute the changed-file set and write it to `/tmp/changed-files`. Stacked
 /// PRs whose merge commit sits on another branch get their history deepened
@@ -511,18 +651,15 @@ fn compute_nextest_filter() -> Step<Run> {
     Step::new("compute nextest package filter")
         .run(include_str!("scripts/compute_nextest_filter.sh"))
         .id(NEXTEST_FILTER.id())
-        .if_condition(FILTER.outputs.should_run.read().is_set())
         .add_env(("FILTER_CACHE_DIR", FILTER_CACHE_DIR.as_str()))
         .shell("bash")
 }
 
-/// Build and run the Doppler config binaries affected by this PR. Namespace's
-/// remote sccache needs no AWS credentials; only the assertion that
-/// `RUSTC_WRAPPER` is wired stays.
+/// Validate internal RPC credentials and then run the affected service config
+/// binaries. Namespace's remote sccache needs no AWS credentials.
 fn validate_doppler_configs() -> Step<Run> {
     Step::new("validate Doppler configs")
         .run(include_str!("scripts/validate_doppler_configs.sh"))
-        .if_condition(DOPPLER_BINS.outputs.doppler_config_bins.read().ne(""))
         .add_env((
             "DOPPLER_CONFIG_BINS",
             DOPPLER_BINS.outputs.doppler_config_bins.read(),
@@ -540,6 +677,17 @@ fn cargo_fmt() -> Step<Run> {
 /// manifest's `[package.metadata.cargo-shear] ignored`.
 fn cargo_shear() -> Step<Run> {
     Step::new("unused dependencies").run("cargo shear --format github")
+}
+
+/// Offline internal RPC certificate ownership check: verifies that every active
+/// deployed binary referencing `InternalRpcCredentials` or transitively
+/// depending on an internal `*_rpc` crate is declared under `internal_rpc` in
+/// `.github/services-config.json`. Runs without `DOPPLER_TOKEN`, including on
+/// fork pull requests.
+fn check_rpc_ownership() -> Step<Run> {
+    Step::new("check internal RPC certificate ownership").run(
+        "cargo run --locked --manifest-path tooling/xtask/Cargo.toml -- doppler-bins --check-rpc-ownership",
+    )
 }
 
 /// `cargo clippy`, scoped to the same package set as nextest.

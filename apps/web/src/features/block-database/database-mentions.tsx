@@ -14,6 +14,7 @@ import { UserIcon } from '@core/component/UserIcon';
 import { normalizeLinkUrl } from '@macro-inc/lexical-core/utils/auto-link';
 import { encodeCellMention } from '@macro-inc/spreadsheet/cell-mentions';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
+import { Skeleton } from '@ui/components/Skeleton';
 import { ErrorBoundary, Show, Suspense } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
@@ -29,9 +30,24 @@ import {
   databaseMentionFromItem,
   databaseMentionScope,
 } from './core/native-mentions';
+import { DatabaseProjectPicker } from './database-project-picker';
 
-/** The same menu used by documents, constrained at its native query source. */
+/**
+ * The same menu used by documents, constrained at its native query source.
+ * A Projects column picks with the task Project field's picker instead.
+ */
 export function DatabaseMentionPicker(props: DatabaseMentionPickerProps) {
+  return (
+    <Show
+      when={props.specificEntityType === 'INITIATIVE'}
+      fallback={<DatabaseMentionsMenu {...props} />}
+    >
+      <DatabaseProjectPicker {...props} />
+    </Show>
+  );
+}
+
+function DatabaseMentionsMenu(props: DatabaseMentionPickerProps) {
   const menu = createMenuOperations();
   menu.openMenu();
   const operations: MenuOperations = {
@@ -221,15 +237,25 @@ function ResolvedMentionValue(props: {
     () => props.entityType
   );
   return (
-    <DatabaseMentionLabel
-      entityType={props.entityType}
-      name={display.name()}
-      icon={
-        <Show when={props.entityType === 'USER'} fallback={display.icon()}>
-          <UserIcon id={props.id} size="sm" suppressClick showTooltip={false} />
-        </Show>
-      }
-    />
+    <Show
+      when={!display.isLoading() || display.name()}
+      fallback={<DatabaseMentionPlaceholder entityType={props.entityType} />}
+    >
+      <DatabaseMentionLabel
+        entityType={props.entityType}
+        name={display.name()}
+        icon={
+          <Show when={props.entityType === 'USER'} fallback={display.icon()}>
+            <UserIcon
+              id={props.id}
+              size="sm"
+              suppressClick
+              showTooltip={false}
+            />
+          </Show>
+        }
+      />
+    </Show>
   );
 }
 
@@ -243,7 +269,7 @@ export function DatabaseMentionValue(props: {
   );
   return (
     <ErrorBoundary fallback={fallback()}>
-      <Suspense fallback={fallback()}>
+      <Suspense fallback={<Skeleton.Chip label="Loading mention" />}>
         <ResolvedMentionValue {...props} />
       </Suspense>
     </ErrorBoundary>

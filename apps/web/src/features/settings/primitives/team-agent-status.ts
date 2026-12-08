@@ -1,41 +1,50 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { dmPartnerId } from '@app/features/channels-view/core/teammate-dms';
 import { t } from '@app/lib/i18n';
+import { useChannelParticipants } from '@channel/use-channel-participants';
 import { toast } from '@core/component/Toast/Toast';
-import { enableAgentTeammates } from '@core/constant/featureFlags';
+import { useChannel } from '@core/context/channels';
+import { useUserId } from '@core/context/user';
+import { isAgentAccount, tryMacroId } from '@core/user';
 import { throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
 import { computerKeys } from '@queries/computers/keys';
-import { useCurrentTeamQuery } from '@queries/team/teams';
+import { useTeamAgent } from '@queries/team-agents/current-team-agents';
 import { teamAgentKeys } from '@queries/team-agents/keys';
-import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
 import { computersClient } from '@service-auth/computers';
-import type { TeamAgent } from '@service-auth/team-agents';
+import type { TeamAgent, TeamAgentActivity } from '@service-auth/team-agents';
 import { type Accessor, createSignal } from 'solid-js';
 import {
   type TeamAgentRunState,
   teamAgentRunState,
 } from '../core/team-agent-setup';
 
+/** The agent account on the other side of the viewer's 1:1 DM, if it is one. */
+export function useDmAgentAccount(channelId: () => string) {
+  const userId = useUserId();
+  const channel = useChannel(channelId);
+  const participants = useChannelParticipants(channelId);
+  return () => {
+    const channelType = channel()?.channelType;
+    if (!channelType) return undefined;
+    const other = dmPartnerId(
+      { channelType, participantIds: participants.ids() },
+      userId()
+    );
+    // Only an agent account can be a team agent.
+    if (!other) return undefined;
+    return isAgentAccount(tryMacroId(other)) ? other : undefined;
+  };
+}
+
 /**
- * Whether the agent teammate `userId` names can answer, from the same
- * source as its row in Members: the team's agents (its computer's state).
+ * Whether the agent teammate `userId` names can answer, and what it is
+ * doing, from the same source as its row in Members: the team's agents (its
+ * computer's state, and its last status line).
  * `agent` is undefined for anyone who is not one of the team's agent
  * teammates.
  */
 export function useTeamAgentStatus(userId: Accessor<string | undefined>) {
-  const flag = useFeatureFlag(enableAgentTeammates);
-  const enabled = () => !!userId() && !flag().loading && flag().enabled;
-  const team = useCurrentTeamQuery(enabled);
-  const agents = useTeamAgentsQuery(
-    // No team (null) has no agents; the query stays off without an id.
-    () => (team.isSuccess ? (team.data?.team.id ?? '') : ''),
-    enabled
-  );
-
-  const agent = (): TeamAgent | undefined => {
-    if (!enabled() || !agents.isSuccess) return undefined;
-    return agents.data.agents.find((item) => item.userId === userId());
-  };
+  const agent = useTeamAgent(userId);
 
   const state = (): TeamAgentRunState | undefined => {
     const current = agent();
@@ -43,7 +52,11 @@ export function useTeamAgentStatus(userId: Accessor<string | undefined>) {
     return teamAgentRunState(current);
   };
 
-  return { agent, state };
+  /** Its last status line; meaningful only while it runs. */
+  const activity = (): TeamAgentActivity | undefined =>
+    agent()?.activity ?? undefined;
+
+  return { agent, state, activity };
 }
 
 /**

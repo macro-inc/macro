@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
@@ -7,6 +8,7 @@ import {
 } from '@queries/calendar/forward';
 import {
   type InviteCalendarEventGuestsArgs,
+  isCalendarEventGone,
   isGuestInviteRefused,
   isGuestListHiddenRefusal,
   useInviteCalendarEventGuestsMutation,
@@ -18,10 +20,8 @@ import type { CalendarEvent } from '../types';
 import { eventForwardSummary } from '../utils/event-forward-summary';
 import {
   canForwardInvitation,
-  FORWARD_INVITATION_INSTEAD,
-  GUEST_INVITES_RESTRICTED,
-  GUEST_LIST_HIDDEN,
-  guestInvitesRestrictedReason,
+  type GuestInviteRestriction,
+  guestInviteRestrictionMessage,
 } from '../utils/event-guest-editing';
 import { useCalendarPreferences } from '../utils/preferences';
 
@@ -32,9 +32,10 @@ export interface GuestInvitation {
 }
 
 export function invitationSentMessage(guests: readonly { name: string }[]) {
-  return guests.length === 1
-    ? `Invitation sent to ${guests[0]?.name}`
-    : `Invitations sent to ${guests.length} people`;
+  const [only] = guests;
+  return guests.length === 1 && only
+    ? t('calendar.invitationSentTo', { name: only.name })
+    : t('calendar.invitationsSent', { count: guests.length });
 }
 
 /** People a guest forwards the invitation to, with the names its toast uses. */
@@ -45,9 +46,10 @@ export interface InvitationForward {
 export function invitationForwardedMessage(
   recipients: readonly { name: string }[]
 ) {
-  return recipients.length === 1
-    ? `Invitation forwarded to ${recipients[0]?.name}`
-    : `Invitation forwarded to ${recipients.length} people`;
+  const [only] = recipients;
+  return recipients.length === 1 && only
+    ? t('calendar.invitationForwardedTo', { name: only.name })
+    : t('calendar.invitationForwarded', { count: recipients.length });
 }
 
 /**
@@ -68,14 +70,14 @@ export function createGuestInviteController(
 ) {
   const [editorOpen, setEditorOpen] = createSignal(false);
   const [forwardEditorOpen, setForwardEditorOpen] = createSignal(false);
-  const [refusal, setRefusal] = createSignal<string>();
+  const [refusal, setRefusal] = createSignal<GuestInviteRestriction>();
   const mutation = useInviteCalendarEventGuestsMutation();
   const forwardMutation = useForwardCalendarEventMutation();
   const [preferences] = useCalendarPreferences();
 
   const deliver = async (
     args: InviteCalendarEventGuestsArgs,
-    sentMessage: string
+    guests: GuestInvitation['guests']
   ) => {
     const result = await ResultAsync.fromPromise(
       mutation.mutateAsync(args),
@@ -83,23 +85,28 @@ export function createGuestInviteController(
     );
     if (result.isOk()) {
       if (result.value === 'queued') {
-        toast.alert('Invitations will be sent when you are back online');
+        toast.alert(t('calendar.invitationsQueued'));
         return;
       }
-      toast.success(sentMessage);
+      toast.success(invitationSentMessage(guests));
       return;
     }
-    const refusedWith = isGuestInviteRefused(result.error)
-      ? GUEST_INVITES_RESTRICTED
-      : isGuestListHiddenRefusal(result.error)
-        ? GUEST_LIST_HIDDEN
-        : undefined;
+    const refusedWith: GuestInviteRestriction | undefined =
+      isGuestInviteRefused(result.error)
+        ? 'organizer-only'
+        : isGuestListHiddenRefusal(result.error)
+          ? 'hidden-list'
+          : undefined;
     if (refusedWith) {
       setRefusal(refusedWith);
-      toast.failure(refusedWith);
+      toast.failure(guestInviteRestrictionMessage(refusedWith, false));
       return;
     }
-    toast.failure('Could not send invitations', {
+    if (isCalendarEventGone(result.error)) {
+      toast.failure(t('calendar.previewEventGone'));
+      return;
+    }
+    toast.failure(t('calendar.invitationsFailed'), {
       subtext: result.error instanceof Error ? result.error.message : undefined,
     });
   };
@@ -142,16 +149,16 @@ export function createGuestInviteController(
       return;
     }
     if (isForwardRecipientRefusal(result.error)) {
-      toast.failure('Could not forward the invitation', {
+      toast.failure(t('calendar.forwardFailed'), {
         subtext:
           result.error instanceof Error ? result.error.message : undefined,
       });
       return;
     }
-    toast.failure('Could not forward the invitation', {
+    toast.failure(t('calendar.forwardFailed'), {
       actions: [
         {
-          label: 'Retry',
+          label: t('calendar.retryForward'),
           icon: ArrowCounterClockwise,
           onClick: () => sendForward(current, forward),
         },
@@ -162,7 +169,7 @@ export function createGuestInviteController(
   const sendForward = (current: CalendarEvent, forward: InvitationForward) => {
     if (forward.recipients.length === 0) return;
     if (!navigator.onLine) {
-      toast.failure('You are offline. Reconnect to forward the invitation.');
+      toast.failure(t('calendar.forwardOffline'));
       return;
     }
     setForwardEditorOpen(false);
@@ -191,19 +198,10 @@ export function createGuestInviteController(
         current.viewerCan.inviteGuests
       );
     },
-    /**
-     * Why the viewer cannot add guests, shown above the guest list, and
-     * what they can do instead when the invitation can be forwarded.
-     */
-    restrictedReason: () => {
-      const reason = refusal() ?? guestInvitesRestrictedReason(event());
-      if (!reason) return undefined;
-      return canForward() ? `${reason} ${FORWARD_INVITATION_INSTEAD}` : reason;
-    },
     send: (invitation: GuestInvitation) => {
       if (invitation.guests.length === 0) return;
       if (!navigator.onLine) {
-        toast.failure('You are offline. Reconnect to send invitations.');
+        toast.failure(t('calendar.invitationsOffline'));
         return;
       }
       const current = event();
@@ -224,7 +222,7 @@ export function createGuestInviteController(
               : undefined,
             occurrenceKey: oneOccurrence ? current.occurrenceKey : undefined,
           },
-          invitationSentMessage(invitation.guests)
+          invitation.guests
         ),
         'calendar-guest-invites'
       );

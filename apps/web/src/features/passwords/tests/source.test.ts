@@ -4,11 +4,7 @@ import type { PasswordWriteItem } from '@service-storage/generated/schemas/passw
 import { ok } from 'neverthrow';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ImportBatchBody } from '../context/passwords-context';
-import {
-  createPasswordSource,
-  isServiceUnavailable,
-  isUnreachable,
-} from '../queries/source';
+import { createPasswordSource } from '../queries/source';
 
 const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
@@ -95,9 +91,7 @@ it('never replays a request under another account after a delayed session refres
     isCurrent: () => current,
     signal: viewer.signal,
   });
-  const pending = source.share('item', [
-    { kind: 'team', id: 'team', permission: 'view' },
-  ]);
+  const pending = source.history('item');
   await refreshing;
   expect(mocks.refresh).toHaveBeenCalledTimes(1);
   // Account A signs out and B signs in while A's refresh is still pending.
@@ -107,8 +101,7 @@ it('never replays a request under another account after a delayed session refres
   const result = await pending;
   expect(result.isErr()).toBe(true);
   expect(mocks.fetch).toHaveBeenCalledTimes(1);
-  expect(await source.list().catch(() => 'refused')).toBe('refused');
-  expect(await source.folders().catch(() => 'refused')).toBe('refused');
+  expect((await source.activity('item')).isErr()).toBe(true);
   expect(mocks.fetch).toHaveBeenCalledTimes(1);
 });
 
@@ -470,26 +463,6 @@ it('fails instead of publishing a code when retries keep crossing a period bound
   expect(mocks.fetch).toHaveBeenCalledTimes(2);
 });
 
-it('marks a failed folder request in its action trace without recording its name', async () => {
-  mocks.fetch.mockResolvedValue(new Response('{}', { status: 503 }));
-  const source = createPasswordSource('fixture-team', CURRENT);
-  const result = await source.createFolder(
-    'Synthetic private folder',
-    'parent-folder'
-  );
-  expect(result.isErr()).toBe(true);
-  expect(mocks.spanError).toHaveBeenCalledWith(
-    'passwords.folder.create failed'
-  );
-  expect(mocks.attributes).toHaveBeenCalledWith(
-    'passwords.outcome',
-    'serviceUnavailable'
-  );
-  expect(JSON.stringify(mocks.attributes.mock.calls)).not.toContain(
-    'Synthetic private folder'
-  );
-});
-
 it('keeps agent grants out of the human sharing contract', async () => {
   const humanGrants = [
     { kind: 'user', id: 'macro|viewer@example.test', permission: 'edit' },
@@ -636,50 +609,6 @@ it('refreshes an expired session once and retries the username read', async () =
   expect(mocks.spanError).not.toHaveBeenCalledWith('passwords.username failed');
 });
 
-it('tells a list behind an unreachable gateway from other list failures', async () => {
-  mocks.fetch.mockResolvedValueOnce(new Response('', { status: 502 }));
-  const gateway = await createPasswordSource('team', CURRENT)
-    .list()
-    .catch((error: unknown) => error);
-  expect(isUnreachable(gateway)).toBe(true);
-  mocks.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-  const offline = await createPasswordSource('team', CURRENT)
-    .folders()
-    .catch((error: unknown) => error);
-  expect(isUnreachable(offline)).toBe(true);
-  mocks.fetch.mockResolvedValueOnce(new Response('', { status: 500 }));
-  const broken = await createPasswordSource('team', CURRENT)
-    .list()
-    .catch((error: unknown) => error);
-  expect(isUnreachable(broken)).toBe(false);
-});
-
-it('sets and removes a private favorite with no credential payload and accepts 204', async () => {
-  mocks.fetch.mockImplementation(() =>
-    Promise.resolve(new Response(null, { status: 204 }))
-  );
-  const source = createPasswordSource('team', CURRENT);
-  expect((await source.setFavorite('item', true)).isOk()).toBe(true);
-  expect((await source.setFavorite('item', false)).isOk()).toBe(true);
-  const requests = mocks.fetch.mock.calls.map(([url, options]) => ({
-    url: String(url),
-    method: options.method,
-    body: options.body,
-  }));
-  expect(requests).toEqual([
-    {
-      url: 'https://storage.example.test/passwords/teams/team/items/item/favorite',
-      method: 'PUT',
-      body: undefined,
-    },
-    {
-      url: 'https://storage.example.test/passwords/teams/team/items/item/favorite',
-      method: 'DELETE',
-      body: undefined,
-    },
-  ]);
-});
-
 it('tells a gateway that got no answer from a service that answered 503', async () => {
   const username = async (answer: Response | TypeError) => {
     if (answer instanceof TypeError) mocks.fetch.mockRejectedValueOnce(answer);
@@ -718,32 +647,6 @@ it('tells a gateway that got no answer from a service that answered 503', async 
   expect(await username(json(403, PasswordErrorCode.forbidden))).toBe('failed');
 });
 
-it('tells a list the service could not serve from one behind an unreachable gateway', async () => {
-  mocks.fetch.mockResolvedValueOnce(new Response('', { status: 504 }));
-  const gateway = await createPasswordSource('team', CURRENT)
-    .list()
-    .catch((error: unknown) => error);
-  expect(isUnreachable(gateway)).toBe(true);
-  expect(isServiceUnavailable(gateway)).toBe(false);
-  mocks.fetch.mockResolvedValueOnce(
-    new Response(
-      JSON.stringify({ code: PasswordErrorCode.vault_unavailable }),
-      { status: 503, headers: { 'Content-Type': 'application/json' } }
-    )
-  );
-  const service = await createPasswordSource('team', CURRENT)
-    .list()
-    .catch((error: unknown) => error);
-  expect(isUnreachable(service)).toBe(false);
-  expect(isServiceUnavailable(service)).toBe(true);
-  mocks.fetch.mockResolvedValueOnce(new Response('', { status: 503 }));
-  const bare = await createPasswordSource('team', CURRENT)
-    .folders()
-    .catch((error: unknown) => error);
-  expect(isUnreachable(bare)).toBe(false);
-  expect(isServiceUnavailable(bare)).toBe(true);
-});
-
 it("tells a team whose vault isn't set up from a failed action", async () => {
   mocks.fetch.mockResolvedValueOnce(
     new Response(
@@ -755,4 +658,69 @@ it("tells a team whose vault isn't set up from a failed action", async () => {
   const result = await source.reveal('fixture-item');
   expect(result.isErr() && result.error).toBe('notProvisioned');
   expect(mocks.fetch).toHaveBeenCalledTimes(1);
+});
+
+it('resends a save while the vault is being set up, with the same payload, and then succeeds', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  const bodies: unknown[] = [];
+  const settingUp = () =>
+    new Response(JSON.stringify({ code: PasswordErrorCode.vault_setting_up }), {
+      status: 409,
+    });
+  mocks.fetch
+    .mockImplementationOnce(async (_url: string, init: RequestInit) => {
+      bodies.push(init.body);
+      return settingUp();
+    })
+    .mockImplementationOnce(async (_url: string, init: RequestInit) => {
+      bodies.push(init.body);
+      return settingUp();
+    })
+    .mockImplementationOnce(async (_url: string, init: RequestInit) => {
+      bodies.push(init.body);
+      return new Response(JSON.stringify(disclosed), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+  const pending = createPasswordSource('team', CURRENT).reveal('item');
+  // With no jitter the two waits are 1 and 2 seconds.
+  await vi.advanceTimersByTimeAsync(3000);
+  expect((await pending).isOk()).toBe(true);
+  expect(mocks.fetch).toHaveBeenCalledTimes(3);
+  expect(new Set(bodies).size).toBe(1);
+});
+
+it('stops resending after the setting-up budget and says the vault is still being set up', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(Math, 'random').mockReturnValue(1);
+  mocks.fetch.mockImplementation(
+    async () =>
+      new Response(
+        JSON.stringify({ code: PasswordErrorCode.vault_setting_up }),
+        { status: 409 }
+      )
+  );
+  const pending = createPasswordSource('team', CURRENT).reveal('item');
+  // The longest jitter waits 3, 6 and 12 seconds.
+  await vi.advanceTimersByTimeAsync(21000);
+  const result = await pending;
+  expect(result.isErr() && result.error).toBe('settingUp');
+  expect(mocks.fetch).toHaveBeenCalledTimes(4);
+});
+
+it('never resends when vault setup failed or the vault needs recovery', async () => {
+  for (const code of [
+    PasswordErrorCode.vault_setup_failed,
+    PasswordErrorCode.vault_needs_recovery,
+  ]) {
+    mocks.fetch.mockReset();
+    mocks.fetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code }), { status: 409 })
+    );
+    const result = await createPasswordSource('team', CURRENT).reveal('item');
+    expect(result.isErr() && result.error).toBe('vaultFailed');
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  }
 });

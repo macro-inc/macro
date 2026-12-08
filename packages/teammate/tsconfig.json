@@ -1,0 +1,34 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "lib": ["ESNext"],
+    "types": ["bun", "./behavior/prompt/markdown.d.ts"],
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": [
+    "index.ts",
+    "cli.ts",
+    "commands.ts",
+    "behavior",
+    "capabilities",
+    "eval",
+    "skills",
+    "test",
+    ".migrations",
+    "testing",
+    "scenarios"
+  ],
+  "exclude": ["behavior/capabilities/dashboard/page"]
+}

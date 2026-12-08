@@ -1,17 +1,12 @@
 //! Compose task templates with primary-backed Teams membership and roles.
+use entity_templates::policy::{Membership, TeamAccess};
 use macro_user_id::user_id::MacroUserIdStr;
-use task_templates::{
-    domain::{Membership, Service, TeamAccess},
-    outbound::PgTaskTemplates,
-};
-use teams::{
-    domain::{
-        model::{TeamError, TeamRole},
-        team_repo::TeamRepository,
-    },
-    outbound::team_repo::TeamRepositoryImpl,
-};
 use uuid::Uuid;
+use {task_templates_core::Service, task_templates_outbound::PgTaskTemplates};
+use {
+    teams_core::model::TeamError, teams_core::model::TeamRole,
+    teams_core::team_repo::TeamRepository, teams_outbound::team_repo::TeamRepositoryImpl,
+};
 
 pub struct TeamsMembership(TeamRepositoryImpl);
 
@@ -22,20 +17,19 @@ impl Membership for TeamsMembership {
             .map_err(|error| TeamError::BadRequest(error.to_string()))?;
         Ok(self
             .0
-            .get_all_team_members(&team)
+            .get_team_role(&team, &user)
             .await?
-            .into_iter()
-            .find(|member| member.user_id.as_ref() == user.as_ref())
-            .map(|member| match member.role {
+            .map(|role| match role {
                 TeamRole::Member => TeamAccess::Member,
                 TeamRole::Admin | TeamRole::Owner => TeamAccess::Admin,
             }))
     }
 }
 
+pub fn membership(pool: sqlx::PgPool) -> TeamsMembership {
+    TeamsMembership(TeamRepositoryImpl::new(pool))
+}
+
 pub fn service(pool: sqlx::PgPool) -> Service<PgTaskTemplates, TeamsMembership> {
-    Service::new(
-        PgTaskTemplates(pool.clone()),
-        TeamsMembership(TeamRepositoryImpl::new(pool)),
-    )
+    Service::new(PgTaskTemplates(pool.clone()), membership(pool))
 }

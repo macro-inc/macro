@@ -16,6 +16,7 @@ import {
   $isElementNode,
   $isRangeSelection,
   $isRootNode,
+  $onUpdate,
   type BaseSelection,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_NORMAL,
@@ -23,11 +24,12 @@ import {
   type LexicalCommand,
   type LexicalEditor,
   type RangeSelection,
+  SELECT_ALL_COMMAND,
   SELECTION_CHANGE_COMMAND,
 } from 'lexical';
 import { batch } from 'solid-js';
 import { $elementNodeToMarkdown } from '../../utils';
-import { mapRegisterDelete } from '../shared';
+import { mapRegisterDelete, registerRootEventListener } from '../shared';
 import type { EnhancedSelection } from './types';
 
 export const POPUP_REPLACE_TEXT: LexicalCommand<string> =
@@ -42,6 +44,15 @@ export const REMOVE_HIGHLIGHT_SELECTED_NODES: LexicalCommand<void> =
 
 export const RECOMPUTE_SELECTION_RECT: LexicalCommand<void> = createCommand(
   'RECOMPUTE_SELECTION_RECT'
+);
+
+/**
+ * Sent just before code selects text the person did not select, such as a
+ * restored draft's: the popup stays closed while that selection is current,
+ * until the person changes it or selects all.
+ */
+export const SELECTION_FROM_CODE_COMMAND: LexicalCommand<void> = createCommand(
+  'SELECTION_FROM_CODE_COMMAND'
 );
 
 type PopupPluginProps = {
@@ -171,8 +182,68 @@ function $updateDomRectInSelction(
   return selection;
 }
 
+/**
+ * A range selection's ends as offsets into the editor's text, and the text it
+ * covers, which stay put when formatting splits or merges its text nodes.
+ */
+function $textRange(selection: BaseSelection | null) {
+  if (!$isRangeSelection(selection)) return null;
+  const nodes = $getRoot().getAllTextNodes();
+  const offsets: number[] = [];
+  for (const point of [selection.anchor, selection.focus]) {
+    if (point.type !== 'text') return null;
+    let offset = 0;
+    const node = nodes.find((text) => {
+      if (text.getKey() === point.key) return true;
+      offset += text.getTextContentSize();
+      return false;
+    });
+    if (!node) return null;
+    offsets.push(offset + point.offset);
+  }
+  return {
+    anchor: offsets[0],
+    focus: offsets[1],
+    text: selection.getTextContent(),
+  };
+}
+
 function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
   let cachedLastSelection: EnhancedSelection | null = null;
+  // `held` from a selection made by code until the person presses a key or
+  // the pointer in the editor, then `released` until the selection changes.
+  let selectionFromCode: 'held' | 'released' | undefined;
+  let codeSelection: ReturnType<typeof $textRange> = null;
+  const release = () => {
+    if (selectionFromCode === 'held') selectionFromCode = 'released';
+  };
+  const forgetCodeSelection = () => {
+    selectionFromCode = undefined;
+    codeSelection = null;
+  };
+
+  /** Whether the selection is still the one code made. */
+  function $isCodeSelection(selection: BaseSelection | null) {
+    if (selectionFromCode === undefined) return false;
+    if (selectionFromCode === 'held') {
+      // Lexical reads the selection back from the DOM; keep its reading.
+      codeSelection = $textRange(selection);
+      return true;
+    }
+    if (codeSelection) {
+      const range = $textRange(selection);
+      if (
+        range &&
+        range.anchor === codeSelection.anchor &&
+        range.focus === codeSelection.focus &&
+        range.text === codeSelection.text
+      ) {
+        return true;
+      }
+    }
+    forgetCodeSelection();
+    return false;
+  }
 
   function $validateAndSetSelection(selection: BaseSelection) {
     if ($isTableSelection(selection)) {
@@ -199,12 +270,40 @@ function registerPopupPlugin(editor: LexicalEditor, props: PopupPluginProps) {
 
   return mergeRegister(
     editor.registerCommand(
+      SELECTION_FROM_CODE_COMMAND,
+      () => {
+        selectionFromCode = 'held';
+        codeSelection = null;
+        props.setIsPopupVisible(false);
+        cachedLastSelection = null;
+        return false;
+      },
+      COMMAND_PRIORITY_NORMAL
+    ),
+    registerRootEventListener(editor, 'keydown', release, true),
+    registerRootEventListener(editor, 'pointerdown', release, true),
+    // Selecting all of a selection made by code changes nothing, so no
+    // selection change would follow to show the popup.
+    editor.registerCommand(
+      SELECT_ALL_COMMAND,
+      () => {
+        if (selectionFromCode === undefined) return false;
+        forgetCodeSelection();
+        $onUpdate(() =>
+          editor.dispatchCommand(SELECTION_CHANGE_COMMAND, undefined)
+        );
+        return false;
+      },
+      COMMAND_PRIORITY_CRITICAL
+    ),
+    editor.registerCommand(
       SELECTION_CHANGE_COMMAND,
       () => {
         return batch(() => {
           props.setIsPopupVisible(false);
           cachedLastSelection = null;
           const selection = $getSelection();
+          if ($isCodeSelection(selection)) return false;
           if (!selection) return false;
 
           const enhancedSelection = $validateAndSetSelection(selection);

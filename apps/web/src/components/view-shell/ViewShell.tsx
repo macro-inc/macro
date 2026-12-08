@@ -7,6 +7,7 @@ import {
 import { FloatRegionScope } from '@components/app/mobile/float-regions/FloatRegionScope';
 import { SplitHeaderContextMenu } from '@components/app/split-layout/components/SplitHeaderContextMenu';
 import { SplitPanelContext } from '@components/app/split-layout/context';
+import { useListReturn } from '@components/app/split-layout/list-return';
 import { Resize } from '@core/component/Resize';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
@@ -52,6 +53,7 @@ import {
   ViewShellContext,
   type ViewShellInternal,
   ViewShellPaneContext,
+  ViewShellReturnToListContext,
 } from './view-shell-context';
 
 export {
@@ -80,11 +82,6 @@ const RESIZE_GUTTER = 1;
 /** Where a shell with `asidePreferenceKey` saves whether its navigation is hidden. */
 export function asideCollapsedPreferenceKey(app: string) {
   return `macro:pref:view-sidebar:collapsed:${app}`;
-}
-
-/** Where a shell with `asidePreferenceKey` saves the width its navigation was dragged to. */
-export function asideWidthPreferenceKey(app: string) {
-  return `macro:pref:view-sidebar:width:${app}`;
 }
 
 export { useViewShell, type ViewShellLayout } from './view-shell-context';
@@ -196,7 +193,7 @@ function Root(props: ViewShellRootProps) {
   // A width the user dragged to wins over the configured default.
   const [chosenAsideWidth, setChosenAsideWidth] = local.asidePreferenceKey
     ? usePreference<number | undefined>(
-        asideWidthPreferenceKey(local.asidePreferenceKey),
+        `macro:pref:view-sidebar:width:${local.asidePreferenceKey}`,
         { default: undefined }
       )
     : createSignal<number>();
@@ -457,6 +454,7 @@ function Root(props: ViewShellRootProps) {
         )
       );
     },
+    hasAsideList: () => !!local.asideList && local.aside !== false,
     narrowList,
     returnToList: () => local.asideList?.onBack(),
     chooseAsideWidth: (width) => setChosenAsideWidth(width / asideScale()),
@@ -497,6 +495,11 @@ function Root(props: ViewShellRootProps) {
       },
     },
   };
+
+  // An item that has taken a narrow list's place goes back as Back does.
+  useListReturn(() =>
+    narrowList() === 'main' ? local.asideList?.onBack : undefined
+  );
 
   if (panel) {
     registerHotkey({
@@ -765,6 +768,12 @@ function Main(props: ViewShellMainProps) {
     'onWidthChangeEnd',
   ]);
   const ws = useViewShellInternal();
+  const enclosingReturnToList = useContext(ViewShellReturnToListContext);
+  // While Main has taken the list's place, a view nested in it (the Calendar
+  // a notification opens) offers Back to the list in place of its own
+  // navigation, as a collection detail does.
+  const returnToList = () =>
+    ws.narrowList() === 'main' ? ws.returnToList : enclosingReturnToList?.();
   const [frame, setFrame] = createSignal<HTMLElement>();
   const topBarInset = createTouchTopBarInset();
   // Main keeps the panel's inset (lists reserve their own) unless a
@@ -840,7 +849,9 @@ function Main(props: ViewShellMainProps) {
               inert={ws.narrowList() === 'list'}
               aria-hidden={ws.narrowList() === 'list'}
             >
-              {local.children}
+              <ViewShellReturnToListContext.Provider value={returnToList}>
+                {local.children}
+              </ViewShellReturnToListContext.Provider>
               <TouchTopBarFade height={topBarInset.height()} />
             </main>
           </TouchTopBarInsetProvider>
@@ -853,6 +864,8 @@ function Main(props: ViewShellMainProps) {
 function TopBar(
   props: JSX.HTMLAttributes<HTMLDivElement> & {
     floating?: boolean;
+    /** Render this explicit mobile composition in the pane's floating chrome. */
+    touch?: boolean;
     /** Replaces automatic navigation when the host owns the leading action. */
     navigation?: JSX.Element;
   }
@@ -862,6 +875,7 @@ function TopBar(
     'class',
     'ref',
     'floating',
+    'touch',
     'navigation',
   ]);
   const [bar, setBar] = createSignal<HTMLDivElement>();
@@ -876,6 +890,7 @@ function TopBar(
         ref={mergeRefs(setBar, local.ref, tourTarget(VIEW_SHELL_TOUR.topBar))}
         class={cn(
           '@container/split-header flex h-12 min-w-0 shrink-0 items-center gap-1 px-2 py-3 not-touch:gap-2 not-touch:py-2 not-touch:pl-3 touch:hidden',
+          local.touch && 'touch:flex',
           local.class,
           floats() &&
             'touch:pointer-events-none touch:absolute touch:inset-x-0 touch:top-0 touch:z-split-panel-chrome touch:h-auto touch:min-h-0 touch:gap-2 touch:px-(--mobile-chrome-gutter) touch:pt-[calc(var(--safe-top,0px)+0.5rem)] touch:pb-3'

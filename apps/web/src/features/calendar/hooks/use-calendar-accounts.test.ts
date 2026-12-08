@@ -17,6 +17,15 @@ const link = (id: string, overrides: Partial<EmailLink> = {}): EmailLink =>
   }) as unknown as EmailLink;
 
 describe('toCalendarAccounts', () => {
+  it('drops IMAP inboxes, which have no calendar', () => {
+    expect(
+      toCalendarAccounts(
+        [link('a', { provider: 'IMAP' }), link('b')],
+        'macro|self'
+      ).map(({ linkId }) => linkId)
+    ).toEqual(['b']);
+  });
+
   it('offers reconnect when an expired Google grant still has stored calendar scopes', () => {
     expect(
       toCalendarAccounts([link('a', { needs_reauth: true })], 'macro|self')[0]

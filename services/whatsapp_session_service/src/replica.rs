@@ -5,15 +5,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use macro_kms::Kms;
 use sqlx::PgPool;
 use sqlx::postgres::PgConnectOptions;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use whatsapp_linked::domain::session::SessionService;
-use whatsapp_linked::outbound::pg::PgWhatsAppRepository;
-use whatsapp_store_pg::kms::WhatsAppKms;
+use whatsapp_linked_core::session::SessionService;
+use whatsapp_linked_outbound::pg::PgWhatsAppRepository;
+use whatsapp_store_pg::kms::WhatsAppDataKeys;
 use whatsmeow::{Dialer, Signal};
 
 use crate::domain::account::{
@@ -81,14 +82,14 @@ impl Timings {
 }
 
 /// What a replica is built from.
-pub struct ReplicaDeps<Kms> {
+pub struct ReplicaDeps<KeyService> {
     /// Pooled MacroDB connections for reads and fenced writes.
     pub pool: PgPool,
     /// Direct (non-pooled) MacroDB connection options for the advisory locks
     /// and `LISTEN`.
     pub lock_options: PgConnectOptions,
-    /// Wraps and unwraps account data keys.
-    pub kms: Kms,
+    /// Generates and unwraps account data keys.
+    pub data_keys: WhatsAppDataKeys<KeyService>,
     /// The Signal implementation for every client.
     pub signal: Arc<dyn Signal>,
     /// Opens WhatsApp websockets.
@@ -146,8 +147,8 @@ impl Replica {
 
 /// Connects the replica and starts supervising; drains when `shutdown` is
 /// cancelled.
-pub async fn start<Kms: WhatsAppKms + 'static>(
-    deps: ReplicaDeps<Kms>,
+pub async fn start<KeyService: Kms + 'static>(
+    deps: ReplicaDeps<KeyService>,
     shutdown: CancellationToken,
 ) -> Result<Replica, ReplicaError> {
     let timings = deps.timings;
@@ -165,7 +166,7 @@ pub async fn start<Kms: WhatsAppKms + 'static>(
         sessions.clone(),
         WhatsmeowConnector::new(
             deps.pool.clone(),
-            deps.kms,
+            deps.data_keys,
             deps.signal,
             deps.dialer,
             deps.media_base_url,

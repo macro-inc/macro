@@ -1,6 +1,96 @@
 use super::*;
-use agent_egress::domain::model::SessionToken;
+use agent_egress_core::model::SessionToken;
 use axum::http::StatusCode;
+
+#[expect(dead_code, reason = "Only refused arguments are read")]
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MisfitInput {
+    count: u64,
+    cadence: MisfitCadence,
+}
+
+#[derive(Debug, serde::Deserialize)]
+enum MisfitCadence {
+    Weekly,
+    Daily,
+}
+
+/// rmcp logs the error a call returns, so a withheld call's misfit
+/// arguments say what the input wanted, never what they held.
+#[tokio::test]
+async fn misfit_arguments_of_a_withheld_call_are_not_quoted() {
+    let secret = "the private supplier list";
+    let cases = [
+        (
+            serde_json::json!({ "count": secret, "cadence": "Weekly" }),
+            "invalid type, expected u64",
+        ),
+        (
+            serde_json::json!({ "count": 1, "cadence": secret }),
+            "unknown variant, expected `Weekly` or `Daily`",
+        ),
+        (
+            serde_json::json!({ "count": 1, "cadence": "Weekly", secret: 1 }),
+            "unknown field, expected `count` or `cadence`",
+        ),
+        (serde_json::json!({ "count": 1 }), "missing field `cadence`"),
+        // A key that imitates serde's separator still gets serde's list.
+        (
+            serde_json::json!({ "count": 1, "cadence": "Weekly", "x, expected the private supplier list": 1 }),
+            "unknown field, expected `count` or `cadence`",
+        ),
+    ];
+    for (arguments, wanted) in cases {
+        let misfit = || serde_json::from_value::<MisfitInput>(arguments.clone()).unwrap_err();
+        let shown = invalid_arguments(misfit()).message;
+        let withheld =
+            genai_telemetry::withhold_content(async { invalid_arguments(misfit()).message }).await;
+        assert!(!withheld.contains("private"), "{withheld}");
+        assert!(withheld.contains(wanted), "{withheld}");
+        // Outside the scope serde's message is kept as it was.
+        assert_eq!(
+            shown,
+            ai_toolset::ToolSetError::Deserialization(misfit()).to_string()
+        );
+    }
+    // A custom message says only its kind.
+    let custom = || <serde_json::Error as serde::de::Error>::custom(secret);
+    let withheld =
+        genai_telemetry::withhold_content(async { invalid_arguments(custom()).message }).await;
+    assert!(!withheld.contains("private"), "{withheld}");
+    assert!(withheld.contains("a Data error"), "{withheld}");
+    assert!(invalid_arguments(custom()).message.contains(secret));
+    // Messages in serde's shape whose list or description isn't serde's say
+    // only their kind: the value could be in it.
+    for (imitation, kind) in [
+        (
+            <serde_json::Error as serde::de::Error>::custom(
+                "invalid type: string, expected \"the private supplier list\"",
+            ),
+            "invalid type",
+        ),
+        (
+            <serde_json::Error as serde::de::Error>::unknown_field(
+                "note, expected the private supplier list",
+                &[],
+            ),
+            "unknown field",
+        ),
+        (
+            <serde_json::Error as serde::de::Error>::unknown_variant(
+                "note, expected the private supplier list",
+                &[],
+            ),
+            "unknown variant",
+        ),
+    ] {
+        let withheld =
+            genai_telemetry::withhold_content(async { invalid_arguments(imitation).message }).await;
+        assert!(!withheld.contains("private"), "{withheld}");
+        assert!(withheld.contains(kind), "{withheld}");
+    }
+}
 
 #[test]
 fn task_tools_accept_only_a_task() {
@@ -34,23 +124,25 @@ fn tool_schema_accepts_only_a_url() {
     );
 }
 
-use agent_session::{
-    domain::{
-        model::{AgentSessionId, SessionStatus},
-        ports::{AgentSessionLogRepo, AgentSessionRepo},
-        pull_request::SessionPullRequestService,
-        session_task::{
-            LinkedTask, PullRequestState, SessionTaskError, SessionTasks, TaskPullRequest,
-            TaskPullRequests,
-        },
-    },
-    testing::{InMemoryAgentSessionRepo, RecordingRealtime, test_agent_session},
-};
 use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
 use tower::ServiceExt;
+use {
+    agent_session_core::model::AgentSessionId, agent_session_core::model::SessionStatus,
+    agent_session_core::ports::AgentSessionLogRepo, agent_session_core::ports::AgentSessionRepo,
+    agent_session_core::pull_request::SessionPullRequestService,
+    agent_session_core::session_task::LinkedTask,
+    agent_session_core::session_task::PullRequestState,
+    agent_session_core::session_task::SessionTaskError,
+    agent_session_core::session_task::SessionTasks,
+    agent_session_core::session_task::TaskPullRequest,
+    agent_session_core::session_task::TaskPullRequests,
+    agent_session_core::testing::InMemoryAgentSessionRepo,
+    agent_session_core::testing::RecordingRealtime,
+    agent_session_core::testing::test_agent_session,
+};
 
 type BoxFuture<'a, T> = std::pin::Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -129,6 +221,7 @@ async fn rpc_host(
             params["name"].as_str(),
             Some("DescribeCodeTools" | "ReadCodeDocs")
         )
+        && params["arguments"].get("acting_as").is_none()
     {
         params["arguments"]["acting_as"] = serde_json::json!("owner");
     }
@@ -191,7 +284,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
                 code_mode: None,
                 cognition: None,
                 reviews: Arc::new(OnceLock::new()),
-                gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
+                gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
                 app_url: "https://macro.com".into(),
             },
         );
@@ -235,9 +328,14 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
         let instructions = initialized["result"]["instructions"].as_str().unwrap();
         assert!(instructions.contains("macro_internal.set_pull_request"));
         assert!(instructions.contains("register its URL"));
-        assert!(instructions.contains(prompt::pull_requests::READY_PULL_REQUEST));
+        assert!(instructions.contains(agent_prompts::pull_requests::READY_PULL_REQUEST));
         assert!(instructions.contains("submit it with macro_internal.DecideReview"));
         assert!(instructions.contains("Should I kick it off?"));
+        // A plan still being made gets no offer: a yes then approves nothing.
+        assert!(instructions.contains("After presenting an import plan that is ready, ask"));
+        assert!(instructions.contains(
+            "While it is still being made, do not ask: say they approve it on the card once it is ready."
+        ));
         let (status, listed) = rpc(
             app.clone(),
             Some("secret"),
@@ -408,6 +506,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
     }
 }
 
+mod acting_as;
 mod code_mode;
 mod trace;
 

@@ -2,6 +2,7 @@ import {
   EntityIcon,
   type EntityIconSelector,
 } from '@core/component/EntityIcon';
+import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { cn } from '@ui';
 import {
@@ -10,8 +11,10 @@ import {
   onCleanup,
   type ParentProps,
   Show,
+  useContext,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { ViewShellReturnToListContext } from '../../view-shell/view-shell-context';
 import { SidePanel, useSidePanel } from '../side-panel';
 import { SplitBackButton } from '../split-layout/components/SplitBackButton';
 import {
@@ -83,7 +86,7 @@ function Title(props: {
   const icon = children(() => props.icon);
   useSplitDisplayName(() => props.label);
 
-  const openTitleMenu = (event: MouseEvent) => {
+  const openTitleMenu = (event: MouseEvent | KeyboardEvent) => {
     const trigger = panel.titleFileMenuTrigger();
     if (!trigger) return;
 
@@ -91,6 +94,7 @@ function Title(props: {
     event.stopPropagation();
     trigger();
   };
+  const opensMenu = () => !!panel.titleFileMenuTrigger();
 
   return (
     <MobileHeaderIsland class="shrink" onClick={openTitleMenu}>
@@ -116,7 +120,18 @@ function Title(props: {
           <div class="flex shrink-0 items-center justify-center">{icon()}</div>
         </Show>
         {props.badges}
-        <span class="inline-flex min-w-0 items-center gap-1">
+        {/* The label names the whole title, cut short or not, and opens
+            the title menu from a keyboard or a screen reader too. */}
+        <span
+          class="inline-flex min-w-0 items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ink/50"
+          role={opensMenu() ? 'button' : undefined}
+          tabIndex={opensMenu() ? 0 : undefined}
+          aria-haspopup={opensMenu() ? 'dialog' : undefined}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ')
+              openTitleMenu(event);
+          }}
+        >
           <span
             class={cn(
               'inline-block truncate text-sm',
@@ -135,11 +150,18 @@ function Title(props: {
   );
 }
 
-/** Use the shell's history-aware Back action and canonical caret. */
+/** Prefer the owning list's Back action, then shell history, with the canonical caret. */
 function Back(props: { onBack?: () => void } = {}) {
+  const returnToList = useContext(ViewShellReturnToListContext);
+  const backToList = () => {
+    const back = returnToList?.();
+    if (back) fireAndForget(back(), 'workspace-back');
+  };
   return (
     <MobileHeaderIsland class="size-10 justify-center !px-0">
-      <SplitBackButton onBack={props.onBack} />
+      <SplitBackButton
+        onBack={props.onBack ?? (returnToList?.() ? backToList : undefined)}
+      />
     </MobileHeaderIsland>
   );
 }

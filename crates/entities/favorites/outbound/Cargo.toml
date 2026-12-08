@@ -1,0 +1,23 @@
+[package]
+edition = "2024"
+name = "favorites_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+postgres = ["dep:sqlx"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chrono = { workspace = true, features = ["serde"] }
+entity_kind = { workspace = true }
+favorites_core = { workspace = true, default-features = false  }
+macro_user_id = { workspace = true }
+sqlx = { workspace = true, optional = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+cowlike = { workspace = true }
+macro_db_migrator = { workspace = true }
+uuid = { workspace = true, features = ["v7"] }

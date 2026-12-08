@@ -12,5 +12,6 @@ export {
   MacroError,
   MacroForbiddenError,
   MacroNotFoundError,
+  MacroRateLimitedError,
   unwrap,
 } from './unwrap';

@@ -1,5 +1,5 @@
 // Small utility to generate a sample connections message to send to the SQS service
-use contacts::domain::models::messages::ContactsNodes;
+use contacts_core::models::messages::ContactsNodes;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::{collections::HashSet, env};
 

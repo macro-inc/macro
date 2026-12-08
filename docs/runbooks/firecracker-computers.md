@@ -1,8 +1,10 @@
 # Firecracker computers
 
 The **Firecracker computer alerts** Datadog dashboard is linked from each alert.
-Monitors are defined in `infra/stacks/monitoring/monitors/firecracker.ts`.
-They cover production hosts only; the monitoring stack is manual. Creating a
+Monitors are defined in `infra/stacks/monitoring/monitors/firecracker.ts`,
+once per environment: the `[PROD]` monitors notify GoAlert as below, and the
+`[DEV]` copies (dashboard **Firecracker computer alerts (dev)**) stay in
+Datadog and notify no one. The monitoring stack is deployed by hand. Creating a
 monitor definition does not deploy it or install its telemetry producer.
 
 Production inspection and intervention require explicit authorization for the
@@ -28,6 +30,7 @@ The service must export as `service:firecracker-host` with the correct `env`.
 | Memory pressure | `computer.host.memory.used_ratio / computer.host.memory.high_watermark_ratio` | Average above 1 for 5 minutes |
 | Hibernate / wake failures | `firecracker_host.operation.failures`, `operation:hibernate` or `operation:wake` | 1 warning, 3 critical attempts in 10 minutes |
 | Unresolved drift | `firecracker_host.reconcile.drift` | Above zero throughout 5 minutes |
+| Storage pool filling | `100 * firecracker_host.storage.used / (used + firecracker_host.storage.available)` | Average above 70 % warning, 85 % critical (team channel) over 15 minutes, per host; a second monitor pages above 95 % |
 
 Agent health, memory pressure and secret refusals page. Other monitors notify
 through GoAlert without paging. Thresholds are initial rollout guardrails, not
@@ -57,13 +60,36 @@ has never exported. Validate new hosts before admitting purchases. During
 approved host retirement, mute that host's health group through the retirement
 window, then verify the group has aged out.
 
+### The Ubuntu dev host
+
+The dev host `microvm-demo-1` runs Ubuntu, not the NixOS module, so its
+telemetry is installed by hand to match the module's `services.datadog-agent`:
+
+- The Datadog agent 7 package from `apt.datadoghq.com`, with
+  `/etc/datadog-agent/datadog.yaml` setting `site: us5.datadoghq.com`,
+  `hostname: microvm-demo-1`, `env: dev`, APM, and the OTLP gRPC receiver on
+  `127.0.0.1:4317` for metrics and traces. Its API key is the AWS Secrets
+  Manager secret `datadog-api-key`, also kept at
+  `/var/lib/macro/datadog-api-key` (root, 0400).
+- `conf.d/journald.d/conf.yaml` ships the `firecracker-host` and `alloy-fch`
+  units' journals as `service:firecracker-host`; `dd-agent` is in
+  `systemd-journal`.
+- The drop-in `firecracker-host.service.d/telemetry.conf` sets
+  `ENVIRONMENT=dev` (with `local` the agent exports nothing), `DD_ENV=dev`,
+  `DD_SERVICE=firecracker-host`, `OTEL_EXPORTER_OTLP_ENDPOINT` and
+  `OTEL_RESOURCE_ATTRIBUTES=host.name=microvm-demo-1`. Removing it and
+  restarting `firecracker-host` (its VMs keep running) stops the export.
+
+Check it with `datadog-agent status` (API key valid, OTLP collector running)
+and `max:firecracker_host.ready{env:dev,service:firecracker-host} by {host}`.
+
 ## Host agent down
 
 1. Scope the incident by `host` and `env`. Compare
    `computer.firecracker.reachable` from the control plane with host readiness.
    A host that runs guests may still have a dead agent or collector. Ask the
-   fleet operator to set the host's `admitting` field false using the approved
-   host administration path; verify new purchases stop selecting it. Do not
+   fleet operator to turn the host's admitting off
+   (`teammates_admin --env <env> hosts edit <host> --admitting false`); verify new purchases stop selecting it. Do not
    change backend identity or delete its registration.
 2. On the affected host, inspect service state and bounded logs:
 
@@ -85,6 +111,15 @@ window, then verify the group has aged out.
    firecracker-host client --endpoint <endpoint.toml> list
    firecracker-host client --endpoint <endpoint.toml> get <computer-id>
    ```
+
+   A host agent only the harness can reach (its firewall admits the harness's
+   egress) is reachable through a harness task where the stack enables ECS
+   Exec (`agent-harness-service:operator_exec`, on in dev): forward a local
+   port to the agent with Session Manager's
+   `AWS-StartPortForwardingSessionToRemoteHost` (target
+   `ecs:<cluster>_<task id>_<service container's runtime id>`) and point the
+   endpoint file's `url` at `https://127.0.0.1:<port>`, which the agent's
+   certificate names.
 
 4. After identifying the cause and obtaining approval for the intervention,
    repair it and restart only `firecracker-host.service` if necessary. The
@@ -125,6 +160,26 @@ window, then verify the group has aged out.
    clone enrolls with a fresh identity. A ready golden with the same key is
    reused; changing an image requires its new versioned key. Restore purchase
    eligibility only after these checks.
+
+## Pool full of old goldens
+
+Each golden is a few GiB of the host's pool, one per image and shape. The
+harness's goldens prune (every 10 minutes, span `computer.goldens.prune`, one
+`computer.goldens.prune_host` child per host) deletes a golden only when its
+image is not a family's desired image, the release published before it, a
+release published after it or the open image upgrade's, and the host reports
+no clones (spare disk sets don't count; they go with the golden), no
+computers on its image and shape and no build under way. A family with no
+desired image, or whose desired or previous release is older than the newest
+50 releases, keeps every golden of its image directory. The host checks again on every delete and answers
+`goldenInUse` instead (`zfs destroy` without `-R`), so a refusal in the logs
+(`the host kept a golden still in use`) is harmless. To see what holds a
+golden, or to delete one by hand once nothing does:
+
+```sh
+firecracker-host client --endpoint <endpoint.toml> golden-usage
+firecracker-host client --endpoint <endpoint.toml> delete-golden --image <image> --vcpus <count> --memory-mib <mib>
+```
 
 ## Host out of memory
 
@@ -211,6 +266,17 @@ one inventory request omitted it. Use approved repair for the specific object,
 then verify a full reconciliation pass reports zero unresolved drift and
 existing computers remain reachable.
 
+## Storage pool filling
+
+The computers' ZFS pool on the host is past 70 % (warning) or 85 % (critical,
+to the team channel); above 95 % a second monitor pages, because a full pool
+breaks every computer on the host;
+ZFS slows well before it is full, and a full pool fails disk writes and
+hibernation. Grow the host's Hyperdisk and the pool onto it, or delete goldens
+no computer is cloned from (`firecracker-host client --endpoint
+<endpoint.toml> goldens`). Never delete a computer's disks or saved state to
+free space. Close admission on the host if it keeps climbing.
+
 ## Evacuate a host
 
 Use the move API in `agent_harness_service` after the move implementation,
@@ -232,34 +298,31 @@ files around the move operation.
    processes and agent sessions end. It does not wait for macrod idleness or
    park prompts during cutover, so avoid active work and new prompts until
    verification completes. Keep both hosts available throughout the operation.
-3. With the approved internal API client, send this request to the control
-   plane driving both hosts. Authentication requires its
-   `x-internal-auth-key` header; load the credential from the approved secret
-   source rather than pasting it into shell history or an incident report.
+3. Start the move through the control plane driving both hosts, with that
+   environment's `agent-harness-service` `ENVIRONMENT` and `TEAMMATES_OPERATOR_KEY`
+   loaded from the approved secret source (never pasted into shell history
+   or an incident report); the destination's id is in `teammates_admin
+   hosts list`:
 
-   ```http
-   POST /internal/computers/<computer-id>/move
-   Content-Type: application/json
-
-   {"toHost":"<destination-host-id>"}
+   ```sh
+   teammates_admin --env <env> computers move <computer-id> --to-host <destination-host-id>
    ```
 
-   HTTP 201 returns the move record, not a completed migration. HTTP 409
-   refuses a same-host move, an already moving or still provisioning computer,
-   a target without a move listener, or insufficient capacity. HTTP 404
-   means the computer was not found; storage unavailability returns 503, and
-   other request failures return 500 and are logged as errors. Read the
+   It prints the move record, not a completed migration. A conflict refuses
+   a same-host move, an already moving or still provisioning computer, a
+   target without a move listener, or insufficient capacity; not found means
+   the computer was not found; storage unavailability is unavailable, and
+   other failures are internal and logged as errors. Read the
    refusal, check the current move history, and fix the prerequisite
    before retrying; do not launch a second move to clear an error.
-4. Read progress through the same authenticated client:
+4. Read progress the same way:
 
-   ```http
-   GET /internal/computers/<computer-id>/moves
+   ```sh
+   teammates_admin --env <env> computers moves <computer-id>
    ```
 
-   The response lists moves newest first and omits move tickets. Track
-   the specific returned move ID, `stage`, `rounds`, `lastRoundBytes` and
-   `error`. The operator advances work every five seconds. Failed steps keep
+   It lists moves newest first and omits move tickets. Track the specific
+   returned move ID, stage, rounds and error. The operator advances work every five seconds. Failed steps keep
    their latest `error` and retry indefinitely on later passes; release is
    the terminal give-up condition. The same error across repeated reads
    indicates stalled progress requiring diagnosis, not manual guest startup.
@@ -302,3 +365,86 @@ Keep the host closed until every computer has a verified terminal move result
 and reservations are accounted for. A `rolled_back` computer still occupies the
 source, so that host cannot be retired. Host shutdown or deletion requires its
 own explicit approval after inventory and storage checks.
+
+## Re-hand a teammate its environment
+
+An agent teammate gets its environment (`/var/lib/macrod/agent.env`) only
+during its first start, and the guest keeps it across restarts, retries and
+image upgrades. After a change to what enrollment writes (a new address or
+override key), hand each running teammate its environment again:
+
+```bash
+doppler run --project agent-harness-service --config dev -- \
+  cargo run -p teammates_admin -- --env dev \
+  computers redeliver <computer id | macro|agent email>
+```
+
+It asks for the typed id unless `--yes`. The harness issues the environment
+afresh for the running guest (the same enrollment generation) and hands it to
+the guest daemon (`agent.deliver`), which rewrites `agent.env`; that restarts
+the agent. The command prints whether the guest installed it and fails if not.
+
+- The agent's previous API key keeps working until the agent reports online
+  with the new one (`team_agents.agent_online`, field `retired_keys`), so a
+  redelivery that never arrives leaves the agent's Macro access as it was.
+  Its repository token is a single credential and is replaced at once: if the command says the environment
+  was not handed over, run it again once macrod is back.
+- A conflict means the computer can't take it now: not running, macrod not
+  connected (hibernated computers wake on a prompt), a move, image upgrade
+  or runtime update holds it, its agent's first start isn't over (that
+  start hands the environment over itself), or another redelivery of it is
+  under way (wait for it, up to three minutes when unanswered). Not found:
+  no such computer or agent.
+- Trace: `teammates.admin` (`area = computers`), then
+  `computer.agent.redeliver` (`outcome`) on the harness, then
+  `computer.agent.deliver` (`redelivery = true`, `delivered`) on the replica
+  holding macrod's socket and the auth service's
+  `team_agents.redeliver_enrollment`.
+
+## Grow a host's storage pool
+
+The pool `tank` takes the host's whole durable disk (`<host>-durable`,
+`/dev/disk/by-id/google-<host>-durable` on a metal shape) with `autoexpand=on`, so it grows online
+when the disk does: no restart, no detach, computers keep running. Growing the
+disk and changing its performance both write production infrastructure and
+need approval.
+
+1. Change `firecracker-host:durableDisk.sizeGb` in the host's
+   `infra/stacks/firecracker-host/Pulumi.<stack>.yaml` in a pull request.
+   Merge it together with the resize, so `pulumi preview` shows no diff
+   afterwards and a later `pulumi up` does not try to change the disk back
+   (shrinking means replacing the disk, which its protection blocks).
+2. Resize the disk (grow only; GCP refuses a smaller size):
+
+   ```sh
+   gcloud compute disks resize <host>-durable --size <GB> --zone <zone>
+   ```
+
+3. On the host, `lsblk /dev/disk/by-id/google-<host>-durable` shows the new size.
+   ZFS sees it and, with `autoexpand=on`, rewrites its own partition table and
+   grows the pool by itself. If `lsblk` still shows the old size, rescan the
+   NVMe controller (`echo 1 | sudo tee /sys/class/nvme/<nvmeN>/rescan_controller`).
+   If the pool has not grown after a minute, expand it by hand with the vdev
+   name `zpool status tank` prints:
+
+   ```sh
+   sudo zpool online -e tank <vdev>
+   ```
+
+**Verify:** `zpool list tank` shows the new `SIZE` and more `FREE`;
+`zpool status tank` is `ONLINE` with no errors; the agent stayed up and no
+computer restarted. **Rollback:** none, a disk only grows; a pool cannot
+shrink either, so size in steps.
+
+Hyperdisk Balanced IOPS and throughput are provisioned apart from size and
+also change online. Change `provisionedIops` / `provisionedThroughput` in the
+same `Pulumi.<stack>.yaml` in the same way, and:
+
+```sh
+gcloud compute disks update <host>-durable --zone <zone> \
+  --provisioned-iops <IOPS> --provisioned-throughput <MiB/s>
+```
+
+GCP limits how often a Hyperdisk's size and provisioned performance can
+change (hours between changes; see its "Modify a Hyperdisk" page for the
+current interval and the per-GiB limits), so make each change in one step.

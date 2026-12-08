@@ -28,7 +28,6 @@ export function UsageInfoDialog(props: {
           </Dialog.Title>
           <Button
             aria-label="Close usage explanation"
-            tooltip="Close usage explanation"
             size="icon-sm"
             variant="ghost"
             onClick={props.onClose}

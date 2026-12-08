@@ -1,6 +1,6 @@
-import { LIST_VIEW_ID } from '@app/constants/list-views';
 import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
+import { defaultPageContent } from '@components/app/sidebar-next/default-page';
 import { splitBackInterceptor } from '@components/app/split-layout/back-interceptor';
 import { DesktopTabStrip } from '@components/app/tab-layout/DesktopTabStrip';
 import { TOKENS } from '@core/hotkey/tokens';
@@ -15,9 +15,12 @@ export function DesktopTitleBar() {
   const activeSplit = () => globalSplitManager()?.activeSplit();
 
   return (
+    // `pt-1` centers the controls 22px down, on the traffic lights
+    // (`trafficLightPosition` in the Tauri macOS config), not on the 40px bar.
     <div
       data-tauri-drag-region
-      class="absolute inset-x-0 top-0 flex h-[40px] items-center justify-between pl-[88px] pr-3 select-none"
+      data-desktop-title-bar
+      class="absolute inset-x-0 top-0 flex h-[40px] items-center justify-between pt-1 pl-[88px] pr-3 select-none"
     >
       <div class="flex items-center gap-1">
         <Button
@@ -66,19 +69,16 @@ export function DesktopTitleBar() {
 
             return manager().canSplit(active, side);
           };
-          /** Opens Home splitting the active split toward `side`. */
-          const openHome = (side: 'right' | 'below') => {
+          /** Opens the default page splitting the active split toward `side`. */
+          const openDefaultPage = (side: 'right' | 'below') => {
             const active = activeId();
-            manager().openWithSplit(
-              { type: 'component', id: LIST_VIEW_ID.home },
-              {
-                preferNewSplit: true,
-                allowDuplicate: true,
-                replaceWhenFull: false,
-                activate: true,
-                beside: active && { split: active, side },
-              }
-            );
+            manager().openWithSplit(defaultPageContent(), {
+              preferNewSplit: true,
+              allowDuplicate: true,
+              replaceWhenFull: false,
+              activate: true,
+              beside: active && { split: active, side },
+            });
           };
 
           return (
@@ -92,7 +92,7 @@ export function DesktopTitleBar() {
                 variant="ghost"
                 size="icon-sm"
                 disabled={!canSplit('below')}
-                onClick={() => openHome('below')}
+                onClick={() => openDefaultPage('below')}
               >
                 <RowsPlusIcon class="size-4" />
               </Button>
@@ -105,7 +105,7 @@ export function DesktopTitleBar() {
                 variant="ghost"
                 size="icon-sm"
                 disabled={!canSplit('right')}
-                onClick={() => openHome('right')}
+                onClick={() => openDefaultPage('right')}
               >
                 <ColumnsPlusIcon class="size-4" />
               </Button>

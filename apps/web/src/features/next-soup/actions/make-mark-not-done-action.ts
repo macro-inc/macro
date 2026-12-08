@@ -136,19 +136,15 @@ export const makeMarkNotDoneAction = (options: MakeMarkNotDoneOptions) => {
               count: accepted.length,
             })
           : t('entityActions.toastMarkedNotDone');
-    const feedback = { duration: 3_000, stack: true, hideOnMobile: true };
+    // The rows coming back confirm the action; only warnings need a notice.
     if (warnings.length > 0)
       toast.alert(
         t('entityActions.toastWithWarnings', {
           message,
           warnings: warnings.join(' '),
         }),
-        {
-          ...feedback,
-          hideOnMobile: false,
-        }
+        { duration: 3_000, stack: true }
       );
-    else toast.success(message, feedback);
     return disposition;
   };
 

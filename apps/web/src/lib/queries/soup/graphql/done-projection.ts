@@ -1,7 +1,7 @@
 import type { EntityData } from '@entity/types/entity';
 import type { Notification } from '@entity/types/notification';
 import { onCleanup } from 'solid-js';
-import type { SoupAstItemsData } from '../items';
+import type { SoupItemsData } from '../items';
 import { soupEntityKey } from './entity-input';
 import { withoutPendingGraphqlSoupDeletes } from './optimistic-deletions';
 import {
@@ -11,12 +11,13 @@ import {
   withPendingDoneIds,
 } from './optimistic-done';
 
-type Group = NonNullable<SoupAstItemsData['groups']>[number];
+type Group = NonNullable<SoupItemsData['groups']>[number];
 type Snapshot = {
   entity: EntityData;
   index: number;
   groups: { group: Group; index: number; itemIndex: number }[];
-  item: NonNullable<SoupAstItemsData['itemsById']>[string] | undefined;
+  /** The row group readers read (`entitiesById`). */
+  rowEntity: EntityData | undefined;
 };
 
 function reflectsIntent(
@@ -65,7 +66,7 @@ function projectState(
 }
 
 function captureSnapshot(
-  data: SoupAstItemsData,
+  data: SoupItemsData,
   entity: EntityData,
   index: number
 ): Snapshot {
@@ -95,18 +96,18 @@ function captureSnapshot(
             },
           ];
     }),
-    item: data.itemsById?.[entity.id],
+    rowEntity: data.entitiesById?.[entity.id],
   };
 }
 
 function restoreSnapshots(
-  data: SoupAstItemsData,
+  data: SoupItemsData,
   restore: Snapshot[]
-): SoupAstItemsData {
+): SoupItemsData {
   if (restore.length === 0) return data;
   const entities = [...data.entities];
   const groups = data.groups ? [...data.groups] : undefined;
-  const itemsById = data.itemsById ? { ...data.itemsById } : undefined;
+  const entitiesById = data.entitiesById ? { ...data.entitiesById } : undefined;
   for (const snapshot of restore.sort((a, b) => a.index - b.index)) {
     const id = snapshot.entity.id;
     entities.splice(
@@ -114,7 +115,8 @@ function restoreSnapshots(
       0,
       snapshot.entity
     );
-    if (itemsById && snapshot.item) itemsById[id] = snapshot.item;
+    if (entitiesById && snapshot.rowEntity)
+      entitiesById[id] = snapshot.rowEntity;
     if (!groups) continue;
     for (const previous of snapshot.groups) {
       let groupIndex = groups.findIndex(
@@ -139,7 +141,7 @@ function restoreSnapshots(
       };
     }
   }
-  return { ...data, entities, groups, itemsById };
+  return { ...data, entities, groups, entitiesById };
 }
 
 /**
@@ -160,11 +162,11 @@ export function createGraphqlSoupDoneProjection() {
 
   return (
     queryScope: string,
-    data: SoupAstItemsData | undefined,
+    data: SoupItemsData | undefined,
     pending: readonly PendingGraphqlSoupDone[],
     excludesDone: boolean,
     deletedKeys: ReadonlySet<string>
-  ): SoupAstItemsData | undefined => {
+  ): SoupItemsData | undefined => {
     detach();
     if (scope !== queryScope) {
       scope = queryScope;

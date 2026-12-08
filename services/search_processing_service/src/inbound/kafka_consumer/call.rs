@@ -1,10 +1,10 @@
 //! Maps call lifecycle events to search-index actions and processes them.
 
-use ::call::domain::events::{CallMacroEvent, CallTopicEvent};
-use macro_event_broker::MacroEvent as _;
+use macro_event_broker_core::MacroEvent as _;
 use opensearch_client::OpensearchClient;
 use sqlx::PgPool;
 use uuid::Uuid;
+use {::call_core::events::CallMacroEvent, ::call_core::events::CallTopicEvent};
 
 use super::{Attempted, Attempts, Handled};
 use crate::process::call::{process_call_record, process_remove_call_record};
@@ -56,6 +56,11 @@ pub(super) fn describe_call_event(event: &CallTopicEvent) -> CallEventDescriptio
             },
             call_id: metadata.call_id,
             event_type: "call.record_deleted",
+        },
+        CallTopicEvent::ListViewersUpdated(metadata) => CallEventDescription {
+            action: CallIndexAction::Ignore,
+            call_id: metadata.call_id,
+            event_type: "call.list_viewers_updated",
         },
         CallTopicEvent::RecordSummarized(metadata) => CallEventDescription {
             action: CallIndexAction::Upsert {

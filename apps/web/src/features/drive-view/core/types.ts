@@ -1,7 +1,8 @@
+import type { EntityAppearance } from '@app/features/entity-appearance/core/appearance';
 import type { FacetSelection } from '@app/features/soup/filters/facets/types';
 import { t } from '@app/lib/i18n';
 
-export type DriveTab = 'owned' | 'recent' | 'shared';
+export type DriveTab = 'owned' | 'recent' | 'shared' | 'starred' | 'trash';
 export type DriveScope = 'default' | 'all' | 'attachments';
 export type DriveSort = 'updated_at' | 'created_at' | 'viewed_at' | 'name';
 
@@ -13,6 +14,10 @@ export type DriveFolder = {
   id: string;
   name: string;
   parentId?: string | null;
+  /** Present when this folder is the backing container of a native project. */
+  initiativeId?: string | null;
+  /** Custom project appearance forwarded from the linked initiative. */
+  appearance?: EntityAppearance | null;
 };
 
 export type DriveFolderNode = DriveFolder & { children: DriveFolderNode[] };

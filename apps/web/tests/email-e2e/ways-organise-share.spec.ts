@@ -8,6 +8,7 @@
 // composers open filled from the thread on the screen.
 
 import { loadAppSteadily } from './harness/drafts';
+import { expectEventGuests } from './harness/event-composer';
 import { expect, test } from './harness/fixtures';
 import { openThreadId, rowIds } from './harness/list';
 import { answerSharingAsUser, grantView } from './harness/sharing';
@@ -96,11 +97,8 @@ test("the menu after the subject copies the thread's link and its id", async ({
   await titleMenu(page, 'Agenda', /^Copy Link/);
   did('AL-616');
   await expectClipboard(page, `${mailbox.front.origin}/app/mail/${ids.Agenda}`);
-  // A copy item keeps the menu open: Copy ID is picked from the same menu.
-  await page
-    .getByRole('menu')
-    .getByRole('menuitem', { name: /^Copy ID/ })
-    .click();
+  // A copy item closes the menu: Copy ID is picked from it opened again.
+  await titleMenu(page, 'Agenda', /^Copy ID/);
   did('AL-617');
   await expectClipboard(page, ids.Agenda);
 });
@@ -168,8 +166,6 @@ test('the menu after the subject starts a task and an event from the thread', as
   await expect(composer.getByRole('textbox', { name: 'Title' })).toHaveValue(
     'Agenda'
   );
-  // One guest is named in place of a count.
-  await expect(composer.getByRole('button', { name: 'Guests' })).toHaveText(
-    'grace@example.com'
-  );
+  // The sender is the one guest.
+  await expectEventGuests(composer, ['grace@example.com']);
 });

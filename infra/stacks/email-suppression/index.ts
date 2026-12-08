@@ -7,6 +7,10 @@ import {
   type EmailSuppressionLambdaEnvVars,
 } from './email-suppression';
 
+// The SES identity notification emails are sent from
+// (`crates/email/email_utils/src/macro_sender.rs`).
+const MACRO_NOTIFICATION_SENDER_DOMAIN = 'notification.macro.com';
+
 let emailSuppression: EmailSuppressionLambda | undefined;
 if (stack === 'prod') {
   const tags = {
@@ -64,6 +68,29 @@ if (stack === 'prod') {
     principal: 'sns.amazonaws.com',
     sourceArn: complaintArn,
   });
+
+  // Notification emails go out from their own SES identity. Without these its
+  // bounces and complaints never reach the suppression Lambda. Dev sends from
+  // the same identity, so its feedback lands here too. The full original
+  // headers stay out (SES still sends the common ones). The identity's email
+  // feedback forwarding is not managed here and stays as it is.
+  const notificationIdentityTopics = {
+    Bounce: bouncArn,
+    Complaint: complaintArn,
+  };
+  for (const [notificationType, topicArn] of Object.entries(
+    notificationIdentityTopics
+  )) {
+    new aws.ses.IdentityNotificationTopic(
+      `notification-identity-${notificationType.toLowerCase()}-topic-${stack}`,
+      {
+        identity: MACRO_NOTIFICATION_SENDER_DOMAIN,
+        notificationType,
+        topicArn,
+        includeOriginalHeaders: false,
+      }
+    );
+  }
 }
 
 export const emailSuppressionLambdaRoleArn = emailSuppression?.role.arn;

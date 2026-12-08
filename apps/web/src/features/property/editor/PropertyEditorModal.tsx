@@ -1,4 +1,3 @@
-import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -75,9 +74,14 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { PickerRowsSkeleton } from '../editors/picker-skeleton';
+import { outsideTeamEntity } from '../editors/selectors/outside-assignees';
 import { EntityPropertyEditor } from './entity-property-editor';
+import { createGuardedHighlight } from './guarded-highlight';
 import { useAllProperties } from './hooks/useAllProperties';
 import { useSavePropertyForMultiEntitites } from './hooks/useSaveProperties';
+import { LinkPropertyEditor } from './link-property-editor';
+import { type SavedValueState, SavedValueStatus } from './saved-value-status';
 import {
   closePropertyEditor,
   hasPropertyEditorPropertyAddedHandler,
@@ -201,18 +205,9 @@ export function PropertyEditorModal() {
     const { selectedEntities, targetProperty } = propertyEditorState;
     if (!selectedEntities.length || !targetProperty) return;
 
-    // Snapshot before closing — closing resets selectedEntities.
-    const message = t('entityActions.toastPropertySet', {
-      property: targetProperty.displayName,
-      count: selectedEntities.length,
-    });
-
+    // The value shows on the items once the modal closes.
     fireAndForget(
-      saveProperties(selectedEntities, targetProperty, value).then(
-        (success) => {
-          if (success) toast.success(message);
-        }
-      ),
+      saveProperties(selectedEntities, targetProperty, value),
       'property-editor'
     );
   };
@@ -267,6 +262,17 @@ export function PropertyEditorDialog(props: {
   let editorRevision = 0;
   onCleanup(() => editorRevision++);
 
+  // An editor belongs to one property on one set of items: reopened on
+  // another while it is open, it starts over instead of keeping a highlight
+  // the person moved to on the previous one.
+  const selectedEntityIds = () =>
+    props.state.selectedEntities.map((entity) => entity.id).join(',');
+  const valueEditorTarget = () => {
+    const property = props.state.targetProperty;
+    return `value:${property ? propertyIdentity(property) : ''}:${selectedEntityIds()}`;
+  };
+  const tagEditorTarget = () => `tags:${selectedEntityIds()}`;
+
   const handlePropertySave = (
     value: PropertyApiValues,
     event?: KeyboardEvent | MouseEvent
@@ -281,9 +287,11 @@ export function PropertyEditorDialog(props: {
     setCreatePropertyInitialName(initialName);
   };
 
-  // The create dialog offers a built-in property only where it applies, so it
-  // needs the entity type when every selected entity shares one. A host with
-  // no selection (a draft) supplies it through its properties context.
+  // The property list and the create dialog offer a property only where the
+  // server lets it apply (Stage on a company, Parent Task on a task), so they
+  // need the entity type when every selected entity shares one. A host with
+  // no selection (a draft) supplies it to the create dialog through its
+  // properties context.
   const selectedEntityType = () => {
     const [first, ...rest] = props.state.selectedEntities.map(
       propertyEditorEntityType
@@ -445,9 +453,12 @@ export function PropertyEditorDialog(props: {
                   setKeybindings={keybindings}
                   onCreateProperty={openCreateProperty}
                   properties={props.availableProperties}
-                  existingPropertyIds={props.properties?.map(
-                    (p) => p.propertyDefinitionId
-                  )}
+                  existingPropertyIds={[
+                    ...(props.properties?.map((p) => p.propertyDefinitionId) ??
+                      []),
+                    ...(props.state.hiddenDefinitionIds ?? []),
+                  ]}
+                  forEntityType={selectedEntityType()}
                   onTagSelected={
                     !props.onPropertyAdded &&
                     props.state.selectedEntities.length > 0 &&
@@ -460,29 +471,37 @@ export function PropertyEditorDialog(props: {
               </div>
             </Match>
             <Match when={props.state.mode === 'direct'}>
-              <PropertyValueEditor
-                property={props.state.targetProperty}
-                searchValue={searchValue}
-                setSearchValue={setSearchValue}
-                selectedIndex={selectedIndex}
-                setSelectedIndex={setSelectedIndex}
-                setKeybindings={keybindings}
-                setPlaceholder={setPlaceholder}
-                setInputType={setInputType}
-                onSave={handlePropertySave}
-                selectedEntities={props.state.selectedEntities}
-                properties={props.properties}
-              />
+              <Show when={valueEditorTarget()} keyed>
+                {(_target) => (
+                  <PropertyValueEditor
+                    property={props.state.targetProperty}
+                    searchValue={searchValue}
+                    setSearchValue={setSearchValue}
+                    selectedIndex={selectedIndex}
+                    setSelectedIndex={setSelectedIndex}
+                    setKeybindings={keybindings}
+                    setPlaceholder={setPlaceholder}
+                    setInputType={setInputType}
+                    onSave={handlePropertySave}
+                    selectedEntities={props.state.selectedEntities}
+                    properties={props.properties}
+                  />
+                )}
+              </Show>
             </Match>
             <Match when={props.state.mode === 'tag'}>
-              <TagAssignmentEditor
-                entities={props.state.selectedEntities}
-                searchValue={searchValue}
-                selectedIndex={selectedIndex}
-                setSelectedIndex={setSelectedIndex}
-                setKeybindings={keybindings}
-                setPlaceholder={setPlaceholder}
-              />
+              <Show when={tagEditorTarget()} keyed>
+                {(_target) => (
+                  <TagAssignmentEditor
+                    entities={props.state.selectedEntities}
+                    searchValue={searchValue}
+                    selectedIndex={selectedIndex}
+                    setSelectedIndex={setSelectedIndex}
+                    setKeybindings={keybindings}
+                    setPlaceholder={setPlaceholder}
+                  />
+                )}
+              </Show>
             </Match>
           </Switch>
         </CommandMenuShell.Body>
@@ -497,6 +516,7 @@ export function PropertyEditorDialog(props: {
             onClose={closeCreateProperty}
             onPropertyCreated={handlePropertyCreated}
             onUseBuiltIn={selectBuiltInProperty}
+            hiddenBuiltInIds={props.state.hiddenDefinitionIds}
           />
         )}
       </Show>
@@ -553,15 +573,20 @@ function PropertyList(props: {
   onTagSelected?: () => void;
   properties?: PropertyDefinitionDomain[];
   existingPropertyIds?: string[];
+  forEntityType?: EntityType;
 }) {
-  const allProperties = useAllProperties(() => !props.properties);
+  const allProperties = useAllProperties(
+    () => !props.properties,
+    () => props.forEntityType
+  );
   const properties = () => props.properties ?? allProperties();
 
   const { filteredProperties } = usePropertySelection(
     () => props.existingPropertyIds ?? [],
     properties,
     () => props.searchTerm,
-    () => props.properties !== undefined
+    () => props.properties !== undefined,
+    () => props.forEntityType
   );
 
   const showTagAssignmentOption = createMemo(() => {
@@ -653,13 +678,21 @@ function PropertyList(props: {
     return `property-editor-option-${index}`;
   };
 
+  const propertiesPending = () =>
+    !props.properties && allProperties.isPending();
+
   return (
     <Show
       when={rowCount() > 0}
       fallback={
-        <CommandMenuEmptyState>
-          No matching properties found
-        </CommandMenuEmptyState>
+        <Show
+          when={!propertiesPending()}
+          fallback={<PickerRowsSkeleton label="Loading properties" />}
+        >
+          <CommandMenuEmptyState>
+            No matching properties found
+          </CommandMenuEmptyState>
+        </Show>
       }
     >
       <CommandMenuList
@@ -704,6 +737,9 @@ function PropertyList(props: {
           </Switch>
         )}
       </CommandMenuList>
+      <Show when={propertiesPending()}>
+        <PickerRowsSkeleton label="Loading properties" count={3} />
+      </Show>
     </Show>
   );
 }
@@ -745,6 +781,21 @@ function TagAssignmentEditor(props: {
     props.entities[0]?.id === singleEntityForDocTags?.id
       ? singleDocTags
       : undefined;
+  const singleEntityProperties = singleEntityForDocTags
+    ? useEntityPropertiesQuery(
+        () => propertyEditorEntityType(singleEntityForDocTags),
+        () => singleEntityForDocTags.id,
+        false
+      )
+    : undefined;
+  // Until the item's properties are read every tag looks unapplied, so a pick
+  // could only add: the applied tags would neither show nor be removable.
+  // A failed read still allows tagging: its saves are additions and removals
+  // the server merges, so nothing unread is lost.
+  const waitsForSavedTags = () =>
+    Boolean(singleDocTagsSource()) &&
+    singleEntityProperties?.data === undefined &&
+    !singleEntityProperties?.error;
   const currentEntityTagIds = () => {
     const docTags = singleDocTagsSource();
     if (docTags && singleEntityForDocTags) {
@@ -880,6 +931,7 @@ function TagAssignmentEditor(props: {
 
   const rows = createMemo(() => {
     const nextRows: TagAssignmentRow[] = [];
+    if (waitsForSavedTags()) return nextRows;
 
     if (showClearAllAtTop()) {
       nextRows.push({ type: 'clear', separatorBefore: false });
@@ -916,7 +968,6 @@ function TagAssignmentEditor(props: {
     props.searchValue();
     props.setSelectedIndex(0);
   });
-
   createEffect(() => {
     const index = props.selectedIndex();
     const elem = document.getElementById(`tag-assignment-option-${index}`);
@@ -1190,23 +1241,27 @@ function TagAssignmentEditor(props: {
     setSelectedIndex: props.setSelectedIndex,
   });
 
+  const highlight = createGuardedHighlight({
+    rows,
+    guarded: () => rows()[0]?.type === 'clear',
+    searchValue: props.searchValue,
+    selectedIndex: props.selectedIndex,
+    listController,
+  });
+
   props.setKeybindings({
-    next: () => {
-      listController.selectNext();
-    },
-    previous: () => {
-      listController.selectPrevious();
-    },
+    next: highlight.selectNext,
+    previous: highlight.selectPrevious,
     select: (event) => {
-      const row = rows()[props.selectedIndex()];
+      const row = rows()[highlight.highlightedIndex()];
       if (row) selectRow(row, event);
     },
   });
 
   return (
     <Show
-      when={!tagsQuery.isLoading}
-      fallback={<CommandMenuEmptyState>Loading tags...</CommandMenuEmptyState>}
+      when={!tagsQuery.isLoading && !waitsForSavedTags()}
+      fallback={<PickerRowsSkeleton label="Loading tags" />}
     >
       <Show
         when={rowCount() > 0}
@@ -1220,7 +1275,7 @@ function TagAssignmentEditor(props: {
       >
         <CommandMenuList
           items={rows()}
-          selectedIndex={props.selectedIndex()}
+          selectedIndex={highlight.highlightedIndex()}
           scrollSelectedIntoView={listController.shouldScrollSelectedIntoView()}
           itemId={(_, index) => `tag-assignment-option-${index}`}
           beforeItem={(row) =>
@@ -1229,9 +1284,7 @@ function TagAssignmentEditor(props: {
             ) : null
           }
           onSelect={(row, _, event) => selectRow(row, event)}
-          onItemMouseMove={(index) =>
-            listController.setSelectedIndexFromPointer(index)
-          }
+          onItemMouseMove={highlight.selectFromPointer}
         >
           {(row) => (
             <Switch>
@@ -1354,12 +1407,25 @@ function PropertyValueEditor(props: {
     if ('value' in property) return property;
 
     const properties = props.properties ?? entityPropertiesQuery.data ?? [];
-    return (
-      properties.find(
-        (entityProperty) => entityProperty.propertyDefinitionId === property.id
-      ) ?? property
+    const saved = properties.find(
+      (entityProperty) => entityProperty.propertyDefinitionId === property.id
     );
+    if (!saved) return property;
+
+    // An item's own copy of a custom property carries no options.
+    return { ...saved, options: saved.options ?? property.options };
   });
+
+  // A definition says nothing about the value a saved item already holds, so
+  // until the item's properties are read its values are unknown, not empty.
+  const savedValueState = (): SavedValueState => {
+    const property = resolvedProperty();
+    if (props.properties || !singleEntity()) return 'known';
+    if (property && 'value' in property) return 'known';
+    // A refused project read answers with an empty list and an error.
+    if (entityPropertiesQuery.error) return 'failed';
+    return entityPropertiesQuery.data === undefined ? 'loading' : 'known';
+  };
 
   const handleSubmit = (
     value: string | number | boolean | Date | EntityReference
@@ -1391,11 +1457,20 @@ function PropertyValueEditor(props: {
             props.properties ? 1 : props.selectedEntities.length
           }
           onSave={props.onSave}
+          savedValueState={savedValueState()}
         />
       </Match>
       <Match when={propertyType() === 'ENTITY'}>
         <EntityPropertyEditor
           property={resolvedProperty()}
+          outsideTeamEntity={(() => {
+            const entity = singleEntity();
+            if (!entity) return undefined;
+            return outsideTeamEntity({
+              entityType: propertyEditorEntityType(entity),
+              blockId: entity.id,
+            });
+          })()}
           searchValue={props.searchValue}
           selectedIndex={props.selectedIndex}
           setSelectedIndex={props.setSelectedIndex}
@@ -1406,6 +1481,7 @@ function PropertyValueEditor(props: {
             props.properties ? 1 : props.selectedEntities.length
           }
           onSave={props.onSave}
+          savedValueState={savedValueState()}
         />
       </Match>
       <Match
@@ -1428,10 +1504,22 @@ function PropertyValueEditor(props: {
           setInputType={props.setInputType}
         />
       </Match>
-      <Match when={propertyType() === 'LINK'}>
-        <div class="p-4 text-center text-ink-muted">
-          Link editing not yet implemented
-        </div>
+      <Match when={propertyType() === 'LINK' && resolvedProperty()}>
+        {(property) => (
+          <LinkPropertyEditor
+            property={property()}
+            searchValue={props.searchValue}
+            selectedIndex={props.selectedIndex}
+            setSelectedIndex={props.setSelectedIndex}
+            onSave={props.onSave}
+            setKeybindings={props.setKeybindings}
+            setPlaceholder={props.setPlaceholder}
+            selectedEntityCount={
+              props.properties ? 1 : props.selectedEntities.length
+            }
+            savedValueState={savedValueState()}
+          />
+        )}
       </Match>
     </Switch>
   );
@@ -1450,6 +1538,7 @@ function SelectPropertyEditor(props: {
   setKeybindings: (binding: ListNavActions) => void;
   setPlaceholder: Setter<string>;
   selectedEntityCount: number;
+  savedValueState: SavedValueState;
 }) {
   const [localSelectedIds, setLocalSelectedIds] = createSignal(
     selectedOptionIds(props.property)
@@ -1499,6 +1588,11 @@ function SelectPropertyEditor(props: {
     props.selectedEntityCount === 1 &&
     'value' in props.property;
 
+  // Adding to options that haven't been read would save only the new one and
+  // drop the rest; a single option is replaced either way.
+  const waitsForSavedValue = () =>
+    props.property.isMultiSelect && props.savedValueState !== 'known';
+
   const filteredOptions = createMemo(() => {
     const options = props.property?.options || [];
     const search = props.searchValue().trim();
@@ -1545,6 +1639,7 @@ function SelectPropertyEditor(props: {
 
   const rows = createMemo(() => {
     const nextRows: SelectPropertyRow[] = [];
+    if (waitsForSavedValue()) return nextRows;
 
     if (showClearAllAtTop()) {
       nextRows.push({ type: 'clear', separatorBefore: false });
@@ -1638,30 +1733,45 @@ function SelectPropertyEditor(props: {
     selectedIndex: props.selectedIndex,
     setSelectedIndex: props.setSelectedIndex,
   });
+  const highlight = createGuardedHighlight({
+    rows,
+    guarded: () => rows()[0]?.type === 'clear',
+    searchValue: props.searchValue,
+    selectedIndex: props.selectedIndex,
+    listController,
+  });
 
   props.setKeybindings({
     select: (event) => {
-      const row = rows()[props.selectedIndex()];
+      const row = rows()[highlight.highlightedIndex()];
       if (row) selectRow(row, event);
     },
-    next: () => {
-      listController.selectNext();
-    },
-    previous: () => {
-      listController.selectPrevious();
-    },
+    next: highlight.selectNext,
+    previous: highlight.selectPrevious,
   });
 
   return (
     <Show
       when={rows().length > 0}
       fallback={
-        <CommandMenuEmptyState>No matching options found</CommandMenuEmptyState>
+        <Show
+          when={waitsForSavedValue()}
+          fallback={
+            <CommandMenuEmptyState>
+              No matching options found
+            </CommandMenuEmptyState>
+          }
+        >
+          <SavedValueStatus
+            state={props.savedValueState}
+            valuesLabel={props.property.displayName.toLowerCase()}
+          />
+        </Show>
       }
     >
       <CommandMenuList
         items={rows()}
-        selectedIndex={props.selectedIndex()}
+        selectedIndex={highlight.highlightedIndex()}
         scrollSelectedIntoView={listController.shouldScrollSelectedIntoView()}
         itemId={(_, index) => `property-value-option-${index}`}
         beforeItem={(row) =>
@@ -1670,9 +1780,7 @@ function SelectPropertyEditor(props: {
           ) : null
         }
         onSelect={(row, _, event) => selectRow(row, event)}
-        onItemMouseMove={(index) =>
-          listController.setSelectedIndexFromPointer(index)
-        }
+        onItemMouseMove={highlight.selectFromPointer}
       >
         {(row, index) => (
           <Switch>

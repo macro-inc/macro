@@ -1,0 +1,24 @@
+[package]
+edition = "2024"
+name = "native_app_service_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+axum = { workspace = true, features = ["macros"] }
+native_app_service_core = { workspace = true, default-features = false }
+reqwest = { workspace = true, features = ["stream"] }
+semver = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+native_app_service_core = { workspace = true, features = ["test-utils"] }
+cool_asserts = {version = "2"}
+native_app_service_outbound = {workspace = true}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
+strum = {workspace = true, features = ["derive"]}
+tokio = {workspace = true, features = ["macros", "rt", "rt-multi-thread"]}
+tower = {workspace = true, features = ["util"]}

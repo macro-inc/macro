@@ -26,6 +26,8 @@ vi.mock('@service-storage/client', () => ({ DEFAULT_ITEM_TYPE: 'document' }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: getGraphqlSoupCacheHostMock,
   getGraphqlSoupClient: getGraphqlSoupClientMock,
+}));
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: (properties: unknown[]) => properties,
 }));
 
@@ -89,6 +91,25 @@ function cacheHost(
 }
 
 describe('GraphQL item previews', () => {
+  it.each(['https://example.com/logo.png', null])(
+    'preserves the resolved company logo in minimal previews: %s',
+    (iconUrl) => {
+      const record = {
+        __typename: 'GraphqlSoupCrmCompany',
+        id: 'company-1',
+        displayName: 'Example company',
+        companyName: 'Example company',
+        domains: ['example.com'],
+        iconUrl,
+      } satisfies ItemPreviewFieldsFragment;
+      expect(graphqlRecordToPreview(record)).toMatchObject({
+        type: 'crm_company',
+        access: 'access',
+        iconUrl,
+      });
+    }
+  );
+
   it('discards a document cache preview that arrives after its authority epoch changed', async () => {
     let resolve!: (
       records: Array<{ recordKey: string; record: unknown }>
@@ -178,6 +199,7 @@ describe('GraphQL item previews', () => {
       fileType: 'md',
       subType: null,
       properties: [],
+      taskDependencies: null,
       viewerPermission: {
         __typename: 'GraphqlAccessLevelPermission',
         accessLevel: 'EDIT',

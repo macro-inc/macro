@@ -1,0 +1,50 @@
+[package]
+edition = "2024"
+name = "teams_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_billing = ["dep:ai_billing_core", "dep:ai_billing_outbound"]
+
+[dependencies]
+stripe_sdk_types = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+analytics_client = { workspace = true }
+anyhow = { workspace = true }
+async-stripe = { workspace = true, default-features = false, features = ["billing", "checkout", "runtime-tokio-hyper"] }
+chrono = { workspace = true }
+contacts_core = { workspace = true }
+email_types = { workspace = true }
+entity_access_db_utils = { workspace = true }
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+model_owner = { workspace = true }
+model_user = { workspace = true, features = ["sqlx"] }
+non_empty = { workspace = true }
+permissions_types = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+sqs_client = { workspace = true, features = ["email"] }
+strum = { workspace = true }
+teams_core = { workspace = true, default-features = false  }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+ai_billing_core = {workspace = true, default-features = false, optional = true}
+ai_billing_outbound = {workspace = true, default-features = false, optional = true}
+entity_access_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+bot_id = { workspace = true }
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true }
+url = { workspace = true }
+wiremock = { workspace = true }
+entity_registry_core = {workspace = true,  default-features = false}
+entity_registry_outbound = {workspace = true, features = ["postgres"], default-features = false}
+roles_and_permissions_core = {workspace = true,  default-features = false}
+roles_and_permissions_outbound = {workspace = true,  default-features = false}

@@ -1,0 +1,1782 @@
+diff --git a/crates/ai/agent_tools/src/tool_context.rs b/crates/ai/agent_tools/src/tool_context.rs
+index 850afab1a5d..a209cb5bc58 100644
+--- a/crates/ai/agent_tools/src/tool_context.rs
++++ b/crates/ai/agent_tools/src/tool_context.rs
+@@ -298,7 +298,7 @@ pub fn shared_message_service<E: messages::domain::ports::MessageEventPublisher>
+ > {
+     messages::domain::service::MessageService::new(
+         messages::outbound::pg_message_repo::PgMessageRepository::new(pool.clone())
+-            .with_initiatives(project::domain::lookup::InitiativeLookup::new(
++            .with_initiatives(project::outbound::InitiativeMessageParentReader::new(
+                 project::outbound::PgInitiativeRepo::new(pool.clone()),
+             ))
+             .with_crm(crm::outbound::lookup::PgCrmParentReader::new(pool.clone())),
+@@ -435,7 +435,7 @@ fn message_service_with_side_effects(
+             messages::domain::delivery::DiscussionDelivery::new(
+                 messages::outbound::pg_discussion_context::PgDiscussionContext(pool.clone())
+                     .with_initiatives(
+-                        project::domain::lookup::InitiativeLookup::new(
++                        project::outbound::InitiativeMessageParentReader::new(
+                             project::outbound::PgInitiativeRepo::new(pool.clone()),
+                         ),
+                         build_properties_service(pool.clone(), Arc::new(access.clone())),
+@@ -1347,11 +1347,9 @@ fn properties_service_with_events(
+             )),
+             Some(NoOpNotificationService),
+         )
+-        .with_initiative_assignees(Arc::new(
+-            project::domain::assignees::InitiativeAssignees::new(
+-                project::outbound::PgInitiativeRepo::new(pool),
+-            ),
+-        ))
++        .with_initiative_assignees(Arc::new(project::outbound::InitiativeAssigneeAdapter::new(
++            project::outbound::PgInitiativeRepo::new(pool),
++        )))
+         .with_event_broker(broker),
+     )
+ }
+diff --git a/crates/projects/project/AGENTS.md b/crates/projects/project/AGENTS.md
+index 43a339842f4..95e6eb63676 100644
+--- a/crates/projects/project/AGENTS.md
++++ b/crates/projects/project/AGENTS.md
+@@ -53,13 +53,23 @@ properties, and activity.
+ Appearance writes use `activity::AppearanceUpdate` in the repository transaction;
+ realtime appearance events do not re-ingest history.
+ 
++- Property compositions use `outbound::InitiativeAssigneeAdapter`; grant policy
++  remains in `domain::assignees::InitiativeAssignees`.
++- Messages compositions use `outbound::InitiativeMessageParentReader`; pure
++  initiative identity consumers keep `domain::lookup::InitiativeLookup`.
++
+ ## Checks
+ 
++- `cargo test -p project_core --all-features` for pure policy.
++- `cargo test -p project_inbound --all-features` for HTTP and tool contracts.
++- `cargo test -p project_outbound --all-features` for database, resource, and
++  adapter contracts using the isolated test database.
++
+ - `cargo test -p project --all-features` (`SQLX_OFFLINE` unset).
+ 
+ ## Gotchas
+ 
+-- Keep `inbound` forwarding `macro_user_id/schema`: its response schemas
++- Keep `inbound` forwarding core `schema`, including `macro_user_id/schema`: its response schemas
+   include owner and member user ids even without the toolset feature.
+ - `axum_router/update.rs` refuses share permission changes from a scoped
+   agent session (`agent_correlation::context::refuse_sharing`, 403). Member
+diff --git a/crates/projects/project/Cargo.toml b/crates/projects/project/Cargo.toml
+index f01d0d3ff78..4733443e71d 100644
+--- a/crates/projects/project/Cargo.toml
++++ b/crates/projects/project/Cargo.toml
+@@ -5,52 +5,14 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-toolset = [
+-  "inbound",
+-  "project_core/toolset",
+-  "project_inbound?/toolset",
+-  "project_outbound?/toolset",
+-]
+-default = [
+-  "ports",
+-  "postgres",
+-  "project_core/default",
+-  "project_inbound?/default",
+-  "project_outbound?/default",
+-]
+-inbound = [
+-  "ports",
+-  "project_core/inbound",
+-  "dep:project_inbound",
+-  "project_inbound/inbound",
+-  "project_outbound?/inbound",
+-]
+-messages = [
+-  "outbound",
+-  "project_core/messages",
+-  "project_inbound?/messages",
+-  "project_outbound?/messages",
+-]
+-outbound = [
+-  "ports",
+-  "project_core/outbound",
+-  "project_inbound?/outbound",
+-  "dep:project_outbound",
+-  "project_outbound/outbound",
+-]
+-resources = [
+-  "outbound",
+-  "project_core/resources",
+-  "project_inbound?/resources",
+-  "project_outbound?/resources",
+-]
++toolset = ["inbound", "project_core/toolset", "project_inbound/toolset", "project_outbound?/toolset"]
++default = ["ports", "postgres"]
++inbound = ["ports", "project_core/schema", "dep:project_inbound"]
++messages = ["outbound", "project_outbound/messages"]
++outbound = ["ports", "dep:project_outbound"]
++resources = ["outbound", "project_outbound/resources"]
+ ports = ["project_core/ports"]
+-postgres = [
+-  "outbound",
+-  "project_core/postgres",
+-  "project_inbound?/postgres",
+-  "project_outbound?/postgres",
+-]
++postgres = ["outbound", "project_outbound/postgres"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+diff --git a/crates/projects/project/core/AGENTS.md b/crates/projects/project/core/AGENTS.md
+index b20d3f8a5bb..dc5a0b3f686 100644
+--- a/crates/projects/project/core/AGENTS.md
++++ b/crates/projects/project/core/AGENTS.md
+@@ -9,6 +9,10 @@ Part of `project` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mode
+ - Depends on: nothing in the family.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
++- Domain dependencies use the owning access, activity, and broker core types.
++- `schema` activates `macro_user_id/schema` with the model schema derives;
++  `toolset` enables the model JsonSchema derives without a tool runtime.
++
+ ## Checks
+ 
+ - `cargo check -p project_core --all-features --tests`
+diff --git a/crates/projects/project/core/Cargo.toml b/crates/projects/project/core/Cargo.toml
+index ad21a1a6400..a981a22548a 100644
+--- a/crates/projects/project/core/Cargo.toml
++++ b/crates/projects/project/core/Cargo.toml
+@@ -5,30 +5,20 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-toolset = ["inbound", "dep:schemars"]
+-default = ["ports", "postgres"]
+-inbound = [
+-  "dep:utoipa",
+-  "entity_access/inbound",
+-  "macro_user_id/schema",
+-  "ports",
+-]
+-messages = ["outbound"]
+-outbound = ["ports"]
+-resources = ["outbound"]
+-ports = ["dep:entity_access", "dep:tracing"]
+-postgres = ["activity/outbound", "outbound"]
++default = ["ports"]
++ports = ["dep:entity_access_core", "dep:tracing"]
++schema = ["dep:utoipa", "macro_user_id/schema"]
++toolset = ["dep:schemars"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-activity = { workspace = true }
++activity_core = { workspace = true, default-features = false }
+ chrono = { workspace = true, features = ["serde"] }
+-entity_access = { workspace = true, optional = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+ entity_kind = { workspace = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+-mockall = { workspace = true }
+ permissions_types = { workspace = true }
+ properties_types = { workspace = true }
+ rootcause = { workspace = true }
+@@ -42,9 +32,8 @@ utoipa = { workspace = true, optional = true }
+ uuid = { workspace = true, features = ["serde", "v7"] }
+ 
+ [dev-dependencies]
+-activity = { workspace = true, features = ["outbound"] }
++mockall = { workspace = true }
+ bot_id = { workspace = true }
+-entity_access = { workspace = true }
+ serde_json = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+ tracing-subscriber = { workspace = true }
+diff --git a/crates/projects/project/core/src/activity.rs b/crates/projects/project/core/src/activity.rs
+index 7d297e407f9..89d6faf11f9 100644
+--- a/crates/projects/project/core/src/activity.rs
++++ b/crates/projects/project/core/src/activity.rs
+@@ -3,7 +3,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use activity::{Activity, ActivitySource, CommonAction, EntityType, Ingest};
++use activity_core::{Activity, ActivitySource, CommonAction, EntityType, Ingest};
+ use uuid::Uuid;
+ 
+ use super::events::{InitiativeChange, InitiativeTopicEvent};
+diff --git a/crates/projects/project/core/src/activity/test.rs b/crates/projects/project/core/src/activity/test.rs
+index b32f01ff2e0..8f83e38d4fc 100644
+--- a/crates/projects/project/core/src/activity/test.rs
++++ b/crates/projects/project/core/src/activity/test.rs
+@@ -2,7 +2,7 @@ use super::super::{
+     events::{InitiativeChange, InitiativeEventActor, InitiativeTopicEvent},
+     models::InitiativeId,
+ };
+-use activity::{ActivitySource, Actor, Ingest};
++use activity_core::{ActivitySource, Actor, Ingest};
+ use chrono::{TimeZone, Utc};
+ 
+ fn id(value: u128) -> InitiativeId {
+@@ -34,7 +34,10 @@ fn unattributable_mutations_are_ignored_but_purges_are_applied() {
+             initiative_id: id(1)
+         }
+         .ingest(uuid::Uuid::from_u128(9)),
+-        Ingest::Purge(vec![(activity::EntityType::Initiative, id(1).to_string())])
++        Ingest::Purge(vec![(
++            activity_core::EntityType::Initiative,
++            id(1).to_string()
++        )])
+     );
+ }
+ 
+@@ -69,7 +72,7 @@ fn appearance_events_do_not_ingest_history() {
+             attribution: actor(),
+             occurred_at: time(),
+         },
+-        appearance: activity::AppearanceChange {
++        appearance: activity_core::AppearanceChange {
+             from: None,
+             to: None,
+         },
+diff --git a/crates/projects/project/core/src/assignees.rs b/crates/projects/project/core/src/assignees.rs
+index 17a8be0fecd..2c946ee4ee7 100644
+--- a/crates/projects/project/core/src/assignees.rs
++++ b/crates/projects/project/core/src/assignees.rs
+@@ -1,7 +1,7 @@
+ //! Initiative-owned policy for assignee access grants.
+ 
+ use super::{models::InitiativeError, ports::InitiativeRepo, service::initiative_id_from_receipt};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::collections::HashSet;
+ 
+diff --git a/crates/projects/project/core/src/events.rs b/crates/projects/project/core/src/events.rs
+index b7b80a656ed..01beadd2aab 100644
+--- a/crates/projects/project/core/src/events.rs
++++ b/crates/projects/project/core/src/events.rs
+@@ -2,9 +2,9 @@
+ 
+ use std::{future::Future, pin::Pin};
+ 
+-use activity::{Actor, Attribution};
++use activity_core::{Actor, Attribution};
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroInitiativesTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+@@ -56,7 +56,7 @@ pub enum InitiativeTopicEvent {
+         /// Attribution and occurrence of the edit.
+         change: InitiativeChange,
+         /// Previous and saved appearance.
+-        appearance: activity::AppearanceChange,
++        appearance: activity_core::AppearanceChange,
+     },
+     /// An initiative was permanently deleted and its history must be removed.
+     #[serde(rename = "initiative.purged")]
+@@ -111,10 +111,10 @@ pub trait InitiativeEventPublisher: Send + Sync + 'static {
+ 
+ /// Convert a verified receipt into direct or delegated attribution.
+ #[cfg(feature = "ports")]
+-pub fn receipt_attribution<T: entity_access::domain::models::RequiredPermission>(
+-    receipt: &entity_access::domain::models::EntityAccessReceipt<T>,
++pub fn receipt_attribution<T: entity_access_core::models::RequiredPermission>(
++    receipt: &entity_access_core::models::EntityAccessReceipt<T>,
+ ) -> Option<InitiativeEventActor> {
+-    use entity_access::domain::models::EntityAccessAuth;
++    use entity_access_core::models::EntityAccessAuth;
+     match receipt.auth() {
+         EntityAccessAuth::Authenticated(user) => Some(InitiativeEventActor {
+             actor: Actor::new_from_user(user.clone()),
+diff --git a/crates/projects/project/core/src/history.rs b/crates/projects/project/core/src/history.rs
+index 63ae283ab05..3f09ea547c4 100644
+--- a/crates/projects/project/core/src/history.rs
++++ b/crates/projects/project/core/src/history.rs
+@@ -1,9 +1,9 @@
+ //! Authorized, paginated project history with task references checked at read time.
+ 
+-use activity::domain::ports::EntityActivityReads;
+-use activity::{Action, ActivityRecord, RecordedAction};
++use activity_core::domain::ports::EntityActivityReads;
++use activity_core::{Action, ActivityRecord, RecordedAction};
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{
+         AccessError, AccessLevel, BotAccessScope, BotReceiptScope, EntityAccessAuth,
+         EntityAccessReceipt, EntityType, ViewAccessLevel,
+@@ -20,7 +20,7 @@ use super::models::InitiativeError;
+ /// Stable cursor for project history.
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+ #[cfg_attr(feature = "toolset", derive(schemars::JsonSchema))]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativeActivityCursor {
+     /// Time of the last scanned activity.
+@@ -32,7 +32,7 @@ pub struct InitiativeActivityCursor {
+ /// One authorized activity row; task names are hydrated through existing authorized task reads.
+ #[derive(Debug, Clone, PartialEq, Serialize)]
+ #[cfg_attr(feature = "toolset", derive(schemars::JsonSchema))]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativeActivityRecord {
+     /// Stable record identifier, also used for realtime deduplication.
+@@ -72,7 +72,7 @@ impl From<ActivityRecord> for InitiativeActivityRecord {
+ 
+ /// History page. Access filtering can shorten records; follow nextCursor until exhausted.
+ #[derive(Debug, Clone, PartialEq, Serialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativeActivityPage {
+     /// Visible changes in newest-first order.
+diff --git a/crates/projects/project/core/src/models.rs b/crates/projects/project/core/src/models.rs
+index c5094045d13..61a37353bb2 100644
+--- a/crates/projects/project/core/src/models.rs
++++ b/crates/projects/project/core/src/models.rs
+@@ -8,7 +8,7 @@ use std::str::FromStr;
+ 
+ use chrono::{DateTime, Utc};
+ #[cfg(feature = "ports")]
+-use entity_access::domain::models::AccessError;
++use entity_access_core::models::AccessError;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use permissions_types::share_permission::access_level::AccessLevel;
+ use permissions_types::share_permission::team_share::AuthorizedTeamShareCommand;
+@@ -24,7 +24,7 @@ pub const MAX_INITIATIVE_DESCRIPTION_GRAPHEMES: usize = 2_000;
+ 
+ /// Opaque identifier for an initiative. Minted as UUIDv7 in application code.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(transparent)]
+ pub struct InitiativeId(Uuid);
+ 
+@@ -61,7 +61,7 @@ impl FromStr for InitiativeId {
+ 
+ /// Minimal initiative identity used by access checks and internal lookups.
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativeBasic {
+     /// Entity-owned icon and color overrides.
+@@ -77,7 +77,7 @@ pub struct InitiativeBasic {
+ 
+ /// List-row view of an initiative.
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativeSummary {
+     /// Entity-owned icon and color overrides.
+@@ -93,7 +93,7 @@ pub struct InitiativeSummary {
+ 
+ /// Full initiative returned to a caller, including members, tasks, and share state.
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativeDetail {
+     /// Entity-owned icon and color overrides.
+@@ -121,7 +121,7 @@ pub struct InitiativeDetail {
+ 
+ /// A property value set on a new initiative as part of its create.
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitialPropertyValue {
+     /// Property definition to set.
+@@ -132,7 +132,7 @@ pub struct InitialPropertyValue {
+ 
+ /// Create-initiative HTTP body.
+ #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct CreateInitiativeRequest {
+     /// Display name.
+@@ -157,7 +157,7 @@ pub struct CreateInitiativeRequest {
+ /// Update-initiative HTTP body. Absent fields are left unchanged. `member_ids`
+ /// present is a full replace. The description is edited in its collab surface, not here.
+ #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct UpdateInitiativeRequest {
+     /// Replacement name.
+@@ -173,7 +173,7 @@ pub struct UpdateInitiativeRequest {
+ 
+ /// Accessible-initiative list.
+ #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativeList {
+     /// Initiatives the caller can view.
+diff --git a/crates/projects/project/core/src/ports.rs b/crates/projects/project/core/src/ports.rs
+index 7e19e3a6831..9f9a1eee04e 100644
+--- a/crates/projects/project/core/src/ports.rs
++++ b/crates/projects/project/core/src/ports.rs
+@@ -4,7 +4,7 @@ use super::reads::{
+     InitiativePage, InitiativePageRequest, InitiativePageRow, InitiativeRead, InitiativeTasksPage,
+     InitiativeTasksRequest,
+ };
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -54,7 +54,7 @@ pub trait InitiativeRepo: Send + Sync + 'static {
+     fn set_appearance(
+         &self,
+         id: InitiativeId,
+-        update: &activity::AppearanceUpdate,
++        update: &activity_core::AppearanceUpdate,
+     ) -> impl Future<Output = Result<Option<entity_kind::EntityAppearance>, Self::Err>> + Send;
+ 
+     /// Persist a new initiative, its members, and initial share state in one transaction.
+@@ -169,7 +169,7 @@ pub trait InitiativeService: Send + Sync + 'static {
+         &self,
+         user_id: &MacroUserIdStr<'_>,
+         request: CreateInitiativeRequest,
+-        attribution: activity::Attribution,
++        attribution: activity_core::Attribution,
+     ) -> impl Future<Output = Result<InitiativeDetail, InitiativeError>> + Send;
+ 
+     /// Load identity without an access receipt. For internal callers only.
+diff --git a/crates/projects/project/core/src/reads.rs b/crates/projects/project/core/src/reads.rs
+index 27c4635905f..6691337dac1 100644
+--- a/crates/projects/project/core/src/reads.rs
++++ b/crates/projects/project/core/src/reads.rs
+@@ -2,7 +2,7 @@
+ 
+ use chrono::{DateTime, Utc};
+ #[cfg(feature = "ports")]
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use permissions_types::share_permission::access_level::AccessLevel;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+@@ -25,7 +25,7 @@ pub(super) fn page_size(limit: Option<u16>) -> Result<usize, InitiativeError> {
+ 
+ /// Snapshot of canonical property values, never a second writable store.
+ #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativePropertySnapshot {
+     /// Status option id, or unset.
+@@ -42,7 +42,7 @@ pub struct InitiativePropertySnapshot {
+ 
+ /// Supported collection ordering. Every ordering uses id as its final tie breaker.
+ #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub enum InitiativeSort {
+     /// Last update time.
+@@ -56,7 +56,7 @@ pub enum InitiativeSort {
+ 
+ /// Filters are applied before cursor pagination.
+ #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::IntoParams, utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::IntoParams, utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativePageRequest {
+     /// Maximum rows, between one and one hundred; defaults to fifty.
+@@ -84,7 +84,7 @@ pub struct InitiativePageRequest {
+ 
+ /// A project row with caller-specific permissions, properties and visible task progress.
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativePageRow {
+     /// Existing initiative identity and timestamps.
+@@ -153,7 +153,7 @@ impl InitiativeRead {
+ 
+ /// One authorized project collection page.
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativePage {
+     /// Rows in requested order.
+@@ -164,7 +164,7 @@ pub struct InitiativePage {
+ 
+ /// Task page inputs.
+ #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::IntoParams, utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::IntoParams, utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativeTasksRequest {
+     /// Maximum rows, one through one hundred.
+@@ -175,7 +175,7 @@ pub struct InitiativeTasksRequest {
+ 
+ /// Visible tasks with visibility applied before paging and counting.
+ #[derive(Debug, Clone, Serialize, Deserialize)]
+-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
++#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+ #[serde(rename_all = "camelCase")]
+ pub struct InitiativeTasksPage {
+     /// Visible task ids; hydrate through existing task reads.
+diff --git a/crates/projects/project/core/src/resources.rs b/crates/projects/project/core/src/resources.rs
+index 7d619481624..be4d9a2a5e1 100644
+--- a/crates/projects/project/core/src/resources.rs
++++ b/crates/projects/project/core/src/resources.rs
+@@ -4,7 +4,7 @@ use std::{collections::HashMap, future::Future, pin::Pin};
+ 
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityType, ViewAccessLevel,
+ };
+ 
+diff --git a/crates/projects/project/core/src/service.rs b/crates/projects/project/core/src/service.rs
+index 40aee73ca21..3f722885111 100644
+--- a/crates/projects/project/core/src/service.rs
++++ b/crates/projects/project/core/src/service.rs
+@@ -15,11 +15,11 @@ use std::sync::Arc;
+ mod lifecycle;
+ mod reads;
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityPermission,
+     EntityType, OwnerAccessLevel, ViewAccessLevel,
+ };
+-use entity_access::domain::telemetry::{SOURCE_ID_COUNT_FIELD, observe_source_ids, span_count};
++use entity_access_core::telemetry::{SOURCE_ID_COUNT_FIELD, observe_source_ids, span_count};
+ use macro_user_id::cowlike::CowLike;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use permissions_types::share_permission::SharePermissionV2;
+@@ -84,7 +84,7 @@ where
+         &self,
+         user_id: &MacroUserIdStr<'_>,
+         request: CreateInitiativeRequest,
+-        attribution: activity::Attribution,
++        attribution: activity_core::Attribution,
+         id: InitiativeId,
+         initial_link_share: permissions_types::share_permission::InitialLinkShare,
+     ) -> Result<InitiativeDetail, InitiativeError> {
+@@ -112,16 +112,16 @@ where
+         &self,
+         user_id: &MacroUserIdStr<'_>,
+         request: CreateInitiativeRequest,
+-        attribution: activity::Attribution,
++        attribution: activity_core::Attribution,
+         id: InitiativeId,
+         reuse: bool,
+         initial_link_share: permissions_types::share_permission::InitialLinkShare,
+     ) -> Result<InitiativeDetail, InitiativeError> {
+         let authorized = match &attribution {
+-            activity::Attribution::Direct { actor } => {
++            activity_core::Attribution::Direct { actor } => {
+                 actor.as_user().is_some_and(|actor| actor == user_id)
+             }
+-            activity::Attribution::Delegated { actor, subject } => {
++            activity_core::Attribution::Delegated { actor, subject } => {
+                 actor.as_bot().is_some() && subject == user_id
+             }
+         };
+@@ -370,7 +370,7 @@ where
+         self.create_attributed(
+             user_id,
+             request,
+-            activity::Attribution::direct(activity::Actor::new_from_user(
++            activity_core::Attribution::direct(activity_core::Actor::new_from_user(
+                 user_id.clone().into_owned(),
+             )),
+         )
+@@ -382,7 +382,7 @@ where
+         &self,
+         user_id: &MacroUserIdStr<'_>,
+         request: CreateInitiativeRequest,
+-        attribution: activity::Attribution,
++        attribution: activity_core::Attribution,
+     ) -> Result<InitiativeDetail, InitiativeError> {
+         self.create_with_id(
+             user_id,
+@@ -452,11 +452,11 @@ where
+         let id = initiative_id_from_receipt(&receipt)?;
+         appearance.validate().map_err(InitiativeError::BadRequest)?;
+         let attribution = receipt_attribution(&receipt);
+-        let update = activity::AppearanceUpdate {
++        let update = activity_core::AppearanceUpdate {
+             appearance: appearance.clone(),
+             attribution: attribution
+                 .clone()
+-                .map(|actor| activity::Attribution::new(actor.actor, actor.on_behalf_of)),
++                .map(|actor| activity_core::Attribution::new(actor.actor, actor.on_behalf_of)),
+             event_id: uuid::Uuid::now_v7(),
+             occurred_at: Utc::now(),
+         };
+@@ -474,7 +474,7 @@ where
+                         attribution,
+                         occurred_at: update.occurred_at,
+                     },
+-                    appearance: activity::AppearanceChange {
++                    appearance: activity_core::AppearanceChange {
+                         from: (!previous.is_default()).then_some(previous),
+                         to: (!appearance.is_default()).then(|| appearance.clone()),
+                     },
+@@ -610,7 +610,7 @@ fn team_share_error(error: TeamSharePolicyError) -> InitiativeError {
+     }
+ }
+ 
+-fn receipt_is_owner<T: entity_access::domain::models::RequiredPermission>(
++fn receipt_is_owner<T: entity_access_core::models::RequiredPermission>(
+     receipt: &EntityAccessReceipt<T>,
+ ) -> bool {
+     matches!(
+@@ -621,7 +621,7 @@ fn receipt_is_owner<T: entity_access::domain::models::RequiredPermission>(
+     )
+ }
+ 
+-pub(super) fn initiative_id_from_receipt<T: entity_access::domain::models::RequiredPermission>(
++pub(super) fn initiative_id_from_receipt<T: entity_access_core::models::RequiredPermission>(
+     receipt: &EntityAccessReceipt<T>,
+ ) -> Result<InitiativeId, InitiativeError> {
+     if receipt.entity().entity_type != EntityType::Initiative {
+@@ -633,7 +633,7 @@ pub(super) fn initiative_id_from_receipt<T: entity_access::domain::models::Requi
+         .map_err(|_| InitiativeError::BadRequest("invalid initiative id".to_string()))
+ }
+ 
+-fn receipt_access_level<T: entity_access::domain::models::RequiredPermission>(
++fn receipt_access_level<T: entity_access_core::models::RequiredPermission>(
+     receipt: &EntityAccessReceipt<T>,
+ ) -> Result<AccessLevel, InitiativeError> {
+     match receipt.entity_permission() {
+diff --git a/crates/projects/project/core/src/service/reads.rs b/crates/projects/project/core/src/service/reads.rs
+index 69b4710e7dd..97aaf4a5e11 100644
+--- a/crates/projects/project/core/src/service/reads.rs
++++ b/crates/projects/project/core/src/service/reads.rs
+@@ -3,7 +3,7 @@
+ use std::{cmp::Ordering, collections::HashMap};
+ 
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     Entity, EntityAccessAuth, EntityAccessReceipt, EntityType, ViewAccessLevel,
+ };
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+diff --git a/crates/projects/project/core/src/service/test.rs b/crates/projects/project/core/src/service/test.rs
+index c58a5a84ab1..5bd382bec82 100644
+--- a/crates/projects/project/core/src/service/test.rs
++++ b/crates/projects/project/core/src/service/test.rs
+@@ -5,7 +5,7 @@ mod events;
+ mod initial_properties;
+ mod reads;
+ mod telemetry;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
+     OwnerAccessLevel, ViewAccessLevel,
+ };
+@@ -66,7 +66,7 @@ fn detail(member_ids: Vec<MacroUserIdStr<'static>>) -> InitiativeDetail {
+     }
+ }
+ 
+-fn receipt<T: entity_access::domain::models::RequiredPermission>(
++fn receipt<T: entity_access_core::models::RequiredPermission>(
+     user_id: &str,
+     entity_type: EntityType,
+     access_level: AccessLevel,
+@@ -662,7 +662,8 @@ async fn replayed_import_reuses_only_the_same_owners_project() {
+         share_with_team: Some(false),
+         property_values: Vec::new(),
+     };
+-    let attribution = || activity::Attribution::direct(activity::Actor::new_from_user(user(OWNER)));
++    let attribution =
++        || activity_core::Attribution::direct(activity_core::Actor::new_from_user(user(OWNER)));
+     let reused = service
+         .create_imported(
+             &user(OWNER),
+@@ -678,7 +679,7 @@ async fn replayed_import_reuses_only_the_same_owners_project() {
+         .create_imported(
+             &user(OTHER),
+             request(),
+-            activity::Attribution::direct(activity::Actor::new_from_user(user(OTHER))),
++            activity_core::Attribution::direct(activity_core::Actor::new_from_user(user(OTHER))),
+             initiative_id(),
+             permissions_types::share_permission::InitialLinkShare::EntityDefault,
+         )
+@@ -704,7 +705,7 @@ async fn personal_imported_project_ignores_team_link_default() {
+                 share_with_team: Some(false),
+                 ..Default::default()
+             },
+-            activity::Attribution::direct(activity::Actor::new_from_user(user(OWNER))),
++            activity_core::Attribution::direct(activity_core::Actor::new_from_user(user(OWNER))),
+             initiative_id(),
+             permissions_types::share_permission::InitialLinkShare::Exact(LinkShareState::Off),
+         )
+diff --git a/crates/projects/project/core/src/service/test/events.rs b/crates/projects/project/core/src/service/test/events.rs
+index 9e0374d12a4..4ddcf2005c6 100644
+--- a/crates/projects/project/core/src/service/test/events.rs
++++ b/crates/projects/project/core/src/service/test/events.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use crate::events::{InitiativeEventPublisher, InitiativeMacroEvent, InitiativeTopicEvent};
+-use macro_event_broker::MacroEvent;
++use macro_event_broker_core::MacroEvent;
+ use std::{
+     future::Future,
+     pin::Pin,
+@@ -19,8 +19,8 @@ async fn attributed_creation_preserves_the_bot_and_delegating_owner() {
+     repo.expect_create()
+         .return_once(|_, _, _| Box::pin(async { Ok(detail(Vec::new())) }));
+     let events = Arc::new(Events::default());
+-    let attribution = activity::Attribution::delegated(
+-        activity::Actor::new_from_bot(bot_id::MACRO_AI_BOT_ID),
++    let attribution = activity_core::Attribution::delegated(
++        activity_core::Actor::new_from_bot(bot_id::MACRO_AI_BOT_ID),
+         user(OWNER),
+     );
+     service(repo)
+@@ -46,12 +46,15 @@ async fn attributed_creation_preserves_the_bot_and_delegating_owner() {
+ #[tokio::test]
+ async fn attributed_creation_rejects_mismatched_owner_before_creating_anything() {
+     for attribution in [
+-        activity::Attribution::direct(activity::Actor::new_from_user(user(OTHER))),
+-        activity::Attribution::delegated(
+-            activity::Actor::new_from_bot(bot_id::MACRO_AI_BOT_ID),
++        activity_core::Attribution::direct(activity_core::Actor::new_from_user(user(OTHER))),
++        activity_core::Attribution::delegated(
++            activity_core::Actor::new_from_bot(bot_id::MACRO_AI_BOT_ID),
+             user(OTHER),
+         ),
+-        activity::Attribution::delegated(activity::Actor::new_from_user(user(OWNER)), user(OWNER)),
++        activity_core::Attribution::delegated(
++            activity_core::Actor::new_from_user(user(OWNER)),
++            user(OWNER),
++        ),
+     ] {
+         let result = service(MockInitiativeRepo::new())
+             .create_attributed(
+diff --git a/crates/projects/project/core/src/service/test/initial_properties.rs b/crates/projects/project/core/src/service/test/initial_properties.rs
+index 5f6f9a13ecd..dc93e21a0a4 100644
+--- a/crates/projects/project/core/src/service/test/initial_properties.rs
++++ b/crates/projects/project/core/src/service/test/initial_properties.rs
+@@ -4,7 +4,7 @@ use crate::{
+     reads::InitiativePropertySnapshot,
+     resources::{InitiativeResources, ResourceFuture},
+ };
+-use entity_access::domain::models::{Entity, EntityAccessAuth};
++use entity_access_core::models::{Entity, EntityAccessAuth};
+ use properties_types::api::requests::SetPropertyValue;
+ use std::{
+     collections::HashMap,
+diff --git a/crates/projects/project/core/src/service/test/reads.rs b/crates/projects/project/core/src/service/test/reads.rs
+index b90eb5b0d9d..798feeaa32c 100644
+--- a/crates/projects/project/core/src/service/test/reads.rs
++++ b/crates/projects/project/core/src/service/test/reads.rs
+@@ -3,7 +3,7 @@ use crate::{
+     reads::*,
+     resources::{InitiativeResources, ResourceFuture},
+ };
+-use entity_access::domain::models::{Entity, EntityAccessAuth};
++use entity_access_core::models::{Entity, EntityAccessAuth};
+ use std::{
+     collections::{HashMap, HashSet},
+     sync::{Arc, Mutex},
+diff --git a/crates/projects/project/core/src/service/test/telemetry.rs b/crates/projects/project/core/src/service/test/telemetry.rs
+index ed6726ad052..b0b410624d5 100644
+--- a/crates/projects/project/core/src/service/test/telemetry.rs
++++ b/crates/projects/project/core/src/service/test/telemetry.rs
+@@ -5,8 +5,8 @@ use crate::{
+     reads::InitiativePropertySnapshot,
+     resources::{InitiativeResources, ResourceFuture},
+ };
+-use entity_access::domain::models::EntityAccessAuth;
+-use entity_access::domain::telemetry::record_source_ids;
++use entity_access_core::models::EntityAccessAuth;
++use entity_access_core::telemetry::record_source_ids;
+ use std::collections::HashMap;
+ use std::sync::{Arc, Mutex};
+ use tracing::field::{Field, Visit};
+diff --git a/crates/projects/project/inbound/AGENTS.md b/crates/projects/project/inbound/AGENTS.md
+index f0bd42b4fc3..d1c6afc5cf8 100644
+--- a/crates/projects/project/inbound/AGENTS.md
++++ b/crates/projects/project/inbound/AGENTS.md
+@@ -9,6 +9,10 @@ Part of `project` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adap
+ - Depends on: `project_core`.
+ - Used by: the `project` facade and composition roots.
+ 
++- HTTP response rendering wraps domain failures in `InitiativeApiError`;
++  public handlers retain their domain result types and route adapters forward
++  the same extractors in the same order.
++
+ ## Checks
+ 
+ - `cargo check -p project_inbound --all-features --tests`
+diff --git a/crates/projects/project/inbound/Cargo.toml b/crates/projects/project/inbound/Cargo.toml
+index bdf55d752c9..0e98df102ab 100644
+--- a/crates/projects/project/inbound/Cargo.toml
++++ b/crates/projects/project/inbound/Cargo.toml
+@@ -5,20 +5,7 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-toolset = [
+-  "inbound",
+-  "dep:ai_toolset",
+-  "dep:async-trait",
+-  "dep:bot_id",
+-  "dep:schemars",
+-  "project_core/toolset",
+-]
+-default = ["project_core/ports", "postgres", "project_core/default"]
+-inbound = ["entity_access/inbound", "project_core/ports", "project_core/inbound"]
+-messages = ["outbound", "project_core/messages"]
+-outbound = ["project_core/ports", "project_core/outbound"]
+-resources = ["outbound", "project_core/resources"]
+-postgres = ["activity/outbound", "outbound", "project_core/postgres"]
++toolset = ["dep:ai_toolset", "dep:async-trait", "dep:bot_id", "dep:schemars", "project_core/toolset"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+@@ -34,7 +21,7 @@ entity_kind = { workspace = true }
+ macro_authorization = { workspace = true, features = ["axum"] }
+ model_error_response = { workspace = true }
+ permissions_types = { workspace = true }
+-project_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
++project_core = { workspace = true, default-features = false, features = ["ports", "schema"] }
+ schemars = { workspace = true, optional = true }
+ serde = { workspace = true }
+ tracing = { workspace = true }
+diff --git a/crates/projects/project/inbound/src/axum_router.rs b/crates/projects/project/inbound/src/axum_router.rs
+index c08b351948d..cc6e85e5430 100644
+--- a/crates/projects/project/inbound/src/axum_router.rs
++++ b/crates/projects/project/inbound/src/axum_router.rs
+@@ -123,17 +123,17 @@ where
+     let initiative_id_routes = Router::new()
+         .route(
+             "/{initiative_id}",
+-            routing::get(get_initiative_handler::<S, Eas, Auth>)
+-                .patch(update_initiative_handler::<S, Eas, Auth>)
+-                .delete(delete_initiative_handler::<S, Eas, Auth>),
++            routing::get(get::get_initiative_handler_route::<S, Eas, Auth>)
++                .patch(update::update_initiative_handler_route::<S, Eas, Auth>)
++                .delete(delete::delete_initiative_handler_route::<S, Eas, Auth>),
+         )
+         .route(
+             "/{initiative_id}/appearance",
+-            routing::put(appearance::set_initiative_appearance::<S, Eas, Auth>),
++            routing::put(appearance::set_initiative_appearance_route::<S, Eas, Auth>),
+         )
+         .route(
+             "/{initiative_id}/description",
+-            routing::get(get_initiative_description_handler::<S, Eas, Auth>),
++            routing::get(description::get_initiative_description_handler_route::<S, Eas, Auth>),
+         )
+         .layer(middleware::from_fn_with_state(
+             state.clone(),
+@@ -144,12 +144,12 @@ where
+         .merge(initiative_id_routes)
+         .route(
+             "/",
+-            routing::get(list_initiatives_handler::<S, Eas, Auth>)
+-                .post(create_initiative_handler::<S, Eas, Auth>),
++            routing::get(list::list_initiatives_handler_route::<S, Eas, Auth>)
++                .post(create::create_initiative_handler_route::<S, Eas, Auth>),
+         )
+         .route(
+             "/page",
+-            routing::get(page_initiatives_handler::<S, Eas, Auth>),
++            routing::get(page::page_initiatives_handler_route::<S, Eas, Auth>),
+         )
+         .with_state(state)
+ }
+@@ -210,9 +210,34 @@ where
+     next.run(request).await.into_response()
+ }
+ 
+-impl IntoResponse for InitiativeError {
++/// HTTP rendering of an initiative domain error.
++#[derive(Debug)]
++pub struct InitiativeApiError(
++    /// The domain failure rendered by this adapter.
++    pub InitiativeError,
++);
++
++impl From<InitiativeError> for InitiativeApiError {
++    fn from(error: InitiativeError) -> Self {
++        Self(error)
++    }
++}
++
++impl std::fmt::Display for InitiativeApiError {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        std::fmt::Display::fmt(&self.0, formatter)
++    }
++}
++
++impl std::error::Error for InitiativeApiError {
++    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
++        Some(&self.0)
++    }
++}
++
++impl IntoResponse for InitiativeApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status_code = match &self {
++        let status_code = match &self.0 {
+             InitiativeError::NotFound => StatusCode::NOT_FOUND,
+             InitiativeError::Unauthorized => StatusCode::UNAUTHORIZED,
+             InitiativeError::Forbidden(_) => StatusCode::FORBIDDEN,
+@@ -222,7 +247,7 @@ impl IntoResponse for InitiativeError {
+             InitiativeError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+ 
+-        let message = match &self {
++        let message = match &self.0 {
+             InitiativeError::Internal(e) => {
+                 tracing::error!(error=?e, "initiative request failed");
+                 "internal server error".to_string()
+diff --git a/crates/projects/project/inbound/src/axum_router/activity.rs b/crates/projects/project/inbound/src/axum_router/activity.rs
+index b478ee39cef..121cfb4eb4d 100644
+--- a/crates/projects/project/inbound/src/axum_router/activity.rs
++++ b/crates/projects/project/inbound/src/axum_router/activity.rs
+@@ -86,7 +86,7 @@ where
+     Router::new()
+         .route(
+             "/{initiative_id}/activity",
+-            routing::get(get_initiative_activity_handler::<R, Eas, Auth>),
++            routing::get(get_initiative_activity_handler_route::<R, Eas, Auth>),
+         )
+         .with_state(state)
+ }
+@@ -163,3 +163,18 @@ where
+         .await?;
+     Ok(Json(page))
+ }
++
++pub(super) async fn get_initiative_activity_handler_route<R, Eas, Auth>(
++    State(state): State<InitiativeActivityRouterState<R, Eas, Auth>>,
++    access: InitiativeAccessExtractor<ViewAccessLevel, Eas, Auth>,
++    Query(params): Query<InitiativeActivityParams>,
++) -> Result<Json<InitiativeActivityPage>, super::InitiativeApiError>
++where
++    R: EntityActivityReads,
++    Eas: EntityAccessService,
++    Auth: MacroAuthorizationService,
++{
++    get_initiative_activity_handler::<R, Eas, Auth>(State(state), access, Query(params))
++        .await
++        .map_err(Into::into)
++}
+diff --git a/crates/projects/project/inbound/src/axum_router/appearance.rs b/crates/projects/project/inbound/src/axum_router/appearance.rs
+index 25e81c3ac43..3851ce3297d 100644
+--- a/crates/projects/project/inbound/src/axum_router/appearance.rs
++++ b/crates/projects/project/inbound/src/axum_router/appearance.rs
+@@ -32,3 +32,18 @@ where
+             .await?,
+     ))
+ }
++
++pub(super) async fn set_initiative_appearance_route<S, Eas, Auth>(
++    State(state): State<InitiativeRouterState<S, Eas, Auth>>,
++    access: InitiativeAccessExtractor<EditAccessLevel, Eas, Auth>,
++    Json(appearance): Json<EntityAppearance>,
++) -> Result<Json<EntityAppearance>, super::InitiativeApiError>
++where
++    S: InitiativeService,
++    Eas: EntityAccessService,
++    Auth: MacroAuthorizationService,
++{
++    set_initiative_appearance::<S, Eas, Auth>(State(state), access, Json(appearance))
++        .await
++        .map_err(Into::into)
++}
+diff --git a/crates/projects/project/inbound/src/axum_router/create.rs b/crates/projects/project/inbound/src/axum_router/create.rs
+index 07652b09fcf..93303a3f1d7 100644
+--- a/crates/projects/project/inbound/src/axum_router/create.rs
++++ b/crates/projects/project/inbound/src/axum_router/create.rs
+@@ -44,3 +44,18 @@ where
+         .await?;
+     Ok(Json(detail))
+ }
++
++pub(super) async fn create_initiative_handler_route<S, Eas, Auth>(
++    State(state): State<InitiativeRouterState<S, Eas, Auth>>,
++    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
++    Json(request): Json<CreateInitiativeRequest>,
++) -> Result<Json<InitiativeDetail>, super::InitiativeApiError>
++where
++    S: InitiativeService,
++    Eas: EntityAccessService,
++    Auth: MacroAuthorizationService,
++{
++    create_initiative_handler::<S, Eas, Auth>(State(state), user, Json(request))
++        .await
++        .map_err(Into::into)
++}
+diff --git a/crates/projects/project/inbound/src/axum_router/delete.rs b/crates/projects/project/inbound/src/axum_router/delete.rs
+index 55b09049bf1..515a54ac01f 100644
+--- a/crates/projects/project/inbound/src/axum_router/delete.rs
++++ b/crates/projects/project/inbound/src/axum_router/delete.rs
+@@ -38,3 +38,17 @@ where
+     state.service.delete(access.entity_access_receipt).await?;
+     Ok(Json(GenericSuccessResponse { success: true }))
+ }
++
++pub(super) async fn delete_initiative_handler_route<S, Eas, Auth>(
++    State(state): State<InitiativeRouterState<S, Eas, Auth>>,
++    access: InitiativeAccessExtractor<OwnerAccessLevel, Eas, Auth>,
++) -> Result<Json<GenericSuccessResponse>, super::InitiativeApiError>
++where
++    S: InitiativeService,
++    Eas: EntityAccessService,
++    Auth: MacroAuthorizationService,
++{
++    delete_initiative_handler::<S, Eas, Auth>(State(state), access)
++        .await
++        .map_err(Into::into)
++}
+diff --git a/crates/projects/project/inbound/src/axum_router/description.rs b/crates/projects/project/inbound/src/axum_router/description.rs
+index 373902c0d42..bd1d8f9d975 100644
+--- a/crates/projects/project/inbound/src/axum_router/description.rs
++++ b/crates/projects/project/inbound/src/axum_router/description.rs
+@@ -49,3 +49,17 @@ where
+         .await?;
+     Ok(Json(InitiativeDescription { markdown }))
+ }
++
++pub(super) async fn get_initiative_description_handler_route<S, Eas, Auth>(
++    State(state): State<InitiativeRouterState<S, Eas, Auth>>,
++    access: InitiativeAccessExtractor<ViewAccessLevel, Eas, Auth>,
++) -> Result<Json<InitiativeDescription>, super::InitiativeApiError>
++where
++    S: InitiativeService,
++    Eas: EntityAccessService,
++    Auth: MacroAuthorizationService,
++{
++    get_initiative_description_handler::<S, Eas, Auth>(State(state), access)
++        .await
++        .map_err(Into::into)
++}
+diff --git a/crates/projects/project/inbound/src/axum_router/get.rs b/crates/projects/project/inbound/src/axum_router/get.rs
+index 60a7c31f588..5cd02f6b239 100644
+--- a/crates/projects/project/inbound/src/axum_router/get.rs
++++ b/crates/projects/project/inbound/src/axum_router/get.rs
+@@ -41,3 +41,17 @@ where
+     let detail = state.service.get(access.entity_access_receipt).await?;
+     Ok(Json(detail))
+ }
++
++pub(super) async fn get_initiative_handler_route<S, Eas, Auth>(
++    State(state): State<InitiativeRouterState<S, Eas, Auth>>,
++    access: InitiativeAccessExtractor<ViewAccessLevel, Eas, Auth>,
++) -> Result<Json<InitiativeDetail>, super::InitiativeApiError>
++where
++    S: InitiativeService,
++    Eas: EntityAccessService,
++    Auth: MacroAuthorizationService,
++{
++    get_initiative_handler::<S, Eas, Auth>(State(state), access)
++        .await
++        .map_err(Into::into)
++}
+diff --git a/crates/projects/project/inbound/src/axum_router/list.rs b/crates/projects/project/inbound/src/axum_router/list.rs
+index 488ae8b722f..76b5f13f6cc 100644
+--- a/crates/projects/project/inbound/src/axum_router/list.rs
++++ b/crates/projects/project/inbound/src/axum_router/list.rs
+@@ -39,3 +39,17 @@ where
+         .await?;
+     Ok(Json(list))
+ }
++
++pub(super) async fn list_initiatives_handler_route<S, Eas, Auth>(
++    State(state): State<InitiativeRouterState<S, Eas, Auth>>,
++    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
++) -> Result<Json<InitiativeList>, super::InitiativeApiError>
++where
++    S: InitiativeService,
++    Eas: EntityAccessService,
++    Auth: MacroAuthorizationService,
++{
++    list_initiatives_handler::<S, Eas, Auth>(State(state), user)
++        .await
++        .map_err(Into::into)
++}
+diff --git a/crates/projects/project/inbound/src/axum_router/page.rs b/crates/projects/project/inbound/src/axum_router/page.rs
+index e40f032e7bd..e01414465a2 100644
+--- a/crates/projects/project/inbound/src/axum_router/page.rs
++++ b/crates/projects/project/inbound/src/axum_router/page.rs
+@@ -47,3 +47,18 @@ where
+         .await?;
+     Ok(Json(page))
+ }
++
++pub(super) async fn page_initiatives_handler_route<S, Eas, Auth>(
++    State(state): State<InitiativeRouterState<S, Eas, Auth>>,
++    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
++    Query(request): Query<InitiativePageRequest>,
++) -> Result<Json<InitiativePage>, super::InitiativeApiError>
++where
++    S: InitiativeService,
++    Eas: EntityAccessService,
++    Auth: MacroAuthorizationService,
++{
++    page_initiatives_handler::<S, Eas, Auth>(State(state), user, Query(request))
++        .await
++        .map_err(Into::into)
++}
+diff --git a/crates/projects/project/inbound/src/axum_router/update.rs b/crates/projects/project/inbound/src/axum_router/update.rs
+index 7259223d22c..c9b42916453 100644
+--- a/crates/projects/project/inbound/src/axum_router/update.rs
++++ b/crates/projects/project/inbound/src/axum_router/update.rs
+@@ -53,3 +53,18 @@ where
+         .await?;
+     Ok(Json(detail))
+ }
++
++pub(super) async fn update_initiative_handler_route<S, Eas, Auth>(
++    State(state): State<InitiativeRouterState<S, Eas, Auth>>,
++    access: InitiativeAccessExtractor<EditAccessLevel, Eas, Auth>,
++    Json(request): Json<UpdateInitiativeRequest>,
++) -> Result<Json<InitiativeDetail>, super::InitiativeApiError>
++where
++    S: InitiativeService,
++    Eas: EntityAccessService,
++    Auth: MacroAuthorizationService,
++{
++    update_initiative_handler::<S, Eas, Auth>(State(state), access, Json(request))
++        .await
++        .map_err(Into::into)
++}
+diff --git a/crates/projects/project/outbound/AGENTS.md b/crates/projects/project/outbound/AGENTS.md
+index 2e505b5f681..bae8c1197ba 100644
+--- a/crates/projects/project/outbound/AGENTS.md
++++ b/crates/projects/project/outbound/AGENTS.md
+@@ -9,6 +9,11 @@ Part of `project` (see [the family's AGENTS.md](../AGENTS.md)): the outbound ada
+ - Depends on: `project_core`.
+ - Used by: the `project` facade and composition roots.
+ 
++- `src/pg_initiative_repo/sql_types.rs` owns the private database access-level
++  codec. Public signatures and policy use the domain permission type.
++- Convert decoded rows before policy or public returns; keep SQL type names
++  and query text unchanged.
++
+ ## Checks
+ 
+ - `cargo check -p project_outbound --all-features --tests`
+diff --git a/crates/projects/project/outbound/Cargo.toml b/crates/projects/project/outbound/Cargo.toml
+index ac4ebd78654..4728d904766 100644
+--- a/crates/projects/project/outbound/Cargo.toml
++++ b/crates/projects/project/outbound/Cargo.toml
+@@ -5,30 +5,12 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-toolset = ["inbound", "project_core/toolset"]
+-default = ["project_core/ports", "postgres", "project_core/default"]
+-inbound = [
+-  "entity_access/inbound",
+-  "macro_user_id/schema",
+-  "project_core/ports",
+-  "project_core/inbound",
+-]
+-messages = ["dep:messages", "outbound", "project_core/messages"]
+-outbound = ["project_core/ports", "project_core/outbound"]
+-resources = [
+-  "outbound",
+-  "dep:properties",
+-  "dep:system_properties",
+-  "project_core/resources",
+-]
+-postgres = [
+-  "activity/outbound",
+-  "dep:sqlx",
+-  "dep:entity_access_db_utils",
+-  "dep:share_permission_db_utils",
+-  "outbound",
+-  "project_core/postgres",
+-]
++default = ["postgres"]
++# Enables the facade's adapter-oriented test suite without importing it normally.
++toolset = []
++messages = ["dep:messages"]
++resources = ["dep:properties", "dep:system_properties"]
++postgres = ["activity/outbound", "dep:sqlx", "dep:entity_access_db_utils", "dep:share_permission_db_utils"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+@@ -41,7 +23,7 @@ macro_event_broker = { workspace = true }
+ macro_user_id = { workspace = true }
+ messages = { workspace = true, default-features = true, features = ["ports"], optional = true }
+ permissions_types = { workspace = true }
+-project_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
++project_core = { workspace = true, default-features = false, features = ["ports"] }
+ properties = { workspace = true, optional = true }
+ properties_types = { workspace = true }
+ rootcause = { workspace = true }
+@@ -62,7 +44,7 @@ entity_access = { workspace = true }
+ entity_access_outbound = { workspace = true, default-features = true }
+ log = { workspace = true }
+ macro_db_migrator = { workspace = true }
+-project_inbound = { workspace = true, default-features = false }
++project_inbound = { workspace = true, default-features = false, features = ["toolset"] }
+ properties = { workspace = true, features = ["outbound"] }
+ serde_json = { workspace = true }
+ system_properties = { workspace = true }
+diff --git a/crates/projects/project/outbound/src/assignees.rs b/crates/projects/project/outbound/src/assignees.rs
+index fd72f879e11..65c9494f215 100644
+--- a/crates/projects/project/outbound/src/assignees.rs
++++ b/crates/projects/project/outbound/src/assignees.rs
+@@ -7,14 +7,31 @@ use project_core::{
+ use properties::{EditReceipt, InitiativeAssigneeService, PropertiesErr};
+ use std::{future::Future, pin::Pin};
+ 
+-impl<R: InitiativeRepo> InitiativeAssigneeService for InitiativeAssignees<R> {
++/// Property-assignment adapter over the owning initiative grant policy.
++pub struct InitiativeAssigneeAdapter<R>(InitiativeAssignees<R>);
++
++impl<R> std::fmt::Debug for InitiativeAssigneeAdapter<R> {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        std::fmt::Debug::fmt(&self.0, formatter)
++    }
++}
++
++impl<R: InitiativeRepo> InitiativeAssigneeAdapter<R> {
++    /// Compose the property adapter with the initiative repository.
++    pub fn new(repo: R) -> Self {
++        Self(InitiativeAssignees::new(repo))
++    }
++}
++
++impl<R: InitiativeRepo> InitiativeAssigneeService for InitiativeAssigneeAdapter<R> {
+     fn grant_assignees<'a>(
+         &'a self,
+         access: &'a EditReceipt,
+         users: Vec<MacroUserIdStr<'static>>,
+     ) -> Pin<Box<dyn Future<Output = Result<(), PropertiesErr>> + Send + 'a>> {
+         Box::pin(async move {
+-            self.grant(access, users)
++            self.0
++                .grant(access, users)
+                 .await
+                 .map_err(|error| match error {
+                     InitiativeError::Unauthorized => PropertiesErr::PermissionDenied,
+diff --git a/crates/projects/project/outbound/src/lib.rs b/crates/projects/project/outbound/src/lib.rs
+index 9b32351af73..ff686a402fc 100644
+--- a/crates/projects/project/outbound/src/lib.rs
++++ b/crates/projects/project/outbound/src/lib.rs
+@@ -6,6 +6,9 @@
+ #[cfg(feature = "messages")]
+ mod message_parent;
+ 
++#[cfg(feature = "messages")]
++pub use message_parent::InitiativeMessageParentReader;
++
+ #[cfg(feature = "resources")]
+ pub mod resources;
+ 
+@@ -18,3 +21,6 @@ pub mod event_publisher;
+ 
+ #[cfg(feature = "resources")]
+ mod assignees;
++
++#[cfg(feature = "resources")]
++pub use assignees::InitiativeAssigneeAdapter;
+diff --git a/crates/projects/project/outbound/src/message_parent.rs b/crates/projects/project/outbound/src/message_parent.rs
+index a1efa964bd1..ce1cb75bef2 100644
+--- a/crates/projects/project/outbound/src/message_parent.rs
++++ b/crates/projects/project/outbound/src/message_parent.rs
+@@ -11,7 +11,20 @@ use project_core::{
+     ports::InitiativeRepo,
+ };
+ 
+-impl<R: InitiativeRepo> InitiativeParentReader for InitiativeLookup<R> {
++/// Messages adapter over the owning initiative identity lookup.
++///
++/// This supplies internal identity facts; callers still authorize access separately.
++#[derive(Clone)]
++pub struct InitiativeMessageParentReader<R>(InitiativeLookup<R>);
++
++impl<R: InitiativeRepo> InitiativeMessageParentReader<R> {
++    /// Compose the messages identity reader from the initiative repository.
++    pub fn new(repo: R) -> Self {
++        Self(InitiativeLookup::new(repo))
++    }
++}
++
++impl<R: InitiativeRepo> InitiativeParentReader for InitiativeMessageParentReader<R> {
+     fn read_initiative_parent(
+         &self,
+         id: Uuid,
+@@ -24,6 +37,7 @@ impl<R: InitiativeRepo> InitiativeParentReader for InitiativeLookup<R> {
+     > {
+         Box::pin(async move {
+             let basic = self
++                .0
+                 .read_basic(InitiativeId::from_uuid(id))
+                 .await
+                 .map_err(rootcause::Report::new)?;
+diff --git a/crates/projects/project/outbound/src/pg_initiative_repo.rs b/crates/projects/project/outbound/src/pg_initiative_repo.rs
+index 1d189235acf..b673b6d088a 100644
+--- a/crates/projects/project/outbound/src/pg_initiative_repo.rs
++++ b/crates/projects/project/outbound/src/pg_initiative_repo.rs
+@@ -4,16 +4,18 @@ mod create;
+ mod list;
+ mod members;
+ mod share;
++mod sql_types;
+ 
+ #[cfg(test)]
+ mod test;
+ 
++use self::sql_types::AccessLevel;
+ use std::str::FromStr;
+ 
+ use entity_kind::{Entity, EntityType};
+ use macro_user_id::cowlike::CowLike;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use permissions_types::share_permission::access_level::AccessLevel;
++use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
+ use permissions_types::share_permission::channel_share_permission::ChannelSharePermission;
+ use permissions_types::share_permission::team_share::{TeamShareCreation, TeamShareFacts};
+ use permissions_types::share_permission::{LinkShare, SharePermissionV2, TeamLinkShareDefault};
+@@ -28,7 +30,7 @@ use project_core::models::{
+ };
+ use project_core::ports::InitiativeRepo;
+ 
+-const DETAIL_ACCESS_WITHOUT_ACTOR: AccessLevel = AccessLevel::View;
++const DETAIL_ACCESS_WITHOUT_ACTOR: DomainAccessLevel = DomainAccessLevel::View;
+ 
+ /// PostgreSQL `InitiativeRepo`. One pool. One transaction per mutation.
+ #[derive(Clone)]
+@@ -198,8 +200,8 @@ struct InitiativeRecord {
+     share_permission_id: String,
+     member_ids: Vec<String>,
+     link_share: Option<String>,
+-    link_share_access_level: Option<AccessLevel>,
+-    team_share_access_level: Option<AccessLevel>,
++    link_share_access_level: Option<DomainAccessLevel>,
++    team_share_access_level: Option<DomainAccessLevel>,
+     channel_share_permissions: serde_json::Value,
+ }
+ 
+@@ -393,8 +395,8 @@ async fn load_record(
+         share_permission_id: row.share_permission_id,
+         member_ids: row.member_ids,
+         link_share: row.link_share,
+-        link_share_access_level: row.link_share_access_level,
+-        team_share_access_level: row.team_share_access_level,
++        link_share_access_level: row.link_share_access_level.map(Into::into),
++        team_share_access_level: row.team_share_access_level.map(Into::into),
+         channel_share_permissions: row.channel_share_permissions,
+     }))
+ }
+diff --git a/crates/projects/project/outbound/src/pg_initiative_repo/share.rs b/crates/projects/project/outbound/src/pg_initiative_repo/share.rs
+index 50f1e1bb3c2..3713966781c 100644
+--- a/crates/projects/project/outbound/src/pg_initiative_repo/share.rs
++++ b/crates/projects/project/outbound/src/pg_initiative_repo/share.rs
+@@ -1,9 +1,10 @@
++use super::sql_types::AccessLevel;
+ use entity_access_db_utils::EntityType;
+ use permissions_types::share_permission::channel_share_permission::UpdateOperation;
+ use permissions_types::share_permission::team_share::TeamShareFacts;
+ use permissions_types::share_permission::{
+     LinkShare, SharePermissionV2, TeamLinkShareDefault, UpdateSharePermissionRequestV2,
+-    access_level::AccessLevel,
++    access_level::AccessLevel as DomainAccessLevel,
+ };
+ use share_permission_db_utils::{InsertChannelSharePermissionResult, team_share};
+ use sqlx::{PgPool, Postgres, Transaction};
+@@ -49,7 +50,7 @@ pub(super) async fn insert_share_permission(
+         RETURNING id
+         "#,
+         link_share,
+-        link_share_access_level as _,
++        link_share_access_level.map(AccessLevel::from) as _,
+     )
+     .fetch_one(tx.as_mut())
+     .await
+@@ -112,7 +113,7 @@ pub(super) async fn apply_share_patch(
+         update_link_share,
+         link_share,
+         update_link_share_access_level,
+-        link_share_access_level as _,
++        link_share_access_level.map(AccessLevel::from) as _,
+     )
+     .execute(tx.as_mut())
+     .await
+@@ -140,7 +141,7 @@ pub(super) async fn apply_share_patch(
+                     tx.as_mut(),
+                     target.share_permission_id,
+                     &channel.channel_id,
+-                    channel.access_level.unwrap_or(AccessLevel::View),
++                    channel.access_level.unwrap_or(DomainAccessLevel::View),
+                 )
+                 .await
+                 .map_err(AdapterError::Sqlx)
+@@ -150,7 +151,7 @@ pub(super) async fn apply_share_patch(
+                         tx,
+                         target.share_permission_id,
+                         &channel.channel_id,
+-                        channel.access_level.unwrap_or(AccessLevel::View),
++                        channel.access_level.unwrap_or(DomainAccessLevel::View),
+                     )
+                     .await?;
+                 }
+@@ -174,7 +175,7 @@ pub(super) async fn apply_share_patch(
+                     tx,
+                     target.share_permission_id,
+                     &channel.channel_id,
+-                    channel.access_level.unwrap_or(AccessLevel::View),
++                    channel.access_level.unwrap_or(DomainAccessLevel::View),
+                 )
+                 .await?;
+                 if !updated {
+@@ -182,7 +183,7 @@ pub(super) async fn apply_share_patch(
+                         tx.as_mut(),
+                         target.share_permission_id,
+                         &channel.channel_id,
+-                        channel.access_level.unwrap_or(AccessLevel::View),
++                        channel.access_level.unwrap_or(DomainAccessLevel::View),
+                     )
+                     .await
+                     .map_err(AdapterError::Sqlx)
+@@ -198,7 +199,7 @@ async fn update_channel_share_access(
+     tx: &mut Transaction<'_, Postgres>,
+     share_permission_id: &str,
+     channel_id: &str,
+-    access_level: AccessLevel,
++    access_level: DomainAccessLevel,
+ ) -> Result<bool, InitiativeError> {
+     let result = sqlx::query!(
+         r#"
+@@ -260,18 +261,20 @@ pub(super) async fn get_team_default_link_share(
+         .map_err(map_sqlx)
+ }
+ 
+-fn link_share_access_level_or_default(link_share_access_level: Option<AccessLevel>) -> AccessLevel {
++fn link_share_access_level_or_default(
++    link_share_access_level: Option<DomainAccessLevel>,
++) -> DomainAccessLevel {
+     link_share_access_level.unwrap_or_else(|| {
+         tracing::warn!(
+             "link_share was enabled but link share access level was not provided, setting to view"
+         );
+-        AccessLevel::View
++        DomainAccessLevel::View
+     })
+ }
+ 
+ fn normalize_link_share_access_level(
+     link_share: Option<LinkShare>,
+-    link_share_access_level: Option<AccessLevel>,
+-) -> Option<AccessLevel> {
++    link_share_access_level: Option<DomainAccessLevel>,
++) -> Option<DomainAccessLevel> {
+     link_share.map(|_| link_share_access_level_or_default(link_share_access_level))
+ }
+diff --git a/crates/projects/project/outbound/src/pg_initiative_repo/sql_types.rs b/crates/projects/project/outbound/src/pg_initiative_repo/sql_types.rs
+new file mode 100644
+index 00000000000..e15a94ec475
+--- /dev/null
++++ b/crates/projects/project/outbound/src/pg_initiative_repo/sql_types.rs
+@@ -0,0 +1,32 @@
++use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
++
++#[derive(Debug, Clone, Copy, sqlx::Type)]
++#[sqlx(type_name = "\"AccessLevel\"", rename_all = "lowercase")]
++pub(crate) enum AccessLevel {
++    View,
++    Comment,
++    Edit,
++    Owner,
++}
++
++impl From<AccessLevel> for DomainAccessLevel {
++    fn from(value: AccessLevel) -> Self {
++        match value {
++            AccessLevel::View => Self::View,
++            AccessLevel::Comment => Self::Comment,
++            AccessLevel::Edit => Self::Edit,
++            AccessLevel::Owner => Self::Owner,
++        }
++    }
++}
++
++impl From<DomainAccessLevel> for AccessLevel {
++    fn from(value: DomainAccessLevel) -> Self {
++        match value {
++            DomainAccessLevel::View => Self::View,
++            DomainAccessLevel::Comment => Self::Comment,
++            DomainAccessLevel::Edit => Self::Edit,
++            DomainAccessLevel::Owner => Self::Owner,
++        }
++    }
++}
+diff --git a/crates/projects/project/outbound/src/pg_initiative_repo/test.rs b/crates/projects/project/outbound/src/pg_initiative_repo/test.rs
+index 8a434205d2e..b4e6c3086d9 100644
+--- a/crates/projects/project/outbound/src/pg_initiative_repo/test.rs
++++ b/crates/projects/project/outbound/src/pg_initiative_repo/test.rs
+@@ -1038,3 +1038,59 @@ async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(
+     assert_eq!(page.records[0].subject_id, OWNER);
+     Ok(())
+ }
++
++#[cfg(feature = "resources")]
++struct UnusedDescription;
++
++#[cfg(feature = "resources")]
++impl project_core::ports::InitiativeDescriptionSurfaces for UnusedDescription {
++    async fn ensure(
++        &self,
++        _: project_core::models::InitiativeId,
++        _: String,
++    ) -> Result<(), project_core::models::InitiativeError> {
++        panic!("unexpected description initialization")
++    }
++
++    async fn read(
++        &self,
++        _: project_core::models::InitiativeId,
++    ) -> Result<String, project_core::models::InitiativeError> {
++        panic!("unexpected description read")
++    }
++
++    async fn delete(
++        &self,
++        _: project_core::models::InitiativeId,
++    ) -> Result<(), project_core::models::InitiativeError> {
++        panic!("unexpected description deletion")
++    }
++}
++
++#[cfg(feature = "toolset")]
++struct EmptyDescription;
++
++#[cfg(feature = "toolset")]
++impl project_core::ports::InitiativeDescriptionSurfaces for EmptyDescription {
++    async fn ensure(
++        &self,
++        _: project_core::models::InitiativeId,
++        _: String,
++    ) -> Result<(), project_core::models::InitiativeError> {
++        panic!("unexpected description initialization")
++    }
++
++    async fn read(
++        &self,
++        _: project_core::models::InitiativeId,
++    ) -> Result<String, project_core::models::InitiativeError> {
++        Ok(String::new())
++    }
++
++    async fn delete(
++        &self,
++        _: project_core::models::InitiativeId,
++    ) -> Result<(), project_core::models::InitiativeError> {
++        panic!("unexpected description deletion")
++    }
++}
+diff --git a/crates/projects/project/outbound/src/pg_initiative_repo/test/initial_properties.rs b/crates/projects/project/outbound/src/pg_initiative_repo/test/initial_properties.rs
+index 7678b9f5533..61ece3be0d9 100644
+--- a/crates/projects/project/outbound/src/pg_initiative_repo/test/initial_properties.rs
++++ b/crates/projects/project/outbound/src/pg_initiative_repo/test/initial_properties.rs
+@@ -11,7 +11,7 @@ use entity_access::domain::{
+ use entity_access_outbound::PgAccessRepository;
+ use project_core::{
+     models::{CreateInitiativeRequest, InitialPropertyValue, InitiativeError},
+-    ports::{InitiativeService, MockInitiativeDescriptionSurfaces},
++    ports::InitiativeService,
+     resources::InitiativeResources,
+     service::InitiativeServiceImpl,
+ };
+@@ -99,7 +99,7 @@ async fn create_persists_initial_values_in_the_same_request(pool: PgPool) -> any
+     let harness = harness(&pool);
+     let service = InitiativeServiceImpl::new(
+         repo(pool.clone()),
+-        MockInitiativeDescriptionSurfaces::new(),
++        UnusedDescription,
+         harness.resources.clone(),
+     );
+ 
+diff --git a/crates/projects/project/outbound/src/pg_initiative_repo/test/task_access.rs b/crates/projects/project/outbound/src/pg_initiative_repo/test/task_access.rs
+index b3541df73b9..cefdfd2dcdf 100644
+--- a/crates/projects/project/outbound/src/pg_initiative_repo/test/task_access.rs
++++ b/crates/projects/project/outbound/src/pg_initiative_repo/test/task_access.rs
+@@ -7,10 +7,7 @@ use entity_access::domain::{
+     models::{EntityType, ViewAccessLevel},
+     ports::EntityAccessService,
+ };
+-use project_core::{
+-    ports::{InitiativeService, MockInitiativeDescriptionSurfaces},
+-    service::InitiativeServiceImpl,
+-};
++use project_core::{ports::InitiativeService, service::InitiativeServiceImpl};
+ use sqlx::{ConnectOptions, postgres::PgPoolOptions};
+ use std::{
+     sync::{
+@@ -94,7 +91,7 @@ async fn project_with_tasks(
+ /// Statements a project page's read and summary run, and the tasks it shows.
+ async fn read_and_summarize(
+     harness: &Harness,
+-    service: &InitiativeServiceImpl<PgInitiativeRepo, MockInitiativeDescriptionSurfaces>,
++    service: &InitiativeServiceImpl<PgInitiativeRepo, UnusedDescription>,
+     statements: &Statements,
+     owner: &str,
+     project: InitiativeId,
+@@ -146,7 +143,7 @@ async fn reading_a_project_checks_its_tasks_together(pool: PgPool) -> anyhow::Re
+     let harness = harness(&measured);
+     let service = InitiativeServiceImpl::new(
+         repo(measured.clone()),
+-        MockInitiativeDescriptionSurfaces::new(),
++        UnusedDescription,
+         harness.resources.clone(),
+     );
+     read_and_summarize(&harness, &service, &statements, small_owner, small).await?;
+diff --git a/crates/projects/project/outbound/src/pg_initiative_repo/test/toolset.rs b/crates/projects/project/outbound/src/pg_initiative_repo/test/toolset.rs
+index 3e3c5f6d426..afeca8fc559 100644
+--- a/crates/projects/project/outbound/src/pg_initiative_repo/test/toolset.rs
++++ b/crates/projects/project/outbound/src/pg_initiative_repo/test/toolset.rs
+@@ -11,7 +11,6 @@ use macro_event_broker::MacroEvent;
+ use project_core::{
+     events::{InitiativeEventPublisher, InitiativeMacroEvent, InitiativeTopicEvent},
+     history::InitiativeHistory,
+-    ports::MockInitiativeDescriptionSurfaces,
+     reads::InitiativePropertySnapshot,
+     resources::{InitiativeResources, ResourceFuture},
+     service::InitiativeServiceImpl,
+@@ -71,7 +70,7 @@ impl InitiativeEventPublisher for Events {
+ }
+ 
+ type Context = InitiativeToolContext<
+-    InitiativeServiceImpl<PgInitiativeRepo, MockInitiativeDescriptionSurfaces>,
++    InitiativeServiceImpl<PgInitiativeRepo, EmptyDescription>,
+     EntityAccessServiceImpl<PgAccessRepository>,
+     PgActivityRepo,
+ >;
+@@ -89,10 +88,7 @@ fn context_with_resources(
+         pool.clone(),
+     )));
+     // ReadInitiative reads the description; these projects have none.
+-    let mut surfaces = MockInitiativeDescriptionSurfaces::new();
+-    surfaces
+-        .expect_read()
+-        .returning(|_| Box::pin(async { Ok(String::new()) }));
++    let surfaces = EmptyDescription;
+     Context {
+         service: Arc::new(
+             InitiativeServiceImpl::new(repo(pool.clone()), surfaces, resources.clone())
+diff --git a/services/agent_harness_service/src/lib.rs b/services/agent_harness_service/src/lib.rs
+index fecb3d797b0..27d5e6c68d1 100644
+--- a/services/agent_harness_service/src/lib.rs
++++ b/services/agent_harness_service/src/lib.rs
+@@ -1350,7 +1350,7 @@ pub async fn run() -> anyhow::Result<()> {
+         messages::domain::delivery::DiscussionDelivery::new(
+             messages::outbound::pg_discussion_context::PgDiscussionContext(pool.clone())
+                 .with_initiatives(
+-                    project::domain::lookup::InitiativeLookup::new(
++                    project::outbound::InitiativeMessageParentReader::new(
+                         project::outbound::PgInitiativeRepo::new(pool.clone()),
+                     ),
+                     agent_tools::build_properties_service(pool.clone(), entity_access.clone()),
+@@ -1369,7 +1369,7 @@ pub async fn run() -> anyhow::Result<()> {
+     let message_service: Arc<dyn messages::domain::api::MessageServiceApi> = Arc::new(
+         messages::domain::service::MessageService::new(
+             messages::outbound::pg_message_repo::PgMessageRepository::new(pool.clone())
+-                .with_initiatives(project::domain::lookup::InitiativeLookup::new(
++                .with_initiatives(project::outbound::InitiativeMessageParentReader::new(
+                     project::outbound::PgInitiativeRepo::new(pool.clone()),
+                 ))
+                 .with_crm(crm::outbound::lookup::PgCrmParentReader::new(pool.clone())),
+diff --git a/services/agent_harness_service/src/trigger.rs b/services/agent_harness_service/src/trigger.rs
+index 2e3025ef508..7da521bca31 100644
+--- a/services/agent_harness_service/src/trigger.rs
++++ b/services/agent_harness_service/src/trigger.rs
+@@ -183,7 +183,7 @@ async fn run(
+     );
+     let message_reader = Arc::new(messages::domain::service::MessageService::new(
+         PgMessageRepository::new(pool.clone())
+-            .with_initiatives(project::domain::lookup::InitiativeLookup::new(
++            .with_initiatives(project::outbound::InitiativeMessageParentReader::new(
+                 project::outbound::PgInitiativeRepo::new(pool.clone()),
+             ))
+             .with_crm(crm::outbound::lookup::PgCrmParentReader::new(pool.clone())),
+diff --git a/services/agent_trigger_service/src/main.rs b/services/agent_trigger_service/src/main.rs
+index 822f7891feb..d03f30d1797 100644
+--- a/services/agent_trigger_service/src/main.rs
++++ b/services/agent_trigger_service/src/main.rs
+@@ -177,7 +177,7 @@ async fn run() -> anyhow::Result<()> {
+     );
+     let message_reader = Arc::new(messages::domain::service::MessageService::new(
+         PgMessageRepository::new(pool.clone())
+-            .with_initiatives(project::domain::lookup::InitiativeLookup::new(
++            .with_initiatives(project::outbound::InitiativeMessageParentReader::new(
+                 project::outbound::PgInitiativeRepo::new(pool.clone()),
+             ))
+             .with_crm(crm::outbound::lookup::PgCrmParentReader::new(pool.clone())),
+diff --git a/services/authentication_service/src/server.rs b/services/authentication_service/src/server.rs
+index 87d1792d895..86e5a1e508e 100644
+--- a/services/authentication_service/src/server.rs
++++ b/services/authentication_service/src/server.rs
+@@ -492,7 +492,7 @@ async fn run_server() -> anyhow::Result<()> {
+     let channel_messages: Arc<dyn messages::domain::api::MessageCommands> = Arc::new(
+         messages::domain::service::MessageService::new(
+             messages::outbound::pg_message_repo::PgMessageRepository::new(db.clone())
+-                .with_initiatives(project::domain::lookup::InitiativeLookup::new(
++                .with_initiatives(project::outbound::InitiativeMessageParentReader::new(
+                     project::outbound::PgInitiativeRepo::new(db.clone()),
+                 ))
+                 .with_crm(crm::outbound::lookup::PgCrmParentReader::new(db.clone())),
+diff --git a/services/document_storage_service/src/api/context.rs b/services/document_storage_service/src/api/context.rs
+index 0f49e7e37f4..0b9941628df 100644
+--- a/services/document_storage_service/src/api/context.rs
++++ b/services/document_storage_service/src/api/context.rs
+@@ -580,7 +580,7 @@ pub(crate) type DssMessagesState =
+ /// Document discussion delivery shared by the message service and PDF annotation edits.
+ pub(crate) type DssDiscussionDelivery = messages::domain::delivery::DiscussionDelivery<
+     messages::outbound::pg_discussion_context::ParentDiscussionContext<
+-        project::domain::lookup::InitiativeLookup<project::outbound::PgInitiativeRepo>,
++        project::outbound::InitiativeMessageParentReader<project::outbound::PgInitiativeRepo>,
+         PropertiesService,
+     >,
+     messages::outbound::entity_access_audience::EntityAccessMessageAudience<EntityAccessService>,
+diff --git a/services/document_storage_service/src/server.rs b/services/document_storage_service/src/server.rs
+index 59f58bac453..13fa524bf4a 100644
+--- a/services/document_storage_service/src/server.rs
++++ b/services/document_storage_service/src/server.rs
+@@ -595,7 +595,7 @@ async fn run_server() -> anyhow::Result<()> {
+         )
+         .with_event_broker(macro_event_broker.clone())
+         .with_initiative_assignees(Arc::new(
+-            project::domain::assignees::InitiativeAssignees::new(PgInitiativeRepo::new(db.clone())),
++            project::outbound::InitiativeAssigneeAdapter::new(PgInitiativeRepo::new(db.clone())),
+         )),
+     );
+ 
+@@ -1546,7 +1546,7 @@ async fn run_server() -> anyhow::Result<()> {
+     let discussion_delivery = messages::domain::delivery::DiscussionDelivery::new(
+         messages::outbound::pg_discussion_context::PgDiscussionContext(db.clone())
+             .with_initiatives(
+-                project::domain::lookup::InitiativeLookup::new(
++                project::outbound::InitiativeMessageParentReader::new(
+                     project::outbound::PgInitiativeRepo::new(db.clone()),
+                 ),
+                 properties_service.clone(),
+@@ -1576,7 +1576,7 @@ async fn run_server() -> anyhow::Result<()> {
+     let message_service = Arc::new(
+         messages::domain::service::MessageService::new(
+             messages::outbound::pg_message_repo::PgMessageRepository::new(db.clone())
+-                .with_initiatives(project::domain::lookup::InitiativeLookup::new(
++                .with_initiatives(project::outbound::InitiativeMessageParentReader::new(
+                     project::outbound::PgInitiativeRepo::new(db.clone()),
+                 ))
+                 .with_crm(crm::outbound::lookup::PgCrmParentReader::new(db.clone())),

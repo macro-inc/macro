@@ -4,18 +4,23 @@ import type { Property as PropertyType } from '@property/types';
 import { getEntityValues, hasValue } from '@property/utils';
 import { cn, Layer } from '@ui';
 import { type Accessor, Match, Show, Switch } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { SYSTEM_PROPERTY_IDS } from '../constants';
 import { PropertyEmptyIcon } from '../extractors/PropertyEmpty';
 import { formatDate } from '../utils/formatting';
-import { UserFilterActions } from './UserFilterActions';
+import { EntityFilterActions } from './EntityFilterActions';
 
 /** Shared property cell for unified task and native project lists. */
 export function ListPropertyValue(props: {
   property: PropertyType;
   entityId: string;
   class?: string;
-  /** Offers "Filter by <name>" for each person in the value's hover card. */
-  onFilterByUser?: (userId: string) => void;
+  /** Offers "Filter by <name>" for each person or project in the value's hover card. */
+  onFilterByEntity?: (entityId: string) => void;
+  /** Text shown with the date icon in place of the value, such as a range. */
+  valueText?: string;
+  /** The editor the cell opens instead of the property's own. */
+  editor?: typeof Property.PopoverEditor;
 }) {
   const context = usePropertiesContext();
   const isInlineType = () =>
@@ -61,7 +66,9 @@ export function ListPropertyValue(props: {
           property={property}
           entityId={props.entityId}
           class={props.class}
-          onFilterByUser={props.onFilterByUser}
+          onFilterByEntity={props.onFilterByEntity}
+          valueText={props.valueText}
+          editor={props.editor}
         />
       )}
     </Property.Root>
@@ -72,7 +79,9 @@ function ListPropertyCell(props: {
   property: Accessor<PropertyType>;
   entityId: string;
   class?: string;
-  onFilterByUser?: (userId: string) => void;
+  onFilterByEntity?: (entityId: string) => void;
+  valueText?: string;
+  editor?: typeof Property.PopoverEditor;
 }) {
   const context = usePropertiesContext();
   const isUserEntity = () =>
@@ -82,9 +91,10 @@ function ListPropertyCell(props: {
     if (!isUserEntity()) return 0;
     return getEntityValues(props.property()).length;
   };
-  const isEmpty = () => !hasValue(props.property());
+  const isEmpty = () => !hasValue(props.property()) && !props.valueText;
   const label = () => {
     const property = props.property();
+    if (props.valueText) return `${property.displayName}: ${props.valueText}`;
     if (property.valueType === 'DATE' && property.value) {
       return `${property.displayName}: ${formatDate(property.value)}`;
     }
@@ -96,9 +106,9 @@ function ListPropertyCell(props: {
       <Property.Tooltip
         property={props.property()}
         actions={
-          <Show when={props.onFilterByUser}>
+          <Show when={props.onFilterByEntity}>
             {(onFilter) => (
-              <UserFilterActions
+              <EntityFilterActions
                 property={props.property()}
                 onFilter={onFilter()}
               />
@@ -184,20 +194,34 @@ function ListPropertyCell(props: {
                   />
                 </Match>
               </Switch>
-              <Property.Text
-                property={props.property()}
-                hideIcon={props.property().specificEntityType === 'INITIATIVE'}
-                resolveSingleEntity={
-                  props.property().specificEntityType === 'INITIATIVE'
+              <Show
+                when={props.valueText}
+                fallback={
+                  <Property.Text
+                    property={props.property()}
+                    hideIcon={
+                      props.property().specificEntityType === 'INITIATIVE'
+                    }
+                    resolveSingleEntity={
+                      props.property().specificEntityType === 'INITIATIVE'
+                    }
+                    class="min-w-0 max-w-full flex-1 @max-[840px]/u-list:sr-only"
+                  />
                 }
-                class="min-w-0 max-w-full flex-1 @max-[840px]/u-list:sr-only"
-              />
+              >
+                {(text) => (
+                  <span class="min-w-0 max-w-full flex-1 truncate @max-[840px]/u-list:sr-only">
+                    {text()}
+                  </span>
+                )}
+              </Show>
             </Show>
             <Property.Caret class="@max-[840px]/u-list:hidden" />
           </Property.Pill>
         </Layer>
       </Property.Tooltip>
-      <Property.PopoverEditor
+      <Dynamic
+        component={props.editor ?? Property.PopoverEditor}
         entitySelfFilter={{
           entityType: context.entityType,
           blockId: props.entityId,

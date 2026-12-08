@@ -15,6 +15,7 @@ import type {
   OutOfOfficeProperties,
   UpdateCalendarEventRequest,
 } from '../../../generated/calendar/types.gen';
+import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Channel } from '../channels/channel';
@@ -425,6 +426,35 @@ export class CalendarEvent extends MacroEntity<CalendarEventRecord> {
       }),
     );
     return CalendarEvent.fromRecord(this.client, record);
+  }
+
+  /**
+   * An inline chip linking to this event.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-document-mention', {
+        documentId: this.id,
+        documentName: '',
+        blockName: 'calendar',
+        blockParams: {},
+      }),
+      mention: { entity_type: 'calendar_event', entity_id: this.id },
+    };
+  }
+
+  /**
+   * A card for this event: its time, place and guests.
+   *
+   * @readonly
+   */
+  toCard(): MentionPart {
+    return documentCard(
+      { documentId: this.id, documentName: '', blockName: 'calendar' },
+      { entity_type: 'calendar_event', entity_id: this.id },
+    );
   }
 }
 

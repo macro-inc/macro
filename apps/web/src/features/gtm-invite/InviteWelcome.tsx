@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { NoiseBackground } from '@core/component/NoiseBackground';
 import { useIsAuthenticated } from '@core/context/user';
@@ -11,6 +10,7 @@ import {
 import type { GtmInviteLinkStatus } from '@service-auth/generated/schemas/gtmInviteLinkStatus';
 import { A, useNavigate, useSearchParams } from '@solidjs/router';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, createMemo, Match, on, onMount, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
@@ -140,10 +140,11 @@ export function InviteWelcome() {
 
           <Switch>
             <Match when={view().kind === 'loading'}>
-              <div class="flex flex-col gap-3">
-                <ListSkeleton.Bar class="h-8 w-56 rounded-lg" />
-                <ListSkeleton.Bar class="h-4 w-80 max-w-full" />
-              </div>
+              <Skeleton.Root label="Loading invite" class="flex flex-col gap-3">
+                <Skeleton.Line size="title" width={224} />
+                <Skeleton.Line size="sm" width={320} class="max-w-full" />
+                <Skeleton.Box radius="full" class="mt-2 h-10 w-40" />
+              </Skeleton.Root>
             </Match>
 
             <Match when={welcomeDetails()}>

@@ -1,3 +1,4 @@
+import { ThrownResultError } from '@core/util/result';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -21,7 +22,7 @@ const setup = () =>
     createDocxDownload({
       documentId: 'doc-1',
       fileName: () => 'Plan.docx',
-      onError: vi.fn(),
+      onFailure: vi.fn(),
     })
   );
 
@@ -62,25 +63,45 @@ describe('createDocxDownload', () => {
     expect(savedBlob().size).toBe(1);
   });
 
-  it('reports a failed save instead of rejecting', async () => {
-    const onError = vi.fn();
-    const failure = new Error('save failed');
+  it('reports a failed save as a failed download instead of rejecting', async () => {
+    const onFailure = vi.fn();
     const download = createRoot(() =>
       createDocxDownload({
         documentId: 'doc-1',
         fileName: () => 'Plan.docx',
-        onError,
+        onFailure,
       })
     );
     download.setEditor({
       idle: async () => {},
       save: async () => {
-        throw failure;
+        throw new Error('save failed');
       },
     } as unknown as DocxEditor);
 
     await download.download();
 
-    expect(onError).toHaveBeenCalledWith(failure);
+    expect(onFailure).toHaveBeenCalledWith('failed');
+  });
+
+  it.each([
+    ['NOT_FOUND', 'unavailable'],
+    ['CONFLICT', 'processing'],
+  ])('reports an export answering %s as %s', async (code, failure) => {
+    const onFailure = vi.fn();
+    mocks.downloadExportedDocument.mockRejectedValueOnce(
+      new ThrownResultError([{ code, message: code }])
+    );
+    const download = createRoot(() =>
+      createDocxDownload({
+        documentId: 'doc-1',
+        fileName: () => 'Plan.docx',
+        onFailure,
+      })
+    );
+
+    await download.download();
+
+    expect(onFailure).toHaveBeenCalledWith(failure);
   });
 });

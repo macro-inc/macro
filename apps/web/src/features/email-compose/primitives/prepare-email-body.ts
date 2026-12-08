@@ -26,6 +26,10 @@ import {
   type ClassedBlockNode,
 } from '@macro-inc/lexical-core';
 import {
+  addChecklistMarkers,
+  removeChecklistMarkers,
+} from '@macro-inc/lexical-core/email-checklists';
+import {
   $addUpdateTag,
   $createLineBreakNode,
   $createParagraphNode,
@@ -218,11 +222,12 @@ const $appendPreviousEmail = (
         html: dom.documentElement.innerHTML,
         // Same branch the message view takes: personal or table-less emails
         // get theme-adapted colors, table-layout emails get a white panel. A
-        // table inside the signature doesn't count as a table layout.
+        // signature laid out as a table doesn't count as a table layout.
         adaptColors: Boolean(isPersonal) || !hasLayoutTable(dom),
       });
       quoteNode.append(htmlNode);
     } else {
+      removeChecklistMarkers(dom);
       const nodes = $generateNodesFromDOM(editor, dom);
       nodes.forEach((node) => {
         quoteNode.append(node);
@@ -513,10 +518,25 @@ export function prepareEmailBodyFromHtml(
     parsed.body.appendChild(appendedReplyElement);
   }
 
+  const hasWrittenContent = bodyHasWrittenContent(parsed.body);
+  addChecklistMarkers(parsed.body);
+
   const html = encodeBase64UrlUtf8(parsed.body.outerHTML);
   const bodyHtml = html;
-  const bodyText = parsed.body.firstChild?.textContent ?? '';
-  const hasWrittenContent = bodyHasWrittenContent(parsed.body);
+  // Preserve quoted styles in HTML, but exclude CSS from the plain-text part.
+  for (const style of parsed.body.querySelectorAll('style')) style.remove();
+  // Keep list-item boundaries when textContent discards the HTML structure.
+  // Lexical nests lists either inside a labeled item or in a wrapper item.
+  for (const list of parsed.body.querySelectorAll('ul, ol')) {
+    for (const item of Array.from(list.children).slice(1)) item.before('\n');
+    if (list.parentElement?.tagName === 'LI' && list.previousSibling) {
+      list.before('\n');
+    }
+  }
+  // A checklist can follow an introductory block; include every body block.
+  const bodyText = Array.from(parsed.body.childNodes)
+    .map((node) => node.textContent ?? '')
+    .join('\n');
 
   return { bodyHtml, bodyText, hasWrittenContent, mentions };
 }

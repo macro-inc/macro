@@ -13,6 +13,11 @@ export type InboxShownRowLocation = {
 
 type ShowOptions = { replace?: boolean };
 
+type SelectOptions = ShowOptions & {
+  /** The keyboard moved onto the row, rather than a click or Enter. */
+  followsKeyboard?: boolean;
+};
+
 /**
  * The row shown in the preview, and which of its notifications when one was
  * chosen from its stack, as `location` holds them. It follows the row's latest
@@ -47,17 +52,20 @@ export function createInboxSelection(
 
   /**
    * Show `row`, at one of its notifications when one is named; choosing what's
-   * shown again re-aims it at its location.
+   * shown again re-aims it at its location. The keyboard following onto what's
+   * shown (Home on the first row) leaves it as it is: re-aiming locates it
+   * afresh, as a click does, and the preview then sends the next focus move
+   * inside it to the page, as n from a thread's Reply did.
    */
   const select = (
     row: NotificationInboxRow,
     notification?: string,
-    options: ShowOptions = {}
+    options: SelectOptions = {}
   ) => {
     const next = { row: row.id, item: notification ?? '' };
     const shown = location.shown();
     if (shown.row === next.row && shown.item === next.item) {
-      setRequest((count) => count + 1);
+      if (!options.followsKeyboard) setRequest((count) => count + 1);
       return;
     }
     location.show(next, { replace: options.replace ?? false });

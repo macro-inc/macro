@@ -2,25 +2,37 @@ import { MobileDiscussion } from '@app/components/discussion/mobile-discussion';
 import { useTouchTopBarsFloat } from '@app/components/view-shell';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import type { ComposeTaskProps } from '@app/features/task-composer/core/types';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
-import { useNavigate } from '@app/lib/split-router';
+import { useNavigate, useSplitRouter } from '@app/lib/split-router';
 import { usePending } from '@app/observability/flow';
-import {
-  projectDetailRoute,
-  projectTaskRoute,
-  tasksSplitRoute,
-} from '@app/routes/routes';
+import { projectDetailRoute, tasksProjectsRoute } from '@app/routes/routes';
 import { useSplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { paneOf } from '@components/app/split-layout/layoutManager';
 import {
   useSplitDisplayName,
   useSplitPanelOrThrow,
 } from '@components/app/split-layout/layoutUtils';
+import { leaveDeletedProject } from '@components/app/split-layout/project-back-navigation';
+import {
+  enableProjectFolders,
+  enableTimeTracking,
+} from '@core/constant/featureFlags';
 import { createOpenTracker } from '@core/internal/open-tracker';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type Accessor, Match, Show, Suspense, Switch } from 'solid-js';
+import {
+  type Accessor,
+  createSignal,
+  Match,
+  onCleanup,
+  Show,
+  Suspense,
+  Switch,
+  untrack,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { TaskCreateOptions } from '../tasks-view/types';
 import { ProjectContentSkeleton } from './components/project-skeletons';
@@ -34,9 +46,13 @@ import {
   canEditProject,
   type ProjectDetail as ProjectDetailData,
   type ProjectSection,
+  projectSections,
+  shownProjectSection,
 } from './core/project';
 import type { ProjectRoute } from './core/route';
 import { NewProjectTaskPill } from './new-project-task';
+import { useOpenProjectTask } from './open-project-task';
+import { createShownProjectDeleteHold } from './primitives/delete-shown-project';
 import {
   ProjectBreadcrumbItem,
   type ProjectBreadcrumbProps,
@@ -54,10 +70,11 @@ import { ProjectWorkspace } from './views/project-workspace';
 export type ProjectDetailHeaderProps = {
   source: ProjectSource;
   commands: ReturnType<ProjectsContext['createCommands']>;
+  sections: readonly ProjectSection[];
   section: ProjectSection;
   onSectionChange(section: ProjectSection): void;
   onShare(): void;
-  onDelete(): void;
+  onDelete(projectId: string): void;
   hotkeyScope: string;
 };
 
@@ -94,19 +111,47 @@ function ProjectEntityCommands(props: {
 
 function ProjectDetailHost(props: ProjectDetailProps) {
   const context = useProjectsContext();
-  const source = context.createProjectSource(() => props.route.id);
+  const loaded = context.createProjectSource(() => props.route.id);
+  const projectCommands = context.createCommands();
+  const deletion = createShownProjectDeleteHold({
+    id: () => props.route.id,
+    source: loaded,
+    remove: projectCommands.delete,
+  });
+  const source = deletion.source;
+  const commands = { ...projectCommands, delete: deletion.remove };
   usePending('project.detail', source.loading);
   createOpenTracker('initiative', () => source.project()?.id);
   useSplitDisplayName(
     () => source.project()?.name ?? t('tabs.projectFallbackName')
   );
-  const commands = context.createCommands();
   const openShare = useProjectShareModal(source.project, commands);
   const barFloats = useTouchTopBarsFloat();
   const hostedHeader = useSplitHeaderScope();
   const panel = useSplitPanelOrThrow();
   const layout = useSplitLayout();
   const navigate = useNavigate();
+  const router = useSplitRouter();
+  let mounted = true;
+  onCleanup(() => {
+    mounted = false;
+  });
+  const timeFlag = useFeatureFlag(enableTimeTracking);
+  const projectFoldersFlag = useFeatureFlag(enableProjectFolders);
+  // The project whose mounted description has laid out, so its discussion
+  // scrolls to a linked message only once the text above it stops moving.
+  const [descriptionSettled, setDescriptionSettled] = createSignal<string>();
+  const sections = () =>
+    projectSections(
+      timeFlag().enabled,
+      !projectFoldersFlag().loading && projectFoldersFlag().enabled
+    );
+  const shownSection = () =>
+    shownProjectSection(props.route.section, timeFlag(), projectFoldersFlag());
+  const openTask = useOpenProjectTask({
+    projectId: () => props.route.id,
+    section: shownSection,
+  });
   const section = (section: ProjectSection) => {
     if (props.onSectionChange) return props.onSectionChange(section);
     // Router navigation pushes history and records the navigation interaction.
@@ -136,6 +181,21 @@ function ProjectDetailHost(props: ProjectDetailProps) {
       },
     });
   };
+  const openProjects = () =>
+    navigate(
+      { route: tasksProjectsRoute, params: { projectsTab: 'projects' } },
+      { replace: true }
+    );
+  const leaveDeleted = async (
+    projectId: string,
+    page: Parameters<typeof leaveDeletedProject>[2]
+  ) => {
+    try {
+      await leaveDeletedProject(router, projectId, page);
+    } finally {
+      deletion.release(projectId);
+    }
+  };
   const canCreateTask = () => {
     const project = source.project();
     return project !== undefined && canEditProject(project);
@@ -143,25 +203,32 @@ function ProjectDetailHost(props: ProjectDetailProps) {
   const header: ProjectDetailHeaderProps = {
     source,
     commands,
+    get sections() {
+      return sections();
+    },
     get section() {
-      return props.route.section;
+      return shownSection();
     },
     onSectionChange: section,
     onShare: openShare,
-    onDelete:
-      props.onDelete ??
-      (() => navigate({ route: tasksSplitRoute, params: {} })),
+    onDelete: (projectId) => {
+      const shown = mounted && props.route.id === projectId;
+      const closePreview = shown ? props.onDelete : undefined;
+      closePreview?.();
+      const page =
+        shown && !closePreview
+          ? { pane: paneOf(panel.handle.id), openProjects }
+          : undefined;
+      fireAndForget(leaveDeleted(projectId, page), 'projects');
+    },
     hotkeyScope: panel.splitHotkeyScope,
   };
   return (
     <>
       {/* Phones own one combined task menu in their one-page workspace.
-          Tablets still need creation from Overview, outside the task list. */}
-      <Show
-        when={
-          isTouchDevice() && !isMobile() && props.route.section === 'overview'
-        }
-      >
+          Tablets still need creation from Overview and Time, outside the
+          task list. */}
+      <Show when={isTouchDevice() && !isMobile() && shownSection() !== 'tasks'}>
         <NewProjectTaskPill
           onCreateTask={canCreateTask() ? createTask : undefined}
         />
@@ -170,7 +237,7 @@ function ProjectDetailHost(props: ProjectDetailProps) {
           shared scope intact; only a separate Overview registers the project. */}
       <Show
         when={
-          !isMobile() && props.route.section === 'overview'
+          !isMobile() && shownSection() === 'overview'
             ? source.project()?.id
             : undefined
         }
@@ -203,11 +270,11 @@ function ProjectDetailHost(props: ProjectDetailProps) {
         }}
       >
         <Suspense
-          fallback={<ProjectContentSkeleton section={props.route.section} />}
+          fallback={<ProjectContentSkeleton section={shownSection()} />}
         >
           <Switch>
             <Match when={source.loading() && !source.project()}>
-              <ProjectContentSkeleton section={props.route.section} />
+              <ProjectContentSkeleton section={shownSection()} />
             </Match>
             <Match when={source.project()}>
               {(project) => (
@@ -218,42 +285,18 @@ function ProjectDetailHost(props: ProjectDetailProps) {
                   project={project()}
                   source={source}
                   commands={commands}
-                  section={props.route.section}
-                  onOpenTask={(task, options) => {
-                    const event = options?.event;
-                    if (
-                      !isTouchDevice() &&
-                      !(
-                        event?.shiftKey ||
-                        event?.metaKey ||
-                        event?.ctrlKey ||
-                        event?.altKey
-                      )
-                    ) {
-                      fireAndForget(
-                        navigate({
-                          route: projectTaskRoute,
-                          params: {
-                            projectId: props.route.id,
-                            section: props.route.section,
-                            taskId: task.id,
-                          },
-                        }),
-                        'project-detail'
-                      );
-                      return true;
-                    }
-                    layout.openWithSplit(
-                      { type: 'md', id: task.id },
-                      { preferNewSplit: options?.event?.shiftKey }
-                    );
-                    return true;
-                  }}
+                  section={shownSection()}
+                  onOpenTask={(task, options) => openTask(task.id, options)}
                   onCreateTask={createTask}
                   description={
                     <ProjectDescription
                       projectId={project().id}
                       canEdit={canEditProject(project())}
+                      onSettledChange={(settled) =>
+                        setDescriptionSettled(
+                          settled ? untrack(() => project().id) : undefined
+                        )
+                      }
                     />
                   }
                   discussion={
@@ -262,6 +305,7 @@ function ProjectDetailHost(props: ProjectDetailProps) {
                       canWrite={canDiscussProject(project())}
                       targetId={props.route.discussionId}
                       targetRequestKey={props.navigationRequest}
+                      scrollReady={descriptionSettled() === project().id}
                       children={
                         isMobile()
                           ? (conversation) => (
@@ -284,7 +328,7 @@ function ProjectDetailHost(props: ProjectDetailProps) {
             <Match when={true}>
               <ProjectUnavailable
                 projectId={props.route.id}
-                section={props.route.section}
+                section={shownSection()}
                 onRetry={source.refresh}
               />
             </Match>

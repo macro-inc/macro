@@ -1,0 +1,1436 @@
+diff --git a/crates/agents/agent_code_mode/core/Cargo.toml b/crates/agents/agent_code_mode/core/Cargo.toml
+index 767ba8bde9b..3d6a7349f74 100644
+--- a/crates/agents/agent_code_mode/core/Cargo.toml
++++ b/crates/agents/agent_code_mode/core/Cargo.toml
+@@ -6,7 +6,7 @@ publish = false
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-agent_runtime_protocol = { workspace = true, default-features = true, features = ["utoipa"] }
++agent_runtime_protocol_core = { workspace = true, default-features = true, features = ["utoipa"] }
+ agent_session_core = { workspace = true }
+ ai_toolset = { workspace = true }
+ anyhow = { workspace = true }
+diff --git a/crates/agents/agent_code_mode/core/src/reviews.rs b/crates/agents/agent_code_mode/core/src/reviews.rs
+index 340d5d14eb7..3be242c05dd 100644
+--- a/crates/agents/agent_code_mode/core/src/reviews.rs
++++ b/crates/agents/agent_code_mode/core/src/reviews.rs
+@@ -1,7 +1,7 @@
+ //! Persistent session interactions; completing an execution never closes a review.
+ //! A view (`views`) is the stateless kind: presented the same way, never saved.
+ use super::{CodeModeError, ExecutionId, ExecutionStore};
+-use agent_runtime_protocol::domain::notification::{
++use agent_runtime_protocol_core::notification::{
+     DecisionOutcome, DecisionVia, ItemStatus, NotificationEvent, ReviewItemOutcome, ReviewOutcome,
+     ReviewSettlement,
+ };
+@@ -106,7 +106,7 @@ pub struct CreateReview {
+ }
+ 
+ /// Persisted review item state shared with typed system notifications.
+-pub use agent_runtime_protocol::domain::notification::ItemStatus as ReviewItemStatus;
++pub use agent_runtime_protocol_core::notification::ItemStatus as ReviewItemStatus;
+ 
+ /// Why a submit was refused before anything started. The card shows it, so
+ /// it speaks to the owner; `DecideReview` adds what the agent should do.
+diff --git a/crates/agents/agent_code_mode/core/src/reviews/test.rs b/crates/agents/agent_code_mode/core/src/reviews/test.rs
+index a4b6af3db91..814324b69b8 100644
+--- a/crates/agents/agent_code_mode/core/src/reviews/test.rs
++++ b/crates/agents/agent_code_mode/core/src/reviews/test.rs
+@@ -1040,7 +1040,7 @@ async fn a_program_prompted_turn_cannot_decide_but_the_owners_can() {
+         ])
+         .await;
+     *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
+-        action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
++        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
+         user: Some(f.actions.owner.clone()),
+         kind: agent_session_core::model::PrompterKind::Program,
+         client: None,
+@@ -1073,7 +1073,7 @@ async fn a_system_turn_cannot_approve_even_with_owner_credentials() {
+         ])
+         .await;
+     *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
+-        action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
++        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
+         user: Some(f.actions.owner.clone()),
+         kind: agent_session_core::model::PrompterKind::System,
+         client: None,
+@@ -1263,7 +1263,7 @@ async fn a_chat_submit_waits_until_the_review_is_approvable() {
+         ])
+         .await;
+     *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
+-        action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
++        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
+         user: Some(f.actions.owner.clone()),
+         kind: agent_session_core::model::PrompterKind::User,
+         client: None,
+@@ -1666,7 +1666,7 @@ async fn an_early_yes_to_an_import_starts_nothing_and_a_yes_once_ready_starts_it
+     };
+     let prompted_by = |kind| {
+         *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
+-            action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
++            action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
+             user: Some(f.actions.owner.clone()),
+             kind,
+             client: None,
+diff --git a/crates/agents/agent_code_mode/core/src/ui_commands.rs b/crates/agents/agent_code_mode/core/src/ui_commands.rs
+index e262267ff81..87173500b94 100644
+--- a/crates/agents/agent_code_mode/core/src/ui_commands.rs
++++ b/crates/agents/agent_code_mode/core/src/ui_commands.rs
+@@ -14,7 +14,7 @@
+ //! Phase one is fire and forget: `sent` means a connection of that person
+ //! took the frame, not that the pane opened.
+ 
+-use agent_runtime_protocol::domain::action::AgentActionId;
++use agent_runtime_protocol_core::action::AgentActionId;
+ use agent_session_core::model::{AgentSessionId, TurnPrompter, UiClientId};
+ use ai_toolset::actor::ToolActor;
+ use async_trait::async_trait;
+diff --git a/crates/agents/agent_egress/core/Cargo.toml b/crates/agents/agent_egress/core/Cargo.toml
+index 52f0f9bac76..8158c48330b 100644
+--- a/crates/agents/agent_egress/core/Cargo.toml
++++ b/crates/agents/agent_egress/core/Cargo.toml
+@@ -7,7 +7,7 @@ version = "0.1.0"
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_fold_core = { workspace = true }
+-agent_runtime_protocol = { workspace = true, default-features = true }
++agent_runtime_protocol_core = { workspace = true, default-features = true }
+ agent_session_core = { workspace = true, default-features = true }
+ ai_toolset = { workspace = true }
+ async-trait = { workspace = true }
+diff --git a/crates/agents/agent_egress/core/src/approval.rs b/crates/agents/agent_egress/core/src/approval.rs
+index 559bc2d07e5..e6c2db4da4d 100644
+--- a/crates/agents/agent_egress/core/src/approval.rs
++++ b/crates/agents/agent_egress/core/src/approval.rs
+@@ -25,7 +25,7 @@ use std::pin::Pin;
+ use std::sync::Arc;
+ use std::time::Duration;
+ 
+-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
++use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
+ use bytes::Bytes;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use tokio::sync::mpsc;
+diff --git a/crates/agents/agent_egress/core/src/approval/memory.rs b/crates/agents/agent_egress/core/src/approval/memory.rs
+index 16df558767d..0c440013763 100644
+--- a/crates/agents/agent_egress/core/src/approval/memory.rs
++++ b/crates/agents/agent_egress/core/src/approval/memory.rs
+@@ -3,7 +3,7 @@
+ 
+ use std::sync::Arc;
+ 
+-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
++use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use tokio::sync::broadcast;
+diff --git a/crates/agents/agent_egress/core/src/approval/model.rs b/crates/agents/agent_egress/core/src/approval/model.rs
+index 4b90eb9aa4b..66a75c598cb 100644
+--- a/crates/agents/agent_egress/core/src/approval/model.rs
++++ b/crates/agents/agent_egress/core/src/approval/model.rs
+@@ -2,8 +2,8 @@
+ 
+ use std::fmt;
+ 
+-use agent_runtime_protocol::domain::action::AgentActionId;
+-use agent_runtime_protocol::domain::tool_approval::{ToolApprovalNotice, ToolApprovalStatus};
++use agent_runtime_protocol_core::action::AgentActionId;
++use agent_runtime_protocol_core::tool_approval::{ToolApprovalNotice, ToolApprovalStatus};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ 
+diff --git a/crates/agents/agent_egress/core/src/approval/test.rs b/crates/agents/agent_egress/core/src/approval/test.rs
+index 9539c9f6538..82cd23e9940 100644
+--- a/crates/agents/agent_egress/core/src/approval/test.rs
++++ b/crates/agents/agent_egress/core/src/approval/test.rs
+@@ -1,6 +1,6 @@
+ use std::sync::Mutex;
+ 
+-use agent_runtime_protocol::domain::action::AgentActionId;
++use agent_runtime_protocol_core::action::AgentActionId;
+ use http::header::CONTENT_TYPE;
+ use http_body_util::{BodyExt, Full};
+ use tokio::sync::oneshot;
+diff --git a/crates/agents/agent_egress/core/src/ports.rs b/crates/agents/agent_egress/core/src/ports.rs
+index 9fced1e813e..50342ef0527 100644
+--- a/crates/agents/agent_egress/core/src/ports.rs
++++ b/crates/agents/agent_egress/core/src/ports.rs
+@@ -7,7 +7,7 @@
+ //! last touches a socket, which is what lets the decisions above it be tested
+ //! exhaustively without one.
+ 
+-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
++use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
+ 
+ use crate::approval::{StandingApproval, ToolApproval, ToolApprovalId};
+ use crate::error::EgressError;
+diff --git a/crates/agents/agent_egress/core/src/service/test.rs b/crates/agents/agent_egress/core/src/service/test.rs
+index 23989141dc7..11a13d3305f 100644
+--- a/crates/agents/agent_egress/core/src/service/test.rs
++++ b/crates/agents/agent_egress/core/src/service/test.rs
+@@ -1497,7 +1497,7 @@ fn prompted_by(prompter: Option<MacroUserIdStr<'static>>) -> StubSessions {
+     };
+     grant.prompter = Some(crate::model::TurnPrompter {
+         kind: agent_session_core::model::PrompterKind::User,
+-        action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
++        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
+         user: prompter,
+         client: None,
+     });
+@@ -1519,7 +1519,7 @@ struct RecordingApprovals {
+     withdrawn: Mutex<Vec<serde_json::Value>>,
+     held_in_process: Mutex<Vec<crate::approval::InProcessCall>>,
+     /// How an in-process hold is answered; nobody answering expires it.
+-    answer: Mutex<Option<agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus>>,
++    answer: Mutex<Option<agent_runtime_protocol_core::tool_approval::ToolApprovalStatus>>,
+ }
+ 
+ impl OwnerApprovals for RecordingApprovals {
+@@ -1546,14 +1546,13 @@ impl OwnerApprovals for RecordingApprovals {
+     async fn hold_in_process(
+         &self,
+         call: crate::approval::InProcessCall,
+-    ) -> Result<agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus, EgressError>
+-    {
++    ) -> Result<agent_runtime_protocol_core::tool_approval::ToolApprovalStatus, EgressError> {
+         self.held_in_process.lock().unwrap().push(call);
+         Ok(self
+             .answer
+             .lock()
+             .unwrap()
+-            .unwrap_or(agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Expired))
++            .unwrap_or(agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Expired))
+     }
+ }
+ 
+diff --git a/crates/agents/agent_egress/core/src/service/test/actor.rs b/crates/agents/agent_egress/core/src/service/test/actor.rs
+index 43fc98708a3..ef2a0760f1a 100644
+--- a/crates/agents/agent_egress/core/src/service/test/actor.rs
++++ b/crates/agents/agent_egress/core/src/service/test/actor.rs
+@@ -183,7 +183,7 @@ impl SessionAuthority for TurnChanges {
+         };
+         if self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+             grant.prompter.as_mut().unwrap().action_id =
+-                agent_runtime_protocol::domain::action::AgentActionId::from_uuid(
++                agent_runtime_protocol_core::action::AgentActionId::from_uuid(
+                     macro_uuid::Uuid::from_u128(1),
+                 );
+         }
+@@ -206,9 +206,8 @@ impl OwnerApprovals for Approve {
+     async fn hold_in_process(
+         &self,
+         _: crate::approval::InProcessCall,
+-    ) -> Result<agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus, EgressError>
+-    {
+-        Ok(agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Approved)
++    ) -> Result<agent_runtime_protocol_core::tool_approval::ToolApprovalStatus, EgressError> {
++        Ok(agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Approved)
+     }
+ }
+ 
+@@ -408,7 +407,7 @@ async fn an_in_process_drive_write_in_the_owners_turn_runs_only_once_they_approv
+     );
+ 
+     *service.approvals.answer.lock().unwrap() =
+-        Some(agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Approved);
++        Some(agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Approved);
+     service
+         .exchange_as(&grant, &owner(), &drive, call("update_file"))
+         .await
+@@ -432,7 +431,7 @@ async fn an_in_process_owner_call_in_someone_elses_turn_runs_once_the_owner_appr
+     let service = gated(prompted_by(Some(asker.clone())), SpyCredentials::knowing())
+         .with_actor_mcp(transport.clone());
+     *service.approvals.answer.lock().unwrap() =
+-        Some(agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Approved);
++        Some(agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Approved);
+     let grant = service.session_grant(AgentSessionId::new()).await.unwrap();
+ 
+     let result = service
+@@ -463,7 +462,7 @@ async fn an_in_process_owner_call_the_owner_declines_never_runs() {
+     let service = gated(prompted_by(Some(asker)), SpyCredentials::knowing())
+         .with_actor_mcp(transport.clone());
+     *service.approvals.answer.lock().unwrap() =
+-        Some(agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Denied);
++        Some(agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Denied);
+     let grant = service.session_grant(AgentSessionId::new()).await.unwrap();
+ 
+     let result = service
+diff --git a/crates/agents/agent_fold/core/Cargo.toml b/crates/agents/agent_fold/core/Cargo.toml
+index 6d8e75cdebe..b573a862ce5 100644
+--- a/crates/agents/agent_fold/core/Cargo.toml
++++ b/crates/agents/agent_fold/core/Cargo.toml
+@@ -10,7 +10,7 @@ openapi = ["dep:utoipa"]
+ 
+ [dependencies]
+ agent-client-protocol = { workspace = true }
+-agent_runtime_protocol = { workspace = true }
++agent_runtime_protocol_core = { workspace = true }
+ agent_session_id = { workspace = true }
+ chrono = { workspace = true }
+ dynamic_ui = { workspace = true }
+diff --git a/crates/agents/agent_fold/core/src/fold/control.rs b/crates/agents/agent_fold/core/src/fold/control.rs
+index 968a69ea110..b39985c0ecd 100644
+--- a/crates/agents/agent_fold/core/src/fold/control.rs
++++ b/crates/agents/agent_fold/core/src/fold/control.rs
+@@ -2,7 +2,7 @@
+ 
+ use crate::model::{Author, Control, ControlOutcome, FoldedMessage, MessagePart, TurnId};
+ use agent_client_protocol::schema::v1::RequestId;
+-use agent_runtime_protocol::domain::action::AgentActionId;
++use agent_runtime_protocol_core::action::AgentActionId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use non_empty::NonEmpty;
+ 
+diff --git a/crates/agents/agent_fold/core/src/fold/convert.rs b/crates/agents/agent_fold/core/src/fold/convert.rs
+index 0d36eea774a..dc99520d65c 100644
+--- a/crates/agents/agent_fold/core/src/fold/convert.rs
++++ b/crates/agents/agent_fold/core/src/fold/convert.rs
+@@ -2,7 +2,7 @@
+ 
+ use agent_client_protocol::RawJsonRpcParams;
+ use agent_client_protocol::schema::v1::{ContentBlock, ImageContent, ToolKind};
+-use agent_runtime_protocol::domain::action::PromptAttachment;
++use agent_runtime_protocol_core::action::PromptAttachment;
+ 
+ use crate::model::MessagePart;
+ 
+@@ -20,7 +20,7 @@ pub(super) fn content_block_text(block: ContentBlock) -> Option<String> {
+ /// `resource_link`, or an attachment for an image frame. `None` for the
+ /// block kinds this side does not render.
+ pub(super) fn user_content_part(block: ContentBlock) -> Option<MessagePart> {
+-    if matches!(&block, ContentBlock::Text(text) if text.meta.as_ref().and_then(|meta| meta.get(agent_runtime_protocol::domain::action::INVOCATION_CONTEXT_META)) == Some(&serde_json::Value::Bool(true)))
++    if matches!(&block, ContentBlock::Text(text) if text.meta.as_ref().and_then(|meta| meta.get(agent_runtime_protocol_core::action::INVOCATION_CONTEXT_META)) == Some(&serde_json::Value::Bool(true)))
+     {
+         return None;
+     }
+diff --git a/crates/agents/agent_fold/core/src/fold/replay.rs b/crates/agents/agent_fold/core/src/fold/replay.rs
+index 9c20a3ed9c3..91ee321f8fb 100644
+--- a/crates/agents/agent_fold/core/src/fold/replay.rs
++++ b/crates/agents/agent_fold/core/src/fold/replay.rs
+@@ -6,7 +6,7 @@ use agent_client_protocol::schema::v1::{
+     ResumeSessionRequest, ResumeSessionResponse, SessionId,
+ };
+ use agent_client_protocol::{JsonRpcMessage, JsonRpcResponse, RawJsonRpcMessage, RawJsonRpcParams};
+-use agent_runtime_protocol::domain::schema::v0::{SystemEvent, ToRuntimeMessage, ToServerMessage};
++use agent_runtime_protocol_core::schema::v0::{SystemEvent, ToRuntimeMessage, ToServerMessage};
+ 
+ use super::convert::param;
+ use super::state::{FoldState, StepChange};
+@@ -191,7 +191,7 @@ impl Replay {
+         }
+         if !self.loading()
+             && let Message::ToRuntime(message) | Message::Notification(message) = &entry.content
+-            && agent_runtime_protocol::domain::notification::input_from_runtime(message).is_some()
++            && agent_runtime_protocol_core::notification::input_from_runtime(message).is_some()
+             && !self
+                 .notification_prompts
+                 .iter()
+diff --git a/crates/agents/agent_fold/core/src/fold/review.rs b/crates/agents/agent_fold/core/src/fold/review.rs
+index 5a3dc3502df..31aa23f4921 100644
+--- a/crates/agents/agent_fold/core/src/fold/review.rs
++++ b/crates/agents/agent_fold/core/src/fold/review.rs
+@@ -4,7 +4,7 @@
+ //! revision, so a reader knows when to fetch the record again.
+ 
+ use agent_client_protocol::RawJsonRpcParams;
+-use agent_runtime_protocol::domain::review::ReviewUpdatedNotification;
++use agent_runtime_protocol_core::review::ReviewUpdatedNotification;
+ 
+ use super::convert::deserialize_params;
+ use super::state::FoldState;
+diff --git a/crates/agents/agent_fold/core/src/fold/state.rs b/crates/agents/agent_fold/core/src/fold/state.rs
+index ab66121002c..ec505aaaf43 100644
+--- a/crates/agents/agent_fold/core/src/fold/state.rs
++++ b/crates/agents/agent_fold/core/src/fold/state.rs
+@@ -15,11 +15,11 @@ use agent_client_protocol::schema::v1::{
+     RequestId, RequestPermissionRequest, Response, SessionNotification, SessionUpdate,
+ };
+ use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage, RawJsonRpcParams};
+-use agent_runtime_protocol::domain::action::AgentAction;
+-use agent_runtime_protocol::domain::context::ContextSummaryNotification;
+-use agent_runtime_protocol::domain::review::ReviewUpdatedNotification;
+-use agent_runtime_protocol::domain::schema::v0::{SystemEvent, ToRuntimeMessage, ToServerMessage};
+-use agent_runtime_protocol::domain::tool_approval::TOOL_APPROVAL_METHOD;
++use agent_runtime_protocol_core::action::AgentAction;
++use agent_runtime_protocol_core::context::ContextSummaryNotification;
++use agent_runtime_protocol_core::review::ReviewUpdatedNotification;
++use agent_runtime_protocol_core::schema::v0::{SystemEvent, ToRuntimeMessage, ToServerMessage};
++use agent_runtime_protocol_core::tool_approval::TOOL_APPROVAL_METHOD;
+ use serde::Deserialize;
+ 
+ use super::convert::{content_block_text, param, user_content_part};
+@@ -319,7 +319,7 @@ impl FoldState {
+                 RawJsonRpcMessage::Notification(notification)
+                     if notification.method.as_ref() == "_session/turn_complete" =>
+                 {
+-                    use agent_runtime_protocol::domain::turn::{
++                    use agent_runtime_protocol_core::turn::{
+                         TurnCompleteNotification, TurnOutcome,
+                     };
+                     // A real pending prompt completes only through its correlated
+diff --git a/crates/agents/agent_fold/core/src/fold/tool_approval.rs b/crates/agents/agent_fold/core/src/fold/tool_approval.rs
+index b5412b84f3a..c9c57a984fc 100644
+--- a/crates/agents/agent_fold/core/src/fold/tool_approval.rs
++++ b/crates/agents/agent_fold/core/src/fold/tool_approval.rs
+@@ -6,7 +6,7 @@
+ //! settles both.
+ 
+ use agent_client_protocol::RawJsonRpcParams;
+-use agent_runtime_protocol::domain::tool_approval::ToolApprovalNotice;
++use agent_runtime_protocol_core::tool_approval::ToolApprovalNotice;
+ 
+ use crate::model::{MessagePart, PendingInteraction, PendingToolApproval};
+ 
+diff --git a/crates/agents/agent_fold/core/src/fold/turn.rs b/crates/agents/agent_fold/core/src/fold/turn.rs
+index 803a6764793..91c97be0291 100644
+--- a/crates/agents/agent_fold/core/src/fold/turn.rs
++++ b/crates/agents/agent_fold/core/src/fold/turn.rs
+@@ -4,7 +4,7 @@ use crate::error::FoldError;
+ use crate::model::{Author, FailureNotice, FoldedMessage, MessagePart, StopReason, TurnId};
+ use agent_client_protocol::RawJsonRpcParams;
+ use agent_client_protocol::schema::v1::{Error, PromptRequest, RequestId};
+-use agent_runtime_protocol::domain::action::AgentActionId;
++use agent_runtime_protocol_core::action::AgentActionId;
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use non_empty::NonEmpty;
+@@ -125,10 +125,10 @@ impl FoldState {
+             let value = params.into_value();
+             value
+                 .get("_meta")?
+-                .get(agent_runtime_protocol::domain::notification::NOTIFICATIONS_META)
++                .get(agent_runtime_protocol_core::notification::NOTIFICATIONS_META)
+                 .and_then(|value| {
+                     serde_json::from_value::<
+-                        agent_runtime_protocol::domain::notification::NotificationInput,
++                        agent_runtime_protocol_core::notification::NotificationInput,
+                     >(value.clone())
+                     .ok()
+                 })
+diff --git a/crates/agents/agent_fold/core/src/lifecycle.rs b/crates/agents/agent_fold/core/src/lifecycle.rs
+index 42ee7cdef2c..d7ade982426 100644
+--- a/crates/agents/agent_fold/core/src/lifecycle.rs
++++ b/crates/agents/agent_fold/core/src/lifecycle.rs
+@@ -19,7 +19,7 @@
+ 
+ use std::collections::{HashMap, HashSet};
+ 
+-use agent_runtime_protocol::domain::action::AgentActionId;
++use agent_runtime_protocol_core::action::AgentActionId;
+ 
+ use crate::fold::FoldMachineImpl;
+ use crate::log::AgentSessionLog;
+diff --git a/crates/agents/agent_fold/core/src/log.rs b/crates/agents/agent_fold/core/src/log.rs
+index 5a19fa57936..d5b66aef8cc 100644
+--- a/crates/agents/agent_fold/core/src/log.rs
++++ b/crates/agents/agent_fold/core/src/log.rs
+@@ -8,7 +8,7 @@
+ //! re-exports them from its own model module, which is where most callers
+ //! meet them.
+ 
+-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
++use agent_runtime_protocol_core::schema::v0::{ToRuntimeMessage, ToServerMessage};
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/agents/agent_fold/core/src/model.rs b/crates/agents/agent_fold/core/src/model.rs
+index 93a24621057..3b930d85cd0 100644
+--- a/crates/agents/agent_fold/core/src/model.rs
++++ b/crates/agents/agent_fold/core/src/model.rs
+@@ -12,7 +12,7 @@
+ //! recognize as the story of the session: what they asked, what the agent
+ //! said, what it ran, and what it wanted permission to do.
+ 
+-use agent_runtime_protocol::domain::action::AgentActionId;
++use agent_runtime_protocol_core::action::AgentActionId;
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use non_empty::NonEmpty;
+@@ -46,7 +46,7 @@ mod tool;
+ /// Macro user tools.
+ mod user_tool;
+ 
+-pub use agent_runtime_protocol::domain::turn::{FailureLink, FailureNotice, FailureNoticeKind};
++pub use agent_runtime_protocol_core::turn::{FailureLink, FailureNotice, FailureNoticeKind};
+ pub use elicitation::{
+     AnsweredChoice, AnsweredField, AnsweredValue, ElicitationOption, ElicitationOutcome,
+     ElicitationProperty, ElicitationPropertySchema, ElicitationRequest, ElicitationRequestId,
+diff --git a/crates/agents/agent_fold/core/src/model/elicitation.rs b/crates/agents/agent_fold/core/src/model/elicitation.rs
+index 49573ff7605..d71e14e1c04 100644
+--- a/crates/agents/agent_fold/core/src/model/elicitation.rs
++++ b/crates/agents/agent_fold/core/src/model/elicitation.rs
+@@ -10,7 +10,7 @@
+ //! are collapsed before they reach these types, so a renderer sees one field
+ //! per question.
+ 
+-pub use agent_runtime_protocol::domain::action::ElicitationRequestId;
++pub use agent_runtime_protocol_core::action::ElicitationRequestId;
+ use serde::Serialize;
+ use specta::Type;
+ 
+diff --git a/crates/agents/agent_fold/core/src/model/metadata.rs b/crates/agents/agent_fold/core/src/model/metadata.rs
+index 359ef61bb19..41a4fc53dca 100644
+--- a/crates/agents/agent_fold/core/src/model/metadata.rs
++++ b/crates/agents/agent_fold/core/src/model/metadata.rs
+@@ -1,6 +1,6 @@
+ //! Session-level state derived from the log.
+ 
+-use agent_runtime_protocol::domain::review::ReviewUpdatedNotification;
++use agent_runtime_protocol_core::review::ReviewUpdatedNotification;
+ use serde::{Deserialize, Serialize};
+ use specta::Type;
+ 
+@@ -172,7 +172,7 @@ pub struct SessionNotification {
+     pub created_at: String,
+     /// Kind-specific facts, kept out of message search and export.
+     #[serde(flatten)]
+-    pub event: agent_runtime_protocol::domain::notification::NotificationEvent,
++    pub event: agent_runtime_protocol_core::notification::NotificationEvent,
+     /// Turn that received it.
+     pub turn: u32,
+     /// Stable delivery action identity.
+diff --git a/crates/agents/agent_fold/core/src/model/part.rs b/crates/agents/agent_fold/core/src/model/part.rs
+index e4d9a5b3975..6f3ffab680f 100644
+--- a/crates/agents/agent_fold/core/src/model/part.rs
++++ b/crates/agents/agent_fold/core/src/model/part.rs
+@@ -13,8 +13,8 @@ use super::permission::{PermissionOption, PermissionOutcome};
+ use super::plan::PlanEntry;
+ use super::tool::{ToolDetail, ToolName, ToolStatus};
+ use super::user_tool::UserToolOutcome;
+-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
+-use agent_runtime_protocol::domain::turn::FailureNotice;
++use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
++use agent_runtime_protocol_core::turn::FailureNotice;
+ 
+ /// A unit of renderable content.
+ #[derive(Debug, Clone, PartialEq, Serialize, Type)]
+diff --git a/crates/agents/agent_fold/core/src/model/search/test.rs b/crates/agents/agent_fold/core/src/model/search/test.rs
+index c99f18d8cf9..6e3318f14e0 100644
+--- a/crates/agents/agent_fold/core/src/model/search/test.rs
++++ b/crates/agents/agent_fold/core/src/model/search/test.rs
+@@ -291,7 +291,7 @@ fn searchable_text_leaves_out_what_cards_and_lines_keep_behind_a_disclosure() {
+         Control, ControlOutcome, ElicitationOutcome, ElicitationRequest, ElicitationRequestId,
+         ElicitationSchema,
+     };
+-    use agent_runtime_protocol::domain::{
++    use agent_runtime_protocol_core::{
+         tool_approval::ToolApprovalStatus,
+         turn::{FailureNotice, FailureNoticeKind},
+     };
+diff --git a/crates/agents/agent_fold/core/src/model/segment.rs b/crates/agents/agent_fold/core/src/model/segment.rs
+index 4528ec57a2c..c3d5f0fe760 100644
+--- a/crates/agents/agent_fold/core/src/model/segment.rs
++++ b/crates/agents/agent_fold/core/src/model/segment.rs
+@@ -17,7 +17,7 @@
+ //! the label the live view showed; wording that differed between the two
+ //! would make a finished turn look like it changed.
+ 
+-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
++use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
+ use serde::{Deserialize, Serialize};
+ use specta::Type;
+ 
+diff --git a/crates/agents/agent_fold/core/src/model/signal.rs b/crates/agents/agent_fold/core/src/model/signal.rs
+index bc9db6aa172..0640203dc70 100644
+--- a/crates/agents/agent_fold/core/src/model/signal.rs
++++ b/crates/agents/agent_fold/core/src/model/signal.rs
+@@ -1,6 +1,6 @@
+ //! Turn-level facts derived from the fold, for whoever drives a session.
+ 
+-use agent_runtime_protocol::domain::action::AgentActionId;
++use agent_runtime_protocol_core::action::AgentActionId;
+ use serde::{Deserialize, Serialize};
+ 
+ use super::{ElicitationRequestId, ProjectedSegment, StopReason, TurnPhase};
+diff --git a/crates/agents/agent_fold/core/src/model_selection.rs b/crates/agents/agent_fold/core/src/model_selection.rs
+index 8cf44da0dd2..3402fb9a036 100644
+--- a/crates/agents/agent_fold/core/src/model_selection.rs
++++ b/crates/agents/agent_fold/core/src/model_selection.rs
+@@ -4,7 +4,7 @@
+ use agent_client_protocol::schema::v1::{
+     SessionConfigKind, SessionConfigOption, SessionConfigSelectOptions,
+ };
+-use agent_runtime_protocol::domain::action::MODEL_CONFIG_ID;
++use agent_runtime_protocol_core::action::MODEL_CONFIG_ID;
+ 
+ use crate::model::ModelOption;
+ 
+diff --git a/crates/agents/agent_fold/core/src/speculation.rs b/crates/agents/agent_fold/core/src/speculation.rs
+index 6bc5395a36c..04b30737da2 100644
+--- a/crates/agents/agent_fold/core/src/speculation.rs
++++ b/crates/agents/agent_fold/core/src/speculation.rs
+@@ -30,8 +30,8 @@ use std::borrow::Cow;
+ 
+ use agent_client_protocol::RawJsonRpcMessage;
+ use agent_client_protocol::schema::v1::SessionId;
+-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
+-use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
++use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
++use agent_runtime_protocol_core::schema::v0::ToRuntimeMessage;
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ use super::fold::FoldMachineImpl;
+diff --git a/crates/agents/agent_fold/core/src/speculation/test.rs b/crates/agents/agent_fold/core/src/speculation/test.rs
+index a18c5ad453e..cbd2e7ad3c1 100644
+--- a/crates/agents/agent_fold/core/src/speculation/test.rs
++++ b/crates/agents/agent_fold/core/src/speculation/test.rs
+@@ -9,7 +9,7 @@ use crate::model::{
+ };
+ use crate::testing::{TURN, parse_log, test_session};
+ use agent_client_protocol::schema::v1::SessionId;
+-use agent_runtime_protocol::domain::action::{ElicitationAnswer, ElicitationContentValue};
++use agent_runtime_protocol_core::action::{ElicitationAnswer, ElicitationContentValue};
+ use chrono::{Duration, TimeZone, Utc};
+ use macro_uuid::Uuid;
+ 
+@@ -811,7 +811,7 @@ fn a_confirmed_prompt_behind_a_stop_predicts_nothing() {
+ fn permission_answers_speculate_once_and_promote_on_the_agents_request_id() {
+     use crate::model::PermissionOutcome;
+     use agent_client_protocol::schema::v1::RequestId;
+-    use agent_runtime_protocol::domain::action::PermissionAnswer;
++    use agent_runtime_protocol_core::action::PermissionAnswer;
+ 
+     let mut log: Vec<&str> = TURN.lines().take(5).collect();
+     log.push(r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":7,"method":"session/request_permission","params":{"sessionId":"s1","toolCall":{"toolCallId":"t1"},"options":[{"optionId":"once","name":"Allow once","kind":"allow_once"}]}}}"#);
+@@ -821,7 +821,7 @@ fn permission_answers_speculate_once_and_promote_on_the_agents_request_id() {
+     assert_eq!(fold.metadata().turn, TurnState::Blocked);
+     assert_eq!(fold.metadata().pending_interactions.len(), 1);
+     let answer = AgentAction::RespondToPermission(
+-        agent_runtime_protocol::domain::action::AgentPermissionAction {
++        agent_runtime_protocol_core::action::AgentPermissionAction {
+             request_id: RequestId::Number(7),
+             answer: PermissionAnswer::Selected {
+                 option_id: "once".into(),
+diff --git a/crates/agents/agent_fold/core/src/test/fold.rs b/crates/agents/agent_fold/core/src/test/fold.rs
+index 6b4ebf4cbb6..2c84a031a7b 100644
+--- a/crates/agents/agent_fold/core/src/test/fold.rs
++++ b/crates/agents/agent_fold/core/src/test/fold.rs
+@@ -7,7 +7,7 @@ use crate::model::{
+     ToolUseId, TurnId,
+ };
+ use agent_client_protocol::RawJsonRpcMessage;
+-use agent_runtime_protocol::domain::schema::v0::ToServerMessage;
++use agent_runtime_protocol_core::schema::v0::ToServerMessage;
+ use serde_json::json;
+ 
+ /// Fold a log while capturing anything it logs at `WARN`.
+diff --git a/crates/agents/agent_fold/core/src/test/interactions.rs b/crates/agents/agent_fold/core/src/test/interactions.rs
+index 1e5692bec10..c21d73989c9 100644
+--- a/crates/agents/agent_fold/core/src/test/interactions.rs
++++ b/crates/agents/agent_fold/core/src/test/interactions.rs
+@@ -1,6 +1,6 @@
+ //! Shared live-request lifecycle, preserving each protocol's answer shape.
+ 
+-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
++use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
+ use serde_json::{Value, json};
+ 
+ use super::util::parse_log;
+diff --git a/crates/agents/agent_fold/core/src/test/notifications.rs b/crates/agents/agent_fold/core/src/test/notifications.rs
+index 6fba5650791..968382bee5c 100644
+--- a/crates/agents/agent_fold/core/src/test/notifications.rs
++++ b/crates/agents/agent_fold/core/src/test/notifications.rs
+@@ -6,7 +6,7 @@ use crate::{
+     model::{Author, FoldEvent, TurnSignal},
+ };
+ use agent_client_protocol::schema::v1::{RequestId, SessionId};
+-use agent_runtime_protocol::domain::{
++use agent_runtime_protocol_core::{
+     action::AgentAction,
+     notification::{Notification, NotificationEvent, NotificationInput},
+ };
+@@ -160,7 +160,7 @@ fn interrupted_delivery_keeps_one_event_attached_to_the_retry_turn() {
+ #[test]
+ fn stored_flat_notification_rows_keep_their_typed_payloads() {
+     use crate::model::SessionNotification;
+-    use agent_runtime_protocol::domain::notification::{
++    use agent_runtime_protocol_core::notification::{
+         DecisionOutcome, DecisionVia, ItemStatus, ReviewSettlement,
+     };
+ 
+@@ -195,7 +195,7 @@ fn stored_flat_notification_rows_keep_their_typed_payloads() {
+ #[test]
+ fn execution_context_is_model_only_and_user_authored_suffix_context_remains_visible() {
+     let original = "user request<m-agent-context>literal user text</m-agent-context>";
+-    let turn = agent_runtime_protocol::domain::action::AgentActionId::mint();
++    let turn = agent_runtime_protocol_core::action::AgentActionId::mint();
+     let request = AgentAction::prompt(original)
+         .to_runtime(&SessionId::new("s"), turn.to_request_id())
+         .unwrap();
+diff --git a/crates/agents/agent_fold/core/src/test/replay.rs b/crates/agents/agent_fold/core/src/test/replay.rs
+index 352a6bb6f71..cb71c3eacda 100644
+--- a/crates/agents/agent_fold/core/src/test/replay.rs
++++ b/crates/agents/agent_fold/core/src/test/replay.rs
+@@ -689,7 +689,7 @@ fn recovered_history_appears_only_through_a_later_standard_load() {
+ fn trusted_system_and_quiet_inputs_survive_repeated_chunked_history_replay() {
+     use crate::log::Message;
+     use agent_client_protocol::schema::v1::{RequestId, SessionId};
+-    use agent_runtime_protocol::domain::{
++    use agent_runtime_protocol_core::{
+         action::AgentAction,
+         notification::{Notification, NotificationEvent, NotificationInput, notification_context},
+     };
+@@ -804,7 +804,7 @@ fn trusted_system_and_quiet_inputs_survive_repeated_chunked_history_replay() {
+ fn history_replay_drops_a_trailing_noop_after_prose_like_the_live_fold() {
+     use crate::log::Message;
+     use agent_client_protocol::schema::v1::{RequestId, SessionId};
+-    use agent_runtime_protocol::domain::{
++    use agent_runtime_protocol_core::{
+         action::AgentAction,
+         notification::{Notification, NotificationEvent, notification_context},
+     };
+diff --git a/crates/agents/agent_fold/core/src/test/review_updates.rs b/crates/agents/agent_fold/core/src/test/review_updates.rs
+index 113ba040c3a..d4a1ced53bb 100644
+--- a/crates/agents/agent_fold/core/src/test/review_updates.rs
++++ b/crates/agents/agent_fold/core/src/test/review_updates.rs
+@@ -2,7 +2,7 @@
+ use super::util::parse_log;
+ use crate::lifecycle::LifecycleFold;
+ use crate::model::{FoldEvent, TurnState};
+-use agent_runtime_protocol::domain::review::ReviewUpdatedNotification;
++use agent_runtime_protocol_core::review::ReviewUpdatedNotification;
+ 
+ #[test]
+ fn review_updates_project_each_reviews_newest_revision_without_touching_the_turn() {
+diff --git a/crates/agents/agent_fold/core/src/testing.rs b/crates/agents/agent_fold/core/src/testing.rs
+index bca213f4745..f79eb220763 100644
+--- a/crates/agents/agent_fold/core/src/testing.rs
++++ b/crates/agents/agent_fold/core/src/testing.rs
+@@ -8,7 +8,7 @@ use crate::ports::LogRepo;
+ use agent_client_protocol::JsonRpcMessage;
+ use agent_client_protocol::RawJsonRpcMessage;
+ use agent_client_protocol::schema::v1::PromptRequest;
+-use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
++use agent_runtime_protocol_core::schema::v0::ToRuntimeMessage;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::collections::{HashMap, VecDeque};
+ use std::sync::{Arc, Mutex};
+diff --git a/crates/agents/agent_runtime_protocol/Cargo.toml b/crates/agents/agent_runtime_protocol/Cargo.toml
+index 46dcf24dd50..a3efe097a34 100644
+--- a/crates/agents/agent_runtime_protocol/Cargo.toml
++++ b/crates/agents/agent_runtime_protocol/Cargo.toml
+@@ -17,7 +17,6 @@ test-utils = ["agent_runtime_protocol_outbound?/test-utils"]
+ utoipa = ["agent_runtime_protocol_core/utoipa"]
+ 
+ [dependencies]
+-agent-client-protocol = { workspace = true }
+ agent_runtime_protocol_core = { workspace = true, default-features = false }
+ agent_runtime_protocol_outbound = { workspace = true, default-features = false, optional = true }
+ axum = { workspace = true, features = ["ws"], optional = true }
+diff --git a/crates/agents/agent_runtime_protocol/core/Cargo.toml b/crates/agents/agent_runtime_protocol/core/Cargo.toml
+index 493bbea541c..b286d1df49e 100644
+--- a/crates/agents/agent_runtime_protocol/core/Cargo.toml
++++ b/crates/agents/agent_runtime_protocol/core/Cargo.toml
+@@ -24,6 +24,7 @@ tokio = { workspace = true, features = ["rt", "sync", "time"], optional = true }
+ tracing = { workspace = true }
+ utoipa = { workspace = true, optional = true }
+ zeroize = { workspace = true }
++workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ 
+ [dev-dependencies]
+ agent-client-protocol = { workspace = true }
+diff --git a/crates/agents/agent_runtime_protocol/core/src/channel.rs b/crates/agents/agent_runtime_protocol/core/src/channel.rs
+index 9b4347c986e..accb3aa347f 100644
+--- a/crates/agents/agent_runtime_protocol/core/src/channel.rs
++++ b/crates/agents/agent_runtime_protocol/core/src/channel.rs
+@@ -56,9 +56,10 @@ impl<Tx, Rx> Channel<Tx, Rx> {
+ /// outgoing send becoming ready. The inbound task races its `recv` only
+ /// against its caller going away, when nothing would read the message.
+ ///
+-/// Not exposed outside this crate: outbound adapters adapt to [`Channel`],
+-/// they don't hand pumps to callers.
+-pub(crate) fn pump<T, Tx, Rx>(transport: T) -> Channel<Tx, Rx>
++/// For the protocol's outbound adapters only: they adapt to [`Channel`] and
++/// don't hand pumps to their callers.
++#[doc(hidden)]
++pub fn pump<T, Tx, Rx>(transport: T) -> Channel<Tx, Rx>
+ where
+     T: Transport<Tx, Rx>,
+     Tx: Send + 'static,
+diff --git a/crates/agents/agent_runtime_protocol/core/src/ports.rs b/crates/agents/agent_runtime_protocol/core/src/ports.rs
+index 6e436656064..d5b270f33e9 100644
+--- a/crates/agents/agent_runtime_protocol/core/src/ports.rs
++++ b/crates/agents/agent_runtime_protocol/core/src/ports.rs
+@@ -33,7 +33,7 @@ pub trait TransportReceiver<Rx>: Send + Sync + 'static {
+ ///
+ /// This is the port outbound adapters (a plain WebSocket, an in-memory test
+ /// double, or any other physical carrier) implement. A carrier exists only to
+-/// be taken apart: [`crate::channel::pump`] bridges one into a
++/// be taken apart: `channel::pump` bridges one into a
+ /// [`crate::channel::Channel`], and a connection holding one keeps the
+ /// sender to share and hands the receiver to whichever task reads it.
+ pub trait Transport<Tx, Rx> {
+diff --git a/crates/agents/agent_runtime_protocol/outbound/Cargo.toml b/crates/agents/agent_runtime_protocol/outbound/Cargo.toml
+index 863dbb4859e..8c354ae24a0 100644
+--- a/crates/agents/agent_runtime_protocol/outbound/Cargo.toml
++++ b/crates/agents/agent_runtime_protocol/outbound/Cargo.toml
+@@ -17,6 +17,7 @@ serde_json = { workspace = true }
+ tokio = { workspace = true, features = ["rt", "sync", "time"] }
+ tokio-tungstenite = { workspace = true }
+ tracing = { workspace = true }
++workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ 
+ [dev-dependencies]
+ agent-client-protocol = { workspace = true }
+diff --git a/crates/agents/agent_runtime_protocol/src/lib.rs b/crates/agents/agent_runtime_protocol/src/lib.rs
+index 270ae1f9147..cc8b69f56bb 100644
+--- a/crates/agents/agent_runtime_protocol/src/lib.rs
++++ b/crates/agents/agent_runtime_protocol/src/lib.rs
+@@ -13,5 +13,5 @@ pub use agent_runtime_protocol_core as domain;
+ pub use agent_runtime_protocol_outbound as outbound;
+ 
+ /// Utilities for asserting direction-labelled JSON messages at the wire boundary.
+-#[cfg(all(any(test, feature = "test-utils"), any(feature = "transport")))]
++#[cfg(all(feature = "test-utils", feature = "transport"))]
+ pub use agent_runtime_protocol_outbound::testing;
+diff --git a/crates/agents/agent_session/core/Cargo.toml b/crates/agents/agent_session/core/Cargo.toml
+index ac817c40fb7..5491f06c9da 100644
+--- a/crates/agents/agent_session/core/Cargo.toml
++++ b/crates/agents/agent_session/core/Cargo.toml
+@@ -22,7 +22,7 @@ outbound = [
+ schema = [
+   "activity_core/schema",
+   "dep:utoipa",
+-  "agent_runtime_protocol/utoipa",
++  "agent_runtime_protocol_core/utoipa",
+   "macro_user_id/schema",
+   "trigger_context/schema",
+ ]
+@@ -33,7 +33,7 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ activity_core = { workspace = true, default-features = false }
+ agent-client-protocol = { workspace = true }
+ agent_fold_core = { workspace = true, default-features = false }
+-agent_runtime_protocol = { workspace = true, default-features = true }
++agent_runtime_protocol_core = { workspace = true, default-features = true }
+ agent_session_id = { workspace = true }
+ ai_admission = { workspace = true, default-features = false, optional = true }
+ ai_usage_core = { workspace = true, default-features = false, optional = true }
+diff --git a/crates/agents/agent_session/core/src/action_history.rs b/crates/agents/agent_session/core/src/action_history.rs
+index 9447b3b059a..9fb8f7bfe1b 100644
+--- a/crates/agents/agent_session/core/src/action_history.rs
++++ b/crates/agents/agent_session/core/src/action_history.rs
+@@ -2,8 +2,8 @@
+ 
+ use agent_fold_core::lifecycle::LifecycleFold;
+ use agent_fold_core::model::{StopReason, TurnId, TurnSignal};
+-use agent_runtime_protocol::domain::action::AgentActionId;
+-use agent_runtime_protocol::domain::schema::v0::{
++use agent_runtime_protocol_core::action::AgentActionId;
++use agent_runtime_protocol_core::schema::v0::{
+     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
+ };
+ 
+diff --git a/crates/agents/agent_session/core/src/coding_agents.rs b/crates/agents/agent_session/core/src/coding_agents.rs
+index e036bbef1b5..2075ecc8fb6 100644
+--- a/crates/agents/agent_session/core/src/coding_agents.rs
++++ b/crates/agents/agent_session/core/src/coding_agents.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::pin::Pin;
+ 
+-use agent_runtime_protocol::domain::action::AgentActionId;
++use agent_runtime_protocol_core::action::AgentActionId;
+ use bot_id::BotId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/agents/agent_session/core/src/connection.rs b/crates/agents/agent_session/core/src/connection.rs
+index f085e37b94b..221dc5989bc 100644
+--- a/crates/agents/agent_session/core/src/connection.rs
++++ b/crates/agents/agent_session/core/src/connection.rs
+@@ -26,10 +26,10 @@ use agent_client_protocol::schema::v1::{
+     SessionId,
+ };
+ use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage};
+-use agent_runtime_protocol::domain::ports::{
++use agent_runtime_protocol_core::ports::{
+     Transport, TransportError, TransportReceiver, TransportSender,
+ };
+-use agent_runtime_protocol::domain::schema::v0::{
++use agent_runtime_protocol_core::schema::v0::{
+     AcpMessage, ModelProbeResult, SystemEvent, ToRuntimeMessage, ToServerMessage,
+ };
+ use dashmap::DashMap;
+@@ -396,7 +396,7 @@ where
+     /// answers; the agent's own online report confirms it.
+     pub async fn apply_agent(
+         &self,
+-        environment: agent_runtime_protocol::domain::schema::v0::AgentEnvironment,
++        environment: agent_runtime_protocol_core::schema::v0::AgentEnvironment,
+         traceparent: Option<String>,
+     ) -> Result<(), TransportError> {
+         self.outbound
+diff --git a/crates/agents/agent_session/core/src/connection/test.rs b/crates/agents/agent_session/core/src/connection/test.rs
+index daab19cc05b..1c4ea700959 100644
+--- a/crates/agents/agent_session/core/src/connection/test.rs
++++ b/crates/agents/agent_session/core/src/connection/test.rs
+@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
+ use std::time::Duration;
+ 
+ use super::*;
+-use agent_runtime_protocol::domain::channel::Channel;
+-use agent_runtime_protocol::domain::schema::v0::ModelProbeResult;
+-use agent_runtime_protocol::domain::schema::v0::SystemEvent;
++use agent_runtime_protocol_core::channel::Channel;
++use agent_runtime_protocol_core::schema::v0::ModelProbeResult;
++use agent_runtime_protocol_core::schema::v0::SystemEvent;
+ 
+ const OTHER: AgentSessionId = AgentSessionId::TEST_B;
+ 
+diff --git a/crates/agents/agent_session/core/src/control.rs b/crates/agents/agent_session/core/src/control.rs
+index 851e6ad706c..a52e91f7488 100644
+--- a/crates/agents/agent_session/core/src/control.rs
++++ b/crates/agents/agent_session/core/src/control.rs
+@@ -1,6 +1,6 @@
+ //! Human approval remains distinct from a runtime forwarding a user's prompt.
+ 
+-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
++use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
+ use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use trigger_context::TriggerContext;
+diff --git a/crates/agents/agent_session/core/src/credentials.rs b/crates/agents/agent_session/core/src/credentials.rs
+index b8e35bc313f..255ace4623c 100644
+--- a/crates/agents/agent_session/core/src/credentials.rs
++++ b/crates/agents/agent_session/core/src/credentials.rs
+@@ -5,7 +5,7 @@ use super::{
+     model::{AgentSession, SessionStatus},
+     ports::AgentSessionRepo,
+ };
+-use agent_runtime_protocol::domain::schema::v0::SystemEvent;
++use agent_runtime_protocol_core::schema::v0::SystemEvent;
+ 
+ /// Authenticate the digest of a presented credential against an active session.
+ /// Repository and tool-specific policy belongs to the operation using the session.
+diff --git a/crates/agents/agent_session/core/src/error.rs b/crates/agents/agent_session/core/src/error.rs
+index ffdfb718fa7..4a51dd98330 100644
+--- a/crates/agents/agent_session/core/src/error.rs
++++ b/crates/agents/agent_session/core/src/error.rs
+@@ -1,6 +1,6 @@
+ use crate::model::AgentSessionId;
+-use agent_runtime_protocol::domain::action::ActionError;
+-use agent_runtime_protocol::domain::ports::TransportError;
++use agent_runtime_protocol_core::action::ActionError;
++use agent_runtime_protocol_core::ports::TransportError;
+ #[cfg(feature = "admission")]
+ pub use ai_admission::AiAdmissionError;
+ use model_owner::OwnerType;
+diff --git a/crates/agents/agent_session/core/src/events.rs b/crates/agents/agent_session/core/src/events.rs
+index db67babca08..2b9f044d820 100644
+--- a/crates/agents/agent_session/core/src/events.rs
++++ b/crates/agents/agent_session/core/src/events.rs
+@@ -13,7 +13,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use agent_runtime_protocol::domain::action::AgentActionId;
++use agent_runtime_protocol_core::action::AgentActionId;
+ use bots::domain::models::BotId;
+ use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroAgentSessionLifecycleTopic;
+diff --git a/crates/agents/agent_session/core/src/lifecycle_activity/test.rs b/crates/agents/agent_session/core/src/lifecycle_activity/test.rs
+index eb8e782b0bf..d8042adba56 100644
+--- a/crates/agents/agent_session/core/src/lifecycle_activity/test.rs
++++ b/crates/agents/agent_session/core/src/lifecycle_activity/test.rs
+@@ -89,7 +89,7 @@ fn prompts_leave_own_work_alone_and_deleting_a_session_purges_it() {
+     let started = AgentSessionLifecycleEvent::TurnStarted(TurnStartedMetadata {
+         identity: identity.clone(),
+         turn: TurnId(0),
+-        action_id: agent_runtime_protocol::domain::action::AgentActionId::mint(),
++        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
+         actor: Some(owner),
+         announcement_message_id: None,
+     });
+diff --git a/crates/agents/agent_session/core/src/model.rs b/crates/agents/agent_session/core/src/model.rs
+index dcf0008bc48..38155b201e9 100644
+--- a/crates/agents/agent_session/core/src/model.rs
++++ b/crates/agents/agent_session/core/src/model.rs
+@@ -1,5 +1,5 @@
+ use agent_client_protocol::schema::v1::SessionId;
+-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, SystemEvent, ToServerMessage};
++use agent_runtime_protocol_core::schema::v0::{AcpMessage, SystemEvent, ToServerMessage};
+ use bots::domain::models::BotId;
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -681,7 +681,7 @@ pub struct TurnPrompter {
+     /// Source of the turn's authority.
+     pub kind: PrompterKind,
+     /// The action that opened the turn.
+-    pub action_id: agent_runtime_protocol::domain::action::AgentActionId,
++    pub action_id: agent_runtime_protocol_core::action::AgentActionId,
+     /// The user who prompted it, absent when a bot acted on nobody's behalf.
+     pub user: Option<MacroUserIdStr<'static>>,
+     /// The app tab the person typed the prompt in, when they typed it in one.
+@@ -739,9 +739,9 @@ impl TurnPrompter {
+ #[serde(rename_all = "camelCase")]
+ pub struct StoredQueuedAction {
+     /// The id the action was accepted under.
+-    pub action_id: agent_runtime_protocol::domain::action::AgentActionId,
++    pub action_id: agent_runtime_protocol_core::action::AgentActionId,
+     /// What will be delivered - a prompt's text is the raw user text.
+-    pub action: agent_runtime_protocol::domain::action::AgentAction,
++    pub action: agent_runtime_protocol_core::action::AgentAction,
+     /// The user who queued it, absent when a bot acted on nobody's behalf.
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub actor: Option<MacroUserIdStr<'static>>,
+@@ -786,7 +786,7 @@ impl From<&StoredQueuedAction> for super::ports::QueuedControl {
+ #[serde(rename_all = "camelCase")]
+ pub struct QueuedActionDto {
+     /// The id the action was accepted under.
+-    pub action_id: agent_runtime_protocol::domain::action::AgentActionId,
++    pub action_id: agent_runtime_protocol_core::action::AgentActionId,
+     /// What kind of action waits - `prompt` or `compact`; only
+     /// turn-occupying actions are ever queued.
+     pub kind: String,
+@@ -797,7 +797,7 @@ pub struct QueuedActionDto {
+     /// Files the prompt refers to, for prompts only. Kept through an edit,
+     /// which replaces the text alone.
+     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+-    pub attachments: Vec<agent_runtime_protocol::domain::action::PromptAttachment>,
++    pub attachments: Vec<agent_runtime_protocol_core::action::PromptAttachment>,
+     /// The user who queued it, absent when a bot acted on nobody's behalf.
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub actor_user_id: Option<String>,
+@@ -807,7 +807,7 @@ pub struct QueuedActionDto {
+ 
+ impl From<super::ports::QueuedControl> for QueuedActionDto {
+     fn from(queued: super::ports::QueuedControl) -> Self {
+-        use agent_runtime_protocol::domain::action::AgentAction;
++        use agent_runtime_protocol_core::action::AgentAction;
+         let (prompt, attachments) = match &queued.action {
+             AgentAction::Prompt(action) => {
+                 (Some(action.prompt.clone()), action.attachments.clone())
+diff --git a/crates/agents/agent_session/core/src/model/test.rs b/crates/agents/agent_session/core/src/model/test.rs
+index f525ce24f2d..0b40b9f58b1 100644
+--- a/crates/agents/agent_session/core/src/model/test.rs
++++ b/crates/agents/agent_session/core/src/model/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use agent_runtime_protocol::domain::action::AgentActionId;
++use agent_runtime_protocol_core::action::AgentActionId;
+ 
+ /// `turn_prompter_kind` reads back what was written; an unknown value
+ /// reads as a system turn's, never a person's or a program's.
+diff --git a/crates/agents/agent_session/core/src/notifications.rs b/crates/agents/agent_session/core/src/notifications.rs
+index 660d7f75f1c..9879044ce1e 100644
+--- a/crates/agents/agent_session/core/src/notifications.rs
++++ b/crates/agents/agent_session/core/src/notifications.rs
+@@ -1,6 +1,6 @@
+ //! Durable system-event production and leased delivery contracts.
+ use super::{error::Result, model::AgentSessionId};
+-use agent_runtime_protocol::domain::{
++use agent_runtime_protocol_core::{
+     action::AgentActionId,
+     notification::{Notification, NotificationEvent},
+ };
+diff --git a/crates/agents/agent_session/core/src/ports.rs b/crates/agents/agent_session/core/src/ports.rs
+index f3eacebbc9a..9140cff4621 100644
+--- a/crates/agents/agent_session/core/src/ports.rs
++++ b/crates/agents/agent_session/core/src/ports.rs
+@@ -7,9 +7,9 @@ use super::session::StopReason;
+ use crate::events::AgentSessionLifecycleEvent;
+ use agent_client_protocol::schema::v1::{McpServer, SessionId};
+ use agent_fold_core::model::TurnSignal;
+-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId, PromptAttachment};
+-use agent_runtime_protocol::domain::ports::Transport;
+-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
++use agent_runtime_protocol_core::action::{AgentAction, AgentActionId, PromptAttachment};
++use agent_runtime_protocol_core::ports::Transport;
++use agent_runtime_protocol_core::schema::v0::{ToRuntimeMessage, ToServerMessage};
+ use bots::domain::models::BotId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+@@ -441,7 +441,7 @@ pub trait ActiveSessionTurn: Send + Sync + 'static {
+     fn active_turn(
+         &self,
+         id: AgentSessionId,
+-    ) -> impl Future<Output = Result<Option<agent_runtime_protocol::domain::action::AgentActionId>>> + Send;
++    ) -> impl Future<Output = Result<Option<agent_runtime_protocol_core::action::AgentActionId>>> + Send;
+ }
+ 
+ /// `Send + Sync + 'static` with `Send` futures because callers drive sessions
+@@ -898,7 +898,7 @@ pub trait AgentSessionLogRepo: Send + Sync + 'static {
+     fn list_action_history(
+         &self,
+         agent_session_id: AgentSessionId,
+-        action: agent_runtime_protocol::domain::action::AgentActionId,
++        action: agent_runtime_protocol_core::action::AgentActionId,
+     ) -> impl Future<Output = Result<Vec<StoredAgentSessionLog>>> + Send;
+ 
+     /// Every user the log has attributed a frame to: whoever prompted,
+diff --git a/crates/agents/agent_session/core/src/routines/models.rs b/crates/agents/agent_session/core/src/routines/models.rs
+index 16feb206213..fc4c4ca20b1 100644
+--- a/crates/agents/agent_session/core/src/routines/models.rs
++++ b/crates/agents/agent_session/core/src/routines/models.rs
+@@ -1,6 +1,6 @@
+ //! Transport-independent routine commands and sanitized results.
+ 
+-use agent_runtime_protocol::domain::action::AgentActionId;
++use agent_runtime_protocol_core::action::AgentActionId;
+ use bots::domain::models::BotId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+@@ -96,7 +96,7 @@ pub struct PromptRoutineSession {
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub context: Option<trigger_context::TriggerContext>,
+     /// Record none of this prompt's turn on traces (see
+-    /// [`agent_runtime_protocol::domain::action::AgentPromptAction::withhold_content`]):
++    /// [`agent_runtime_protocol_core::action::AgentPromptAction::withhold_content`]):
+     /// for a prompt that carries what must not be kept outside the session.
+     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+     pub withhold_content: bool,
+diff --git a/crates/agents/agent_session/core/src/routines/service.rs b/crates/agents/agent_session/core/src/routines/service.rs
+index 31311a752da..4e1131a46c6 100644
+--- a/crates/agents/agent_session/core/src/routines/service.rs
++++ b/crates/agents/agent_session/core/src/routines/service.rs
+@@ -1,6 +1,6 @@
+ use agent_fold_core::lifecycle::LifecycleFold;
+ use agent_fold_core::model::Author;
+-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
++use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
+ use model_owner::Owner;
+ 
+ use super::status::action_status;
+diff --git a/crates/agents/agent_session/core/src/routines/service/test.rs b/crates/agents/agent_session/core/src/routines/service/test.rs
+index 7f09b64afff..a7fc6ac7687 100644
+--- a/crates/agents/agent_session/core/src/routines/service/test.rs
++++ b/crates/agents/agent_session/core/src/routines/service/test.rs
+@@ -10,7 +10,7 @@ use crate::ports::{
+ use crate::service::AgentSessionServiceImpl;
+ use crate::testing::{InMemoryAgentSessionRepo, test_agent_session};
+ use agent_fold_core::service::FoldedMessageService;
+-use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
++use agent_runtime_protocol_core::schema::v0::ToRuntimeMessage;
+ use bots::domain::models::BotId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+diff --git a/crates/agents/agent_session/core/src/routines/status.rs b/crates/agents/agent_session/core/src/routines/status.rs
+index 9e6ee5d01f6..c3257cb247c 100644
+--- a/crates/agents/agent_session/core/src/routines/status.rs
++++ b/crates/agents/agent_session/core/src/routines/status.rs
+@@ -2,8 +2,8 @@
+ 
+ use agent_fold_core::lifecycle::LifecycleFold;
+ use agent_fold_core::model::{Author, PendingInteraction, StopReason, TurnSignal};
+-use agent_runtime_protocol::domain::action::AgentActionId;
+-use agent_runtime_protocol::domain::schema::v0::SystemEvent;
++use agent_runtime_protocol_core::action::AgentActionId;
++use agent_runtime_protocol_core::schema::v0::SystemEvent;
+ 
+ use super::models::{RoutineActionStatus, RoutineFailureReason, RoutinePendingReason};
+ use crate::model::{SessionStatus, StoredAgentSessionLog};
+diff --git a/crates/agents/agent_session/core/src/routines/status/test.rs b/crates/agents/agent_session/core/src/routines/status/test.rs
+index b882917bcbe..2e2472562f5 100644
+--- a/crates/agents/agent_session/core/src/routines/status/test.rs
++++ b/crates/agents/agent_session/core/src/routines/status/test.rs
+@@ -123,8 +123,8 @@ fn unrelated_turns_and_connection_state_are_not_completion() {
+         RoutineActionStatus::Pending(RoutinePendingReason::Running)
+     );
+     for event in [
+-        agent_runtime_protocol::domain::schema::v0::SystemEvent::AcpReady,
+-        agent_runtime_protocol::domain::schema::v0::SystemEvent::Unknown("booted".into()),
++        agent_runtime_protocol_core::schema::v0::SystemEvent::AcpReady,
++        agent_runtime_protocol_core::schema::v0::SystemEvent::Unknown("booted".into()),
+     ] {
+         assert_eq!(
+             action_status(vec![], initial, &SessionStatus::Event(event)),
+diff --git a/crates/agents/agent_session/core/src/service.rs b/crates/agents/agent_session/core/src/service.rs
+index c922940805a..8bab3a27707 100644
+--- a/crates/agents/agent_session/core/src/service.rs
++++ b/crates/agents/agent_session/core/src/service.rs
+@@ -42,8 +42,8 @@ use agent_fold_core::model::{
+ };
+ use agent_fold_core::model_selection::model_selection;
+ use agent_fold_core::ports::FoldedMessageRepo;
+-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId, AgentSetModelAction};
+-use agent_runtime_protocol::domain::schema::v0::{
++use agent_runtime_protocol_core::action::{AgentAction, AgentActionId, AgentSetModelAction};
++use agent_runtime_protocol_core::schema::v0::{
+     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
+ };
+ use dashmap::DashMap;
+diff --git a/crates/agents/agent_session/core/src/service/test.rs b/crates/agents/agent_session/core/src/service/test.rs
+index 515808feaab..b8d0bdc5b8e 100644
+--- a/crates/agents/agent_session/core/src/service/test.rs
++++ b/crates/agents/agent_session/core/src/service/test.rs
+@@ -13,11 +13,11 @@ use crate::testing::{
+ use agent_fold_core::fold::fold;
+ use agent_fold_core::service::FoldedMessageService;
+ use agent_fold_core::testing::{TURN, parse_log_as, test_session};
+-use agent_runtime_protocol::domain::ports::{
++use agent_runtime_protocol_core::ports::{
+     Transport, TransportError, TransportReceiver, TransportSender,
+ };
+-use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
+-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToServerMessage};
++use agent_runtime_protocol_core::schema::v0::ToRuntimeMessage;
++use agent_runtime_protocol_core::schema::v0::{AcpMessage, ToServerMessage};
+ use entity_access_core::models::{EntityAccessReceipt, EntityType, OwnerAccessLevel};
+ use macro_uuid::Uuid;
+ use std::sync::{Arc, Mutex};
+@@ -964,7 +964,7 @@ impl AgentSessionLogRepo for BlockingPromptLogs {
+     async fn list_action_history(
+         &self,
+         agent_session_id: AgentSessionId,
+-        action: agent_runtime_protocol::domain::action::AgentActionId,
++        action: agent_runtime_protocol_core::action::AgentActionId,
+     ) -> Result<Vec<StoredAgentSessionLog>> {
+         self.repo
+             .list_action_history(agent_session_id, action)
+@@ -1554,7 +1554,7 @@ fn any_event(session: AgentSessionId) -> AgentSessionLog {
+         agent_session_id: session,
+         user_id: None,
+         content: Message::ToServer(ToServerMessage::Event {
+-            event: agent_runtime_protocol::domain::schema::v0::SystemEvent::AcpReady,
++            event: agent_runtime_protocol_core::schema::v0::SystemEvent::AcpReady,
+         }),
+         logged_at: None,
+     }
+@@ -1658,14 +1658,14 @@ async fn a_recorded_frame_is_stored_and_published_at_once() {
+         Arc::new(NoopLifecyclePublisher),
+         ReplicaId::mint(),
+     );
+-    let notice = agent_runtime_protocol::domain::tool_approval::ToolApprovalNotice {
++    let notice = agent_runtime_protocol_core::tool_approval::ToolApprovalNotice {
+         approval_id: "a1".to_owned(),
+         server_slug: "macro".to_owned(),
+         server_name: "Macro".to_owned(),
+         tool_name: "WebSearch".to_owned(),
+         arguments: serde_json::json!({}),
+         requested_by: None,
+-        status: agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus::Pending,
++        status: agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Pending,
+         resolved_by: None,
+         remembered: false,
+     };
+@@ -1711,7 +1711,7 @@ async fn an_unprojected_frame_is_stored_and_published_without_a_session_update()
+         Arc::new(NoopLifecyclePublisher),
+         ReplicaId::mint(),
+     );
+-    let update = agent_runtime_protocol::domain::review::ReviewUpdatedNotification {
++    let update = agent_runtime_protocol_core::review::ReviewUpdatedNotification {
+         review_id: Uuid::from_u128(0xA),
+         revision: 4,
+     };
+@@ -2641,7 +2641,7 @@ mod fold_signals {
+     use crate::ports::AgentSessionLogWriter as _;
+     use agent_fold_core::model::{StopReason as FoldStop, TurnSignal};
+     use agent_fold_core::testing::parse_log_as;
+-    use agent_runtime_protocol::domain::schema::v0::SystemEvent;
++    use agent_runtime_protocol_core::schema::v0::SystemEvent;
+ 
+     #[tokio::test]
+     async fn appending_a_turn_signals_its_end_once_with_its_last_text() {
+diff --git a/crates/agents/agent_session/core/src/session/actors.rs b/crates/agents/agent_session/core/src/session/actors.rs
+index 7a24db9af25..c8efe1949de 100644
+--- a/crates/agents/agent_session/core/src/session/actors.rs
++++ b/crates/agents/agent_session/core/src/session/actors.rs
+@@ -16,8 +16,8 @@ use std::{collections::VecDeque, sync::Arc, time::Duration};
+ 
+ use agent_client_protocol::RawJsonRpcMessage;
+ use agent_client_protocol::schema::v1::{McpServer, SessionId};
+-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
+-use agent_runtime_protocol::domain::schema::v0::{
++use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
++use agent_runtime_protocol_core::schema::v0::{
+     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -27,7 +27,7 @@ use tracing::Instrument as _;
+ 
+ use crate::error::{AgentSessionError, Result};
+ use crate::model::{AgentSessionId, AgentSessionLog, Message};
+-use agent_runtime_protocol::domain::ports::{TransportReceiver, TransportSender};
++use agent_runtime_protocol_core::ports::{TransportReceiver, TransportSender};
+ 
+ use crate::ports::{
+     AgentConnector, AgentSessionLogWriter, AgentSessionRepo, SessionToolCatalog,
+@@ -710,10 +710,8 @@ where
+             .append(AgentSessionLog {
+                 agent_session_id: self.machine.id(),
+                 user_id: from,
+-                content: if agent_runtime_protocol::domain::notification::input_from_runtime(
+-                    &message,
+-                )
+-                .is_some_and(|input| input.system_turn)
++                content: if agent_runtime_protocol_core::notification::input_from_runtime(&message)
++                    .is_some_and(|input| input.system_turn)
+                 {
+                     Message::Notification(message.clone())
+                 } else {
+diff --git a/crates/agents/agent_session/core/src/session/session.rs b/crates/agents/agent_session/core/src/session/session.rs
+index 36ecb96e7a5..8f50a36f746 100644
+--- a/crates/agents/agent_session/core/src/session/session.rs
++++ b/crates/agents/agent_session/core/src/session/session.rs
+@@ -12,14 +12,14 @@ use agent_client_protocol::schema::v1::{
+     SessionId, SetSessionConfigOptionResponse,
+ };
+ use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage};
+-use agent_runtime_protocol::domain::action::{
++use agent_runtime_protocol_core::action::{
+     AgentAction, AgentActionId, AgentPermissionAction, MODEL_CONFIG_ID, PermissionAnswer,
+     permission_response,
+ };
+-use agent_runtime_protocol::domain::schema::v0::{
++use agent_runtime_protocol_core::schema::v0::{
+     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
+ };
+-use agent_runtime_protocol::domain::turn::RuntimeSessionClosedNotification;
++use agent_runtime_protocol_core::turn::RuntimeSessionClosedNotification;
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ use crate::PROTOCOL_VERSION;
+diff --git a/crates/agents/agent_session/core/src/session/telemetry.rs b/crates/agents/agent_session/core/src/session/telemetry.rs
+index 24b06b0d248..a13d3ea479d 100644
+--- a/crates/agents/agent_session/core/src/session/telemetry.rs
++++ b/crates/agents/agent_session/core/src/session/telemetry.rs
+@@ -48,8 +48,8 @@ use agent_client_protocol::schema::v1::{
+ use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage, RawJsonRpcParams};
+ use agent_fold_core::harness::{ToolFrame, tool_name};
+ use agent_fold_core::model::{Harness, ToolName, ToolStatus};
+-use agent_runtime_protocol::domain::action::{MODEL_CONFIG_ID, withholds_content};
+-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
++use agent_runtime_protocol_core::action::{MODEL_CONFIG_ID, withholds_content};
++use agent_runtime_protocol_core::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
+ use genai_telemetry::messages::{self, MediaSource};
+ use genai_telemetry::{
+     ContentPolicy, GenAiSpanExt as _, attr, bound_messages, bound_tool_definitions,
+diff --git a/crates/agents/agent_session/core/src/session/telemetry/test.rs b/crates/agents/agent_session/core/src/session/telemetry/test.rs
+index eef918dfb7e..acb8f636a80 100644
+--- a/crates/agents/agent_session/core/src/session/telemetry/test.rs
++++ b/crates/agents/agent_session/core/src/session/telemetry/test.rs
+@@ -397,7 +397,7 @@ fn a_prompt_that_withholds_content_records_none_of_its_turn() {
+                 {
+                     params.insert(
+                         "_meta".to_owned(),
+-                        json!({ agent_runtime_protocol::domain::action::WITHHOLD_CONTENT_META: true }),
++                        json!({ agent_runtime_protocol_core::action::WITHHOLD_CONTENT_META: true }),
+                     );
+                     flagged += 1;
+                 }
+diff --git a/crates/agents/agent_session/core/src/session/tests.rs b/crates/agents/agent_session/core/src/session/tests.rs
+index d2be29add72..ee4450494da 100644
+--- a/crates/agents/agent_session/core/src/session/tests.rs
++++ b/crates/agents/agent_session/core/src/session/tests.rs
+@@ -9,10 +9,10 @@ use agent_client_protocol::schema::v1::{
+     ToolCallUpdateFields,
+ };
+ use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage};
+-use agent_runtime_protocol::domain::action::{
++use agent_runtime_protocol_core::action::{
+     AgentAction, AgentActionId, AgentPermissionAction, PermissionAnswer,
+ };
+-use agent_runtime_protocol::domain::schema::v0::{
++use agent_runtime_protocol_core::schema::v0::{
+     AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -1620,7 +1620,7 @@ mod elicitation {
+         ElicitationFormMode, ElicitationRequestScope, ElicitationSchema, ElicitationSessionScope,
+         ElicitationUrlMode, InitializeRequest, SessionId,
+     };
+-    use agent_runtime_protocol::domain::action::{ElicitationAnswer, ElicitationRequestId};
++    use agent_runtime_protocol_core::action::{ElicitationAnswer, ElicitationRequestId};
+     use std::collections::BTreeMap;
+ 
+     fn live_machine() -> SessionMachine<u32> {
+@@ -1824,7 +1824,7 @@ mod elicitation {
+ 
+         let content = BTreeMap::from([(
+             "strategy".to_owned(),
+-            agent_runtime_protocol::domain::action::ElicitationContentValue::Text(
++            agent_runtime_protocol_core::action::ElicitationContentValue::Text(
+                 "balanced".to_owned(),
+             ),
+         )]);
+diff --git a/crates/agents/agent_session/core/src/session/types.rs b/crates/agents/agent_session/core/src/session/types.rs
+index 9a47ec869b9..f2e6666eed1 100644
+--- a/crates/agents/agent_session/core/src/session/types.rs
++++ b/crates/agents/agent_session/core/src/session/types.rs
+@@ -1,8 +1,8 @@
+ //! The machine's vocabulary: phases, inputs, and effects.
+ 
+ use agent_client_protocol::schema::v1::{McpServer, PermissionOptionId, RequestId, SessionId};
+-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
+-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
++use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
++use agent_runtime_protocol_core::schema::v0::{ToRuntimeMessage, ToServerMessage};
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ use crate::error::Result;
+diff --git a/crates/agents/agent_session/core/src/testing.rs b/crates/agents/agent_session/core/src/testing.rs
+index c99ac2ad900..3d20abd4363 100644
+--- a/crates/agents/agent_session/core/src/testing.rs
++++ b/crates/agents/agent_session/core/src/testing.rs
+@@ -20,7 +20,7 @@ use crate::ports::{
+     REPLICA_STALE_AFTER, SessionOwnership,
+ };
+ use agent_client_protocol::schema::v1::SessionId;
+-use agent_runtime_protocol::domain::schema::v0::ToServerMessage;
++use agent_runtime_protocol_core::schema::v0::ToServerMessage;
+ use bots::domain::models::BotId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+@@ -137,7 +137,7 @@ fn is_disconnect(log: &AgentSessionLog) -> bool {
+     matches!(
+         log.content,
+         Message::ToServer(ToServerMessage::Event {
+-            event: agent_runtime_protocol::domain::schema::v0::SystemEvent::Disconnected,
++            event: agent_runtime_protocol_core::schema::v0::SystemEvent::Disconnected,
+         })
+     )
+ }
+@@ -932,7 +932,7 @@ impl InMemoryAgentSessionRepo {
+     fn create_log(&self, log: AgentSessionLog) -> Result<StoredAgentSessionLog> {
+         let model_change = match &log.content {
+             crate::model::Message::ToRuntime(message) => {
+-                agent_runtime_protocol::domain::action::AgentSetModelAction::from_runtime(message)
++                agent_runtime_protocol_core::action::AgentSetModelAction::from_runtime(message)
+             }
+             _ => None,
+         };
+@@ -1023,7 +1023,7 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
+     async fn list_action_history(
+         &self,
+         agent_session_id: AgentSessionId,
+-        action: agent_runtime_protocol::domain::action::AgentActionId,
++        action: agent_runtime_protocol_core::action::AgentActionId,
+     ) -> Result<Vec<StoredAgentSessionLog>> {
+         let _transaction = self.log_transaction.lock().unwrap();
+         let mut rows = self
+@@ -1210,7 +1210,7 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
+             .unwrap_or(0);
+         let has_notifications = rows.iter().any(|row| match &row.entry.content {
+             Message::ToRuntime(message) | Message::Notification(message) => {
+-                agent_runtime_protocol::domain::notification::input_from_runtime(message).is_some()
++                agent_runtime_protocol_core::notification::input_from_runtime(message).is_some()
+             }
+             _ => false,
+         });
+diff --git a/crates/agents/agent_session/core/src/testing/test.rs b/crates/agents/agent_session/core/src/testing/test.rs
+index fdbc39d0c8d..12a0eca9672 100644
+--- a/crates/agents/agent_session/core/src/testing/test.rs
++++ b/crates/agents/agent_session/core/src/testing/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use crate::model::Message;
+-use agent_runtime_protocol::domain::schema::v0::SystemEvent;
++use agent_runtime_protocol_core::schema::v0::SystemEvent;
+ 
+ #[test]
+ fn seeded_frames_remain_ordered_when_the_clock_has_not_advanced() {
+diff --git a/crates/agents/agent_session/core/src/turn_state/test.rs b/crates/agents/agent_session/core/src/turn_state/test.rs
+index ff6d26f8822..ad0702e184a 100644
+--- a/crates/agents/agent_session/core/src/turn_state/test.rs
++++ b/crates/agents/agent_session/core/src/turn_state/test.rs
+@@ -24,8 +24,8 @@ async fn backfill_is_bounded_and_uses_the_authoritative_fold() {
+         let prompted = matches!(
+             &frame.content,
+             crate::model::Message::ToRuntime(
+-                agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage::Acp(
+-                    agent_runtime_protocol::domain::schema::v0::AcpMessage(
++                agent_runtime_protocol_core::schema::v0::ToRuntimeMessage::Acp(
++                    agent_runtime_protocol_core::schema::v0::AcpMessage(
+                         agent_client_protocol::RawJsonRpcMessage::Request(request)
+                     )
+                 )

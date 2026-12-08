@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT m.id\n        FROM email_messages m\n        WHERE m.id = ANY($1)\n          AND m.link_id = ANY($2)\n          AND m.is_draft\n          AND NOT m.is_sent\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c6c52ee85b85fe4d813efcf2e49e29fe7ae21dfcd1fe7699bf8a002ea5a41a46"
+}

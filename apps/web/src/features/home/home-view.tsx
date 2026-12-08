@@ -6,7 +6,6 @@ import { ViewTour } from '@app/features/tours/ViewTour';
 import { createSearchParams, SplitRouter } from '@app/lib/split-router';
 import { TraceFlow } from '@app/observability/flow';
 import { homeCalendarRoute } from '@app/routes/routes';
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { PreviewFrame, PreviewPanel } from '@components/app/PreviewPanel';
 import type { PreviewSelection } from '@components/app/previewTarget';
@@ -16,18 +15,23 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { ListEntityMetadataQueryProvider } from '@entity';
-import { createEffect, Show } from 'solid-js';
+import { Skeleton } from '@ui';
+import { onMount, Show, Suspense } from 'solid-js';
 import { HomeChatStart } from './components/HomeChatStart';
 import { HomeList } from './components/HomeList';
-import { type HomeFrame, HomeListLayout } from './components/HomeListLayout';
+import { HomeListLayout } from './components/HomeListLayout';
 import { HomeListSkeleton } from './components/HomeListSkeleton';
 import { HomeReturnBreadcrumb } from './components/HomeReturnBreadcrumb';
 import { HomeSetupPromotion } from './components/HomeSetupPromotion';
 import { HomeTabs } from './components/HomeTabs';
 import { HomeViewLayout } from './components/HomeViewLayout';
-import { HomeViewProvider, useHomeView } from './home-view-context';
+import {
+  type HomePreviewOptions,
+  HomeViewProvider,
+  useHomeView,
+} from './home-view-context';
 import { homeTour } from './tour';
-import type { HomeTab, HomeViewStateOptions } from './types';
+import type { HomeViewStateOptions } from './types';
 
 const HomeProjectPreview = lazyNamed(
   () => import('./components/HomeProjectPreview'),
@@ -43,10 +47,6 @@ const CalendarView = lazyNamed(
 export type HomeViewProps = {
   /** Explicit navigation state. When present, it wins over entry restoration. */
   initialState?: HomeViewStateOptions;
-  /** The one tab this Home lists: New Home's Recent. */
-  tab?: HomeTab;
-  /** New Home's title and tabs around the list. */
-  frame?: HomeFrame;
 };
 
 function HomeFallback() {
@@ -61,11 +61,10 @@ function HomeFallback() {
 }
 
 function HomeListPane(props: {
-  frame?: HomeFrame;
   hasPreview: boolean;
   onPreviewEntityChange: (
     entity: PreviewSelection | undefined,
-    options?: { activate?: boolean }
+    options?: HomePreviewOptions
   ) => void;
   onNewChat: () => void;
 }) {
@@ -76,11 +75,10 @@ function HomeListPane(props: {
 
   return (
     <HomeListLayout
-      frame={props.frame}
       tabs={
-        <DebugSuspense name="HomeView.tabs">
+        <Suspense fallback={<HomeTabsSkeleton />}>
           <HomeTabs />
-        </DebugSuspense>
+        </Suspense>
       }
       onNewChat={() => {
         props.onNewChat();
@@ -89,7 +87,7 @@ function HomeListPane(props: {
       footer={<HomeSetupPromotion class="px-(--sidebar-gutter) py-2" />}
     >
       <ViewTour tour={homeTour} />
-      <DebugSuspense name="HomeView.list" fallback={<HomeFallback />}>
+      <Suspense fallback={<HomeFallback />}>
         <TraceFlow name="home.list">
           <HomeList
             hasPreview={props.hasPreview}
@@ -97,35 +95,29 @@ function HomeListPane(props: {
             onPreviewActivate={showContent}
           />
         </TraceFlow>
-      </DebugSuspense>
+      </Suspense>
     </HomeListLayout>
   );
 }
 
-function HomeViewRoot(props: { frame?: HomeFrame }) {
+function HomeViewRoot() {
   const inlinePreviewLayout = useInlinePreviewLayout();
   const panel = useSplitPanelOrThrow();
-  const {
-    previewTarget,
-    calendarOpen,
-    openPreview,
-    closePreview,
-    openStartedSession,
-  } = useHomeView();
-  const title = () => props.frame?.title() ?? 'Home';
+  const { previewTarget, calendarOpen, openPreview, closePreview } =
+    useHomeView();
 
   const newChat = closePreview;
   const onPreviewEntityChange = (
     entity: PreviewSelection | undefined,
-    options?: { activate?: boolean }
+    options?: HomePreviewOptions
   ) => {
     if (entity) openPreview(entity, options);
     else closePreview();
   };
 
   // The touch nav item calls this "Notifications".
-  createEffect(() =>
-    panel.handle.setDisplayName(isTouchDevice() ? 'Notifications' : title())
+  onMount(() =>
+    panel.handle.setDisplayName(isTouchDevice() ? 'Notifications' : 'Home')
   );
 
   return (
@@ -135,37 +127,27 @@ function HomeViewRoot(props: { frame?: HomeFrame }) {
           <SplitPanel.Body>
             <HomeViewLayout
               inlinePreview={inlinePreviewLayout()}
-              listLayout={props.frame?.list}
               list={
-                <DebugSuspense name="HomeView.list-pane">
+                <Suspense fallback={<HomeListPaneSkeleton />}>
                   <HomeListPane
-                    frame={props.frame}
                     hasPreview={previewTarget() !== undefined || calendarOpen()}
                     onPreviewEntityChange={onPreviewEntityChange}
                     onNewChat={newChat}
                   />
-                </DebugSuspense>
+                </Suspense>
               }
             >
-              <DebugSuspense name="HomeView.outlet" fallback={<HomeFallback />}>
+              <Suspense fallback={<HomePreviewSkeleton />}>
                 <SplitRouter.Outlet
                   fallback={() => (
-                    <Show
-                      when={isTouchDevice()}
-                      fallback={
-                        <HomeChatStart
-                          title={title()}
-                          onStartedSession={openStartedSession}
-                        />
-                      }
-                    >
+                    <Show when={isTouchDevice()} fallback={<HomeChatStart />}>
                       <div class="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-ink-muted">
                         Select a notification to open it here.
                       </div>
                     </Show>
                   )}
                 />
-              </DebugSuspense>
+              </Suspense>
             </HomeViewLayout>
           </SplitPanel.Body>
         </SplitPanel.Root>
@@ -174,14 +156,22 @@ function HomeViewRoot(props: { frame?: HomeFrame }) {
   );
 }
 
-/**
- * Home's frame while sign-in is confirmed: the view's layout, header, and list
- * skeleton. Home's persisted state and list query key on the user, so the view
- * itself waits for identity; the frame keeps the screen from going blank.
- */
-export function HomePendingView() {
-  const inlinePreviewLayout = useInlinePreviewLayout();
-  const listSkeleton = (
+function HomeTabsSkeleton() {
+  return (
+    <Skeleton.Root
+      label="Loading Home tabs"
+      class="flex h-10 min-w-0 flex-1 items-center gap-2"
+    >
+      <Skeleton.Box radius="full" class="h-8 w-16" />
+      <Skeleton.Box radius="full" class="h-8 w-20" />
+      <Skeleton.Box radius="full" class="h-8 w-16" />
+    </Skeleton.Root>
+  );
+}
+
+/** The list pane's header and rows, before the pane itself can render. */
+function HomeListPaneSkeleton() {
+  return (
     <div class="flex size-full min-h-0 flex-col">
       <Show when={!isTouchDevice()}>
         <SidebarCreateHeader
@@ -195,12 +185,25 @@ export function HomePendingView() {
       </div>
     </div>
   );
+}
+
+function HomePreviewSkeleton() {
+  return <Skeleton.DocPage label="Loading preview" />;
+}
+
+/**
+ * Home's frame while sign-in is confirmed: the view's layout, header, and list
+ * skeleton. Home's persisted state and list query key on the user, so the view
+ * itself waits for identity; the frame keeps the screen from going blank.
+ */
+export function HomePendingView() {
+  const inlinePreviewLayout = useInlinePreviewLayout();
   return (
     <SplitPanel.Root>
       <SplitPanel.Body>
         <HomeViewLayout
           inlinePreview={inlinePreviewLayout()}
-          list={listSkeleton}
+          list={<HomeListPaneSkeleton />}
         >
           <div class="size-full" />
         </HomeViewLayout>
@@ -239,9 +242,16 @@ function HomeCalendarRouteContent() {
 
 export function HomeCalendarRouteView() {
   return (
-    <DebugSuspense name="HomeView.calendar-route">
+    <Suspense
+      fallback={
+        <Skeleton.CalendarGrid
+          label="Loading calendar"
+          dayCount={isTouchDevice() ? 1 : 7}
+        />
+      }
+    >
       <HomeCalendarRouteContent />
-    </DebugSuspense>
+    </Suspense>
   );
 }
 
@@ -252,7 +262,7 @@ function HomeDetailRouteContent() {
     useHomeView();
 
   return (
-    <DebugSuspense name="HomeView.detail-content">
+    <Suspense fallback={<HomePreviewSkeleton />}>
       <Show
         when={previewTarget()?.blockType === 'initiative'}
         fallback={
@@ -262,30 +272,31 @@ function HomeDetailRouteContent() {
             orchestrator={orchestrator}
             splitPanelContext={panel}
             headerLeading={<HomeReturnBreadcrumb onReturn={closePreview} />}
+            onReturnToList={closePreview}
           />
         }
       >
         <HomeProjectPreview />
       </Show>
-    </DebugSuspense>
+    </Suspense>
   );
 }
 
 export function HomeDetailRouteView() {
   return (
-    <DebugSuspense name="HomeView.detail-route">
+    <Suspense fallback={<HomePreviewSkeleton />}>
       <HomeDetailRouteContent />
-    </DebugSuspense>
+    </Suspense>
   );
 }
 
 /** Composable heterogeneous Home built on the shared view and Soup primitives. */
 export function HomeView(props: HomeViewProps) {
   return (
-    <DebugSuspense name="HomeView.root">
-      <HomeViewProvider initialState={props.initialState} tab={props.tab}>
-        <HomeViewRoot frame={props.frame} />
+    <Suspense fallback={<HomePendingView />}>
+      <HomeViewProvider initialState={props.initialState}>
+        <HomeViewRoot />
       </HomeViewProvider>
-    </DebugSuspense>
+    </Suspense>
   );
 }

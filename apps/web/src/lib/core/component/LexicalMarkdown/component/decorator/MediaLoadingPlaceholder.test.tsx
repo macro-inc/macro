@@ -17,8 +17,9 @@ describe('MediaLoadingPlaceholder', () => {
     const card = screen.getByRole('status', {
       name: 'Loading walkthrough.png',
     });
-    expect(card.getAttribute('data-media-loading')).toBe('image');
-    expect(card.className).toContain('aspect-video');
+    const frame = card.closest('[data-media-loading]');
+    expect(frame?.getAttribute('data-media-loading')).toBe('image');
+    expect(frame?.className).toContain('aspect-video');
     expect(screen.getByText('walkthrough.png')).toBeTruthy();
   });
 

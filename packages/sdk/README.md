@@ -92,7 +92,8 @@ An agent's program (ExecuteCode, a routine) can't ask, approve or claim: those r
 so an agent account uses its own API key. A person can ask instead, with
 `macro.accountManagers.askToBeManagedBy(agent)`. Only the
 manager can claim, so the agent approves and claims with its own client, using the grant id
-from the card in the DM: `macro.accountManagers.byId(id)`.
+from the card in the DM: `macro.accountManagers.byId(id)`, or the newest grant
+between it and the person, in any status: `macro.accountManagers.between(person)`.
 
 The token is an API key for the managed account, with full access except its
 managers, API keys and other credentials, sign-in, and deleting the account. It
@@ -273,6 +274,16 @@ composer switch unchanged. Read it with `template.shareWithTeam()` and update it
 with `template.update({ shareWithTeam: false })`. Property-only updates retain it.
 Without a current team the composer hides the switch and ignores the saved value.
 
+`dates` accepts independent `start` and `due` defaults: `null` for no date,
+`{ type: 'fixed', date: '2026-12-01' }` for a fixed calendar date, or
+`{ type: 'relative', days: 14 }` for a whole-day offset. Start offsets use the
+apply date; due offsets use the draft's start, falling back to the apply date.
+The app resolves calendar days in the applying user's time zone and follows
+start changes until the due date is edited directly. Read the tagged rules with
+`template.dates()`. Unrelated updates preserve them. Legacy absolute property
+defaults remain fixed when `dates` is absent; no stored values are migrated.
+The generated MCP methods expose the same additive tagged union.
+
 Pass a client-generated UUID as `idempotencyKey` and retain it with the same input
 when retrying creation. The server returns the same template rather than creating
 a duplicate; changed content or ownership conflicts.
@@ -285,6 +296,7 @@ const creation: Parameters<typeof macro.taskTemplates.create>[0] = {
   name: 'Bug report',
   title: 'Investigate issue',
   shareWithTeam: false, // create private tasks even from a team-owned template
+  dates: { start: { type: 'relative', days: 0 }, due: { type: 'relative', days: 14 } },
   team: await macro.teams.current(), // omit for a personal template
   properties: [{ property: effort, defaultValue: { type: 'number', value: 0 } }],
   descriptionMarkdown: '## Details\n\n- [ ] Describe the task',
@@ -299,6 +311,44 @@ Current team members can use team templates; the creator and current team admins
 can edit or delete them. Ownership cannot change. Updates and `template.delete()`
 use the observed revision; after a conflict, read a fresh handle before retrying.
 Template edits and deletion never change tasks already created from them.
+
+### Project templates
+
+`macro.projectTemplates` creates, lists, captures, and manages personal or team-owned
+project templates. `capture(project, { timeZone })` reads reusable defaults and
+ordered starter tasks from an existing initiative without saving a template.
+Property, assignee, and referenced task-template values come back as handles.
+A template's `team` controls ownership, not its `shareWithTeam` project default.
+`title` is the default project name, separate from the template name.
+
+Project and starter-task `dates` preserve independent tagged `start` and `due`
+defaults: `{ type: 'fixed', date: '2026-12-01' }`,
+`{ type: 'relative', days: 7 }`, or `null`. Unrelated updates keep saved rules.
+Update and delete use the handle's observed revision; after a conflict, read a
+fresh handle. Edits never change projects already created from the template.
+
+```ts
+const project = macro.initiatives.byId(existingProjectId);
+const draft = await macro.projectTemplates.capture(project, { timeZone: 'UTC' });
+const template = await macro.projectTemplates.create({
+  name: 'Planning',
+  idempotencyKey: crypto.randomUUID(), // reuse with the same input on retry
+  ...draft,
+});
+const input = {
+  creationId: crypto.randomUUID(), // reuse this with identical project fields on retry
+  timeZone: 'UTC',
+  project: { name: 'Next plan' },
+};
+const result = await template.apply(input);
+// Even on partial_failure, result.project and result.createdTasks are handles.
+// Retry with the admitted revision to finish missing starter tasks, even if the
+// template changed or was deleted. Keep creationId and project fields identical.
+const retry = await macro.projectTemplates.byId(template.id).apply({
+  ...input,
+  revision: result.templateRevision,
+});
+```
 
 ### Databases
 
@@ -476,6 +526,24 @@ await channel.send(msg`Hey ${user}, take a look at ${doc}. cc ${here}`);
 
 These will render as @mentions in the Macro UI.
 
+Wrap an item in `card()` to show it as a card instead of a chip: an email
+thread, a calendar event, a task, an agent session or a pull request
+(`pullRequestCard(url)` when you have only its URL). A card is a block of its
+own, between paragraphs. `dateChip(date, label)` is a day or time.
+
+```ts
+import { card, dateChip, msg } from '@macro-inc/sdk';
+
+const thread = macro.email.byId('thread_1');
+await channel.send(
+  msg`Found it:${card(thread)}Reply by ${dateChip('2025-12-01', 'Mon, Dec 1')}?`,
+);
+```
+
+An email thread or a pull request adds no entry to the message's mentions, so
+posting one never shares the thread with the channel: people without access see
+only that it is an email.
+
 ### Generating images
 
 `macro.images.generate()` makes an image with Google's Nano Banana model, charged
@@ -570,6 +638,19 @@ await macro.routines.create({
 
 Event triggers use `{ type: 'events', filters: [{ events, entities, condition }] }`;
 `entities` takes typed references such as `{ type: 'document', entity: doc }`.
+A filter on `email.message_received` or `email.labeled` alone can take `inboxes`,
+`Link` handles from `macro.email.links()`, to watch only those of the owner's
+inboxes; without it, it watches every inbox the owner reads. `routine.trigger()`
+returns picked inboxes as `Link` handles too. `email.labeled` runs when a thread
+gains one of the owner's Gmail labels or Outlook categories, as mail arrives or
+later; its filter can take `labels`, `Label` handles from `macro.email.labels()`,
+to run only on those. Labels an agent or another routine adds start it too,
+but not a routine's own labels, an agent's labels in the owner's own mail, Gmail's
+system labels and categories (Inbox, Unread, Important, …), drafts, mail that
+arrives in spam or trash, or historical imports.
+Saving it needs the owner's `enable-email-labeled-trigger` PostHog flag on top
+of the `enable-event-routines` every event trigger needs; without it the save
+fails with a 400 (`email label triggers are not enabled`).
 Use `{ type: 'multiple', triggers: [...] }` to combine schedules and events.
 `routine.update(options)` replaces task and trigger settings; `delete()` removes it.
 Routines run as their owner, so share one as a template instead:
@@ -634,7 +715,7 @@ const draft = await macro.email.createDraft({
   to: [{ email: 'ada@example.com' }],
   bodyHtml: '<p>Thanks for meeting.</p>',
 }, inbox);
-await draft.update({ subject: 'Follow-up notes', bodyText: 'Thanks for meeting.' });
+await draft.update({ subject: 'Follow-up notes', bodyMarkdown: 'Thanks for **meeting**.' });
 const upload = await draft.addAttachment({ fileName: 'notes.txt', sha, size });
 // Upload bytes to upload.uploadUrl, then verify before sending:
 await upload.attachment.complete();
@@ -642,7 +723,9 @@ await draft.schedule('2026-11-01T09:00:00Z');
 await draft.unschedule();
 ```
 
-HTML input is UTF-8 encoded for the wire contract. Draft writes retain the draft's
+HTML input is UTF-8 encoded for the wire contract. The server renders `bodyMarkdown`
+to HTML and plain text when it saves the draft, as `sendConfirmed` renders its body;
+`bodyText` is sent verbatim. Draft writes retain the draft's
 inbox selection, including delegated inboxes. `update` replaces content; omitted
 recipients and body fields follow the server's replacement semantics.
 `draft.forwardAttachment(attachment)` returns a draft-scoped attachment handle.
@@ -804,11 +887,20 @@ and task handles; `initiative.update({ name, members, sharePermission })` and
 dueAfter, dueBefore, sort })` iterates the matching initiatives with their Status,
 Priority, assignees, due date and progress over the tasks the caller can view;
 `initiatives.summaries()` reads every name in one request.
+`initiative.properties()`, `setProperty()` and `deleteProperty()` read and set
+its Status, Priority, Assignees, dates, Companies, Contacts and custom
+properties as on a task; initiatives can't be favorited.
 `initiative.description()` returns its description as Markdown, and
 `comments()`, `comment(body)` and `commentById(id)` read and write its
 discussion; `comment.reply(body)` answers a thread. Its comments are the same
 `DiscussionComment` handles CRM companies and contacts use (formerly
 `CrmComment`).
+
+Pass `{ silent: true }` to `comment` or `reply` on a task, document,
+initiative, company or contact for bookkeeping that should notify nobody:
+owners, assignees, thread participants and mentioned people get no push, email
+or inbox entry, and the comment still appears in the discussion. A mentioned
+person still gets the access a mention grants on a link-shared document.
 
 ### Access requests and message threads
 
@@ -988,23 +1080,134 @@ const stop = await macro.events.listen();
 // later: stop();
 ```
 
-`listen()` opens `GET /webhook/events/stream` with the same `WebhookFilters`
+`listen()` opens `GET /events/stream` (falling back to the original
+`GET /webhook/events/stream` on older servers) with the same `WebhookFilters`
 model as persisted webhooks. If you omit `filters`, it derives one filter from
 the event names already registered with `.on()`. Pass `scope: 'team'` for a
-team workspace (defaults to `'user'`). Delivery is best-effort: there is no
-replay if you disconnect. Reconnecting sends `Last-Event-ID`, but the service
-replays only for clients that also ask `resume=true`, which `listen()` does
-not, so a reconnected listener gets the live stream as before.
+team workspace (defaults to `'user'`). It reconnects by itself; see
+[guarantees](#delivery-guarantees) for what a reconnect can miss.
+
+```ts
+const stop = await macro.events.listen({
+  resume: { lastEventId: await loadLastEventId() }, // optional: replay a gap
+  onEventId: (id) => saveLastEventId(id),           // after the handlers ran
+  onDrop: (at) => markGap(at),                      // once per drop
+  onOpen: (at) => resyncSinceGap(),                 // first open and each reopen
+  onHandlerError: (error) => log(error),            // the stream goes on
+  onError: (error) => log(error),                   // the listener stopped
+});
+```
+
+- `onOpen` is told each time the stream opens (the first time, and again after
+  each drop); `onDrop` once per drop, however many reconnect attempts fail
+  before it is back. Resync from history after a reopen, not at the drop: an
+  event published between a resync and the reopen would reach neither.
+- Every reconnect asks the server (`resume=true` with `Last-Event-ID`) to
+  replay the events after the last one the stream saw; `resume.lastEventId`
+  (one `onEventId` stored before a restart) does the same on the first
+  connection; a reconnect before the first event replays from when the
+  stream opened. The server replays the events it still holds from shortly
+  before that id was minted, at most the last two minutes, and doesn't say
+  when a gap was longer, so resync as well. The stream drops the repeats a
+  replay brings; after a restart, drop repeats by id yourself. Persisted
+  webhooks are the durable path.
+- `onEventId` is told each event's SSE id (its broker event id) once its
+  handlers are done, whether or not they succeeded, so an event that always
+  fails is not replayed forever.
+- A handler that throws goes to `onHandlerError` (logged otherwise) and the
+  stream goes on. `onError` is told once if the listener stops on its own.
+  Callbacks must not throw; one that does is ignored.
+- Streams open with an `: open` comment and hear `event: heartbeat` (data
+  `{}`, no id) about every 20 seconds; the SDK skips both, and neither moves
+  the cursor.
+
+### Subscribe (beta)
+
+`macro.events.subscribe()` is the primitive `on()`/`listen()` are built on: an
+async iterator of hydrated events, with a `cursor` (the last event's id) you
+save to resume after a restart.
+
+```ts
+const stream = macro.events.subscribe({
+  events: ['document.*', 'message.posted'], // names, family wildcards, or '*'
+  ids: [channel],                           // optional: only these items
+  entityTypes: ['document'],                // optional
+  cursor: await load(),                     // optional: resume
+  signal,                                   // optional: stop
+});
+for await (const event of stream) {
+  if (event.event_type === 'document.created') console.log(event.document.id);
+  await save(stream.cursor);
+}
+```
+
+- `event.event_type` narrows `event.metadata` and the hydrated handles. A
+  family the SDK has no hydrator for still arrives, with its raw `metadata`.
+- The stream reconnects with backoff and resumes after its cursor
+  (`resume=true` with `Last-Event-ID`), and never yields the same `event_id`
+  twice within one stream (after a restart from a saved cursor, dedupe by
+  `event_id` yourself). When the server reports the stream fell behind
+  (`lagged`, with the last event it delivered) it reconnects at once from
+  there.
+- Replay covers at most the last two minutes, and a longer gap is not
+  reported: resync through the list APIs, or use persisted webhooks for
+  durable delivery.
+- The loop ends without an error when `signal` aborts, you `break`, you call
+  `stream.close()`, or the server revokes the credential
+  (`stream.closeReason === 'revoked'`; reconnect with a fresh credential).
+  `listen()` instead reconnects by itself when the credential is a token
+  function (`auth: { type: 'user', token: () => getFreshToken() }`), which it
+  resolves again on every reconnect. It stops and reports
+  `EventStreamRevokedError` (with its `reason`) to `listen({ onError })`
+  (logged otherwise) with a fixed token, when its bot was deleted, or after 3
+  revoked closes in a row that each came within 2 minutes of connecting, with
+  no event between them (its refreshed tokens are rejected too).
+- `macro.events.catalog()` lists the events your credential can receive, with
+  their entity types, who receives them and their stage.
+
+`subscribe()` and `catalog()` are beta. Family wildcards, the catalog and the
+`preview` families need the `public-event-stream` feature flag. Without it
+`'*'` matches every stable event but family wildcards match nothing, preview
+events are not delivered, and `catalog()` answers 404; resuming works either
+way. A bot listens as the user it acts for.
+
+### Delivery guarantees
+
+- Order: events of one item arrive in order. There is no order across items
+  or families.
+- Streams: at least once across a gap of up to two minutes when you resume
+  with your cursor (reconnects always do; `listen({ resume })` after a
+  restart); best effort beyond it, and without either. Persisted webhooks: at
+  least once.
+- Upstream, Macro publishes an event after the change commits, at most once:
+  a committed change can have no event. If you need certainty, reconcile with
+  the list APIs.
 
 Handlers receive the same hydrated payloads as webhook deliveries — ORM
-handles for every entity the event names.
+handles for every entity the event names. When the listener is
+an agent teammate, events from `listen()` also carry `traceparent` (W3C), a
+span in the trace of the request that published the event, so a handler can
+continue that trace. Other listeners, webhook deliveries and older servers
+leave it undefined, and it is unvalidated.
 
-Five families are delivered: `document.*`, `channel.*`, `message.*`, `user.*`,
-and `agent_session.*`. Message events (`posted`, `patched`, `deleted`, `mentioned`,
-`attachment_created`, `attachment_removed`) cover channel messages and document
-comments alike: `metadata.parent` names the channel or document, and the
-hydrated `target` carries a `Channel` plus `Message` (and the `Thread` for a
-reply) or a `Document` plus `Comment`. `macro.events.onSelfMention` subscribes to
+Stable families: `document.*`, `channel.*`, `call.*` notifications,
+`message.*`, `user.*` and `agent_session.*`. Preview families (behind the
+`public-event-stream` beta, thin payloads you hydrate through the handles):
+`project.*`, `chat.*`, `database.*`, `form.*`, `initiative.*`,
+`entity_property.*`/`entity_properties.*`, `property.*`/`property_option.*`,
+`call.record_*`, `github_pull_request.*`, `document.content_changed` and
+`document.appearance_changed`, and your own `email.*`, `calendar_event.*`,
+`activity.*`, `notification.*`, `mention.*`, `team.*`, `bot.*` and
+`github_webhook.*`. `macro.events.catalog()` is the authoritative list for
+your credential. Message events (`posted`, `patched`, `deleted`, `mentioned`,
+`attachment_created`, `attachment_removed`, `reaction_added`,
+`reaction_removed`) cover channel messages, document comments and other
+discussions alike: `metadata.parent` names the channel, document, call, CRM
+record or initiative, and the hydrated `target` carries a `Channel` plus
+`Message` (and the `Thread` for a reply), a `Document` plus `Comment`, a
+`CallRecord` plus `CallMessage`, or a `DiscussionComment` (`type:
+'discussion'`) for a CRM company, CRM contact or initiative.
+`macro.events.onSelfMention` subscribes to
 `message.mentioned` deliveries that name the caller.
 `user.picture_changed` tells you a user's own profile picture changed (set or
 removed) and is delivered only to the changed user's own workspaces; it hydrates
@@ -1013,8 +1216,7 @@ is undefined when the picture was removed or set by URL).
 Agent-session events describe a coding agent's life: `opened`, `turn_started`,
 `turn_ended`, `settled` (a turn ended with nothing queued behind it),
 `waiting_for_input` (the agent asked its owner a question), `input_received`,
-`mentioned` (a prompt named other users who can see the session), `stopped`,
-`renamed`, and `deleted`. Each carries the session's identity and
+`stopped`, `renamed`, and `deleted`. Each carries the session's identity and
 hydrates to an `AgentSession` handle, the owner `User`, and, for a session
 opened from a channel thread, the `Channel`, `Thread`, and magic-chip
 `Message` the turn renders into.
@@ -1139,8 +1341,12 @@ entries as well as uncovered endpoints.
 
 Event names and payloads are **generated from the backend**: the Rust webhook
 crate exposes a `WebhookEvent` union in the storage OpenAPI spec, and
-`src/events/types.ts` derives `EventName` / `EventPayload` from it. SSE
-(`listen()`) and persisted webhooks (`webhook()`) dispatch the same union.
+`src/events/types.ts` derives `EventName` / `EventPayload` from it. A family
+joins the union through `public_event_registry!` in
+`crates/platform/events/event_stream/core/src/catalog.rs`. `subscribe()`, SSE (`listen()`)
+and persisted webhooks (`webhook()`) dispatch the same union; one hydrator per
+family in `src/events/hydrate/` attaches handles, and a family without one is
+delivered raw.
 
 ### AI generation and decisions
 
@@ -1151,7 +1357,7 @@ supplied context, explicitly set `toolset: { type: 'none' }`:
 ```ts
 const answer = await macro.ai.structuredCompletion({
   prompt: 'Summarize these supplied notes: ...',
-  model: 'google/gemini-3.8-flash',
+  model: 'google/gemini-4-hydrogen',
   toolset: { type: 'none' },
   output_schema: {
     name: 'Summary',

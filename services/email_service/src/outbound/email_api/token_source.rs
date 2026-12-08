@@ -4,11 +4,11 @@
 mod test;
 
 use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
-use email_api_client::domain::models::{AccessToken, TokenError, TokenFreshness};
-use email_api_client::domain::ports::ProviderTokenSource;
-use models_email::email::service::cache::TokenCacheKey;
-use models_email::email::service::pubsub::{LinkManagerMessage, LinkManagerSender};
-use models_email::service::link::Link;
+use email_api_client_core::models::{AccessToken, TokenError, TokenFreshness};
+use email_api_client_core::ports::ProviderTokenSource;
+use email_types::email::service::cache::TokenCacheKey;
+use email_types::email::service::pubsub::{LinkManagerMessage, LinkManagerSender};
+use email_types::service::link::Link;
 use redis::aio::MultiplexedConnection;
 use sqlx::PgPool;
 use sqs_client::SQS;
@@ -190,7 +190,7 @@ impl EmailServiceTokenSource {
 }
 
 fn require_gmail(link: &Link) -> Result<(), TokenError> {
-    if link.provider != models_email::service::link::UserProvider::Gmail {
+    if link.provider != email_types::service::link::UserProvider::Gmail {
         return Err(TokenError::Permanent {
             message: "mailbox provider does not match Gmail credentials".into(),
         });
@@ -226,12 +226,15 @@ fn token_health_action(
 ///
 /// A failed clear is logged and swallowed: the next acquisition retries it.
 async fn clear_stale_reauth_flag(db: &PgPool, link_id: Uuid) {
-    email_db_client::links::update::clear_link_needs_reauth(db, link_id)
+    let cleared = email_db_client::links::update::clear_link_needs_reauth(db, link_id)
         .await
         .inspect_err(|error| {
             tracing::warn!(error=?error, %link_id, "Failed to clear needs_reauth after successful token fetch");
         })
-        .ok();
+        .is_ok();
+    if cleared {
+        email_outbound::mailbox_pg::parked_work_recovery::resume_link(db, link_id).await;
+    }
 }
 
 /// Token source that returns one preconfigured access token.

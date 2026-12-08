@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { interfaceLanguageReady, setInterfaceLanguage } from '@app/lib/i18n';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type CalendarEvent,
   DEFAULT_GUEST_POLICY,
@@ -38,6 +39,10 @@ function event(overrides: Partial<CalendarEvent>): CalendarEvent {
   };
 }
 
+afterEach(() => {
+  setInterfaceLanguage('en');
+});
+
 describe('eventForwardSummary', () => {
   it('writes the time in the viewer zone with the location, organizer and description as text', () => {
     const summary = eventForwardSummary(
@@ -54,7 +59,7 @@ describe('eventForwardSummary', () => {
     expect(summary).toBe(
       [
         'Design review',
-        'When: Fri, October 23 · 10:00 AM–11:00 AM (EDT)',
+        'When: Fri, Oct 23 @ 10 – 11am (EDT)',
         'Where: Room 4',
         'Organizer: Jacob Lee <jacob@example.com>',
         '',
@@ -65,30 +70,35 @@ describe('eventForwardSummary', () => {
     );
   });
 
-  it('describes a recurring all-day event without a zone', () => {
-    const summary = eventForwardSummary(
-      event({
-        title: '  ',
-        allDay: true,
-        start: '2026-10-26',
-        end: '2026-10-27',
-        recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=MO'],
-        description: 'Bring a laptop\nand a charger',
-      }),
-      '24-hour'
-    );
+  it.each(['en', 'de'] as const)(
+    'describes a recurring all-day event without a zone, in English with the interface in %s',
+    async (language) => {
+      setInterfaceLanguage(language);
+      await interfaceLanguageReady(10_000);
+      const summary = eventForwardSummary(
+        event({
+          title: '  ',
+          allDay: true,
+          start: '2026-10-26',
+          end: '2026-10-27',
+          recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=MO'],
+          description: 'Bring a laptop\nand a charger',
+        }),
+        '24-hour'
+      );
 
-    expect(summary).toBe(
-      [
-        'Untitled event',
-        'When: Mon, October 26 · All day',
-        'Repeats: Weekly on Monday',
-        '',
-        'Bring a laptop',
-        'and a charger',
-      ].join('\n')
-    );
-  });
+      expect(summary).toBe(
+        [
+          'Untitled event',
+          'When: Mon, Oct 26 · All day',
+          'Repeats: Weekly on Monday',
+          '',
+          'Bring a laptop',
+          'and a charger',
+        ].join('\n')
+      );
+    }
+  );
 
   it('leaves out the guest list and every join link', () => {
     const callUrl = 'https://macro.com/app/meet/AbCdEfGhIjKlMnOpQr';

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1 FROM comms_channel_participants\n                WHERE channel_id = $1 AND user_id = $2 AND left_at IS NULL\n            ) AS \"found!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "found!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fad6bc14baff58fe3f1e622eb88b8ac068cd9e05f3ad393c566a8290aadbc60c"
+}

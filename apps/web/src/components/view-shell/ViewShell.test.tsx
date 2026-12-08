@@ -1,7 +1,14 @@
+import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
 import {
+  SplitLayoutContext,
   SplitPanelContext,
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
+import type { SplitManager } from '@components/app/split-layout/layoutManager';
+import {
+  createListReturns,
+  type ListReturns,
+} from '@components/app/split-layout/list-return';
 import { SplitPanel } from '@components/app/split-panel';
 import {
   cleanup,
@@ -19,8 +26,10 @@ import {
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CollectionPanes } from './CollectionPanes';
 import {
   useViewShell,
+  ViewNavigationControls,
   ViewShell,
   type ViewShellRootProps,
   ViewSidebarToggle,
@@ -37,6 +46,16 @@ vi.mock('@core/mobile/isTouchDevice', () => ({
 }));
 
 vi.mock('@core/hotkey/hotkeys', () => ({ registerHotkey: vi.fn() }));
+
+// The bars' split actions and hosted header overflow are outside these tests.
+vi.mock(
+  '@components/app/split-layout/components/SplitHeaderContextMenu',
+  () => ({ SplitHeaderContextMenu: (props: ParentProps) => props.children })
+);
+vi.mock('../priority-collapse/PriorityCollapseOverflowSensor', () => ({
+  createPriorityCollapseController: () => ({ setRow: () => {}, collapser: {} }),
+  PriorityCollapseOverflowSensor: () => null,
+}));
 
 vi.mock('@solid-primitives/resize-observer', () => ({
   createResizeObserver: () => {},
@@ -1262,6 +1281,190 @@ describe('list navigation', () => {
     setOpen(false);
     setWidth(1000);
     expect(shell?.aside.fillsShell()).toBe(false);
+  });
+
+  function ListSplit(props: {
+    asideList: ViewShellRootProps['asideList'];
+    children: JSX.Element;
+    listReturns?: ListReturns;
+  }) {
+    return (
+      <SplitLayoutContext.Provider
+        value={
+          {
+            manager: { listReturns: props.listReturns },
+          } as unknown as { manager: SplitManager }
+        }
+      >
+        <SplitPanelContext.Provider
+          value={
+            {
+              handle: { id: 'split', isFirst: () => true },
+              isPanelActive: () => true,
+              splitHotkeyScope: 'split',
+              layoutRefs: {},
+            } as unknown as SplitPanelContextType
+          }
+        >
+          <ViewShell.Root
+            asidePreferenceKey="notifications"
+            asideList={props.asideList}
+          >
+            <ViewShell.Aside>
+              <h2>List</h2>
+              <ViewSidebarToggle action="collapse" />
+            </ViewShell.Aside>
+            <ViewShell.Main>{props.children}</ViewShell.Main>
+          </ViewShell.Root>
+        </SplitPanelContext.Provider>
+      </SplitLayoutContext.Provider>
+    );
+  }
+
+  it('gives a hosted preview top bar Back when narrow and Show navigation when wide', () => {
+    const [width, setWidth] = createSignal(600);
+    measurement.width = width;
+    const onBack = vi.fn();
+    render(() => (
+      <ListSplit asideList={{ open: true, onBack }}>
+        <SplitHeaderScope.Root>
+          <SplitHeaderScope.TopBar />
+        </SplitHeaderScope.Root>
+      </ListSplit>
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalledOnce();
+
+    setWidth(1000);
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide navigation' }));
+    expect(
+      screen.getByRole('button', { name: 'Show navigation' })
+    ).toBeTruthy();
+  });
+
+  it('leaves a hosted top bar outside a list aside to its content', () => {
+    measurement.width = () => 1000;
+    render(() => (
+      <ViewShell.Root asidePreferenceKey="home" aside={false}>
+        <ViewShell.Main>
+          <SplitPanelContext.Provider
+            value={
+              {
+                handle: { isFirst: () => true },
+                layoutRefs: {},
+              } as unknown as SplitPanelContextType
+            }
+          >
+            <SplitHeaderScope.Root>
+              <SplitHeaderScope.TopBar />
+            </SplitHeaderScope.Root>
+          </SplitPanelContext.Provider>
+        </ViewShell.Main>
+      </ViewShell.Root>
+    ));
+
+    expect(
+      screen.queryByRole('button', { name: 'Show navigation' })
+    ).toBeNull();
+  });
+
+  it('offers a view nested in Main Back to the list in place of its navigation', () => {
+    measurement.width = () => 600;
+    const onBack = vi.fn();
+    render(() => (
+      <ListSplit asideList={{ open: true, onBack }}>
+        <ViewShell.Root asidePreferenceKey="calendar">
+          <ViewShell.Aside>
+            <h2>Calendars</h2>
+          </ViewShell.Aside>
+          <ViewShell.Main>
+            <ViewShell.TopBar navigation={false}>
+              <ViewNavigationControls />
+            </ViewShell.TopBar>
+          </ViewShell.Main>
+        </ViewShell.Root>
+      </ListSplit>
+    ));
+
+    expect(
+      screen.queryByRole('button', { name: 'Show navigation' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("lets the rail's second press take a narrow item back to its list", () => {
+    const [width, setWidth] = createSignal(600);
+    measurement.width = width;
+    const [open, setOpen] = createSignal(true);
+    const onBack = vi.fn(() => setOpen(false));
+    const listReturns = createListReturns();
+    render(() => (
+      <ListSplit asideList={{ open: open(), onBack }} listReturns={listReturns}>
+        <p>Item</p>
+      </ListSplit>
+    ));
+
+    expect(listReturns.returnToList('split')).toBe(true);
+    expect(onBack).toHaveBeenCalledOnce();
+    // At the list there is nothing to leave.
+    expect(listReturns.returnToList('split')).toBe(false);
+
+    // Wide, the list is beside the item already: the press keeps the item.
+    setOpen(true);
+    setWidth(1000);
+    expect(listReturns.returnToList('split')).toBe(false);
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("lets the rail's second press take a collection detail back to its list", () => {
+    const [touch, setTouch] = createSignal(false);
+    measurement.touch = touch;
+    measurement.width = () => 1000;
+    const [hasDetail, setHasDetail] = createSignal(true);
+    const returnToList = vi.fn(() => {
+      setHasDetail(false);
+    });
+    const listReturns = createListReturns();
+    render(() => (
+      <SplitLayoutContext.Provider
+        value={{ manager: { listReturns } as unknown as SplitManager }}
+      >
+        <SplitPanelContext.Provider
+          value={
+            {
+              handle: { id: 'split', isFirst: () => true },
+              isPanelActive: () => true,
+              splitHotkeyScope: 'split',
+              layoutRefs: {},
+            } as unknown as SplitPanelContextType
+          }
+        >
+          <ViewShell.Root asidePreferenceKey="tasks" contentLayout="collection">
+            <CollectionPanes
+              list={<p>Tasks</p>}
+              hasDetail={hasDetail()}
+              returnToList={returnToList}
+            >
+              <p>Task</p>
+            </CollectionPanes>
+          </ViewShell.Root>
+        </SplitPanelContext.Provider>
+      </SplitLayoutContext.Provider>
+    ));
+
+    // Desktop, the detail takes the list's place.
+    expect(listReturns.returnToList('split')).toBe(true);
+    expect(returnToList).toHaveBeenCalledOnce();
+    expect(listReturns.returnToList('split')).toBe(false);
+
+    // Wide touch keeps the list beside the detail: the press keeps it open.
+    setHasDetail(true);
+    setTouch(true);
+    expect(listReturns.returnToList('split')).toBe(false);
+    expect(returnToList).toHaveBeenCalledOnce();
   });
 
   it('shows a new split its list on either side of the breakpoint', () => {

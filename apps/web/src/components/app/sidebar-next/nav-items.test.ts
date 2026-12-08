@@ -1,13 +1,14 @@
-import { TOKENS } from '@core/hotkey/tokens';
 import { describe, expect, it } from 'vitest';
 import {
   customizableNavItems,
+  defaultNavItem,
   moreMenuItems,
   type NavItemGates,
   orderNavItems,
   SIDEBAR_NEXT_NAV_ITEMS,
   visibleNavItems,
 } from './nav-items';
+import { railNavFitCount } from './rail-fit';
 import { DEFAULT_HIDDEN_IDS, type SidebarPrefs } from './use-sidebar-prefs';
 
 const defaultPrefs = (overrides: Partial<SidebarPrefs> = {}): SidebarPrefs => ({
@@ -16,16 +17,8 @@ const defaultPrefs = (overrides: Partial<SidebarPrefs> = {}): SidebarPrefs => ({
   ...overrides,
 });
 
-// The catalog as the rail shows it with New Home off, which is how these
-// order tests read it.
-const WITHOUT_NEW_HOME = SIDEBAR_NEXT_NAV_ITEMS.filter(
-  (item) => item.id !== 'new-home'
-);
-
 const defaultGates = (overrides: Partial<NavItemGates> = {}): NavItemGates => ({
   showCustomers: true,
-  showNotifications: true,
-  homeMode: 'off',
   showForYou: false,
   showCalls: true,
   showReviews: true,
@@ -99,15 +92,18 @@ describe('sidebar visibility preferences', () => {
     expect(items.some((item) => item.id === 'reviews')).toBe(false);
   });
 
-  it('never hides home from the rail', () => {
-    const items = visibleNavItems(
-      defaultGates({
-        prefs: defaultPrefs({ hidden: new Set(['home', 'tasks']) }),
-      })
-    );
+  it('hides Home like any other item and offers it in More', () => {
+    const gates = defaultGates({
+      prefs: defaultPrefs({ hidden: new Set(['home', 'tasks']) }),
+    });
 
-    expect(items.some((item) => item.id === 'home')).toBe(true);
-    expect(items.some((item) => item.id === 'tasks')).toBe(false);
+    expect(visibleNavItems(gates).some((item) => item.id === 'home')).toBe(
+      false
+    );
+    expect(moreMenuItems(gates).map((item) => item.id)).toEqual([
+      'home',
+      'tasks',
+    ]);
   });
 
   it('lists shown and hidden items in the customize menu', () => {
@@ -174,8 +170,8 @@ describe('External', () => {
 });
 
 describe('orderNavItems', () => {
-  it('keeps home first and applies a custom order', () => {
-    const ordered = orderNavItems(WITHOUT_NEW_HOME, [
+  it('puts Home where the person put it, with For you under it', () => {
+    const ordered = orderNavItems(SIDEBAR_NEXT_NAV_ITEMS, [
       'tasks',
       'mail',
       'home',
@@ -183,16 +179,16 @@ describe('orderNavItems', () => {
     ]);
 
     expect(ordered.map((item) => item.id).slice(0, 5)).toEqual([
-      'home',
-      'for-you',
       'tasks',
       'mail',
+      'home',
+      'for-you',
       'documents',
     ]);
   });
 
-  it('keeps For you where the person put it', () => {
-    const ordered = orderNavItems(WITHOUT_NEW_HOME, ['tasks', 'for-you']);
+  it('keeps Home first in an order without it, and For you where the person put it', () => {
+    const ordered = orderNavItems(SIDEBAR_NEXT_NAV_ITEMS, ['tasks', 'for-you']);
 
     expect(ordered.map((item) => item.id).slice(0, 3)).toEqual([
       'home',
@@ -227,7 +223,9 @@ describe('Passwords on the rail', () => {
 
   it('joins a saved order right after Calendar and keeps every other position', () => {
     const order = ['home', 'agents', 'mail', 'calendar', 'tasks', 'documents'];
-    const ids = orderNavItems(WITHOUT_NEW_HOME, order).map((item) => item.id);
+    const ids = orderNavItems(SIDEBAR_NEXT_NAV_ITEMS, order).map(
+      (item) => item.id
+    );
     // For you keeps its place under Home in an order saved before it existed.
     expect(ids.slice(0, 8)).toEqual([
       'home',
@@ -243,7 +241,9 @@ describe('Passwords on the rail', () => {
 
   it('keeps a saved position the user chose for it', () => {
     const order = ['home', 'passwords', 'mail', 'calendar', 'agents'];
-    const ids = orderNavItems(WITHOUT_NEW_HOME, order).map((item) => item.id);
+    const ids = orderNavItems(SIDEBAR_NEXT_NAV_ITEMS, order).map(
+      (item) => item.id
+    );
     expect(ids.filter((id) => id !== 'for-you').slice(0, 5)).toEqual(order);
   });
 });
@@ -267,53 +267,48 @@ it('omits CRM from the rail, More, and customization for a denied member', () =>
   ).toBe(true);
 });
 
-describe('New Home on the rail', () => {
-  const ids = (gates: NavItemGates) =>
-    visibleNavItems(gates).map((item) => item.id);
-
-  it('takes Notifications’ place beside old Home, with g h', () => {
-    const gates = defaultGates({ homeMode: 'both' });
-    expect(ids(gates).slice(0, 2)).toEqual(['home', 'new-home']);
-    expect(ids(gates)).not.toContain('notifications');
-    const [home, newHome] = visibleNavItems(gates);
-    expect(home?.hotkeyToken).toBeUndefined();
-    expect(newHome?.hotkeyToken).toBe(TOKENS.sidebar.goTo.home);
+describe('railNavFitCount', () => {
+  it('counts only whole buttons, never one cut short', () => {
+    // 16px padding + 9 buttons (360px) + 8 gaps (32px) = 408px.
+    expect(railNavFitCount(408)).toBe(9);
+    expect(railNavFitCount(407)).toBe(8);
+    // The navs a 750px and a 700px window left: no sliver of a 10th or 9th.
+    expect(railNavFitCount(432)).toBe(9);
+    expect(railNavFitCount(384)).toBe(8);
   });
 
-  it('sits right under Home, also ahead of an order saved before it', () => {
+  it('fits nothing when there is no room', () => {
+    expect(railNavFitCount(0)).toBe(0);
+    expect(railNavFitCount(55)).toBe(0);
+    expect(railNavFitCount(56)).toBe(1);
+  });
+});
+
+describe('the default page', () => {
+  const page = (
+    prefs: Partial<SidebarPrefs>,
+    gates: Partial<NavItemGates> = {}
+  ) =>
+    defaultNavItem(defaultGates({ ...gates, prefs: defaultPrefs(prefs) })).id;
+
+  it('is Home until the person changes the sidebar', () => {
+    expect(page({})).toBe('home');
+  });
+
+  it('is the top item shown on the rail', () => {
+    expect(page({ order: ['mail', 'home'] })).toBe('mail');
+    expect(page({ order: ['calls', 'mail', 'home'] })).toBe('mail');
+    expect(page({ hidden: new Set(['home']) })).toBe('notifications');
+  });
+
+  it('skips an item the account does not have', () => {
     expect(
-      ids(defaultGates({ homeMode: 'both', showForYou: true })).slice(0, 3)
-    ).toEqual(['home', 'new-home', 'for-you']);
-    const saved = defaultGates({
-      homeMode: 'both',
-      prefs: defaultPrefs({ order: ['documents', 'notifications', 'mail'] }),
-    });
-    expect(ids(saved).slice(0, 4)).toEqual([
-      'home',
-      'new-home',
-      'documents',
-      'mail',
-    ]);
+      page({ order: ['external', 'tasks', 'home'] }, { showExternal: false })
+    ).toBe('tasks');
   });
 
-  it('keeps the place the person moved New Home to', () => {
-    const gates = defaultGates({
-      homeMode: 'both',
-      prefs: defaultPrefs({ order: ['documents', 'new-home', 'mail'] }),
-    });
-    expect(ids(gates).slice(0, 4)).toEqual([
-      'home',
-      'documents',
-      'new-home',
-      'mail',
-    ]);
-  });
-
-  it('is the Home item once old Home is off', () => {
-    const gates = defaultGates({ homeMode: 'new-only' });
-    expect(ids(gates)[0]).toBe('home');
-    expect(visibleNavItems(gates)[0]?.viewId).toBe('new-home');
-    expect(ids(gates)).not.toContain('new-home');
-    expect(ids(gates)).not.toContain('notifications');
+  it('is Home when every item is hidden', () => {
+    const everything = new Set(SIDEBAR_NEXT_NAV_ITEMS.map((item) => item.id));
+    expect(page({ hidden: everything, order: ['mail'] })).toBe('home');
   });
 });

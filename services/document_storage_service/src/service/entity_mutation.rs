@@ -1,7 +1,7 @@
 //! Document-storage router for the unified entity mutation domain port.
 //!
 //! This service is deliberately thin: each domain crate implements the
-//! capability traits in [`entity_mutation::capability`] and owns its own
+//! capability traits in [`entity_mutation_core::capability`] and owns its own
 //! mapping onto its service methods, preconditions, and errors. The router
 //! resolves access receipts (typed per capability by each impl's associated
 //! `Receipt`), enforces the batch contract (ordering, bounded concurrency,
@@ -19,34 +19,37 @@
 
 use std::{future::Future, sync::Arc};
 
-use call::domain::ports::CallService;
-use channels::domain::ports::ChannelService;
-use chat::domain::ports::ChatService;
-use databases::domain::ports::DatabasesService;
-use documents_hex::domain::ports::DocumentService;
-use email::domain::ports::EmailService;
-use entity_access::domain::{
-    models::{
-        AccessError, EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, RequiredPermission,
-    },
-    ports::EntityAccessService,
-};
-use entity_mutation::{
+use ai_chat_core::ports::ChatService;
+use call_core::ports::CallService;
+use channels_core::ports::ChannelService;
+use databases_core::ports::DatabasesService;
+use documents_core::ports::DocumentService;
+use email_core::ports::EmailService;
+use entity_kind::{Entity, EntityAppearance, EntityType};
+use entity_mutation_core::{
     DeleteEntityPermanently, DuplicateEntity, DuplicateEntityRequest, EntityMutationActor,
     EntityMutationEffect, EntityMutationErrorCode, EntityMutationService, EntityMutationSuccess,
     MoveEntity, MoveEntityRequest, MutateEntitiesResult, RenameEntity, RenameEntityRequest,
     RestoreEntity, TrashEntity, UpdateEntitySharePolicy, UpdateEntitySharePolicyRequest,
     capability::MoveEntityRequest as CapabilityMoveEntityRequest,
 };
-use entity_registry::PurgeOwnedEntity;
+use entity_registry_core::PurgeOwnedEntity;
 use futures::{StreamExt, stream};
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::{Entity, EntityType};
-use models_permissions::share_permission::{
+use permissions_types::share_permission::{
     UpdateSharePermissionRequestV2, access_level::AccessLevel,
 };
-use projects_hex::domain::{duplicate::ProjectDuplicator, ports::ProjectService};
 use tracing::Instrument;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::EditAccessLevel,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::OwnerAccessLevel,
+    entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService,
+};
+use {folder_core::duplicate::ProjectDuplicator, folder_core::ports::ProjectService};
+use {
+    project_core::models::{InitiativeError, InitiativeId, UpdateInitiativeRequest},
+    project_core::ports::InitiativeService,
+};
 
 use project_contents::DssProjectContents;
 
@@ -83,7 +86,7 @@ pub struct ThreadChannelShare {
     /// The channel's configured name, if it has one.
     pub channel_name: Option<String>,
     /// Whether the share is with a conversation or a group.
-    pub channel_type: channels::domain::models::ChannelType,
+    pub channel_type: channels_core::models::ChannelType,
 }
 
 /// Document and email-thread mutations still orchestrated directly against
@@ -147,6 +150,27 @@ fn target_project_failure(error: AccessError) -> EntityMutationErrorCode {
     access_failure(error)
 }
 
+/// Map initiative appearance errors onto the shared mutation vocabulary.
+fn initiative_failure(error: InitiativeError) -> EntityMutationErrorCode {
+    match error {
+        error @ InitiativeError::NotFound => {
+            EntityMutationErrorCode::not_found(rootcause::report!(error))
+        }
+        error @ (InitiativeError::Unauthorized | InitiativeError::Forbidden(_)) => {
+            EntityMutationErrorCode::forbidden(rootcause::report!(error))
+        }
+        error @ (InitiativeError::BadRequest(_) | InitiativeError::NameTooLong { .. }) => {
+            EntityMutationErrorCode::invalid(rootcause::report!(error))
+        }
+        error @ InitiativeError::Conflict(_) => {
+            EntityMutationErrorCode::conflict(rootcause::report!(error))
+        }
+        error @ InitiativeError::Internal(_) => {
+            EntityMutationErrorCode::internal(rootcause::report!(error))
+        }
+    }
+}
+
 /// Map a lifecycle-port failure onto the public vocabulary.
 fn lifecycle_failure(error: LifecycleError) -> EntityMutationErrorCode {
     match error {
@@ -191,14 +215,14 @@ async fn run_on_own_task<F>(work: F) -> Result<Vec<EntityMutationEffect>, Entity
 where
     F: Future<Output = Result<Vec<EntityMutationEffect>, EntityMutationErrorCode>> + Send + 'static,
 {
-    tokio::spawn(agent_correlation::context::capture(work.in_current_span()))
+    tokio::spawn(agent_attribution::context::capture(work.in_current_span()))
         .await
         .map_err(|error| EntityMutationErrorCode::internal(rootcause::report!(error)))?
 }
 
 /// Unified entity mutation router wired from the domain services.
 #[derive(Clone)]
-pub struct DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L> {
+pub struct DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L, I> {
     documents: Arc<D>,
     chats: Arc<H>,
     channels: Arc<C>,
@@ -209,10 +233,11 @@ pub struct DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L> {
     forms: Arc<Forms>,
     access: Arc<A>,
     lifecycle: Arc<L>,
+    initiatives: Arc<I>,
 }
 
-impl<D, H, C, K, E, P, Databases, Forms, A, L>
-    DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L>
+impl<D, H, C, K, E, P, Databases, Forms, A, L, I>
+    DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L, I>
 {
     /// Compose the unified mutation router from domain services.
     #[expect(
@@ -230,6 +255,7 @@ impl<D, H, C, K, E, P, Databases, Forms, A, L>
         forms: Arc<Forms>,
         access: Arc<A>,
         lifecycle: Arc<L>,
+        initiatives: Arc<I>,
     ) -> Self {
         Self {
             documents,
@@ -242,6 +268,7 @@ impl<D, H, C, K, E, P, Databases, Forms, A, L>
             forms,
             access,
             lifecycle,
+            initiatives,
         }
     }
 
@@ -264,8 +291,8 @@ impl<D, H, C, K, E, P, Databases, Forms, A, L>
     }
 }
 
-impl<D, H, C, K, E, P, Databases, Forms, A, L>
-    DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L>
+impl<D, H, C, K, E, P, Databases, Forms, A, L, I>
+    DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L, I>
 where
     D: DocumentService
         + RenameEntity
@@ -309,6 +336,7 @@ where
         + 'static,
     A: EntityAccessService,
     L: EntityLifecycleService,
+    I: InitiativeService,
 {
     /// Resolve the access receipt a capability impl requires.
     async fn receipt<T: RequiredPermission>(
@@ -492,6 +520,10 @@ where
                 self.rename_with(&*self.forms, actor, &requested, display_name)
                     .await
             }
+            EntityType::Initiative => {
+                self.rename_initiative(actor, &requested, display_name)
+                    .await
+            }
             EntityType::User
             | EntityType::Team
             | EntityType::ChannelMessage
@@ -508,7 +540,6 @@ where
             | EntityType::ScheduledAction
             | EntityType::Harness
             | EntityType::DatabaseRow
-            | EntityType::Initiative
             | EntityType::ExternalChat => {
                 return unsupported(requested, "rename");
             }
@@ -551,6 +582,7 @@ where
                 self.move_with(&*self.forms, actor, &requested, project_id)
                     .await
             }
+            EntityType::Initiative => self.move_initiative(actor, &requested, project_id).await,
             EntityType::User
             | EntityType::Team
             | EntityType::Channel
@@ -567,7 +599,6 @@ where
             | EntityType::AgentSession
             | EntityType::ScheduledAction
             | EntityType::Harness
-            | EntityType::Initiative
             | EntityType::ExternalChat
             | EntityType::DatabaseRow => {
                 return unsupported(requested, "move");
@@ -634,6 +665,100 @@ where
         result.and_then(success)
     }
 
+    /// Rename an initiative and report both the initiative and its backing folder as updated.
+    async fn rename_initiative(
+        &self,
+        actor: &EntityMutationActor,
+        requested: &Entity<'static>,
+        display_name: String,
+    ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
+        let receipt = self.receipt::<EditAccessLevel>(actor, requested).await?;
+        let updated = self
+            .initiatives
+            .update(
+                receipt,
+                UpdateInitiativeRequest {
+                    name: Some(display_name),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(initiative_failure)?;
+        let mut effects = vec![EntityMutationEffect::updated(requested.clone())];
+        if let Some(folder_id) = updated.folder_id {
+            effects.push(EntityMutationEffect::updated(
+                EntityType::Project.with_entity_string(folder_id.to_string()),
+            ));
+        }
+        if let Some(parent_id) = updated.parent_folder_id {
+            effects.push(EntityMutationEffect::updated(
+                EntityType::Project.with_entity_string(parent_id.to_string()),
+            ));
+        }
+        Ok(effects)
+    }
+
+    /// Move an initiative into a Drive folder (or to Drive root when `project_id` is `None`).
+    async fn move_initiative(
+        &self,
+        actor: &EntityMutationActor,
+        requested: &Entity<'static>,
+        project_id: Option<String>,
+    ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
+        let receipt = self.receipt::<OwnerAccessLevel>(actor, requested).await?;
+        let target_folder_id = match project_id {
+            Some(ref id) => {
+                let _target_receipt = self.target_project(actor, id).await?;
+                let parsed = uuid::Uuid::parse_str(id)
+                    .map_err(|error| EntityMutationErrorCode::invalid(rootcause::report!(error)))?;
+                Some(parsed)
+            }
+            None => None,
+        };
+        let initiative_id = requested
+            .entity_id
+            .parse::<InitiativeId>()
+            .map_err(|error| EntityMutationErrorCode::invalid(rootcause::report!(error)))?;
+        let previous = self
+            .initiatives
+            .internal_get_basic(initiative_id)
+            .await
+            .map_err(initiative_failure)?;
+        let edit_receipt = receipt
+            .try_into_requirement::<EditAccessLevel>()
+            .map_err(access_failure)?;
+        let updated = self
+            .initiatives
+            .update(
+                edit_receipt,
+                UpdateInitiativeRequest {
+                    parent_folder_id: Some(target_folder_id),
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(initiative_failure)?;
+        let mut effects = vec![EntityMutationEffect::updated(requested.clone())];
+        if let Some(folder_id) = updated.folder_id {
+            effects.push(EntityMutationEffect::updated(
+                EntityType::Project.with_entity_string(folder_id.to_string()),
+            ));
+        }
+        if let Some(old_parent) = previous.parent_folder_id {
+            effects.push(EntityMutationEffect::updated(
+                EntityType::Project.with_entity_string(old_parent.to_string()),
+            ));
+        }
+        if let Some(new_parent) = updated.parent_folder_id
+            && Some(new_parent) != previous.parent_folder_id
+        {
+            effects.push(EntityMutationEffect::updated(
+                EntityType::Project.with_entity_string(new_parent.to_string()),
+            ));
+        }
+        Ok(effects)
+    }
+
     /// Email threads still update share policy through the lifecycle port.
     async fn share_email_thread(
         &self,
@@ -641,7 +766,7 @@ where
         requested: &Entity<'static>,
         policy: UpdateSharePermissionRequestV2,
     ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
-        self.receipt::<entity_access::domain::models::OwnerAccessLevel>(actor, requested)
+        self.receipt::<entity_access_core::models::OwnerAccessLevel>(actor, requested)
             .await?;
         let affected = self
             .lifecycle
@@ -737,7 +862,7 @@ where
         actor: &EntityMutationActor,
         requested: &Entity<'static>,
     ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
-        self.receipt::<entity_access::domain::models::OwnerAccessLevel>(actor, requested)
+        self.receipt::<entity_access_core::models::OwnerAccessLevel>(actor, requested)
             .await?;
         let affected = self
             .lifecycle
@@ -795,7 +920,7 @@ where
         actor: &EntityMutationActor,
         requested: &Entity<'static>,
     ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
-        self.receipt::<entity_access::domain::models::OwnerAccessLevel>(actor, requested)
+        self.receipt::<entity_access_core::models::OwnerAccessLevel>(actor, requested)
             .await?;
         let affected = self
             .lifecycle
@@ -941,8 +1066,8 @@ where
     }
 }
 
-impl<D, H, C, K, E, P, Databases, Forms, A, L> EntityMutationService
-    for DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L>
+impl<D, H, C, K, E, P, Databases, Forms, A, L, I> EntityMutationService
+    for DssEntityMutationService<D, H, C, K, E, P, Databases, Forms, A, L, I>
 where
     D: DocumentService
         + RenameEntity
@@ -986,7 +1111,63 @@ where
         + 'static,
     A: EntityAccessService,
     L: EntityLifecycleService,
+    I: InitiativeService,
 {
+    async fn set_appearance(
+        &self,
+        actor: EntityMutationActor,
+        entity: Entity<'static>,
+        appearance: EntityAppearance,
+    ) -> EntityMutationResult {
+        match entity.entity_type {
+            EntityType::Document => {
+                let receipt = self.receipt::<EditAccessLevel>(&actor, &entity).await?;
+                self.documents.set_appearance(receipt, appearance).await?;
+            }
+            EntityType::Initiative => {
+                let receipt = self.receipt::<EditAccessLevel>(&actor, &entity).await?;
+                self.initiatives
+                    .set_appearance(receipt, appearance)
+                    .await
+                    .map_err(initiative_failure)?;
+                let mut effects = vec![EntityMutationEffect::updated(entity.clone())];
+                if let Ok(initiative_id) = entity.entity_id.parse::<InitiativeId>()
+                    && let Ok(basic) = self.initiatives.internal_get_basic(initiative_id).await
+                    && let Some(folder_id) = basic.folder_id
+                {
+                    effects.push(EntityMutationEffect::updated(
+                        EntityType::Project.with_entity_string(folder_id.to_string()),
+                    ));
+                }
+                return success(effects);
+            }
+            EntityType::User
+            | EntityType::Team
+            | EntityType::Project
+            | EntityType::Chat
+            | EntityType::Channel
+            | EntityType::ChannelMessage
+            | EntityType::EmailThread
+            | EntityType::Call
+            | EntityType::ForeignEntity
+            | EntityType::StaticFile
+            | EntityType::CrmCompany
+            | EntityType::CrmContact
+            | EntityType::CrmPipeline
+            | EntityType::CalendarEvent
+            | EntityType::Reminder
+            | EntityType::Skill
+            | EntityType::AgentSession
+            | EntityType::ScheduledAction
+            | EntityType::Harness
+            | EntityType::Database
+            | EntityType::DatabaseRow
+            | EntityType::Form
+            | EntityType::ExternalChat => return unsupported(entity, "appearance"),
+        }
+        success(vec![EntityMutationEffect::updated(entity)])
+    }
+
     async fn rename_entities(
         &self,
         actor: EntityMutationActor,

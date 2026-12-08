@@ -1,0 +1,31 @@
+[package]
+name = "import_notion_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+http = { workspace = true }
+import_notion_core = { workspace = true, default-features = false }
+indexmap = { workspace = true, features = ["serde"] }
+macro_user_id = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+strum = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+tracing = { workspace = true }
+urlencoding = { workspace = true }
+connectors_core = {workspace = true, default-features = false}
+connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
+
+[dev-dependencies]
+connectors_outbound = { workspace = true, features = ["test-fakes"] }
+tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber = { workspace = true }
+futures = { workspace = true }

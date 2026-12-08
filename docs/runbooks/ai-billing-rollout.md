@@ -27,9 +27,9 @@ Injection alone is **not** coverage: code bypassing those boundaries remains out
 this accounting view. `rig_engine` explicitly carries task-local context into its
 spawned turn; each session still binds its trusted owner/feature independently.
 
-Production composition roots use `ai_usage::pg_recorder_with_enforcement`, which
+Production composition roots use `ai_usage_outbound::composition::pg_recorder_with_enforcement`, which
 constructs configured prospective analytics counting alongside the owning-domain
-observation service and adapter, or `ai_billing::composition::pg_settling_recorder`,
+observation service and adapter, or `ai_billing_outbound::composition::pg_settling_recorder`,
 which wraps the same counting in the settling recorder. The default-disabled
 `pg_recorder` remains for internal/evaluation callers. DCS, the agent harness,
 MCP, and scheduled action wrap their configured settling recorder with
@@ -92,9 +92,7 @@ regressions, not live-provider or deployment verification.
 
 | Producer / host | Trusted attribution and injection site | Attempt vs aggregate coverage / evidence | Tests and remaining gaps |
 | --- | --- | --- | --- |
-| DCS chat, dynamic/structured completion, rename | Per-operation `UsageContext` from existing authenticated handlers; `services/agent_harness_service/src/cognition/main.rs` wraps its settling recorder | Rig HTTP attempts → journal, including failed parsing/retries; legacy final aggregates unchanged | `agent` metering/structured tests, DCS package tests; financial activation off |
-| MCP native Anthropic tools | `AuthenticatedToolService` builds `RequestContext` from authenticated HTTP extensions; `services/agent_harness_service/src/public_mcp/context.rs` injects the configured recorder; `ToolServiceContext::FromRef` supplies inherited feature/entity and recorder | Independent Anthropic HTTP attempts → journal, not merely successful tool aggregates; default feature remains Chat | Anthropic authenticated attribution/malformed-result/failure tests; MCP auth tests. MCP client's own model and remote MCP servers are not covered |
-| Anthropic BashCodeExecution, TextEditorCodeExecution in all common hosts | Manual per-operation `FromRef<ToolServiceContext>` copies recorder + feature/entity; tool call always uses authenticated `RequestContext.user_id` | One journal attempt per independent native Messages HTTP execution. Counters recorded before SDK/result parsing, including non-2xx evidence; cancellation retains execution/evidence task. No separate tool fees | `anthropic --features toolset` tests. Native client has no application retry loop; any future retries must create fresh attempt IDs. Server-tool-specific non-token fees are intentionally not priced |
+| DCS chat, dynamic/structured completion, rename | Per-operation `UsageContext` from existing authenticated handlers; `services/agent_harness_service/src/cognition/server.rs` wraps its settling recorder | Rig HTTP attempts → journal, including failed parsing/retries; legacy final aggregates unchanged | `agent` metering/structured tests, DCS package tests; financial activation off |
 | In-memory harness sessions | `services/agent_harness_service/src/lib.rs` settling recorder passed into the common context → `RigTurnEngine`; trusted `TurnRequest.owner`, AgentSession feature | Captured scope carried into spawned turn; AgentLoop binds immutable owner scope; Rig attempts → journal, final analytics retained | `agent` spawned scope/cancellation tests; `agent_inmem` package tests. Non-user owners remain rejected by existing behavior |
 | Harness session naming | The harness's settling recorder supplied to `HaikuAgentSessionNameGenerator` in harness `main.rs`; session owner, ChatRename feature/entity | One-shot model attempts → journal (feature classification unchanged) | Existing name-generator/host tests plus shared completion tests; not covered merely by common-context injection |
 | Harness repository selection | The harness's settling recorder passed to `CursorContainerManager` in harness `main.rs`; repository chooser's trusted owner, AgentRepositoryChoice feature | Rust selection completion attempts → journal | Shared completion tests and host tests. Does not cover Cursor's external agent runtime |

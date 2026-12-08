@@ -42,6 +42,17 @@ export function emailSendLocked(intent: EmailSendIntent): boolean {
   return settledSendAttempt(intent)?.status !== 'CANCELLED';
 }
 
+/** A send the outbox lists: approved, not failed and not scheduled. */
+export function emailSendListed(intent: EmailSendIntent): boolean {
+  const status = settledSendAttempt(intent)?.status;
+  return (
+    emailSendLocked(intent) &&
+    intent.phase !== 'failed' &&
+    status !== 'FAILED' &&
+    !intent.metadata.payload.input.message.sendTime
+  );
+}
+
 export async function readEmailSendIntents(): Promise<EmailSendIntent[]> {
   const rows = await readLocalEmailSends();
   return usableEmailSendIntents(rows);

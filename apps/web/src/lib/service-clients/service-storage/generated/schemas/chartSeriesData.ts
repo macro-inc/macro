@@ -4,7 +4,10 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { ChartSeriesDataPlot } from './chartSeriesDataPlot';
+import type { ChartSeriesDataSizes } from './chartSeriesDataSizes';
 import type { ChartSeriesDataValuesItem } from './chartSeriesDataValuesItem';
+import type { ChartSeriesDataX } from './chartSeriesDataX';
 
 /**
  * One series of chart data.
@@ -12,6 +15,19 @@ import type { ChartSeriesDataValuesItem } from './chartSeriesDataValuesItem';
 export interface ChartSeriesData {
   /** Series name (legend text). */
   name: string;
-  /** One value per category (`null` for a blank). */
+  /**
+   * For a new series of a combination chart: the index of the plot it
+joins (the outline's `plots`; the last series' plot when omitted).
+   * @minimum 0
+   */
+  plot?: ChartSeriesDataPlot;
+  /** A bubble series' sizes, one per value (kept when omitted; 1 for a
+new series). */
+  sizes?: ChartSeriesDataSizes;
+  /** One value per category (`null` for a blank); a scatter or bubble
+series' y values. */
   values: ChartSeriesDataValuesItem[];
+  /** A scatter or bubble series' x values, one per value (kept when
+omitted; a new series shares or copies the previous one's). */
+  x?: ChartSeriesDataX;
 }

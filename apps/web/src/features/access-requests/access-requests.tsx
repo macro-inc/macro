@@ -3,6 +3,7 @@ import NotFound from '@core/component/AccessErrorViews/NotFound';
 import Unauthorized from '@core/component/AccessErrorViews/Unauthorized';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type Accessor, createEffect, on, Show } from 'solid-js';
 import type { SharingSource } from './context/contracts';
 import { type ShareEntity, shareEntity } from './core/types';
@@ -70,7 +71,16 @@ export function AccessDenied(props: {
             <Show
               when={!props.source.loading()}
               fallback={
-                <span class="text-ink-muted">Loading access requests…</span>
+                <Skeleton.Root
+                  label="Loading access requests"
+                  class="flex flex-col gap-3"
+                >
+                  <Skeleton.Line size="sm" width="2/3" />
+                  <span class="flex gap-2">
+                    <Skeleton.Box radius="full" class="h-8 flex-1" />
+                    <Skeleton.Box radius="full" class="h-8 w-28" />
+                  </span>
+                </Skeleton.Root>
               }
             >
               <RequestAccessView

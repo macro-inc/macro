@@ -1,0 +1,204 @@
+diff --git a/crates/integrations/import/core/Cargo.toml b/crates/integrations/import/core/Cargo.toml
+index 523be8a81a7..c66d6d826c0 100644
+--- a/crates/integrations/import/core/Cargo.toml
++++ b/crates/integrations/import/core/Cargo.toml
+@@ -9,7 +9,7 @@ version = "0.1.0"
+ test-utils = []
+ 
+ [dependencies]
+-import_attio = { workspace = true }
++import_attio_core = { workspace = true }
+ test_visibility = { workspace = true }
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_loop = { workspace = true }
+diff --git a/crates/integrations/import/core/src/ports.rs b/crates/integrations/import/core/src/ports.rs
+index 912fce6e3b0..ce9d9b4bbd4 100644
+--- a/crates/integrations/import/core/src/ports.rs
++++ b/crates/integrations/import/core/src/ports.rs
+@@ -69,7 +69,7 @@ pub enum ImportError {
+     NotRolledOut(crate::models::ImportSource),
+     /// The connected Attio workspace could not be read.
+     #[error(transparent)]
+-    Attio(#[from] import_attio::domain::AttioError),
++    Attio(#[from] import_attio_core::AttioError),
+     /// A CRM import needs a team whose CRM the user may use.
+     #[error("importing into the CRM needs a team with CRM access")]
+     CrmAccessRequired,
+diff --git a/crates/integrations/import/core/src/service.rs b/crates/integrations/import/core/src/service.rs
+index 39e8d12c8b0..4e6679a3321 100644
+--- a/crates/integrations/import/core/src/service.rs
++++ b/crates/integrations/import/core/src/service.rs
+@@ -352,7 +352,7 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
+         Arc<dyn import_tracker_core::model::TrackerConnections>,
+     >,
+     hubspot: Option<Arc<dyn import_hubspot_core::HubspotConnections>>,
+-    attio: Option<Arc<dyn import_attio::domain::AttioConnections>>,
++    attio: Option<Arc<dyn import_attio_core::AttioConnections>>,
+     crm_writer: Option<Arc<dyn crate::ports::CrmImportWriter>>,
+     rollout: Arc<dyn crate::ports::ImportRollout>,
+     slack_source: Arc<W>,
+@@ -539,7 +539,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
+ 
+     /// Read Attio workspaces through `reader`. Hosts without it report
+     /// Attio as unavailable; its rollout is the host's `ImportRollout`.
+-    pub fn with_attio(mut self, reader: Arc<dyn import_attio::domain::AttioConnections>) -> Self {
++    pub fn with_attio(mut self, reader: Arc<dyn import_attio_core::AttioConnections>) -> Self {
+         self.attio = Some(reader);
+         self
+     }
+diff --git a/crates/integrations/import/core/src/service/attio_workspace.rs b/crates/integrations/import/core/src/service/attio_workspace.rs
+index d622ed077ec..44b8b80f2af 100644
+--- a/crates/integrations/import/core/src/service/attio_workspace.rs
++++ b/crates/integrations/import/core/src/service/attio_workspace.rs
+@@ -36,7 +36,7 @@ where
+     pub(super) async fn check_attio_connected(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
+         let reader = self.attio.as_ref().ok_or(NOT_AVAILABLE)?;
+         if !reader.connected(user).await? {
+-            return Err(import_attio::domain::AttioError::NotConnected.into());
++            return Err(import_attio_core::AttioError::NotConnected.into());
+         }
+         Ok(())
+     }
+@@ -59,7 +59,7 @@ where
+                 })
+                 .await;
+             drop(counts);
+-            let import_attio::domain::Read {
++            let import_attio_core::Read {
+                 inventory: found,
+                 connection,
+             } = found?;
+@@ -93,7 +93,7 @@ pub(in crate::service) fn report<'a>(
+ }
+ 
+ /// The Attio read's connection check, as the CRM planner's staging check.
+-struct AttioStillCurrent(Box<dyn import_attio::domain::ConnectionCheck>);
++struct AttioStillCurrent(Box<dyn import_attio_core::ConnectionCheck>);
+ 
+ #[async_trait::async_trait]
+ impl super::crm_workspace::StagingCheck for AttioStillCurrent {
+diff --git a/crates/integrations/import/core/src/service/attio_workspace/plan.rs b/crates/integrations/import/core/src/service/attio_workspace/plan.rs
+index c58a85202f0..f06e6ae2043 100644
+--- a/crates/integrations/import/core/src/service/attio_workspace/plan.rs
++++ b/crates/integrations/import/core/src/service/attio_workspace/plan.rs
+@@ -4,7 +4,7 @@
+ 
+ use std::collections::HashSet;
+ 
+-use import_attio::domain::{DealOwner, Inventory, Object, RecordId, Stage, StageId};
++use import_attio_core::{DealOwner, Inventory, Object, RecordId, Stage, StageId};
+ 
+ use crate::models::CrmLoss;
+ use crate::ports::DealOutcome;
+diff --git a/crates/integrations/import/core/src/service/attio_workspace/test.rs b/crates/integrations/import/core/src/service/attio_workspace/test.rs
+index 6f3791e9bb9..984f8bcc7b5 100644
+--- a/crates/integrations/import/core/src/service/attio_workspace/test.rs
++++ b/crates/integrations/import/core/src/service/attio_workspace/test.rs
+@@ -1,6 +1,6 @@
+ use std::collections::HashMap;
+ 
+-use import_attio::domain::{
++use import_attio_core::{
+     Company, CustomAttributes, Deal, DealOwner, Inventory, Member, MemberId, Money, Object, Person,
+     RecordId, Stage, StageId, Workspace,
+ };
+diff --git a/crates/integrations/import/core/src/service/notion_workspace.rs b/crates/integrations/import/core/src/service/notion_workspace.rs
+index 5f553808be7..7c211f7001d 100644
+--- a/crates/integrations/import/core/src/service/notion_workspace.rs
++++ b/crates/integrations/import/core/src/service/notion_workspace.rs
+@@ -1072,8 +1072,8 @@ fn hubspot_failure_kind(error: &import_hubspot_core::HubspotError) -> RunErrorKi
+ }
+ 
+ /// The kind of an Attio failure.
+-fn attio_failure_kind(error: &import_attio::domain::AttioError) -> RunErrorKind {
+-    use import_attio::domain::AttioError;
++fn attio_failure_kind(error: &import_attio_core::AttioError) -> RunErrorKind {
++    use import_attio_core::AttioError;
+     match error {
+         AttioError::NotConnected => RunErrorKind::NotConnected,
+         AttioError::NeedsReauth => RunErrorKind::AccessLost,
+diff --git a/crates/integrations/import/core/src/toolset/import_from_attio.rs b/crates/integrations/import/core/src/toolset/import_from_attio.rs
+index ee609ff42a3..507b48fa32f 100644
+--- a/crates/integrations/import/core/src/toolset/import_from_attio.rs
++++ b/crates/integrations/import/core/src/toolset/import_from_attio.rs
+@@ -73,24 +73,24 @@ impl<T: WorkspaceImporter> AsyncTool<ImportToolContext<T>> for ImportFromAttio {
+             ImportError::NotRolledOut(source) => {
+                 tool_error(super::not_rolled_out_message(source), error)
+             }
+-            ImportError::Attio(import_attio::domain::AttioError::NotConnected) => tool_error(
++            ImportError::Attio(import_attio_core::AttioError::NotConnected) => tool_error(
+                 "Attio is not connected. Ask the user to connect Attio, then plan again."
+                     .into(),
+                 error,
+             ),
+-            ImportError::Attio(import_attio::domain::AttioError::NeedsReauth) => tool_error(
++            ImportError::Attio(import_attio_core::AttioError::NeedsReauth) => tool_error(
+                 "The Attio connection must be signed in to again. Ask the user to reconnect Attio, then plan again."
+                     .into(),
+                 error,
+             ),
+-            ImportError::Attio(import_attio::domain::AttioError::UnverifiableConnection) => {
++            ImportError::Attio(import_attio_core::AttioError::UnverifiableConnection) => {
+                 tool_error(
+                     "This Attio connection can't be used for an import yet. Tell the user the Attio import isn't available for their connection; don't plan again."
+                         .into(),
+                     error,
+                 )
+             }
+-            ImportError::Attio(import_attio::domain::AttioError::MissingScope(scope)) => {
++            ImportError::Attio(import_attio_core::AttioError::MissingScope(scope)) => {
+                 tool_error(
+                     format!(
+                         "The Attio connection was not granted the {scope} scope. Ask the user to reconnect Attio and allow it, then plan again."
+diff --git a/crates/integrations/import_attio/AGENTS.md b/crates/integrations/import_attio/AGENTS.md
+index 461d51933dc..91f2fc822d9 100644
+--- a/crates/integrations/import_attio/AGENTS.md
++++ b/crates/integrations/import_attio/AGENTS.md
+@@ -27,7 +27,7 @@ belong to `import`; credentials belong to `connectors`.
+ 
+ ## Checks
+ 
+-- `cargo test -p import_attio`
++- `cargo test -p import_attio -p import_attio_core -p import_attio_outbound --all-features`
+ 
+ ## Gotchas
+ 
+diff --git a/crates/integrations/import_attio/core/src/lib.rs b/crates/integrations/import_attio/core/src/lib.rs
+index 52d7d037c8a..2b4b907be7b 100644
+--- a/crates/integrations/import_attio/core/src/lib.rs
++++ b/crates/integrations/import_attio/core/src/lib.rs
+@@ -298,7 +298,7 @@ pub enum AttioError {
+     #[error("The Attio connection changed during the read; plan again")]
+     ConnectionChanged,
+     /// More records of one object were created at one moment than one
+-    /// exact-moment query reads ([`import_attio_outbound::client::MOMENT_LIMIT`]),
++    /// exact-moment query can read,
+     /// so the read cannot prove it has them all.
+     #[error("Too many Attio {object} records were created at the same moment to read them all")]
+     TooManyAtOneMoment {
+diff --git a/crates/integrations/import_attio/outbound/src/client/test.rs b/crates/integrations/import_attio/outbound/src/client/test.rs
+index 5f93919c308..d823c1a255a 100644
+--- a/crates/integrations/import_attio/outbound/src/client/test.rs
++++ b/crates/integrations/import_attio/outbound/src/client/test.rs
+@@ -5,8 +5,9 @@
+ 
+ use super::*;
+ use crate::standin::AttioStandin;
++use connectors::ApiResponse;
+ use connectors::fake::{FakeConnection, FakeConnectors};
+-use connectors::{ApiResponse, Connectors};
++use connectors::outbound::composition::Connectors;
+ use http::{HeaderMap, HeaderValue, StatusCode};
+ use import_attio_core::{AttioCode, DealOwner, MemberId, Money, StageId};
+ use std::sync::Mutex;
+diff --git a/crates/integrations/import_attio/src/lib.rs b/crates/integrations/import_attio/src/lib.rs
+index 61b2458b8eb..1a37cbc7833 100644
+--- a/crates/integrations/import_attio/src/lib.rs
++++ b/crates/integrations/import_attio/src/lib.rs
+@@ -12,5 +12,5 @@ pub use import_attio_core as domain;
+ pub use import_attio_outbound as outbound;
+ 
+ /// A labelled stand-in workspace of synthetic records (feature `standin`).
+-#[cfg(any(test, feature = "standin"))]
++#[cfg(feature = "standin")]
+ pub use import_attio_outbound::standin;

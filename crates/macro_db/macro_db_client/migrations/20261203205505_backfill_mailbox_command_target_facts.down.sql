@@ -1,0 +1,2 @@
+-- Nothing to undo: reverting 20261203205442_imap_mailbox_schema drops the
+-- columns this file filled.

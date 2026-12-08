@@ -1,0 +1,49 @@
+id: ts-lexical-core-headless-dom
+valid:
+  - |
+    class TaskListNode extends ListNode {
+      exportDOM(editor) {
+        const output = super.exportDOM(editor);
+        if (isHTMLElement(output.element)) {
+          output.element.querySelector('.bar')?.remove();
+        }
+        return output;
+      }
+    }
+  - |
+    class DetailsNode extends ElementNode {
+      updateDOM(prevNode, dom) {
+        return dom instanceof HTMLDetailsElement;
+      }
+    }
+  - |
+    class MentionNode extends DecoratorNode {
+      exportDOM() {
+        return { element: value instanceof Map ? null : document.createElement('span') };
+      }
+    }
+invalid:
+  - |
+    class TaskListNode extends ListNode {
+      exportDOM(editor) {
+        const output = super.exportDOM(editor);
+        if (output.element instanceof HTMLElement) {
+          output.element.querySelector('.bar')?.remove();
+        }
+        return output;
+      }
+    }
+  - |
+    class ImageNode extends DecoratorNode {
+      static importDOM() {
+        return { img: () => ({ conversion: (node) => (node instanceof HTMLImageElement ? convert(node) : null), priority: 0 }) };
+      }
+    }
+  - |
+    class QuoteNode extends ElementNode {
+      createDOM(config) {
+        const element = document.createElement('blockquote');
+        if (element.firstChild instanceof Text) return element;
+        return element;
+      }
+    }

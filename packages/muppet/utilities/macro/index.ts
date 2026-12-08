@@ -6,7 +6,6 @@
  *     const apiKey = () => credentials.get("MACRO_API_KEY");
  *     const macro = macroClient({ apiKey });
  *     const online = stayOnline({ apiKey });
- *     behavior().use(chat({ macro }))
  */
 import { Macro } from '@macro-inc/sdk';
 

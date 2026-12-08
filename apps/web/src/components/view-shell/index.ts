@@ -17,6 +17,7 @@ export {
   type ListGroupDropdownProps,
   ListSortDropdown,
   type ListSortDropdownProps,
+  nextGroupSelection,
   type ViewLayout,
   ViewLayoutDropdown,
   type ViewLayoutDropdownProps,
@@ -47,7 +48,6 @@ export {
 } from './ViewBreadcrumbs';
 export {
   asideCollapsedPreferenceKey,
-  asideWidthPreferenceKey,
   useViewShell,
   ViewNavigationControls,
   ViewShell,

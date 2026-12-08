@@ -48,8 +48,12 @@ Activity remains in entity histories; session deletion removes correlation
 mappings but does not change those histories' retention.
 
 `GET /agent-sessions/{session_id}/activity` checks session view permission and
-returns the original recorded rows across its invocations. It does not apply
-additional permissions for the affected entities. The optional
+returns readable recorded rows across its invocations. CRM events also require
+current record access. Property changes require current access to their definition
+on every history surface, including session history and subscriptions; inaccessible
+or deleted definitions hide the entire event, including both old and new values.
+The owner retains personal-property history and team members retain team-property
+history. These checks use the primary-backed properties service. The optional
 `agentCorrelationId` filter is always constrained to that session. `limit` is
 1–100 (default 50); `beforeAt` and `beforeId` must be supplied together. Results
 sort by event time and ID descending; `nextCursor` resumes even if a corrupt row

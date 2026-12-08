@@ -3,8 +3,8 @@ import type { EmailReminderSummary } from '@service-storage/generated/schemas/em
 import { batch, createRoot } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { EmailViewState } from '../types';
 import { useEmailDetailListNavigation } from '../use-email-detail-list-navigation';
+import type { EmailDataSourceInput } from './use-email-query';
 import { useReminderEmailSource } from './use-reminder-email-source';
 
 const mocks = vi.hoisted(() => ({
@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
   view: vi.fn(),
   open: vi.fn(),
   failure: vi.fn(),
-  flag: vi.fn(),
 }));
 vi.mock('../email-view-context', () => ({ useEmailView: mocks.view }));
 vi.mock('@core/component/Toast/Toast', () => ({
@@ -29,9 +28,6 @@ vi.mock('@app/features/soup', async () => ({
   ...(await import('@app/features/soup/collection/row-store')),
 }));
 vi.mock('@entity', async () => await import('@entity/types/entity'));
-vi.mock('@app/lib/analytics/posthog', () => ({
-  useFeatureFlag: () => mocks.flag,
-}));
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({ notificationsByEntity: () => ({}) }),
 }));
@@ -40,7 +36,7 @@ vi.mock('@queries/reminders/email-collection', () => ({
   useEmailReminderCollection: mocks.collection,
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: mocks.hydration,
+  useSoupItemsQuery: mocks.hydration,
 }));
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -50,13 +46,13 @@ afterEach(() => {
 function mount() {
   return createRoot((cleanup) => {
     dispose = cleanup;
-    const [state, setState] = createStore<EmailViewState>({
+    const [state, setState] = createStore<EmailDataSourceInput>({
       tab: 'reminders',
       search: 'persisted text',
+      searchScope: 'all',
       inboxIds: ['selected-inbox'],
       facets: {},
       focusSort: 'importance',
-      collapsedSidebarSectionIds: [],
     });
     const [collection, setCollection] = createStore({
       isPending: false,
@@ -95,17 +91,18 @@ function mount() {
     mocks.hydration
       .mockReturnValueOnce(hydration)
       .mockReturnValue(laterHydration);
-    const [flag, setFlag] = createStore({ enabled: true, loading: false });
-    mocks.flag.mockImplementation(() => flag);
     const source = useReminderEmailSource(state, {
       tagSets: () => [],
       tagSetsReady: () => true,
     });
-    mocks.view.mockReturnValue({ source, openThread: mocks.open });
+    mocks.view.mockReturnValue({
+      source,
+      openThread: mocks.open,
+      threadShownElsewhere: () => true,
+    });
     const navigation = useEmailDetailListNavigation(() => 'first');
     return {
       source,
-      setFlag,
       navigation,
       setState,
       collection,
@@ -348,7 +345,10 @@ it('shares the in-flight final-page wait until native hydration publishes the ne
   await first;
   await observed;
   await nextEmail;
-  expect(mocks.open).toHaveBeenCalledWith({ id: 'last', fallbackName: 'last' });
+  expect(mocks.open).toHaveBeenCalledWith(
+    { id: 'last', fallbackName: 'last' },
+    { keepActive: true }
+  );
   expect(
     source
       .items()
@@ -427,15 +427,4 @@ it('reconciles live non-read facets and refills while keeping read admission sta
   expect(source.items().filter((row) => row.kind === 'entity')).toHaveLength(0);
   await Promise.resolve();
   expect(collection.refetch).toHaveBeenCalledOnce();
-});
-
-it('keeps a restored Reminders view loading until the feature flag resolves', () => {
-  const { source, setFlag } = mount();
-  const options = mocks.collection.mock.calls[0][0];
-  setFlag({ enabled: false, loading: true });
-  expect(source.isLoading()).toBe(true);
-  expect(options().enabled).toBe(false);
-  setFlag({ enabled: true, loading: false });
-  expect(source.isLoading()).toBe(false);
-  expect(options().enabled).toBe(true);
 });

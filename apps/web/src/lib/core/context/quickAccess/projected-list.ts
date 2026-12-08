@@ -16,6 +16,7 @@ import {
   classifyCacheError,
 } from '@graphql-cache/telemetry';
 import { Telemetry } from '@macro-inc/observability';
+import { type Result, ResultAsync } from 'neverthrow';
 import {
   type Accessor,
   createEffect,
@@ -55,6 +56,63 @@ export const MAX_BROWSE_PAGES_PER_LOAD = 4;
  * up on stops by then and an owner change that never completes still ends.
  */
 export const UNANSWERED_SEARCH_LIMIT_MS = 12_000;
+
+/** A page's rows to list at once and, when a slower read decides others,
+ * all of the page's rows in rank order once it answers. `pendingIds` are the
+ * rows that answer may add: one already shown stays until it answers. */
+export type MaterializedPage<T> = {
+  rows: T[];
+  complete?: Promise<T[]>;
+  pendingIds?: readonly string[];
+};
+
+type PageCompletion<T> = { index: number; rows: ResultAsync<T[], unknown> };
+
+/** `rows`, with each shown row a pending answer may list again kept before
+ * the row that followed it on screen, so replaying a search or narrowing
+ * its query does not drop a row only to add it back. */
+function keepPendingRows<T extends { id: string }>(
+  shown: readonly T[],
+  rows: T[],
+  pendingIds: ReadonlySet<string>
+): T[] {
+  if (!pendingIds.size) return rows;
+  const listed = new Set(rows.map((row) => row.id));
+  const before = new Map<string, T[]>();
+  let waiting: T[] = [];
+  for (const row of shown) {
+    if (listed.has(row.id)) {
+      if (waiting.length) before.set(row.id, waiting);
+      waiting = [];
+    } else if (pendingIds.has(row.id)) waiting.push(row);
+  }
+  if (!before.size && !waiting.length) return rows;
+  return [
+    ...rows.flatMap((row) => [...(before.get(row.id) ?? []), row]),
+    ...waiting,
+  ];
+}
+
+/** The listed rows of a window: earlier rows first, a duplicate keeping its
+ * first place and its latest value. */
+function mergeRows<T extends { id: string }>(
+  previous: readonly T[],
+  pages: readonly T[][]
+): T[] {
+  const merged = new Map(previous.map((item) => [item.id, item]));
+  for (const rows of pages) {
+    for (const item of rows) merged.set(item.id, item);
+  }
+  return [...merged.values()];
+}
+
+async function settleCompletions<T>(
+  completions: readonly PageCompletion<T>[]
+): Promise<{ index: number; rows: Result<T[], unknown> }[]> {
+  return Promise.all(
+    completions.map(async ({ index, rows }) => ({ index, rows: await rows }))
+  );
+}
 
 type Request = {
   generation: string;
@@ -110,7 +168,7 @@ export function searchRowHost(
  * rather than shrinking a scrolled list back to its first page. */
 export function createProjectedList<T extends { id: string }>(options: {
   host: Pick<CacheHost, 'search'> &
-    Partial<Pick<CacheHost, 'onCacheGenerationChanged'>>;
+    Partial<Pick<CacheHost, 'onCacheGenerationChanged' | 'onOwnerReady'>>;
   /** A reactive getter can change the allowed buckets as feature flags load. */
   buckets: readonly Bucket[];
   revision: Accessor<number>;
@@ -122,8 +180,16 @@ export function createProjectedList<T extends { id: string }>(options: {
   sourceAttributes?: Accessor<Record<string, number>>;
   /** Keep already-materialized matches visible while a new query is pending. */
   filterPreviousItems?: (items: T[], query: string) => T[];
-  /** `query` is the typed text the documents answer; empty when browsing. */
-  materialize: (documents: SearchDocumentWire[], query: string) => Promise<T[]>;
+  /** `query` is the typed text the documents answer; empty when browsing.
+   * `signal` aborts once another query supersedes this one. A page that
+   * returns `complete` lists its `rows` first and stays busy until it
+   * answers, keeping a shown row among its `pendingIds` until then; a
+   * superseded query drops that answer. */
+  materialize: (
+    documents: SearchDocumentWire[],
+    query: string,
+    signal: AbortSignal
+  ) => Promise<T[] | MaterializedPage<T>>;
 }) {
   const buckets = () => {
     const requested = options.buckets;
@@ -158,7 +224,7 @@ export function createProjectedList<T extends { id: string }>(options: {
   // The search stays pending and the replacement engine still replays it
   // whenever it arrives; this only stops telling the user that an answer is
   // on its way. It runs from the start of the attempt because a host that is
-  // waiting for an owner has paused its own read timeouts.
+  // waiting for an owner counts its read timeouts only while the page is shown.
   const stopWaitingAtLimit = (request: Request) => {
     clearTimeout(request.giveUpTimer);
     request.giveUpTimer = setTimeout(() => {
@@ -166,12 +232,13 @@ export function createProjectedList<T extends { id: string }>(options: {
     }, UNANSWERED_SEARCH_LIMIT_MS);
   };
 
+  // Another query replaced this one, or the cache session it read changed.
+  const isStale = (request: Request) =>
+    current !== request ||
+    !cacheSessionGeneration.isCurrent(request.generation);
+
   const finishRequest = (request: Request) => {
-    if (
-      current !== request ||
-      !cacheSessionGeneration.isCurrent(request.generation)
-    )
-      return;
+    if (isStale(request)) return;
     request.busy = false;
     // A read refused while the cache moves between owners is replayed when
     // the replacement engine arrives, so the query is still unanswered.
@@ -213,7 +280,10 @@ export function createProjectedList<T extends { id: string }>(options: {
     let cursor = append ? request.cursor : undefined;
     let pages = append ? request.pages : 0;
     const replacementsAtStart = engineReplacements;
-    let phase: 'search_page' | 'materialize' = 'search_page';
+    let phase: 'search_page' | 'materialize' | 'complete' = 'search_page';
+    const pageRows: T[][] = [];
+    const completions: PageCompletion<T>[] = [];
+    const pendingIds = new Set<string>();
     const span = Telemetry.span('quick_access.search');
     span.setAttr('search.buckets', request.buckets.join(','));
     span.setAttr('search.query_length', request.query.length);
@@ -246,25 +316,38 @@ export function createProjectedList<T extends { id: string }>(options: {
             return result;
           }
         );
-        if (
-          current !== request ||
-          !cacheSessionGeneration.isCurrent(request.generation)
-        )
-          return;
+        if (isStale(request)) return;
         phase = 'materialize';
         const materialized = await span.span(
           'quick_access.materialize',
           async (span) => {
             span.setAttr('search.result_count', page.documents.length);
-            return options.materialize(page.documents, request.query);
+            return options.materialize(
+              page.documents,
+              request.query,
+              request.superseded.signal
+            );
           }
         );
-        if (
-          current !== request ||
-          !cacheSessionGeneration.isCurrent(request.generation)
-        )
-          return;
-        for (const item of materialized) {
+        const {
+          rows,
+          complete,
+          pendingIds: mayAdd = [],
+        }: MaterializedPage<T> = Array.isArray(materialized)
+          ? { rows: materialized }
+          : materialized;
+        // Handled from here, so a superseded page's late answer never rejects
+        // unobserved.
+        if (complete) {
+          completions.push({
+            index: pageRows.length,
+            rows: ResultAsync.fromPromise(complete, (error) => error),
+          });
+          for (const id of mayAdd) pendingIds.add(id);
+        }
+        pageRows.push(rows);
+        if (isStale(request)) return;
+        for (const item of rows) {
           merged.set(item.id, item);
           if (!visibleIds.has(item.id)) foundNewRow = true;
         }
@@ -289,14 +372,40 @@ export function createProjectedList<T extends { id: string }>(options: {
       // A page reader waits for a new list after each load-more, even one
       // that found no new row; only a refresh may keep the listed array.
       const rows = [...merged.values()];
-      setItems((shown) => (append ? rows : keepUnchangedRows(shown, rows)));
+      setItems((shown) =>
+        append
+          ? rows
+          : keepUnchangedRows(shown, keepPendingRows(shown, rows, pendingIds))
+      );
       setHasMore(cursor !== undefined);
+      if (completions.length === 0) return;
+
+      // The query is answered; the rows a slower read decides join later.
+      setSearching(false);
+      phase = 'complete';
+      const completed = await span.span(
+        'quick_access.complete_rows',
+        async (span) => {
+          span.setAttr('search.completion_count', completions.length);
+          span.setAttr('search.pending_count', pendingIds.size);
+          const settled = await settleCompletions(completions);
+          let failed = 0;
+          for (const { index, rows } of settled) {
+            if (rows.isErr()) failed += 1;
+            else pageRows[index] = rows.value;
+          }
+          const full = mergeRows(previous, pageRows);
+          span.setAttr('search.result_count', full.length);
+          span.setAttr('search.failed_count', failed);
+          // Those pages keep the rows they listed.
+          if (failed > 0) span.error('Quick Access late rows failed');
+          return full;
+        }
+      );
+      if (isStale(request)) return;
+      setItems((shown) => keepUnchangedRows(shown, completed));
     } catch (error) {
-      if (
-        current !== request ||
-        !cacheSessionGeneration.isCurrent(request.generation)
-      )
-        return;
+      if (isStale(request)) return;
       span.error('Quick Access cache search failed');
       span.setAttr('search.failure_kind', searchFailureKind(error));
       span.setAttr('search.failure_phase', phase);
@@ -336,6 +445,18 @@ export function createProjectedList<T extends { id: string }>(options: {
     });
   });
   onCleanup(() => stopWatchingEngine?.());
+
+  // A first answer can also end while a slow first owner is still starting, or
+  // while the owner stays the same.
+  const stopWatchingOwner = options.host.onOwnerReady?.(() => {
+    queueMicrotask(() => {
+      const request = current;
+      if (!request || request.answered || request.busy) return;
+
+      fireAndForget(fetchPages(request, request.pages, false), 'quick-access');
+    });
+  });
+  onCleanup(() => stopWatchingOwner?.());
 
   createEffect(() => {
     options.revision();

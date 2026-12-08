@@ -1,0 +1,79 @@
+diff --git a/crates/integrations/import_tracker/AGENTS.md b/crates/integrations/import_tracker/AGENTS.md
+index db3ab8258f2..f006451caa7 100644
+--- a/crates/integrations/import_tracker/AGENTS.md
++++ b/crates/integrations/import_tracker/AGENTS.md
+@@ -11,12 +11,19 @@ Shared read-only issue tracker contracts and the transport over a connected app'
+ 
+ ## Boundaries
+ 
++The core owns source-neutral models and read ports without connectors.
++The outbound layer keeps the connectors facade API re-exports and its
++legacy normal provider/default request. The facade keeps the existing
++domain and outbound paths and unconditional adapter activation.
++
+ Provider adapters read only. Planning, authorization, approval and writes to
+ Macro belong to `import`; credentials belong to `connectors`.
+ 
+ ## Checks
+ 
+-- `cargo test -p import_tracker`
++- `cargo test -p import_tracker_core`
++- `cargo test -p import_tracker_outbound`
++- `cargo test -p import_linear -p import_jira`
+ 
+ ## Gotchas
+ 
+diff --git a/crates/integrations/import_tracker/Cargo.toml b/crates/integrations/import_tracker/Cargo.toml
+index 5ca63b0ea55..80714992277 100644
+--- a/crates/integrations/import_tracker/Cargo.toml
++++ b/crates/integrations/import_tracker/Cargo.toml
+@@ -8,9 +8,3 @@ publish = false
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ import_tracker_core = { workspace = true, default-features = false }
+ import_tracker_outbound = { workspace = true, default-features = false }
+-
+-[dev-dependencies]
+-connectors = { workspace = true, features = ["test-fakes"] }
+-http = { workspace = true }
+-macro_user_id = { workspace = true }
+-serde_json = { workspace = true }
+diff --git a/crates/integrations/import_tracker/core/AGENTS.md b/crates/integrations/import_tracker/core/AGENTS.md
+index 7bbd477166c..1c5ac6bb589 100644
+--- a/crates/integrations/import_tracker/core/AGENTS.md
++++ b/crates/integrations/import_tracker/core/AGENTS.md
+@@ -12,3 +12,9 @@ Part of `import_tracker` (see [the family's AGENTS.md](../AGENTS.md)): the domai
+ ## Checks
+ 
+ - `cargo check -p import_tracker_core --all-features --tests`
++
++## Contract
++
++- Owns the existing source-neutral `model` declarations and read ports.
++- No connector, transport, or provider dependency belongs in the core.
++- The facade re-exports this one `model` module at the existing domain path.
+diff --git a/crates/integrations/import_tracker/core/src/lib.rs b/crates/integrations/import_tracker/core/src/lib.rs
+index 079799af73e..7af5d4f4948 100644
+--- a/crates/integrations/import_tracker/core/src/lib.rs
++++ b/crates/integrations/import_tracker/core/src/lib.rs
+@@ -1,5 +1,5 @@
+ #![deny(missing_docs)]
+-//! Shared read-only issue tracker contracts and connected-app transport.
++//! Source-neutral issue tracker models and read-only inventory ports.
+ 
+ /// Workspace models.
+ pub mod model;
+diff --git a/crates/integrations/import_tracker/outbound/AGENTS.md b/crates/integrations/import_tracker/outbound/AGENTS.md
+index f2a3997f49b..3dd202a2a3b 100644
+--- a/crates/integrations/import_tracker/outbound/AGENTS.md
++++ b/crates/integrations/import_tracker/outbound/AGENTS.md
+@@ -12,3 +12,10 @@ Part of `import_tracker` (see [the family's AGENTS.md](../AGENTS.md)): the outbo
+ ## Checks
+ 
+ - `cargo check -p import_tracker_outbound --all-features --tests`
++
++## Transport and tests
++
++- Keep normal `connectors` API re-exports and the original provider/default
++  request outside the pure core. A port-only retarget is not activation parity.
++- Keep `connectors` with `test-fakes` in dev-dependencies as well.
++- Shared `test_support.rs` stays at the family root for sibling adapter tests.

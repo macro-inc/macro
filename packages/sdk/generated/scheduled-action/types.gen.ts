@@ -345,13 +345,18 @@ export type CheckSummary = {
  */
 export type CheckedStepProblems = {
     /**
-     * Its place among the routine's steps, from zero.
+     * Its place among the steps of its routine or sub-routine, from zero.
      */
     index: number;
     /**
      * What the type checker reports, first problems first.
      */
     problems: Array<string>;
+    /**
+     * The sub-routine whose step it is, by id; absent for the routine's
+     * own steps.
+     */
+    subRoutine?: string;
     /**
      * Its title.
      */
@@ -462,6 +467,21 @@ export type CreatedItem = {
 export type CreatedRoutine = {
     id: string;
     name: string;
+};
+
+/**
+ * One day's spend of one source, by the routine or the routines it created.
+ */
+export type DayUsage = UsageTotals & {
+    /**
+     * The day in the summary's time zone.
+     */
+    day: string;
+    /**
+     * False for the routines it created.
+     */
+    direct: boolean;
+    source: UsageSource;
 };
 
 /**
@@ -662,6 +682,11 @@ export type DraftedRoutine = {
      * step named as saving names it.
      */
     steps: Array<RoutineStep>;
+    /**
+     * The routines each run spawns, defined on it as its task's
+     * `sub_routines` holds them, each code step named as saving names it.
+     */
+    subRoutines?: Array<RoutineSubRoutine>;
     trigger?: null | ActionTrigger;
 };
 
@@ -733,6 +758,17 @@ export type EventFilter = {
     github?: null | GithubSelector;
     ids?: Array<string> | null;
     /**
+     * The inboxes (email link ids) whose new or labeled mail starts the
+     * routine. Absent: every inbox the owner reads, their own and those
+     * delegated to them.
+     */
+    inboxes?: Array<string> | null;
+    /**
+     * Email labels, one of which the thread must gain: their row ids. Any
+     * label when absent. Only for `email.labeled`.
+     */
+    labels?: Array<string> | null;
+    /**
      * Exact tests on the payload, all of which must pass.
      */
     match?: Array<PayloadCondition> | null;
@@ -748,14 +784,15 @@ export type EventFilters = Array<EventFilter>;
  * Closed allowlist: unknown names, deletions and ambiguous attribution are not
  * selectors. Adding a broker variant does not automatically enable routines.
  */
-export type EventName = 'document.created' | 'document.updated' | 'document.deleted' | 'task.created' | 'task.status_changed' | 'task.priority_changed' | 'task.property_changed' | 'email.message_received' | 'channel.created' | 'channel.message_posted' | 'channel.mentioned' | 'channel.message_patched' | 'channel.message_attachment_created' | 'call.started' | 'call.ended' | 'github';
+export type EventName = 'document.created' | 'document.updated' | 'document.deleted' | 'task.created' | 'task.status_changed' | 'task.priority_changed' | 'task.property_changed' | 'task.due' | 'task.starting' | 'email.message_received' | 'email.labeled' | 'channel.created' | 'channel.message_posted' | 'channel.mentioned' | 'channel.message_patched' | 'channel.message_attachment_created' | 'call.started' | 'call.ended' | 'github';
 
 /**
  * A finished run, with the routines it created.
  */
 export type ExecutionRecordResponse = ActionExecutionRecord & {
     /**
-     * The sub-routines this run created that still follow the routine.
+     * The sub-routines this run created, or last spawned from a definition
+     * under their key, that still follow the routine.
      */
     created?: Array<CreatedRoutine>;
 };
@@ -793,6 +830,11 @@ export type ExecutionResult = {
     steps?: Array<{
         [key: string]: unknown;
     }>;
+    /**
+     * The owner stopped the run before it finished. Older records, and
+     * replicas built before it, leave it out.
+     */
+    stopped?: boolean;
     version: number;
 };
 
@@ -960,6 +1002,43 @@ export type LeftName = {
 };
 
 /**
+ * One routine's spend in the routines list, the routines it created
+ * included.
+ */
+export type ListedRoutineUsage = UsageTotals & {
+    /**
+     * Whether the routine spent more, or has more sub-routines, than one
+     * list read covers: the totals are a lower bound.
+     */
+    partial: boolean;
+    routineId: string;
+};
+
+/**
+ * Spend on one model through one feature.
+ */
+export type ModelUsage = UsageTotals & {
+    feature: string;
+    model: string;
+};
+
+/**
+ * A topic a generation session names, or names again, through
+ * `macro.suggestions.nameTopic`.
+ */
+export type NameTopic = {
+    /**
+     * Names the topic across nights; the same key updates the same topic.
+     */
+    key: string;
+    /**
+     * What it is, in a few words.
+     */
+    name: string;
+    reason?: null | TopicReason;
+};
+
+/**
  * What a text knob's value names: one of its owner's items, which a client
  * matches by name or lets them pick.
  */
@@ -975,6 +1054,7 @@ export type NewSuggestion = {
      */
     about?: Array<Target>;
     action?: null | EntityAction;
+    appearance?: null | EntityAppearance;
     /**
      * The feed's filters it shows under.
      */
@@ -1013,6 +1093,12 @@ export type NewSuggestion = {
      * What to do, in a few words.
      */
     title: string;
+    /**
+     * The key of the topic it belongs to, named with
+     * `macro.suggestions.nameTopic` first, or null for none; left out, a
+     * suggestion that exists keeps the one it has.
+     */
+    topic?: string | null;
 };
 
 /**
@@ -1048,6 +1134,11 @@ export type PayloadCondition = {
  * A JSON text, number, boolean or null that payload values are compared with.
  */
 export type PayloadScalar = null | boolean | number | string;
+
+/**
+ * The plans a user can be on, cheapest first.
+ */
+export type PlanTier = 'free' | 'premium' | 'business' | 'max';
 
 /**
  * Narrows a task property change filter to one property and, optionally, the
@@ -1142,6 +1233,7 @@ export type RewriteSuggestion = {
      * New items it is about.
      */
     about?: Array<Target> | null;
+    appearance?: null | EntityAppearance;
     /**
      * New categories.
      */
@@ -1171,6 +1263,30 @@ export type RewriteSuggestion = {
      * A new title.
      */
     title?: string | null;
+    /**
+     * The key of the topic it now belongs to, or null for none.
+     */
+    topic?: string | null;
+};
+
+/**
+ * Stable code clients match on.
+ */
+export type RoutineAppsCode = 'apps_not_connected' | 'apps_unsupported';
+
+/**
+ * A run refused over the apps its routine requires.
+ */
+export type RoutineAppsErrorBody = {
+    /**
+     * The routine's apps by name, each once.
+     */
+    apps: Array<string>;
+    code: RoutineAppsCode;
+    /**
+     * Human-readable explanation naming the apps.
+     */
+    error: string;
 };
 
 /**
@@ -1202,6 +1318,36 @@ export type RoutineCheck = {
      */
     steps: Array<CheckedStepProblems>;
 };
+
+/**
+ * A value a spawned routine receives from the step that spawned it, read
+ * as `inputs.<name>`.
+ */
+export type RoutineInput = {
+    /**
+     * What it is, for the owner and the Ask AI step.
+     */
+    description?: string;
+    /**
+     * How code reads it: `inputs.<name>`, camelCase.
+     */
+    name: KnobName;
+    /**
+     * What kind of value it is.
+     */
+    type: RoutineInputKind;
+    /**
+     * On a definition, the value used when the spawning step gives none;
+     * without one the step must give it. On a spawned routine, the value it
+     * was spawned with.
+     */
+    value?: unknown;
+};
+
+/**
+ * The kinds of value an input holds.
+ */
+export type RoutineInputKind = 'text' | 'number' | 'boolean' | 'text_list' | 'json';
 
 /**
  * A value a code step reads as `knobs.<name>`, which its owner can change
@@ -1339,6 +1485,30 @@ export type RoutineKnobEntityId = string;
 export type RoutineKnobEntityType = 'channel' | 'document' | 'project' | 'database' | 'user' | 'task' | 'email_thread' | 'chat' | 'crm_company' | 'crm_contact' | 'initiative';
 
 /**
+ * Stable code clients match on, distinct from AI allowance codes.
+ */
+export type RoutineLimitCode = 'routine_limit_reached';
+
+/**
+ * A write that would activate more routines than the owner's plan allows.
+ */
+export type RoutineLimitErrorBody = {
+    code: RoutineLimitCode;
+    /**
+     * Human-readable explanation.
+     */
+    error: string;
+    /**
+     * How many routines the plan allows to be active at once.
+     */
+    limit: number;
+    /**
+     * The plan the limit comes from.
+     */
+    plan: PlanTier;
+};
+
+/**
  * A nonblank model identifier. Runtime catalogs, not the scheduler, own availability.
  */
 export type RoutineModelId = string;
@@ -1358,6 +1528,12 @@ export type RoutineProgram = {
      */
     dangerously_operate_as_user?: boolean;
     /**
+     * The values the step that spawned this routine gave it, read as
+     * `inputs.<name>`. Empty unless another routine's run spawned it from
+     * one of its sub-routines.
+     */
+    inputs?: Array<RoutineInput>;
+    /**
      * Apps the routine requires, handed to its agent on top of the agent's
      * own. The owner must have each one connected to save the routine and
      * for it to run.
@@ -1368,6 +1544,12 @@ export type RoutineProgram = {
      * Steps run in order. A failed step stops the run.
      */
     steps: Array<RoutineStep>;
+    /**
+     * Routines its runs create, defined here so its owner reads and edits
+     * them and their code is checked with this routine's. A code step
+     * creates one with `subRoutines.<id>.spawn(...)`.
+     */
+    sub_routines?: Array<RoutineSubRoutine>;
 };
 
 /**
@@ -1408,6 +1590,73 @@ export type RoutineStep = (CodeStep & {
 }) | (AgentStep & {
     type: 'agent';
 });
+
+/**
+ * A routine this routine's runs create. Defined on the parent, so its
+ * owner can read and change its steps and knobs, and its code is
+ * type-checked with the parent's; each one a run spawns is a sub-routine
+ * running a copy of these steps, with the inputs the spawning step gave.
+ */
+export type RoutineSubRoutine = {
+    /**
+     * Its icon and colour, given to each routine spawned from it.
+     */
+    appearance?: EntityAppearance;
+    /**
+     * What it is for, for the owner.
+     */
+    description?: string;
+    /**
+     * How code names it: `subRoutines.<id>.spawn(...)`, e.g.
+     * `check_replies`.
+     */
+    id: SubRoutineId;
+    /**
+     * The values the spawning step passes, which its code reads as
+     * `inputs.<name>` and its Ask AI step is told. Unlike knobs, which its
+     * owner sets once, they change with every spawn.
+     */
+    inputs?: Array<RoutineInput>;
+    /**
+     * Apps its Ask AI step requires, as a routine's.
+     */
+    mcp_servers?: Array<AgentMcpServer>;
+    /**
+     * The name each routine spawned from it gets, unless the spawn names
+     * it, e.g. "Check for thread replies".
+     */
+    name: string;
+    /**
+     * Its steps, run in order, as a routine's.
+     */
+    steps: Array<RoutineStep>;
+    /**
+     * When a routine spawned from it runs.
+     */
+    trigger: RoutineSubRoutineTrigger;
+};
+
+/**
+ * When a routine spawned from a definition runs. The spawning step may
+ * give any routine trigger instead.
+ */
+export type RoutineSubRoutineTrigger = {
+    /**
+     * Minutes after the spawn it runs when the step gives no time.
+     */
+    after_minutes?: number | null;
+    type: 'once';
+} | {
+    /**
+     * The schedule, e.g. `0 0 9 * * MON-FRI`.
+     */
+    schedule: string;
+    /**
+     * The IANA time zone it is read in.
+     */
+    timezone: string;
+    type: 'cron';
+};
 
 /**
  * A routine offered to one person: one AI suggested for them, or one of
@@ -1546,6 +1795,81 @@ export type RoutineTrigger = {
 export type RoutineTriggers = Array<RoutineTrigger>;
 
 /**
+ * A routine's spend over a window, the routines it created included.
+ */
+export type RoutineUsageSummary = {
+    days: Array<DayUsage>;
+    /**
+     * The window read, after clamping to the routine's life and, when
+     * `shortened`, to the part read in full.
+     */
+    from: string;
+    models: Array<ModelUsage>;
+    /**
+     * Whether the routine has more sub-routines than one read covers, so
+     * some of their Ask AI turns may be missing: the totals are a lower
+     * bound.
+     */
+    partial: boolean;
+    /**
+     * The routine and each routine it created that spent in the window,
+     * deleted ones included.
+     */
+    routines: Array<RoutineUsageTotal>;
+    /**
+     * The routine's own runs, heaviest first, at most [`MAX_SUMMARY_RUNS`].
+     */
+    runs: Array<RunTotal>;
+    /**
+     * Whether lighter runs past [`MAX_SUMMARY_RUNS`] were left out.
+     */
+    runsTruncated: boolean;
+    /**
+     * Whether the routine spent more in the window asked for than one read
+     * covers, so `from` starts later: at the local midnight from which
+     * every call was read.
+     */
+    shortened: boolean;
+    steps: Array<StepUsage>;
+    to: string;
+    /**
+     * Everything, the routines it created included.
+     */
+    total: UsageTotals;
+};
+
+/**
+ * One routine's spend: the routine itself or one of the routines it created.
+ */
+export type RoutineUsageTotal = UsageTotals & {
+    routineId: string;
+};
+
+/**
+ * What each of an owner's routines spent since a time, the routines each
+ * created included.
+ */
+export type RoutinesUsage = {
+    /**
+     * Each asked-for routine the caller owns that spent; others are left out.
+     */
+    routines: Array<ListedRoutineUsage>;
+    /**
+     * The time asked for, no earlier than [`LIST_WINDOW`] ago.
+     */
+    since: string;
+};
+
+/**
+ * The routines to read, at most 50 distinct ids, and since when: no
+ * earlier than 31 days ago.
+ */
+export type RoutinesUsageRequest = {
+    routines: Array<string>;
+    since: string;
+};
+
+/**
  * What the run page says about a run: what started it, when it counts as
  * happening, and since when.
  */
@@ -1573,6 +1897,19 @@ export type RunInfo = {
  * How a prompt suggestion runs.
  */
 export type RunMode = 'composer' | 'background';
+
+/**
+ * What a background run did, in one line for the person, written by the
+ * run before its last message.
+ */
+export type RunReport = {
+    /**
+     * What it did and what it sent, as the card shows it, such as "12 seats
+     * added · Nothing was sent". One plain line; it names no email address,
+     * phone number or street address.
+     */
+    report: string;
+};
 
 /**
  * What started a run, for its page.
@@ -1609,6 +1946,62 @@ export type RunStart = {
  * A run's state without its data: how it is stored and served.
  */
 export type RunStateName = 'starting' | 'running' | 'waiting' | 'stopping' | 'cancelling' | 'finished' | 'failed' | 'cancelled';
+
+/**
+ * One of the routine's own runs in the window.
+ */
+export type RunTotal = UsageTotals & {
+    runId: string;
+};
+
+/**
+ * What one run spent.
+ */
+export type RunUsage = {
+    /**
+     * Chat in the run's conversation after it ended; not in `total`. A
+     * session is read in time order, so when it holds more than one read
+     * covers, this is what is cut: a lower bound.
+     */
+    followUp: UsageTotals;
+    /**
+     * Whether the run made more calls on one path than one read covers:
+     * its totals are then a lower bound.
+     */
+    partial: boolean;
+    /**
+     * `total` by source, feature, model and step, dearest first.
+     */
+    parts: Array<RunUsagePart>;
+    runId: string;
+    /**
+     * The run's own calls.
+     */
+    total: UsageTotals;
+};
+
+/**
+ * One run's calls of one source, feature, model and step.
+ */
+export type RunUsagePart = UsageTotals & {
+    /**
+     * The `ai_usage` feature the calls were recorded under.
+     */
+    feature: string;
+    model: string;
+    source: UsageSource;
+    /**
+     * The program step's index, for code calls.
+     */
+    step?: number | null;
+};
+
+/**
+ * The runs to read, at most 100 distinct ids; a repeated id is read once.
+ */
+export type RunUsageRequest = {
+    runs: Array<string>;
+};
 
 /**
  * Whether a routine's runs are listed in Home and the Agents list. Routines
@@ -1740,6 +2133,46 @@ export type ShareRoutineTemplate = {
 };
 
 /**
+ * A routine's run spawning one of the sub-routines its routine defines
+ * (`routine_program::SubRoutineDefinition`): the answer to
+ * `POST /scheduled-actions/spawn`. Which run and routine come from the
+ * credential, as for a create.
+ */
+export type SpawnSubRoutine = {
+    /**
+     * When a `once` definition runs; without it, `after_minutes` after now,
+     * or now. Kept to whole seconds.
+     */
+    at?: string | null;
+    /**
+     * Whether it starts on; on unless false. A parent that is off keeps it
+     * off.
+     */
+    enabled?: boolean | null;
+    /**
+     * A value for each of its inputs, by name; one with a default may be
+     * left out.
+     */
+    inputs?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Names it among the parent's sub-routines: spawning with the same key
+     * again updates that one instead of adding another.
+     */
+    key?: string | null;
+    /**
+     * A name instead of the definition's.
+     */
+    name?: string | null;
+    /**
+     * The definition's id, as the routine's `sub_routines` names it.
+     */
+    subRoutine: string;
+    trigger?: null | ActionTrigger;
+};
+
+/**
  * A background draft to start: what the blocking route takes, and the id
  * the client made for this start.
  */
@@ -1770,10 +2203,15 @@ export type StepKind = 'code' | 'agent';
  */
 export type StepProblem = {
     /**
-     * Its place among the steps, from zero.
+     * Its place among the steps of its routine or sub-routine, from zero.
      */
     index: number;
     problems: Array<string>;
+    /**
+     * The sub-routine whose step it is, by id; absent for the routine's
+     * own steps.
+     */
+    sub_routine?: string;
 };
 
 /**
@@ -1788,12 +2226,29 @@ export type StepTitle = {
 };
 
 /**
+ * A routine's spend of one source at one step.
+ */
+export type StepUsage = UsageTotals & {
+    routineId: string;
+    /**
+     * Runs with at least one such call.
+     */
+    runs: number;
+    source: UsageSource;
+    /**
+     * The program step's index, for code calls.
+     */
+    step?: number | null;
+};
+
+/**
  * How a routine created by a routine's run belongs to that routine.
  */
 export type SubRoutine = {
     /**
-     * The run that created it: the id of that run's history record, which
-     * exists once the run ends.
+     * The run that created it, or that last spawned it from a definition
+     * under its key: the id of that run's history record, which exists once
+     * the run ends.
      */
     created_by_run_id: string;
     /**
@@ -1811,6 +2266,12 @@ export type SubRoutine = {
      */
     paused_by_parent?: boolean;
 };
+
+/**
+ * Names a sub-routine for code: a lowercase letter, then up to 31
+ * lowercase letters, digits or underscores.
+ */
+export type SubRoutineId = string;
 
 /**
  * What became of a suggestion handed back.
@@ -1889,6 +2350,7 @@ export type Suggestion = SuggestionKind & {
      * The items it is about.
      */
     about: Array<Target>;
+    appearance?: null | EntityAppearance;
     /**
      * The feed's filters it shows under.
      */
@@ -1945,6 +2407,7 @@ export type Suggestion = SuggestionKind & {
      * What to do, in a few words.
      */
     title: string;
+    topic?: null | TopicName;
     /**
      * When it last changed.
      */
@@ -1974,6 +2437,12 @@ export type SuggestionDraft = Target & {
      * The start of its plain text, as it was when attached.
      */
     preview?: string | null;
+    /**
+     * Whether it is still an unsent draft in the person's own inboxes, in the
+     * feed only: false once they deleted or sent it. Absent when it couldn't
+     * be read.
+     */
+    unsent?: boolean | null;
 };
 
 /**
@@ -1996,6 +2465,11 @@ export type SuggestionFeed = {
      * The open suggestions, at most `limit` of them.
      */
     suggestions: Array<Suggestion>;
+    /**
+     * The topics the open suggestions belong to, in the order they first
+     * appear among them; left out when the feed was read with a `limit`.
+     */
+    topics?: Array<Topic> | null;
 };
 
 /**
@@ -2070,6 +2544,11 @@ export type SuggestionReview = {
  */
 export type SuggestionRun = {
     /**
+     * The one line the run wrote for the person before it ended, saying
+     * what it did and what it sent; none until it writes one.
+     */
+    report?: string | null;
+    /**
      * The agent session: open it to see the result.
      */
     sessionId: string;
@@ -2134,6 +2613,12 @@ export type SuggestionsReview = {
      * dismissed suggestion's `stateChangedAt` is when the person dismissed it.
      */
     suggestions: Array<Suggestion>;
+    /**
+     * The topics those suggestions belong to, in the order they first
+     * appear, each with how many of its suggestions are open. Absent from a
+     * server that has none.
+     */
+    topics?: Array<Topic>;
 };
 
 /**
@@ -2183,6 +2668,54 @@ export type TemplateVariable = {
 };
 
 /**
+ * An area of the person's work that generation sessions sort suggestions
+ * into, such as security or hiring, named the same every night.
+ */
+export type Topic = {
+    /**
+     * Names the topic across nights.
+     */
+    key: string;
+    /**
+     * What it is, in a few words.
+     */
+    name: string;
+    /**
+     * How many of the listed suggestions are open and belong to it.
+     */
+    open: number;
+    reason?: null | TopicReason;
+};
+
+/**
+ * A topic, as a suggestion names it.
+ */
+export type TopicName = {
+    /**
+     * Names the topic across nights.
+     */
+    key: string;
+    /**
+     * What it is, in a few words.
+     */
+    name: string;
+};
+
+/**
+ * Why a topic matters now: one fact, and the item it was read in.
+ */
+export type TopicReason = {
+    /**
+     * The item that states it: whoever can't open it isn't shown the fact.
+     */
+    source: Target;
+    /**
+     * The fact, in one line.
+     */
+    text: string;
+};
+
+/**
  * An entity knob of a saved routine whose item needs a new pick: it was
  * deleted, its owner lost access, or none is picked.
  */
@@ -2203,6 +2736,39 @@ export type UnusableKnob = {
  * How an upgrade went.
  */
 export type UpgradeOutcome = 'running' | 'checked' | 'rewritten' | 'needs_update';
+
+/**
+ * Where a call's spend came from.
+ */
+export type UsageSource = 'ask_ai' | 'code' | 'condition' | 'sdk_upgrade';
+
+/**
+ * Spend and tokens summed over some calls.
+ */
+export type UsageTotals = {
+    cacheReadTokens: number;
+    cacheWriteTokens: number;
+    calls: number;
+    /**
+     * Provider cost of every call, in micro-dollars.
+     */
+    costMicros: number;
+    /**
+     * The part that counts toward the plan's allowance.
+     */
+    countedCostMicros: number;
+    inputTokens: number;
+    outputTokens: number;
+    /**
+     * The part paid through an agent's own API key.
+     */
+    ownKeyCostMicros: number;
+    /**
+     * Calls recorded before their model had a price, priced at billing's
+     * fallback rate.
+     */
+    unpricedCalls: number;
+};
 
 /**
  * How a variable is filled when someone activates the template.
@@ -2283,6 +2849,10 @@ export type CreateScheduledActionData = {
 export type CreateScheduledActionErrors = {
     400: string;
     401: string;
+    /**
+     * The owner's plan allows no more active routines
+     */
+    402: RoutineLimitErrorBody;
     403: string;
     /**
      * The routine already has the most active sub-routines it can
@@ -2512,6 +3082,43 @@ export type DraftRoutineResponses = {
 
 export type DraftRoutineResponse = DraftRoutineResponses[keyof DraftRoutineResponses];
 
+export type SpawnSubRoutineData = {
+    body: SpawnSubRoutine;
+    path?: never;
+    query?: never;
+    url: '/scheduled-actions/spawn';
+};
+
+export type SpawnSubRoutineErrors = {
+    /**
+     * Not from a routine's run, no such sub-routine, or inputs that don't fit it
+     */
+    400: string;
+    401: string;
+    /**
+     * The owner's plan allows no more active routines
+     */
+    402: RoutineLimitErrorBody;
+    403: string;
+    /**
+     * The routine already has the most active sub-routines it can
+     */
+    409: string;
+    500: string;
+};
+
+export type SpawnSubRoutineError = SpawnSubRoutineErrors[keyof SpawnSubRoutineErrors];
+
+export type SpawnSubRoutineResponses = {
+    /**
+     * The sub-routine its key already named, updated
+     */
+    200: ScheduledActionResponse;
+    201: ScheduledActionResponse;
+};
+
+export type SpawnSubRoutineResponse = SpawnSubRoutineResponses[keyof SpawnSubRoutineResponses];
+
 export type ListRoutineSuggestionsData = {
     body?: never;
     path?: never;
@@ -2668,6 +3275,30 @@ export type RetireRoutineSuggestionResponses = {
 
 export type RetireRoutineSuggestionResponse = RetireRoutineSuggestionResponses[keyof RetireRoutineSuggestionResponses];
 
+export type ListScheduledActionsUsageData = {
+    body: RoutinesUsageRequest;
+    path?: never;
+    query?: never;
+    url: '/scheduled-actions/usage';
+};
+
+export type ListScheduledActionsUsageErrors = {
+    400: string;
+    401: string;
+    500: string;
+};
+
+export type ListScheduledActionsUsageError = ListScheduledActionsUsageErrors[keyof ListScheduledActionsUsageErrors];
+
+export type ListScheduledActionsUsageResponses = {
+    /**
+     * Routines the caller doesn't own are left out
+     */
+    200: RoutinesUsage;
+};
+
+export type ListScheduledActionsUsageResponse = ListScheduledActionsUsageResponses[keyof ListScheduledActionsUsageResponses];
+
 export type DeleteScheduledActionData = {
     body?: never;
     path: {
@@ -2735,6 +3366,10 @@ export type UpdateScheduledActionData = {
 export type UpdateScheduledActionErrors = {
     400: string;
     401: string;
+    /**
+     * The owner's plan allows no more active routines
+     */
+    402: RoutineLimitErrorBody;
     404: string;
     /**
      * Configuration changed or execution is active
@@ -2849,6 +3484,10 @@ export type SetScheduledActionEnabledData = {
 export type SetScheduledActionEnabledErrors = {
     400: string;
     401: string;
+    /**
+     * The owner's plan allows no more active routines
+     */
+    402: RoutineLimitErrorBody;
     404: string;
     /**
      * Configuration changed or execution is active
@@ -2889,6 +3528,10 @@ export type ExecuteScheduledActionNowErrors = {
      * Action is already running
      */
     409: string;
+    /**
+     * The routine's apps aren't all connected, or its agent can't use apps
+     */
+    422: RoutineAppsErrorBody;
     500: string;
     /**
      * AI usage validation unavailable; retry later
@@ -2929,6 +3572,71 @@ export type ListScheduledActionHistoryResponses = {
 };
 
 export type ListScheduledActionHistoryResponse = ListScheduledActionHistoryResponses[keyof ListScheduledActionHistoryResponses];
+
+export type GetScheduledActionRunUsageData = {
+    body: RunUsageRequest;
+    path: {
+        /**
+         * ID of the routine
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scheduled-actions/{id}/runs/usage';
+};
+
+export type GetScheduledActionRunUsageErrors = {
+    400: string;
+    /**
+     * Not signed in, or not the routine's owner
+     */
+    401: string;
+    /**
+     * No such routine
+     */
+    404: string;
+    500: string;
+};
+
+export type GetScheduledActionRunUsageError = GetScheduledActionRunUsageErrors[keyof GetScheduledActionRunUsageErrors];
+
+export type GetScheduledActionRunUsageResponses = {
+    /**
+     * Each distinct run asked for, in the order first asked
+     */
+    200: Array<RunUsage>;
+};
+
+export type GetScheduledActionRunUsageResponse = GetScheduledActionRunUsageResponses[keyof GetScheduledActionRunUsageResponses];
+
+export type StopScheduledActionRunData = {
+    body?: never;
+    path: {
+        /**
+         * ID of the scheduled action
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scheduled-actions/{id}/stop';
+};
+
+export type StopScheduledActionRunErrors = {
+    401: string;
+    404: string;
+    500: string;
+};
+
+export type StopScheduledActionRunError = StopScheduledActionRunErrors[keyof StopScheduledActionRunErrors];
+
+export type StopScheduledActionRunResponses = {
+    /**
+     * The stop was sent, or nothing was running
+     */
+    204: void;
+};
+
+export type StopScheduledActionRunResponse = StopScheduledActionRunResponses[keyof StopScheduledActionRunResponses];
 
 export type UnshareScheduledActionTemplateData = {
     body?: never;
@@ -3027,6 +3735,10 @@ export type ActivateScheduledActionTemplateData = {
 export type ActivateScheduledActionTemplateErrors = {
     400: string;
     401: string;
+    /**
+     * The owner's plan allows no more active routines
+     */
+    402: RoutineLimitErrorBody;
     403: string;
     /**
      * The routine is not shared
@@ -3071,6 +3783,52 @@ export type ListScheduledActionUnusableItemsResponses = {
 };
 
 export type ListScheduledActionUnusableItemsResponse = ListScheduledActionUnusableItemsResponses[keyof ListScheduledActionUnusableItemsResponses];
+
+export type GetScheduledActionUsageData = {
+    body?: never;
+    path: {
+        /**
+         * ID of the routine
+         */
+        id: string;
+    };
+    query?: {
+        /**
+         * Start of the window; the routine's creation when absent.
+         */
+        from?: string;
+        /**
+         * End of the window, exclusive; now when absent.
+         */
+        to?: string;
+        /**
+         * IANA time zone the days are counted in; UTC when absent.
+         */
+        timeZone?: string;
+    };
+    url: '/scheduled-actions/{id}/usage';
+};
+
+export type GetScheduledActionUsageErrors = {
+    400: string;
+    /**
+     * Not signed in, or not the routine's owner
+     */
+    401: string;
+    /**
+     * No such routine
+     */
+    404: string;
+    500: string;
+};
+
+export type GetScheduledActionUsageError = GetScheduledActionUsageErrors[keyof GetScheduledActionUsageErrors];
+
+export type GetScheduledActionUsageResponses = {
+    200: RoutineUsageSummary;
+};
+
+export type GetScheduledActionUsageResponse = GetScheduledActionUsageResponses[keyof GetScheduledActionUsageResponses];
 
 export type ListSuggestionsData = {
     body?: never;
@@ -3276,6 +4034,38 @@ export type ReviewSuggestionsResponses = {
 
 export type ReviewSuggestionsResponse = ReviewSuggestionsResponses[keyof ReviewSuggestionsResponses];
 
+export type ReportSuggestionRunData = {
+    body: RunReport;
+    path?: never;
+    query?: never;
+    url: '/suggestions/runs/report';
+};
+
+export type ReportSuggestionRunErrors = {
+    400: string;
+    401: string;
+    /**
+     * Only a suggestion's background run, still under way, may report
+     */
+    403: string;
+    /**
+     * Suggestions are off for the user
+     */
+    404: string;
+    500: string;
+};
+
+export type ReportSuggestionRunError = ReportSuggestionRunErrors[keyof ReportSuggestionRunErrors];
+
+export type ReportSuggestionRunResponses = {
+    /**
+     * Whether the report was stored, and what to fix when it wasn't
+     */
+    200: SuggestionWriteOutcome;
+};
+
+export type ReportSuggestionRunResponse = ReportSuggestionRunResponses[keyof ReportSuggestionRunResponses];
+
 export type RecordSuggestionsSeenData = {
     body?: never;
     path?: never;
@@ -3303,6 +4093,38 @@ export type RecordSuggestionsSeenResponses = {
 };
 
 export type RecordSuggestionsSeenResponse = RecordSuggestionsSeenResponses[keyof RecordSuggestionsSeenResponses];
+
+export type NameSuggestionTopicData = {
+    body: NameTopic;
+    path?: never;
+    query?: never;
+    url: '/suggestions/topics';
+};
+
+export type NameSuggestionTopicErrors = {
+    400: string;
+    401: string;
+    /**
+     * Only a suggestions generation session may name a topic
+     */
+    403: string;
+    /**
+     * Suggestions are off for the user
+     */
+    404: string;
+    500: string;
+};
+
+export type NameSuggestionTopicError = NameSuggestionTopicErrors[keyof NameSuggestionTopicErrors];
+
+export type NameSuggestionTopicResponses = {
+    /**
+     * Whether the topic was named, and what to fix when it wasn't
+     */
+    200: SuggestionWriteOutcome;
+};
+
+export type NameSuggestionTopicResponse = NameSuggestionTopicResponses[keyof NameSuggestionTopicResponses];
 
 export type RecordSuggestionsViewedData = {
     body?: never;
@@ -3512,7 +4334,7 @@ export type RestoreSuggestionErrors = {
      */
     404: string;
     /**
-     * Not dismissed in the last five minutes, or a routine suggestion
+     * Not dismissed, or completed by acting on it, in the last five minutes; or a routine suggestion
      */
     409: string;
     500: string;
@@ -3565,3 +4387,39 @@ export type RetireSuggestionResponses = {
 };
 
 export type RetireSuggestionResponse = RetireSuggestionResponses[keyof RetireSuggestionResponses];
+
+export type StopSuggestionRunData = {
+    body?: never;
+    path: {
+        /**
+         * ID of the suggestion
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/suggestions/{id}/stop';
+};
+
+export type StopSuggestionRunErrors = {
+    401: string;
+    /**
+     * A generation session may not stop a run
+     */
+    403: string;
+    /**
+     * No open suggestion with this id for the caller, or suggestions are off
+     */
+    404: string;
+    500: string;
+};
+
+export type StopSuggestionRunError = StopSuggestionRunErrors[keyof StopSuggestionRunErrors];
+
+export type StopSuggestionRunResponses = {
+    /**
+     * Its run is being stopped, and the suggestion stays open: it shows running until the run settles, then can run again; with nothing under way, nothing changes
+     */
+    204: void;
+};
+
+export type StopSuggestionRunResponse = StopSuggestionRunResponses[keyof StopSuggestionRunResponses];

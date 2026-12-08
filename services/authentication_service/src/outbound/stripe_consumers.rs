@@ -6,29 +6,42 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use ai_billing::BillingService;
-use ai_billing::outbound::stripe_gateway::{
-    PAYER_METADATA_KEY, PURPOSE_AI_CREDIT_RELOAD, PURPOSE_AI_CREDITS, PURPOSE_AI_OVERAGE,
-    PURPOSE_METADATA_KEY, RELOAD_METADATA_KEY,
-};
+use ai_billing_core::BillingService;
 use analytics_client::{AnalyticsClient, MetaActionSource, MetaUserData};
-use gtm_invite::domain::ports::GtmInviteService;
+use gtm_invite_core::ports::GtmInviteService;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use roles_and_permissions::domain::model::SubscriptionStatus as RoleStatus;
-use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
+use roles_and_permissions_core::model::SubscriptionStatus as RoleStatus;
+use roles_and_permissions_core::port::UserRolesAndPermissionsService;
 use serde::Serialize;
-use stripe::{CustomerId, EventId, SubscriptionStatus};
-use stripe_inbox::domain::customers::StripeCustomers;
-use stripe_inbox::domain::model::{
-    ApplyError, BillingInboxEvent, CheckoutFacts, Consumer, Delivery, InvoiceFacts,
-    SubscriptionChange, SubscriptionFacts,
+use stripe::{CustomerId, EventId};
+use stripe_inbox_outbound::sdk::customers::StripeCustomers;
+use stripe_sdk_types::StripeSdk;
+use team_id::TeamId;
+use teams_core::model::TeamError;
+use teams_core::team_repo::TeamService;
+use teams_outbound::sdk::SeatPrices;
+use {
+    ai_billing_outbound::stripe_gateway::PAYER_METADATA_KEY,
+    ai_billing_outbound::stripe_gateway::PURPOSE_AI_CREDIT_RELOAD,
+    ai_billing_outbound::stripe_gateway::PURPOSE_AI_CREDITS,
+    ai_billing_outbound::stripe_gateway::PURPOSE_AI_OVERAGE,
+    ai_billing_outbound::stripe_gateway::PURPOSE_METADATA_KEY,
+    ai_billing_outbound::stripe_gateway::RELOAD_METADATA_KEY,
 };
-use stripe_inbox::domain::ports::{EventConsumers, InboxRepo, StripeReader};
-use teams::domain::model::{SeatPrices, TeamError};
-use teams::domain::team_repo::TeamService;
+use {stripe_inbox_core::model::ApplyError, stripe_inbox_core::model::Consumer};
+use {
+    stripe_inbox_core::ports::EventConsumers, stripe_inbox_core::ports::InboxRepo,
+    stripe_inbox_core::ports::StripeReader,
+};
+use {
+    stripe_inbox_outbound::sdk::model::BillingInboxEvent,
+    stripe_inbox_outbound::sdk::model::CheckoutFacts, stripe_inbox_outbound::sdk::model::Delivery,
+    stripe_inbox_outbound::sdk::model::InvoiceFacts,
+    stripe_inbox_outbound::sdk::model::SubscriptionChange,
+    stripe_inbox_outbound::sdk::model::SubscriptionFacts,
+};
 
-use crate::domain::computer_billing::ComputerBillingObserver;
 use crate::domain::stripe_consumers::{
     Conversion, PersonalAccess, PersonalDecision, PersonalUpdate, TeamBinding, TeamState,
     TeamUpdate, UnknownPrice, analytics_conversion, decide_personal_invoice,
@@ -48,7 +61,6 @@ pub struct StripeConsumers<Roles, Teams, Billing, Gtm, Repo, Reader> {
     pub roles: Arc<Roles>,
     pub teams: Arc<Teams>,
     pub billing: Arc<Billing>,
-    pub computers: Arc<dyn ComputerBillingObserver>,
     pub gtm: Arc<Gtm>,
     pub analytics: Arc<AnalyticsClient>,
     pub stripe: Arc<stripe::Client>,
@@ -67,15 +79,15 @@ fn idempotency_key(consumer: Consumer, event_id: &EventId, action: &str) -> Stri
     format!("{consumer}:{event_id}:{action}")
 }
 
-impl<Roles, Teams, Billing, Gtm, Repo, Reader> EventConsumers
+impl<Roles, Teams, Billing, Gtm, Repo, Reader> EventConsumers<StripeSdk>
     for StripeConsumers<Roles, Teams, Billing, Gtm, Repo, Reader>
 where
     Roles: UserRolesAndPermissionsService,
-    Teams: TeamService,
+    Teams: TeamService<stripe_sdk_types::StripeSdk>,
     Billing: BillingService,
     Gtm: GtmInviteService,
-    Repo: InboxRepo,
-    Reader: StripeReader,
+    Repo: InboxRepo<StripeSdk>,
+    Reader: StripeReader<StripeSdk>,
 {
     async fn apply(&self, consumer: Consumer, delivery: &Delivery) -> Result<(), ApplyError> {
         match (consumer, &delivery.event) {
@@ -104,7 +116,6 @@ where
                 match consumer {
                     Consumer::PersonalPlan => self.personal_subscription(delivery, change).await,
                     Consumer::TeamSubscription => self.team_subscription(delivery, change).await,
-                    Consumer::Computers => self.computers(delivery, change).await,
                     Consumer::Analytics => self.analytics(delivery, change).await,
                     Consumer::Gtm => self.gtm(change).await,
                     Consumer::AiCredits => Ok(()),
@@ -135,10 +146,7 @@ where
                             None => Ok(()),
                         }
                     }
-                    Consumer::Computers
-                    | Consumer::Analytics
-                    | Consumer::Gtm
-                    | Consumer::AiCredits => Ok(()),
+                    Consumer::Analytics | Consumer::Gtm | Consumer::AiCredits => Ok(()),
                 }
             }
         }
@@ -149,11 +157,11 @@ impl<Roles, Teams, Billing, Gtm, Repo, Reader>
     StripeConsumers<Roles, Teams, Billing, Gtm, Repo, Reader>
 where
     Roles: UserRolesAndPermissionsService,
-    Teams: TeamService,
+    Teams: TeamService<stripe_sdk_types::StripeSdk>,
     Billing: BillingService,
     Gtm: GtmInviteService,
-    Repo: InboxRepo,
-    Reader: StripeReader,
+    Repo: InboxRepo<StripeSdk>,
+    Reader: StripeReader<StripeSdk>,
 {
     /// Whether Stripe deleted the customer; its subscriptions change
     /// nothing in Macro.
@@ -348,11 +356,19 @@ where
                 .update_user_roles_and_permissions_for_subscription(user, RoleStatus::Active, tier)
                 .await
                 .map_err(retry)?,
-            PersonalAccess::Revoke { status, tier } => self
-                .roles
-                .update_user_roles_and_permissions_for_subscription(user, status, tier)
-                .await
-                .map_err(retry)?,
+            PersonalAccess::Revoke { status, tier } => {
+                self.roles
+                    .update_user_roles_and_permissions_for_subscription(user, status, tier)
+                    .await
+                    .map_err(retry)?;
+                // Joining a team ends the person's own plan, and its revoke
+                // removes its tier role, which a paying team's seat may also
+                // grant: stamp the seat's roles again.
+                self.teams
+                    .restore_member_seat_roles(user)
+                    .await
+                    .map_err(retry)?;
+            }
         }
         self.sync_periods(user, update.period, update.verified)
             .await?;
@@ -368,8 +384,8 @@ where
     async fn sync_periods(
         &self,
         payer: &MacroUserIdStr<'_>,
-        period: Option<ai_billing::domain::BillingPeriod>,
-        verified: Vec<ai_billing::domain::period::SubscriptionPeriod>,
+        period: Option<ai_billing_core::BillingPeriod>,
+        verified: Vec<ai_billing_core::period::SubscriptionPeriod>,
     ) -> Result<(), ApplyError> {
         if let Some(period) = period {
             self.billing
@@ -421,10 +437,11 @@ where
             }
         }
 
+        let team_id = TeamId::from_uuid(update.team_id);
         // A team that moved to another subscription ignores the old one's
         // lapse, so a late cancel or failed invoice cannot revoke seats the
         // new subscription pays for.
-        let team = match self.teams.team_subscription_id(&update.team_id).await {
+        let team = match self.teams.team_subscription_id(&team_id).await {
             Ok(bound) => TeamState::Bound(bound),
             Err(TeamError::TeamDoesNotExist) => TeamState::Missing,
             Err(error) => return Err(retry(error)),
@@ -458,19 +475,19 @@ where
         };
 
         self.teams
-            .patch_team_subscription_id(&update.team_id, &update.subscription_id)
+            .patch_team_subscription_id(&team_id, &update.subscription_id)
             .await
             .map_err(retry)?;
         if update.paying {
             // Restore stamps every member (owner included) with the team
             // subscriber role and the tier role of their own seat's plan.
             self.teams
-                .restore_permissions_for_team_members(&update.team_id, update.start)
+                .restore_permissions_for_team_members(&team_id, update.start)
                 .await
                 .map_err(retry)?;
         } else {
             self.teams
-                .revoke_permissions_for_team_members(&update.team_id)
+                .revoke_permissions_for_team_members(&team_id)
                 .await
                 .map_err(retry)?;
         }
@@ -479,7 +496,7 @@ where
             None => tracing::warn!("team subscription without owner; skipping period sync"),
         }
         self.teams
-            .patch_team_payment_status(&update.team_id, update.paying)
+            .patch_team_payment_status(&team_id, update.paying)
             .await
             .map_err(retry)?;
 
@@ -495,61 +512,6 @@ where
         policy.inspect_err(|error| {
             tracing::warn!(error = %error, "usage policy sync failed; base team work is done");
         })
-    }
-
-    /// Reports the team subscription to the computer billing owner, which
-    /// decides per computer. `observed_at` is the snapshot's time, so a
-    /// computer billed after it is left alone.
-    #[tracing::instrument(skip_all, fields(subscription_id = %change.subscription.id), err)]
-    async fn computers(
-        &self,
-        delivery: &Delivery,
-        change: &SubscriptionChange,
-    ) -> Result<(), ApplyError> {
-        let subscription = &change.subscription;
-        let Some(team_id) = subscription.team_id else {
-            return Ok(());
-        };
-        if subscription.status == SubscriptionStatus::Incomplete {
-            return Ok(());
-        }
-        let Some(period) = subscription.items.iter().find_map(|item| item.period) else {
-            return Err(ApplyError::Reject(
-                rootcause::report!("team subscription has no current period").into_dynamic(),
-            ));
-        };
-        use hosted_runtimes::domain::service::{
-            ObservedItem, SubscriptionObserved, SubscriptionStatus as Observed,
-        };
-        let status = match subscription.status {
-            SubscriptionStatus::Active => Observed::Active,
-            SubscriptionStatus::Trialing => Observed::Trialing,
-            SubscriptionStatus::PastDue => Observed::PastDue,
-            SubscriptionStatus::Unpaid => Observed::Unpaid,
-            SubscriptionStatus::Paused => Observed::Paused,
-            SubscriptionStatus::Incomplete => Observed::Incomplete,
-            SubscriptionStatus::IncompleteExpired => Observed::IncompleteExpired,
-            SubscriptionStatus::Canceled => Observed::Canceled,
-        };
-        let observed = SubscriptionObserved {
-            status,
-            items: subscription
-                .items
-                .iter()
-                .map(|item| ObservedItem {
-                    subscription_item: item.id.clone(),
-                    computer_id: item
-                        .computer_id
-                        .map(hosted_runtimes::domain::ids::ComputerId::new_from_uuid),
-                })
-                .collect(),
-            current_period_end: period.end,
-            observed_at: delivery.created_at,
-        };
-        self.computers
-            .subscription_observed(team_id, observed)
-            .await
-            .map_err(ApplyError::Retry)
     }
 
     #[tracing::instrument(skip_all, fields(subscription_id = %change.subscription.id, conversion), err)]

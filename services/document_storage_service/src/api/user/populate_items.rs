@@ -1,7 +1,10 @@
 use crate::api::context::AuthorizationService;
 use axum::{http::StatusCode, response::IntoResponse};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::{GenericErrorResponse, GenericResponse, GenericSuccessResponse};
+use shared_types::response::{GenericErrorResponse, GenericResponse, GenericSuccessResponse};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Populates the users items
 #[utoipa::path(

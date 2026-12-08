@@ -1,0 +1,30 @@
+[package]
+edition = "2024"
+name = "database_webhooks_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+postgres = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chrono = { workspace = true, features = ["serde"] }
+database_webhooks_core = { workspace = true, default-features = false  }
+databases_types = { workspace = true }
+rootcause = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+entity_access_core = {workspace = true,  default-features = false}
+databases_core = {workspace = true,  default-features = false}
+databases_outbound = {workspace = true,  default-features = false}
+
+[dev-dependencies]
+databases_outbound = { workspace = true, features = ["postgres"] }
+entity_access_outbound = { workspace = true, default-features = true }
+macro_db_migrator = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+serde_json = { workspace = true }
+macro_event_broker_core = {workspace = true, default-features = false}

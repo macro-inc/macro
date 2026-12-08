@@ -14,6 +14,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 const nil = '00000000-0000-0000-0000-000000000000';
+const runtimeTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const macro = () =>
   new Macro({
     token: 'test-token',
@@ -98,6 +99,7 @@ test('searches every type in one call and returns a typed handle per hit', async
     match_type: 'partial',
     search_on: 'name_content',
     filters: { agent_session_filters: { include: true } },
+    time_zone: runtimeTimeZone,
   });
   expect(results.map((result) => result.type)).toEqual([
     'document',
@@ -150,6 +152,7 @@ test('scopes to types, exact matching, an inbox and tags, and labels hit tags', 
         tag_filter_mode: 'all',
       },
       calendar_event_scope: 'shared_with_you',
+      time_zone: runtimeTimeZone,
     });
     return Response.json({
       results: [
@@ -199,6 +202,22 @@ test('agent session scope searches only those transcripts', async () => {
     agentSessions: [client.agentSessions.byId('session')],
     types: ['document'],
   });
+});
+
+test("typed dates are read in the asked-for time zone, else the runtime's", async () => {
+  const zones: unknown[] = [];
+  serve(async (request) => {
+    zones.push(((await request.json()) as { time_zone?: string }).time_zone);
+    return Response.json({ results: [] });
+  });
+  const client = macro();
+  await client.search.page('after:2025/01/31 lunch', {
+    timeZone: 'America/New_York',
+  });
+  await client.search.page('after:2025/01/31 lunch');
+  for await (const _ of client.email.search('after:2025/01/31 lunch')) break;
+
+  expect(zones).toEqual(['America/New_York', runtimeTimeZone, runtimeTimeZone]);
 });
 
 test('companies are searched only when asked for', async () => {
@@ -295,4 +314,81 @@ test('without a process search limit a client sends its searches at once', async
   await Promise.all(searches);
 
   expect(seen.most).toBe(3);
+});
+
+test('yields an item whose matches continue on the next page once, with every match', async () => {
+  const message = (id: string) => ({
+    message_id: id,
+    highlight: { content: [`plan in ${id}`] },
+  });
+  serve((request) => {
+    const url = new URL(request.url);
+    if (url.searchParams.get('cursor') === 'next')
+      return Response.json({
+        results: [
+          {
+            type: 'email',
+            thread_id: 'thread',
+            id: 'thread',
+            // m2 again: a match both pages carry counts once.
+            email_message_search_results: [message('m2'), message('m3')],
+          },
+          {
+            type: 'chat',
+            chat_id: 'chat',
+            id: 'chat',
+            name: 'Plan chat',
+            chat_search_results: [{ highlight: { content: ['the plan'] } }],
+          },
+          {
+            type: 'document',
+            document_id: 'doc',
+            id: 'doc',
+            name: 'Plan',
+            document_search_results: [],
+          },
+        ],
+      });
+    return Response.json({
+      results: [
+        {
+          type: 'email',
+          thread_id: 'thread',
+          id: 'thread',
+          email_message_search_results: [message('m1'), message('m2')],
+        },
+        {
+          type: 'chat',
+          chat_id: 'chat',
+          id: 'chat',
+          name: 'Plan chat',
+          chat_search_results: [{ highlight: { name: 'Plan chat' } }],
+        },
+      ],
+      next_cursor: 'next',
+    });
+  });
+
+  const results = [];
+  for await (const result of macro().search.all('plan')) results.push(result);
+  expect(results.map((result) => `${result.type}:${result.entity.id}`)).toEqual(
+    ['email:thread', 'chat:chat', 'document:doc'],
+  );
+  const [email, chat] = results;
+  if (email?.type !== 'email') throw new Error('expected email');
+  expect(
+    email.hit.email_message_search_results.map((hit) => hit.message_id),
+  ).toEqual(['m1', 'm2', 'm3']);
+  if (chat?.type !== 'chat') throw new Error('expected chat');
+  expect(chat.hit.chat_search_results).toHaveLength(2);
+
+  // The repeated items don't count toward maxItems.
+  const capped = [];
+  for await (const result of macro().search.all('plan', { maxItems: 3 }))
+    capped.push(result);
+  expect(capped.map((result) => `${result.type}:${result.entity.id}`)).toEqual([
+    'email:thread',
+    'chat:chat',
+    'document:doc',
+  ]);
 });

@@ -1,5 +1,5 @@
 use anyhow::Context;
-use calendar_events::domain::models::GoogleWatchConfig;
+use calendar_events_core::models::GoogleWatchConfig;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::env_vars;

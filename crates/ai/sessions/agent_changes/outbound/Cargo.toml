@@ -1,0 +1,20 @@
+[package]
+edition = "2024"
+name = "agent_changes_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_changes_core = { workspace = true, default-features = false }
+agent_session_id = { workspace = true }
+aws-sdk-s3 = { workspace = true }
+chrono = { workspace = true }
+macro_uuid = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true, features = ["json"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }

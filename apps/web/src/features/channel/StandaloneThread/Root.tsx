@@ -1,11 +1,11 @@
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { useThreadRepliesQuery } from '@queries/messages/thread-replies';
 import { useMessageTimelineByIdsQuery } from '@queries/messages/timeline';
 import type {
   Message as EntityMessage,
   MessageListItem,
 } from '@service-storage/messages';
-import { createSignal, type ParentProps } from 'solid-js';
+import { Skeleton } from '@ui';
+import { createSignal, type ParentProps, Suspense } from 'solid-js';
 import { createFocusRequest } from '../Thread/focus-request';
 import { getVisibleReplyCount } from '../Thread/utils/thread-reply-indicator-helpers';
 import { StandaloneThreadContext } from './context';
@@ -18,9 +18,13 @@ type RootProps = ParentProps<{
 
 export function Root(props: RootProps) {
   return (
-    <DebugSuspense name="StandaloneThread.Root">
+    <Suspense
+      fallback={
+        <Skeleton.List label="Loading thread" variant="message" count={2} />
+      }
+    >
       <RootInner {...props} />
-    </DebugSuspense>
+    </Suspense>
   );
 }
 

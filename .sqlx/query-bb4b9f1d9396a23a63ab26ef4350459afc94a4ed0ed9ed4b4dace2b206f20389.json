@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_mailbox_messages\n            SET send_state = 'queued', send_at = $3, send_attempts = $4\n            WHERE provider_mailbox_id = $1 AND message_id = $2 AND send_state = 'sending'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bb4b9f1d9396a23a63ab26ef4350459afc94a4ed0ed9ed4b4dace2b206f20389"
+}

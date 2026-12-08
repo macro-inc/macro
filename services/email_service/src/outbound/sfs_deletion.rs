@@ -1,11 +1,13 @@
 //! Existing file-service and attachment-record deletion leaves.
 
-use email::domain::attachment_cleanup::sfs_deletion::{
-    SfsDeletionError, SfsDeletionRepository, SfsFileDeletion,
-};
 use sqlx::PgPool;
 use static_file_service_client::StaticFileServiceClient;
 use uuid::Uuid;
+use {
+    email_core::attachment_cleanup::sfs_deletion::SfsDeletionError,
+    email_core::attachment_cleanup::sfs_deletion::SfsDeletionRepository,
+    email_core::attachment_cleanup::sfs_deletion::SfsFileDeletion,
+};
 
 #[cfg(test)]
 mod test;

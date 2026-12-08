@@ -1,0 +1,25 @@
+[package]
+edition = "2024"
+name = "agent_changes_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_changes_core = { workspace = true, default-features = false, features = ["schema"] }
+agent_session_core = { workspace = true, default-features = false }
+axum = { workspace = true }
+chrono = { workspace = true }
+entity_access_core = { workspace = true, default-features = false  }
+entity_access_inbound = { workspace = true, default-features = false  }
+git_patch = { workspace = true, features = ["schema"] }
+serde = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+agent_session_id = { workspace = true, features = ["test-utils"] }
+rootcause = { workspace = true }
+serde_json = { workspace = true }

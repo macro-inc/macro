@@ -1,6 +1,8 @@
 /** Renaming and trashing a form: the unified entity mutation router, as for databases. */
 import { queryClient } from '@queries/client';
 import { invalidatePreview, setPreviewName } from '@queries/preview';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
+import { restoreEntity } from '@queries/storage/entity-mutations';
 import { databasesKeys, formsKeys } from '@queries/storage/keys';
 import type { FormDetail } from '@service-storage/generated/schemas/formDetail';
 import type { ListedForm } from '@service-storage/generated/schemas/listedForm';
@@ -85,6 +87,7 @@ export function renameForm(
           }
       );
       const databaseId = cachedDatabaseIdOf(formId);
+      refreshCatalogSoupLists('form-rename');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: formsKeys.list.queryKey }),
         queryClient.invalidateQueries({
@@ -109,6 +112,22 @@ export function renameForm(
   return new ResultAsync(renamed());
 }
 
+function refreshFormLists(reason: string) {
+  queryClient.invalidateQueries({ queryKey: formsKeys.list.queryKey });
+  refreshCatalogSoupLists(reason);
+  queryClient.invalidateQueries({ queryKey: formsKeys.forDatabase._def });
+}
+
+/** Take a trashed form back out of the trash. */
+export function restoreForm(
+  formId: string
+): ResultAsync<void, FormWriteFailure> {
+  return ResultAsync.fromPromise(
+    restoreEntity({ type: 'FORM', id: formId }),
+    () => ({ message: 'The form could not be restored.' })
+  ).map(() => refreshFormLists('form-restore'));
+}
+
 /** Trash the form; its database and every response row stay. */
 export function trashForm(
   client: FormEntityClient,
@@ -122,12 +141,7 @@ export function trashForm(
       response.error,
       response.data?.trashEntities.results[0]
     );
-    if (outcome.isOk()) {
-      queryClient.invalidateQueries({ queryKey: formsKeys.list.queryKey });
-      queryClient.invalidateQueries({
-        queryKey: formsKeys.forDatabase._def,
-      });
-    }
+    if (outcome.isOk()) refreshFormLists('form-trash');
     return outcome;
   };
   return new ResultAsync(trashed());

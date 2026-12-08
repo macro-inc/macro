@@ -14,12 +14,18 @@ sheet. The web bundle probes availability and keeps Web Share on older binaries,
 so it does not raise the native floor. The picker itself still needs an App Store
 release; see [file exports](../tauri/file_export_plugin/AGENTS.md).
 
+The optional `app_review_plugin` asks StoreKit for the App Store rating
+prompt. Older binaries reject its command and the web bundle stops asking, so
+it does not raise the native floor; see
+[the rating prompt](../tauri/app_review_plugin/AGENTS.md).
+
 (The Android counterpart — `android-update`, `Android Native Check`, Google
 Play as the source of truth — is described in `docs/development/android.md`.)
 
 Web bundles ship to installed apps over the air (see
 `tauri/macro_bundle_updater_plugin`). On iOS they persist in a backup-excluded
-Application Support directory so storage pressure cannot purge them; the
+Application Support directory so storage pressure cannot purge them, and startup
+serves one only when every file its completion record lists is present; the
 updater ignores legacy cache contents (see
 `tauri/src-tauri/README.md#ota-bundle-storage`). Native code — anything under
 `apps/web/tauri/` — only reaches users through the App Store. A bundle that
@@ -185,6 +191,25 @@ termination/WebContent eviction and ordinary icon resume, as well as auth
 failures, account switching, and rapid successive taps. Confirm the app stays
 visible in the app switcher and under Control Center and Notification Center.
 
+### Task dependency recipe compatibility
+
+The optional cache `taskDependencyRecipe` argument adds reciprocal optimistic
+replay without changing the mutation request. Older native hosts ignore the
+argument and use the server's task-state response for settlement-time repair;
+reciprocal links and Blocked state update after confirmation instead of optimistically.
+Keep the durable source envelope at version 3: its decoder ignores additive fields,
+so rollback can still read queued commands. This change does not raise the native
+floor or require a native release; use `skip-ios-update` for the compatible change.
+
+### Email Trash restore snapshot compatibility
+
+The optional `emailTrashRestore` field on the cache enqueue result is additive.
+Older native hosts omit it, so newer web bundles keep the existing pre-Trash
+read and server-confirmation fallback. Older web bundles ignore the extra field
+from newer native hosts. The mutation request and durable queue format are
+unchanged. This does not raise the native floor or require an App Store release;
+use `skip-ios-update` for this compatible change.
+
 ### CRM cache command compatibility
 
 New bundles use `current_authority` and `transition_authority` to observe and
@@ -199,10 +224,11 @@ rollback, with one known limitation: queue inspection removes copied optimistic
 data from legacy queued `SaveEmailDraft` entries for every caller. Authored
 command variables remain, but an older bundle may lose its optimistic draft
 display or recovery data. The minimum native build only protects the reverse
-combination. Older bundles
-do not acquire CRM cache retirement by upgrading native code alone. Keep CRM
-access changes disabled until all access consumers are upgraded, as described
-in [CRM email privacy](../../../docs/CRM_EMAIL_PRIVACY.md#member-access).
+combination. Older bundles do not acquire CRM cache retirement by upgrading native
+code alone. The account-change-style denial clear keeps this command contract:
+new web bundles work with installed binaries, which retain selective retirement
+until a store release includes the shared engine change. Web workers receive the
+full clear with the bundle. See [CRM email privacy](../../../docs/CRM_EMAIL_PRIVACY.md#member-access).
 
 ## What counts as native code
 
@@ -215,11 +241,11 @@ Two things:
   `desktop-release.json`, `.helix/`, and Markdown docs. Desktop, macOS,
   Linux, and Windows-only paths are excluded too.
 - **A bump of the client cache wasm package version** in
-  `crates/client/cache-wasm/Cargo.toml`. The app compiles the cache crates
-  (`crates/client/cache-core`, `cache-turso` and what they pull in)
+  `crates/local_cache/cache_wasm/Cargo.toml`. The app compiles the cache crates
+  (`crates/local_cache/cache_core`, `cache-turso` and what they pull in)
   natively through the GraphQL cache plugin, so a cache change ships to
   iOS only through the App Store. Rather than treating every edit under
-  `crates/client` as native, the gate uses the version the team already
+  the cache crates as native, the gate uses the version the team already
   bumps when a cache change must ship: a PR that moves it (compared with
   the base branch on the merge ref) is a native PR, and the version is part
   of the provenance hash, so a build only satisfies the gate for the

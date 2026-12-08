@@ -1,3 +1,4 @@
+import { clearRowPress } from '@components/app/mobile/rowPress';
 import { hapticImpact } from '@core/mobile/haptics';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { type Accessor, createSignal, onCleanup } from 'solid-js';
@@ -8,7 +9,6 @@ const TOUCH_CLASS_EXIT_DELAY_MS = 50;
 interface TouchHandlerOptions {
   onLongPress?: (e: TouchEvent) => void;
   onTouchStart?: (e: TouchEvent) => void;
-  onShortTouch?: (e: TouchEvent) => void;
   onCancel?: () => void;
   onTouchEnd?: (e: TouchEvent, longPressTriggered: boolean) => void;
   delay?: number;
@@ -35,9 +35,8 @@ declare module 'solid-js' {
 export const [longPressActivated, setLongPressActivated] = createSignal(false);
 
 /**
- * This directive can be used to trigger callbacks on long press and short touch events.
+ * This directive can be used to trigger callbacks on long press events.
  * Long press is triggered when the user holds the touch for a certain amount of time (default 500ms), without moving the touch more than a certain distance (default 10px).
- * Short touch is triggered when the user ends their touch, if they didn't move the touch more than a certain distance (default 10px).
  */
 export function touchHandler(
   element: HTMLElement,
@@ -53,7 +52,6 @@ export function touchHandler(
   let activeTouchClassName: string | undefined;
   let startPosition: { x: number; y: number } | undefined;
   let longPressTriggered = false;
-  const [validShortTouch, setValidShortTouch] = createSignal(true);
 
   const touchClassName = () => options().touchClassName;
 
@@ -122,11 +120,6 @@ export function touchHandler(
     setLongPressActivated(false);
   }
 
-  function initStateForNewTouch() {
-    clearState();
-    setValidShortTouch(true);
-  }
-
   function handleTouchCancel() {
     clearState();
     cancelTouchClassEnter();
@@ -139,11 +132,10 @@ export function touchHandler(
       clearState();
       cancelTouchClassEnter();
       endTouchClass();
-      setValidShortTouch(false);
       return;
     }
 
-    initStateForNewTouch();
+    clearState();
 
     const touch = e.touches[0];
     startPosition = { x: touch.clientX, y: touch.clientY };
@@ -163,7 +155,11 @@ export function touchHandler(
       longPressTriggered = true;
       setLongPressActivated(true);
       hapticImpact('medium');
-      options().onLongPress?.(e);
+      const onLongPress = options().onLongPress;
+      if (!onLongPress) return;
+      // The long press opens the row's menu, which ends the row's press.
+      clearRowPress(element);
+      onLongPress(e);
     }, options().delay ?? 500);
   }
 
@@ -174,7 +170,6 @@ export function touchHandler(
     const distance = getDistance(touch.clientX, touch.clientY);
 
     if (distance > (options().moveThreshold ?? 10)) {
-      setValidShortTouch(false);
       handleTouchCancel();
     }
   }
@@ -192,24 +187,20 @@ export function touchHandler(
       );
     }
 
-    const isAnchorElement = (e.target as Element)?.closest('a');
-    const isButtonElement = (e.target as Element)?.closest('button');
-    const isDocumentMention = (e.target as Element)?.closest(
-      '[document-mention]'
-    );
-    const isInternalLink = (e.target as Element)?.closest('[internal-link]');
-
-    const touchedSomethingSharp =
-      isAnchorElement || isButtonElement || isDocumentMention || isInternalLink;
-
-    if (wasLongPressTriggered) {
-      e.stopPropagation();
-      e.preventDefault();
-    } else if (validShortTouch() && !touchedSomethingSharp) {
-      options().onShortTouch?.(e);
-    }
+    // Cancelled so the release never becomes a tap, but not stopped:
+    // ancestors that track the touch (virtua's scroll state, swipe rows)
+    // need to see it end.
+    if (wasLongPressTriggered) e.preventDefault();
     clearState();
   }
+
+  // A long-press element that holds a pressed row draws no WebKit tap
+  // highlight (index.css): iOS keeps the long press's highlight and shows it
+  // over this element again on later taps elsewhere.
+  // A context menu trigger marks itself; leave its mark in place.
+  const marksLongPress =
+    Boolean(options().onLongPress) && !element.hasAttribute('data-long-press');
+  if (marksLongPress) element.setAttribute('data-long-press', '');
 
   element.addEventListener('touchstart', handleTouchStart, { passive: true });
   element.addEventListener('touchmove', handleTouchMove, { passive: true });
@@ -217,6 +208,7 @@ export function touchHandler(
   element.addEventListener('touchcancel', handleTouchCancel, { passive: true });
 
   onCleanup(() => {
+    if (marksLongPress) element.removeAttribute('data-long-press');
     clearState();
     cancelTouchClassExit();
     cancelTouchClassEnter();

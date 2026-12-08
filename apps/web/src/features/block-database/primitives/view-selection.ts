@@ -15,7 +15,7 @@ import {
 
 export function createDatabaseViewSelection(
   userId: Accessor<string | undefined>,
-  storage: ReturnType<typeof createUserScopedStorage>
+  storage: Pick<ReturnType<typeof createUserScopedStorage>, 'read' | 'write'>
 ) {
   const persisted = createMemo(() => {
     const id = userId();
@@ -57,16 +57,26 @@ export function selectLocation(
  * URL opens the link again, like any deep link.
  */
 export function followRouteLocation(
-  route: { tableId: Accessor<string>; viewId: Accessor<string> },
+  route: {
+    tableId: Accessor<string>;
+    viewId: Accessor<string>;
+    rowId?: Accessor<string>;
+  },
   userId: Accessor<string | undefined>,
   select: Setter<DatabaseViewSelection>,
-  consume: () => void
+  consume: () => void,
+  /** Shows a row the route names, where it sits in its table. */
+  openRow?: (tableId: string, rowId: string) => void
 ) {
   createEffect(
-    on([route.tableId, route.viewId, userId], ([tableId, viewId, user]) => {
-      if (!tableId || !user) return;
-      selectLocation(select, tableId, viewId || undefined);
-      consume();
-    })
+    on(
+      [route.tableId, route.viewId, () => route.rowId?.() ?? '', userId],
+      ([tableId, viewId, rowId, user]) => {
+        if (!tableId || !user) return;
+        selectLocation(select, tableId, viewId || undefined);
+        if (rowId) openRow?.(tableId, rowId);
+        consume();
+      }
+    )
   );
 }

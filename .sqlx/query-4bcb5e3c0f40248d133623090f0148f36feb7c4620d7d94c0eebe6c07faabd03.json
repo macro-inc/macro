@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_entity_written SET fingerprint = NULL\n            WHERE import_id = $1 AND kind = 'document' AND macro_id = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4bcb5e3c0f40248d133623090f0148f36feb7c4620d7d94c0eebe6c07faabd03"
+}

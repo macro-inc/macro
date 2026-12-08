@@ -1,4 +1,5 @@
-import { For } from 'solid-js';
+import { Skeleton } from '@ui/components/Skeleton';
+import { For, type JSX, Show } from 'solid-js';
 
 // Matches SpreadsheetGrid at 100% zoom so the grid replaces this in place.
 // Kept free of engine and document imports so loading states elsewhere can
@@ -7,6 +8,8 @@ const DEFAULT_COLUMN_WIDTH = 100;
 const ROW_HEIGHT = 21;
 const COLUMN_HEADER_HEIGHT = 24;
 const ROW_HEADER_WIDTH = 46;
+// A cell's width inside its horizontal padding.
+const CELL_TEXT_WIDTH = DEFAULT_COLUMN_WIDTH - 12;
 const ROWS = Array.from({ length: 60 }, (_, index) => index);
 const COLUMNS = Array.from({ length: 24 }, (_, index) => index);
 
@@ -21,71 +24,112 @@ function placeholder(row: number, column: number) {
   return seed < 2 ? undefined : { width: 28 + seed * 3, start: false };
 }
 
-/** Loading state shaped like the grid, with a shimmer sweeping across it. */
-export function SpreadsheetSkeleton(props: { label?: string }) {
-  const label = () => props.label ?? 'Opening spreadsheet';
+/**
+ * What the skeleton stands in for: the grid alone (inside the editor, under
+ * its real toolbar) or the editor (toolbar, formula bar, grid).
+ */
+export type SpreadsheetSkeletonFrame = 'grid' | 'editor';
+
+/** The formatting toolbar and the formula bar, at their real heights. */
+function EditorBarsSkeleton() {
   return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label={label()}
-      class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-panel opacity-100 transition-opacity duration-300 starting:opacity-0"
+    <>
+      <div class="shrink-0 border-b border-edge-muted">
+        <div class="flex h-10 items-center gap-3 px-3 touch:h-[48px] touch:px-1">
+          <Skeleton.Box radius="sm" class="h-5 w-16" />
+          <Skeleton.Box radius="sm" class="h-5 w-12" />
+          <Skeleton.Box radius="sm" class="h-5 w-28" />
+          <Skeleton.Box radius="sm" class="h-5 w-24" />
+          <Skeleton.Box radius="sm" class="h-5 w-36" />
+          <Skeleton.Box radius="sm" class="h-5 w-20" />
+        </div>
+      </div>
+      <div class="flex h-7 shrink-0 items-center border-b border-edge-muted touch:h-[44px]">
+        <div class="flex h-full w-24 shrink-0 items-center border-r border-edge-muted px-3 touch:w-18 touch:px-2">
+          <Skeleton.Line size="xs" width={16} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** The grid before the sheet opens, its headers and figures in place. */
+export function SpreadsheetSkeleton(props: {
+  label?: string;
+  frame?: SpreadsheetSkeletonFrame;
+  /** Shapes portaled elsewhere, such as the pane header's. */
+  header?: JSX.Element;
+}) {
+  const frame = () => props.frame ?? 'grid';
+  return (
+    <Skeleton.Root
+      label={props.label ?? 'Opening spreadsheet'}
+      class="flex h-full min-h-64 min-w-0 flex-1 flex-col overflow-hidden bg-panel"
     >
-      <span class="sr-only">{label()}…</span>
-      <div
-        class="flex shrink-0 bg-panel text-ink-muted select-none"
-        style={{ height: `${COLUMN_HEADER_HEIGHT}px` }}
-        aria-hidden="true"
-      >
-        <div
-          class="shrink-0 border-b border-r border-ink/12"
-          style={{ width: `${ROW_HEADER_WIDTH}px` }}
-        />
-        <For each={COLUMNS}>
-          {(column) => (
+      {props.header}
+      <Show when={frame() === 'editor'}>
+        <EditorBarsSkeleton />
+      </Show>
+      {/* The grid is wider and taller than any pane; it never sizes the pane. */}
+      <div class="relative min-h-0 flex-1">
+        <div class="absolute inset-0 flex flex-col overflow-hidden">
+          <div
+            class="flex shrink-0 bg-panel text-ink-muted select-none"
+            style={{ height: `${COLUMN_HEADER_HEIGHT}px` }}
+            aria-hidden="true"
+          >
             <div
-              class="flex shrink-0 items-center justify-center border-b border-r border-ink/12 text-[11px] font-medium opacity-60"
-              style={{ width: `${DEFAULT_COLUMN_WIDTH}px` }}
-            >
-              {String.fromCharCode(65 + column)}
-            </div>
-          )}
-        </For>
-      </div>
-      <div class="skeleton-shimmer min-h-0 flex-1" aria-hidden="true">
-        <For each={ROWS}>
-          {(row) => (
-            <div class="flex" style={{ height: `${ROW_HEIGHT}px` }}>
-              <div
-                class="flex shrink-0 items-center justify-center border-b border-r border-ink/12 bg-panel text-[11px] text-ink-muted opacity-60 select-none"
-                style={{ width: `${ROW_HEADER_WIDTH}px` }}
-              >
-                {row + 1}
-              </div>
-              <For each={COLUMNS}>
-                {(column) => {
-                  const bar = placeholder(row, column);
-                  return (
-                    <div
-                      class="flex shrink-0 items-center border-b border-r border-ink/12 px-1.5"
-                      classList={{ 'justify-end': bar && !bar.start }}
-                      style={{ width: `${DEFAULT_COLUMN_WIDTH}px` }}
-                    >
-                      {bar && (
+              class="shrink-0 border-b border-r border-ink/12"
+              style={{ width: `${ROW_HEADER_WIDTH}px` }}
+            />
+            <For each={COLUMNS}>
+              {(column) => (
+                <div
+                  class="flex shrink-0 items-center justify-center border-b border-r border-ink/12 text-[11px] font-medium opacity-60"
+                  style={{ width: `${DEFAULT_COLUMN_WIDTH}px` }}
+                >
+                  {String.fromCharCode(65 + column)}
+                </div>
+              )}
+            </For>
+          </div>
+          <div class="min-h-0 flex-1" aria-hidden="true">
+            <For each={ROWS}>
+              {(row) => (
+                <div class="flex" style={{ height: `${ROW_HEIGHT}px` }}>
+                  <div
+                    class="flex shrink-0 items-center justify-center border-b border-r border-ink/12 bg-panel text-[11px] text-ink-muted opacity-60 select-none"
+                    style={{ width: `${ROW_HEADER_WIDTH}px` }}
+                  >
+                    {row + 1}
+                  </div>
+                  <For each={COLUMNS}>
+                    {(column) => {
+                      const bar = placeholder(row, column);
+                      return (
                         <div
-                          class="rounded-full bg-skeleton"
-                          classList={{ 'h-2.5': row === 0, 'h-2': row > 0 }}
-                          style={{ width: `${bar.width}%` }}
-                        />
-                      )}
-                    </div>
-                  );
-                }}
-              </For>
-            </div>
-          )}
-        </For>
+                          class="flex shrink-0 items-center border-b border-r border-ink/12 px-1.5"
+                          classList={{ 'justify-end': bar && !bar.start }}
+                          style={{ width: `${DEFAULT_COLUMN_WIDTH}px` }}
+                        >
+                          {bar && (
+                            <Skeleton.Line
+                              size={row === 0 ? 'sm' : 'xs'}
+                              width={Math.round(
+                                (bar.width * CELL_TEXT_WIDTH) / 100
+                              )}
+                            />
+                          )}
+                        </div>
+                      );
+                    }}
+                  </For>
+                </div>
+              )}
+            </For>
+          </div>
+        </div>
       </div>
-    </div>
+    </Skeleton.Root>
   );
 }

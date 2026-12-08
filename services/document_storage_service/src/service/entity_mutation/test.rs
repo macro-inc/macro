@@ -22,7 +22,7 @@ fn lifecycle_invalid_inputs_map_to_stable_public_error() {
 
     assert!(matches!(
         error,
-        entity_mutation::EntityMutationErrorCode::InvalidInput(_)
+        entity_mutation_core::EntityMutationErrorCode::InvalidInput(_)
     ));
 }
 
@@ -31,13 +31,13 @@ fn target_project_failures_map_to_stable_error_codes() {
     let forbidden = target_project_failure(AccessError::Unauthorized);
     assert!(matches!(
         forbidden,
-        entity_mutation::EntityMutationErrorCode::Forbidden(_)
+        entity_mutation_core::EntityMutationErrorCode::Forbidden(_)
     ));
 
     let missing = target_project_failure(AccessError::NotFound("project-1"));
     assert!(matches!(
         missing,
-        entity_mutation::EntityMutationErrorCode::NotFound(_)
+        entity_mutation_core::EntityMutationErrorCode::NotFound(_)
     ));
 }
 

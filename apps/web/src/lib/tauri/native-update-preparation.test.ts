@@ -37,13 +37,29 @@ describe('native restart preparation', () => {
     const disconnectCall = vi.fn();
     window.addEventListener('beforeunload', disconnectCall);
     try {
-      await expect(preparation.prepare()).rejects.toThrow('Finish your call');
+      await expect(preparation.prepare()).rejects.toThrow(
+        'Finish or save your current work before restarting Macro.'
+      );
       expect(save).not.toHaveBeenCalled();
       expect(flush).not.toHaveBeenCalled();
       expect(disconnectCall).not.toHaveBeenCalled();
     } finally {
       window.removeEventListener('beforeunload', disconnectCall);
     }
+  });
+
+  it('refuses with the same message when work starts while it saves', async () => {
+    let blocked = false;
+    const preparation = createNativeUpdatePreparation({
+      isBlocked: () => blocked,
+      flush: async () => {},
+    });
+    preparation.register(async () => {
+      blocked = true;
+    });
+    await expect(preparation.prepare()).rejects.toThrow(
+      'Finish or save your current work before restarting Macro.'
+    );
   });
 
   it('does not restart after a failed editor save and unregisters closed editors', async () => {

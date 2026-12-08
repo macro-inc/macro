@@ -40,6 +40,70 @@ const PAPER = '#ffffff';
 const SHAPE_FILL = '#f4f4f4';
 const SHAPE_BORDER = '#bdbdbd';
 
+/** A row that opens its content beside the menu on hover, focus or →. */
+export function FlyoutItem(props: {
+  id: string;
+  label: string;
+  icon?: JSX.Element;
+  testId: string;
+  /** The open row's id, shared by the rows of one menu. */
+  open: () => string | null;
+  setOpen: (id: string | null) => void;
+  disabled?: boolean;
+  content: () => JSX.Element;
+}) {
+  const [flip, setFlip] = createSignal(false);
+  const isOpen = () => props.open() === props.id;
+  return (
+    <div
+      class="relative"
+      data-flyout-item
+      onPointerEnter={() => !props.disabled && props.setOpen(props.id)}
+      onFocusIn={() => !props.disabled && props.setOpen(props.id)}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        aria-haspopup="true"
+        aria-expanded={isOpen()}
+        data-testid={props.testId}
+        disabled={props.disabled}
+        class="flex w-full items-center gap-2 whitespace-nowrap rounded-lg px-2 py-1.5 text-left text-ink text-xs outline-none hover:bg-ink/5 focus-visible:bg-ink/5 disabled:opacity-50"
+        classList={{ 'bg-ink/5': isOpen() }}
+        onClick={() => props.setOpen(props.id)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight') props.setOpen(props.id);
+          if (e.key === 'ArrowLeft') props.setOpen(null);
+        }}
+      >
+        <span class="flex size-4 shrink-0 items-center justify-center text-ink-muted">
+          {props.icon}
+        </span>
+        <span class="flex-1">{props.label}</span>
+        <CaretRight class="size-3 opacity-60" />
+      </button>
+      <Show when={isOpen()}>
+        <div
+          ref={(el) =>
+            queueMicrotask(() => {
+              const r = el.getBoundingClientRect();
+              if (r.right > window.innerWidth - 8) setFlip(true);
+            })
+          }
+          data-flyout
+          class="menu-surface absolute -top-1.5 z-10 w-max rounded-xl p-1.5 text-xs"
+          classList={{
+            'left-full ml-2': !flip(),
+            'right-full mr-2': flip(),
+          }}
+        >
+          {props.content()}
+        </div>
+      </Show>
+    </div>
+  );
+}
+
 /** A flyout menu: categories on the left, the hovered one's gallery beside it. */
 export function FlyoutMenu(props: {
   items: {
@@ -52,56 +116,9 @@ export function FlyoutMenu(props: {
 }) {
   const [open, setOpen] = createSignal<string | null>(null);
   return (
-    <div class="flex w-44 flex-col" role="menu">
+    <div class="flex min-w-44 flex-col" role="menu">
       <For each={props.items}>
-        {(item) => {
-          const [flip, setFlip] = createSignal(false);
-          return (
-            <div
-              class="relative"
-              onPointerEnter={() => setOpen(item.id)}
-              onFocusIn={() => setOpen(item.id)}
-            >
-              <button
-                type="button"
-                role="menuitem"
-                aria-haspopup="true"
-                aria-expanded={open() === item.id}
-                data-testid={item.testId}
-                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ink text-xs hover:bg-ink/5"
-                classList={{ 'bg-ink/5': open() === item.id }}
-                onClick={() => setOpen(item.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowRight') setOpen(item.id);
-                  if (e.key === 'ArrowLeft') setOpen(null);
-                }}
-              >
-                <span class="flex size-4 shrink-0 items-center justify-center">
-                  {item.icon}
-                </span>
-                <span class="flex-1">{item.label}</span>
-                <CaretRight class="size-3 opacity-60" />
-              </button>
-              <Show when={open() === item.id}>
-                <div
-                  ref={(el) =>
-                    queueMicrotask(() => {
-                      const r = el.getBoundingClientRect();
-                      if (r.right > window.innerWidth - 8) setFlip(true);
-                    })
-                  }
-                  class="menu-surface absolute -top-2 z-10 w-max p-2 text-xs"
-                  classList={{
-                    'left-full ml-2': !flip(),
-                    'right-full mr-2': flip(),
-                  }}
-                >
-                  {item.content()}
-                </div>
-              </Show>
-            </div>
-          );
-        }}
+        {(item) => <FlyoutItem {...item} open={open} setOpen={setOpen} />}
       </For>
     </div>
   );

@@ -11,10 +11,13 @@ import { createMemo } from 'solid-js';
 /** The one calendar action a connected account offers from the calendar view. */
 type CalendarAccountAction = 'enable' | 'reconnect' | 'turnOff';
 
+/** Providers whose inboxes carry a calendar; IMAP mailboxes have none. */
+type CalendarProvider = Exclude<EmailLink['provider'], 'IMAP'>;
+
 /** A viewer-owned inbox rendered as a manageable calendar account. */
 export interface CalendarAccount {
   linkId: string;
-  provider: EmailLink['provider'];
+  provider: CalendarProvider;
   emailAddress: string;
   action: CalendarAccountAction;
   /** A `reconnect` for a calendar that used to sync and lost its access. */
@@ -32,16 +35,20 @@ export interface CalendarAccount {
  * capability ({@link calendarStoppedSyncing}) offers `reconnect` instead of
  * `enable`, marked `stoppedSyncing`: its events are gone until it re-grants.
  *
- * Delegated inboxes are dropped: the viewer reads the owner's calendar but must
- * not enable or delete the owner's calendar from here. The viewer's primary
- * inbox sorts first; the rest keep the links list's order.
+ * IMAP inboxes have no calendar and are dropped. Delegated inboxes are dropped
+ * too: the viewer reads the owner's calendar but must not enable or delete the
+ * owner's calendar from here. The viewer's primary inbox sorts first; the rest
+ * keep the links list's order.
  */
 export function toCalendarAccounts(
   links: readonly EmailLink[],
   userId: string | undefined
 ): CalendarAccount[] {
   return links
-    .filter((link) => link.macro_id === userId)
+    .filter(
+      (link): link is EmailLink & { provider: CalendarProvider } =>
+        link.macro_id === userId && link.provider !== 'IMAP'
+    )
     .sort((a, b) => Number(b.is_primary) - Number(a.is_primary))
     .map((link) => {
       const stoppedSyncing = calendarStoppedSyncing(link);

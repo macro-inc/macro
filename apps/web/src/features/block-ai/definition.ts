@@ -10,6 +10,7 @@ import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
 import { FileTypeMap } from '@service-storage/fileTypeMap';
 import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { err, ok } from 'neverthrow';
+import { AiSkeleton } from './components/ai-skeleton';
 
 /** The type `.ai` documents are stored as. */
 export const AI_MIME: string = FileTypeMap.ai.mime;
@@ -21,6 +22,7 @@ export const definition = defineBlock({
     ai: AI_MIME,
   },
   component: lazy(() => import('./ai-block')),
+  loading: AiSkeleton,
   liveTrackingEnabled: true,
   async load(source, intent) {
     if (source.type !== 'dss') return LoadErrors.INVALID;

@@ -2,11 +2,14 @@
 //! however the change was made: the app, the SDK, or an agent's program.
 
 use connection_gateway_client::client::ConnectionGatewayClient;
-use model_entity::EntityType;
-use saved_views::domain::{ChangeNotifier, MembershipPort, ViewsChanged};
+use entity_kind::EntityType;
 use std::{collections::BTreeSet, sync::Arc};
 use tokio_util::task::TaskTracker;
 use tracing::Instrument;
+use {
+    saved_views_core::ChangeNotifier, saved_views_core::MembershipPort,
+    saved_views_core::ViewsChanged,
+};
 
 #[cfg(test)]
 mod test;

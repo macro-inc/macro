@@ -1,0 +1,136 @@
+//! Reuse the database query compiler and fold for host-owned storage reads.
+use crate::{
+    catalog::{StorageTable, engine_table},
+    models::{DatabaseError, RowRef},
+    storage::StorageRowsQuery,
+};
+use database_sql_engine::{Catalog, Cell, Row};
+use databases_types::{
+    DateRange, OptionId, RowId, ViewId,
+    views::{DatabaseView, ViewLayout},
+};
+use properties_types::service::property_value::PropertyValue;
+use std::collections::HashMap;
+
+pub(super) fn row(row: &RowRef, cells: &HashMap<uuid::Uuid, PropertyValue>) -> Row {
+    Row {
+        id: row.id,
+        position: Some(row.position.clone()),
+        cells: cells
+            .iter()
+            .map(|(id, value)| {
+                (
+                    *id,
+                    match value {
+                        PropertyValue::Bool(value) => Cell::Bool(*value),
+                        PropertyValue::Num(value) => Cell::Number(*value),
+                        PropertyValue::Str(value) => Cell::Text(value.clone()),
+                        PropertyValue::Date(value) => Cell::Date(value.at()),
+                        PropertyValue::DateRange(range) => Cell::DateRange(DateRange {
+                            start: range.start(),
+                            end: range.end(),
+                        }),
+                        PropertyValue::SelectOption(ids) => {
+                            Cell::Options(ids.iter().copied().map(OptionId::from_uuid).collect())
+                        }
+                        PropertyValue::EntityRef(refs) => Cell::Entities(
+                            refs.iter()
+                                .map(|reference| reference.entity_id.clone())
+                                .collect(),
+                        ),
+                        PropertyValue::Link(urls) => Cell::Text(urls.join(" ")),
+                    },
+                )
+            })
+            .collect(),
+    }
+}
+
+pub(super) fn rows(
+    entry: &StorageTable,
+    rows: Vec<Row>,
+    request: &StorageRowsQuery,
+) -> Result<Vec<RowId>, DatabaseError> {
+    let catalog = Catalog {
+        scope: None,
+        tables: vec![engine_table(entry, "")],
+    };
+    let query = if request.row_ids.is_some() {
+        Default::default()
+    } else {
+        request.query.clone()
+    };
+    let now = chrono::Utc::now();
+    let view = DatabaseView {
+        id: ViewId::generate(),
+        database_id: entry.table.database_id,
+        table_id: entry.table.id,
+        name: String::new(),
+        position: entry.table.position.clone(),
+        query,
+        layout: ViewLayout::Table { columns: vec![] },
+        created_at: now,
+        updated_at: now,
+    };
+    let select = database_sql_engine::compile_view(&view, &catalog).map_err(|error| {
+        DatabaseError::InvalidOp(crate::models::OpRefusal {
+            op: 0,
+            row: None,
+            column: None,
+            taken: None,
+            reason: error.to_string(),
+        })
+    })?;
+    let filter = select.where_.clone();
+    let mut plan = database_sql_engine::split(&catalog, select);
+    // Storage supplies unfiltered rows, so evaluate even predicates the SQL
+    // planner would normally push into its external row source.
+    plan.residual = filter;
+    Ok(database_sql_engine::fold_relations(&catalog, &plan, vec![rows]).1)
+}
+
+/// Retained rows ignore the view. Ordinary pages need computed values before the
+/// fold only when their query (including a derived key) reads those values.
+pub(super) fn uses_columns(
+    entry: &StorageTable,
+    request: &StorageRowsQuery,
+    columns: &[databases_types::ColumnId],
+) -> bool {
+    use databases_types::views::{FilterGroup, FilterNode};
+    fn filter_reads(group: &FilterGroup, columns: &[databases_types::ColumnId]) -> bool {
+        group.conditions.iter().any(|node| match node {
+            FilterNode::Condition(condition) => columns.contains(&condition.column),
+            FilterNode::Group(group) => filter_reads(group, columns),
+        })
+    }
+    if request.row_ids.is_some() {
+        return false;
+    }
+    let definitions: Vec<_> = entry
+        .columns
+        .iter()
+        .filter(|column| columns.contains(&column.column.id))
+        .map(|column| column.column.property_definition_id)
+        .collect();
+    let mut dependencies = columns.to_vec();
+    if let Some(derived) = crate::derivation::Derivation::fed_by(entry, &definitions) {
+        let outputs = derived.outputs();
+        dependencies.extend(
+            entry
+                .columns
+                .iter()
+                .filter(|column| outputs.contains(&column.column.property_definition_id))
+                .map(|column| column.column.id),
+        );
+    }
+    request
+        .query
+        .sort
+        .iter()
+        .any(|key| dependencies.contains(&key.column))
+        || request
+            .query
+            .filter
+            .as_ref()
+            .is_some_and(|group| filter_reads(group, &dependencies))
+}

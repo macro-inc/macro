@@ -1,0 +1,142 @@
+/* App windows on product wallpapers: the homepage tour and each product section. */
+.homepage-screen {
+  --screen-label-fill: rgb(14 14 16 / 0.58);
+  --screen-label-ink: #fff;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  max-width: 720px;
+  margin: 0 auto;
+  border-radius: 24px;
+  corner-shape: squircle;
+  background: #141414;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+}
+
+@media (min-width: 700px) {
+  .homepage-screen { aspect-ratio: 16 / 9; }
+}
+
+.homepage-screen-label {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--screen-label-fill);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  backdrop-filter: blur(12px) saturate(1.15);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18);
+  color: var(--screen-label-ink);
+  font: 500 13px/18px 'Inter Variable', Inter, sans-serif;
+}
+.homepage-screen-label svg { width: 15px; height: 15px; }
+
+.homepage-screen-wallpaper {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.homepage-screen-wallpaper svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.homepage-screen-window {
+  display: block;
+  height: auto;
+  filter: drop-shadow(0 2px 5px #0006) drop-shadow(0 30px 56px #0008);
+}
+
+/* A light window needs less shadow to lift off the wallpaper. */
+.homepage-screen-window.palette-light-only {
+  filter: drop-shadow(0 1px 3px #0003) drop-shadow(0 24px 48px #0005);
+}
+
+.homepage-screen[data-fit='bleed'] {
+  padding: 56px 0 0 56px;
+}
+
+/* The window runs off the right and bottom edges. */
+.homepage-screen[data-fit='bleed'] .homepage-screen-window {
+  width: 114%;
+  max-width: none;
+  margin-bottom: -7%;
+}
+
+.homepage-screen[data-fit='full'] {
+  padding: 48px;
+}
+
+.homepage-screen[data-fit='full'] .homepage-screen-window {
+  width: 100%;
+}
+
+@media (max-width: 699px) {
+  .homepage-screen {
+    border-radius: 18px;
+  }
+
+  .homepage-screen[data-fit='bleed'] {
+    padding: 46px 0 0 20px;
+  }
+
+  .homepage-screen[data-fit='bleed'] .homepage-screen-window {
+    width: 190%;
+    margin-bottom: -10%;
+  }
+
+  /* On a phone the whole window is too small to read; crop it like the rest. */
+  .homepage-screen[data-fit='full'] {
+    padding: 46px 0 0 16px;
+  }
+
+  .homepage-screen[data-fit='full'] .homepage-screen-window {
+    width: 175%;
+    max-width: none;
+    margin-bottom: -9%;
+  }
+}
+
+.homepage-screen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 22px;
+  max-width: 720px;
+  margin: 6px auto 0;
+  padding-top: 5px;
+}
+
+.feature-page .homepage-screen-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--color-ink) 82%, transparent);
+  font: 450 15px/1.4 'Inter Variable', Inter, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.homepage-screen-action > span:first-of-type {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.22em;
+}
+
+.homepage-screen-action:hover > span:first-of-type { text-decoration-color: currentColor; }
+.homepage-screen-action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.homepage-screen-action svg { width: 14px; height: 14px; }
+.homepage-screen-action-length { color: var(--color-ink-muted); font-variant-numeric: tabular-nums; }
+.homepage-screen-action-length::before { content: '·'; margin-right: 6px; }

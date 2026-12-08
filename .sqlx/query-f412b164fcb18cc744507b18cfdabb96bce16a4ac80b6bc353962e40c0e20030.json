@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT recording_enabled, require_consent, recording_stopped_at FROM calls WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "recording_enabled",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "require_consent",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "recording_stopped_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "f412b164fcb18cc744507b18cfdabb96bce16a4ac80b6bc353962e40c0e20030"
+}

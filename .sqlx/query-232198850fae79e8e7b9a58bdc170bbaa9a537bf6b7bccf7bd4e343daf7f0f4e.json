@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT channel_id AS \"channel_id?\", share_permission_id AS \"share_permission_id!\",\n               created_via <> 'native' AS \"imported!\"\n        FROM call_entities\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "share_permission_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "imported!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "232198850fae79e8e7b9a58bdc170bbaa9a537bf6b7bccf7bd4e343daf7f0f4e"
+}

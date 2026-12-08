@@ -34,6 +34,8 @@ import type {
  * `unreachable`: no answer from Macro (offline, or a gateway that could not
  * reach it). `serviceUnavailable`: the service answered 503.
  * `notProvisioned`: the team's vault was never set up, so no action on its values can work.
+ * `settingUp`: the team's vault is still being set up after the request's own retries.
+ * `vaultFailed`: setting the team's vault up failed, or it went missing; only support can fix it.
  */
 export type PasswordFailure =
   | 'forbidden'
@@ -41,30 +43,67 @@ export type PasswordFailure =
   | 'unreachable'
   | 'serviceUnavailable'
   | 'notProvisioned'
+  | 'settingUp'
+  | 'vaultFailed'
   | 'failed';
 export type PasswordResult<T> = Promise<Result<T, PasswordFailure>>;
+/** Why the list on screen may be out of date. */
+export type ConnectionProblem = Extract<
+  PasswordFailure,
+  'unreachable' | 'serviceUnavailable'
+>;
+/**
+ * A read of the vault's metadata: loading before its first answer, ready with
+ * the last answer (kept through a failed reload), or failed with nothing to show.
+ */
+export type VaultRead<T> =
+  | { t: 'loading' }
+  | { t: 'ready'; value: T }
+  | { t: 'failed' };
+/**
+ * The vault's metadata, live: items and folders as the viewer sees them,
+ * kept current by the vault's own writes and by changes others make. Never
+ * values: writes that carry one go through `PasswordSource`, then
+ * `refreshItem` (and `refresh` for a new item) bring its metadata here.
+ */
+export type PasswordVaultMetadata = {
+  items(): VaultRead<PasswordItem[]>;
+  folders(): VaultRead<PasswordFolder[]>;
+  /** The latest read got no answer, or the service could not serve it. */
+  connectionProblem(): ConnectionProblem | undefined;
+  /** A read is under way. */
+  loading(): boolean;
+  /** Read the item list and folders again. */
+  refresh(): Promise<void>;
+  /** Read one item again, after a write or a reveal changed it. */
+  refreshItem(id: string): Promise<void>;
+  /** Personal preference; requires view access, independent of item edits. */
+  setFavorite(id: string, favorite: boolean): PasswordResult<void>;
+  move(item: PasswordItem, folderId: string | null): PasswordResult<void>;
+  share(id: string, grants: PasswordGrant[]): PasswordResult<void>;
+  remove(id: string): PasswordResult<void>;
+  /** Unpin where agents may send the value; needs edit access. */
+  clearCredentialUse(id: string): PasswordResult<void>;
+  createFolder(name: string, parentId: string | null): PasswordResult<void>;
+  renameFolder(id: string, name: string): PasswordResult<void>;
+  moveFolder(id: string, parentId: string | null): PasswordResult<void>;
+  /** Deletes the folder and its subfolders; their items move to the top level. */
+  deleteFolder(id: string): PasswordResult<void>;
+};
+/** The vault's REST calls: everything that carries or reads a value. */
 export type PasswordSource = {
-  list(): Promise<PasswordItem[]>;
   /**
    * Items whose lower-cased name is one of `names` (already trimmed and lower
    * case), metadata only, at most 500; the names go in a request body, never a URL.
    */
   matchNames(names: string[]): PasswordResult<PasswordItem[]>;
-  folders(): Promise<PasswordFolder[]>;
   save(
     id: string | undefined,
     version: number | undefined,
     draft: PasswordDraft,
     operationId: string
   ): PasswordResult<PasswordItem>;
-  move(
-    item: PasswordItem,
-    folderId: string | null
-  ): PasswordResult<PasswordItem>;
-  /** Personal preference; requires view access, independent of item edits. */
-  setFavorite(id: string, favorite: boolean): PasswordResult<void>;
   grants(id: string): PasswordResult<PasswordGrant[]>;
-  remove(id: string): PasswordResult<void>;
   username(id: string): PasswordResult<{ username: string; version: number }>;
   copyUsername(
     id: string
@@ -76,17 +115,6 @@ export type PasswordSource = {
   copy(id: string): PasswordResult<{ values: PasswordValues; version: number }>;
   history(id: string): PasswordResult<PasswordVersion[]>;
   activity(id: string): PasswordResult<PasswordActivity[]>;
-  share(id: string, grants: PasswordGrant[]): PasswordResult<void>;
-  createFolder(
-    name: string,
-    parentId: string | null
-  ): PasswordResult<PasswordFolder>;
-  renameFolder(id: string, name: string): PasswordResult<PasswordFolder>;
-  moveFolder(
-    id: string,
-    parentId: string | null
-  ): PasswordResult<PasswordFolder>;
-  deleteFolder(id: string): PasswordResult<void>;
   setTotp(id: string, key: string): PasswordResult<void>;
   removeTotp(id: string): PasswordResult<void>;
   totp(
@@ -185,6 +213,7 @@ export type PasswordScope = {
 export type PasswordCapabilities = {
   scope: PasswordScope;
   source: PasswordSource;
+  metadata: PasswordVaultMetadata;
   recipients: Accessor<PasswordRecipient[]>;
   recipientsLoading: Accessor<boolean>;
   recipientsError: Accessor<boolean>;

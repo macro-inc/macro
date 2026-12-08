@@ -1,0 +1,40 @@
+# outlook_emulator
+
+A stateful fake of the Microsoft Graph mail and calendar APIs and the Microsoft
+identity platform, so the Outlook adapter, email and calendar services,
+FusionAuth's `microsoft` provider and the Outlook link run without Microsoft
+accounts. Gmail is `crates/testing/gmail_emulator`. Design:
+`docs/design/outlook-email-support.md`.
+
+## Checks
+
+- `cargo test -p outlook_emulator`; standalone, `cargo run -p outlook_emulator
+  -- --seed <file>` (local stacks run it as a sidecar).
+
+## Gotchas
+
+- Point services at it with `OVERRIDE_MICROSOFT_GRAPH_URL`,
+  `OVERRIDE_MICROSOFT_LOGIN_URL`, `OVERRIDE_MICROSOFT_LOGIN_PAGE_URL` and
+  `OVERRIDE_AUTH_SERVICE_URL`; pass `--public-url` and `--browser-url` when
+  services and the browser reach it at different addresses.
+- A new Graph endpoint: a `Route` in `src/fault.rs`, an arm in `src/graph.rs`
+  calling `ctx.enter(route)` first, a handler in `src/graph/`, and a test in
+  `src/test/` with the real client.
+- Responses are Graph's shapes (`src/render.rs`), never `models_email` types.
+- Unknown query options, `$filter`/`$expand`/`$select` forms and paths answer
+  400: add support rather than loosening this, or new queries pass silently.
+- `POST`/`PATCH` without a length answers 411, as Graph does.
+- It mirrors Graph quirks: attachment `size` exceeds the file length, written
+  subjects cut at 255 characters, paging links stay on the emulator's origin.
+- Event times take IANA zones only; a Windows zone name is 400.
+- Seeds don't create guest copies of a meeting: seed each mailbox's copy with
+  the same `iCalUId` and `organizer`.
+- Subscriptions need HTTPS notification URLs unless started with
+  `--allow-http-notification-urls`.
+- ID tokens name Microsoft's issuer (FusionAuth accepts only that) and use the
+  real clock; everything else follows the emulator's clock. The signing key is
+  generated per emulator; never commit one.
+- The authentication-service stand-in answers like the real internal routes
+  (404 unknown link, 401 revoked grant).
+- Listen only where told (`127.0.0.1` default); never give it real mail or
+  tokens. Wait with `wait_for_notifications`, never sleep loops.

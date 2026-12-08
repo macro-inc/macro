@@ -1,0 +1,24 @@
+[package]
+name = "codex_connection_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+macro_kms = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+async-trait = { workspace = true }
+codex_connection_core = { workspace = true, default-features = false }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+
+[dev-dependencies]
+serde = { workspace = true, features = ["derive"] }
+macro_kms = { workspace = true, features = ["fake"] }
+aes-gcm = { workspace = true }
+chrono = { workspace = true }
+macro_db_migrator = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true }
+uuid = { workspace = true }
+codex_cloud_agents_core = {workspace = true, default-features = false}

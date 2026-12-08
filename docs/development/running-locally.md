@@ -105,7 +105,8 @@ fetch maps while DevTools is open. On a slow link this is the difference between
 ~100 MB and ~13 MB per load. Trust the CA rather than clicking through the
 certificate warning: Chrome caches nothing from a site with a certificate error.
 `MACRO_DEV_COMPRESSION=false` and `MACRO_DEV_INLINE_SOURCEMAPS=true` restore
-Vite's defaults.
+Vite's defaults. Source-map extraction inspects only the final map trailer,
+so multi-megabyte generated modules and dependency maps remain safe to serve.
 
 ## Run the local stack
 
@@ -203,14 +204,14 @@ inbox.
 
 A stack whose environment names no real Google OAuth client (`--no-doppler`
 without Google keys in `--env-file`) starts the Gmail emulator
-(`crates/gmail_emulator`) as the `gmail_emulator` service. FusionAuth's `google`
+(`crates/testing/gmail_emulator`) as the `gmail_emulator` service. FusionAuth's `google`
 and `google_gmail` identity providers and the services' Google URLs
 (`OVERRIDE_GMAIL_API_URL`, `OVERRIDE_GOOGLE_OAUTH_TOKEN_URL` and the rest, in
 `xtask_local`'s `google_emulator.rs`) point at it. Nothing talks to Google.
 
 - **Continue with Google** opens the emulator's page in place of Google's. Pick
   one of the seeded users (`ada@example.com`, `bob@example.com`,
-  `carol@example.com`, from `crates/gmail_emulator/seed.example.yaml`). A first
+  `carol@example.com`, from `crates/testing/gmail_emulator/seed.example.yaml`). A first
   sign-in creates the Macro account and connects that user's mailbox.
 - **Connect another account** in Email, and the email steps of onboarding, open
   the same page; pick another seeded user to add their mailbox.
@@ -242,7 +243,7 @@ With real Google keys the emulator does not start and Google is used as before.
 
 A stack whose environment names no real Microsoft OAuth client
 (`MICROSOFT_CLIENT_ID` absent from Doppler and `--env-file`) starts the Outlook
-emulator (`crates/outlook_emulator`) as the `outlook_emulator` service.
+emulator (`crates/testing/outlook_emulator`) as the `outlook_emulator` service.
 FusionAuth's `microsoft` identity provider and the services' Microsoft URLs
 (`OVERRIDE_MICROSOFT_GRAPH_URL`, `OVERRIDE_MICROSOFT_LOGIN_URL`,
 `OVERRIDE_MICROSOFT_LOGIN_PAGE_URL`, with the emulator's OAuth client and the
@@ -253,7 +254,7 @@ The authentication service runs without a PostHog key there, so
 
 - **Continue with Microsoft** opens the emulator's page in place of Microsoft's.
   Pick one of the seeded users (`ada@example.com`, `bob@example.com`,
-  `carol@example.com`, from `crates/outlook_emulator/seed.example.yaml`). A first
+  `carol@example.com`, from `crates/testing/outlook_emulator/seed.example.yaml`). A first
   sign-in creates the Macro account.
 - **Connect Outlook**, in onboarding and in Email, opens the same page; pick a
   seeded user to connect their mailbox. Sign-in and the mailbox are separate
@@ -285,15 +286,45 @@ With a real Microsoft client in the environment the emulator does not start.
 Sign in with Microsoft is then unavailable locally, as before: the stack defines
 no `microsoft` identity provider for a real client.
 
+### The connector service (ConnectV2)
+
+With a checkout of the connector service (macro-inc/connect, private), the
+stack runs it and is its OAuth client `macro-local`:
+
+```bash
+MACRO_LOCAL_CONNECTOR=~/connect just run_local --instance <name>
+```
+
+- `xtask_local` makes the instance's client key (P-256, in the instance's
+  artifact dir), registers `macro-local` with that key and the redirect URI
+  `<frontend origin>/app/connectors/callback` in a copy of the checkout's
+  `config/clients/local.toml`, builds the checkout's Docker image with that
+  copy and the `fake-vendor` feature (nothing in the checkout changes), and
+  runs it as `connector` with its own Postgres and LocalStack KMS. The
+  services get `CONNECTOR_CLIENT_ID`, the key, `CONNECTOR_GRANT_KMS_KEY_ID`
+  and the connector's URLs; `CONNECT_V2_LOCAL_ROLLOUT=true` puts every user
+  on the `connect-v2` flag (unset it to see the flag-off behaviour).
+- The connector's pages are `http://localhost:<connector port>` (the run's
+  summary prints it), so consent from a browser on this machine.
+- By default it serves its fake vendor: connect **Fake App** in Settings →
+  Integrations (no vendor login), then ask the assistant to use its `echo`
+  or `whoami` tool.
+- Real vendors: `MACRO_LOCAL_CONNECTOR_SECRETS=<plain secrets JSON outside
+  the repo>` and `MACRO_LOCAL_CONNECTOR_FORWARD=localhost` run it behind
+  dev's callback forward (the connector README's "Testing against real
+  vendors").
+- The connector pushes no events to a local stack (its container can't
+  reach the stack's https proxy); grant status comes from its answers.
+
 ### The assistant without a model
 
 A stack whose environment names no real Gemini key
 (`GOOGLE_GENERATIVE_AI_API_KEY` absent from Doppler, `--env-file` and the
 environment the stack is started from) starts
-the model emulator (`crates/model_emulator`) as the `model_emulator` service,
+the model emulator (`crates/testing/model_emulator`) as the `model_emulator` service,
 and `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL` points the agent harness's Gemini
 client at it (`xtask_local`'s `model_emulator.rs`). A new local user is on
-the free plan, whose model is Gemini Flash, so the assistant's turns are answered by the
+the free plan, whose model is Gemini 4 Hydrogen, so the assistant's turns are answered by the
 emulator, not by a model provider. Image generation does not go through it.
 
 - Every message is answered `OK.` until a script says otherwise. Add one with
@@ -307,6 +338,31 @@ emulator, not by a model provider. Image generation does not go through it.
   stack's placeholder keys make those calls fail.
 
 With a real Gemini key in the environment the emulator does not start.
+
+### CAPTCHA solving without CapSolver
+
+A stack whose environment names no real CapSolver key (`CAPSOLVER_API_KEY`
+absent, blank, or the `BootStubEnv` placeholder) starts the CapSolver emulator
+(`crates/testing/capsolver_emulator`) as the `capsolver_emulator` service, and
+`OVERRIDE_CAPSOLVER_API_URL` points the agent harness's CAPTCHA gateway at it
+(`xtask_local`'s `capsolver_emulator.rs`). No task reaches CapSolver.
+
+- Every task is answered `ready` with an `emulated-token-<taskId>` token
+  until an outcome is scripted for its site key:
+  `PUT /_emulator/outcomes/{siteKey}` with `{"outcome": "..."}`.
+- The control API is at the `capsolver_emulator` port, `http://localhost:8484`
+  on the default instance and the window's port on a named one
+  (`docker compose port capsolver_emulator 8080`). `GET /_emulator/tasks`
+  lists what the harness sent. See the crate's `AGENTS.md`.
+
+With a real CapSolver key in the environment the emulator does not start.
+
+### IMAP and SMTP mailboxes
+
+To connect a real IMAP mailbox and send through authenticated local SMTP,
+start a named local instance with the IMAP lab env file. Its Dovecot, rollout
+flags and Mailpit belong only to that instance. See the
+[mail lab instructions](../../docker/imap-lab/README.md).
 
 ### Recover an existing instance without resetting data
 
@@ -650,9 +706,12 @@ Trust `infra/local/certs/ca.pem` in the visiting browser once (see the
 [certificate README](../../infra/local/certs/README.md)), then open that URL.
 The visiting machine must resolve the hostname and reach the proxy port over
 your network. Tailscale is not required. The generated certificate also covers
-`localhost`, `*.localhost`, `127.0.0.1`, and `::1`. Other aliases require a
-matching certificate and a Vite allowlist entry; arbitrary names are not
-accepted automatically.
+`localhost`, `*.localhost`, `127.0.0.1`, and `::1`. Vite also accepts Tailscale
+MagicDNS names (`*.ts.net`), so the app opens through Tailscale Serve pointed at
+the proxy port (`https+insecure://localhost:<proxy-port>`); file links and OAuth
+callbacks still use the hostname URL above. Other aliases require a matching
+certificate and a Vite allowlist entry; arbitrary names are not accepted
+automatically.
 
 An SSH forward to the HTTP Vite port still works for localhost-only access:
 `ssh -N -L 3000:127.0.0.1:20110 your-dev-host`, then open
@@ -684,12 +743,8 @@ missing values fail startup with the variable name. With no attached fleet, omit
 `COMPUTERS_FLEET` and every `COMPUTERS_*` setting. Local orchestration emits none when
 computers are off. Each enrollment carries a typed deployment (agent harness,
 document storage, app and egress URLs) that the harness resolves through
-`macro_service_urls` when it issues the enrollment; xtask sets the harness's
+`service_urls` when it issues the enrollment; xtask sets the harness's
 `OVERRIDE_*` values to the addresses the fleet's guests reach.
-
-`COMPUTER_RETENTION_DAYS` (default `14`) and `COMPUTER_PAST_DUE_GRACE_DAYS`
-(default `7`) set Macro computers' retention and past-due grace in both
-authentication_service and agent_harness_service; set them only to override.
 
 Harness config required for a fleet:
 `COMPUTERS_CONTROL_PLANE_ID`, `COMPUTERS_HOST_NAME`, `COMPUTERS_IMAGE`,
@@ -709,25 +764,19 @@ plane drives every such row with the mTLS identity in
 
 Authentication does not read a fleet selector. It resolves physical attachment on
 every computer HTTP request from the owning host heartbeat (fresh within five
-minutes); without attachment these routes answer typed 503 before reads, billing
-or queued effects. The operator refreshes its heartbeat at startup and every
+minutes); without attachment these routes answer typed 503 before reads, plan
+checks or queued effects. The operator refreshes its heartbeat at startup and every
 60-second reconcile pass. PostHog `enable-macro-computers` is the product
 rollout gate. Absent attachment is not a feature switch.
 
-Configure all six
-`STRIPE_COMPUTER_{STANDARD,LARGE,XL}_{MONTHLY,YEARLY}_PRICE_ID` values or none;
-partial groups and malformed IDs fail startup and Doppler validation even without
-a fleet. Preserve configured prices when detaching a fleet: billing cleanup and
-reconciliation still need them. Pure catalog/spec access does not require prices
-or attachment. No size or interval receives a fallback price. Local Doppler supplies test-mode prices.
-`--no-doppler` supplies explicit
-placeholder price IDs for startup only; replace them with real test prices
-before buying a computer.
+Computers are free and have no prices. Getting one needs a team on a paid
+plan (a subscription that is not trialing); pure catalog/spec access needs
+neither a plan nor attachment.
 
 Provision the same required keys in each service's deployment Doppler config
 before enabling a fleet there. Request/connect/operation/state-change/shutdown
-deadlines are infrastructure config; lifecycle retention, retry and
-reconciliation timings remain named policy constants.
+deadlines are infrastructure config; lifecycle retry and reconciliation
+timings remain named policy constants.
 
 Select a fleet with:
 
@@ -737,21 +786,26 @@ Select a fleet with:
 | none, `--no-computers`, `--computers off` | off | nowhere; no control plane |
 
 Computers are off by default for `run_local` and `stack up`: with them on,
-every start builds two Nix images first. `stack update` keeps the fleet `up`
+every start also builds two Nix images. `stack update` keeps the fleet `up`
 recorded. `run_dev` never runs computers. A stack resumed without
 `--computers docker` keeps any `macro-computer-*` containers it ran before but
 drives none of them; `--fresh` removes them.
 
 ### Docker
 
-`run_local --computers docker` builds the images with `nix build
-.#macro-box-docker` and `.#macro-box-agent-docker` and loads them as
-`macro-box:latest` and `macro-box-agent:latest`. Nix caches the builds, and a
-load only runs again when the store path or the daemon's image changes
-(`infra/local/generated/.macro-box-image`, `.macro-box-agent-image`). macrod
-and harnessd build from their own crate closures (`.#macro-box-macrod`,
-`.#macro-box-harnessd`), so only a change to a crate they depend on rebuilds
-them; the first build is slow.
+`run_local --computers docker` builds the images with one `nix build
+.#macro-box-docker .#macro-box-agent-docker`, in the background for the whole
+bring-up: the service build, infra and the services start without waiting for
+it, and the run reports ready once the images are loaded. Each output is a script that streams the uncompressed image into
+`docker load`, which tags it `macro-box:latest` (`macro-box-agent:latest`) and
+`macro-box:nix-<store hash>`. Nix caches the builds, and the daemon is shared,
+so a build any worktree on the machine has loaded is only retagged `latest`
+(loads take a machine-wide lock in `~/.local/state/macro-local`);
+loading a new build untags the older `nix-*` ones. macrod and harnessd
+(`.#macro-box-macrod`, `.#macro-box-harnessd`) build from a workspace pruned
+to their crate closure, so only a change to a crate they depend on rebuilds
+them, and their third-party deps rebuild only when a guest manifest or a
+package they lock changes; the first build is slow.
 
 Computers are privileged `macro-box` containers named `macro-computer-<id>`
 on the instance's `<project>_services` network, so macrod dials the agent
@@ -782,6 +836,38 @@ Check the generated wiring without starting anything:
 ```bash
 cargo x validate-local-compose --instance computers --computers docker
 ```
+
+#### Teammate runtime
+
+Agent teammates' runtime (`packages/teammate`, `packages/muppet`,
+`packages/observability` and their packages) reaches local computers the way
+it reaches dev and prod ones: as a release the harness's release rollout
+installs on running teammates. Beside the image build, `run_local --computers
+docker` builds `.#macro-agent-runtime`'s two halves, `base` (the packages and
+the built SDK) and `sources` (the TypeScript, lockfile and template), lays
+`sources` over a kept copy of `base` in
+`infra/local/generated/<instance>/computers/teammate-runtime/tree`, as the
+derivation itself does, and packs it with the release workflows'
+`agent_runtime_pack.sh`. Once LocalStack
+is up it publishes that bundle to the `local-teammate-runtime` bucket in the
+release bucket's layout (`agent-runtime-bundles/<source>/runtime.tar.zst`,
+`manifest.json`, `contracts/<major>.json`, `releases/<version>.json`) and,
+when the stack has no default release channel, creates one (`local`) that
+follows the newest release of the teammate package's major. The harness's
+30-second rollout pass then updates running teammates; a new computer
+installs the default channel's target before its agent first starts.
+
+- A local release's `sourceSha` is the first 40 hex digits of the bundle's
+  SHA-256, not a commit, so a dirty worktree has one and identical bytes get
+  the same one.
+- Its version follows the release workflow: an archive identical to the
+  newest release of `packages/teammate`'s major.minor is that release again,
+  so a rerun publishes nothing; any other is the next patch, so the newest
+  publish is the newest release.
+- A TypeScript-only change rebuilds only `sources` (a few MB) and replaces
+  its paths in the tree; `base` is copied again only when
+  `packages/teammate/bun.lock` or the SDK changes. Packing (tar and zstd of
+  about 300 MB) is most of the rest.
 
 ## Port Conflicts (macOS)
 
@@ -872,6 +958,11 @@ just stack update --services contacts_service  # rebuild and reload only these; 
 just stack update --binaries-dir <dir>  # remount a prebuilt set; volumes stay
 just stack down               # remove containers, volumes, and state
 ```
+
+Native Rust service containers use the Nix store library directories from the
+shell that builds or starts the stack. This lets binaries linked against shared
+libraries such as OpenSSL use the same libraries through the read-only store
+mount. A prebuilt Nix bundle uses its own recorded closure.
 
 The `run_local` start flags also apply to `stack up`. This includes `--instance`, `--no-doppler`, `--no-build`, and `--binaries-dir`. Every flow records the same state, so `stack update` works on a `run_local` instance. With no recorded stack it bootstraps through `stack up` only if the instance has no volumes; otherwise it refuses, unless you pass `--wipe-if-unrecorded`.
 
@@ -1022,7 +1113,7 @@ it with `endpoint = "http://127.0.0.1:3100/otlp"` and `traces = false`.
 
 ### Your stacks' telemetry in Grafana (opt-in)
 
-To see your local stacks' own traces, logs and metrics in the hosted Grafana,
+To see your local stacks' own traces and metrics in the hosted Grafana,
 next to dev's, add `services = true` to the same settings file. It applies to
 every stack on the machine, from every worktree and instance:
 
@@ -1040,7 +1131,8 @@ the file as having unknown keys and send no timings until they are rebased. The 
 everything it receives there; stacks that are already running are sent from then
 on, but carry their instance name only after their next bring-up. The summary
 links the `Macro run_local` dashboard filtered to your machine: its last row
-shows bring-ups, stacks, traces, error logs and logs by machine.
+shows traces by machine. The hosted ingest drops local stacks' logs, so read
+those in the machine's own Loki (http://localhost:3001).
 
 **What is sent.** Everything your services send to the local collector, which
 includes request attributes, log messages and error text from your local data;

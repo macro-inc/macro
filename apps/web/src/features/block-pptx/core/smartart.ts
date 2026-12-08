@@ -203,6 +203,8 @@ export const LAYOUT_DESCRIPTIONS: Record<string, string> = {
     'Use to show hierarchical relationships progressing from top to bottom.',
   orgChart1:
     'Use to show hierarchical information or reporting relationships in an organization. The assistant shape and the Org Chart hanging layouts are available with this layout.',
+  hierarchy4:
+    'Use to show groups of information built from top to bottom, and the hierarchies within each group. This layout does not contain connecting lines.',
   venn1:
     'Use to show overlapping or interconnected relationships. The first seven lines of Level 1 text correspond with a circle.',
   pyramid1:

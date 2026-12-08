@@ -23,6 +23,7 @@ import { registerLoroHistory } from '../collaboration/undo';
 import { bindStateAs } from '../utils';
 import { checklistPlugin } from './checklist/';
 import { customDeletePlugin } from './custom-delete';
+import { inlineDecoratorKeyboardPlugin } from './inlineDecoratorKeyboardPlugin';
 import { markdownShortcutsPlugin } from './markdown-shortcuts';
 import { nativeIosBackspacePlugin } from './native-ios-backspace/nativeIosBackspacePlugin';
 import { normalizeTripleClickPlugin } from './normalize-triple-click';
@@ -97,6 +98,7 @@ export function createPluginManager(editor: LexicalEditor, type: EditorType) {
       cleanupFunctions.push(normalizeTripleClickPlugin()(editor));
       cleanupFunctions.push(wordNavigationPlugin()(editor));
       cleanupFunctions.push(nativeIosBackspacePlugin()(editor));
+      cleanupFunctions.push(inlineDecoratorKeyboardPlugin()(editor));
       return pluginManager;
     },
 

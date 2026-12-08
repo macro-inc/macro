@@ -319,7 +319,7 @@ export async function executeMarkNotificationsUndone(
 }
 
 export function createEffectOnEntityTypeNotification(
-  notificationSource: NotificationSource,
+  notificationSource: Pick<NotificationSource, 'subscribe'>,
   type: EntityType,
   callback: (n: UnifiedNotification) => void
 ) {

@@ -1,4 +1,4 @@
-import { INBOX, never } from './draft-sync-shared';
+import { ACCOUNT, INBOX, never } from './draft-sync-shared';
 
 /** A refusal the simulated server answers with, as `extensions.code`. */
 export class Refusal extends Error {
@@ -20,6 +20,11 @@ type DraftInput = {
 };
 type SendInput = { attempt: { attemptId: string }; message: DraftInput };
 type AttemptInput = { attemptId: string };
+type ThreadPageVariables = {
+  threadId?: string;
+  offset?: number;
+  limit?: number;
+};
 
 /** The draft or attempt a request is about, whichever operation it is. */
 function subjectOf(input: unknown): string | undefined {
@@ -44,6 +49,8 @@ export type Fault =
 export type ServerRequest = {
   operation: string;
   draftId?: string;
+  /** The input decoded from the actual transport request. */
+  input: unknown;
   /** Requests this server has seen for the operation and draft, this one included. */
   nth: number;
 };
@@ -160,8 +167,26 @@ export function createServer() {
   };
 
   const operations = {
-    // Lists the cache cannot keep current are read again after a write.
-    EmailThreadPage: () => ({ user: null }),
+    // Lists the cache cannot keep current are read again after a write. A
+    // thread's page lists its messages newest first.
+    EmailThreadPage(variables?: ThreadPageVariables) {
+      if (!variables?.threadId) return { user: null };
+      const offset = variables.offset ?? 0;
+      const listed = [...rows.values()]
+        .filter((row) => row.threadId === variables.threadId)
+        .reverse()
+        .slice(offset, offset + (variables.limit ?? rows.size));
+      return {
+        user: {
+          id: ACCOUNT,
+          emailThread: {
+            __typename: 'GraphqlSoupEmailThread',
+            id: variables.threadId,
+            messages: listed.map(message),
+          },
+        },
+      };
+    },
     SaveEmailDraft(input: DraftInput) {
       refuseReplyToDraft(input.replyingToId);
       let row = find(input.draftId);
@@ -308,7 +333,7 @@ export function createServer() {
     const key = `${operation}:${draftId}`;
     const nth = (counts.get(key) ?? 0) + 1;
     counts.set(key, nth);
-    const request = { operation, draftId, nth };
+    const request = { operation, draftId, nth, input: structuredClone(input) };
     requests.push({ ...request, at: Date.now() });
     const fault = state.fault?.(request);
     await wait(

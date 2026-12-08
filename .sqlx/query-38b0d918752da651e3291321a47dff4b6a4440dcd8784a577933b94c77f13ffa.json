@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT waiter.id FROM import_entity AS waiter\n                WHERE waiter.status = 'importing' AND waiter.waiting_on IN (\n                    SELECT id FROM import_entity\n                    WHERE user_id = $1 AND source = $2 AND review_id = $3 AND status = 'importing'\n                )\n                ORDER BY waiter.id\n                FOR UPDATE OF waiter\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "38b0d918752da651e3291321a47dff4b6a4440dcd8784a577933b94c77f13ffa"
+}

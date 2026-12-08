@@ -7,7 +7,6 @@ export async function changeSessionArchiveState(
 ): Promise<boolean> {
   try {
     await setAgentSessionArchived(sessionId, archived);
-    toast.success(archived ? 'Session archived' : 'Session unarchived');
     return true;
   } catch {
     toast.failure(

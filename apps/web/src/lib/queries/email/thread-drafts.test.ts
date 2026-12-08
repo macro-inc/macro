@@ -11,7 +11,7 @@ vi.mock('./thread', () => ({ fetchAndCacheThread: mocks.fetchThread }));
 vi.mock('./local-drafts', () => ({ listLocalDrafts: mocks.listLocal }));
 vi.mock('./draft-queue', () => ({ draftQueueActive: mocks.queueActive }));
 
-import { readThreadDrafts } from './thread-drafts';
+import { readLocalThreadDrafts, readServerThreadDrafts } from './thread-drafts';
 
 const message = (overrides: Record<string, unknown>) => ({
   db_id: 'm1',
@@ -38,7 +38,7 @@ beforeEach(() => {
   mocks.listLocal.mockResolvedValue([]);
 });
 
-describe('readThreadDrafts', () => {
+describe('thread drafts', () => {
   it("returns the thread's server drafts, skipping scheduled sends", async () => {
     mocks.fetchThread.mockResolvedValue(
       ok({
@@ -56,7 +56,8 @@ describe('readThreadDrafts', () => {
       })
     );
 
-    const result = await readThreadDrafts('thread-1');
+    const copies = await readLocalThreadDrafts('thread-1');
+    const result = await readServerThreadDrafts('thread-1', copies);
 
     expect(result._unsafeUnwrap()).toEqual([
       {
@@ -77,9 +78,10 @@ describe('readThreadDrafts', () => {
       err([{ code: 'NOT_FOUND', message: 'Email thread not found' }])
     );
 
-    const result = await readThreadDrafts('row-key');
+    const copies = await readLocalThreadDrafts('row-key');
+    const server = await readServerThreadDrafts('row-key', copies);
 
-    expect(result._unsafeUnwrap()).toEqual([
+    expect(copies.handles).toEqual([
       {
         draftId: 'local-1',
         draftGeneration: 2,
@@ -87,6 +89,7 @@ describe('readThreadDrafts', () => {
         inboxId: 'inbox',
       },
     ]);
+    expect(server._unsafeUnwrap()).toEqual([]);
   });
 
   it('deletes a working copy once when the server also has it', async () => {
@@ -99,11 +102,11 @@ describe('readThreadDrafts', () => {
       })
     );
 
-    const result = await readThreadDrafts('thread-1');
+    const copies = await readLocalThreadDrafts('thread-1');
+    const server = await readServerThreadDrafts('thread-1', copies);
 
-    expect(result._unsafeUnwrap().map(({ draftId }) => draftId)).toEqual([
-      'local-1',
-    ]);
+    expect(copies.handles.map(({ draftId }) => draftId)).toEqual(['local-1']);
+    expect(server._unsafeUnwrap()).toEqual([]);
   });
 
   it('reports a thread it cannot read and has no local copy of', async () => {
@@ -111,7 +114,8 @@ describe('readThreadDrafts', () => {
       err([{ code: 'NOT_FOUND', message: 'Email thread not found' }])
     );
 
-    const result = await readThreadDrafts('thread-1');
+    const copies = await readLocalThreadDrafts('thread-1');
+    const result = await readServerThreadDrafts('thread-1', copies);
 
     expect(result._unsafeUnwrapErr()).toEqual({
       kind: 'thread-unavailable',
@@ -121,10 +125,10 @@ describe('readThreadDrafts', () => {
 
   it('ignores local drafts when the draft queue is off', async () => {
     mocks.queueActive.mockReturnValue(false);
-    mocks.fetchThread.mockResolvedValue(ok({ thread: { messages: [] } }));
 
-    await readThreadDrafts('thread-1');
+    const copies = await readLocalThreadDrafts('thread-1');
 
+    expect(copies.handles).toEqual([]);
     expect(mocks.listLocal).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import {
   CREATE_MENU_COMMAND_SCOPE,
 } from '@app/constants/hotkeys';
 import { type CategoryFilter, CommandState } from '@app/features/command';
+import { useCreateMenuCommands } from '@app/features/command/create-menu-commands';
 import {
   createMenuOpen,
   setCreateMenuOpen,
@@ -63,6 +64,7 @@ import {
 } from '@theme/utils/themeUtils';
 import { ResultAsync } from 'neverthrow';
 import { type Component, onCleanup, Show } from 'solid-js';
+import { defaultPageContent } from './sidebar-next/default-page';
 import { useSplitLayout } from './split-layout/layout';
 
 // `keyword` is the English name, kept as a search term in every language;
@@ -267,26 +269,7 @@ export default function GlobalShortcuts() {
   });
 
   const createCommands = useCreateCommands();
-  createCommands.forEach((item) => {
-    registerHotkey({
-      hotkeyToken: item.hotkeyToken,
-      hotkey: item.hotkey,
-      scopeId: CREATE_MENU_COMMAND_SCOPE,
-      description: item.description,
-      condition: () =>
-        (item.condition?.() ?? true) && (item.enabled?.() ?? true),
-      // Entries that deliberately share a key (the flagged agent pair) opt
-      // into 'add' so both survive registration and the dispatcher picks the
-      // one whose condition passes, rather than the later silently winning.
-      registrationType: item.registrationType,
-      keyDownHandler: item.keyDownHandler,
-      icon: Plus,
-      tags: item.tags,
-      keywords: item.keywords,
-      hide: () => !(item.enabled?.() ?? true),
-      runWithInputFocused: item.runWithInputFocused ?? true,
-    });
-  });
+  useCreateMenuCommands(createCommands);
 
   registerHotkey({
     hotkey: 'escape',
@@ -366,19 +349,16 @@ export default function GlobalShortcuts() {
 
   const { openWithSplit } = useSplitLayout();
 
-  /** Opens Home splitting the active split toward `side`. */
+  /** Opens the default page splitting the active split toward `side`. */
   const splitActive = (side: 'right' | 'below') => {
     const active = globalSplitManager()?.activeSplitId();
     analytics.track('split_created', { from: 'global_hotkey', side });
-    openWithSplit(
-      { type: 'component', id: 'home' },
-      {
-        referredFrom: 'hotkey',
-        allowDuplicate: true,
-        preferNewSplit: true,
-        beside: active && { split: active, side },
-      }
-    );
+    openWithSplit(defaultPageContent(), {
+      referredFrom: 'hotkey',
+      allowDuplicate: true,
+      preferNewSplit: true,
+      beside: active && { split: active, side },
+    });
     return true;
   };
   const createNewSplit = () => splitActive('right');
@@ -457,6 +437,7 @@ export default function GlobalShortcuts() {
     scopeId: 'global',
     description: () => t('commands.logout'),
     icon: LogoutIcon,
+    keywords: ['sign out', 'log out', 'sign off', 'log off'],
     keyDownHandler: () => {
       logout().catch((error) => {
         Telemetry.error(error, { surface: 'logout' });
@@ -633,7 +614,7 @@ export default function GlobalShortcuts() {
     description: () => t('commands.uploadFiles'),
     icon: () => <Upload class="size-4" />,
     keyDownHandler: () => {
-      openFilePicker({ multiple: true }, async (files) => {
+      openFilePicker({ multiple: true, nativeUpload: true }, async (files) => {
         await handleFileUpload(files, false);
       });
       return true;

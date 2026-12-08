@@ -4,6 +4,10 @@
 
 import { createGuestInviteController } from '@app/features/calendar/hooks/create-guest-invite-controller';
 import type { CalendarEvent } from '@app/features/calendar/types';
+import {
+  StandaloneComposerActions,
+  StandaloneComposerForward,
+} from '@app/features/calendar/views/composer/StandaloneComposerActions';
 import type { IUser } from '@core/user/types';
 import type { CalendarAttendee } from '@service-storage/generated/schemas/calendarAttendee';
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
@@ -18,8 +22,13 @@ const mocks = vi.hoisted(() => ({
   success: vi.fn(),
   failure: vi.fn(),
   alert: vi.fn(),
+  startReplacement: vi.fn(),
 }));
 
+vi.mock('@app/features/calendar/views/event-replacement', () => ({
+  useEventReplacement: () => ({ start: mocks.startReplacement }),
+  EventReplacement: () => null,
+}));
 vi.mock('@core/component/UserIcon', () => ({
   UserIcon: () => document.createElement('span'),
 }));
@@ -34,6 +43,10 @@ vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
 vi.mock('./use-open-event-email', () => ({ useOpenEventEmail: () => vi.fn() }));
 vi.mock('@queries/calendar/mutations', () => ({
   useInviteCalendarEventGuestsMutation: () => ({ mutateAsync: mocks.invite }),
+  isCalendarEventGone: (error: unknown) =>
+    ['not_found', 'occurrence_not_found'].includes(
+      (error as { code?: string }).code ?? ''
+    ),
   isGuestInviteRefused: (error: unknown) =>
     (error as { code?: string }).code === 'guests_cannot_invite',
   isGuestListHiddenRefusal: (error: unknown) =>
@@ -189,8 +202,6 @@ function renderGuests(
 const RESTRICTED = 'Only the organizer can invite guests.';
 const HIDDEN =
   'Guests cannot be added while the organizer hides the guest list.';
-const FORWARD_INSTEAD =
-  "You can forward the invitation instead. The people you send it to get the event by email but won't be on the guest list.";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -200,6 +211,7 @@ beforeEach(() => {
     threadId: 'thread-1',
   });
   Element.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal('scrollTo', vi.fn());
   vi.stubGlobal('ResizeObserver', ResizeObserverStub);
 });
 
@@ -329,17 +341,16 @@ describe('adding guests from event details', () => {
     expect(mocks.success).not.toHaveBeenCalled();
   });
 
-  it('explains and offers to forward instead when the organizer does not let guests invite', () => {
+  it('offers to forward instead, unexplained, when the organizer does not let guests invite', () => {
     renderGuests(event({ viewerCan: { ...MAY_INVITE, inviteGuests: false } }));
 
     expect(screen.queryByRole('button', { name: 'Add guests' })).toBeNull();
-    expect(screen.getByText(`${RESTRICTED} ${FORWARD_INSTEAD}`)).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Forward invitation' })
     ).toBeTruthy();
   });
 
-  it('switches to the explanation once the organizer turns inviting off', () => {
+  it('drops Add guests once the organizer turns inviting off', () => {
     const [current, setCurrent] = createSignal(event());
     render(() => {
       const invites = createGuestInviteController(
@@ -371,10 +382,10 @@ describe('adding guests from event details', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Add guests' })).toBeNull();
-    expect(screen.getByText(`${RESTRICTED} ${FORWARD_INSTEAD}`)).toBeTruthy();
+    expect(screen.queryByText(RESTRICTED, { exact: false })).toBeNull();
   });
 
-  it('switches to the explanation when the organizer refuses the invitation', async () => {
+  it('offers forwarding instead when the organizer refuses the invitation', async () => {
     mocks.invite.mockRejectedValue({ code: 'guests_cannot_invite' });
     const user = userEvent.setup();
     renderGuests(event());
@@ -387,7 +398,6 @@ describe('adding guests from event details', () => {
 
     await waitFor(() => expect(mocks.failure).toHaveBeenCalledWith(RESTRICTED));
     expect(screen.queryByRole('button', { name: 'Add guests' })).toBeNull();
-    expect(screen.getByText(`${RESTRICTED} ${FORWARD_INSTEAD}`)).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Forward invitation' })
     ).toBeTruthy();
@@ -410,8 +420,7 @@ describe('adding guests from event details', () => {
     expect(screen.getByText('Guest list hidden')).toBeTruthy();
     expect(screen.queryByText('1 attendee')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add guests' })).toBeNull();
-    expect(screen.getByText(`${HIDDEN} ${FORWARD_INSTEAD}`)).toBeTruthy();
-    expect(screen.queryByText(RESTRICTED, { exact: false })).toBeNull();
+    expect(screen.queryByText(HIDDEN, { exact: false })).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Forward invitation' })
     ).toBeTruthy();
@@ -436,7 +445,7 @@ describe('adding guests from event details', () => {
     expect(screen.getByRole('button', { name: 'Email guests' })).toBeTruthy();
   });
 
-  it('switches to the hidden-list explanation when the server finds the list hidden', async () => {
+  it('offers forwarding instead when the server finds the list hidden', async () => {
     mocks.invite.mockRejectedValue({ code: 'guest_list_hidden' });
     const user = userEvent.setup();
     renderGuests(event());
@@ -449,7 +458,31 @@ describe('adding guests from event details', () => {
 
     await waitFor(() => expect(mocks.failure).toHaveBeenCalledWith(HIDDEN));
     expect(screen.queryByRole('button', { name: 'Add guests' })).toBeNull();
-    expect(screen.getByText(`${HIDDEN} ${FORWARD_INSTEAD}`)).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Forward invitation' })
+    ).toBeTruthy();
+  });
+
+  it('says plainly that the event is gone when it was removed elsewhere', async () => {
+    mocks.invite.mockRejectedValue({
+      code: 'occurrence_not_found',
+      message:
+        'the targeted occurrence was not found on the recurring event; the calendar was out of date and has been refreshed',
+    });
+    const user = userEvent.setup();
+    renderGuests(event());
+
+    await user.click(screen.getByRole('button', { name: 'Add guests' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Suggest Ada Lovelace' })
+    );
+    await user.click(screen.getByRole('button', { name: 'Send invitations' }));
+
+    await waitFor(() =>
+      expect(mocks.failure).toHaveBeenCalledExactlyOnceWith(
+        'This event was deleted or cancelled.'
+      )
+    );
   });
 
   it('offers no guest addresses to copy or email when the viewer is the only guest', () => {
@@ -627,7 +660,7 @@ describe('forwarding the invitation from event details', () => {
     expect(
       screen.queryByRole('button', { name: 'Forward invitation' })
     ).toBeNull();
-    expect(screen.getByText(RESTRICTED)).toBeTruthy();
+    expect(screen.queryByText(RESTRICTED, { exact: false })).toBeNull();
   });
 
   it('forwards whether or not guest invites are on, since it adds no guests', () => {
@@ -635,7 +668,7 @@ describe('forwarding the invitation from event details', () => {
     expect(
       screen.getByRole('button', { name: 'Forward invitation' })
     ).toBeTruthy();
-    expect(screen.getByText(`${RESTRICTED} ${FORWARD_INSTEAD}`)).toBeTruthy();
+    expect(screen.queryByText(RESTRICTED, { exact: false })).toBeNull();
   });
 
   it('offers nothing on a team projection or a read-only copy', () => {
@@ -659,3 +692,110 @@ describe('forwarding the invitation from event details', () => {
     ).toBeNull();
   });
 });
+
+it('forwards through the labelled composer footer action without editing the guest list', async () => {
+  const user = userEvent.setup();
+  render(() => (
+    <footer>
+      <StandaloneComposerForward
+        event={event({ viewerCan: { ...MAY_INVITE, inviteGuests: false } })}
+        guestInvitesEnabled={() => true}
+        forwardEnabled={() => true}
+        disabled={false}
+      />
+    </footer>
+  ));
+  const forward = screen.getByRole('button', { name: 'Forward invitation' });
+  expect(forward.textContent).toBe('Forward invitation');
+  expect(forward.closest('footer')).not.toBeNull();
+  await user.click(forward);
+  await user.click(
+    screen.getByRole('button', { name: 'Suggest Ada Lovelace' })
+  );
+  await user.click(screen.getByRole('button', { name: 'Forward' }));
+  expect(mocks.forward).toHaveBeenCalledWith(
+    expect.objectContaining({
+      eventId: 'event-1',
+      recipients: [{ email: 'ada@example.com', name: 'Ada Lovelace' }],
+    })
+  );
+  expect(mocks.invite).not.toHaveBeenCalled();
+});
+
+it('keeps the composer footer forwarding action gated by permissions and pending state', () => {
+  const [disabled, setDisabled] = createSignal(true);
+  const [enabled, setEnabled] = createSignal(true);
+  const [current, setCurrent] = createSignal(
+    event({ viewerCan: { ...MAY_INVITE, inviteGuests: false } })
+  );
+  render(() => (
+    <StandaloneComposerForward
+      event={current()}
+      guestInvitesEnabled={() => true}
+      forwardEnabled={enabled}
+      disabled={disabled()}
+    />
+  ));
+  expect(
+    screen.getByRole('button', { name: 'Forward invitation' })
+  ).toHaveProperty('disabled', true);
+  setDisabled(false);
+  expect(
+    screen.getByRole('button', { name: 'Forward invitation' })
+  ).toHaveProperty('disabled', false);
+  setEnabled(false);
+  expect(
+    screen.queryByRole('button', { name: 'Forward invitation' })
+  ).toBeNull();
+  setEnabled(true);
+  setCurrent(
+    event({
+      isCancelled: true,
+      viewerCan: { ...MAY_INVITE, inviteGuests: false },
+    })
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Forward invitation' })
+  ).toBeNull();
+});
+
+it.each([
+  { scope: 'this_event', label: 'Apply to this event' },
+  { scope: 'all', label: 'Apply to all events' },
+])(
+  'preserves $scope for recurring conference replacement',
+  async ({ scope, label }) => {
+    const user = userEvent.setup();
+    const replacementRequest = vi.fn(() => ({
+      target: { eventId: 'event-1', calendarId: 'calendar-1' },
+      changes: { title: 'Planning' },
+    }));
+    render(() => (
+      <StandaloneComposerActions
+        event={event({
+          calendar: {
+            id: 'calendar-1',
+            provider: 'outlook',
+            color: 'orange',
+            name: 'Work',
+          },
+          conferenceUrl: 'https://example.com/meeting',
+          viewerCan: { ...MAY_INVITE, organize: true },
+        })}
+        recurring
+        disabled={false}
+        replacementRequest={replacementRequest}
+        onDone={vi.fn()}
+      />
+    ));
+    await user.click(
+      screen.getByRole('button', { name: 'Replace without meeting' })
+    );
+    expect(replacementRequest).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('menuitem', { name: label }));
+    expect(replacementRequest).toHaveBeenCalledWith(scope);
+    expect(mocks.startReplacement).toHaveBeenCalledWith(
+      replacementRequest.mock.results[0].value
+    );
+  }
+);

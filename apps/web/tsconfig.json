@@ -2,10 +2,12 @@
   "include": [
     "./src/**/*",
     "./src/lib/core/component/Emoji/cldr-tags.json",
-    "../../crates/agent_harness/sandbox_sizes.json"
+    "./tests/engines/**/*",
+    "./tests/ui/**/*",
+    "../../crates/ai/sessions/agent_harness/core/sandbox_sizes.json",
+    "../marketing/seo/download-redirects.json"
   ],
   "exclude": [
-    "./tests/**/*",
     "./src/lib/core/**/*.spec.ts",
     "./src/features/block-code/scripts/**/*"
   ],
@@ -45,7 +47,10 @@
     ],
     "paths": {
       "@sandbox-sizes": [
-        "../../crates/agent_harness/sandbox_sizes.json"
+        "../../crates/ai/sessions/agent_harness/core/sandbox_sizes.json"
+      ],
+      "@download-redirects": [
+        "../marketing/seo/download-redirects.json"
       ],
       "@graphql-cache/*": [
         "./src/lib/graphql-cache/*"
@@ -111,7 +116,7 @@
         "./src/lib/service-clients/ai-editing-worker/*"
       ],
       "@ai-ops/*": [
-        "../../services/ai-editing-worker/src/ai-editing/*"
+        "../../services/ai_editing_service/src/ai-editing/*"
       ],
       "@service-connection/*": [
         "./src/lib/service-clients/service-connection/*"

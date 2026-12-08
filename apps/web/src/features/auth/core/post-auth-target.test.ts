@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isCompleteCode, sessionTokenParam } from './email-code';
 import {
   AGENT_SETUP_PATH,
   desktopAuthCallbackUrl,
@@ -137,5 +138,27 @@ describe('readRedirectParam', () => {
 
   it('drops a malformed encoding', () => {
     expect(readRedirectParam('%2F%E0%A4%A')).toBeUndefined();
+  });
+});
+
+describe('sessionTokenParam', () => {
+  it.each([
+    [undefined, undefined],
+    ['', undefined],
+    ['abc', 'abc'],
+    [['old', 'new'], 'new'],
+    [[], undefined],
+  ])('%o → %o', (value, expected) => {
+    expect(sessionTokenParam(value)).toBe(expected);
+  });
+});
+
+describe('isCompleteCode', () => {
+  it('accepts six to eight characters during the rollout', () => {
+    expect(isCompleteCode('12345')).toBe(false);
+    expect(isCompleteCode('123456')).toBe(true);
+    expect(isCompleteCode('aB3kX9m')).toBe(true);
+    expect(isCompleteCode('aB3kX9mQ')).toBe(true);
+    expect(isCompleteCode('aB3kX9mQ0')).toBe(false);
   });
 });

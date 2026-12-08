@@ -3,14 +3,13 @@ import { ENABLE_MARKDOWN_COMMENTS } from '@core/constant/featureFlags';
 import { hasNativeEditMenu } from '@core/mobile/nativeEditMenu';
 import CheckIcon from '@icon/system/bold/check-bold.svg?component-solid';
 import SparkleIcon from '@icon/system/bold/sparkle-bold.svg?component-solid';
-import LoadingIcon from '@icon/system/bold/spinner-gap-bold.svg?component-solid';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import ChatTeardrop from '@icon/system/regular/chat-teardrop.svg';
 import CheckSquareIcon from '@icon/system/regular/check-square.svg?component-solid';
 import GridIcon from '@icon/system/regular/grid-four.svg';
 import LinkIcon from '@icon/system/regular/link.svg?component-solid';
-import { Button } from '@ui';
+import { Button, Spinner } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -101,10 +100,12 @@ export function TouchSelectionToolbar(props: {
         key: 'task',
         content: () => (
           <>
-            <Dynamic
-              component={props.isConverting ? LoadingIcon : CheckSquareIcon}
-              class="size-4"
-            />
+            <Show
+              when={props.isConverting}
+              fallback={<CheckSquareIcon class="size-4" />}
+            >
+              <Spinner size="sm" decorative />
+            </Show>
             {props.createTaskLabel}
           </>
         ),

@@ -25,6 +25,12 @@ import type { Sdk as StorageSdk } from '../../generated/storage/sdk.gen';
 import type { Sdk as UnfurlSdk } from '../../generated/unfurl/sdk.gen';
 
 export const agentHarnessExcluded = [
+  // An agent teammate's own connected apps: called by the teammate runtime
+  // (packages/teammate), not by SDK users.
+  'callOwnConnectedAppTool',
+  'listOwnConnectedAppTools',
+  'listOwnConnectedApps',
+  'searchOwnConnectedAppTools',
   'classify', // Command K inference is app-internal.
   'extract', // Command K inference is app-internal.
   'loadAgentModelsHandler',
@@ -37,15 +43,19 @@ export const agentHarnessExcluded = [
   // The connect chip's continuation after an app connects is app-internal.
   'reportAgentSessionAppConnected',
   'claudeSignOut', // Computer account credentials are managed in the app.
+  'createComputerScreenTicket', // Browser-only, person-only ticket for a computer's screen.
+  // A teammate's People pane: its owner's read of the agent's private
+  // opinions of people, refused to every program, so never SDK surface.
+  'getTeammatePerson',
+  'listTeammatePeople',
   'completeClaudeSignIn', // Computer account credentials are managed in the app.
   'getClaudeMode', // Computer account credentials are managed in the app.
   'startClaudeSignIn', // Computer account credentials are managed in the app.
-  'getAgentVoices', // The agent voice picker is an admin app flow.
-  'getAgentVoiceSample', // The agent voice picker is an admin app flow.
 ] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
-export const agentHarnessBacklog =
-  [] as const satisfies readonly (keyof AgentHarnessSdk)[];
+export const agentHarnessBacklog = [
+  'listTeamAgentBrowserNetworkEvents', // The teammate's Activity pane reads it in the app.
+] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
 export const authExcluded = [
   'appleLogin',
@@ -78,6 +88,10 @@ export const authExcluded = [
   'getCodexConnection',
   'getCursorApiKey',
   'getGithubPullRequestMergeability',
+  // PR page lifecycle controls follow the existing web-only GitHub actions.
+  'getGithubPullRequestMergeOptions',
+  // Internal progress reader for the same web-only PR lifecycle actions.
+  'getGithubPullRequestMergeStatus',
   'getGtmInviteOffer',
   'getLegacyUserPermissions',
   'getPermissions',
@@ -141,6 +155,7 @@ export const authExcluded = [
   'sendTeamDomainNotice',
   'sessionCreation',
   'sessionLogin',
+  'setGithubPullRequestAutoMerge',
   'setGithubPullRequestDraft',
   'setGithubPullRequestState',
   'setSystemStatus',
@@ -156,24 +171,27 @@ export const authExcluded = [
 ];
 
 export const authBacklog = [
-  'createTeamAgent', // Inviting an agent teammate buys a computer; an admin app flow for now.
+  'createTeamAgent', // Inviting an agent teammate gets it a computer; an admin app flow for now.
   'deleteTeamAgent', // Removing an agent teammate releases its computer; an admin app flow for now.
   'listTeamAgents', // Agent teammates fit a team entity; wrap with the team namespace later.
   'getTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
   'setTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
-  'cancelTeamComputer', // Computer billing and lifecycle controls belong to the app.
+  'getTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
+  'setTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
+  'updateTeamAgent', // Renaming or re-describing an agent teammate is an admin app flow in its sidebar for now.
+  'getTeamAgentMailbox', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'listTeamAgentMail', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'getTeamAgentMailMessage', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'getTeamAgentCosts', // An agent teammate's costs, shown to team admins in the app's teammate sidebar.
   'completeTeamComputerSetup', // The guided computer setup is an app flow.
   'listTeamComputerUsage', // Computer usage graphs belong to the app.
-  'listTeamComputerOffers', // Computer checkout offers belong to the app.
-  'listTeamComputerPurchaseOffers', // The buy dialog's offers belong to the app.
+  'getTeamComputerOffer', // The buy dialog's offer belongs to the app.
   'getTeamComputerRollout', // Whether the app shows computers is an app gate.
-  'listTeamComputers', // Computer billing and lifecycle controls belong to the app.
-  'restoreTeamComputer', // Computer billing and lifecycle controls belong to the app.
-  'purchaseTeamComputer', // Computer checkout belongs to the app.
-  'releaseTeamComputer', // Computer billing and lifecycle controls belong to the app.
+  'listTeamComputers', // Computer lifecycle controls belong to the app.
+  'purchaseTeamComputer', // Getting a computer belongs to the app.
+  'releaseTeamComputer', // Computer lifecycle controls belong to the app.
   'retryTeamComputer', // Computer provisioning recovery belongs to the app.
   'setTeamComputerPower', // Computer lifecycle controls belong to the app.
-  'undoCancelTeamComputer', // Computer billing and lifecycle controls belong to the app.
 ] as const satisfies readonly (keyof AuthSdk)[];
 
 export const calendarExcluded = [
@@ -187,26 +205,32 @@ export const calendarBacklog =
   [] as const satisfies readonly (keyof CalendarSdk)[];
 
 export const cognitionExcluded = [
-  'addMcpServer',
-  'browsePipedreamMcpCatalog',
+  // Connection management (consent, sign-in and its callbacks) is the web
+  // app's; agents connect through the harness's connected-apps routes.
+  'addConnectorServer',
+  'browseConnectorCatalog',
+  'completeConnectorConnect',
+  'finishConnectorCallback',
+  'connectorOauthCallback',
+  'connectorOauthClientMetadata',
+  'listConnectors',
+  'removeConnector',
+  'startConnectorConnect',
+  'updateConnector',
+  // The same, for an agent teammate's connections, by its owner.
+  'addManagedConnectorServer',
+  'completeManagedConnectorConnect',
+  'listManagedConnectors',
+  'removeManagedConnector',
+  'startManagedConnectorConnect',
+  'updateManagedConnector',
   'callTool',
-  'completePipedreamMcpConnect',
-  'completePipedreamMcpConnection',
-  'createPipedreamMcpToken',
-  'deletePipedreamMcpConnection',
-  'deleteMcpServer',
   'getBatchPreview',
   'getChatHistoryBatchMessagesHandler',
   'getChatsForAttachmentHandler',
   'getCitationHandler',
   'getMemoryHandler',
   'healthHandler',
-  'listMcpServers',
-  'listPipedreamMcpConnections',
-  'listPipedreamMcpOverlays',
-  'mcpAuthCallback',
-  'mcpOauthClientMetadata',
-  'recoverPipedreamMcpConnection',
   'rejectToolCall',
   // Channel discovery shares the app-only import workflow below.
   'discoverHandler',
@@ -225,9 +249,6 @@ export const cognitionExcluded = [
   // Proposes SQL for the web app's in-browser engine to execute.
   'generateDatabaseQuery',
   'setPricingHandler',
-  'startMcpAuth',
-  'updateMcpServer',
-  'updatePipedreamMcpConnection',
   'updateToolCall',
   'updateToolResponse',
 ] as const satisfies readonly (keyof CognitionSdk)[];
@@ -258,15 +279,28 @@ export const emailExcluded = [
   'deleteLink',
   'disableLinkCalendar',
   'disableSync',
+  // Draft reply is a Mail button and its settings: an agent writes its own
+  // reply drafts with the draft methods it already has.
+  'draftReply',
+  'draftReplyOrigins',
   'getBackfillGmail',
   'getBackfillGmailActive',
+  'getDraftReplySettings',
   'getMessagesBatch',
   'getReadReceiptPixel',
   'healthCheckLinks',
   'healthHandler',
+  // Interactive account enrollment accepts passwords only in Macro's connection dialog.
+  'imapConnect',
+  // Mail server setup and folder routing belong to the owner's mailbox settings UI.
+  'getImapMailboxSettings',
+  'updateImapMailboxSettings',
+  'imapDiscover',
+  'imapSuggestion',
   'initUser',
   'listBackfillGmail',
   'patchSettings',
+  'putDraftReplySettings',
   'resyncLink',
 ] as const satisfies readonly (keyof EmailSdk)[];
 
@@ -296,7 +330,10 @@ export const notificationBacklog =
   [] as const satisfies readonly (keyof NotificationSdk)[];
 
 export const propertiesExcluded = [
+  // Task completion policy controls belong to the app's Settings page.
+  'getTaskSettings',
   'mergeTag',
+  'patchTaskSettings',
   'promoteTag',
 ] as const satisfies readonly (keyof PropertiesSdk)[];
 
@@ -322,8 +359,14 @@ export const scheduledActionExcluded = [
   'scheduledActionHealth',
 ] as const satisfies readonly (keyof ScheduledActionSdk)[];
 
-export const scheduledActionBacklog =
-  [] as const satisfies readonly (keyof ScheduledActionSdk)[];
+export const scheduledActionBacklog = [
+  // Routine AI usage ships behind the app's routine-usage flag; wrap it on
+  // the routine and its runs when that rolls out. The list form is the
+  // routines page's batch read.
+  'getScheduledActionRunUsage',
+  'getScheduledActionUsage',
+  'listScheduledActionsUsage',
+] as const satisfies readonly (keyof ScheduledActionSdk)[];
 
 export const searchExcluded = [
   'simpleUnifiedSearch',
@@ -336,7 +379,6 @@ export const staticFilesExcluded = [
   'handleBulkDeleteFile',
   'handleDeleteFile',
   'handleGetMetadata',
-  'putPresignedUrl',
 ] as const satisfies readonly (keyof StaticFilesSdk)[];
 
 export const staticFilesBacklog =
@@ -365,6 +407,14 @@ export const storageExcluded = [
   // The company Team tab's paging; SDK callers read a company's whole contact
   // list with listCompanyContacts.
   'listCompanyContactsPage',
+  // Whether a person's calls are recorded is their own app setting; programs
+  // are refused, so it has no SDK surface.
+  'getCallRecordingSettings',
+  'setCallRecordingSettings',
+  // Stopping and resuming a call's recording is its owner's decision, made in
+  // the call; programs are refused, so neither has SDK surface.
+  'stopCallRecording',
+  'resumeCallRecording',
   // Slack archive imports are browser-admin workflows, not SDK surface in v1.
   'cancelSlackImport',
   'completeSlackImportUploads',
@@ -405,13 +455,20 @@ export const storageExcluded = [
   'getDocumentLocationV3',
   'getDocumentProcessingResult',
   'getDocumentViewsHandler',
+  // Image bytes for the web app's `<img>` tags on a pull request page.
+  'getGithubPullRequestImage',
   'getHistoryHandler',
   'getInstructionsHandler',
   'getItemsSoup',
   'getLocationHandler',
   // Legacy GET can start and ring a call; SDK starts use POST.
   'getOrCreateCall',
+  // Suggestions for the web app's assignee picker.
+  'getOutsideTeamPeople',
   'getPendingProjectsHandler',
+  // The web app's access-checked thumbnails of AI slide renders; SDK renders
+  // are the caller's static files, read by their id.
+  'getPresentationRender',
   'getProjectsHandler',
   'getRingStatus',
   // Membership-scoped channel rows used by the email Share dialog.
@@ -445,16 +502,25 @@ export const storageExcluded = [
   'meetingLeave',
   'meetingParticipants',
   'mentionPreviews',
+  // An agent's approval request card: a person in the channel reads and
+  // answers it with a normal session in the app. Agent SDK credentials cannot.
+  'agentApprovalsApprove',
+  'agentApprovalsDecline',
+  'agentApprovalsState',
   // The v1 vault, and the human review of agent access requests, require a
   // normal human session and item access. Agent SDK credentials cannot access it.
   'passwordsActivity',
   'passwordsAgentAccessRequests',
   'passwordsAgentResolveRequest',
   'passwordsAgentRevoke',
+  'passwordsAnswerCredentialRequest',
+  'passwordsClearCredentialUse',
   'passwordsCopy',
   'passwordsCopyUsername',
   'passwordsCreate',
   'passwordsCreateFolder',
+  'passwordsCredentialRequest',
+  'passwordsDeclineCredentialRequest',
   'passwordsDetail',
   'passwordsFolders',
   'passwordsGrants',
@@ -477,12 +543,19 @@ export const storageExcluded = [
   'passwordsTotp',
   'passwordsUpdate',
   'passwordsUsername',
+  'passwordsVaultReadiness',
   'patchViewHandler',
   'postItemsSoup',
   'postItemsSoupAstGrouped',
+  // Names for a pipeline board's chips, a web-app batch preview; SDK pipeline
+  // entries already carry each record's name and detail.
+  'previewCrmPipelineRecords',
   // Chip titles for a page of CRM records, a web-app batch preview; the SDK
   // reads companies and contacts by handle.
   'previewCrmRecords',
+  // The presentation editor's whole-deck autosave, conditioned on the version
+  // it opened; the SDK edits decks with editPresentation's operations.
+  'savePresentationFile',
   // Live presence between viewers of a database, internal to the web app.
   'shareDatabaseAwareness',
   // Composer dictation is an app-internal, user-only upload flow.

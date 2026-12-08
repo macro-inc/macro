@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE \"Document\"\n        SET \"uploaded\" = TRUE, \"contentState\" = $3, \"contentLocation\" = $4,\n            \"contentFailure\" = NULL\n        WHERE id = $1 AND owner = $2 AND \"deletedAt\" IS NULL\n          AND \"contentState\" IN ('pending', 'unknown')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c9165f0dff3f80083c026fa4579a87ec5c11fc47b409ee22da2a7f52ffa56bdb"
+}

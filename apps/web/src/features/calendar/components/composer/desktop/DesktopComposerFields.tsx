@@ -1,0 +1,166 @@
+import { t } from '@app/lib/i18n';
+import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
+import ClockIcon from '@icon/system/regular/clock.svg';
+import LocationIcon from '@icon/system/regular/map-pin.svg';
+import DescriptionIcon from '@icon/system/regular/text-align-left.svg';
+import UsersIcon from '@icon/system/regular/users.svg';
+import { type ComponentProps, type JSX, Match, Show, Switch } from 'solid-js';
+import { createStore } from 'solid-js/store';
+import { useCalendarComposer } from '../../../context/calendar-composer-context';
+import { focusFirstControl } from '../../../utils/composer-focus';
+import { EventComposer } from '../EventComposer';
+import { ComposerDecline } from '../parts/ComposerDecline';
+import { ComposerDeclineMessage } from '../parts/ComposerDeclineMessage';
+import type { ComposerDescription } from '../parts/ComposerDescription';
+import { ComposerKind } from '../parts/ComposerKind';
+import { ComposerNotices } from '../parts/ComposerNotices';
+import { ComposerTitle } from '../parts/ComposerTitle';
+import { ComposerDateGroup } from '../rows/ComposerDateGroup';
+import { ComposerGuestsGroup } from '../rows/ComposerGuestsGroup';
+import { ComposerRow } from '../rows/ComposerRow';
+import { ComposerSummary } from '../rows/ComposerSummary';
+import { ComposerTextRow } from '../rows/ComposerTextRow';
+import { useComposerSummaryText } from '../rows/composer-summary-text';
+import { CalendarComposerIdentity } from './CalendarComposerIdentity';
+
+type ComposerGroup = 'date' | 'guests';
+
+export function DesktopComposerFields(props: {
+  pinned?: boolean;
+  saveError?: string;
+  resolveAppLink?: ComponentProps<typeof ComposerDescription>['resolveAppLink'];
+  children?: JSX.Element;
+}) {
+  const model = useCalendarComposer();
+  // The field tree is mounted once for the entire composer session.
+  const [openGroups, setOpenGroups] = createStore<
+    Record<ComposerGroup, boolean>
+  >({
+    date: false,
+    guests: false,
+  });
+  const groupRegions: Partial<Record<ComposerGroup, HTMLElement>> = {};
+  let guestSummary: HTMLButtonElement | undefined;
+  const openGroup = (group: ComposerGroup) => {
+    setOpenGroups(group, true);
+    if (group !== 'guests')
+      queueMicrotask(() => {
+        const region = groupRegions[group];
+        if (region?.isConnected) focusFirstControl(region);
+      });
+  };
+  const { dateTitle, dateDetail, guestDetail } = useComposerSummaryText();
+  const date = () =>
+    openGroups.date ? (
+      <div ref={(element) => (groupRegions.date = element)}>
+        <ComposerDateGroup pinned={props.pinned} />
+      </div>
+    ) : (
+      <ComposerSummary
+        name="date"
+        disabled={
+          model.fieldIsDisabled('start') && model.fieldIsDisabled('end')
+        }
+        title={dateTitle()}
+        detail={dateDetail()}
+        onOpen={() => openGroup('date')}
+      />
+    );
+  return (
+    <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-6 pt-1 pb-3">
+      <div class="flex flex-col gap-1">
+        <Switch>
+          <Match when={model.isEdit()}>
+            <ComposerRow heading inset icon={<CalendarComposerIdentity />}>
+              <ComposerTitle />
+            </ComposerRow>
+            <ComposerRow>{date()}</ComposerRow>
+          </Match>
+          <Match when={!model.isEdit()}>
+            <ComposerRow heading inset>
+              <ComposerTitle />
+            </ComposerRow>
+            <ComposerRow inset class="pt-1">
+              <ComposerKind f3 />
+            </ComposerRow>
+          </Match>
+        </Switch>
+      </div>
+      <div class="flex flex-col gap-2">
+        <Show when={!model.isEdit()}>
+          <ComposerRow icon={<ClockIcon class="size-4.5" />}>
+            {date()}
+          </ComposerRow>
+        </Show>
+        <Switch>
+          <Match when={!model.isOutOfOffice()}>
+            <ComposerRow icon={<DescriptionIcon class="size-4.5" />}>
+              <ComposerTextRow
+                field="description"
+                resolveAppLink={props.resolveAppLink}
+              />
+            </ComposerRow>
+            <ComposerRow icon={<UsersIcon class="size-4.5" />}>
+              <Show
+                when={openGroups.guests}
+                fallback={
+                  <ComposerSummary
+                    ref={(element) => (guestSummary = element)}
+                    name="guests"
+                    disabled={model.formIsDisabled()}
+                    title={
+                      model.guests.shown.length
+                        ? t('calendar.guestCount', {
+                            count: model.guests.shown.length,
+                          })
+                        : t('calendar.guestSummaryEmpty')
+                    }
+                    detail={
+                      model.guests.shown.length ? guestDetail() : undefined
+                    }
+                    empty={model.guests.shown.length === 0}
+                    onOpen={() => openGroup('guests')}
+                  />
+                }
+              >
+                <ComposerGuestsGroup
+                  onEmptyClose={(restoreFocus) => {
+                    setOpenGroups('guests', false);
+                    if (restoreFocus)
+                      queueMicrotask(() =>
+                        guestSummary?.focus({ preventScroll: true })
+                      );
+                  }}
+                />
+              </Show>
+            </ComposerRow>
+            <EventComposer.Call />
+            <ComposerRow icon={<LocationIcon class="size-4.5" />}>
+              <ComposerTextRow field="location" />
+            </ComposerRow>
+          </Match>
+          <Match when={model.isOutOfOffice()}>
+            <ComposerRow icon={<CalendarIcon class="size-4.5" />}>
+              <ComposerDecline />
+            </ComposerRow>
+            <Show when={model.showsDeclineMessage()}>
+              <ComposerRow icon={<DescriptionIcon class="size-4.5" />}>
+                <ComposerDeclineMessage />
+              </ComposerRow>
+            </Show>
+          </Match>
+        </Switch>
+        <EventComposer.Calendar />
+      </div>
+      <ComposerNotices />
+      {props.children}
+      <Show when={props.saveError}>
+        {(error) => (
+          <p role="alert" class="text-sm text-failure">
+            {error()}
+          </p>
+        )}
+      </Show>
+    </div>
+  );
+}

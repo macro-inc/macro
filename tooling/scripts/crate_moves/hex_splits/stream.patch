@@ -1,0 +1,443 @@
+diff --git a/crates/platform/stream/AGENTS.md b/crates/platform/stream/AGENTS.md
+index feba17bff64..5318a142413 100644
+--- a/crates/platform/stream/AGENTS.md
++++ b/crates/platform/stream/AGENTS.md
+@@ -2,34 +2,44 @@
+ 
+ ## What it is
+ 
+-Shared infrastructure — a Redis Streams abstraction (typed append/read/ack
+-over `entity_kind` payloads) for services that want an ordered,
+-consumer-group event log without a full Kafka dependency.
++Shared infrastructure for durable payload streams: Redis stores ordered items
++and lifecycle notifications, PostgreSQL indexes active streams, and a manager
++merges an entity's streams for each subscriber.
+ 
+ ## Start here
+ 
+ - `core/src/traits.rs`: the stream port(s) consumers implement against.
+ - `core/src/types.rs`: stream entry and cursor types.
+-- `outbound/src/mod.rs`: the Redis-backed adapter.
++- `outbound/src/redis_pg/`: Redis storage and PostgreSQL active-stream indexing.
+ - `src/bin/stream_stdin.rs`: a CLI for piping stdin lines onto a stream, handy
+   for manual testing against a local Redis.
+ 
+ ## Scope
+ 
+-- Owns: the Redis Streams read/append/ack contract and its Redis adapter.
++- Owns: append/read/close and subscription contracts, their shared stream-key
++  representation, and the Redis/PostgreSQL adapters.
+ - Not here: Kafka topics or `macro_event_broker` — this is for services that
+   want an ordered, consumer-group log without a full Kafka dependency.
+ 
+ ## Boundaries
+ 
+-- Depends on: `entity_kind`, `redis` (streams/aio/tokio-comp).
++- `stream_core` owns the same public models, ports, key parsing/formatting and
++  stream-writing extension. `stream_outbound` owns Redis and SQLx, including
++  mapping provider errors to the unchanged domain storage-error text.
++- The facade preserves `domain`/`outbound` paths and the `redis-test` feature.
+ - Used by: `services/agent_harness_service`, `services/connection_gateway`.
+ 
+ ## Checks
+ 
+-- `cargo test -p stream` for unit tests (no Redis required).
++- `cargo test -p stream_core` for pure key and domain tests.
++- `cargo test -p stream_outbound` includes the seven SQLx query tests; bind a
++  verified owned database endpoint, never an ambient/default database.
+ - `just crates/platform/stream/test_integration` — starts a local Redis container via
+   the `redis-test` feature, for the `#[ignore]`d integration tests.
++- Run integration tests only with separately owned Redis/PostgreSQL resources;
++  the recipe's default container is not an ownership guarantee.
++- Preserve the existing schema descriptions on stream DTOs; their narrow
++  documentation lint expectations avoid changing generated API specs.
+ 
+ ## Related
+ 
+diff --git a/crates/platform/stream/Cargo.toml b/crates/platform/stream/Cargo.toml
+index 3031b3b4962..af7b60f1891 100644
+--- a/crates/platform/stream/Cargo.toml
++++ b/crates/platform/stream/Cargo.toml
+@@ -16,7 +16,7 @@ serde_json = { workspace = true }
+ sqlx = { workspace = true }
+ stream_core = { workspace = true, default-features = false }
+ stream_outbound = { workspace = true, default-features = false }
+-tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
++tokio = { workspace = true, features = ["sync", "rt", "macros", "time"] }
+ 
+ [dev-dependencies]
+-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
++tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+diff --git a/crates/platform/stream/core/Cargo.toml b/crates/platform/stream/core/Cargo.toml
+index f0373c892fd..05ba7b6c453 100644
+--- a/crates/platform/stream/core/Cargo.toml
++++ b/crates/platform/stream/core/Cargo.toml
+@@ -9,12 +9,12 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ async-trait = { workspace = true }
+ entity_kind = { workspace = true }
+ futures = { workspace = true }
+-serde = { version = "1.0", features = ["derive"] }
++serde = { workspace = true, features = ["derive"] }
+ serde_json = { workspace = true }
+ thiserror = { workspace = true }
+-tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
++tokio = { workspace = true, features = ["sync", "rt", "macros", "time"] }
+ tracing = { workspace = true }
+ utoipa = { workspace = true }
+ 
+ [dev-dependencies]
+-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
++tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+diff --git a/crates/platform/stream/core/src/ext.rs b/crates/platform/stream/core/src/ext.rs
+index a1948f322f5..00aa07372f8 100644
+--- a/crates/platform/stream/core/src/ext.rs
++++ b/crates/platform/stream/core/src/ext.rs
+@@ -6,10 +6,11 @@ use futures::StreamExt;
+ use std::sync::Arc;
+ use std::time::Duration;
+ 
++/// Appends an asynchronous payload source through the stream repository port.
+ pub trait StreamRepoExt: StreamRepo {
+     /// Create a durable stream from an async stream.
+     /// Consumes the async stream and closes the durable stream when it ends.
+-    /// If `close_delay` is provided, waits that duration before closing.
++    /// Close when the source ends or `timeout` expires (30 minutes by default).
+     fn from_async_stream(
+         self: Arc<Self>,
+         id: StreamId,
+@@ -24,7 +25,7 @@ where
+ {
+     /// Create a durable stream from an async stream.
+     /// Consume async stream and close the durable stream when it ends.
+-    /// If `close_delay` is provided, waits that duration before closing.
++    /// Close when the source ends or `timeout` expires (30 minutes by default).
+     fn from_async_stream(
+         self: Arc<Self>,
+         id: StreamId,
+diff --git a/crates/platform/stream/core/src/lib.rs b/crates/platform/stream/core/src/lib.rs
+index fd2db63d2e4..c6caa4e00a4 100644
+--- a/crates/platform/stream/core/src/lib.rs
++++ b/crates/platform/stream/core/src/lib.rs
+@@ -1,3 +1,4 @@
++#![deny(missing_docs)]
+ //! Domain types and traits for the stream service.
+ 
+ mod ext;
+diff --git a/crates/platform/stream/core/src/traits.rs b/crates/platform/stream/core/src/traits.rs
+index 41ae0d04f4c..fcd5d78d736 100644
+--- a/crates/platform/stream/core/src/traits.rs
++++ b/crates/platform/stream/core/src/traits.rs
+@@ -15,6 +15,7 @@ pub const DEFAULT_STREAM_TIMEOUT: Duration = Duration::from_secs(1800);
+ pub type ItemStream = Pin<Box<dyn Stream<Item = StreamItem> + Send>>;
+ /// A boxed stream of payloads to append.
+ pub type PayloadStream = Pin<Box<dyn Stream<Item = serde_json::Value> + Send>>;
++/// Identifier assigned by the stream store to one appended item.
+ pub type ItemId = String;
+ 
+ /// A stream service provides durable stream storage
+diff --git a/crates/platform/stream/core/src/types.rs b/crates/platform/stream/core/src/types.rs
+index 3b6b92b323b..6cb15257ba7 100644
+--- a/crates/platform/stream/core/src/types.rs
++++ b/crates/platform/stream/core/src/types.rs
+@@ -1,15 +1,21 @@
+ use entity_kind::EntityType;
+ use serde::{Deserialize, Serialize};
++use std::str::FromStr;
+ use thiserror::Error;
+ use utoipa::ToSchema;
+ 
+ #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, ToSchema)]
++#[expect(
++    missing_docs,
++    reason = "Preserve the existing generated stream schema descriptions during the crate split."
++)]
+ pub struct StreamId {
+     pub entity_type: EntityType,
+     pub entity_id: String,
+     pub stream_id: String,
+ }
+ 
++/// Result of an operation on the stream service.
+ pub type Result<T> = std::result::Result<T, StreamServiceError>;
+ 
+ /// Events published through the notification channel.
+@@ -24,6 +30,7 @@ pub enum StreamEvent {
+ }
+ 
+ impl StreamEvent {
++    /// Borrow the stream identified by this lifecycle event.
+     pub fn id(&self) -> &StreamId {
+         match self {
+             Self::Created(id) => id,
+@@ -33,21 +40,29 @@ impl StreamEvent {
+ }
+ 
+ #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
++#[expect(
++    missing_docs,
++    reason = "Preserve the existing generated stream schema descriptions during the crate split."
++)]
+ pub struct StreamItem {
+     pub id: StreamId,
+     pub payload: serde_json::Value,
+ }
+ 
+ impl StreamItem {
++    /// Attach a payload to its stream identity.
+     pub fn new(id: StreamId, payload: serde_json::Value) -> Self {
+         Self { id, payload }
+     }
+ }
+ 
++/// An adapter storage failure or a payload serialization failure.
+ #[derive(Debug, Error)]
+ pub enum StreamServiceError {
++    /// The backing store could not complete an operation.
+     #[error("storage error {0}")]
+     StorageError(String),
++    /// A stream payload could not be serialized or deserialized.
+     #[error("serde error {0}")]
+     SerdeError(serde_json::error::Error),
+ }
+@@ -57,3 +72,33 @@ impl From<serde_json::error::Error> for StreamServiceError {
+         Self::SerdeError(value)
+     }
+ }
++
++impl std::fmt::Display for StreamId {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        write!(
++            f,
++            "{}:{}:{}",
++            self.entity_type, self.entity_id, self.stream_id
++        )
++    }
++}
++
++impl TryFrom<String> for StreamId {
++    type Error = StreamServiceError;
++    fn try_from(value: String) -> std::result::Result<Self, Self::Error> {
++        let err = || StreamServiceError::StorageError("Invalid key.".into());
++        let (entity_type_str, rest) = value.split_once(':').ok_or_else(err)?;
++        let last_colon = rest.rfind(':').ok_or_else(err)?;
++        let (entity_id, stream_id) = rest.split_at(last_colon);
++        let stream_id = stream_id.trim_start_matches(':');
++        let entity_type = EntityType::from_str(entity_type_str).map_err(|_| err())?;
++        Ok(StreamId {
++            entity_type,
++            entity_id: entity_id.to_string(),
++            stream_id: stream_id.to_string(),
++        })
++    }
++}
++
++#[cfg(test)]
++mod test;
+diff --git a/crates/platform/stream/core/src/types/test.rs b/crates/platform/stream/core/src/types/test.rs
+new file mode 100644
+index 00000000000..7dc669d44e9
+--- /dev/null
++++ b/crates/platform/stream/core/src/types/test.rs
+@@ -0,0 +1,17 @@
++use super::*;
++
++#[test]
++fn stream_key_keeps_colons_inside_the_entity_id() {
++    let stream = StreamId::try_from("chat:namespace:entity:stream".to_owned()).unwrap();
++
++    assert_eq!(stream.entity_type, EntityType::Chat);
++    assert_eq!(stream.entity_id, "namespace:entity");
++    assert_eq!(stream.stream_id, "stream");
++    assert_eq!(stream.to_string(), "chat:namespace:entity:stream");
++}
++
++#[test]
++fn stream_key_requires_an_entity_kind_and_two_separators() {
++    assert!(StreamId::try_from("unknown:entity:stream".to_owned()).is_err());
++    assert!(StreamId::try_from("chat:entity".to_owned()).is_err());
++}
+diff --git a/crates/platform/stream/justfile b/crates/platform/stream/justfile
+index e8cf3cfa827..e7ef95e65f2 100644
+--- a/crates/platform/stream/justfile
++++ b/crates/platform/stream/justfile
+@@ -12,8 +12,9 @@ stop_redis:
+ 
+ # Run all tests (unit tests only, no Redis required)
+ test:
+-    cargo test -p stream
++    cargo test -p stream_core
++    cargo test -p stream_outbound
+ 
+ # Run integration tests (requires Redis)
+ test_integration *args: start_redis
+-    cargo test -p stream --features redis-test -- --ignored {{args}}
++    cargo test -p stream_outbound --features redis-test -- --ignored {{args}}
+diff --git a/crates/platform/stream/outbound/Cargo.toml b/crates/platform/stream/outbound/Cargo.toml
+index c9d01541993..87dc523d6fb 100644
+--- a/crates/platform/stream/outbound/Cargo.toml
++++ b/crates/platform/stream/outbound/Cargo.toml
+@@ -15,13 +15,13 @@ dashmap = { workspace = true }
+ entity_kind = { workspace = true }
+ futures = { workspace = true }
+ redis = { workspace = true, features = ["streams", "aio", "tokio-comp", "tokio-rustls-comp"] }
+-serde = { version = "1.0", features = ["derive"] }
++serde = { workspace = true, features = ["derive"] }
+ serde_json = { workspace = true }
+ sqlx = { workspace = true }
+ stream_core = { workspace = true, default-features = false }
+-tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
++tokio = { workspace = true, features = ["sync", "rt", "macros", "time"] }
+ tracing = { workspace = true }
+ 
+ [dev-dependencies]
+ serial_test = "3.3.1"
+-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
++tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+diff --git a/crates/platform/stream/outbound/src/lib.rs b/crates/platform/stream/outbound/src/lib.rs
+index 2e490528ed8..96dca50dced 100644
+--- a/crates/platform/stream/outbound/src/lib.rs
++++ b/crates/platform/stream/outbound/src/lib.rs
+@@ -1,3 +1,5 @@
+-//! Part of `stream`: the outbound adapters behind the core's ports: storage, queues and external clients.
++#![deny(missing_docs)]
++//! Redis stream storage and PostgreSQL active-stream indexing.
+ 
++/// Redis and PostgreSQL implementations of the stream ports.
+ pub mod redis_pg;
+diff --git a/crates/platform/stream/outbound/src/redis_pg/ext.rs b/crates/platform/stream/outbound/src/redis_pg/ext.rs
+deleted file mode 100644
+index 2c44aa1d81e..00000000000
+--- a/crates/platform/stream/outbound/src/redis_pg/ext.rs
++++ /dev/null
+@@ -1,36 +0,0 @@
+-use entity_kind::EntityType;
+-use std::str::FromStr;
+-use stream_core::{StreamId, StreamServiceError};
+-
+-impl From<redis::RedisError> for StreamServiceError {
+-    fn from(value: redis::RedisError) -> Self {
+-        Self::StorageError(value.to_string())
+-    }
+-}
+-
+-impl std::fmt::Display for StreamId {
+-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+-        write!(
+-            f,
+-            "{}:{}:{}",
+-            self.entity_type, self.entity_id, self.stream_id
+-        )
+-    }
+-}
+-
+-impl TryFrom<String> for StreamId {
+-    type Error = StreamServiceError;
+-    fn try_from(value: String) -> Result<Self, Self::Error> {
+-        let err = || StreamServiceError::StorageError("Invalid key.".into());
+-        let (entity_type_str, rest) = value.split_once(':').ok_or_else(err)?;
+-        let last_colon = rest.rfind(':').ok_or_else(err)?;
+-        let (entity_id, stream_id) = rest.split_at(last_colon);
+-        let stream_id = stream_id.trim_start_matches(':');
+-        let entity_type = EntityType::from_str(entity_type_str).map_err(|_| err())?;
+-        Ok(StreamId {
+-            entity_type,
+-            entity_id: entity_id.to_string(),
+-            stream_id: stream_id.to_string(),
+-        })
+-    }
+-}
+diff --git a/crates/platform/stream/outbound/src/redis_pg/mod.rs b/crates/platform/stream/outbound/src/redis_pg/mod.rs
+index 1505c883c4c..40c235c0e63 100644
+--- a/crates/platform/stream/outbound/src/redis_pg/mod.rs
++++ b/crates/platform/stream/outbound/src/redis_pg/mod.rs
+@@ -1,4 +1,3 @@
+-mod ext;
+ mod manager;
+ mod queries;
+ mod repo;
+diff --git a/crates/platform/stream/outbound/src/redis_pg/repo.rs b/crates/platform/stream/outbound/src/redis_pg/repo.rs
+index 835a54dc12a..93c81670fde 100644
+--- a/crates/platform/stream/outbound/src/redis_pg/repo.rs
++++ b/crates/platform/stream/outbound/src/redis_pg/repo.rs
+@@ -58,7 +58,7 @@ impl StreamNotifier {
+                         while let Some(msg) = stream.next().await {
+                             if let Ok(event) = msg
+                                         .get_payload::<String>()
+-                                        .map_err(StreamServiceError::from)
++                                        .map_err(|error| StreamServiceError::StorageError(error.to_string()))
+                                         .and_then(|payload| {
+                                             serde_json::from_str::<StreamEvent>(&payload).map_err(Into::into)
+                                         })
+@@ -121,7 +121,11 @@ impl RedisPostgresStreamRepo {
+     #[allow(unused)]
+     #[tracing::instrument(err, skip(self))]
+     pub async fn cleanup_stream(&self, id: &StreamId) -> Result<()> {
+-        let mut conn = self.redis_client.get_multiplexed_async_connection().await?;
++        let mut conn = self
++            .redis_client
++            .get_multiplexed_async_connection()
++            .await
++            .map_err(|error| StreamServiceError::StorageError(error.to_string()))?;
+         let _: () = conn
+             .del(id.to_string())
+             .await
+@@ -153,7 +157,11 @@ impl StreamRepo for RedisPostgresStreamRepo {
+     /// Create and append to stream or append to an existing stream.
+     #[tracing::instrument(err, skip(self, payload))]
+     async fn append(&self, id: &StreamId, payload: serde_json::Value) -> Result<ItemId> {
+-        let mut conn = self.redis_client.get_multiplexed_async_connection().await?;
++        let mut conn = self
++            .redis_client
++            .get_multiplexed_async_connection()
++            .await
++            .map_err(|error| StreamServiceError::StorageError(error.to_string()))?;
+ 
+         let is_new: bool = !conn
+             .exists(id.to_string())
+@@ -194,7 +202,8 @@ impl StreamRepo for RedisPostgresStreamRepo {
+         let mut connection = self
+             .redis_client
+             .get_multiplexed_async_connection_with_config(&config)
+-            .await?;
++            .await
++            .map_err(|error| StreamServiceError::StorageError(error.to_string()))?;
+         let stream_key = id.to_string();
+         let stream_id_for_item = id.clone();
+ 
+@@ -255,7 +264,11 @@ impl StreamRepo for RedisPostgresStreamRepo {
+ 
+     #[tracing::instrument(err, skip(self))]
+     async fn close(&self, id: &StreamId) -> Result<()> {
+-        let mut conn = self.redis_client.get_multiplexed_async_connection().await?;
++        let mut conn = self
++            .redis_client
++            .get_multiplexed_async_connection()
++            .await
++            .map_err(|error| StreamServiceError::StorageError(error.to_string()))?;
+         Self::publish_item(&mut conn, id, &StoredStreamItem::End).await?;
+ 
+         let _: RedisResult<()> = conn
+@@ -296,10 +309,3 @@ impl StreamRepo for RedisPostgresStreamRepo {
+             .subscribe()
+     }
+ }
+-
+-// The domain error stays sqlx-free; this adapter owns the mapping.
+-impl From<sqlx::Error> for StreamServiceError {
+-    fn from(value: sqlx::Error) -> Self {
+-        Self::StorageError(value.to_string())
+-    }
+-}
+diff --git a/crates/platform/stream/outbound/src/redis_pg/test/repo.rs b/crates/platform/stream/outbound/src/redis_pg/test/repo.rs
+index 42a0642c22b..5068853b423 100644
+--- a/crates/platform/stream/outbound/src/redis_pg/test/repo.rs
++++ b/crates/platform/stream/outbound/src/redis_pg/test/repo.rs
+@@ -5,7 +5,7 @@ use std::time::Duration;
+ use stream_core::{StreamEvent, StreamRepoExt};
+ 
+ /// Integration test for RedisStreamService - requires a running Redis instance.
+-/// Run with: REDIS_URL=redis://localhost:6379 cargo test -p stream -- --ignored
++/// With owned endpoints: cargo test -p stream_outbound --features redis-test -- --ignored
+ #[tokio::test]
+ #[serial]
+ #[ignore = "Redis doesn't exist in CI"]

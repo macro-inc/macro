@@ -29,7 +29,7 @@ import {
   STANDARD_TRANSFORMERS,
 } from './customTransformers';
 import { HTML_TEXT_FORMAT_TRANSFORMERS } from './htmlTextFormats';
-import { I_IMAGE_CONSTRAINED, IMAGE } from './image';
+import { I_IMAGE_CONSTRAINED, IMAGE, INLINE_IMAGE } from './image';
 import {
   E_BLOCK_EQUATION_NODE,
   E_INLINE_EQUATION_NODE,
@@ -168,6 +168,7 @@ const internalTransformersWithinTables: Transformer[] = [
   I_EQUATION_NODE,
   I_IMAGE_CONSTRAINED,
   IMAGE,
+  INLINE_IMAGE,
   I_VIDEO,
   ...HTML_TEXT_FORMAT_TRANSFORMERS,
   ...STANDARD_TRANSFORMERS,
@@ -307,9 +308,13 @@ export const I_TABLE_NODE: ElementTransformer = {
 
 // External Table Node
 
-const REG_EXP_TABLE_ROW = /^(?:\|)(.+)(?:\|)\s?$/;
+// Rows may be indented: a table written inside a list item imports as a
+// top-level table after that item, since Lexical runs element transformers
+// only on top-level lines. The table ends the list; the items after it start
+// a new list, which keeps an ordered list's numbering through its `start`.
+const REG_EXP_TABLE_ROW = /^[ \t]*\|(.+)\|\s?$/;
 // Each delimiter cell needs at least one dash, so an empty `| | |` row stays a row.
-const REG_EXP_TABLE_ROW_DIVIDER = /^\|(?:\s*:?-+:?\s*\|)+\s*$/;
+const REG_EXP_TABLE_ROW_DIVIDER = /^[ \t]*\|(?:\s*:?-+:?\s*\|)+\s*$/;
 
 // Chips export in the order EXTERNAL_TRANSFORMERS gives them, so a cell writes
 // each chip as a paragraph does.
@@ -354,6 +359,7 @@ const importTransformersWithinTables: Transformer[] = [
   I_THEME_MENTION,
   I_CONNECT_APP,
   I_EQUATION_NODE,
+  INLINE_IMAGE,
   ...externalTransformersWithinTables,
   UNKNOWN_MENTION, // Last: the fallback for tags nothing above recognizes
 ];
@@ -557,11 +563,11 @@ export function isolatePipeTables(
       output.push(
         ...run.map((line) => {
           const cells = splitTableRow(line.match(REG_EXP_TABLE_ROW)?.[1] ?? '');
-          return `${line.trimEnd()}${' |'.repeat(Math.max(0, columns - cells.length))}`;
+          return `${line.trim()}${' |'.repeat(Math.max(0, columns - cells.length))}`;
         })
       );
     } else {
-      output.push(...run.map((line) => `\\${line}`));
+      output.push(...run.map((line) => line.replace(/^([ \t]*)\|/, '$1\\|')));
     }
     index = end;
   }

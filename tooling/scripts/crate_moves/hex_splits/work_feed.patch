@@ -1,0 +1,107 @@
+diff --git a/crates/search/work_feed/core/Cargo.toml b/crates/search/work_feed/core/Cargo.toml
+index 3c27e758ac7..f376a55c24f 100644
+--- a/crates/search/work_feed/core/Cargo.toml
++++ b/crates/search/work_feed/core/Cargo.toml
+@@ -6,7 +6,7 @@ version = "0.1.0"
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-attention_feed = { workspace = true }
++attention_feed_core = { workspace = true }
+ chrono = { workspace = true, features = ["serde"] }
+ document_sub_type = { workspace = true, default-features = true }
+ entity_kind = { workspace = true }
+@@ -20,7 +20,7 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-attention_feed = { workspace = true, features = ["test-utils"] }
+-notification = { workspace = true, default-features = true }
++attention_feed_core = { workspace = true, features = ["test-utils"] }
++notification_core = { workspace = true }
+ serde_json = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/search/work_feed/core/src/models.rs b/crates/search/work_feed/core/src/models.rs
+index fdad1935414..5c99a66aac2 100644
+--- a/crates/search/work_feed/core/src/models.rs
++++ b/crates/search/work_feed/core/src/models.rs
+@@ -1,7 +1,7 @@
+ //! Work feed domain models: Home's items, stacks and scopes. Keys, tokens,
+ //! viewers and errors are the shared feed layer's (`attention_feed`).
+ 
+-use attention_feed::domain::models::{
++use attention_feed_core::models::{
+     DoneReceipt, FeedKey, FeedNotification, FeedPosition, FeedRevision, counts_as_unseen,
+ };
+ use chrono::{DateTime, Utc};
+diff --git a/crates/search/work_feed/core/src/policy/test.rs b/crates/search/work_feed/core/src/policy/test.rs
+index 042a7b21e99..ffad32cb0cb 100644
+--- a/crates/search/work_feed/core/src/policy/test.rs
++++ b/crates/search/work_feed/core/src/policy/test.rs
+@@ -1,4 +1,4 @@
+-use attention_feed::test_support::viewer_id;
++use attention_feed_core::test_support::viewer_id;
+ 
+ use super::*;
+ use crate::models::WorkFeedMode;
+diff --git a/crates/search/work_feed/core/src/service.rs b/crates/search/work_feed/core/src/service.rs
+index 37129428fea..a22fbcc1998 100644
+--- a/crates/search/work_feed/core/src/service.rs
++++ b/crates/search/work_feed/core/src/service.rs
+@@ -5,7 +5,7 @@
+ 
+ use std::collections::{HashMap, HashSet};
+ 
+-use attention_feed::domain::{
++use attention_feed_core::{
+     acknowledge::Acknowledger,
+     models::{
+         Acknowledgment, CandidateKeying, CandidateRead, CandidateRequest, DoneReceipt, EntityFacts,
+diff --git a/crates/search/work_feed/core/src/service/test.rs b/crates/search/work_feed/core/src/service/test.rs
+index 7d1587a04fe..94476a858db 100644
+--- a/crates/search/work_feed/core/src/service/test.rs
++++ b/crates/search/work_feed/core/src/service/test.rs
+@@ -1,12 +1,10 @@
+-use attention_feed::{
+-    domain::{
+-        models::{Candidate, FeedNotification, FeedPosition, FeedRevision, MailFacts},
+-        ports::NotificationTransition,
+-    },
++use attention_feed_core::{
++    models::{Candidate, FeedNotification, FeedPosition, FeedRevision, MailFacts},
++    ports::NotificationTransition,
+     test_support::*,
+ };
+ use entity_kind::Entity;
+-use notification::domain::models::NotificationState;
++use notification_core::models::NotificationState;
+ 
+ use super::*;
+ use crate::models::{WorkFeedItemType, WorkFeedMode, WorkFeedStackKind};
+diff --git a/crates/search/work_feed/core/src/stacking.rs b/crates/search/work_feed/core/src/stacking.rs
+index 357570017fb..ae6b05bc119 100644
+--- a/crates/search/work_feed/core/src/stacking.rs
++++ b/crates/search/work_feed/core/src/stacking.rs
+@@ -15,7 +15,7 @@
+ 
+ use std::collections::{HashMap, HashSet};
+ 
+-use attention_feed::domain::{
++use attention_feed_core::{
+     keying::channel_thread_root,
+     models::{FeedNotification, sort_newest_first},
+ };
+diff --git a/crates/search/work_feed/core/src/stacking/test.rs b/crates/search/work_feed/core/src/stacking/test.rs
+index b108cd605bf..b8c9174953c 100644
+--- a/crates/search/work_feed/core/src/stacking/test.rs
++++ b/crates/search/work_feed/core/src/stacking/test.rs
+@@ -1,7 +1,7 @@
+ use super::*;
+-use attention_feed::test_support::*;
++use attention_feed_core::test_support::*;
+ use entity_kind::EntityType;
+-use notification::domain::models::NotificationState;
++use notification_core::models::NotificationState;
+ 
+ const CHANNEL: u128 = 0xC0;
+ const THREAD: u128 = 0x7A;

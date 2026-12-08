@@ -1,0 +1,9 @@
+import '../../../tooling/just/database.just'
+
+mod sqlx '../../../tooling/just/sqlx.just'
+
+prepare_db:
+    just sqlx::prepare_db {{ DATABASE_URL }}
+
+check:
+  cargo check -p system_status_core -p system_status_inbound -p system_status_outbound --all-features

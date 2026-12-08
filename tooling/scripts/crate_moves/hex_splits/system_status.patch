@@ -1,0 +1,188 @@
+diff --git a/crates/accounts/system_status/core/Cargo.toml b/crates/accounts/system_status/core/Cargo.toml
+index 548615f15bc..ba92b601293 100644
+--- a/crates/accounts/system_status/core/Cargo.toml
++++ b/crates/accounts/system_status/core/Cargo.toml
+@@ -9,6 +9,7 @@ inbound = ["dep:utoipa", "ports"]
+ outbound = ["ports"]
+ ports = []
+ postgres = ["outbound"]
++test-utils = ["ports"]
+ connection_gateway = ["outbound"]
+ 
+ [dependencies]
+diff --git a/crates/accounts/system_status/core/src/fakes.rs b/crates/accounts/system_status/core/src/fakes.rs
+index 1bcf8c484d6..b5fd2e151d9 100644
+--- a/crates/accounts/system_status/core/src/fakes.rs
++++ b/crates/accounts/system_status/core/src/fakes.rs
+@@ -7,13 +7,16 @@ use crate::{
+     ports::{StatusBroadcaster, SystemStatusRepo},
+ };
+ 
++/// The error the fakes return when told to fail.
+ #[derive(Debug, thiserror::Error)]
+ #[error("fake failure")]
+-pub(crate) struct FakeError;
++pub struct FakeError;
+ 
++/// A repository that keeps status updates in memory.
+ #[derive(Default)]
+-pub(crate) struct FakeRepo {
+-    pub(crate) updates: Mutex<Vec<StatusUpdate>>,
++pub struct FakeRepo {
++    /// The stored updates, oldest first.
++    pub updates: Mutex<Vec<StatusUpdate>>,
+ }
+ 
+ impl SystemStatusRepo for FakeRepo {
+@@ -41,10 +44,13 @@ impl SystemStatusRepo for FakeRepo {
+     }
+ }
+ 
++/// A broadcaster that records what it sends.
+ #[derive(Default)]
+-pub(crate) struct FakeBroadcaster {
+-    pub(crate) fail: bool,
+-    pub(crate) sent: Mutex<Vec<CurrentSystemStatus>>,
++pub struct FakeBroadcaster {
++    /// Fail every broadcast.
++    pub fail: bool,
++    /// The statuses broadcast so far.
++    pub sent: Mutex<Vec<CurrentSystemStatus>>,
+ }
+ 
+ impl StatusBroadcaster for FakeBroadcaster {
+diff --git a/crates/accounts/system_status/core/src/lib.rs b/crates/accounts/system_status/core/src/lib.rs
+index 12cbd560996..eb3e7b2b102 100644
+--- a/crates/accounts/system_status/core/src/lib.rs
++++ b/crates/accounts/system_status/core/src/lib.rs
+@@ -23,5 +23,7 @@ pub mod ports;
+ #[cfg(feature = "ports")]
+ pub mod service;
+ 
+-#[cfg(all(test, feature = "ports"))]
+-pub(crate) mod fakes;
++/// In-memory port implementations for tests in this family.
++#[cfg(all(feature = "ports", any(test, feature = "test-utils")))]
++#[doc(hidden)]
++pub mod fakes;
+diff --git a/crates/accounts/system_status/inbound/Cargo.toml b/crates/accounts/system_status/inbound/Cargo.toml
+index 847e2891ffd..1ff914c6599 100644
+--- a/crates/accounts/system_status/inbound/Cargo.toml
++++ b/crates/accounts/system_status/inbound/Cargo.toml
+@@ -17,6 +17,7 @@ macro_authorization = { workspace = true, features = ["axum"] }
+ model_error_response = { workspace = true }
+ serde = { workspace = true }
+ system_status_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
++thiserror = { workspace = true }
+ tracing = { workspace = true }
+ utoipa = { workspace = true }
+ 
+@@ -25,5 +26,6 @@ http-body-util = { workspace = true }
+ model_user = { workspace = true }
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
++system_status_core = { workspace = true, features = ["test-utils"] }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+ tower = { workspace = true }
+diff --git a/crates/accounts/system_status/inbound/src/axum_router.rs b/crates/accounts/system_status/inbound/src/axum_router.rs
+index e3c0ad1185c..50cb70f2030 100644
+--- a/crates/accounts/system_status/inbound/src/axum_router.rs
++++ b/crates/accounts/system_status/inbound/src/axum_router.rs
+@@ -29,20 +29,26 @@ use system_status_core::{
+     ports::SystemStatusService,
+ };
+ 
+-impl IntoResponse for SystemStatusError {
++/// HTTP response mapping for system status use-case errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct SystemStatusApiError(#[from] SystemStatusError);
++
++impl IntoResponse for SystemStatusApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status_code = match &self {
++        let Self(error) = self;
++        let status_code = match &error {
+             SystemStatusError::Forbidden => StatusCode::FORBIDDEN,
+             SystemStatusError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+         if status_code.is_server_error() {
+-            tracing::error!(error = ?self, "internal server error");
++            tracing::error!(error = ?error, "internal server error");
+         }
+ 
+         (
+             status_code,
+             Json(ErrorResponse {
+-                message: self.to_string().into(),
++                message: error.to_string().into(),
+             }),
+         )
+             .into_response()
+diff --git a/crates/accounts/system_status/inbound/src/axum_router/get_current.rs b/crates/accounts/system_status/inbound/src/axum_router/get_current.rs
+index 4dfffdbabd0..0a8b4c976c9 100644
+--- a/crates/accounts/system_status/inbound/src/axum_router/get_current.rs
++++ b/crates/accounts/system_status/inbound/src/axum_router/get_current.rs
+@@ -4,7 +4,8 @@ use axum::{Json, extract::State};
+ use macro_authorization::MacroAuthorizationService;
+ 
+ use super::SystemStatusRouterState;
+-use system_status_core::models::{CurrentSystemStatus, SystemStatusError};
++use crate::axum_router::SystemStatusApiError;
++use system_status_core::models::CurrentSystemStatus;
+ use system_status_core::ports::SystemStatusService;
+ 
+ /// The status every user sees. Public: the banner shows wherever the app
+@@ -22,6 +23,6 @@ use system_status_core::ports::SystemStatusService;
+ #[tracing::instrument(skip_all, err)]
+ pub async fn handler<T: SystemStatusService, Auth: MacroAuthorizationService>(
+     State(state): State<SystemStatusRouterState<T, Auth>>,
+-) -> Result<Json<CurrentSystemStatus>, SystemStatusError> {
++) -> Result<Json<CurrentSystemStatus>, SystemStatusApiError> {
+     Ok(Json(state.service.current_status().await?))
+ }
+diff --git a/crates/accounts/system_status/inbound/src/axum_router/list_history.rs b/crates/accounts/system_status/inbound/src/axum_router/list_history.rs
+index 1dcda7e00c2..4e874c81ded 100644
+--- a/crates/accounts/system_status/inbound/src/axum_router/list_history.rs
++++ b/crates/accounts/system_status/inbound/src/axum_router/list_history.rs
+@@ -4,7 +4,7 @@ use axum::{Json, extract::State};
+ use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+ 
+ use super::{SystemStatusHistory, SystemStatusRouterState};
+-use system_status_core::models::SystemStatusError;
++use crate::axum_router::SystemStatusApiError;
+ use system_status_core::ports::SystemStatusService;
+ 
+ /// Recent status updates, newest first, with who set each. Macro staff only.
+@@ -24,7 +24,7 @@ use system_status_core::ports::SystemStatusService;
+ pub async fn handler<T: SystemStatusService, Auth: MacroAuthorizationService>(
+     State(state): State<SystemStatusRouterState<T, Auth>>,
+     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<SystemStatusHistory>, SystemStatusError> {
++) -> Result<Json<SystemStatusHistory>, SystemStatusApiError> {
+     let caller = &authorization.authorization.user.macro_user_id;
+     let updates = state.service.history(caller).await?;
+     Ok(Json(SystemStatusHistory { updates }))
+diff --git a/crates/accounts/system_status/inbound/src/axum_router/set_status.rs b/crates/accounts/system_status/inbound/src/axum_router/set_status.rs
+index b3e25618958..1226c83088c 100644
+--- a/crates/accounts/system_status/inbound/src/axum_router/set_status.rs
++++ b/crates/accounts/system_status/inbound/src/axum_router/set_status.rs
+@@ -4,7 +4,8 @@ use axum::{Json, extract::State};
+ use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+ 
+ use super::SystemStatusRouterState;
+-use system_status_core::models::{StatusUpdate, SystemStatus, SystemStatusError};
++use crate::axum_router::SystemStatusApiError;
++use system_status_core::models::{StatusUpdate, SystemStatus};
+ use system_status_core::ports::SystemStatusService;
+ 
+ /// Sets the status every user sees and pushes it to every open app. Macro
+@@ -39,7 +40,7 @@ pub async fn handler<T: SystemStatusService, Auth: MacroAuthorizationService>(
+     State(state): State<SystemStatusRouterState<T, Auth>>,
+     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Json(status): Json<SystemStatus>,
+-) -> Result<Json<StatusUpdate>, SystemStatusError> {
++) -> Result<Json<StatusUpdate>, SystemStatusApiError> {
+     let caller = &authorization.authorization.user.macro_user_id;
+     Ok(Json(state.service.set_status(caller, status).await?))
+ }

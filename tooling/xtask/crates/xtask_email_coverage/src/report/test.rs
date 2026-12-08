@@ -4,10 +4,49 @@ use super::evidence::Evidence;
 use super::gaps::{ignored, judge_known_bugs, read_known_bugs};
 use super::graphql::Schema;
 use super::junit::Results;
-use super::ledger::{Atom, Ledger, Waivers, checks, functions, map, proofs};
+use super::ledger::{Atom, Ledger, PROOFS_PATH, Waivers, checks, functions, map, proofs};
 use super::seen::{Hit, Reader, matches};
 use super::{Status, build, render};
-use crate::{Sources, parse_tsv};
+use crate::{ENTRYPOINTS_PATH, Sources, check_source_paths, parse_tsv};
+
+#[test]
+fn coverage_source_check_finds_missing_entrypoint_and_secondary_proof_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let proofs_path = root.join(PROOFS_PATH);
+    std::fs::create_dir_all(proofs_path.parent().unwrap()).unwrap();
+    std::fs::write(
+        proofs_path,
+        "function\tprovider\tscenario\tbreak\n\
+         F-001\tgmail\tsearch finds_mail\tcrates/testing/mail_example/current.rs + `src/old.rs`: bypass indexing\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(root.join("crates/testing/mail_example")).unwrap();
+    std::fs::write(root.join("crates/testing/mail_example/current.rs"), "").unwrap();
+    let entrypoints = parse_tsv(
+        "kind\tkey\tproviders\tmatch\tsource\n\
+         http\tGET /email/search\tboth\t\tcrates/testing/mail_example/search.rs:42\n",
+        ENTRYPOINTS_PATH,
+    )
+    .unwrap();
+
+    let missing_entrypoint = check_source_paths(root, &entrypoints)
+        .unwrap_err()
+        .to_string();
+    assert!(missing_entrypoint.contains(ENTRYPOINTS_PATH));
+    assert!(missing_entrypoint.contains("crates/testing/mail_example/search.rs"));
+
+    std::fs::write(root.join("crates/testing/mail_example/search.rs"), "").unwrap();
+    let missing_proof = check_source_paths(root, &entrypoints)
+        .unwrap_err()
+        .to_string();
+    assert!(missing_proof.contains(PROOFS_PATH));
+    assert!(missing_proof.contains("src/old.rs"));
+
+    std::fs::create_dir_all(root.join("src")).unwrap();
+    std::fs::write(root.join("src/old.rs"), "").unwrap();
+    check_source_paths(root, &entrypoints).unwrap();
+}
 
 const ROWS: &str = "kind\tkey\tproviders\tmatch\tsource\n\
 http\tPATCH /email/threads/{id}/state\tboth\t\ta.rs:1\n\
@@ -1085,8 +1124,8 @@ owner = "calendar"
         "`http GET /email/drafts/{id}/operation` is both owned by calendar and deferred on outlook",
         "`http GET /email/drafts/scheduled` is both owned by calendar and waived on gmail",
         "`http GET /email/drafts/scheduled` is owned by calendar in \
-         crates/email_e2e/coverage/waivers.toml and mapped in \
-         crates/email_e2e/coverage/functions.toml",
+         crates/testing/email_e2e/coverage/waivers.toml and mapped in \
+         crates/testing/email_e2e/coverage/functions.toml",
         "`provider gmail:messages.modify` is owned by calendar in",
         "[[owned]] names the provider `yahoo`",
     ] {
@@ -1175,4 +1214,108 @@ fn a_record_of_another_run_is_not_counted() {
     assert_eq!(recorded(Some("old")).unrecorded, ["state gmail_stars"]);
     assert_eq!(recorded(None).recorded, 0);
     assert_eq!(recorded(Some("new")).recorded, 1);
+}
+
+#[test]
+fn imap_claims_require_imap_evidence_and_mutation_proof() {
+    let rows = parse_tsv(
+        "kind\tkey\tproviders\tmatch\tsource\nhttp\tPOST /email/links/imap\timap\t\ta.rs:1\n",
+        "rows",
+    )
+    .unwrap();
+    let sources = Sources::load(&repo()).unwrap();
+    let schema = Schema::load(&repo()).unwrap();
+    let reader = Reader {
+        rows: &rows,
+        sources: &sources,
+        schema: &schema,
+    };
+    let mut ledger=Ledger {functions:functions("id\tarea\tfunction\tgmail\toutlook\tui\tresult_checked_at\nF-198\taccounts\tConnect IMAP\tno\tno\tyes\tservice\n").unwrap(),map:map("[F-198]\nimap = ['http POST /email/links/imap']\n").unwrap(),checks:checks("function\tscenario\nF-198\timap connect\n").unwrap(),proofs:Vec::new(),waivers:Waivers::default()};
+    let record = |provider| {
+        serde_json::from_value(json!(
+        {
+            "version": 1,
+            "binary": "imap",
+            "test": "connect",
+            "providers": [
+                provider
+            ],
+            "http": [
+                {
+                    "service": "email_service",
+                    "method": "POST",
+                    "path": "/email/links/imap",
+                    "status": 200
+                }
+            ]
+        }
+        ))
+        .unwrap()
+    };
+    let wrong = build(&reader, &ledger, vec![record("gmail")], &Results::default());
+    assert_eq!(
+        wrong.functions[0].imap.as_ref().unwrap().status,
+        Status::Open
+    );
+    let claimed = build(&reader, &ledger, vec![record("imap")], &Results::default());
+    assert!(claimed.broken.is_empty(), "{:?}", claimed.broken);
+    assert!(claimed.functions[0].gmail.is_none());
+    assert!(claimed.functions[0].outlook.is_none());
+    assert_eq!(
+        claimed.functions[0].imap.as_ref().unwrap().status,
+        Status::Claimed
+    );
+    assert!(
+        claimed
+            .gaps
+            .iter()
+            .any(|g| g.contains("not proved on imap"))
+    );
+    assert!(claimed.entry_rows[0].gmail.is_none());
+    assert!(claimed.entry_rows[0].outlook.is_none());
+    assert_eq!(
+        claimed.entry_rows[0].imap.as_ref().unwrap().status,
+        Status::Covered
+    );
+    ledger.proofs=proofs("function\tprovider\tscenario\tbreak\nF-198\timap\timap connect\tReject verified mailbox connection before promotion\n").unwrap();
+    let proved = build(&reader, &ledger, vec![record("imap")], &Results::default());
+    assert!(proved.broken.is_empty(), "{:?}", proved.broken);
+    assert!(proved.gaps.is_empty(), "{:?}", proved.gaps);
+    assert_eq!(proved.functions_imap.proved, 1);
+    assert_eq!(proved.entry_points[0].imap.covered, 1);
+    assert!(render::markdown(&proved).contains("### IMAP coverage"));
+    assert!(render::html(&proved).contains("IMAP coverage"));
+}
+
+#[test]
+fn dedicated_imap_index_is_explicit_and_rejects_duplicate_or_malformed_rows() {
+    let functions =
+        super::ledger::imap_functions("id\tarea\tfunction\nF-198\taccounts\tConnect IMAP\n")
+            .unwrap();
+    assert_eq!(functions.len(), 1);
+    assert!(!functions[0].gmail && !functions[0].outlook);
+    assert!(
+        super::ledger::imap_functions(
+            "id\tarea\tfunction\nF-198\taccounts\tConnect\nF-198\taccounts\tDuplicate\n"
+        )
+        .is_err()
+    );
+    assert!(
+        super::ledger::imap_functions("id\tarea\tfunction\nnot-an-id\taccounts\tConnect\n")
+            .is_err()
+    );
+}
+
+#[test]
+fn repository_ledger_keeps_imap_only_capabilities_in_a_validated_index() {
+    let ledger = Ledger::load(&repo()).unwrap();
+    for id in ["F-199", "F-200"] {
+        let function = ledger
+            .functions
+            .iter()
+            .find(|function| function.id == id)
+            .unwrap();
+        assert!(!function.gmail && !function.outlook);
+        assert!(!ledger.map.functions[id].imap.is_empty());
+    }
 }

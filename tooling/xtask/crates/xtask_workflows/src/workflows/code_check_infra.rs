@@ -12,6 +12,7 @@ use crate::workflows::{runners, steps, vars};
 /// Files whose change makes `PR CI` call this workflow.
 pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("infra/**"),
+    xtask_paths::repo_glob!(".github/services-config.json"),
     xtask_paths::repo_glob!("flake.nix"),
     xtask_paths::repo_glob!("flake.lock"),
     xtask_paths::repo_glob!(".github/actions/setup-nix-dev-shell/**"),
@@ -24,7 +25,7 @@ pub const PATHS: &[RepoGlob<'static>] = &[
 /// volumes are keyed workspace-wide by tag, so `small` mounts the exact same
 /// volume the web checks keep warm on `mid`. biome + tsc over infra/ are
 /// light; they don't need a mid-size machine.
-fn infra_runner() -> String {
+fn infra_runner() -> runners::RunnerLabel {
     runners::Runner::Small.with_cache_tag(vars::WEB_CI_CACHE_TAG)
 }
 

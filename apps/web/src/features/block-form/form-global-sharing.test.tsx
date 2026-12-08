@@ -99,7 +99,7 @@ beforeEach(() => {
 });
 
 describe('createFormShareInput', () => {
-  it('shares an editor’s form at their own access, copying the respond link', () => {
+  it('shares an editor’s form at their own access, copying the respond link', async () => {
     let input: ReturnType<typeof createFormShareInput> = () => undefined;
     render(() => {
       input = createFormShareInput({
@@ -119,7 +119,7 @@ describe('createFormShareInput', () => {
       owner: 'macro|owner@example.com',
       userPermissions: Permissions.CAN_EDIT,
     });
-    current?.copyLink?.();
+    expect(await current?.copyLink?.()).toBe(true);
     expect(copied).toEqual(['https://macro.com/app/form/form-1/respond']);
   });
 

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO import_entity_written (import_id, kind, object, macro_id, fingerprint)\n                SELECT $1, 'stale_copy', copy.id::text, copy.id, copy.fingerprint\n                FROM UNNEST($2::uuid[], $3::jsonb[]) AS copy(id, fingerprint)\n                ON CONFLICT DO NOTHING\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "JsonbArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "24d906962bb75ac4f9d10f977357a2ebd3bd5fdf4ad18db7c9f2100ebc275619"
+}

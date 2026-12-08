@@ -1,11 +1,7 @@
 import { deepEqual } from '@core/util/compareUtils';
 import { batch } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import {
-  compileToAst,
-  normalizeDocumentWhere,
-  type TargetAstMap,
-} from './compile';
+import { normalizeDocumentWhere } from './compile';
 import { addFieldValues, removeFieldValues } from './field-values';
 import type {
   DocumentFilterExpression,
@@ -151,15 +147,12 @@ export function createQueryStore(options: QueryStoreOptions = {}) {
     });
   };
 
-  const compile = (): TargetAstMap => compileToAst(state);
-
   return {
     state,
     set,
     replace,
     add,
     remove,
-    compile,
   };
 }
 

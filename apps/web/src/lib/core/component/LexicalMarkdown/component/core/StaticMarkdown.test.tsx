@@ -1,10 +1,14 @@
 import { ChatMessageMarkdown } from '@core/component/AI/component/message/ChatMessageMarkdown';
-import { PENDING_REPLY_TEXT } from '@macro-inc/lexical-core';
+import {
+  normalizeGithubMarkdown,
+  PENDING_REPLY_TEXT,
+} from '@macro-inc/lexical-core';
 import { composeAgentChatReply } from '@macro-inc/lexical-core/utils/agent-chat-reply';
 import { render, waitFor } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { replaceCitations } from '../../citationsUtils';
+import { MarkdownImageSourceContext } from '../../context/MarkdownImageSourceContext';
 import {
   StaticLexical,
   StaticMarkdown,
@@ -452,5 +456,151 @@ describe('StaticMarkdown GitHub details', () => {
 
     summary.closest('summary')?.click();
     await waitFor(() => expect(details?.open).toBe(true));
+  });
+});
+
+describe('sectioned static markdown', () => {
+  const REPLY = [
+    'An intro paragraph with **bold** and `code`.',
+    '',
+    '## Design',
+    '',
+    '- one',
+    '- two',
+    '',
+    '1. first',
+    '2. second',
+    '',
+    '```rust',
+    'fn main() {',
+    '    println!("hi");',
+    '}',
+    '```',
+    '',
+    '> A quote.',
+    '',
+    '| a | b |',
+    '| - | - |',
+    '| 1 | 2 |',
+    '',
+    '### Closing',
+    '',
+    'The last paragraph.',
+  ].join('\n');
+
+  const SAMPLES = [
+    REPLY,
+    'Here is the log:\n\n<details><summary>Build output</summary>\n\n```\nerror ...\n```\n\n</details>\n\n## After',
+    'Intro.\n\n<details>\n<summary>More</summary>\n\n## Inside\n\ntext\n</details>\n\n## After',
+    'Intro.\n\n<blockquote>\n\n## H\n\ntext\n</blockquote>\n\n## After',
+    '- item\n\n    ```bash\n    x\n\n```\n\nafter\n\n## H',
+    '```npm i```\n\n```py\nx\n\n# c\n```\n\n# H',
+    '\n## Plan\n\nText.\n\n```ts\nconst a = 1;\n```',
+    'Math:\n\n$$\nx^2\n\n# y\n$$\n\n# After',
+  ];
+
+  it('renders the same DOM as rendering the markdown whole', () => {
+    for (const sample of SAMPLES) {
+      const whole = render(() => (
+        <StaticMarkdownContext>
+          <StaticMarkdown markdown={sample} lazy={false} />
+        </StaticMarkdownContext>
+      ));
+      const sectioned = render(() => (
+        <StaticMarkdownContext>
+          <StaticMarkdown sections markdown={sample} lazy={false} />
+        </StaticMarkdownContext>
+      ));
+      expect(sectioned.container.innerHTML, sample).toBe(
+        whole.container.innerHTML
+      );
+      whole.unmount();
+      sectioned.unmount();
+    }
+  });
+
+  it('keeps the sections a streamed reply has finished as they were', () => {
+    const [markdown, setMarkdown] = createSignal(
+      `${REPLY.split('### Closing')[0]}### Closing\n\nThe last`
+    );
+    const rendered = render(() => (
+      <StaticMarkdownContext>
+        <StaticMarkdown sections markdown={markdown()} lazy={false} />
+      </StaticMarkdownContext>
+    ));
+    const heading = rendered.container.querySelector('h2');
+    const code = rendered.container.querySelector('code');
+    expect(heading?.textContent).toBe('Design');
+
+    setMarkdown(REPLY);
+
+    expect(rendered.container.querySelector('h2')).toBe(heading);
+    expect(rendered.container.querySelector('code')).toBe(code);
+    expect(rendered.container.textContent).toContain('The last paragraph.');
+    rendered.unmount();
+  });
+});
+
+describe('GitHub images in static markdown', () => {
+  const A = 'https://example.com/a.png';
+  const B = 'https://example.com/b.png';
+
+  it('renders images in the sentence, inside their link and in table cells', () => {
+    const markdown = normalizeGithubMarkdown(
+      [
+        `Status ![ok](${A}) done`,
+        '',
+        `[![Linked](${B})](https://example.com/target)`,
+        '',
+        '| Before | After |',
+        '| --- | --- |',
+        `| ![before](${A}) | ![after](${B}) |`,
+      ].join('\n')
+    );
+    const rendered = render(() => (
+      <StaticMarkdownContext>
+        <MarkdownImageSourceContext.Provider
+          value={(url) => ({ src: url, credentials: false })}
+        >
+          <StaticMarkdown markdown={markdown} target="internal" lazy={false} />
+        </MarkdownImageSourceContext.Provider>
+      </StaticMarkdownContext>
+    ));
+    const [inline, linked, ...cells] = [
+      ...rendered.container.querySelectorAll('img'),
+    ];
+    expect(inline?.closest('p')?.textContent).toContain('Status');
+    expect(inline?.closest('a')).toBeNull();
+    expect(linked?.closest('a')?.getAttribute('href')).toBe(
+      'https://example.com/target'
+    );
+    expect(cells.map((image) => image.closest('td') !== null)).toEqual([
+      true,
+      true,
+    ]);
+    rendered.unmount();
+  });
+
+  it('renders an image beside list item text in the line, and one alone as a block', () => {
+    const markdown = normalizeGithubMarkdown(
+      [`- Fixed ![beside](${A}) here`, `- Shot:`, `  ![alone](${B})`].join('\n')
+    );
+    const rendered = render(() => (
+      <StaticMarkdownContext>
+        <MarkdownImageSourceContext.Provider
+          value={(url) => ({ src: url, credentials: false })}
+        >
+          <StaticMarkdown markdown={markdown} target="internal" lazy={false} />
+        </MarkdownImageSourceContext.Provider>
+      </StaticMarkdownContext>
+    ));
+    const boxes = [...rendered.container.querySelectorAll('img')].map(
+      (image) => image.parentElement?.className ?? ''
+    );
+    expect(boxes.map((box) => box.includes('inline-grid'))).toEqual([
+      true,
+      false,
+    ]);
+    rendered.unmount();
   });
 });

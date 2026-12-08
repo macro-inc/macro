@@ -3,6 +3,7 @@ import { createStore } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SavedView } from '../../saved-views/core/saved-view';
 import { TASK_DEFAULT_GROUP_BY } from '../constants';
+import { displayedTaskLayout } from '../core/task-layout';
 import { DEFAULT_TASK_FACET_SELECTION } from '../filters/task-facets';
 import {
   captureTaskSavedView,
@@ -45,6 +46,7 @@ function setup(
       sort: [{ id: 'updated_at' }],
       facets: { priority: ['high'] },
       collapsedGroupIds: ['collapsed'],
+      collapsedTaskIds: [],
       collapsedSidebarSectionIds: [],
       ...options.state,
     });
@@ -170,7 +172,7 @@ it('leaves embedded entry state and the parent URL untouched without a URL capab
   expect(view.search.sort).toBe('created_at');
 });
 
-it.each(['board', 'gantt'] as const)(
+it.each(['board', 'gantt', 'tree'] as const)(
   'replaces mobile %s URLs with list while preserving task controls and entry state',
   (layout) => {
     const view = setup({
@@ -298,7 +300,45 @@ it('round-trips custom date ranges and due sorts without reversed null placement
   });
   expect(view.state.dueDate).toBeUndefined();
 });
-it.each(['board', 'gantt'] as const)(
+it('round-trips start-date filters, grouping and sorts through the URL', () => {
+  const view = setup({
+    search: {
+      startDate: 'range',
+      startFrom: '2026-10-21',
+      startTo: '2026-10-28',
+      groupBy: 'start_date',
+      sort: 'start_date_earliest',
+      sortReversed: 'true',
+    },
+  });
+  expect(view.state.startDate).toEqual({
+    type: 'range',
+    start: '2026-10-21',
+    end: '2026-10-28',
+  });
+  expect(view.state.groupBy).toBe('start_date');
+  expect(view.state.sort).toEqual([
+    { id: 'start_date_earliest', reversed: false },
+  ]);
+  view.setState('startDate', { type: 'started' });
+  expect(view.search.startDate).toBe('started');
+  expect(view.search.startFrom).toBeUndefined();
+  view.setState('startDate', undefined);
+  expect(view.search.startDate).toBe('any');
+  view.setPrimarySort('start_date_latest');
+  view.setPrimarySort('start_date_latest');
+  expect(view.state.sort).toEqual([
+    { id: 'start_date_latest', reversed: false },
+  ]);
+  view.setSearch({
+    startDate: 'range',
+    startFrom: '2026-10-28',
+    startTo: '2026-10-21',
+  });
+  expect(view.state.startDate).toBeUndefined();
+});
+
+it.each(['board', 'gantt', 'tree'] as const)(
   'keeps saved %s layout in raw state and URL during mobile fallback',
   (layout) => {
     const [nonListLayoutsEnabled, setNonListLayoutsEnabled] =
@@ -416,6 +456,7 @@ it('keeps edits reverted during a save until confirmed presentation is explicitl
       sort: [{ id: 'updated_at' }],
       facets: {},
       collapsedGroupIds: [],
+      collapsedTaskIds: [],
       collapsedSidebarSectionIds: [],
     });
     const draft = createTaskSavedViewDraft({
@@ -473,6 +514,7 @@ it.each(['my-tasks', 'created-by-me', 'team-tasks'] as const)(
         sort: [{ id: 'updated_at', reversed: false }],
         facets: DEFAULT_TASK_FACET_SELECTION,
         collapsedGroupIds: [],
+        collapsedTaskIds: [],
         collapsedSidebarSectionIds: [],
       });
       const draft = createTaskSavedViewDraft({
@@ -605,4 +647,94 @@ it('keeps saved-view date filters out of built-in entry snapshots', () => {
     dueDate: { type: 'overdue' },
   });
   for (const storage of storages) storage.dispose?.();
+});
+
+it('keeps a tree URL in state and the URL, whatever layout the view may draw', () => {
+  const view = setup({ search: { layout: 'tree' } });
+  const flagOff = { touch: false, gantt: true, tree: false };
+
+  expect(displayedTaskLayout(view.state.layout, flagOff)).toBe('list');
+  expect(view.state.layout).toBe('tree');
+  expect(view.search.layout).toBe('tree');
+  expect(view.writeSearch).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['tree', { tree: false }, 'list'],
+  ['tree', {}, 'tree'],
+  ['tree', { touch: true }, 'list'],
+  ['gantt', { gantt: false }, 'list'],
+  ['gantt', { tree: false }, 'gantt'],
+  ['board', { gantt: false, tree: false }, 'board'],
+  ['board', { touch: true }, 'list'],
+] as const)(
+  'draws a stored %s layout with %o as %s',
+  (stored, unavailable, drawn) => {
+    const available = { touch: false, gantt: true, tree: true, ...unavailable };
+    expect(displayedTaskLayout(stored, available)).toBe(drawn);
+  }
+);
+
+it('saves the tree layout and its collapsed tasks in the entry snapshot and restores them', () => {
+  const { state } = setup({
+    state: { layout: 'tree', collapsedTaskIds: ['parent'] },
+  });
+  const captors = new Map<string, () => unknown>();
+  let entry: Record<string, unknown> | undefined;
+  const persistence = createTasksViewPersistence({
+    handle: {
+      currentEntryState: () => entry,
+      registerEntryStateCaptor: (key, capture) => {
+        captors.set(key, capture);
+        return () => captors.delete(key);
+      },
+    },
+    userId: () => undefined,
+  });
+  const storages = Array.isArray(persistence.storages)
+    ? persistence.storages
+    : [persistence.storages];
+  for (const storage of storages) storage.write(state);
+  const saved = captors.get(TASKS_ENTRY_STATE_KEY)?.();
+  expect(saved).toMatchObject({
+    layout: 'tree',
+    collapsedTaskIds: ['parent'],
+  });
+
+  const blank: TasksViewState = {
+    ...state,
+    layout: 'list',
+    collapsedTaskIds: [],
+  };
+  const restore = (stored: unknown) => {
+    entry = { [TASKS_ENTRY_STATE_KEY]: stored };
+    return storages.reduce(
+      (current, storage) => storage.restore(current) ?? current,
+      blank
+    );
+  };
+  expect(restore(saved)).toMatchObject({
+    layout: 'tree',
+    collapsedTaskIds: ['parent'],
+  });
+  // A snapshot from before the tree layout has no collapsed tasks.
+  expect(restore({ version: 1, layout: 'board' })).toMatchObject({
+    layout: 'board',
+    collapsedTaskIds: [],
+  });
+  for (const storage of storages) storage.dispose?.();
+});
+
+it('sets the direction it is given, and never reverses a date sort', () => {
+  const view = setup({});
+  view.setPrimarySort('updated_at', true);
+  expect(view.search).toMatchObject({
+    sort: 'updated_at',
+    sortReversed: 'true',
+  });
+  view.setPrimarySort('due_date_latest', true);
+  expect(view.search).toMatchObject({
+    sort: 'due_date_latest',
+    sortReversed: 'false',
+  });
 });

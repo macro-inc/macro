@@ -1,0 +1,24 @@
+[package]
+edition = "2024"
+name = "graphql_notification_inbox"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+async-graphql = { workspace = true }
+async-stream = { workspace = true }
+chrono = { workspace = true }
+futures = { workspace = true }
+graphql_common = { workspace = true }
+graphql_notification = { workspace = true }
+graphql_soup = { workspace = true }
+macro_user_id = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+attention_feed_core = {workspace = true,  default-features = false}
+attention_feed_inbound = {workspace = true,  default-features = false}
+notification_inbox_core = {workspace = true, default-features = false}
+soup_core = {workspace = true,  default-features = false}

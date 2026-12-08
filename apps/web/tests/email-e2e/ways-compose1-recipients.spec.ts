@@ -74,7 +74,9 @@ for (const provider of PROVIDERS) {
       }).toPass({ timeout: 20_000 });
       did('AC-004');
 
-      await chip(page, 'bob@example.com').locator('svg').last().click();
+      await page
+        .getByRole('button', { name: 'Remove bob@example.com' })
+        .click();
       did('AC-006');
       await expect(chip(page, 'bob@example.com')).toHaveCount(0);
 

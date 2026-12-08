@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"Document\"\n               SET uploaded = true, \"contentState\" = 'ready', \"contentLocation\" = $2, \"contentFailure\" = NULL, \"updatedAt\" = NOW()\n               WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5d9944f84b1d0ddbd5517eae0594a9c9b3be711588d43d086dcae0258254da7a"
+}

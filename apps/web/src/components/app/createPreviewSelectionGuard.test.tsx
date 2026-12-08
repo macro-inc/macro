@@ -20,10 +20,12 @@ import type { SplitManager } from './split-layout/layoutManager';
 
 let manager: Pick<
   SplitManager,
-  'findOpenView' | 'registerOpenViews' | 'getOrchestrator'
+  'findOpenView' | 'registerOpenViews' | 'getOrchestrator' | 'returnFocus'
 >;
+const returnFocus = vi.fn();
 const goToLocationFromParams = vi.fn();
 const getBlockHandle = vi.fn(async () => ({ goToLocationFromParams }));
+const hasBlockHandle = vi.fn(() => true);
 const activate = vi.hoisted(() => vi.fn());
 vi.mock('@app/signal/splitLayout', () => ({ globalSplitManager: vi.fn() }));
 vi.mock('@core/component/Toast/Toast', () => ({ toast: { alert: vi.fn() } }));
@@ -35,7 +37,12 @@ vi.mock('@core/constant/allBlocks', () => ({
 }));
 vi.mock('./previewTarget', () => ({
   previewBlockTarget: (entity: PreviewPanelSelection) => ({
-    blockType: entity.type === 'document' ? entity.fileType : entity.type,
+    blockType:
+      entity.type === 'document'
+        ? entity.fileType
+        : entity.type === 'crm_company'
+          ? 'company'
+          : entity.type,
     blockId: entity.id,
   }),
 }));
@@ -46,14 +53,18 @@ beforeEach(() => {
     findOpenView: registry.find,
     registerOpenViews: registry.register,
     getOrchestrator: () =>
-      ({ getBlockHandle }) as unknown as ReturnType<
+      ({ getBlockHandle, hasBlockHandle }) as unknown as ReturnType<
         SplitManager['getOrchestrator']
       >,
+    returnFocus,
   };
   vi.mocked(toast.alert).mockClear();
   activate.mockClear();
+  returnFocus.mockClear();
   getBlockHandle.mockClear();
   goToLocationFromParams.mockClear();
+  hasBlockHandle.mockReset();
+  hasBlockHandle.mockReturnValue(true);
 });
 
 it('activates the split owning a preview and stops exposing it after close', () => {
@@ -134,10 +145,12 @@ it('does not move focus or toast for a conflicting restored selection', () => {
   const restored = setup([channel]);
   expect(restored.stack.active()).toBeUndefined();
   expect(activate).not.toHaveBeenCalled();
+  expect(returnFocus).not.toHaveBeenCalled();
   expect(toast.alert).not.toHaveBeenCalled();
 
   restored.stack.reset(channel);
   expect(activate).toHaveBeenCalledOnce();
+  expect(returnFocus).not.toHaveBeenCalled();
   expect(toast.alert).toHaveBeenCalledWith('Content already open');
   restored.unmount();
   first.unmount();
@@ -192,10 +205,16 @@ it('uses the change reason independently of mount timing', () => {
 
   activate.mockClear();
   vi.mocked(toast.alert).mockClear();
-  // Restoring after mount must remain passive.
-  expect(selectPreview(channel, 'restore')).toBe(false);
+  // Restoring after mount must remain passive, even for an explicit open.
+  expect(selectPreview(channel, 'restore', { focus: true })).toBe(false);
   expect(activate).not.toHaveBeenCalled();
+  expect(returnFocus).not.toHaveBeenCalled();
   expect(toast.alert).not.toHaveBeenCalled();
+
+  // An explicit open hands the owning pane keyboard focus too.
+  expect(selectPreview(channel, 'navigate', { focus: true })).toBe(false);
+  expect(activate).toHaveBeenCalledOnce();
+  expect(returnFocus).toHaveBeenCalledOnce();
   second.unmount();
   first.unmount();
 });
@@ -324,3 +343,75 @@ it.each([undefined, 'thread'])(
     second.unmount();
   }
 );
+
+it.each([
+  { held: { type: 'document', fileType: 'md', id: 'task' }, blockType: 'md' },
+  { held: { type: 'crm_company', id: 'task' }, blockType: 'company' },
+] as const)(
+  'sends a comment to the view already showing the $blockType',
+  async ({ held, blockType }) => {
+    const first = setup();
+    const second = setup();
+    first.stack.reset(held);
+    const location = { comment_id: 'comment' };
+    const target = {
+      blockType,
+      blockId: 'task',
+      aliasContext: undefined,
+      params: location,
+    };
+
+    expect(second.selectionGuard.canSelect(target)).toBe(false);
+    expect(activate).toHaveBeenCalledOnce();
+    await getBlockHandle.mock.results[0].value;
+    expect(getBlockHandle).toHaveBeenCalledWith('task', blockType);
+    expect(goToLocationFromParams).toHaveBeenCalledWith(location);
+    expect(toast.alert).not.toHaveBeenCalled();
+
+    getBlockHandle.mockClear();
+    expect(second.selectionGuard.canSelect(target, 'restore')).toBe(false);
+    expect(getBlockHandle).not.toHaveBeenCalled();
+    first.unmount();
+    second.unmount();
+  }
+);
+
+it('only tells a project open elsewhere where to land when a message is named', () => {
+  const first = setup();
+  const second = setup();
+  first.stack.reset({ type: 'initiative', id: 'project' });
+  const target = {
+    blockType: 'initiative' as const,
+    blockId: 'project',
+    aliasContext: undefined,
+    params: { section: 'overview' as const },
+  };
+
+  expect(second.selectionGuard.canSelect(target)).toBe(false);
+  expect(getBlockHandle).not.toHaveBeenCalled();
+  expect(toast.alert).toHaveBeenCalledWith('Content already open');
+  expect(second.selectionGuard.locateElsewhere(target)).toBe(false);
+  first.unmount();
+  second.unmount();
+});
+
+it('keeps the warning when the view showing the item takes no location', () => {
+  const first = setup();
+  const second = setup();
+  first.stack.reset({ type: 'initiative', id: 'project' });
+  hasBlockHandle.mockReturnValue(false);
+  const target = {
+    blockType: 'initiative' as const,
+    blockId: 'project',
+    aliasContext: undefined,
+    params: { section: 'overview' as const, discussionId: 'comment' },
+  };
+
+  expect(second.selectionGuard.canSelect(target)).toBe(false);
+  expect(activate).toHaveBeenCalledOnce();
+  expect(hasBlockHandle).toHaveBeenCalledWith('project', 'initiative');
+  expect(getBlockHandle).not.toHaveBeenCalled();
+  expect(toast.alert).toHaveBeenCalledWith('Content already open');
+  first.unmount();
+  second.unmount();
+});

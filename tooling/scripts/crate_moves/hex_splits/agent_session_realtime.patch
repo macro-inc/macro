@@ -1,0 +1,173 @@
+diff --git a/crates/agents/agent_session_realtime/AGENTS.md b/crates/agents/agent_session_realtime/AGENTS.md
+index b2ae9a7a48a..196f157b521 100644
+--- a/crates/agents/agent_session_realtime/AGENTS.md
++++ b/crates/agents/agent_session_realtime/AGENTS.md
+@@ -23,7 +23,7 @@ open session view updates live.
+ 
+ ## Boundaries
+ 
+-- Depends on: `agent_session` (log frame shape).
++- Depends on: `agent_session_core` (the same log frame shapes exposed by the Session facade).
+ - Used by: `complete_graph` (the GraphQL `agentSessionLogAppended`
+   subscription, its sole consumer).
+ 
+@@ -37,7 +37,9 @@ open session view updates live.
+ 
+ ## Checks
+ 
+-- `cargo test -p agent_session_realtime` (`SQLX_OFFLINE` unset).
++- `cargo test -p agent_session_realtime_core --lib` checks fan-out without Redis.
++- `cargo test -p agent_session_realtime_outbound --lib` checks Redis wire encoding and adapter helpers. Redis-backed cases are ignored unless run against an owned test instance.
++- `cargo check -p agent_session_realtime --no-default-features` checks the GraphQL-only facade.
+ 
+ ## Related
+ 
+diff --git a/crates/agents/agent_session_realtime/core/Cargo.toml b/crates/agents/agent_session_realtime/core/Cargo.toml
+index d07263301cf..836e1be4686 100644
+--- a/crates/agents/agent_session_realtime/core/Cargo.toml
++++ b/crates/agents/agent_session_realtime/core/Cargo.toml
+@@ -6,7 +6,7 @@ version = "0.1.0"
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-agent_session = { workspace = true }
++agent_session_core = { workspace = true, default-features = false }
+ broadcast = { workspace = true }
+ rootcause = { workspace = true }
+ tokio = { workspace = true, features = ["sync", "time"] }
+@@ -15,7 +15,7 @@ tracing = { workspace = true }
+ 
+ [dev-dependencies]
+ agent_runtime_protocol = { workspace = true, default-features = true }
+-agent_session = { workspace = true, features = ["test-utils"] }
++agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ chrono = { workspace = true }
+ macro_uuid = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }
+diff --git a/crates/agents/agent_session_realtime/core/src/ports.rs b/crates/agents/agent_session_realtime/core/src/ports.rs
+index 317cf79d1df..ac118883a06 100644
+--- a/crates/agents/agent_session_realtime/core/src/ports.rs
++++ b/crates/agents/agent_session_realtime/core/src/ports.rs
+@@ -2,8 +2,8 @@
+ 
+ use std::future::Future;
+ 
+-use agent_session::domain::events::LogAppendedMetadata;
+-use agent_session::domain::model::{AgentSessionId, StoredAgentSessionLog};
++use agent_session_core::events::LogAppendedMetadata;
++use agent_session_core::model::{AgentSessionId, StoredAgentSessionLog};
+ use rootcause::Report;
+ 
+ /// The transport's name for one delivery of a run, handed back to
+diff --git a/crates/agents/agent_session_realtime/core/src/service.rs b/crates/agents/agent_session_realtime/core/src/service.rs
+index 57c3d1e55de..28af1e33a10 100644
+--- a/crates/agents/agent_session_realtime/core/src/service.rs
++++ b/crates/agents/agent_session_realtime/core/src/service.rs
+@@ -8,7 +8,7 @@ use std::{
+     time::{Duration, Instant},
+ };
+ 
+-use agent_session::domain::model::{AgentSessionId, StoredAgentSessionLog};
++use agent_session_core::model::{AgentSessionId, StoredAgentSessionLog};
+ use broadcast::{BroadcastManager, GlobalSpawner};
+ use rootcause::prelude::{Report, ResultExt as _};
+ use tokio_retry::{Retry, strategy::ExponentialBackoff};
+diff --git a/crates/agents/agent_session_realtime/core/src/service/test.rs b/crates/agents/agent_session_realtime/core/src/service/test.rs
+index da2ed1f5e12..075f8fd00ca 100644
+--- a/crates/agents/agent_session_realtime/core/src/service/test.rs
++++ b/crates/agents/agent_session_realtime/core/src/service/test.rs
+@@ -1,8 +1,8 @@
+ use std::sync::{Arc, Mutex};
+ 
+ use agent_runtime_protocol::domain::schema::v0::{SystemEvent, ToServerMessage};
+-use agent_session::domain::events::{LogAppendedEntry, LogAppendedMetadata};
+-use agent_session::domain::model::{AgentSessionId, Message};
++use agent_session_core::events::{LogAppendedEntry, LogAppendedMetadata};
++use agent_session_core::model::{AgentSessionId, Message};
+ use macro_uuid::Uuid;
+ use rootcause::Report;
+ 
+diff --git a/crates/agents/agent_session_realtime/outbound/Cargo.toml b/crates/agents/agent_session_realtime/outbound/Cargo.toml
+index 64a95005e8a..dc5254c3c67 100644
+--- a/crates/agents/agent_session_realtime/outbound/Cargo.toml
++++ b/crates/agents/agent_session_realtime/outbound/Cargo.toml
+@@ -6,7 +6,7 @@ version = "0.1.0"
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-agent_session = { workspace = true }
++agent_session_core = { workspace = true, default-features = false }
+ agent_session_realtime_core = { workspace = true, default-features = false }
+ chrono = { workspace = true }
+ macro_uuid = { workspace = true }
+@@ -19,7 +19,7 @@ tracing = { workspace = true }
+ [dev-dependencies]
+ agent-client-protocol = { workspace = true }
+ agent_runtime_protocol = { workspace = true, default-features = true }
+-agent_session = { workspace = true, features = ["test-utils"] }
++agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ chrono = { workspace = true }
+ macro_env_var = { workspace = true }
+ macro_uuid = { workspace = true }
+diff --git a/crates/agents/agent_session_realtime/outbound/src/redis_stream.rs b/crates/agents/agent_session_realtime/outbound/src/redis_stream.rs
+index 69b462e66f0..d1c7fc8e20f 100644
+--- a/crates/agents/agent_session_realtime/outbound/src/redis_stream.rs
++++ b/crates/agents/agent_session_realtime/outbound/src/redis_stream.rs
+@@ -23,7 +23,7 @@ pub mod publisher;
+ 
+ use std::time::Duration;
+ 
+-use agent_session::domain::events::LogAppendedMetadata;
++use agent_session_core::events::LogAppendedMetadata;
+ use rootcause::Report;
+ use rootcause::prelude::ResultExt as _;
+ 
+diff --git a/crates/agents/agent_session_realtime/outbound/src/redis_stream/consumer/test.rs b/crates/agents/agent_session_realtime/outbound/src/redis_stream/consumer/test.rs
+index 3d674b08db9..87bf97d3dad 100644
+--- a/crates/agents/agent_session_realtime/outbound/src/redis_stream/consumer/test.rs
++++ b/crates/agents/agent_session_realtime/outbound/src/redis_stream/consumer/test.rs
+@@ -6,10 +6,10 @@ use std::time::Duration;
+ 
+ use agent_client_protocol::RawJsonRpcMessage;
+ use agent_runtime_protocol::domain::schema::v0::{AcpMessage, SystemEvent, ToServerMessage};
+-use agent_session::domain::model::{
++use agent_session_core::model::{
+     AgentSessionId, AgentSessionLog, LogAppended, Message, StoredAgentSessionLog,
+ };
+-use agent_session::domain::ports::{AgentSessionRealtime as _, NoOpRealtime};
++use agent_session_core::ports::{AgentSessionRealtime as _, NoOpRealtime};
+ use macro_uuid::Uuid;
+ use redis::AsyncCommands as _;
+ use redis::streams::StreamInfoGroupsReply;
+diff --git a/crates/agents/agent_session_realtime/outbound/src/redis_stream/publisher.rs b/crates/agents/agent_session_realtime/outbound/src/redis_stream/publisher.rs
+index b563aece6aa..5e63ec28f21 100644
+--- a/crates/agents/agent_session_realtime/outbound/src/redis_stream/publisher.rs
++++ b/crates/agents/agent_session_realtime/outbound/src/redis_stream/publisher.rs
+@@ -1,11 +1,11 @@
+ use std::sync::Arc;
+ use std::time::{Duration, Instant};
+ 
+-use agent_session::domain::events::LogAppendedMetadata;
+-use agent_session::domain::model::{
++use agent_session_core::events::LogAppendedMetadata;
++use agent_session_core::model::{
+     AgentSessionActivitySummarized, AgentSessionId, AgentSessionRenamed, LogAppended,
+ };
+-use agent_session::domain::ports::{AgentSessionQueueChanged, AgentSessionRealtime};
++use agent_session_core::ports::{AgentSessionQueueChanged, AgentSessionRealtime};
+ use redis::aio::MultiplexedConnection;
+ use redis::streams::{StreamAddOptions, StreamTrimStrategy, StreamTrimmingMode};
+ use redis::{AsyncCommands as _, AsyncConnectionConfig};
+diff --git a/crates/agents/agent_session_realtime/outbound/src/redis_stream/test.rs b/crates/agents/agent_session_realtime/outbound/src/redis_stream/test.rs
+index 434199d3177..bd838522342 100644
+--- a/crates/agents/agent_session_realtime/outbound/src/redis_stream/test.rs
++++ b/crates/agents/agent_session_realtime/outbound/src/redis_stream/test.rs
+@@ -1,6 +1,6 @@
+ use agent_runtime_protocol::domain::schema::v0::{SystemEvent, ToServerMessage};
+-use agent_session::domain::events::{LogAppendedEntry, LogAppendedMetadata};
+-use agent_session::domain::model::{AgentSessionId, Message};
++use agent_session_core::events::{LogAppendedEntry, LogAppendedMetadata};
++use agent_session_core::model::{AgentSessionId, Message};
+ use macro_uuid::Uuid;
+ 
+ use super::*;

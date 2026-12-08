@@ -91,7 +91,7 @@ export function createFigReview(options: {
     if (!info) return;
     const start = frame ?? presentStart(info, await selectedScreen());
     if (!start) {
-      context.notifyInfo('Add a frame to present');
+      context.notifyHint('Add a frame to present');
       return;
     }
     comments?.setActive(false);
@@ -115,14 +115,16 @@ export function createFigReview(options: {
       fireAndForget(presentFrame(context.presentAt), 'fig-review');
   });
 
+  /** Present mode's Copy link button checks in place; failures notify. */
   const copyFrameLink = async (frame: string) => {
     const link = context.frameLink?.(frame);
-    if (!link) return;
+    if (!link) return false;
     try {
       await navigator.clipboard.writeText(link);
-      context.notifyInfo('Link copied');
+      return true;
     } catch {
       context.notifyError('Could not copy the link');
+      return false;
     }
   };
 

@@ -1,0 +1,11 @@
+# Group packages introduced on main after the crate reorganization diverged.
+crates/capsolver_emulator crates/testing/capsolver_emulator
+crates/computer_screen crates/agents/computer_screen
+crates/graphql_time_tracking crates/graphql/graphql_time_tracking
+crates/import_hubspot crates/integrations/import_hubspot
+crates/time_tracking crates/projects/time_tracking
+crates/agent_wake crates/types/agent_wake
+crates/computer_wake_client crates/clients/computer_wake_client
+crates/import_attio crates/integrations/import_attio
+crates/teammate_billing crates/billing/teammate_billing
+crates/teammate_work_log crates/agents/teammate_work_log

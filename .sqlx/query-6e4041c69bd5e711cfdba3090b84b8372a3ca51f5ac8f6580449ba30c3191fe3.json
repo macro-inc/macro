@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                        SELECT\n                            kind,\n                            key,\n                            folder_id,\n                            message_id,\n                            sequence,\n                            received_at,\n                            jsonb_set(document, '{input,content}', jsonb_build_object(\n                                'message_id', document #> '{input,content,message_id}'\n                            )) AS \"document!\",\n                            body\n                        FROM\n                            imap_state_entries\n                        WHERE\n                            link_id = $1\n                            AND kind = 'draft'\n                            AND document ->> 'submission' = 'accepted'\n                            AND (document ->> 'sent_copy_pending' = 'true'\n                                OR document ->> 'answered_pending' = 'true')\n                        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "folder_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "message_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "sequence",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "received_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "document!",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
+        "name": "body",
+        "type_info": "Bytea"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "6e4041c69bd5e711cfdba3090b84b8372a3ca51f5ac8f6580449ba30c3191fe3"
+}

@@ -7,10 +7,11 @@
 import type { Locator, Page, Request } from '@playwright/test';
 import { loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
+import { streamedSyncFinished } from './harness/front';
 import { focusRow } from './harness/list';
 import { localStackAddresses } from './harness/local-stack';
 import { anInbox, PROVIDERS } from './harness/providers';
-import { notice } from './harness/send';
+import { row } from './harness/ways-organise';
 import { confirmed, did, saw } from './ledger/record';
 
 type UserNotification = {
@@ -108,6 +109,21 @@ async function decided(mailbox: Mailbox, threadId: string): Promise<boolean> {
   return !ingress.some((body) => body.includes(threadId));
 }
 
+/**
+ * Opens a row's menu and answers its Mute or Unmute notifications item:
+ * which one it offers says whether the thread is muted.
+ */
+async function muteItem(
+  page: Page,
+  threadId: string,
+  item: 'Mute' | 'Unmute'
+): Promise<Locator> {
+  await row(page, threadId).click({ button: 'right' });
+  return page
+    .getByRole('menu')
+    .getByRole('menuitem', { name: new RegExp(`^${item} notifications`) });
+}
+
 /** The ids of what the user muted, as the notification service keeps them. */
 async function muted(mailbox: Mailbox): Promise<string[]> {
   const answer = await mailbox.api('/notification/unsubscribe');
@@ -117,10 +133,13 @@ async function muted(mailbox: Mailbox): Promise<string[]> {
 }
 
 /**
- * Whether the app has finished reading the account's items in pages: it
- * keeps a checkpoint per kind of item, and the last kind it reads is done.
+ * Whether the app has finished reading the account's items: the streamed
+ * cache sync's last pass completed since the page loaded, or, when it pages
+ * instead, it keeps a checkpoint per kind of item and the last kind it reads
+ * is done.
  */
 async function backfilled(page: Page): Promise<boolean> {
+  if (streamedSyncFinished(page)) return true;
   return page.evaluate(() => {
     const checkpoints = Object.keys(localStorage)
       .filter((key) => key.startsWith('graphql-soup-backfill:'))
@@ -409,18 +428,21 @@ for (const provider of PROVIDERS) {
 
       await page.keyboard.press('Shift+KeyM');
       did('AL-070');
-      await expect(notice(page, 'Muted notifications')).toBeVisible();
-      saw('STL-049');
       await expect.poll(() => muted(mailbox)).toContain(thread.id);
       confirmed('F-079');
+      // No notice: the row's menu offers to unmute once the mute went through.
+      await expect(await muteItem(page, thread.id, 'Unmute')).toBeVisible();
+      saw('STL-049');
+      await page.keyboard.press('Escape');
 
       await focusRow(page, thread.id);
       await page.keyboard.press('Shift+KeyM');
       did('AL-070');
-      await expect(notice(page, 'Unmuted notifications')).toBeVisible();
-      saw('STL-049');
       await expect.poll(() => muted(mailbox)).not.toContain(thread.id);
       confirmed('F-079');
+      await expect(await muteItem(page, thread.id, 'Mute')).toBeVisible();
+      saw('STL-049');
+      await page.keyboard.press('Escape');
     });
   });
 }

@@ -10,5 +10,5 @@ export type EditOpOneOfOnethreezeroOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOnethreezeroOp = {
-  addAnimation: 'addAnimation',
+  setTransition: 'setTransition',
 } as const;

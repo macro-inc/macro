@@ -70,7 +70,7 @@ async fn read_only_never_loads_mutation_tools_or_connectors() {
 
 #[test]
 fn database_formatter_retains_the_registered_sql_reference() {
-    let tools = ai_tools::database_read_only_tools();
+    let tools = agent_tools::database_read_only_tools();
     let schemas = tools.request_schemas().unwrap();
     let prompt = structured_completion_prompt(
         &ToolSet::DatabasesReadOnly,
@@ -98,7 +98,7 @@ fn database_formatter_retains_the_registered_sql_reference() {
 
 #[test]
 fn tool_free_completions_do_not_receive_a_database_catalog() {
-    let tools = ai_tools::database_read_only_tools();
+    let tools = agent_tools::database_read_only_tools();
     let prompt = structured_completion_prompt(
         &ToolSet::None,
         &"Unrelated tools",
@@ -112,11 +112,94 @@ fn tool_free_completions_do_not_receive_a_database_catalog() {
 #[test]
 fn the_database_host_carries_how_databases_work_and_no_other_area() {
     let prompt = choose_tools_prompt(&ToolSet::Databases, &"Unrelated tools").to_string();
-    assert!(prompt.starts_with(&prompt::BASE_PROMPT.to_string()));
+    assert!(prompt.starts_with(&agent_prompts::BASE_PROMPT.to_string()));
     assert!(prompt.contains("check every database's tables"));
     assert!(prompt.contains("Never invent a person or an id"));
     assert!(!prompt.contains("How CRM pipelines work"));
     // BASE_PROMPT's Markdown note mentions email bodies without granting an
     // email tool; the scoped prompt must omit its action rules.
     assert!(!prompt.contains("MUST use the `SendEmail` tool"));
+}
+
+fn chat_user() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from_email("chat@example.com").unwrap()
+}
+
+fn tool_names(tools: &connectors_outbound::mcp_runtime::UserMcpTools) -> Vec<String> {
+    let mut names: Vec<String> = tools.catalog().into_iter().map(|tool| tool.name).collect();
+    names.sort();
+    names
+}
+
+/// Chat loads the tools of exactly the connections the rules leave usable:
+/// an enabled Pipedream app and a server added by URL, never a disabled app
+/// or one whose grant needs authorizing again.
+#[tokio::test]
+async fn chat_loads_the_tools_of_usable_connections_only() {
+    use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+    let connectors = FakeConnectors::new()
+        .with_connection(
+            &chat_user(),
+            FakeConnection::app("linear")
+                .named("Linear")
+                .with_tools(&["create_issue"]),
+        )
+        .with_connection(
+            &chat_user(),
+            FakeConnection::server("https://mcp.example.com/mcp")
+                .named("Example")
+                .with_tools(&["lookup"]),
+        )
+        .with_connection(
+            &chat_user(),
+            FakeConnection::app("asana")
+                .named("Asana")
+                .with_tools(&["create_task"])
+                .disabled(),
+        )
+        .with_connection(
+            &chat_user(),
+            FakeConnection::app("notion")
+                .named("Notion")
+                .with_tools(&["search"])
+                .needs_reauth(),
+        )
+        .build();
+
+    let names = tool_names(&user_mcp_tools(&connectors, &chat_user()).await);
+
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert!(
+        names.iter().any(|name| name.ends_with("create_issue")),
+        "{names:?}"
+    );
+    assert!(
+        names.iter().any(|name| name.ends_with("lookup")),
+        "{names:?}"
+    );
+}
+
+/// A user's app loads through the connection the rules count for them,
+/// and nothing else.
+#[tokio::test]
+async fn chat_loads_the_connection_that_counts_for_the_user() {
+    use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+    let connectors = FakeConnectors::new()
+        .with_connection(
+            &chat_user(),
+            FakeConnection::app("linear")
+                .named("Linear")
+                .with_tools(&["create_issue"]),
+        )
+        .build();
+
+    let names = tool_names(&user_mcp_tools(&connectors, &chat_user()).await);
+    assert_eq!(names.len(), 1, "{names:?}");
+}
+
+#[tokio::test]
+async fn a_user_with_no_connections_gets_no_mcp_tools() {
+    let connectors = connectors_outbound::fake::FakeConnectors::new().build();
+
+    assert!(user_mcp_tools(&connectors, &chat_user()).await.is_empty());
 }

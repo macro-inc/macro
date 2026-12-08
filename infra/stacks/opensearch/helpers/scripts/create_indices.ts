@@ -435,6 +435,16 @@ const CHANNEL_BODY = {
         type: 'text',
         analyzer: 'content_text',
       },
+      // The message's link URLs. The built-in `pattern` analyzer splits a host
+      // into its names (`app.sketchpad.example` -> app, sketchpad, example), which
+      // `content_text` keeps as one token. Being built in, it needs no
+      // analysis settings, so the field is added to a live index in place.
+      // It keeps `_` inside a word, so the writer stores `_` as U+FF3F,
+      // which it splits at (opensearch_client `channels::link_for_index`).
+      links: {
+        type: 'text',
+        analyzer: 'pattern',
+      },
       created_at_seconds: {
         type: 'date',
         format: 'epoch_second',
@@ -716,6 +726,15 @@ const CALENDAR_EVENTS_BODY = {
         index: true,
         doc_values: true,
       },
+      // Who made the event, lowercased. Google names a group calendar as the
+      // organizer of every event made on it, so on those events the creator
+      // is the person: search's organizer `me` counts one only when the
+      // caller created it.
+      creator_email: {
+        type: 'keyword',
+        index: true,
+        doc_values: true,
+      },
       attendee_emails: {
         type: 'keyword',
         index: true,
@@ -811,6 +830,12 @@ const EMAIL_BODY = {
   settings: {
     ...SHARD_SETTINGS,
     refresh_interval: '2s',
+    // Every email write carries its writer's lease version (external_gte),
+    // and a delete's version is what refuses a slower writer that read the
+    // message before it was deleted. OpenSearch forgets a delete's version
+    // after gc_deletes (60s by default); 15 minutes outlasts any writer, whose
+    // lease ends after 2 minutes and whose request times out after 5.
+    gc_deletes: '15m',
     analysis: EMAIL_PARTS_ANALYSIS,
   },
   mappings: {

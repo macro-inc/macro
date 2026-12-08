@@ -43,9 +43,14 @@ export const getReplyAllRecipients = (
   // If last message was from user - reply to the to recipients (cc is handled separately below)
   if (isSelf(referenceMessage.from?.email)) {
     if (referenceMessage.to && referenceMessage.to.length > 0) {
-      to = referenceMessage.to
-        .filter((recipient) => !isSelf(recipient.email))
-        .map(convertContactInfoToEmailRecipient);
+      const others = referenceMessage.to.filter(
+        (recipient) => !isSelf(recipient.email)
+      );
+      // A message the user sent only to themselves goes back to them, as in
+      // other mail apps, rather than leaving the reply with no recipients.
+      to = (others.length > 0 ? others : referenceMessage.to).map(
+        convertContactInfoToEmailRecipient
+      );
     }
     // Otherwise keep existing recipients
   } else {

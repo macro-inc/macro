@@ -14,6 +14,7 @@ import List from '@icon/system/regular/list.svg';
 import MagnifyingGlass from '@icon/system/regular/magnifying-glass.svg';
 import SquaresFour from '@icon/system/regular/squares-four.svg';
 import X from '@icon/system/regular/x.svg';
+import { Skeleton } from '@ui';
 import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
 import { ComponentPreview } from '../components/component-preview';
 import type { FigEditor } from '../primitives/create-fig-editor';
@@ -54,6 +55,10 @@ export function AssetsPanel(props: {
     () => props.viewer.editsSettled(),
     () => props.engine.components(),
     { initialValue: [] }
+  );
+  const componentsLoaded = createMemo(
+    (loaded: boolean) => loaded || !components.loading,
+    false
   );
   const groups = createMemo(() => {
     const q = query().trim().toLowerCase();
@@ -139,7 +144,7 @@ export function AssetsPanel(props: {
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto py-1 text-xs">
         <Show
-          when={groups().length > 0}
+          when={groups().length > 0 || !componentsLoaded()}
           fallback={
             <p class="px-3 py-2 text-ink-muted">
               {query()
@@ -150,6 +155,17 @@ export function AssetsPanel(props: {
             </p>
           }
         >
+          <Show when={!componentsLoaded()}>
+            <Skeleton.Root
+              label="Loading components"
+              class="grid grid-cols-2 gap-2 px-3 py-1"
+            >
+              <Skeleton.Box class="h-20 w-full" />
+              <Skeleton.Box class="h-20 w-full" />
+              <Skeleton.Box class="h-20 w-full" />
+              <Skeleton.Box class="h-20 w-full" />
+            </Skeleton.Root>
+          </Show>
           <For each={groups()}>
             {([set, list]) => (
               <div class="py-1">

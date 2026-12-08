@@ -1,0 +1,24 @@
+[package]
+edition = "2024"
+name = "agent_approvals_core"
+publish = false
+version = "0.1.0"
+
+[features]
+# The in-memory port fakes, for agent_approvals_inbound's route tests.
+test-utils = []
+
+[dependencies]
+agent_approval_events = { workspace = true, features = ["schema"] }
+async-trait = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+macro_user_id = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["chrono", "uuid"] }
+uuid = { workspace = true, features = ["serde", "v7"] }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

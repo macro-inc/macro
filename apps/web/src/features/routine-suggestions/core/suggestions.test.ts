@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { withKnobValue } from '../../routines/core/knobs';
 import { context, drafted, forYou, TAGS, template } from '../tests/fixtures';
 import {
+  forYouPicks,
+  hasUnseenPicks,
+  parseSeenPicks,
+  seenAfterShowing,
+} from './discover';
+import {
   discoverItems,
   draftWithEdits,
   type SuggestionItem,
@@ -207,5 +213,38 @@ describe('suggestion lists', () => {
       a,
       c,
     ]);
+  });
+});
+
+describe('the Discover dot', () => {
+  it('shows while an AI pick hasn’t been seen on Discover', () => {
+    expect(hasUnseenPicks(['a', 'b'], ['a'])).toBe(true);
+    expect(hasUnseenPicks(['a'], ['a', 'gone'])).toBe(false);
+    expect(hasUnseenPicks([], [])).toBe(false);
+  });
+
+  it('is about AI picks only, not other suggestions', () => {
+    expect(
+      forYouPicks([
+        { id: 'a', from: 'for_you' },
+        { id: 'b', from: 'macro' },
+        { id: 'c', from: 'for_you' },
+      ])
+    ).toEqual(['a', 'c']);
+  });
+
+  it('stays off until it is known what the person saw', () => {
+    expect(hasUnseenPicks(['a'], undefined)).toBe(false);
+  });
+
+  it('remembers what Discover showed, and reads anything else as nothing seen', () => {
+    const seen = seenAfterShowing(['a', 'b']);
+    expect(parseSeenPicks(JSON.stringify(seen))).toEqual(['a', 'b']);
+    expect(parseSeenPicks(null)).toEqual([]);
+    expect(parseSeenPicks('not json')).toEqual([]);
+    expect(parseSeenPicks('{"a":1}')).toEqual([]);
+    expect(seenAfterShowing(Array.from({ length: 300 }, String))).toHaveLength(
+      200
+    );
   });
 });

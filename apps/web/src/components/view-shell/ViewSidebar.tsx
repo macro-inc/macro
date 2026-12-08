@@ -16,6 +16,7 @@ import {
   useContext,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { useChosenDestination } from './chosen-destination';
 import { useListSearchKeys } from './list-search-keys';
 import { SearchBar } from './SearchBar';
 import { SidebarSection } from './SidebarSection';
@@ -31,6 +32,9 @@ const SidebarViewContext = createContext<{ view: () => string | undefined }>();
 
 function Root(props: JSX.HTMLAttributes<HTMLElement> & { reorderId?: string }) {
   const [local, rest] = splitProps(props, ['children', 'class', 'reorderId']);
+  // A destination chosen here before the tabs of the view it opens mount
+  // still leaves the keyboard on that view.
+  useChosenDestination();
   return (
     <SidebarViewContext.Provider value={{ view: () => local.reorderId }}>
       <aside
@@ -153,8 +157,8 @@ function Header(
 /**
  * The search field of a sidebar that is the list it searches (Home, Chat,
  * Agents), in its header's search slot. It keeps the list search keys of
- * `ListHeaderSearch`: ArrowDown or Enter moves to the first result, Escape
- * leaves the field with the search, and Escape in the list clears it. An
+ * `ListHeaderSearch`: ArrowDown or Enter moves to the first result, and
+ * Escape leaves the field with the search, which Escape in the list keeps. An
  * empty field collapses back to the header's search button.
  */
 function Search(props: {
@@ -181,11 +185,6 @@ function Search(props: {
     hasResults: props.hasResults,
     input: () => input,
     trigger: () => header?.button(),
-    // The preview or conversation beside the sidebar keeps its own Escape.
-    ownsEscape: () =>
-      input
-        ?.closest('[data-view-shell-aside]')
-        ?.contains(document.activeElement) ?? false,
   });
 
   return (
@@ -366,6 +365,9 @@ function Item(
       {...rest}
       type={local.type ?? 'button'}
       aria-current={ariaCurrent()}
+      data-view-sidebar-item=""
+      // The current page's row keeps its selected fill when pressed.
+      data-press-surface={local.active ? 'self' : ''}
       onClick={(
         event: MouseEvent & {
           currentTarget: HTMLButtonElement;

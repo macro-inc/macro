@@ -1,0 +1,34 @@
+[package]
+edition = "2024"
+name = "agent_git_core"
+publish = false
+version = "0.1.0"
+
+[features]
+test-utils = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_credentials = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+feature_flags_core = { workspace = true }
+futures = { workspace = true }
+lazy-regex = { workspace = true }
+macro_user_id = { workspace = true }
+nom = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "sync", "time"] }
+tracing = {workspace = true}
+uuid = { workspace = true }
+
+[dev-dependencies]
+hex = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+tracing = { workspace = true }

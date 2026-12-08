@@ -1,6 +1,9 @@
 use super::*;
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 use token::MockMicrosoftTokenCipher;
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_core::fake::FakeFeatureFlags,
+};
 
 type Service = MicrosoftAuthService<
     MockMicrosoftGrantRepository,
@@ -22,14 +25,15 @@ fn attempt() -> LinkAttempt {
     }
 }
 
-fn envelope() -> EncryptedMicrosoftToken {
-    EncryptedMicrosoftToken {
-        refresh_token_ciphertext: vec![1; 32],
-        encrypted_data_key: vec![2; 32],
-        nonce: vec![3; 12],
-        encryption_version: 1,
-        kms_key_id: "key".into(),
-    }
+fn envelope() -> SealedEnvelope {
+    serde_json::from_value(serde_json::json!({
+        "version": 1,
+        "ciphertext": vec![1_u8; 32],
+        "encrypted_data_key": vec![2_u8; 32],
+        "nonce": vec![3_u8; 12],
+        "kms_key_id": "key",
+    }))
+    .expect("the envelope fixture should deserialize")
 }
 
 fn scopes() -> Vec<String> {
@@ -152,6 +156,7 @@ async fn lost_rotation_fence_never_returns_or_caches_the_access_token() {
             owner: "owner".into(),
             email: "mailbox@example.com".into(),
             envelope: envelope(),
+            refresh_refused_at: None,
         })
     });
     repo.expect_acquire_refresh()
@@ -163,7 +168,7 @@ async fn lost_rotation_fence_never_returns_or_caches_the_access_token() {
     repo.expect_release_refresh()
         .once()
         .withf(|_, _, revoke| !revoke)
-        .returning(|_, _, _| Ok(()));
+        .returning(|_, _, _| Ok(true));
     let mut provider = MockMicrosoftIdentityProvider::new();
     provider.expect_refresh().once().returning(|_| {
         Ok(RefreshedGrant {
@@ -249,7 +254,7 @@ fn graph_scope_spellings_have_one_persisted_representation() {
 async fn free_account_at_mixed_provider_limit_cannot_start_a_new_connection() {
     let mut repo = MockMicrosoftGrantRepository::new();
     repo.expect_connection_facts().once().returning(|_, _| {
-        Ok(email::domain::inbox_entitlement::InboxConnectionFacts {
+        Ok(email_core::inbox_entitlement::InboxConnectionFacts {
             professional: false,
             accessible_inboxes: 2,
             reconnecting: false,
@@ -342,7 +347,7 @@ async fn flagged_off_user_cannot_start_a_new_connection() {
     ] {
         let mut repo = MockMicrosoftGrantRepository::new();
         repo.expect_connection_facts().once().returning(|_, _| {
-            Ok(email::domain::inbox_entitlement::InboxConnectionFacts {
+            Ok(email_core::inbox_entitlement::InboxConnectionFacts {
                 professional: true,
                 accessible_inboxes: 0,
                 reconnecting: false,
@@ -378,7 +383,7 @@ async fn flagged_on_user_starts_a_new_connection() {
     let user = MacroUserIdStr::try_from("macro|person@example.com".to_string()).unwrap();
     let mut repo = MockMicrosoftGrantRepository::new();
     repo.expect_connection_facts().once().returning(|_, _| {
-        Ok(email::domain::inbox_entitlement::InboxConnectionFacts {
+        Ok(email_core::inbox_entitlement::InboxConnectionFacts {
             professional: true,
             accessible_inboxes: 0,
             reconnecting: false,
@@ -437,7 +442,7 @@ async fn reconnecting_an_inbox_never_depends_on_the_flag_or_the_switch() {
             .once()
             .withf(move |_, id| *id == Some(reconnect))
             .returning(|_, _| {
-                Ok(email::domain::inbox_entitlement::InboxConnectionFacts {
+                Ok(email_core::inbox_entitlement::InboxConnectionFacts {
                     professional: false,
                     accessible_inboxes: 2,
                     reconnecting: true,
@@ -489,6 +494,7 @@ async fn tokens_report_whether_the_cache_served_them() {
                 owner: "owner".into(),
                 email: "mailbox@example.com".into(),
                 envelope: envelope(),
+                refresh_refused_at: None,
             })
         });
     repo.expect_acquire_refresh()
@@ -520,4 +526,152 @@ async fn tokens_report_whether_the_cache_served_them() {
     assert!(!refreshed.cached);
     assert!(cached.cached);
     assert_eq!(cached.as_str(), "fresh");
+}
+
+fn grant_refused(at: Option<DateTime<Utc>>) -> StoredGrant {
+    StoredGrant {
+        scopes: scopes(),
+        id: macro_uuid::generate_uuid_v7(),
+        generation: 1,
+        revision: 0,
+        owner: "owner".into(),
+        email: "mailbox@example.com".into(),
+        envelope: envelope(),
+        refresh_refused_at: at,
+    }
+}
+
+#[tokio::test]
+async fn a_refused_refresh_is_recorded_without_revoking_the_grant() {
+    let mut repo = MockMicrosoftGrantRepository::new();
+    repo.expect_active_grant()
+        .once()
+        .returning(|_, _, _| Ok(grant_refused(None)));
+    repo.expect_acquire_refresh()
+        .once()
+        .returning(|_, _| Ok(true));
+    repo.expect_release_refresh()
+        .once()
+        .withf(|_, _, refused| *refused)
+        .returning(|_, _, _| Ok(true));
+    let mut provider = MockMicrosoftIdentityProvider::new();
+    provider
+        .expect_refresh()
+        .once()
+        .returning(|_| Err(MicrosoftAuthError::ReauthorizationRequired));
+    let mut cipher = MockMicrosoftTokenCipher::new();
+    cipher
+        .expect_decrypt()
+        .once()
+        .returning(|_, _, _| Ok(MicrosoftRefreshToken::new("refresh".into())));
+    let service = Service::new(repo, provider, Arc::new(cipher));
+
+    assert!(matches!(
+        service
+            .access_token(macro_uuid::generate_uuid_v7(), 1, 1, false)
+            .await,
+        Err(MicrosoftAuthError::ReauthorizationRequired)
+    ));
+}
+
+#[tokio::test]
+async fn a_grant_refused_within_the_hour_needs_reconnecting_without_asking_microsoft() {
+    let mut repo = MockMicrosoftGrantRepository::new();
+    repo.expect_active_grant()
+        .times(2)
+        .returning(|_, _, _| Ok(grant_refused(Some(Utc::now() - Duration::minutes(10)))));
+    repo.expect_acquire_refresh().never();
+    let mut provider = MockMicrosoftIdentityProvider::new();
+    provider.expect_refresh().never();
+    let service = Service::new(repo, provider, Arc::new(MockMicrosoftTokenCipher::new()));
+    let link = macro_uuid::generate_uuid_v7();
+
+    // A forced refresh waits out the hour too.
+    for force_refresh in [false, true] {
+        assert!(matches!(
+            service.access_token(link, 1, 1, force_refresh).await,
+            Err(MicrosoftAuthError::ReauthorizationRequired)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn a_grant_refused_over_an_hour_ago_refreshes_again_and_works() {
+    let mut repo = MockMicrosoftGrantRepository::new();
+    repo.expect_active_grant()
+        .once()
+        .returning(|_, _, _| Ok(grant_refused(Some(Utc::now() - Duration::minutes(61)))));
+    repo.expect_acquire_refresh()
+        .once()
+        .returning(|_, _| Ok(true));
+    repo.expect_finish_refresh()
+        .once()
+        .returning(|_, _, _, _| Ok(true));
+    let mut provider = MockMicrosoftIdentityProvider::new();
+    provider.expect_refresh().once().returning(|_| {
+        Ok(RefreshedGrant {
+            access_token: Zeroizing::new("working-again".into()),
+            refresh_token: None,
+            expires_in: 3600,
+            scopes: scopes(),
+        })
+    });
+    let mut cipher = MockMicrosoftTokenCipher::new();
+    cipher
+        .expect_decrypt()
+        .once()
+        .returning(|_, _, _| Ok(MicrosoftRefreshToken::new("refresh".into())));
+    let service = Service::new(repo, provider, Arc::new(cipher));
+
+    let token = service
+        .access_token(macro_uuid::generate_uuid_v7(), 1, 1, false)
+        .await
+        .unwrap();
+    assert_eq!(token.as_str(), "working-again");
+}
+
+#[tokio::test]
+async fn a_refusal_another_replica_recorded_answers_before_a_cached_token() {
+    let grant_id = macro_uuid::generate_uuid_v7();
+    let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let mut repo = MockMicrosoftGrantRepository::new();
+    let counted = reads.clone();
+    repo.expect_active_grant()
+        .times(2)
+        .returning(move |_, _, _| {
+            let refused = (counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0)
+                .then(|| Utc::now() - Duration::minutes(5));
+            Ok(StoredGrant {
+                id: grant_id,
+                ..grant_refused(refused)
+            })
+        });
+    repo.expect_acquire_refresh()
+        .once()
+        .returning(|_, _| Ok(true));
+    repo.expect_finish_refresh()
+        .once()
+        .returning(|_, _, _, _| Ok(true));
+    let mut provider = MockMicrosoftIdentityProvider::new();
+    provider.expect_refresh().once().returning(|_| {
+        Ok(RefreshedGrant {
+            access_token: Zeroizing::new("cached-here".into()),
+            refresh_token: None,
+            expires_in: 3600,
+            scopes: scopes(),
+        })
+    });
+    let mut cipher = MockMicrosoftTokenCipher::new();
+    cipher
+        .expect_decrypt()
+        .once()
+        .returning(|_, _, _| Ok(MicrosoftRefreshToken::new("refresh".into())));
+    let service = Service::new(repo, provider, Arc::new(cipher));
+    let link = macro_uuid::generate_uuid_v7();
+
+    assert!(service.access_token(link, 1, 1, false).await.is_ok());
+    assert!(matches!(
+        service.access_token(link, 1, 1, false).await,
+        Err(MicrosoftAuthError::ReauthorizationRequired)
+    ));
 }

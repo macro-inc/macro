@@ -3,12 +3,12 @@
 //! and queued label writes.
 
 use crate::outbound::email_api::{
-    EmailServiceTokenSource, GmailApi, RateBudget, RedisGmailRequestGate,
+    EmailServiceTokenSource, GmailApi, RateBudget, RedisGmailRequestGate, gmail_gate_keys,
 };
-use email::domain::ports::EmailService;
-use email_api_client::GmailApiClientRepository;
+use email_api_client_outbound::GmailApiClientRepository;
+use email_core::ports::EmailService;
+use email_types::gmail::gmail_ops::{GmailOpsOperation, GmailOpsPubsubMessage};
 use macro_user_id::user_id::MacroUserIdStr;
-use models_email::gmail::gmail_ops::{GmailOpsOperation, GmailOpsPubsubMessage};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -48,24 +48,12 @@ pub async fn gmail_api(
     )
 }
 
-fn gate_keys(link_id: Uuid) -> [String; 6] {
-    let scope = format!("gmail:{{{link_id}}}");
-    [
-        format!("{scope}:inflight"),
-        format!("{scope}:window"),
-        format!("{scope}:cooldown"),
-        format!("{scope}:waiting"),
-        format!("{scope}:backfill_cooldown"),
-        format!("{scope}:limit"),
-    ]
-}
-
 /// Clears the request gate's state, including the concurrency limit it learns
 /// from a Gmail 429, so each simulated step starts admitted regardless of
 /// wall-clock time.
 pub async fn reset_admission(redis: &mut redis::aio::MultiplexedConnection, link_id: Uuid) {
     let _: () = redis::cmd("DEL")
-        .arg(&gate_keys(link_id))
+        .arg(&gmail_gate_keys(link_id))
         .query_async(redis)
         .await
         .unwrap();
@@ -74,7 +62,7 @@ pub async fn reset_admission(redis: &mut redis::aio::MultiplexedConnection, link
 /// Makes the real gate refuse the next request locally, as after a Gmail 429
 /// on another worker.
 pub async fn refuse_admission(redis: &mut redis::aio::MultiplexedConnection, link_id: Uuid) {
-    let [_, _, cooldown, ..] = gate_keys(link_id);
+    let [_, _, cooldown, ..] = gmail_gate_keys(link_id);
     let _: () = redis::cmd("SET")
         .arg(cooldown)
         .arg("1")

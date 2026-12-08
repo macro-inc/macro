@@ -1,7 +1,10 @@
 use super::*;
-use contacts::domain::models::page::{ContactCursor, ContactIdPage, ContactPageSize};
 use rootcause::Report;
 use std::sync::Mutex;
+use {
+    contacts_core::models::page::ContactCursor, contacts_core::models::page::ContactIdPage,
+    contacts_core::models::page::ContactPageSize,
+};
 
 fn id(value: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from(value.to_string()).expect("valid user id")
@@ -61,8 +64,8 @@ async fn contact_pair_is_found_with_one_exact_lookup() {
     assert!(
         checker
             .is_contact(
-                id("macro|changed@example.com"),
-                id("macro|reader@example.com")
+                &id("macro|changed@example.com"),
+                &id("macro|reader@example.com")
             )
             .await
             .unwrap()
@@ -82,8 +85,8 @@ async fn non_contact_is_rejected() {
     assert!(
         !checker
             .is_contact(
-                id("macro|changed@example.com"),
-                id("macro|reader@example.com")
+                &id("macro|changed@example.com"),
+                &id("macro|reader@example.com")
             )
             .await
             .unwrap()

@@ -3,12 +3,11 @@ import { decodeCrmViewParam, encodeCrmViewParam } from './saved-view-codec';
 import { parseTeamViews } from './team-view-codec';
 
 describe('CRM saved state boundary', () => {
-  it('round trips Unicode and explicit ungrouped layouts', () => {
+  it('round trips Unicode', () => {
     const view = {
       kind: 'crm' as const,
       searchText: 'Zoë 日本',
-      groupBy: null,
-      stageFilter: ['qualified'],
+      sort: ['name'],
     };
     expect(decodeCrmViewParam(encodeCrmViewParam(view))).toEqual(view);
   });
@@ -22,10 +21,16 @@ describe('CRM saved state boundary', () => {
         btoa(JSON.stringify({ kind: 'crm', viewMode: 'board' }))
       )
     ).toEqual({ kind: 'crm', viewMode: 'board' });
+    // Views saved while companies had their own Stage and Owner still open.
+    const staged = {
+      kind: 'crm',
+      groupBy: 7,
+      stageFilter: 42,
+      ownerFilter: [false],
+    };
+    expect(decodeCrmViewParam(btoa(JSON.stringify(staged)))).toEqual(staged);
   });
   it.each([
-    { stageFilter: 42 },
-    { ownerFilter: [false] },
     { sort: 'updated_at' },
     { clientFilters: [] },
     { clientFilters: { and: 'company-stage' } },

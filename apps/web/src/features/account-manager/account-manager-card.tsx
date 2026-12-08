@@ -11,6 +11,7 @@ import {
 } from '@queries/account-managers/account-managers';
 import type { AccountManagerGrant } from '@service-storage/generated/schemas/accountManagerGrant';
 import { Button, Dialog, Panel } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { match, P } from 'ts-pattern';
 import { AccountManagerCardFrame } from './account-manager-card-frame';
@@ -25,7 +26,9 @@ export function AccountManagerCard(props: { grantId: string }) {
 
   return (
     <AccountManagerCardFrame>
-      <Suspense>
+      <Suspense
+        fallback={<Skeleton.Section label={t('common.loading')} count={3} />}
+      >
         <Show
           when={grantQuery.data}
           fallback={
@@ -140,7 +143,7 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
         <Show when={props.grant.status === 'pending' && !askedByViewer()}>
           <Button
             size="sm"
-            variant="primary"
+            variant="secondary"
             disabled={busy()}
             onClick={() => setConfirming(true)}
           >
@@ -180,7 +183,7 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
         <Show when={props.grant.status === 'approved' && isManager()}>
           <Button
             size="sm"
-            variant="primary"
+            variant="secondary"
             disabled={busy()}
             onClick={reveal}
           >

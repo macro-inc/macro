@@ -33,6 +33,7 @@ import { formatLetterSpacing, formatLineHeight } from '../core/type';
 import type { Patch } from '../primitives/create-fig-editor';
 import { BooleanButtons, BooleanMenu } from './boolean-controls';
 import { ColorPicker } from './color-picker';
+import { CopyIconButton } from './copy-icon-button';
 import { NumberField, ParsedField, TextField } from './design-fields';
 import { EffectList } from './effect-controls';
 import { LayoutSection, PositionSection } from './geometry-sections';
@@ -228,7 +229,8 @@ export function DesignPanel(props: {
   onBoolean?: (operation: BooleanOperation) => void;
   onFlatten?: () => void;
   onCreateComponent?: () => void;
-  onCopyText: (text: string) => void;
+  /** Copies text for a copy button, which checks in place. */
+  onCopyText: (text: string) => unknown;
   /** Font families the document uses. */
   fontFamilies?: readonly string[];
   /** The Type section's font picker and "Mixed" values. */
@@ -614,14 +616,12 @@ export function DesignPanel(props: {
                           {t().characters}
                           {t().truncated ? '…' : ''}
                         </p>
-                        <button
-                          type="button"
-                          aria-label="Copy text"
+                        <CopyIconButton
+                          label="Copy text"
                           class="absolute top-1 right-1 rounded p-0.5 text-ink-muted hover:text-ink"
-                          onClick={() => props.onCopyText(t().characters)}
-                        >
-                          <Copy class="size-3" />
-                        </button>
+                          icon={<Copy class="size-3" />}
+                          onCopy={() => props.onCopyText(t().characters)}
+                        />
                       </div>
                     </details>
                   </Section>
@@ -828,7 +828,7 @@ export function DesignPanel(props: {
   );
 }
 
-function CodeTab(props: { info: NodeInfo; onCopy: (text: string) => void }) {
+function CodeTab(props: { info: NodeInfo; onCopy: (text: string) => unknown }) {
   const css = () => cssFor(props.info).join('\n');
   return (
     <Section title="CSS">
@@ -839,14 +839,12 @@ function CodeTab(props: { info: NodeInfo; onCopy: (text: string) => void }) {
         >
           {css()}
         </pre>
-        <button
-          type="button"
-          aria-label="Copy CSS"
+        <CopyIconButton
+          label="Copy CSS"
           class="absolute top-1 right-1 rounded p-0.5 text-ink-muted hover:text-ink"
-          onClick={() => props.onCopy(css())}
-        >
-          <Copy class="size-3" />
-        </button>
+          icon={<Copy class="size-3" />}
+          onCopy={() => props.onCopy(css())}
+        />
       </div>
     </Section>
   );

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO imap_move_reservations (link_id, folder_id, message_id, fingerprint, reserved_at)\n            SELECT\n                $1,\n                d.folder_id,\n                d.message_id,\n                decode(d.fingerprint, 'base64'),\n                $3\n            FROM jsonb_to_recordset($2::jsonb) AS d (folder_id text, message_id text, fingerprint text)\n            ON CONFLICT (link_id, folder_id, message_id) DO UPDATE SET\n                fingerprint = EXCLUDED.fingerprint\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3032996c70d1f8be5603721944654fa9e7fe96fa967efcc3514d2fe2752751a5"
+}

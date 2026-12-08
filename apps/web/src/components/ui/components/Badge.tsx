@@ -123,15 +123,21 @@ export function Badge(props: BadgeProps) {
  * @dont Do not pin it over a corner of the control or its icon.
  */
 export function CountBadge(
-  props: Omit<ComponentProps<'span'>, 'children'> & { count: number }
+  props: Omit<ComponentProps<'span'>, 'children'> & {
+    count: number;
+    variant?: 'accent' | 'neutral';
+  }
 ) {
-  const [local, others] = splitProps(props, ['count', 'class']);
+  const [local, others] = splitProps(props, ['count', 'variant', 'class']);
   return (
     <Show when={local.count > 0}>
       <span
         data-slot="count-badge"
         class={cn(
-          'inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-accent px-1 text-xxs font-medium leading-none tabular-nums text-button-accent-ink',
+          'inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-xxs font-medium leading-none tabular-nums',
+          local.variant === 'neutral'
+            ? 'bg-control text-ink-muted'
+            : 'bg-accent text-button-accent-ink',
           local.class
         )}
         {...others}

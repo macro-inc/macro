@@ -1,0 +1,34 @@
+[package]
+name = "documents_cli"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+anyhow = {workspace = true}
+aws-sdk-s3 = {workspace = true}
+aws-sdk-secretsmanager = {workspace = true}
+clap = {workspace = true, features = ["derive"]}
+documents_core = {workspace = true, features = ["ai_tools", "schema", "document_create", "document_create_adapters", "service"]}
+documents_outbound = {workspace = true, features = ["ai_tools", "schema", "backfill_binary", "document_create", "document_create_adapters", "markdown_init", "service"]}
+lexical_client = {workspace = true}
+service_urls = { workspace = true }
+macro_aws_config = {workspace = true, features = ["s3"]}
+macro_entrypoint = {workspace = true}
+macro_env = {workspace = true}
+macro_env_var = {workspace = true}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
+sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
+sync_service_client = {workspace = true}
+tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
+tracing = {workspace = true}
+tracing-subscriber = {workspace = true}
+url = {workspace = true}
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+kafka_util = {workspace = true}
+macro_event_broker_core = {workspace = true}
+macro_event_broker_inbound = { workspace = true }
+rdkafka = {workspace = true, features = ["cmake-build", "libz-static", "ssl-vendored", "tokio"]}
+serde_json = {workspace = true}

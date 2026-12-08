@@ -60,8 +60,16 @@ export const settings = {
       id: 'SX-08',
       name: 'Provider consent return route',
       opened:
-        '/app/inbox-link-callback?link_id=... (web redirect); macro:///inbox-link-callback (desktop); native auth session (mobile)',
+        '/app/inbox-link-callback?link_id=... (web redirect); macro:///inbox-link-callback, opened by the browser page SX-121 (desktop); native auth session (mobile)',
       viewports: BOTH_VIEWPORTS,
+    },
+    {
+      id: 'SX-121',
+      name: "Desktop consent's browser page (says how the connect ended, opens the app)",
+      opened:
+        '/app/inbox-link-return.html?link_id=... in the system browser, the return URL of a desktop connect',
+      viewports: ['desktop'],
+      needs: 'a desktop build to receive the macro:// callback',
     },
     {
       id: 'SX-100',
@@ -478,7 +486,7 @@ export const settings = {
       trigger:
         'dialog "Connect email", button "Gmail" or "Outlook / Microsoft 365"',
       source: [
-        'src/features/inbox/AddInboxDialog.tsx',
+        'src/features/inbox/AddInboxFlow.tsx',
         'src/lib/core/email-link/ProviderDialog.tsx',
       ],
     },
@@ -488,7 +496,7 @@ export const settings = {
       fn: ['F-006'],
       action: 'Cancel the Add inbox dialog',
       trigger: 'button "Cancel" / dismiss',
-      source: ['src/features/inbox/AddInboxDialog.tsx'],
+      source: ['src/features/inbox/AddInboxFlow.tsx'],
     },
     {
       id: 'AX-031',
@@ -531,6 +539,20 @@ export const settings = {
       trigger: 'browser redirect with email_link_notice=admin_consent_granted',
       source: ['src/features/auth/EmailAuth.tsx'],
       providers: ['outlook'],
+    },
+    {
+      id: 'AX-328',
+      surface: 'SX-121',
+      fn: ['F-001', 'F-002', 'F-006'],
+      action:
+        'Return to the app from the browser page; a callback the app already handled only brings the app forward',
+      trigger:
+        'the page opens macro:///inbox-link-callback itself; link "Return to Macro"',
+      source: [
+        'src/lib/core/email-link/desktop-return-page.ts',
+        'src/lib/core/email-link/return-layout.ts',
+        'src/lib/tauri/navigation.ts',
+      ],
     },
     {
       id: 'AX-034',
@@ -726,10 +748,10 @@ export const settings = {
       id: 'STX-001',
       surface: 'SX-01',
       fn: ['F-189'],
-      state: '"Loading accounts…"',
+      state: '"Loading accounts"',
       trigger: 'links query pending',
       source: ['src/features/settings/email-settings.tsx'],
-      note: 'tested: the "Loading accounts…" of Read receipts, which reads the same list; the Accounts section shows its own only when the list was never read',
+      note: 'tested: the "Loading accounts" of Read receipts, which reads the same list; the Accounts section shows its own only when the list was never read',
     },
     {
       id: 'STX-002',
@@ -743,7 +765,7 @@ export const settings = {
       id: 'STX-003',
       surface: 'SX-01',
       fn: ['F-148'],
-      state: '"Loading signatures…" / "Loading signature…"',
+      state: '"Loading signatures"',
       trigger: 'links query pending',
       source: ['src/features/settings/email-settings.tsx'],
     },
@@ -828,9 +850,17 @@ export const settings = {
       surface: 'SX-01',
       fn: ['F-009'],
       state:
-        'Toast "Inbox removed" / "Failed to remove inbox. Please try again."',
-      trigger: 'DELETE /email/links/{id} result',
-      source: ['src/features/settings/Email.tsx'],
+        'Toast "<address> removed" after owned inbox deletion / "Inbox removed" after shared access removal / "Failed to remove inbox. Please try again."',
+      trigger:
+        'Owned inbox disappears after this tab requested removal / DELETE /email/links/{id} result',
+      source: [
+        'src/features/settings/Email.tsx',
+        'src/lib/queries/email/link.ts',
+      ],
+      toasts: [
+        'src/lib/queries/email/link.ts#emailAccounts.removed',
+        'src/lib/queries/email/link.ts#Inbox removed',
+      ],
     },
     {
       id: 'STX-011',
@@ -904,7 +934,7 @@ export const settings = {
       surface: 'SX-03',
       fn: ['F-157'],
       state:
-        'Toast "Calendar turned off" / "Failed to turn off calendar. Please try again."',
+        'The dialog closes and the inbox offers "Enable calendar for <address>" in place of Turn off (no notice); toast "Failed to turn off calendar. Please try again." when the request fails',
       trigger: 'turn-off result',
       source: ['src/features/calendar/components/TurnOffCalendarDialog.tsx'],
     },
@@ -935,7 +965,7 @@ export const settings = {
       surface: 'SX-04',
       fn: ['F-151'],
       state:
-        'Toasts "Signature imported from Gmail", "No signature found in Gmail", "Failed to import signature. Please try again."; inline "Couldn\'t import images from your Gmail signature. …"; button "Importing…"',
+        'The imported signature shows in the editor (no notice); toasts "No signature found in Gmail", "Failed to import signature. Please try again."; inline "Couldn\'t import images from your Gmail signature. …"; button "Importing…"',
       trigger: 'import result',
       source: [
         'src/features/settings/SignatureSection.tsx',
@@ -1014,12 +1044,12 @@ export const settings = {
       surface: 'SX-06',
       fn: ['F-006'],
       state:
-        'toast: "Failed to start inbox connection"; "Too many inbox connections in progress." on 429',
+        'toast: "Failed to start inbox connection"; "Too many inbox connections in progress" with "Try again at <time>" on 429',
       trigger: 'POST /auth/link/gmail|outlook failed',
       source: ['src/lib/core/email-link/index.ts'],
       toasts: [
         'src/lib/core/email-link/index.ts#Failed to start inbox connection',
-        'src/lib/core/email-link/index.ts#TOO_MANY_PENDING_LINKS_MESSAGE',
+        'src/lib/core/email-link/index.ts#Too many inbox connections in progress',
       ],
     },
     {
@@ -1092,6 +1122,24 @@ export const settings = {
         'src/features/auth/EmailAuth.tsx',
       ],
       toasts: ['src/lib/core/email-link/link-outcome.ts#Account not connected'],
+    },
+    {
+      id: 'STX-978',
+      surface: 'SX-121',
+      fn: ['F-001', 'F-002'],
+      state:
+        '"Authorization finished. Return to Macro to finish connecting your inbox." with "Return to Macro"',
+      trigger: 'desktop consent returned with a link_id',
+      source: ['src/lib/core/email-link/desktop-return-page.ts'],
+    },
+    {
+      id: 'STX-979',
+      surface: 'SX-121',
+      fn: ['F-006'],
+      state:
+        'How the connect ended ("Connection canceled.", "This sign-in expired before it finished.", admin approval required, email permissions not granted, not connected) with "Return to Macro"',
+      trigger: 'desktop consent returned with email_link_error',
+      source: ['src/lib/core/email-link/desktop-return-page.ts'],
     },
     {
       id: 'STX-024',

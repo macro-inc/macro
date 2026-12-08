@@ -2,6 +2,7 @@ import { DEFAULT_TASK_COMPOSER_PROPERTY_IDS } from '@app/features/task-composer/
 import { toast } from '@core/component/Toast/Toast';
 import { createTaskWithInitialSnapshot } from '@core/util/create';
 import { filterMap } from '@core/util/list';
+import { withAtMostOneAgent } from '@property/agent-assignee/agent-assignee';
 import {
   propertyApiValuesToNormalized,
   propertyValueToApi,
@@ -74,14 +75,17 @@ export function taskComposerProjectValue(projectId: string): PropertyApiValues {
   };
 }
 
-/** The default property values a fresh task composer starts from. */
+/**
+ * The default property values a fresh task composer starts from. A task holds
+ * at most one agent, so only the first agent among the assignees stays.
+ */
 export function defaultTaskPropertyValues(
   assigneeIds: string[]
 ): Record<string, PropertyApiValues> {
   return {
     [SYSTEM_PROPERTY_IDS.ASSIGNEES]: {
       valueType: 'ENTITY' as const,
-      refs: [...new Set(assigneeIds)].map((entity_id) => ({
+      refs: withAtMostOneAgent([...new Set(assigneeIds)]).map((entity_id) => ({
         entity_id,
         entity_type: 'USER' as const,
       })),
@@ -282,7 +286,7 @@ export function createTaskComposerProperties(args: {
   >([]);
   const propertyDefinitions = () => {
     const fetched = systemPropertiesQuery.isSuccess
-      ? systemPropertiesQuery.data
+      ? (systemPropertiesQuery.data ?? [])
       : [];
     return [
       ...fetched,
@@ -379,10 +383,13 @@ export function createTaskComposerProperties(args: {
       return;
     setVisiblePropertyIds((current) => [...current, id]);
   };
+  // Start Date's pill comes with the Due Date pill, never added on its own.
   const writableProperties = () =>
-    availableDefinitions().map((definition) =>
-      toPropertyDefinitionDomain(definition, options().get(definition.id))
-    );
+    availableDefinitions()
+      .filter((definition) => definition.id !== SYSTEM_PROPERTY_IDS.START_DATE)
+      .map((definition) =>
+        toPropertyDefinitionDomain(definition, options().get(definition.id))
+      );
   const availableProperties = () =>
     writableProperties().filter(
       (definition) => !args.hiddenPropertyIds?.includes(definition.id)
@@ -406,9 +413,14 @@ export function createTaskComposerProperties(args: {
         args.values?.() ?? propertyValues,
         options()
       ),
+      ...(timedDraft(definition.id) ? { hasTime: true } : {}),
       options: options().get(definition.id),
     } as Property;
   };
+  function timedDraft(definitionId: string) {
+    const value = (args.values?.() ?? propertyValues)[definitionId];
+    return value?.valueType === 'DATE' && value.hasTime === true;
+  }
   const properties = (): Property[] => filterMap(visibleIds(), draftProperty);
   /**
    * The pills plus the properties the host edits with its own control. An
@@ -421,12 +433,17 @@ export function createTaskComposerProperties(args: {
       draftProperty
     );
 
+  // A set by path would merge the new value into the old one and keep the
+  // fields it leaves out, such as a date's time once the time is removed.
+  const setPropertyValue = (id: string, value: PropertyApiValues) =>
+    setPropertyValues({ [id]: value });
+
   const saveHandler: PropertySaveHandler = {
     saveProperty: async (property: Property, value: PropertyApiValues) => {
-      setPropertyValues(property.propertyDefinitionId, value);
+      setPropertyValue(property.propertyDefinitionId, value);
     },
     saveDate: async (property: Property, date: Date) => {
-      setPropertyValues(property.propertyDefinitionId, {
+      setPropertyValue(property.propertyDefinitionId, {
         valueType: 'DATE',
         value: date,
       });
@@ -463,7 +480,9 @@ export function createTaskComposerProperties(args: {
   return {
     propertyValues,
     setPropertyValues,
+    setPropertyValue,
     properties,
+    draftProperty,
     draftProperties,
     visiblePropertyIds,
     setVisiblePropertyIds,

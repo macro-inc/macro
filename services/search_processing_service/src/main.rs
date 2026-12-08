@@ -26,12 +26,7 @@ use crate::{
 use anyhow::Context;
 use config::{Config, Environment};
 use lexical_client::LexicalClient;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthorizationState, NoopMacroAuthJwtValidator,
-    PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
 use macro_entrypoint::MacroEntrypoint;
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
 use opensearch_client::OpensearchClient;
 #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
 use rust_embed::RustEmbed;
@@ -40,6 +35,17 @@ use sqlx::postgres::PgPoolOptions;
 #[cfg(feature = "processing")]
 use tokio_retry::{Retry, strategy::FixedInterval};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::NoopMacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 mod api;
 mod config;
@@ -59,15 +65,22 @@ pub type BackfillServiceImpl =
 
 /// Production wiring for the authoritative agent-session search projection.
 pub type AgentSessionIndexer = domain::agent_session_index::AgentSessionIndexService<
-    agent_session::domain::search::indexing::SearchSnapshotServiceImpl<
-        agent_session::outbound::postgres::search::PgSearchIndexingRepo,
-        agent_fold::domain::service::FoldedMessageService<
-            agent_session::outbound::postgres::PgAgentSessionRepo<
-                bots::outbound::pg_bots_repo::PgBotsRepo,
+    agent_session_core::search::indexing::SearchSnapshotServiceImpl<
+        agent_session_outbound::postgres::search::PgSearchIndexingRepo,
+        agent_fold_core::service::FoldedMessageService<
+            agent_session_outbound::postgres::PgAgentSessionRepo<
+                bots_outbound::pg_bots_repo::PgBotsRepo,
             >,
         >,
     >,
     outbound::agent_session_search::OpenSearchAgentSessionIndex,
+>;
+
+/// Production wiring for fenced email search indexing.
+pub type EmailIndexer = domain::email_index::EmailIndexService<
+    outbound::email_index_source::PgEmailIndexSource,
+    outbound::email_thread_leases::PgEmailThreadLeases,
+    outbound::email_search::OpenSearchEmailIndex,
 >;
 
 /// Production wiring for the email attachment status backfill.
@@ -117,6 +130,10 @@ struct PdfiumLib;
 #[cfg(feature = "processing")]
 const CONSUMER_RESTART_DELAY: Duration = Duration::from_secs(5);
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+/// Upper bound on Tokio runtime teardown after workers, consumers, publishes,
+/// and telemetry have already drained, so an abandoned blocking parse
+/// (PDF/design) cannot delay process exit past ECS's `stopTimeout`.
+pub(crate) const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[cfg(feature = "processing")]
 async fn supervise_event_consumer<L: Lane>(
@@ -184,8 +201,17 @@ async fn supervise_event_consumer<L: Lane>(
     );
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .context("building tokio runtime")?;
+    let result = runtime.block_on(run());
+    runtime.shutdown_timeout(RUNTIME_SHUTDOWN_TIMEOUT);
+    result
+}
+
+async fn run() -> anyhow::Result<()> {
     let telemetry = MacroEntrypoint::default().init();
 
     // Parse our configuration from the environment.
@@ -217,14 +243,15 @@ async fn main() -> anyhow::Result<()> {
             api_key: config.internal_api_key.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db.clone())),
     )));
 
     let aws_config = macro_aws_config::get_macro_aws_config().await;
     let search_event_queue = macro_queues::SearchEventQueue::new();
-    let sqs_client = sqs_client::SQS::new(aws_sdk_sqs::Client::new(&aws_config))
-        .search_event_queue(&search_event_queue);
+    let raw_sqs_client = aws_sdk_sqs::Client::new(&aws_config);
+    let sqs_client =
+        sqs_client::SQS::new(raw_sqs_client.clone()).search_event_queue(&search_event_queue);
 
     let s3_client = Arc::new(s3_client::S3::new(macro_aws_config::s3_client().await));
 
@@ -257,12 +284,12 @@ async fn main() -> anyhow::Result<()> {
 
     let sqs_client = Arc::new(sqs_client);
 
-    let session_repo = agent_session::outbound::postgres::PgAgentSessionRepo::new(
+    let session_repo = agent_session_outbound::postgres::PgAgentSessionRepo::new(
         db.clone(),
         entity_registry_db_utils::OwnedEntityRegistrar::new(
-            entity_registry::OwnerGrantPolicy::new(bots::outbound::pg_bots_repo::PgBotsRepo::new(
-                db.clone(),
-            )),
+            entity_registry_core::OwnerGrantPolicy::new(
+                bots_outbound::pg_bots_repo::PgBotsRepo::new(db.clone()),
+            ),
         ),
     );
     // Waiting advisory locks must not exhaust the pool used to read ACP logs.
@@ -270,14 +297,27 @@ async fn main() -> anyhow::Result<()> {
         .max_connections(10)
         .connect_lazy(config.database_url.as_ref())?;
     let agent_session_indexer = Arc::new(AgentSessionIndexer::new(
-        agent_session::domain::search::indexing::SearchSnapshotServiceImpl::new(
-            agent_session::outbound::postgres::search::PgSearchIndexingRepo::new(
+        agent_session_core::search::indexing::SearchSnapshotServiceImpl::new(
+            agent_session_outbound::postgres::search::PgSearchIndexingRepo::new(
                 db.clone(),
                 session_lock_pool,
             ),
-            agent_fold::domain::service::FoldedMessageService::new(session_repo),
+            agent_fold_core::service::FoldedMessageService::new(session_repo),
         ),
         outbound::agent_session_search::OpenSearchAgentSessionIndex(opensearch_client.clone()),
+    ));
+
+    // Every email writer leases its threads on the primary and reads the
+    // primary, so its version covers every change committed before it.
+    let email_indexer = Arc::new(EmailIndexer::new(
+        outbound::email_index_source::PgEmailIndexSource::new(db.clone()),
+        outbound::email_thread_leases::PgEmailThreadLeases::new(
+            <sqlx::postgres::PgConnectOptions as std::str::FromStr>::from_str(
+                config.database_url.as_ref(),
+            )?,
+            config.backfill_max_in_flight,
+        ),
+        outbound::email_search::OpenSearchEmailIndex::new(opensearch_client.clone()),
     ));
 
     let dynamodb_client = aws_sdk_dynamodb::Client::new(&aws_config);
@@ -311,7 +351,11 @@ async fn main() -> anyhow::Result<()> {
     let backfill_service = Arc::new(BackfillOrchestrator::new(
         PgBackfillSource::new(backfill_db, db.clone(), config.backfill_page_sizes()?),
         SqsSearchEventPublisher::new(sqs_client.clone()),
-        DirectPropertyBackfillIndexer::new(db.clone(), opensearch_client.clone()),
+        DirectPropertyBackfillIndexer::new(
+            db.clone(),
+            opensearch_client.clone(),
+            email_indexer.clone(),
+        ),
         backfill_gate.clone(),
     ));
 
@@ -332,7 +376,7 @@ async fn main() -> anyhow::Result<()> {
     let macro_event_broker = MacroEventBrokerService::new(
         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
-        event_broker_tracker.clone(),
+        macro_event_broker_outbound::spawner::TrackedSpawner::new(event_broker_tracker.clone()),
     );
 
     #[cfg(feature = "processing")]
@@ -352,9 +396,15 @@ async fn main() -> anyhow::Result<()> {
             config.lexical_service_url.clone(),
         ));
 
+        let live_word = Arc::new(outbound::live_word::LiveWordReader::new(
+            service_urls::DocumentStorageServiceUrl::new()?.to_string(),
+            config.internal_api_key.to_string(),
+        )?);
+
+        let search_event_queue_url = search_event_queue.to_string();
         let worker = sqs_worker::SQSWorker::new(
-            aws_sdk_sqs::Client::new(&aws_config),
-            search_event_queue.to_string(),
+            raw_sqs_client.clone(),
+            search_event_queue_url.clone(),
             config.queue_max_messages,
             config.queue_wait_time_seconds,
         );
@@ -362,11 +412,13 @@ async fn main() -> anyhow::Result<()> {
 
         let kafka_processing_context = KafkaProcessingContext {
             agent_session_indexer: agent_session_indexer.clone(),
+            email_indexer: email_indexer.clone(),
             db: db.clone(),
             opensearch_client: opensearch_client.clone(),
             s3_client: s3_client.clone(),
             document_storage_bucket: config.document_storage_bucket.to_string(),
             lexical_client: lexical_client.clone(),
+            live_word: live_word.clone(),
             calendar_search_enabled: config.calendar_search_enabled,
             mailbox_deletes: process::email::mailbox_delete::MailboxDeletes::new(
                 opensearch_client.clone(),
@@ -378,11 +430,15 @@ async fn main() -> anyhow::Result<()> {
         };
         let search_processing_context = SearchProcessingContext {
             db: db.clone(),
+            email_indexer: email_indexer.clone(),
             worker: Arc::new(worker.clone()),
+            sqs_client: raw_sqs_client,
+            search_event_queue_url,
             document_storage_bucket: config.document_storage_bucket.to_string(),
             s3_client: s3_client.clone(),
             opensearch_client: opensearch_client.clone(),
             lexical_client,
+            live_word,
             calendar_search_enabled: config.calendar_search_enabled,
             broker_events: kafka_processing_context.clone(),
             backfill_gate: backfill_gate.clone(),

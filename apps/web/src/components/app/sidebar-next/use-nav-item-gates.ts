@@ -1,6 +1,5 @@
 import { useActivityFeedFlag } from '@app/features/activity/use-activity-feed-flag';
-import { useNewHomeMode } from '@app/features/new-home/use-new-home-mode';
-import { useUnifiedNotificationsFlag } from '@app/features/notifications-inbox/use-unified-notifications-flag';
+import { useCustomersEntry } from '@app/features/crm/customers-entry';
 import { useSuggestionsFlag } from '@app/features/suggestions/use-suggestions-flag';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
@@ -10,7 +9,6 @@ import {
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
 import { useCurrentTeamQuery } from '@queries/team/teams';
-import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import { type Accessor, createMemo } from 'solid-js';
 import type { NavItemGates } from './nav-items';
 import { useSidebarPrefs } from './use-sidebar-prefs';
@@ -21,21 +19,18 @@ import { useSidebarPrefs } from './use-sidebar-prefs';
  * agree about which apps exist.
  */
 export function useNavItemGates(): Accessor<NavItemGates> {
-  const notifications = useUnifiedNotificationsFlag();
-  const homeMode = useNewHomeMode();
   const suggestions = useSuggestionsFlag();
   const reviews = useFeatureFlag(enableTasksReviews);
   const activity = useActivityFeedFlag();
   const passwords = useFeatureFlag(enablePasswords);
   const team = useCurrentTeamQuery(() => passwords().enabled);
   const external = useFeatureFlag(enableWhatsappLinked);
+  const customers = useCustomersEntry();
   const { prefs } = useSidebarPrefs();
 
   return createMemo(() => ({
-    showNotifications: notifications(),
-    homeMode: homeMode(),
     showForYou: suggestions(),
-    showCustomers: crmAccessAllowed(),
+    showCustomers: customers(),
     showCalls: ENABLE_CALLS,
     showReviews: reviews().enabled,
     showActivity: activity(),

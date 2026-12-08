@@ -3,8 +3,8 @@ import { Suspense } from 'solid-js';
 import {
   DocumentPreviewContent,
   type DocumentPreviewContentProps,
+  DocumentPreviewSkeleton,
 } from './DocumentPreview';
-import { DocumentPreviewSkeleton } from './DocumentPreviewSkeleton';
 
 /**
  * The preview card as a bottom sheet. `HoverCard` renders nothing on touch

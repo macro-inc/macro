@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { activeElement } from '@app/signal/focus';
 import { MessageCommentsProvider } from '@block-md/comments/MessageCommentsProvider';
@@ -100,6 +101,7 @@ import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { isIOS } from '@solid-primitives/platform';
 import { createCallback } from '@solid-primitives/rootless';
 import { debounce } from '@solid-primitives/scheduled';
+import { Skeleton } from '@ui';
 import { $getRoot, $isElementNode, type EditorState } from 'lexical';
 import {
   type Accessor,
@@ -741,21 +743,20 @@ export function MarkdownEditor(props: {
           style={{ height: `${clickTargetHeight()}px` }}
         />
         <Show when={isMarkdownEditorLoading(editorReady(), editorError())}>
-          <div
-            aria-hidden="true"
-            class="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2.5 pt-1"
+          <Skeleton.Root
+            label={t('documentLoading.document')}
+            class="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-4"
           >
-            <div class="skeleton-shimmer h-2.5 w-full rounded-full bg-skeleton" />
-            <div class="skeleton-shimmer h-2.5 w-full rounded-full bg-skeleton" />
-            <div class="skeleton-shimmer h-2.5 w-2/3 rounded-full bg-skeleton" />
-          </div>
+            <Skeleton.Text lines={4} size="base" />
+            <Skeleton.Text lines={3} size="base" />
+          </Skeleton.Root>
         </Show>
         <Show when={editorReady() && isBlankMarkdown()}>
           <div class="pointer-events-none text-ink-placeholder absolute top-0">
             {getBlankMarkdownPlaceholder(canEdit())}
           </div>
         </Show>
-        <Suspense>
+        <Suspense fallback={null}>
           <BlameTooltip state={blameTooltipStore} documentId={blockId} />
         </Suspense>
         <HighlightLayer
@@ -826,7 +827,7 @@ export function MarkdownEditor(props: {
         </Show>
 
         <Show when={ENABLE_MARKDOWN_COMMENTS && authenticated() === true}>
-          <Suspense>
+          <Suspense fallback={null}>
             <MessageCommentsProvider
               activeComment={activeCommentIdParam}
               loroManager={props.loroManager}

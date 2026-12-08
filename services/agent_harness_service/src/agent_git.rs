@@ -1,4 +1,4 @@
-//! Agent teammates' workspace repos (`crates/agent_git`): smart HTTP and the
+//! Agent teammates' workspace repos (`crates/ai/teammates/agent_git`): smart HTTP and the
 //! internal create/ensure/delete API, under the `/agent-git` gateway prefix.
 //!
 //! The bare repos live under `REPO_STORAGE_ROOT`, the EFS volume every
@@ -10,22 +10,37 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use agent_git::domain::models::{GitProcessLimits, RepoLimits};
-use agent_git::domain::service::{AgentGitAdapters, AgentGitServiceImpl};
-use agent_git::domain::template::WORKSPACE_TEMPLATE;
-use agent_git::inbound::http::{AgentGitRouterState, agent_git_router};
-use agent_git::outbound::bare_repo_store::BareRepoStore;
-use agent_git::outbound::git_http_backend::{GIT_REQUEST_DEADLINE, GitHttpBackend};
-use agent_git::outbound::pg_repo_repository::PgRepoRepository;
-use agent_git::outbound::push_rate_limiter::PgPushRateLimiter;
-use agent_git::outbound::repo_directories::RepoDirectories;
-use agent_git::outbound::team_admins::TeamRepositoryAdmins;
+use agent_git_core::migrations::service::BrainMigrationService;
+use agent_git_core::template::WORKSPACE_TEMPLATE;
+use agent_git_outbound::bare_repo_store::BareRepoStore;
+use agent_git_outbound::pg_repo_repository::PgRepoRepository;
+use agent_git_outbound::push_rate_limiter::PgPushRateLimiter;
+use agent_git_outbound::repo_directories::RepoDirectories;
+use agent_git_outbound::team_admins::TeamRepositoryAdmins;
 use axum::Router;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
-use macro_service_urls::AgentGitServiceUrl;
+use service_urls::AgentGitServiceUrl;
 use sqlx::PgPool;
 use tokio_util::task::TaskTracker;
 use tower_http::trace::TraceLayer;
+use {agent_git_core::models::GitProcessLimits, agent_git_core::models::RepoLimits};
+use {agent_git_core::service::AgentGitAdapters, agent_git_core::service::AgentGitServiceImpl};
+use {
+    agent_git_inbound::http::AgentGitRouterState, agent_git_inbound::http::agent_git_router,
+    agent_git_inbound::http::clone_token_router,
+};
+use {
+    agent_git_inbound::http::migrations::BrainMigrationsRouterState,
+    agent_git_inbound::http::migrations::IndexAfterPush,
+    agent_git_inbound::http::migrations::brain_migrations_router,
+};
+use {
+    agent_git_outbound::git_http_backend::GIT_REQUEST_DEADLINE,
+    agent_git_outbound::git_http_backend::GitHttpBackend,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 #[cfg(test)]
 mod test;
@@ -52,7 +67,7 @@ pub(crate) async fn router<Auth>(
     pool: PgPool,
     authorization: MacroAuthorizationState<Auth>,
     git_tasks: TaskTracker,
-    feature_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+    feature_flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
 ) -> anyhow::Result<Router>
 where
     Auth: MacroAuthorizationService,
@@ -69,11 +84,15 @@ where
         );
     }
     let directories = RepoDirectories::new(settings.repo_storage_root.to_path_buf());
+    let migrations = Arc::new(BrainMigrationService::new(
+        PgRepoRepository::new(pool.clone()),
+        BareRepoStore::new(directories.clone()),
+    ));
     let service = AgentGitServiceImpl::new(
         AgentGitAdapters {
             repos: PgRepoRepository::new(pool.clone()),
             store: BareRepoStore::new(directories.clone()),
-            admins: TeamRepositoryAdmins::new(teams::outbound::team_repo::TeamRepositoryImpl::new(
+            admins: TeamRepositoryAdmins::new(teams_outbound::team_repo::TeamRepositoryImpl::new(
                 pool.clone(),
             )),
             limiter: PgPushRateLimiter::new(pool.clone(), settings.pushes_per_minute),
@@ -88,11 +107,19 @@ where
         WORKSPACE_TEMPLATE,
     );
     let public_base_url = AgentGitServiceUrl::new()?.to_string();
-    let routes = agent_git_router(AgentGitRouterState::new(
+    let state = AgentGitRouterState::new(
         Arc::new(service),
-        authorization,
+        authorization.clone(),
         public_base_url.trim_end_matches('/').to_owned(),
-    ));
+        Arc::new(IndexAfterPush(Arc::clone(&migrations))),
+    );
+    // The web app mints clone tokens; git's endpoints get no CORS.
+    let routes = agent_git_router(state.clone())
+        .merge(clone_token_router(state).layer(macro_cors::cors_layer()))
+        .merge(brain_migrations_router(BrainMigrationsRouterState::new(
+            migrations,
+            authorization,
+        )));
     // No compression layer: pack streams are already compressed.
     Ok(Router::new().nest(GATEWAY_PATH_PREFIX, routes).layer(
         TraceLayer::new_for_http()

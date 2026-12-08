@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO agent_session_fanout_slot (session_id, user_id, claimed_at)\n                VALUES ($1, $2, now())\n                ON CONFLICT (session_id) DO UPDATE\n                SET claimed_at = now(), waiting_since = NULL\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9293a2771cc9f46f90efaecd4c2d4058dfbcae6b3b279ddabc8d27041a90f684"
+}

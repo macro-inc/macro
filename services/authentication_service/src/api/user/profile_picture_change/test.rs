@@ -1,6 +1,6 @@
 use axum::http::StatusCode;
 use macro_user_id::user_id::MacroUserIdStr;
-use rate_limit::domain::models::RateLimitExceeded;
+use rate_limit_core::models::RateLimitExceeded;
 use std::time::Duration;
 
 use super::{picture_changed_metadata, throttle_result};

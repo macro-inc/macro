@@ -14,7 +14,7 @@ Implement and verify this plan before adding predicate cursors or local page cha
 
 This plan builds on:
 
-- the generic predicate IR and reference evaluator in `crates/predicate_index`;
+- the generic predicate IR and reference evaluator in `crates/local_cache/predicate_index`;
 - authoritative `index_documents`, `exact_facts`, `integer_facts`, `sort_facts`, and completeness scopes in cache-turso;
 - the durable `mutation_queue` and one-to-one `optimistic_layers` hierarchy;
 - version-3 optimistic projection mutations persisted in `OptimisticSource`;
@@ -393,11 +393,11 @@ In `predicate-index` and `cache-core`:
 
 Primary files:
 
-- `crates/predicate_index/src/lib.rs` and `src/test.rs`;
-- `crates/client/cache-core/src/predicate.rs`;
-- `crates/client/cache-core/src/queue.rs` if source/version handling changes;
-- `crates/client/cache-core/tests/predicate.rs`;
-- `crates/client/cache-core/tests/optimistic.rs`.
+- `crates/local_cache/predicate_index/src/lib.rs` and `src/test.rs`;
+- `crates/local_cache/cache_core/src/predicate.rs`;
+- `crates/local_cache/cache_core/src/queue.rs` if source/version handling changes;
+- `crates/local_cache/cache_core/tests/predicate.rs`;
+- `crates/local_cache/cache_core/tests/optimistic.rs`.
 
 ### Phase 2: Shadow schema and cascades
 
@@ -412,9 +412,9 @@ In `cache-turso`:
 
 Primary files:
 
-- `crates/client/cache-turso/src/storage.rs`;
-- `crates/client/cache-turso/src/storage/test.rs`;
-- `crates/client/cache-turso/tests/storage_conformance.rs`.
+- `crates/local_cache/cache_turso/src/storage.rs`;
+- `crates/local_cache/cache_turso/src/storage/test.rs`;
+- `crates/local_cache/cache_turso/tests/storage_conformance.rs`.
 
 ### Phase 3: Atomic enqueue shadow updates
 
@@ -428,11 +428,11 @@ In cache-core and storage implementations:
 
 Primary files:
 
-- `crates/client/cache-core/src/store.rs`;
-- `crates/client/cache-core/src/engine.rs`;
-- `crates/client/cache-core/tests/mutation_queue.rs`;
-- `crates/client/cache-core/tests/optimistic.rs`;
-- `crates/client/cache-turso/src/storage.rs`;
+- `crates/local_cache/cache_core/src/store.rs`;
+- `crates/local_cache/cache_core/src/engine.rs`;
+- `crates/local_cache/cache_core/tests/mutation_queue.rs`;
+- `crates/local_cache/cache_core/tests/optimistic.rs`;
+- `crates/local_cache/cache_turso/src/storage.rs`;
 - in-memory/test storage implementations and conformance suites.
 
 ### Phase 4: Atomic settlement recomposition
@@ -456,11 +456,11 @@ In cache-turso and cache-core:
 
 Primary files:
 
-- `crates/client/cache-turso/src/storage.rs`;
-- `crates/client/cache-turso/tests/predicate.rs`;
-- `crates/client/cache-core/src/predicate.rs`;
-- `crates/client/cache-core/src/engine.rs`;
-- `crates/client/cache-core/tests/predicate.rs`.
+- `crates/local_cache/cache_turso/src/storage.rs`;
+- `crates/local_cache/cache_turso/tests/predicate.rs`;
+- `crates/local_cache/cache_core/src/predicate.rs`;
+- `crates/local_cache/cache_core/src/engine.rs`;
+- `crates/local_cache/cache_core/tests/predicate.rs`.
 
 ### Phase 6: Browser evidence and cleanup
 

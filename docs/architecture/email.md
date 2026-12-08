@@ -167,7 +167,7 @@ The compose controllers now assemble these smaller responsibilities:
 | Module | Responsibility and boundary |
 | --- | --- |
 | `attachment-persistence.ts` | Upload/remove operations and completion tracking. Receives attachment state and three transport capabilities. A saved attachment ID does not mean its content upload has finished; every save waits for outstanding uploads. |
-| `email-send-schedule.ts` | Confirmed send time, pending changes, unscheduling and archive feedback. Send Later and schedule updates save the draft first, then schedule it through the REST endpoint. Cancellation only unlocks editing after confirmation. |
+| `email-send-schedule.ts` | Confirmed send time, pending changes, unscheduling and archive feedback. An initial schedule waits for its draft save to commit while the queue can advance, then calls the REST endpoint. Schedule updates use the confirmed draft identity. Cancellation only unlocks editing after confirmation. |
 | `draft-session.ts` / `draft-persistence.ts` | Shared draft identity, queued-write status, rejection policy, and save/delete ordering. Server identity and a committed latest save are separate facts; uploads and updates to existing legacy schedules wait for a committed save. |
 | `send-readiness.ts` | Outbox admission allows offline delivery with complete attachment references and rejects unfinished uploads. A failed, unconfirmed or pending draft sync never blocks an outbox send: the send carries the saved local copy under the draft's handles and the server validates it. Only legacy REST delivery waits for a committed save. A reply with nothing written outside the quoted thread (no text or media in any block, no attachments, no typed subject, and for a forward no recipients) is refused before its pre-send save, even if an earlier save gave it draft ids; any send whose draft still has no ids after the save is refused too. Each refusal logs `email_send.refused` with its reason. |
 | `draft-autosave.ts` | One debounce and serialized write queue used by reply and standalone compose. Captures editor values before queueing, flushes pending edits when visibility changes and on disposal, retries a failed local write on visibility changes and disposal unless cancelled, and exposes cancellation and completion for send/discard. |
@@ -271,9 +271,7 @@ of suggestions. Closing, paging, sender changes and failed reads cannot erase th
 Scoped addresses and personal-directory users are deduplicated by canonical email
 after matching, preserving the selected representation when a custom address later
 matches a known user. Main new-email and reply/forward views forward the factory;
-AI inference's separate people pool is not reduced to a suggestion page. The real
-composer fixture covers late contacts and scoped/directory deduplication on desktop
-and phone via `recipient-directory.app.e2e.ts` in the app browser configuration.
+AI inference keeps its separate people pool.
 
 ## Async completion and naming
 
@@ -313,9 +311,9 @@ Undo-restored editor disabled. Each send owns its mentions, completion target,
 and undo handle; sending again must preserve the earlier notification's undo
 action. Standalone compose marks completion before its navigation callback, so
 disposal cannot autosave or resend the successful message. Discard navigates
-first instead. It pauses autosave and cancels the pending edit, leaves, then
-finishes the in-flight save, the local flush, and the deletion in the
-background. A queued write can wait out the mutation queue's request and
+first instead. It pauses autosave and cancels the pending edit, leaves,
+records the discard beside the working copy (`requestDiscard`), then finishes
+the in-flight save, the local flush, and the deletion in the background. A queued write can wait out the mutation queue's request and
 delivery timeouts, and the optimistic delete empties a draft-only thread
 around the composer, so leaving cannot wait on either. A host that fails to
 leave is reported, and the deletion still runs.
@@ -331,8 +329,23 @@ therefore not queued, and logs `email_draft.save_yielded_to_discard`: a composer
 that closes flushes its last edit behind any save still on the wire, and that
 flush can run after the draft was reopened and discarded. The check is not
 atomic with the enqueue, so a save already past it can still land after the
-delete. A request whose delete never reached the queue keeps saves of that
-revision out until the next edit. A discard on its way to the server is never
+delete. A request whose delete never reached the queue, because its tab closed
+first or its cache never answered, is queued by the next tab's queue recovery
+under the attempt it recorded, unless a send owns the copy; a tab still
+discarding queues the same attempt, and the two coalesce. Only the server's
+refusal withdraws a request: a cache read that gives up, or an enqueue the
+cache does not take, leaves it for the next start. Until then it keeps saves of
+that revision out.
+
+A discard from the composer or the Drafts list, through the queue or REST,
+publishes a `deleted` draft lifecycle change (`draft-lifecycle-events.ts`,
+every tab): an open composer on that draft rereads it, and closes once the
+server no longer has it, and For you drops the draft from the card that links
+it. A delete the queue holds behind an earlier write is also marked `queued`,
+so For you doesn't read the server for it. Scheduling and unscheduling publish
+a plain change, which only composers act on.
+The list's Discard draft queues the deletes of working copies on this device
+while it reads the thread for the server's other drafts. A discard on its way to the server is never
 shown as a failure. **Retry discard** follows a server rejection or a delete the
 queue lost (`delete-failed`); every copy that starts needing a retry logs
 `email_draft.sync_failed` with its status, cause and error code.
@@ -442,6 +455,15 @@ sanitization/color helpers delegate to the package through `@core/email`.
    target owns a new composer lifetime, including on mobile. That lifetime binds
    its target, draft seed, form, and thread identity before disposal can observe
    the next target. Flushing an old editor must never retarget its body.
+   A draft save pushes nothing to open threads, so a reply editor nobody has
+   edited reads its thread again when the person comes back to it (tab shown
+   or split activated, at most once per return; `primitives/draft-refresh.ts`);
+   a newer version remounts it. Inline Rewrite instead sends the mounted
+   editor's current words and instruction through Draft reply, locks edits and
+   delivery during generation, and replaces only its written text. The same
+   composer saves it, preserving draft identity, recipients, attachments, and
+   quoted history. A late response after disposal is ignored. A working
+   copy with unsent edits stays the thread's draft through those reads.
 6. Undo recovery survives navigation but is keyed by draft and reply identity.
    One composer cannot overwrite another's snapshot or restoration callback, and
    an older owner's cleanup cannot unregister a newer owner. Recovery history is
@@ -566,7 +588,7 @@ with a higher independent sequence. RSVP carries the displayed responding addres
 the calendar domain verifies inbox ownership before passing only that address to
 Google. Optimistic responses and rollback ownership are scoped to that attendee.
 
-The parser compatibility corpus is in `crates/email/fixtures/calendar`. `ical` 0.11
+The parser compatibility corpus is in `crates/email/email/fixtures/calendar`. `ical` 0.11
 handles folded properties, parameters, and embedded VTIMEZONE syntax. `chrono-tz`
 resolves unambiguous IANA times, and the Windows zone IDs that Outlook writes map to
 IANA through the CLDR table in `calendar_invitation_parser/windows_zones.rs`. Custom
@@ -631,14 +653,46 @@ recognizable draft reservations for recovery.
 GraphQL client in `service-storage/email-send.ts`. It keeps polling whatever
 `navigator.onLine` says, which native webviews can report as offline while the
 API is reachable; offline attempts back off. Per-attempt database leases
-coordinate tabs, with bounded concurrency across unrelated messages. A lost
+coordinate tabs, with bounded concurrency across unrelated messages. A reload,
+close or quit cancels the request in flight, and the server may drop it before
+recording the send. So each dispatcher claims under the page owner of
+`mutation-queue-owner.ts`, as the GraphQL mutation queue does: a live owner
+whose Web Lock the page holds while shown and lets go on `pagehide`. Another
+page asks for that lock, and once it is granted (the page was hidden or is
+gone) treats the claim as expired and retries at once instead of waiting out
+the 60 s lease. A hidden page hands its claims back unsent and claims nothing
+until it is shown again.
+Claims made without a live owner (before the lock is granted, without Web
+Locks, or by older builds) wait out their lease. Admission is serialized per
+attempt id, so a retry racing the first request cannot send twice. A lost
 response triggers a status read before resubmitting the identical attempt.
 A thread shows an approved send as sent before the provider confirms it, while
 the server still holds that message as a draft and refuses a reply to a draft.
 So a reply to a message this device is still delivering waits for it: the
 dispatcher submits the reply's send only once the target is delivered,
 cancelled or failed, and `draft-queue.ts` keeps the reply's latest save off the
-mutation queue until then.
+mutation queue until then. Both then name the target by the draft handle it was
+written under; the server resolves a reply target through the caller-scoped
+draft handle mapping, as it does the draft's own handle, and a sent message
+keeps its binding.
+A delivered send stays in the journal until its message is in the normalized
+cache: the fetch-only status reads write nothing there, and a cached thread
+page still lists the message as a draft under the same id, or not at all when
+the reply had no server draft before Send. So before retiring a delivered send,
+`email-send-recovery.ts` reads its status once more through the cache client
+(`graphql/delivered-send.ts`), then the thread's first page under the thread
+view's own variables (`graphql/thread-page-variables.ts`), and waits up to 5 s
+for each of the two to be persisted, then ends the request. The status answer
+turns a listed draft into the sent message; only the page read adds a message
+the page never listed. A page answer the cache drops because a write committed
+after the server read it is read again, three times at most, within the page
+read's 5 s. One tab does this per send (a Web Lock on its id), each send on its
+own, so a slow read holds up neither other sends nor Undo restores. A page
+opened meanwhile shows the send from the journal, and the next page's recovery
+repeats the read if the page that saw the delivery closed first.
+When a status check finds a send delivered, `outbox-session.ts` publishes a
+`sent` draft lifecycle change for its draft, once, from the tab that saw it, so
+For you reads again; composers ignore it and follow their own send.
 Cancellation requested before any submission claim stays local; after a claim it
 requires authoritative server cancellation. The exception is a definitive inbox-access
 rejection of the first exclusive submission: the journal records local cancellation
@@ -669,8 +723,16 @@ session expiry loads `/welcome` as a new page, as sign-out does, because a
 cleared draft session never reopens in the same page.
 
 The server accepts the frozen message, attachment set, send attempt, and delivery
-job in one Postgres transaction. The existing recovery scanner and Gmail/Outlook
-provider reconciliation continue delivery after browser closure. Attempt IDs
+job in one Postgres transaction. Once its resolver starts, admission or Undo
+runs on its own task, so a tab closed after that does not cancel it before it
+commits; a request that disconnects before its resolver starts, or never leaves
+the device, waits for the app to open again. The service's `send_email`,
+`cancel_email_send` and `email_send_status` spans carry one child span per
+phase: `email.send.authorize`, `email.send.read_attempt` (with `found`),
+`email.send.prepare`, `email.send.admit` and `email.send.cancel` (with `status`
+and `transitioned`), `email.send.notify` and `email.send.hydrate_response`. The
+existing recovery scanner and Gmail/Outlook provider reconciliation continue
+delivery after browser closure. Attempt IDs
 provide idempotent admission, not a promise of exactly-once provider delivery:
 unknown provider outcomes remain locked and reconcile before any resend.
 Unrecognized GraphQL scheduled-delivery states map to `unconfirmed`, preserving
@@ -718,7 +780,10 @@ document-scoped journal snapshot (`queries/email/queued-sends.ts`). The outbox
 session reads it at sign-in and clears it on account change, the first mounted
 observer starts its watcher and poll, and Send refreshes it before the thread
 opens, so that thread mounts with the send already projected instead of its
-draft.
+draft. The journal drops a send once it is delivered, which can happen between
+two reads of the snapshot; a send the outbox listed that leaves before it was
+read delivered stays listed until one status check says how it ended, and a
+delivered one is listed once more as delivered under the server's message id.
 
 Deploy schema/migrations and all generation-aware backend writers before
 releasing this frontend, including before applying `ios-update`: that workflow
@@ -756,7 +821,7 @@ A program (`macro_authorization::is_program_run`) never reads one of Macro's
 own sign-in emails: a sign-in code or verification link would let it sign in
 as the user. Every email-service response, and the storage service's REST
 `/items` and `/search` responses, pass `rewrite_program_json` with
-`models_email::sign_in_email::hide_sign_in_emails`, which replaces the
+`email_types::sign_in_email::hide_sign_in_emails`, which replaces the
 subject, snippet, body, headers and search highlights of any message or
 thread from a sign-in sender. `GET /email/messages/{id}/eml` refuses such a
 message, and GraphQL refuses programs. A person reads the email whole.
@@ -783,3 +848,28 @@ document thread, on the user's quoted approval:
   (`PUT /email/drafts/scheduled/{id}`), which admits a program only with a
   non-blank `user_confirmation`. `send` schedules a few seconds ahead, so the
   scheduled sender delivers the saved draft within about a minute.
+  A draft written as Markdown (`createDraft({ bodyMarkdown })`, the routes'
+  `body_markdown`) is rendered when it is saved, through the same lexical
+  service call as `SendConfirmedEmail`, so it goes out as the confirmed send
+  of that Markdown would; `bodyText` is stored and sent verbatim.
+  `prepare_message` renders it before the HTML is sanitized, through the
+  `MarkdownBodyRenderer` port, which only `email_service` wires; other hosts
+  refuse a Markdown body. The adapter gives the request and response body a
+  shared 30-second deadline; a failed or timed-out render answers 502.
+
+### Checklist export
+
+The composer and lexical service apply `packages/lexical-core/email-checklists.ts`
+to email HTML after Lexical export. Each check item carries a visible ☑ or ☐
+inside a `span[data-email-checkbox]`; check lists suppress their ordinary bullets.
+The authored sanitizer preserves this marker and the lowercased checklist-type attribute, and `setEditorStateFromHtml`
+restores `aria-checked` from it and removes the span before node import.
+Editable quoted replies apply the same restoration before importing their body. This
+keeps draft reopen and review-card reload idempotent without changing clipboard
+or editor rendering.
+
+Both paths include the same glyphs in their plain-text output. The web composer
+includes every top-level body block: checklists after introductory or empty
+paragraphs, and paragraph runs after headings, are no longer omitted. The lexical
+service adds glyphs to its disposable editor only after HTML export, then reads
+its text content.

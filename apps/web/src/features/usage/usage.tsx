@@ -17,7 +17,7 @@ import { useAiUsagePreview } from '../paywall/ai-usage-preview';
 import type { UsageContext } from './context/usage-context';
 import { type AutoReloadSettings, DEFAULT_AUTO_RELOAD } from './core/usage';
 import { toUsageSummary } from './queries/usage-summary';
-import { UsageSettingsView } from './views/usage-settings';
+import { UsageSettingsView, UsageSkeleton } from './views/usage-settings';
 
 export function Usage() {
   const summary = useAiBillingSummaryQuery();
@@ -194,7 +194,7 @@ export function Usage() {
       : undefined,
   };
   return (
-    <Suspense fallback={<p role="status">Loading usage…</p>}>
+    <Suspense fallback={<UsageSkeleton />}>
       <UsageSettingsView context={context} />
     </Suspense>
   );

@@ -1,6 +1,6 @@
 import FileIcon from '@phosphor/file.svg';
-import SpinnerIcon from '@phosphor/spinner.svg';
 import WarningIcon from '@phosphor/warning-circle.svg';
+import { Spinner } from '@ui/components/Spinner';
 import { Match, Show, Switch } from 'solid-js';
 import type { InboundAttachment } from '../core/attachments';
 
@@ -60,10 +60,7 @@ export function InboundAttachmentPlaceholder(props: {
     >
       <Switch>
         <Match when={props.state === 'loading'}>
-          <SpinnerIcon
-            class="size-4 shrink-0 animate-spin"
-            aria-hidden="true"
-          />
+          <Spinner decorative class="size-4 shrink-0" />
           <span role="status" class="min-w-0 truncate">
             Loading {props.fileName}…
           </span>

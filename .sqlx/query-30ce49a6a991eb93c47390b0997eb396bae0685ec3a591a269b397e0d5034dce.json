@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_companies c SET email_sync = TRUE\n                               WHERE c.id = (SELECT target.id FROM (\n                                   SELECT id, team_id, hidden, archive_preserves_email FROM crm_companies\n                                   WHERE id = (SELECT company_id FROM crm_domains\n                                               WHERE team_id = $1 AND lower(domain) = $2)\n                                   OFFSET 0\n                               ) target WHERE target.team_id = $1\n                                 AND (NOT target.hidden OR target.archive_preserves_email))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "30ce49a6a991eb93c47390b0997eb396bae0685ec3a591a269b397e0d5034dce"
+}

@@ -205,7 +205,7 @@ describe('routine history', () => {
         records={[record('agent', 'session'), record('chat', 'ready')]}
       />
     ));
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'Loading run' })).toBeTruthy();
     expect(row('Chat ready')).toBeTruthy();
     setMetadata({ status: 'unavailable' });
     expect(within(row('Run unavailable')).queryByRole('button')).toBeNull();
@@ -234,7 +234,7 @@ describe('routine history', () => {
     ));
     expect(screen.queryByText('Outer loading')).toBeNull();
     expect(screen.getByText('Editor')).toBeTruthy();
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'Loading run' })).toBeTruthy();
     expect(row('Chat ready')).toBeTruthy();
   });
 
@@ -260,7 +260,7 @@ describe('routine history', () => {
     render(() => (
       <RoutineHistory {...source} records={records()} isPending={pending()} />
     ));
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(screen.getByRole('status', { name: 'Loading runs' })).toBeTruthy();
     setPending(false);
     expect(screen.getByText('No runs yet.')).toBeTruthy();
     setRecords(
@@ -435,6 +435,27 @@ describe('routine history steps', () => {
     // The row truncates the reason; the details read it in full.
     const details = within(screen.getByRole('region', { name: 'Run details' }));
     expect(details.getByRole('alert').textContent).toContain(reason);
+  });
+
+  it('reads a run its owner stopped as stopped, not failed', () => {
+    const stopped = toHistoryRecord({
+      id: 'run-stopped',
+      result: { version: 1, resource: null, stopped: true },
+      start_time: '2026-10-09T10:00:00Z',
+      end_time: '2026-10-09T10:00:01Z',
+      is_success: false,
+    });
+    render(() => (
+      <RoutineHistory
+        {...sources()}
+        records={[stopped]}
+        isPending={false}
+        describeStep={describeRunStep}
+      />
+    ));
+    expect(row('Stopped')).toBeTruthy();
+    expect(screen.queryByText('Run failed')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('reads each run in two lines and shows the newest one beside the list', () => {

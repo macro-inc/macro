@@ -14,6 +14,7 @@ import {
 } from '@fullcalendar/core';
 import type { CustomRendering } from '@fullcalendar/core/internal';
 import { mergeRefs } from '@solid-primitives/refs';
+import { createResizeObserver } from '@solid-primitives/resize-observer';
 import {
   type Accessor,
   type Component,
@@ -23,6 +24,7 @@ import {
   createSignal,
   getOwner,
   type JSX,
+  mergeProps,
   type Owner,
   on,
   onCleanup,
@@ -41,7 +43,13 @@ import { render } from 'solid-js/web';
  */
 export type SolidCalendarContent = JSX.Element;
 
-/** A Solid render function for a FullCalendar content hook. */
+/**
+ * A Solid render function for a FullCalendar content hook. It runs once per
+ * mounted piece of content. FullCalendar reports new render props whenever it
+ * redraws, which for an event is any change to the calendar's events: JSX and
+ * components that read them update in place, while a read in the function's
+ * own body runs it again and rebuilds its content.
+ */
 export type SolidCalendarContentGenerator<RenderProps> = (
   renderProps: RenderProps
 ) => SolidCalendarContent;
@@ -311,6 +319,10 @@ function createFullCalendarController(
     );
   };
 
+  // Split panes and drawers resize without a window event. Reuse the content
+  // sizing frame so Month capacity follows the final host geometry too.
+  createResizeObserver(hostElement, requestResize);
+
   const customRenderingManager = createCustomRenderingManager(requestResize);
   const handleCustomRendering = (rendering: AnyCustomRendering) => {
     customRenderingManager.handle(rendering);
@@ -504,13 +516,23 @@ function createCustomRenderingManager(
 
       const [currentRendering, setCurrentRendering] =
         createSignal<AnyCustomRendering>(rendering, { equals: false });
-      const renderContent = () => {
-        const current = currentRendering();
-        return resolveCustomContent(current.generatorMeta, current.renderProps);
-      };
       const dispose = render(
-        // Solid's DOM renderer treats an accessor as a reactive child.
-        () => renderContent as unknown as JSX.Element,
+        () => {
+          const renderProps = mergeProps(
+            () => currentRendering().renderProps as object
+          );
+          const generator = createMemo(() =>
+            resolveGenerator(currentRendering().generatorMeta)
+          );
+          const renderContent = () => {
+            const current = generator();
+            return (
+              typeof current === 'function' ? current(renderProps) : current
+            ) as JSX.Element;
+          };
+          // Solid's DOM renderer treats an accessor as a reactive child.
+          return renderContent as unknown as JSX.Element;
+        },
         rendering.containerEl,
         undefined,
         { owner: renderingOwner }
@@ -546,17 +568,10 @@ function getCustomRenderingOwner(rendering: AnyCustomRendering): Owner | null {
     : null;
 }
 
-function resolveCustomContent(
-  generatorMeta: unknown,
-  renderProps: unknown
-): JSX.Element {
-  const generator = isSolidRenderingMeta(generatorMeta)
+function resolveGenerator(generatorMeta: unknown): unknown {
+  return isSolidRenderingMeta(generatorMeta)
     ? generatorMeta.generator
     : generatorMeta;
-
-  return (
-    typeof generator === 'function' ? generator(renderProps) : generator
-  ) as JSX.Element;
 }
 
 /** Compound components for composing a Solid FullCalendar integration. */

@@ -160,3 +160,32 @@ it('keeps distinct catalog names with hyphens and underscores distinct', () => {
     ).values
   ).toEqual({ Follow_up: { valueType: 'STRING', value: 'Yes' } });
 });
+
+it.each(['Blocked by', 'Depends On'])(
+  'resolves %s to the unchanged dependency definition',
+  (name) => {
+    const dependency: TaskFieldDefinition = {
+      definition: {
+        ...priority.definition,
+        id: SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+        display_name: 'Blocked by',
+        data_type: 'ENTITY',
+        is_multi_select: true,
+        specific_entity_type: 'TASK',
+      },
+      options: [],
+    };
+    const result = suggestedTaskProperties(
+      JSON.stringify([{ name, values: ['Prerequisite'] }]),
+      [dependency],
+      () => [{ id: 'task-1', type: 'TASK', labels: ['Prerequisite'] }]
+    );
+    expect(result.values).toEqual({
+      [SYSTEM_PROPERTY_IDS.DEPENDS_ON]: {
+        valueType: 'ENTITY',
+        refs: [{ entity_id: 'task-1', entity_type: 'TASK' }],
+      },
+    });
+    expect(result.unresolved).toEqual([]);
+  }
+);

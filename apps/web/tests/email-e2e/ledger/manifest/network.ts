@@ -1,3 +1,4 @@
+import { IMAP_OPERATIONS } from './imap';
 // The requests the web app's email pages can make. The first two lists hold
 // every operation of email's own that the source defines (`scope: 'email'`,
 // `emailOwned` in `../derive.ts`; the check fails when the two differ) and
@@ -24,6 +25,8 @@ export const REST: readonly Operation[] = [
   { id: 'GET /email/email/contacts', kind: 'rest', scope: 'email' },
   { id: 'POST /email/email/contacts/block', kind: 'rest', scope: 'email' },
   { id: 'POST /email/email/contacts/unblock', kind: 'rest', scope: 'email' },
+  { id: 'GET /email/email/draft-reply/settings', kind: 'rest', scope: 'email' },
+  { id: 'PUT /email/email/draft-reply/settings', kind: 'rest', scope: 'email' },
   {
     id: 'POST /email/email/draft-transfers/{}/recover',
     kind: 'rest',
@@ -71,6 +74,21 @@ export const REST: readonly Operation[] = [
   { id: 'DELETE /email/email/filters/{}', kind: 'rest', scope: 'email' },
   { id: 'POST /email/email/init', kind: 'rest', scope: 'email' },
   { id: 'GET /email/email/labels', kind: 'rest', scope: 'email' },
+  ...IMAP_OPERATIONS.map(
+    (id): Operation => ({
+      id,
+      kind: 'rest',
+      scope: 'email',
+      appliesTo:
+        id === 'GET /email/email/links/suggestion'
+          ? ['gmail', 'outlook', 'imap']
+          : ['imap'],
+      needs:
+        id === 'GET /email/email/links/suggestion'
+          ? undefined
+          : 'the real IMAP and SMTP browser tier',
+    })
+  ),
   { id: 'GET /email/email/links', kind: 'rest', scope: 'email' },
   { id: 'DELETE /email/email/links/{}', kind: 'rest', scope: 'email' },
   { id: 'DELETE /email/email/links/{}/calendar', kind: 'rest', scope: 'email' },
@@ -96,6 +114,16 @@ export const REST: readonly Operation[] = [
     kind: 'rest',
     scope: 'email',
   },
+  {
+    id: 'POST /email/email/threads/{}/draft-reply',
+    kind: 'rest',
+    scope: 'email',
+  },
+  {
+    id: 'GET /email/email/threads/{}/draft-reply/origins',
+    kind: 'rest',
+    scope: 'email',
+  },
   { id: 'PATCH /email/email/threads/{}/labels', kind: 'rest', scope: 'email' },
   {
     id: 'POST /email/email/threads/{}/messages/{}/calendar-invitations/{}/copy',
@@ -112,7 +140,6 @@ export const REST: readonly Operation[] = [
     kind: 'rest',
     scope: 'email',
   },
-  { id: 'PATCH /email/email/threads/{}/state', kind: 'rest', scope: 'email' },
   {
     id: 'GET /email/email/threads/previews/cursor/{}',
     kind: 'rest',
@@ -135,6 +162,7 @@ export const GRAPHQL: readonly Operation[] = [
   { id: 'DeleteSavedView', kind: 'mutation', scope: 'shared' },
   { id: 'EmailFocus', kind: 'query', scope: 'email' },
   { id: 'EmailSendAttempt', kind: 'query', scope: 'email' },
+  { id: 'EmailThreadLabels', kind: 'query', scope: 'email' },
   { id: 'EmailThreadPage', kind: 'query', scope: 'email' },
   { id: 'EntityProperties', kind: 'query', scope: 'shared' },
   { id: 'Favorites', kind: 'query', scope: 'shared' },
@@ -146,6 +174,11 @@ export const GRAPHQL: readonly Operation[] = [
   { id: 'ItemPreviews', kind: 'query', scope: 'shared' },
   { id: 'MailAccounts', kind: 'query', scope: 'email' },
   { id: 'MarkEmailThreadSeen', kind: 'mutation', scope: 'email' },
+  {
+    id: 'MarkEmailThreadSeenWithMessages',
+    kind: 'mutation',
+    scope: 'email',
+  },
   { id: 'MarkEmailThreadUnread', kind: 'mutation', scope: 'email' },
   {
     id: 'MarkNotificationInboxNotificationDone',
@@ -168,6 +201,8 @@ export const GRAPHQL: readonly Operation[] = [
   { id: 'SaveEmailDraft', kind: 'mutation', scope: 'email' },
   { id: 'SendEmailMessage', kind: 'mutation', scope: 'email' },
   { id: 'SetEmailThreadArchived', kind: 'mutation', scope: 'email' },
+  { id: 'SetEmailThreadFolderStates', kind: 'mutation', scope: 'email' },
+  { id: 'RecoverEmailThreadFolderRow', kind: 'query', scope: 'email' },
   { id: 'SetEmailThreadsArchived', kind: 'mutation', scope: 'email' },
   { id: 'SetEntityFavorite', kind: 'mutation', scope: 'shared' },
   { id: 'SetEntityProperty', kind: 'mutation', scope: 'shared' },

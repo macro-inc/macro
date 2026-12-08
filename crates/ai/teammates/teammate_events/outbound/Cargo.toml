@@ -1,0 +1,22 @@
+[package]
+edition = "2024"
+name = "teammate_events_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+chrono = { workspace = true, features = ["serde"] }
+hosted_runtimes_core = { workspace = true }
+macro_user_id = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+teammate_events_core = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

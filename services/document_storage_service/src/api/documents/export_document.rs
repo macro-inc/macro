@@ -8,16 +8,19 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use documents_hex::domain::docx_export::{DocxExport, export_docx};
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::{
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
+use model_owner::Owner;
+use shared_types::{
     document::{DocumentBasic, FileType, response::LocationResponseData},
     response::{ErrorResponse, GenericErrorResponse},
 };
-use model_owner::Owner;
+use {documents_core::docx_export::DocxExport, documents_core::docx_export::export_docx};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
-use models_permissions::share_permission::access_level::ViewAccessLevel;
+use permissions_types::share_permission::access_level::ViewAccessLevel;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -53,7 +56,8 @@ pub struct ExportDocumentResponse {
             (status = 304, body=GenericErrorResponse),
             (status = 401, body=GenericErrorResponse),
             (status = 404, body=GenericErrorResponse),
-            (status = 409, description = "DOCX upload is still processing; retry the export.", body=ErrorResponse),
+            (status = 409, description = "DOCX upload is still processing, or its live export is waiting to be built; retry the export.", body=ErrorResponse),
+            (status = 413, description = "The Word document is too large to export.", body=ErrorResponse),
             (status = 500, body=GenericErrorResponse),
         )
     )]
@@ -79,7 +83,8 @@ pub async fn handler(
         })?;
 
         let presigned_url = match file_type {
-            FileType::Docx => match export_docx(&state, access.entity_access_receipt).await {
+            FileType::Docx => match export_docx(&state, &state, access.entity_access_receipt).await
+            {
                 Ok(DocxExport::Ready(url)) => Ok(url),
                 Ok(DocxExport::Processing) => {
                     return Ok((
@@ -87,6 +92,24 @@ pub async fn handler(
                         [(axum::http::header::RETRY_AFTER, "1")],
                         Json(ErrorResponse {
                             message: "Document is still processing. Please retry shortly.".into(),
+                        }),
+                    )
+                        .into_response());
+                }
+                Ok(DocxExport::TooLarge) => {
+                    return Ok((
+                        StatusCode::PAYLOAD_TOO_LARGE,
+                        Json(ErrorResponse {
+                            message: "The document is too large to export.".into(),
+                        }),
+                    )
+                        .into_response());
+                }
+                Ok(DocxExport::Unavailable) => {
+                    return Ok((
+                        StatusCode::NOT_FOUND,
+                        Json(ErrorResponse {
+                            message: "The original file is no longer available.".into(),
                         }),
                     )
                         .into_response());

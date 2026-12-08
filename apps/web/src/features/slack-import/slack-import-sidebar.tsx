@@ -24,7 +24,7 @@ export function SlackImportSidebar() {
     <>
       <Show when={isAdmin() && teamId()}>
         {(id) => (
-          <Suspense>
+          <Suspense fallback={null}>
             <SlackImport
               teamId={id()}
               isAdmin={isAdmin()}

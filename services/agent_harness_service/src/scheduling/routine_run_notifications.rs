@@ -1,7 +1,8 @@
 //! Tells a routine's owner about every run it finishes: one
 //! `routine_run_finished` notification per run, saying whether it succeeded or
-//! failed. These land in the inbox only: the app never pops them up as alerts,
-//! and they send no phone push.
+//! failed, unless they stopped it. A run refused because an app the routine
+//! requires is disconnected names the apps to reconnect. These land in the inbox only: the app never
+//! pops them up as alerts, and they send no phone push.
 
 #[cfg(test)]
 mod test;
@@ -9,13 +10,16 @@ mod test;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use model_entity::EntityType;
+use entity_kind::EntityType;
 use model_notifications::{RoutineRunFinishedMetadata, RoutineRunOutcome};
-use notification::domain::models::SendNotificationRequestBuilder;
-use notification::domain::service::NotificationIngress;
-use scheduled_action::domain::ports::{FinishedRoutineRun, RoutineRunObserver, RunEnd};
+use notification_core::models::SendNotificationRequestBuilder;
+use notification_core::service::NotificationIngress;
 use tokio_util::task::TaskTracker;
 use tracing::Instrument;
+use {
+    scheduled_action_core::ports::FinishedRoutineRun,
+    scheduled_action_core::ports::RoutineRunObserver, scheduled_action_core::ports::RunEnd,
+};
 
 /// Sends routine run notifications through the notification ingress.
 pub struct RoutineRunNotifications<Ingress> {
@@ -45,6 +49,8 @@ impl<Ingress: NotificationIngress> RoutineRunNotifications<Ingress> {
             RunEnd::Failed | RunEnd::Interrupted | RunEnd::AiLimitReached => {
                 RoutineRunOutcome::Failed
             }
+            // The owner stopped it themselves; telling them it failed would be wrong.
+            RunEnd::Stopped => return,
         };
         let request = SendNotificationRequestBuilder {
             notification_entity: EntityType::ScheduledAction
@@ -58,6 +64,7 @@ impl<Ingress: NotificationIngress> RoutineRunNotifications<Ingress> {
                     None => run.routine_name,
                 },
                 outcome,
+                apps_to_connect: run.apps_to_connect,
             },
             sender_id: None,
             recipient_ids: HashSet::from([run.owner]),

@@ -79,7 +79,9 @@ const [webhook] = await bot.webhooks();
 `secret` is shown only once. POST `{ "content": "..." }` to `webhook.url` with
 the token in `x-macro-bot-token` and `x-macro-bot-scope: user`. Add
 `"notification_policy": "Silent"` to post without notifying anyone; the SDK's
-`channel.send(text, { silent: true })` does the same on any credential.
+`channel.send(text, { silent: true })` does the same on any credential, and
+`task.comment(text, { silent: true })` comments on a task, document, initiative
+or CRM record without notifying anyone.
 
 ## What a bot can do
 
@@ -98,9 +100,9 @@ the token in `x-macro-bot-token` and `x-macro-bot-scope: user`. Add
 - [Bots settings walkthrough](../agent-guide/settings.md#bots) for driving the
   page in a browser.
 - Example bots:
-  [`anthropic-status-bot`](../../services/bots/anthropic-status-bot/README.md)
+  [`anthropic-status-bot`](../../services/bots_service/anthropic-status-bot/README.md)
   (posts through the channel webhook without acting as anyone) and
-  [`goalert-bot`](../../services/bots/goalert-bot/README.md) (threads, edits,
+  [`goalert-bot`](../../services/bots_service/goalert-bot/README.md) (threads, edits,
   acting as a user).
-- Server code: [`crates/bots`](../../crates/bots/AGENTS.md). Who a bot may act
-  as is decided in `crates/macro_authorization/src/domain/bot_authorizer.rs`.
+- Server code: [`crates/ai/cloud_agents/bots`](../../crates/ai/cloud_agents/bots/AGENTS.md). Who a bot may act
+  as is decided in `crates/platform/auth/macro_authorization/core/src/bot_authorizer.rs`.

@@ -110,6 +110,32 @@ before and after clicking inside the frame. For an agent, `ReadCanvas` returns
 `artifactGuide` when the flag is on for the user, and artifact SDK operations in
 `ApplyCanvasEdits` fail without changing anything when it is off.
 
+**New deck** (Command K, the create menu, Drive's New, the list New buttons and a
+project's menu) creates a canvas opened as a deck: on desktop it opens on Slides
+with a 16:9 title slide, and **Add slide**'s menu adds a slide in one of seven
+layouts in the deck's style. A viewer sees the slides read-only, with a switch
+to the board. On touch a deck opens as its canvas. Decks are behind the
+`enable-slides` PostHog flag (on in development-mode builds, PR previews
+included; production builds follow PostHog, where only the internal cohort has
+it): off, there is no **New deck**, no
+Slides tab, every canvas opens on its board, and importing a deck is refused
+while a design canvas still imports.
+
+On desktop the editor's top bar has **Canvas** and **Slides** tabs (radios); a
+canvas that holds slides opens on Slides. **Import** in either takes a Claude
+project folder or zip: a deck (`deck.json`) adds slides and opens Slides, a design
+canvas (`canvas.json`) adds artboards to the canvas, with its titles as bold text
+and its sticky notes as coloured rectangles holding their text. One **Undo**
+removes an import.
+A second deck keeps its own style. In Slides, the filmstrip, the
+pager (`slides-pager`), arrow keys, **Add slide**, **Duplicate slide**,
+**Delete slide**, **Speaker notes** and **Present** act on the current slide;
+clicking an element on the stage picks it, and the right panel's Text, Size,
+Layout and Appearance fields change it (each change is one undo step). On the
+canvas, **Edit** on a hovered artboard opens it in a dialog with the same panel;
+Delete there removes the artboard's picked element, never the canvas's selection; undo there is the canvas's one shared history, so with nothing changed in the dialog it undoes the last canvas change. Zoomed far out on a canvas of more than 24 artifacts, artboards draw as tiles and run no script; zoom in, or select one
+and fit it, before checking what an artboard renders.
+
 ## Multiplayer canvas
 
 Open the same canvas as two editors and a viewer. Create/move a shape in one
@@ -164,6 +190,10 @@ default. Check wrapped paragraphs, long unbroken strings, standalone text and
 ellipses after relabeling, font changes and narrowing width. Explicit fixed-size
 containment may scale text; an explicit overflow error commits no partial batch.
 The renderer regressions inspect actual text DOM bounds, including phone viewports.
+With a text item or labelled shape selected, the inspector's Typography group
+has **Align text left**, **Align text center** and **Align text right**
+(`aria-pressed` on the current one); the Position group's **Align left** and the
+like move objects, not text.
 
 Create a fresh Canvas manually and through CreateDocument (`canvas`, empty
 fileContent). ReadCanvas and EditCanvas must work immediately before any editor

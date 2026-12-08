@@ -10,7 +10,7 @@ import type { TeamWithMembers } from '../../apps/web/src/lib/service-clients/ser
 import type { AccessiblePipeline } from '../../apps/web/src/lib/service-clients/service-storage/generated/schemas/accessiblePipeline';
 import type { CrmCompanyResponse } from '../../apps/web/src/lib/service-clients/service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactResponse } from '../../apps/web/src/lib/service-clients/service-storage/generated/schemas/crmContactResponse';
-import type { PropertyDefinitionWithOptions } from '../../apps/web/src/lib/service-clients/service-storage/generated/schemas/propertyDefinitionWithOptions';
+import type { CrmStagesResponse } from '../../apps/web/src/lib/service-clients/service-storage/generated/schemas/crmStagesResponse';
 import type { StorageRows } from '../../apps/web/src/lib/service-clients/service-storage/generated/schemas/storageRows';
 import type { TableDetail } from '../../apps/web/src/lib/service-clients/service-storage/generated/schemas/tableDetail';
 import type {
@@ -146,32 +146,7 @@ try {
     { crmCompanyFilter: { literal: { hidden: false } } },
     '... on GraphqlSoupCrmCompany { id domains }'
   );
-  const definitions = await send<PropertyDefinitionWithOptions[]>(
-    'GET',
-    '/dss/properties/definitions?scope=team&include_options=true'
-  );
-  const customStages = definitions.find(
-    (entry) =>
-      entry.definition.display_name === 'Deal Stage' &&
-      entry.definition.data_type === 'SELECT_STRING'
-  );
-  const stageDefinition = customStages?.property_options.length
-    ? customStages
-    : (
-        await send<PropertyDefinitionWithOptions[]>(
-          'GET',
-          '/dss/properties/definitions?scope=all&include_options=true'
-        )
-      ).find(
-        (entry) =>
-          entry.definition.id === '00000001-0000-0000-0000-000000000010'
-      );
-  if (!stageDefinition)
-    throw new Error('CRM Stage property is missing from this local database.');
-  const stages = stageDefinition.property_options.map((option) => ({
-    id: option.id,
-    label: option.value.value,
-  }));
+  const { stages } = await send<CrmStagesResponse>('GET', '/dss/crm/stages');
   const companyRecords: SeedRecord[] = [];
   const contactRecords: SeedRecord[] = [];
 
@@ -181,8 +156,7 @@ try {
     const stage =
       stages.find((item) => item.label === sample.stage) ??
       stages[index % stages.length];
-    if (!stage || typeof stage.label !== 'string')
-      throw new Error('This team needs at least one text stage.');
+    if (!stage) throw new Error('This team needs at least one stage.');
     const record = {
       key: sample.key,
       stage: stage.label,
@@ -199,27 +173,6 @@ try {
       company = { id: added.id, domains: [domain] };
       created.companies++;
       companies.push(company);
-      // Initialize legacy CRM fields only on new sample companies; reruns preserve edits.
-      const propertyPath = `/dss/properties/entities/COMPANY/${company.id}`;
-      await send('PUT', `${propertyPath}/${stageDefinition.definition.id}`, {
-        value: { type: 'select_option', option_id: stage.id },
-      });
-      await send(
-        'PUT',
-        `${propertyPath}/00000001-0000-0000-0000-000000000012`,
-        { value: { type: 'number', value: sample.revenue } }
-      );
-      if (!sample.unassigned)
-        await send(
-          'PUT',
-          `${propertyPath}/00000001-0000-0000-0000-000000000011`,
-          {
-            value: {
-              type: 'entity_reference',
-              reference: { entity_type: 'USER', entity_id: owner },
-            },
-          }
-        );
     }
     companyRecords.push({ ...record, id: company.id });
     const contacts = await send<CrmContactResponse[]>(

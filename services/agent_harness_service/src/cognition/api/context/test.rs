@@ -3,21 +3,22 @@ use connection_gateway::model::connection::StoredConnectionEntity;
 use connection_gateway::model::tracking::{EntityConnection, UserEntityConnection};
 use connection_gateway::service::connection::ConnectionRepo;
 use std::sync::Arc;
-use stream::domain::{
-    ItemId, ItemStream, Result as StreamResult, StreamEvent, StreamId, StreamRepo,
-};
 use tokio::sync::broadcast::{self, Receiver};
 use tokio_util::task::TaskTracker;
+use {
+    stream_core::ItemId, stream_core::ItemStream, stream_core::Result as StreamResult,
+    stream_core::StreamEvent, stream_core::StreamId, stream_core::StreamRepo,
+};
 
 pub const ADMISSION_TEST_USER: &str = "macro|admission@example.com";
 
 pub struct TestAdmission {
-    pub result: Result<(), ai_billing::AiAdmissionError>,
-    pub calls: std::sync::Mutex<Vec<(String, ai_usage::AiFeature)>>,
+    pub result: Result<(), ai_billing_core::AiAdmissionError>,
+    pub calls: std::sync::Mutex<Vec<(String, ai_usage_core::AiFeature)>>,
 }
 
 impl TestAdmission {
-    pub fn rejecting(error: ai_billing::AiAdmissionError) -> Arc<Self> {
+    pub fn rejecting(error: ai_billing_core::AiAdmissionError) -> Arc<Self> {
         Arc::new(Self {
             result: Err(error),
             calls: Default::default(),
@@ -25,19 +26,19 @@ impl TestAdmission {
     }
 }
 
-impl ai_billing::AiAdmissionService for TestAdmission {
+impl ai_billing_core::AiAdmissionService for TestAdmission {
     fn admit<'a>(
         &'a self,
         user: &'a macro_user_id::user_id::MacroUserIdStr<'_>,
-        feature: ai_usage::AiFeature,
-    ) -> ai_billing::domain::admission::AdmissionFuture<'a> {
+        feature: ai_usage_core::AiFeature,
+    ) -> ai_billing_core::admission::AdmissionFuture<'a> {
         self.calls.lock().unwrap().push((user.to_string(), feature));
         Box::pin(async { self.result })
     }
 }
 
-pub fn admission_errors() -> [ai_billing::AiAdmissionError; 4] {
-    use ai_billing::{AiAdmissionError, DenyReason};
+pub fn admission_errors() -> [ai_billing_core::AiAdmissionError; 4] {
+    use {ai_billing_core::AiAdmissionError, ai_billing_core::DenyReason};
     [
         AiAdmissionError::Denied(DenyReason::AllowanceExhausted),
         AiAdmissionError::Denied(DenyReason::OverageLimitReached),
@@ -87,7 +88,7 @@ impl ConnectionRepo for MockConnectionRepo {
     }
     async fn get_entries_by_entity(
         &self,
-        _entity: &model_entity::Entity<'_>,
+        _entity: &entity_kind::Entity<'_>,
     ) -> anyhow::Result<Vec<StoredConnectionEntity>> {
         Ok(vec![])
     }
@@ -128,6 +129,9 @@ impl ConnectionRepo for MockConnectionRepo {
         _user: &str,
         _timestamp: u64,
     ) -> anyhow::Result<()> {
+        Ok(())
+    }
+    async fn refresh_connection_expiry(&self, _connection_id: &str) -> anyhow::Result<()> {
         Ok(())
     }
 }
@@ -175,39 +179,45 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     let config = Config::new_empty_for_test();
     let enforcement = config.enable_ai_usage_enforcement;
     let pricing = config.ai_pricing();
-    let admission =
-        ai_billing::composition::pg_admission_service(pool.clone(), enforcement, pricing);
-    let recorder = ai_usage::pg_recorder_with_enforcement(pool.clone(), enforcement);
+    let admission = ai_billing_outbound::composition::pg_admission_service(
+        pool.clone(),
+        teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
+        enforcement,
+        pricing,
+    );
+    let recorder =
+        ai_usage_outbound::composition::pg_recorder_with_enforcement(pool.clone(), enforcement);
     use aws_sdk_sqs;
-    use channels::{
-        domain::list_service::ChannelListServiceImpl, outbound::pg_channels_repo::PgChannelsRepo,
-    };
+    use channels_core::list_service::ChannelListServiceImpl;
+    use channels_outbound::pg_channels_repo::PgChannelsRepo;
     use document_storage_service_client::DocumentStorageServiceClient;
-    use email::domain::ports::ReadonlyEmailPreviewAdapter;
-    use email::domain::service::EmailServiceImpl;
-    use email::outbound::EmailPgRepo;
+    use email_core::ports::ReadonlyEmailPreviewAdapter;
+    use email_core::service::EmailServiceImpl;
+    use email_outbound::EmailPgRepo;
     use email_service_client::{EmailServiceClient, EmailServiceClientExternal};
-    use foreign_entity::{
-        domain::service::ForeignEntityServiceImpl,
-        outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
-    };
-    use frecency::domain::services::FrecencyQueryServiceImpl;
-    use frecency::outbound::postgres::FrecencyPgStorage;
-    use github_pull_requests::{
-        domain::service::GithubPullRequestServiceImpl,
-        outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
-    };
+    use frecency_core::services::FrecencyQueryServiceImpl;
+    use frecency_outbound::postgres::FrecencyPgStorage;
     use lexical_client::LexicalClient;
-    use notification::domain::service::{
-        NotificationReaderService, PlatformArnConfig, SqsNotificationIngress,
-    };
-    use notification::outbound::queue::SqsQueue;
-    use notification::outbound::repository::DbNotificationRepository;
+    use notification_outbound::queue::SqsQueue;
+    use notification_outbound::repository::DbNotificationRepository;
     use search_service_client::SearchServiceClient;
-    use soup::domain::service::SoupImpl;
-    use soup::outbound::pg_soup_repo::PgSoupRepo;
+    use soup_core::service::SoupImpl;
+    use soup_outbound::pg_soup_repo::PgSoupRepo;
     use sqs_client::SQS;
     use sync_service_client::SyncServiceClient;
+    use {
+        foreign_entity_core::service::ForeignEntityServiceImpl,
+        foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
+    };
+    use {
+        github_pull_requests_core::service::GithubPullRequestServiceImpl,
+        github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
+    };
+    use {
+        notification_core::service::NotificationReaderService,
+        notification_core::service::PlatformArnConfig,
+        notification_core::service::SqsNotificationIngress,
+    };
 
     let sqs_config = aws_sdk_sqs::Config::builder()
         .behavior_version(aws_sdk_sqs::config::BehaviorVersion::latest())
@@ -236,17 +246,22 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     // Build soup service dependencies
     let frecency_storage = FrecencyPgStorage::new(pool.clone());
     let frecency_service = FrecencyQueryServiceImpl::new(frecency_storage.clone());
-    let crm_service = crm::domain::service::CrmServiceImpl::new(
-        crm::outbound::companies_repo::CompaniesRepositoryImpl::new(pool.clone()),
-        crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+    let crm_service = crm_core::service::CrmServiceImpl::new(
+        crm_outbound::companies_repo::CompaniesRepositoryImpl::new(pool.clone()),
+        crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
     );
     let email_service = EmailServiceImpl::new(
-        EmailPgRepo::new(pool.clone()),
+        EmailPgRepo::new(
+            pool.clone(),
+            std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+                pool.clone(),
+            )),
+        ),
         frecency_service.clone(),
-        email::domain::ports::NoOpEnqueuer,
+        email_core::ports::NoOpEnqueuer,
         crm_service.clone(),
-        entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
-            entity_access_management::outbound::PgRepository::new(pool.clone()),
+        entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
+            entity_access_management_outbound::PgRepository::new(pool.clone()),
         ),
         0,
     );
@@ -255,22 +270,28 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         PgChannelsRepo::new(pool.clone()),
         frecency_storage,
     );
-    let email_service_for_tools: Arc<ai_tools::ToolEmailService> = Arc::new(email_service.clone());
+    let email_service_for_tools: Arc<agent_tools::ToolEmailService> =
+        Arc::new(email_service.clone());
     let github_pull_request_service = GithubPullRequestServiceImpl::new(
         ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(pool.clone())),
         PgGithubPullRequestRepo::new(pool.clone()),
     );
-    let favorites_service = ai_tools::build_favorites_service(pool.clone());
+    let favorites_service = agent_tools::build_favorites_service(pool.clone());
     let soup_service = Arc::new(
         SoupImpl::new(
             PgSoupRepo::new(readonly_pool::ReadOnlyPool(pool.clone())),
             frecency_service,
             ReadonlyEmailPreviewAdapter(email_service),
             channels_service,
-            call::domain::service::CallRecordQueryServiceImpl::new(
-                call::outbound::pg_call_repo::PgCallRepo::new(pool.clone()),
+            call_core::service::CallRecordQueryServiceImpl::new(
+                call_outbound::pg_call_repo::PgCallRepo::new(
+                    pool.clone(),
+                    std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
+                        pool.clone(),
+                    )),
+                ),
             ),
-            crm::domain::service::NoOpCrmService,
+            crm_core::service::NoOpCrmService,
             github_pull_request_service,
         )
         .with_favorites(favorites_service.clone()),
@@ -290,155 +311,174 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     );
     let notification_reader_service = NotificationReaderService {
         repository: DbNotificationRepository::new(pool.clone()),
-        queue: ai_tools::ToolNotificationQueue::Sqs(notification_reader_queue),
-        sns_endpoint: ai_tools::NoOpSnsEndpointManager,
+        queue: agent_tools::ToolNotificationQueue::Sqs(notification_reader_queue),
+        sns_endpoint: agent_tools::NoOpSnsEndpointManager,
         platform_config: PlatformArnConfig {
             apns_platform_arn: String::new(),
             fcm_platform_arn: String::new(),
             apns_voip_platform_arn: String::new(),
         },
-        realtime: notification::domain::ports::NoopNotificationRealtimePublisher,
+        realtime: notification_core::ports::NoopNotificationRealtimePublisher,
     };
     let notification_tool_context =
-        notification::inbound::ai_tool::NotificationToolContext::new(notification_reader_service);
+        notification_inbound::ai_tool::NotificationToolContext::new(notification_reader_service);
 
     // Build document tool context for AI tools
     let s3_config = aws_sdk_s3::Config::builder()
         .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
         .build();
     let s3_client = aws_sdk_s3::Client::from_conf(s3_config);
-    let s3_upload_adapter = documents::outbound::s3_upload_url::S3UploadUrlAdapter::new(
+    let s3_upload_adapter = documents_outbound::s3_upload_url::S3UploadUrlAdapter::new(
         s3_client,
         "test-bucket",
         "test-docx-bucket",
     );
     let owned_entity_registrar = entity_registry_db_utils::OwnedEntityRegistrar::new(
-        entity_registry::OwnerGrantPolicy::new(bots::outbound::pg_bots_repo::PgBotsRepo::new(
+        entity_registry_core::OwnerGrantPolicy::new(bots_outbound::pg_bots_repo::PgBotsRepo::new(
             pool.clone(),
         )),
     );
-    let document_repo = documents::outbound::pg_document_repo::PgDocumentRepo::new(
+    let document_repo = documents_outbound::pg_document_repo::PgDocumentRepo::new(
         pool.clone(),
         owned_entity_registrar.clone(),
     );
-    let cloudfront_config = documents::domain::models::CloudFrontConfig {
+    let cloudfront_config = documents_core::models::CloudFrontConfig {
+        signing_mode: std::sync::Arc::new(documents_outbound::signing_mode::CloudFrontSigningMode),
         distribution_url: "https://test.cloudfront.net".to_string(),
         signer_public_key_id: "test-key-id".to_string(),
         signer_private_key: "test-private-key".to_string(),
         presigned_url_expiry_seconds: 3600,
         browser_cache_expiry_seconds: 86400,
     };
-    let entity_access_service = Arc::new(
-        entity_access::domain::service::EntityAccessServiceImpl::new(
-            entity_access::outbound::PgAccessRepository::new(pool.clone()),
-        ),
-    );
+    let entity_access_service =
+        Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
+            entity_access_outbound::PgAccessRepository::new(pool.clone()),
+        ));
     // Producer creation is lazy: nothing connects to Kafka unless an event
     // is published, so a dummy broker address is safe for tests.
-    let macro_event_broker = macro_event_broker::MacroEventBrokerService::new(
-        macro_event_broker::KafkaEventPublisher::new("localhost:9092")
-            .expect("kafka producer config is valid"),
-        TaskTracker::new(),
+    let macro_event_broker = macro_event_broker_core::MacroEventBrokerService::new(
+        macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new(
+            "localhost:9092",
+        )
+        .expect("kafka producer config is valid"),
+        macro_event_broker_outbound::spawner::TrackedSpawner::new(TaskTracker::new()),
     );
-    let properties_service = ai_tools::build_properties_service_with_broker(
+    let properties_service = agent_tools::build_properties_service_with_broker(
         pool.clone(),
         entity_access_service.clone(),
         macro_event_broker.clone(),
     );
-    let task_properties_service = ai_tools::build_task_properties_adapter(
+    let task_properties_service = agent_tools::build_task_properties_adapter(
         pool.clone(),
         properties_service.clone(),
         entity_access_service.clone(),
     );
 
-    let document_service = documents::domain::service::DocumentServiceImpl::new(
+    let document_service = documents_core::service::DocumentServiceImpl::new(
         document_repo,
         cloudfront_config,
-        sync_service_client.as_ref().clone(),
+        documents_outbound::clients::SyncServiceDocuments::new(
+            sync_service_client.as_ref().clone(),
+        ),
         s3_upload_adapter,
         task_properties_service,
-        ai_tools::NoOpConnectionService,
-        entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
-            entity_access_management::outbound::PgRepository::new(pool.clone()),
+        agent_tools::NoOpConnectionService,
+        entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
+            entity_access_management_outbound::PgRepository::new(pool.clone()),
         ),
         ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(pool.clone())),
         macro_event_broker.clone(),
     );
     let test_lexical_client = LexicalClient::new("test".into(), "http://nofileshere".into());
     let test_editing_client =
-        documents::outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(
+        documents_outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(
             "http://nofileshere".into(),
         );
-    let document_tool_context = documents::inbound::toolset::DocumentToolContext::new(
+    let document_tool_context = documents_inbound::toolset::DocumentToolContext::new(
         document_service,
         (*entity_access_service).clone(),
         test_lexical_client.clone(),
         sync_service_client.as_ref().clone(),
         test_editing_client,
         "test-jwt-secret".to_string(),
-        ai_tools::build_message_service_without_side_effects(
+        agent_tools::build_message_service_without_side_effects(
             pool.clone(),
             std::sync::Arc::new(test_lexical_client.clone()),
+        ),
+        documents_outbound::adapters::ClientDocumentAdapters::new(
+            test_lexical_client.clone(),
+            sync_service_client.clone(),
         ),
     );
 
     let search_service_client = Arc::new(search_service_client);
 
     // Build properties tool context
-    let properties_tool_context = ai_tools::build_properties_tool_context(
+    let properties_tool_context = agent_tools::build_properties_tool_context(
         properties_service.clone(),
         entity_access_service.clone(),
     );
 
     let user_email_service = Arc::new(
-        email::domain::service::EmailServiceImpl::new(
-            email::outbound::EmailPgRepo::new(pool.clone()),
-            frecency::domain::services::FrecencyQueryServiceImpl::new(
-                frecency::outbound::postgres::FrecencyPgStorage::new(pool.clone()),
+        email_core::service::EmailServiceImpl::new(
+            email_outbound::EmailPgRepo::new(
+                pool.clone(),
+                std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+                    pool.clone(),
+                )),
             ),
-            sqs_client.clone(),
+            frecency_core::services::FrecencyQueryServiceImpl::new(
+                frecency_outbound::postgres::FrecencyPgStorage::new(pool.clone()),
+            ),
+            email_outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client.clone()),
             crm_service.clone(),
-            entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
-                entity_access_management::outbound::PgRepository::new(pool.clone()),
+            entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
+                entity_access_management_outbound::PgRepository::new(pool.clone()),
             ),
             0,
         )
         .with_macro_event_broker(macro_event_broker.clone()),
     );
-    let email_tool_context = email::inbound::toolset::EmailToolContext::new(
+    let email_tool_context = email_inbound::toolset::EmailToolContext::new(
         user_email_service.clone(),
-        Arc::new(email::domain::ports::NoOpGmailTokenProvider),
+        Arc::new(email_core::ports::NoOpGmailTokenProvider),
         entity_access_service.clone(),
         Arc::new(test_lexical_client.clone()),
     );
 
-    let call_service = call::domain::service::CallServiceImpl::new(
-        call::outbound::pg_call_repo::PgCallRepo::new(pool.clone()),
-        ai_tools::NoOpCallRtcClient,
-        ai_tools::NoOpConnectionService,
+    let call_service = call_core::service::CallServiceImpl::new(
+        call_outbound::pg_call_repo::PgCallRepo::new(
+            pool.clone(),
+            std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
+                pool.clone(),
+            )),
+        ),
+        agent_tools::NoOpCallRtcClient,
+        agent_tools::NoOpConnectionService,
         (*entity_access_service).clone(),
-        ai_tools::NoOpNotificationIngress,
-        None::<call::outbound::s3_recording_storage::S3RecordingStorage>,
+        agent_tools::NoOpNotificationIngress,
+        None::<call_outbound::s3_recording_storage::S3RecordingStorage>,
         String::new(),
     );
-    let call_tool_context = call::inbound::toolset::CallToolContext::new(
-        call_service,
-        (*entity_access_service).clone(),
-    );
+    let call_tool_context =
+        call_inbound::toolset::CallToolContext::new(call_service, (*entity_access_service).clone());
 
-    let chat_tool_context = chat::inbound::toolset::ChatToolContext::new(
-        chat::domain::service::ChatServiceImpl::new(
-            chat::outbound::postgres::PgChatRepo::new(pool.clone(), owned_entity_registrar.clone()),
+    let chat_tool_context = ai_chat_inbound::toolset::ChatToolContext::new(
+        ai_chat_core::service::ChatServiceImpl::new(
+            ai_chat_outbound::postgres::PgChatRepo::new(
+                pool.clone(),
+                owned_entity_registrar.clone(),
+            ),
             Arc::new(ai_toolset::AsyncToolCollection::new()),
             (),
-            entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
-                entity_access_management::outbound::PgRepository::new(pool.clone()),
+            entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
+                entity_access_management_outbound::PgRepository::new(pool.clone()),
             ),
         ),
         (*entity_access_service).clone(),
     );
 
-    let initiative_tool_context = ai_tools::build_initiative_tool_context(
+    let initiative_tool_context = agent_tools::build_initiative_tool_context(
         pool.clone(),
         &document_tool_context,
         properties_service.clone(),
@@ -446,13 +486,26 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         macro_event_broker.clone(),
     );
 
-    let databases_tool_context = ai_tools::build_databases_tool_context(
+    let time_tracking_tool_context = agent_tools::build_time_tracking_tool_context(
         pool.clone(),
         entity_access_service.clone(),
-        ai_tools::ToolTableEventPublisher::NoOp(Default::default()),
-        ai_tools::MaybeToolEventBroker::Real(macro_event_broker.clone()),
+        macro_event_broker.clone(),
+        connection_gateway_client::ConnectionGatewayClient::new(
+            "testing".to_string(),
+            "http://localhost".to_string(),
+        ),
+        TaskTracker::new(),
+        macro_env::Environment::Local,
+        None,
     );
-    let project_tool_context = ai_tools::build_project_tool_context(
+
+    let databases_tool_context = agent_tools::build_databases_tool_context(
+        pool.clone(),
+        entity_access_service.clone(),
+        agent_tools::ToolTableEventPublisher::NoOp(Default::default()),
+        agent_tools::MaybeToolEventBroker::Real(macro_event_broker.clone()),
+    );
+    let project_tool_context = agent_tools::build_project_tool_context(
         pool.clone(),
         macro_event_broker.clone(),
         entity_access_service.clone(),
@@ -460,40 +513,47 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         user_email_service.clone(),
         databases_tool_context.service.clone(),
     );
-    let databases_sql_tool_context = ai_tools::build_databases_sql_tool_context(
+    let databases_sql_tool_context = agent_tools::build_databases_sql_tool_context(
         &databases_tool_context,
         soup_service.clone(),
         pool.clone(),
         None,
     );
-    let crm_tool_context = ai_tools::build_crm_tool_context(pool.clone());
-    let pipeline_tool_context = ai_tools::build_pipeline_tool_context(
+    let crm_tool_context = agent_tools::build_crm_tool_context(pool.clone(), None);
+    let pipeline_tool_context = agent_tools::build_pipeline_tool_context(
         pool.clone(),
         &databases_tool_context,
         &crm_tool_context,
     );
-    let crm_transfer_tool_context = ai_tools::build_crm_transfer_tool_context(
+    let merge_tool_context = agent_tools::build_merge_tool_context(
+        pool.clone(),
+        &databases_tool_context,
+        None,
+        agent_tools::MaybeToolEventBroker::Real(macro_event_broker.clone()),
+        None,
+    );
+    let crm_transfer_tool_context = agent_tools::build_crm_transfer_tool_context(
         &pipeline_tool_context,
         &crm_tool_context,
         &document_tool_context,
     );
 
-    let calendar_tool_context = ai_tools::build_calendar_tool_context(
+    let calendar_tool_context = agent_tools::build_calendar_tool_context(
         pool.clone(),
-        macro_service_urls::ServiceUrl::owned("http://localhost:0").into(),
+        service_urls::ServiceUrl::owned("http://localhost:0").into(),
         "test-internal-api-key".to_string(),
         call_tool_context.service.clone(),
-        macro_service_urls::AppServiceUrl::local(),
+        service_urls::AppServiceUrl::local(),
         true,
     );
-    let forms_tool_context = ai_tools::build_forms_tool_context(
+    let forms_tool_context = agent_tools::build_forms_tool_context(
         pool.clone(),
         &document_tool_context,
         &databases_tool_context,
         &calendar_tool_context,
         None,
-        ai_tools::MaybeToolEventBroker::Real(macro_event_broker.clone()),
-        ai_tools::FormsToolConfig {
+        agent_tools::MaybeToolEventBroker::Real(macro_event_broker.clone()),
+        agent_tools::FormsToolConfig {
             app_origin: "https://macro.test".into(),
             editing_worker_url: "http://localhost:8933".into(),
             static_files: static_file_service_client::StaticFileServiceClient::new(
@@ -503,175 +563,163 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         },
     );
 
-    let tool_service_context = ai_tools::ToolServiceContext {
-        memory_tool_context: ai_tools::memory::build_memory_tool_context(
+    let composed = test_connectors(pool.clone());
+    let tool_service_context = agent_tools::ToolServiceContext {
+        memory_tool_context: agent_tools::memory::build_memory_tool_context(
             pool.clone(),
             recorder.clone(),
         ),
         cognition_tool_context: Default::default(),
-        connector_tool_context: ai_tools::build_connector_tool_context(pool.clone(), None, None),
+        connector_tool_context: agent_tools::build_connector_tool_context(Some(&composed)),
         search_service_client: search_service_client.clone(),
         email_service_client: email_service_client_external.clone(),
         soup_service: soup_service.clone(),
         email_service: email_service_for_tools.clone(),
-        activity_service: ai_tools::build_activity_read_service(
+        activity_service: agent_tools::build_activity_read_service(
             pool.clone(),
             properties_service.clone(),
             entity_access_service.clone(),
         ),
-        image_generation_tool_context: ai_tools::build_image_generation_tool_context_test(
+        image_generation_tool_context: agent_tools::build_image_generation_tool_context_test(
             &document_tool_context,
         ),
-        message_tool_context: ai_tools::build_message_tool_context(&document_tool_context),
+        message_tool_context: agent_tools::build_message_tool_context(&document_tool_context),
         document_tool_context: document_tool_context.clone(),
         properties_tool_context: properties_tool_context.clone(),
         email_tool_context: email_tool_context.clone(),
         call_tool_context: call_tool_context.clone(),
-        booking_management_tool_context: ai_tools::build_booking_management_tool_context(
-            macro_service_urls::ServiceUrl::owned("http://localhost:0").into(),
+        booking_management_tool_context: agent_tools::build_booking_management_tool_context(
+            service_urls::ServiceUrl::owned("http://localhost:0").into(),
             "test-internal-api-key".to_string(),
             macro_env::Environment::Local,
         ),
-        booking_link_tool_context: ai_tools::build_booking_link_tool_context(
+        booking_link_tool_context: agent_tools::build_booking_link_tool_context(
             pool.clone(),
             macro_env::Environment::Local,
         ),
-        calendar_tool_context: ai_tools::build_calendar_tool_context(
+        calendar_tool_context: agent_tools::build_calendar_tool_context(
             pool.clone(),
-            macro_service_urls::ServiceUrl::owned("http://localhost:0").into(),
+            service_urls::ServiceUrl::owned("http://localhost:0").into(),
             "test-internal-api-key".to_string(),
             call_tool_context.service.clone(),
-            macro_service_urls::AppServiceUrl::local(),
+            service_urls::AppServiceUrl::local(),
             true,
         ),
-        team_calendar_tool_context: ai_tools::build_team_calendar_tool_context(pool.clone(), true),
+        team_calendar_tool_context: agent_tools::build_team_calendar_tool_context(
+            pool.clone(),
+            true,
+        ),
         notification_tool_context: notification_tool_context.clone(),
         item_notification_preference_tool_context:
-            ai_tools::build_item_notification_preference_tool_context(pool.clone()),
+            agent_tools::build_item_notification_preference_tool_context(pool.clone()),
         databases_tool_context,
         forms_tool_context,
         databases_sql_tool_context,
-        import_tool_context: ai_tools::ToolImportToolContext::unwired(),
-        mcp_server_tool_context: ai_tools::ToolMcpServerToolContext::unwired(),
+        import_tool_context: agent_tools::ToolImportToolContext::unwired(),
         chat_tool_context,
-        channel_tool_context: ai_tools::build_channel_tool_context_without_side_effects(
+        channel_tool_context: agent_tools::build_channel_tool_context_without_side_effects(
             pool.clone(),
             std::sync::Arc::new(test_lexical_client),
         ),
-        channel_media_upload_tool_context: ai_tools::build_channel_media_upload_tool_context_test(),
-        bot_tool_context: ai_tools::build_bot_tool_context(
+        channel_media_upload_tool_context:
+            agent_tools::build_channel_media_upload_tool_context_test(),
+        bot_tool_context: agent_tools::build_bot_tool_context(
             pool.clone(),
-            ai_tools::MaybeToolEventBroker::Real(macro_event_broker.clone()),
+            agent_tools::MaybeToolEventBroker::Real(macro_event_broker.clone()),
             entity_access_service.clone(),
             "http://localhost:8086".to_string(),
-            None,
+            Some(composed.connectors.clone()),
         ),
-        read_agent_session_context: ai_tools::build_read_agent_session_context(
+        read_agent_session_context: agent_tools::build_read_agent_session_context(
             pool.clone(),
             entity_access_service.clone(),
         ),
-        coding_agent_tool_context: ai_tools::build_coding_agent_tool_context(
-            macro_service_urls::ServiceUrl::owned("http://localhost:0").into(),
+        coding_agent_tool_context: agent_tools::build_coding_agent_tool_context(
+            service_urls::ServiceUrl::owned("http://localhost:0").into(),
             "test-internal-api-key".to_string(),
         )
         .expect("valid test coding agent context"),
         project_tool_context,
-        favorites_tool_context: ai_tools::build_favorites_tool_context(
+        favorites_tool_context: agent_tools::build_favorites_tool_context(
             favorites_service,
             entity_access_service.clone(),
         ),
         initiative_tool_context,
-        team_tool_context: ai_tools::build_team_tool_context(pool.clone()),
+        time_tracking_tool_context,
+        team_tool_context: agent_tools::build_team_tool_context(pool.clone()),
         crm_tool_context,
         pipeline_tool_context,
+        merge_tool_context,
         crm_transfer_tool_context,
-        skill_tool_context: ai_tools::build_skill_tool_context(
+        skill_tool_context: agent_tools::build_skill_tool_context(
             search_service_client.clone(),
             soup_service.clone(),
             &document_tool_context,
         ),
-        schedule_tool_context: ai_tools::no_op_schedule_context(),
-        anthropic_tool_context: ai_tools::build_anthropic_tool_context_test(),
-        web_search_provider: std::sync::Arc::new(web_search::outbound::tavily::TavilyClient::new(
-            &web_search::outbound::tavily::TavilyApiKey::new_unset(),
+        schedule_tool_context: agent_tools::no_op_schedule_context(),
+        web_search_provider: std::sync::Arc::new(web_search_outbound::tavily::TavilyClient::new(
+            &web_search_outbound::tavily::TavilyApiKey::new_unset(),
         )),
         admission: admission.clone(),
         recorder: recorder.clone(),
-        usage_context: ai_usage::UsageContext::system(ai_usage::AiFeature::Chat),
+        usage_context: ai_usage_core::UsageContext::system(ai_usage_core::AiFeature::Chat),
     };
-    let all_tools = ai_tools::tools_for(ai_tools::AiHost::Chat);
+    let all_tools = agent_tools::tools_for(agent_tools::AiHost::Chat);
     let all_tools_toolset = all_tools.toolset.clone();
     let all_tools_prompt: Arc<dyn std::fmt::Display + Send + Sync> =
         Arc::new(all_tools.prompt.to_string());
 
-    let (import_service, onboarding_service, mcp_selector) = {
-        let mcp_key =
-            mcp_client::domain::models::AesKey::try_from(vec![0u8; 32]).expect("valid test key");
-        let mcp_repo = mcp_client::outbound::NativeServerStore::new(
-            mcp_client::outbound::pg_server_repo::PgServerRepo::new(pool.clone(), mcp_key),
-            None,
-        );
-        let creator = ai_tools::ToolEntityCreator {
+    let (import_service, onboarding_service) = {
+        let connections = Arc::new(composed.connectors.clone());
+        let creator = agent_tools::ToolEntityCreator {
+            notion_link_editor: None,
             document_creator: document_tool_context.creator.clone(),
             entity_access_service: entity_access_service.clone(),
             channel_service: tool_service_context.channel_tool_context.service.clone(),
-            task_properties: ai_tools::build_task_properties_adapter(
+            task_properties: agent_tools::build_task_properties_adapter(
                 pool.clone(),
                 properties_service.clone(),
                 entity_access_service.clone(),
             ),
             document_properties:
-                import::outbound::document_properties::DocumentPropertiesApplicator::new(
+                import_outbound::document_properties::DocumentPropertiesApplicator::new(
                     properties_service.clone(),
                 ),
-            team_repository: ai_tools::build_team_repository(pool.clone()),
+            team_repository: agent_tools::build_team_repository(pool.clone()),
             initiative_service: tool_service_context.initiative_tool_context.service.clone(),
             project_service: tool_service_context.project_tool_context.service.clone(),
             databases_service: tool_service_context.databases_tool_context.service.clone(),
             document_service: document_tool_context.service.clone(),
         };
-        let pipedream_connections = Arc::new(
-            pipedream_mcp::outbound::pg_connection_repo::PgConnectionRepo::new(pool.clone()),
-        );
-        let mcp_selector: Arc<ai_tools::ToolMcpSelector> =
-            Arc::new(mcp_select::McpToolSelector::new(
-                Arc::new(mcp_repo.clone()),
-                local_mcp_http(),
-                pipedream_connections.clone(),
-                Arc::new(None),
-            ));
         let import_service = Arc::new(
-            import::domain::service::ImportServiceImpl::new(
-                import::outbound::pg_import_repo::PgImportRepo::new(pool.clone()),
-                mcp_selector.clone(),
+            import_core::service::ImportServiceImpl::new(
+                import_outbound::pg_import_repo::PgImportRepo::new(pool.clone()),
+                Arc::clone(&connections),
                 Arc::new(creator),
                 recorder.clone(),
             )
             .with_slack_source(Arc::new(
-                import::outbound::mcp_slack_source::McpSlackSource::new(mcp_selector.clone()),
+                import_outbound::mcp_slack_source::McpSlackSource::new(Arc::clone(&connections)),
             ))
             .with_notion_connections(Arc::new(
-                import_notion::outbound::pipedream::PipedreamNotionConnections::new(
-                    pipedream_connections,
-                    None,
-                ),
+                import_notion_outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
             ))
             .with_admission(admission.clone()),
         );
-        let onboarding_service = Arc::new(onboarding::domain::service::OnboardingServiceImpl::new(
-            onboarding::outbound::pg_onboarding_repo::PgOnboardingRepo::new(pool.clone()),
-            Arc::new(mcp_repo),
+        let onboarding_service = Arc::new(onboarding_core::service::OnboardingServiceImpl::new(
+            onboarding_outbound::pg_onboarding_repo::PgOnboardingRepo::new(pool.clone()),
+            connections,
         ));
-        (import_service, onboarding_service, mcp_selector)
+        (import_service, onboarding_service)
     };
 
-    let memory_service = Arc::new(ai_tools::memory::build_memory_service(
+    let memory_service = Arc::new(agent_tools::memory::build_memory_service(
         pool.clone(),
         tool_service_context.clone(),
     ));
 
     let usage_service = Arc::new(
-        ai_usage::domain::service::UsageServiceImpl::new(ai_usage::outbound::PgUsageRepo::new(
+        ai_usage_core::service::UsageServiceImpl::new(ai_usage_outbound::PgUsageRepo::new(
             pool.clone(),
         ))
         .with_enforcement(enforcement),
@@ -682,17 +730,17 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             MacroAuthJwtValidator::new(
                 macro_auth::middleware::decode_jwt::JwtValidationArgs::new_testing(),
             ),
-            macro_authorization::InternalAuthConfig {
+            macro_authorization_core::models::InternalAuthConfig {
                 api_key: "testing".to_string(),
                 default_user_id: None,
             },
-            macro_authorization::NoBotAuthorizer,
-            macro_authorization::NoUserApiKeyAuthorizer,
+            macro_authorization_core::ports::NoBotAuthorizer,
+            macro_authorization_core::ports::NoUserApiKeyAuthorizer,
         )));
 
     let user_permissions_service = Arc::new(
-        roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl::new(
-            roles_and_permissions::outbound::pgpool::MacroDB::new(pool.clone()),
+        roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl::new(
+            roles_and_permissions_outbound::pgpool::MacroDB::new(pool.clone()),
         ),
     );
 
@@ -704,8 +752,8 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         email_service_client_external,
         authorization_state: authorization_state.clone(),
 
-        decisions: Arc::new(jev::domain::decisions::DecisionServiceImpl::<
-            jev::domain::JevClassifier<jev::outbound::SystemOneJev>,
+        decisions: Arc::new(jev_classifier_core::decisions::DecisionServiceImpl::<
+            jev_classifier_core::JevClassifier<jev_classifier_outbound::SystemOneJev>,
         >::new(None, admission.clone())),
         tool_free_completions: Arc::new(
             crate::cognition::service::structured_completion::ToolFreeCompletionService::new(
@@ -714,14 +762,14 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         ),
         ai_admission: admission,
         ai_billing: Arc::new(
-            ai_billing::domain::BillingServiceImpl::new(
-                ai_billing::outbound::RolesTeamsEntitlementSource::new(
+            ai_billing_core::BillingServiceImpl::new(
+                ai_billing_outbound::RolesTeamsEntitlementSource::new(
                     (*user_permissions_service).clone(),
-                    teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
+                    teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
                 ),
-                ai_billing::outbound::PgUsageReader::new(pool.clone()),
-                ai_billing::outbound::PgBillingRepo::new(pool.clone(), pricing),
-                ai_billing::outbound::HttpPaymentGateway::new(Arc::new(
+                ai_billing_outbound::PgUsageReader::new(pool.clone()),
+                ai_billing_outbound::PgBillingRepo::new(pool.clone(), pricing),
+                ai_billing_outbound::HttpPaymentGateway::new(Arc::new(
                     authentication_service_client::AuthServiceClient::new(
                         "testing".to_string(),
                         "http://127.0.0.1:9".to_string(),
@@ -738,7 +786,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         notification_ingress_service,
         connection_repo: MockConnectionRepo::new(),
         connection_gateway_client: Arc::new(
-            notification::outbound::websocket::ConnectionGatewayClient::new(
+            connection_gateway_client::ConnectionGatewayClient::new(
                 "testing".to_string(),
                 "http://localhost".to_string(),
             ),
@@ -757,34 +805,34 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         all_tools_prompt,
         entity_access_service: entity_access_service.clone(),
         message_service: Arc::new(
-            chat::domain::service::MessageServiceImpl::new(
-                chat::outbound::postgres::PgChatRepo::new(
+            ai_chat_core::service::MessageServiceImpl::new(
+                ai_chat_outbound::postgres::PgChatRepo::new(
                     pool.clone(),
                     owned_entity_registrar.clone(),
                 ),
                 attachment::provider::AttachmentProvider {
-                    document: documents::inbound::attachment::DocumentAttachmentService::new(
+                    document: documents_inbound::attachment::DocumentAttachmentService::new(
                         document_tool_context.service.clone(),
                         document_tool_context.entity_access_service.clone(),
                         document_tool_context.lexical_client.clone(),
                     ),
-                    email_thread: email::inbound::attachment::EmailAttachmentService::new(
+                    email_thread: email_inbound::attachment::EmailAttachmentService::new(
                         email_service_for_tools.clone(),
                         entity_access_service.clone(),
                     ),
-                    chat: chat::inbound::attachment::ChatAttachmentService::new(
-                        Arc::new(chat::outbound::postgres::PgChatRepo::new(
+                    chat: ai_chat_inbound::attachment::ChatAttachmentService::new(
+                        Arc::new(ai_chat_outbound::postgres::PgChatRepo::new(
                             pool.clone(),
                             owned_entity_registrar.clone(),
                         )),
                         entity_access_service.clone(),
                     ),
-                    channel: channels::inbound::attachment::ChannelAttachmentService::new(
+                    channel: channels_inbound::attachment::ChannelAttachmentService::new(
                         Arc::new(PgChannelsRepo::new(pool.clone())),
                         entity_access_service.clone(),
                     ),
-                    static_file: static_file::inbound::attachment::StaticFileAttachmentService::new(
-                        Arc::new(static_file::outbound::CdnStaticFileRepo::new(
+                    static_file: static_file_inbound::attachment::StaticFileAttachmentService::new(
+                        Arc::new(static_file_outbound::CdnStaticFileRepo::new(
                             "http://localhost".into(),
                         )),
                     ),
@@ -795,47 +843,22 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         ai_stream_registry: crate::cognition::service::ai_stream_registry::AiStreamRegistry::new(
             Arc::new(redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url")),
         ),
-        web_rate_limiter: rate_limit::RateLimitServiceImpl {
-            repo: rate_limit::RedisRateLimitAdapter {
+        web_rate_limiter: rate_limit_core::RateLimitServiceImpl {
+            repo: rate_limit_outbound::redis::RedisRateLimitAdapter {
                 redis: redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url"),
             },
         },
         granola_sync: None,
-        pipedream_state: pipedream_mcp::inbound::PipedreamRouterState::new(
-            pipedream_mcp::outbound::pg_connection_repo::PgConnectionRepo::new(pool.clone()),
-            None,
-            authorization_state.clone(),
+        connectors_state: connectors_inbound::axum_router::ConnectorsRouterState::new(
+            composed.connectors.clone(),
+            composed.catalog.clone(),
+            authorization_state,
         ),
-        mcp_selector,
-        mcp_state: {
-            let redis_client =
-                Arc::new(redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url"));
-            let mcp_key = mcp_client::domain::models::AesKey::try_from(vec![0u8; 32])
-                .expect("valid test key");
-            let mcp_repo = mcp_client::outbound::NativeServerStore::new(
-                mcp_client::outbound::pg_server_repo::PgServerRepo::new(pool.clone(), mcp_key),
-                None,
-            );
-            let mcp_state_store =
-                mcp_client::outbound::redis_state_store::RedisOAuthStateStore::new(redis_client);
-            let client_metadata = mcp_client::domain::models::OAuthClientMetadata::new(
-                "http://localhost/mcp/servers/auth/client-metadata".to_string(),
-                "http://localhost/mcp/servers/auth/callback".to_string(),
-            );
-            let mcp_oauth = mcp_client::outbound::oauth::OAuthService::new(
-                mcp_repo.clone(),
-                mcp_state_store,
-                client_metadata.clone(),
-                local_mcp_http(),
-                mcp_client::domain::provider_registry::PreRegisteredProviders::empty(),
-            );
-            mcp_client::inbound::McpRouterState::new(
-                mcp_repo,
-                mcp_oauth,
-                authorization_state,
-                client_metadata,
-            )
-        },
+        callbacks_state: connectors_inbound::callbacks::CallbacksState::new(
+            composed.sign_ins.clone(),
+        ),
+        connector_events: None,
+        connectors: composed.connectors.clone(),
         import_service: import_service.clone(),
         onboarding_service,
         macro_event_broker,
@@ -843,9 +866,31 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     Arc::new(api_context)
 }
 
-fn local_mcp_http() -> mcp_client::outbound::guarded_http::McpHttp {
-    mcp_client::outbound::guarded_http::McpHttp::new(
-        mcp_client::outbound::guarded_http::AddressPolicy::AnyAddress,
+/// The real connectors composition over the test database, with no hosted
+/// source and no flag provider: every user holds only native servers.
+fn test_connectors(pool: sqlx::PgPool) -> connectors_outbound::composition::Composed {
+    connectors_outbound::composition::compose(
+        connectors_outbound::composition::ConnectorsConfig {
+            environment: macro_env::Environment::Local,
+            app_origin: url::Url::parse("http://localhost:3000").expect("valid test origin"),
+            mcp_credentials_key: connectors_outbound::composition::AesKey::try_from(vec![0u8; 32])
+                .expect("valid test key"),
+            mcp_oauth_client: connectors_outbound::composition::OAuthClientMetadata::new(
+                "http://localhost/mcp/servers/auth/client-metadata".to_string(),
+                "http://localhost/mcp/servers/auth/callback".to_string(),
+            ),
+            mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::empty(),
+            pipedream: None,
+            connector: None,
+            feature_flags: None,
+            connect_v2_local_rollout: false,
+        },
+        pool,
+        Arc::new(redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url")),
+        authentication_service_client::AuthServiceClient::new(
+            "test-key".to_string(),
+            "http://localhost:0".to_string(),
+        ),
     )
-    .unwrap()
+    .expect("the test connectors compose")
 }

@@ -1,32 +1,48 @@
 # Chat view
 
-## What it is
-
-Chat's desktop sidebar, mobile conversation lists, section membership, and routed conversation detail.
+Chat's desktop sidebar, mobile conversation lists, section membership, unread
+projections, and routed conversation detail.
 
 ## Start here
 
-- `queries.ts` owns the bounded list sources; `channels-view.tsx` composes the shared local channel pool and views.
-- `components/rail/ChannelsRail.tsx` composes section membership, favorites, and referenced-channel hydration.
-- `queries/channel-list-search-pool.ts` adapts the existing account-scoped channel list for initial display, search, and mobile pins.
+- `queries.ts` + `channels-view.tsx`: bounded list sources, the shared local
+  channel pool, and view composition.
+- `components/rail/ChannelsRail.tsx` (legacy) and `components/rail/next/`
+  (`enable-chat-sidebar-sections`): sections, favorites, on-screen windowing.
+- `queries/channel-list-search-pool.ts`: adapts `useChannelDirectory` for seed,
+  search, and mobile pins.
+- `core/member-discovery.ts`: forward-cursor discovery of uncached section
+  members (25 at a time, Load more after 100 misses).
 
-## Data and loading
+## Gotchas
 
-- Use the existing persisted channel list only until the corresponding Soup source answers; an empty Soup page replaces the seed.
-- Bound each seeded section to the normal first-page size and preserve membership and sorting; recreate the query graph and reference batches on account-session changes, including same-viewer reauthentication, without rebuilding for sort, cache, or tab changes.
-- Keep Soup's bounded unread projection and live updates authoritative; do not replace them with a full-list fetch.
-- Hydrate only referenced channels missing from the loaded sources.
-- Render favorite metadata without extra skeleton rows; an unread filter can legitimately leave no rows after enrichment.
-- Keep failed referenced lookups retryable and omit successfully unavailable channel favorites from the rail without deleting saved favorites.
-- Require a cached or fetched Soup page before treating missing reference IDs as unavailable; an empty offline index proves nothing.
-- Keep `channels.sidebar.*.render`, `channels.sidebar.references`, and Soup cache/network phases under the routed flow.
+- Never pass a whole membership to `queries/channel/by-ids` (ast-grep
+  `ts-/tsx-channel-by-id-reads-windowed`): look up only rows on screen in open
+  sections through one `useChannelWindow`. Collapsed or off-screen sections
+  fetch nothing and render directory records.
+- A filling directory is partial: whole-membership actions (section mute,
+  snooze, read, scope checks) await `directory.readComplete(signal)` or
+  `directory.complete()`. Seed sections from it only until Soup answers.
+- Recreate query graphs and reference batches on account-session changes
+  (including same-viewer reauth), never on sort, cache, or tab changes. Treat
+  missing reference IDs as unavailable only after a cached or fetched Soup page.
+- Unread-only and collapsed sections filter by `unreadOrMentionedChannelIds`
+  (the app-rail dot); row dots and section counts read `unreadChannelIds`.
+  `useCollapsedUnreadChannels` pages past the newest 100 only while a section
+  on screen lists them.
+- Keep `/channel-labels` and `/channel-sections` in separate account-scoped
+  caches and refetch membership after writes. Team channel deletes pass
+  `channel.teamId`; rail and title menus keep `CHANNEL_ACTION_VIEW_CONTEXT`.
+- Open Live rows via `openChannelCallTab` with the call ID for pre-join (omit
+  it only when already joined).
+- Give `rail/next/` section rows a scroll root only once `section-rows-scroll.ts`
+  reads their start (the virtualizer holds their height): a guessed start mounts rows it drops.
 
 ## Checks
 
 From `apps/web`:
 
 - `bun run test src/features/channels-view src/lib/queries/channel src/lib/queries/soup/graphql/items.test.ts`
-- `bun run check`
 
-Run repository `just check` before committing and `just check full` before pushing.
-Leave browser verification to the user when requested.
+Docs: `docs/agent-guide/channels.md`,
+[channels e2e guide](../../../tests/channels-e2e/AGENTS.md).

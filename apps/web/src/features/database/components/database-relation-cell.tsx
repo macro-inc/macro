@@ -8,6 +8,7 @@ import XIcon from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Button, buttonClasses } from '@ui/components/Button';
 import { InputGroup } from '@ui/components/InputGroup';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createSignal,
   createUniqueId,
@@ -53,9 +54,22 @@ export function DatabaseRelationCell(props: DatabaseRelationCellProps) {
   const ids = () => relatedRowIds(props.value);
   const available = (id: string) =>
     props.source.rows().some((row) => row.id === id);
+  const loadingName = (id: string) => props.source.loading() && !available(id);
   const name = (id: string) =>
     props.source.rows().find((row) => row.id === id)?.name ??
-    (props.source.loading() ? 'Loading…' : 'Unavailable record');
+    (props.source.loading() ? 'Related record' : 'Unavailable record');
+  const chipName = (id: string) => (
+    <Show
+      when={!loadingName(id)}
+      fallback={
+        <Skeleton.Root label="Loading related record">
+          <Skeleton.Line size="xs" width={56} />
+        </Skeleton.Root>
+      }
+    >
+      <span class="truncate">{name(id)}</span>
+    </Show>
+  );
   /** Chips shown in the cell; each carries an arrow to its record. */
   const shown = () => ids().slice(0, 2);
   const openable = () => shown().filter(available);
@@ -229,7 +243,7 @@ export function DatabaseRelationCell(props: DatabaseRelationCellProps) {
                     title={name(id)}
                   >
                     <LinkIcon class="size-3 shrink-0 text-ink-muted" />
-                    <span class="truncate">{name(id)}</span>
+                    {chipName(id)}
                     {/* A native title: a styled tooltip per chip is a Kobalte root each. */}
                     <button
                       type="button"
@@ -378,7 +392,7 @@ export function DatabaseRelationCell(props: DatabaseRelationCellProps) {
                             title={`Open ${name(id)}`}
                             onClick={() => openRecord(id)}
                           >
-                            <span class="truncate">{name(id)}</span>
+                            {chipName(id)}
                             <ArrowUpRightIcon class="size-3 shrink-0 text-ink-muted" />
                           </Button>
                           <Show when={editable()}>
@@ -436,16 +450,23 @@ export function DatabaseRelationCell(props: DatabaseRelationCellProps) {
                   </For>
                 </div>
                 <Show when={!candidates().length && !props.source.error()}>
-                  <p
-                    role="status"
-                    class="px-3 py-4 text-center text-xs text-ink-muted"
+                  <Show
+                    when={!props.source.loading()}
+                    fallback={
+                      <Skeleton.List
+                        label="Loading records"
+                        count={3}
+                        class="p-1"
+                      />
+                    }
                   >
-                    {props.source.loading()
-                      ? 'Loading…'
-                      : search().trim()
-                        ? 'No matches'
-                        : 'No records yet'}
-                  </p>
+                    <p
+                      role="status"
+                      class="px-3 py-4 text-center text-xs text-ink-muted"
+                    >
+                      {search().trim() ? 'No matches' : 'No records yet'}
+                    </p>
+                  </Show>
                 </Show>
                 <Show when={props.source.error() || loadError()}>
                   <div class="px-3 py-3 text-xs text-ink-muted">

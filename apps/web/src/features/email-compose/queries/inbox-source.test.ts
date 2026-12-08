@@ -14,6 +14,7 @@ it.each(['pending', 'error'])(
         const [owner, setOwner] = createSignal('me@example.com');
         const [status, setStatus] = createSignal('success');
         const [data, setData] = createSignal<EmailInboxQuery['data']>({
+          removing: [],
           links: [
             {
               id: 'delegated',
@@ -24,6 +25,7 @@ it.each(['pending', 'error'])(
               is_primary: true,
               needs_reauth: false,
               draft_is_signal: false,
+              sender_name: undefined,
               sendAs: null,
               settings: {
                 signature: '<p>Shared signature</p>',
@@ -39,6 +41,7 @@ it.each(['pending', 'error'])(
               is_primary: true,
               needs_reauth: false,
               draft_is_signal: true,
+              sender_name: undefined,
               sendAs: null,
               settings: {
                 signature: '',
@@ -88,7 +91,7 @@ it.each(['pending', 'error'])(
         expect(save).toThrow('sending account is available');
         setStatus('success');
         expect(source.inboxes()).toHaveLength(2);
-        setData({ links: [] });
+        setData({ removing: [], links: [] });
         expect(source.inboxes()).toEqual([]);
       } finally {
         dispose();
@@ -172,3 +175,38 @@ it.each(['pending', 'error'])(
       }
     })
 );
+
+it("names an inbox by its saved From name before the owner's profile name", () =>
+  createRoot((dispose) => {
+    try {
+      const link = {
+        id: 'imap',
+        email_address: 'me@example.net',
+        provider: 'IMAP' as const,
+        photo_url: null,
+        macro_id: 'macro|me@example.com',
+        is_primary: false,
+        needs_reauth: false,
+        draft_is_signal: false,
+        sendAs: null,
+        settings: { signature: '', signature_on_replies_forwards: false },
+      };
+      const source = (sender_name: string | undefined) =>
+        createEmailInboxSource(
+          () => 'me@example.com',
+          {
+            isSuccess: true,
+            isError: false,
+            isPending: false,
+            data: { links: [{ ...link, sender_name }], removing: [] },
+          },
+          () => 'Profile Name'
+        );
+      expect(source('Zoë Ångström').inboxes()[0]?.displayName).toBe(
+        'Zoë Ångström'
+      );
+      expect(source(undefined).inboxes()[0]?.displayName).toBe('Profile Name');
+    } finally {
+      dispose();
+    }
+  }));

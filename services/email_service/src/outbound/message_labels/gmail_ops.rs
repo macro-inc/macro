@@ -2,19 +2,27 @@
 use crate::outbound::email_api::GmailApi;
 use crate::outbound::persistence_error::InboxPersistenceError;
 use anyhow::Context;
-use email::domain::message_labels::gmail_ops::{
-    GmailLabelWrites, GmailMailboxOperations, GmailOpsLinks, GmailOpsRetryQueue, LabelWriteRevert,
-    LabelWriteTurn, RevertedMessageFlag,
-};
-use email::domain::message_labels::state as label_state;
-use email::outbound::label_state_pg::{PgLabelCatalog, PgLabelState};
-use email_api_client::domain::models::EmailApiError;
+use email_api_client_core::models::EmailApiError;
+use email_core::message_labels::gmail_ops::NewerLabelWrites;
+use email_core::message_labels::state as label_state;
 use email_db_client::labels::pending_writes;
-use models_email::gmail::gmail_ops::GmailOpsPubsubMessage;
-use models_email::service::link::Link;
+use email_types::gmail::gmail_ops::GmailOpsPubsubMessage;
+use email_types::service::link::Link;
 use sqlx::{PgPool, Postgres, Transaction};
 use std::collections::HashMap;
 use uuid::Uuid;
+use {
+    email_core::message_labels::gmail_ops::GmailLabelWrites,
+    email_core::message_labels::gmail_ops::GmailMailboxOperations,
+    email_core::message_labels::gmail_ops::GmailOpsLinks,
+    email_core::message_labels::gmail_ops::GmailOpsRetryQueue,
+    email_core::message_labels::gmail_ops::LabelWriteRevert,
+    email_core::message_labels::gmail_ops::LabelWriteTurn,
+    email_core::message_labels::gmail_ops::RevertedMessageFlag,
+};
+use {
+    email_outbound::label_state_pg::PgLabelCatalog, email_outbound::label_state_pg::PgLabelState,
+};
 
 #[cfg(test)]
 mod test;
@@ -50,6 +58,24 @@ impl GmailLabelWrites for PgGmailOps {
         .await
         .map_err(anyhow::Error::from)?;
         Ok(turns)
+    }
+
+    async fn newer_writes(
+        &self,
+        message_ids: &[Uuid],
+        labels: &[String],
+        write_id: Uuid,
+    ) -> Result<Vec<NewerLabelWrites>, Self::Err> {
+        let rows = pending_writes::newer_label_writes(&self.0, message_ids, labels, write_id)
+            .await
+            .context("Failed to read newer label writes")?;
+        Ok(rows
+            .into_iter()
+            .map(|row| NewerLabelWrites {
+                provider_label_id: row.provider_label_id,
+                messages: u64::try_from(row.messages).unwrap_or_default(),
+            })
+            .collect())
     }
 
     async fn abandon(&self, link: Uuid, messages: &[Uuid], write: Uuid) -> Result<(), Self::Err> {
@@ -277,9 +303,16 @@ pub struct GmailOpsQueue(pub sqs_client::SQS);
 impl GmailOpsRetryQueue for GmailOpsQueue {
     type Err = InboxPersistenceError;
 
-    async fn enqueue(&self, message: GmailOpsPubsubMessage) -> Result<(), Self::Err> {
+    async fn enqueue(
+        &self,
+        message: GmailOpsPubsubMessage,
+        delay: std::time::Duration,
+    ) -> Result<(), Self::Err> {
         self.0
-            .enqueue_gmail_ops_retry_notification(message)
+            .enqueue_gmail_ops_retry_notification(
+                message,
+                crate::util::sqs_delay::whole_seconds(delay),
+            )
             .await
             .map_err(Into::into)
     }

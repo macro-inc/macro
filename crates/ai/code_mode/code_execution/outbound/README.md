@@ -1,0 +1,344 @@
+# Code execution in the agent harness
+
+`ExecuteCode` accepts a TypeScript ES module exporting `main`. The agent harness
+type-checks it against the SDK, then starts a fresh Deno 2.9.6 child for each
+execution; there is no separate runner service. Macro SDK and Handlebars
+imports are bundled ahead of time, with no per-run package download; Deno
+strips the types.
+
+```ts
+import Handlebars from 'handlebars';
+
+export async function main({ macro, session, execution }: CodeContext) {
+  const results = await Promise.all([
+    macro.ai.decide({ input: 'First message', questions: { urgent: 'Is this urgent?' } }),
+    macro.ai.decide({ input: 'Second message', questions: { urgent: 'Is this urgent?' } }),
+  ]);
+  return {
+    data: Handlebars.compile('Classified {{count}} messages')({ count: results.length }),
+    reviews: [],
+  };
+}
+```
+
+The context also exposes `token`, `hosts` and `webAppUrl` for explicitly
+constructing `new Macro({ token, hosts, webAppUrl })` after importing `Macro`
+from `@macro-inc/sdk`. `webAppUrl` is the deployment's web app origin, so
+`webUrl()` links point at the environment the run is in.
+`session` and `execution` are handles supplied by the authenticated host.
+SDK methods perform normal authenticated HTTP requests. Promise concurrency is
+ordinary JavaScript concurrency: there is no per-call Rust tool dispatch or
+stdin/stdout request/reply bridge.
+
+`ExecutionService` owns process admission, type checking, queueing, deadlines,
+cancellation, and shutdown. The Deno adapters implement its process and
+checker ports.
+
+## Type checking before a run
+
+An attended program (agent session or public MCP `ExecuteCode`) is checked
+with `deno check` before it waits for a process slot, against the SDK's
+declarations, Handlebars' and `CodeContext` (`../core/src/context.rs`), the type
+of `main`'s argument: `session` and `execution` are declared only when the run
+has them. Checking is strict, so `main`'s argument and any parameter TypeScript
+can't infer need types.
+
+- Type errors: the run fails with `FailureCode::Compile` and no process
+  starts. The message lists up to 20 of the checker's diagnostics, each with
+  its code, the offending line and `at main.ts:<line>:<column>`. A member an
+  SDK class or interface doesn't have (TS2339; a near miss is TS2551 with the
+  checker's own suggestion) is followed by the members it has, inherited ones
+  included (`sdk_members`). A string literal an SDK string union doesn't
+  take (TS2322, or TS2345 for an argument) is followed by the union's values
+  (`sdk_string_literals`), since the checker names only the alias. A name the
+  program never declares (TS2304) is followed by where it comes from. A
+  `CodeContext` field (`macro`, `execution`, …) gets the `main` signature that
+  takes it, since a program written as a script has none; a session field in
+  a run outside a session's code executions is said to be missing there. A
+  name the SDK root exports (`sdk_root_export`) gets its import: `import type`
+  for a type, `import` for a value or class.
+- The checker is busy (every slot and queue place taken) or fails: the run
+  fails (`Limit` or `Internal`) and doesn't run unchecked.
+- A check inside the run counts against the run's deadline and is cancelled
+  with it.
+- A host can check first, with `ProgramExecutor::check_program`, before it
+  asks for approval or mints a credential. The precheck takes one of the
+  executor's admission places while it runs and has the run's timeout as its
+  own deadline; the run's deadline starts when it is submitted, after any
+  approval. A pass covers the next run of the same source (by SHA-256) and
+  `ContextShape` within 30 minutes, which isn't checked again.
+- `@ts-nocheck`, `@ts-ignore` and `@ts-expect-error` are refused as type
+  errors: a program can't turn its check off.
+- Routine saves share the checker, so under load a save can fail busy too.
+
+A check takes about a second of one core and 250 MB. The harness shares one
+checker between its executors: 4 slots and 48 queued, enough for every program
+the session and public executors admit at once. Each check is a
+`code_execution.check` span (`waited_ms`, `diagnostics`, `outcome`), and the
+run's `code_execution.run` span records `check` (`passed`, `prechecked`,
+`rejected`, `busy`, `failed` or `skipped`); a precheck is a
+`code_execution.precheck` span.
+
+Session authorization, execution journaling, and review policy belong to the
+`agent_code_mode` domain; API services independently enforce the authenticated
+user's permissions.
+
+The harness persists source before execution, then final status and returned
+JSON or error. New executions do not automatically journal each HTTP response.
+The result is untrusted program output, not proof that an external write occurred.
+Review cards load their separately saved records. Code completion does not wait
+for a user to submit those reviews.
+
+## Unattended programs
+
+A host can run a program with nobody watching (a routine step) by setting
+`RunEnvironment::unattended`. Then:
+
+- the source is TypeScript (`main.ts`); Deno strips its types on load;
+- `main` receives `macro` plus the host's `arguments`, never `token`, `hosts`
+  or trace context;
+- its result is kept whole; one larger than `Limits::max_result_bytes` as JSON
+  fails with a message naming its size, instead of being summarized;
+- it runs with the token's permissions, the owner's. A dry run (`dry_run`)
+  answers each SDK write with an empty result and reports it as `skipped`;
+  writes are the catalog's non-read operations (`operations.json` from
+  `crates/ai/code_mode/code_mode_assets`, with each operation's method, path and `write`), and an operation
+  missing from it counts as one. A dry run also refuses authenticated non-GET
+  requests at `fetch` unless a read matches;
+- it has no workers: `Worker` is undefined and worker modules throw.
+
+A dry run is held back inside the process; the APIs don't know about it. A
+host that must not write in a dry run also gives it a token that can't: the
+agent harness signs a routine dry run's token with the `dry_run` scope
+(`agent_correlation::scope`), so code written to get around the process's
+dry run is refused by every SDK host.
+
+`DenoChecker` (`src/deno/check.rs`) type-checks a TypeScript program
+against the SDK's generated declarations (`sdk-types.json` from `crates/ai/code_mode/code_mode_assets`)
+without running it, plus a module of `declare global` types the host supplies
+(the type of `main`'s argument). `ProgramImports` says whether `handlebars`
+resolves, as it does for attended programs and not for unattended ones. It
+skips checking declaration files (`skipLibCheck`), which took about 40% of
+every check; a test checks the SDK's declarations under the pinned Deno
+instead. `check_files` checks several modules together (up to 40), so one can
+import another's types, and attributes each diagnostic to its file. An import
+map sends every file URL outside the
+check and the declarations to a root that doesn't exist, so a program can't
+make the checker read, or quote, another file. `sdk_fingerprint()` is the
+SDK version plus a hash of those declarations: code that checked under one
+fingerprint stays valid until it changes.
+
+## Limits and isolation
+
+| Limit | Default |
+| --- | --- |
+| Concurrent Deno executions per harness replica | 8 (public MCP: 4 more) |
+| Additional queued executions | 16 (public MCP: 8 more) |
+| Total execution lifetime, including queueing and API calls | 30 seconds |
+| Program source | 64 KiB |
+| Model-facing result (larger `data` is summarized; an unattended one fails) | 64 KiB |
+| Child frame | 256 KiB |
+| Combined program stdout/stderr | 2 MiB |
+| Additional bounded SDK progress frames | 64 KiB |
+| Regular / advisory progress events | 1024 each |
+| Calls of one SDK operation (`Limits::max_calls_per_operation`); the next call stops the run with an error naming it | 200 (routine steps: 1000) |
+| Unfinished at the deadline after 50+ calls of one operation | the run stops just before the deadline, naming it as a likely loop |
+| V8 old-space target per child | 128 MiB; over it V8 aborts the child (SIGTRAP) and the run fails with `Limit`, saying it ran out of memory |
+| CPU time per child (`Limits::max_cpu`, off by default) | kernel stops it (SIGXCPU) |
+| Scheduling (`Limits::background`, off by default) | niceness 10 |
+
+The supervisor clears inherited environment variables and gives each process a
+private scratch directory. Deno permits reads only there and network connections
+only to the configured API host/port destinations. Remote and npm imports,
+writes, environment access, subprocesses, FFI, and system information are denied.
+Timers, an attended program's workers and other sleep primitives throw an
+error explaining that custom timers, including `Promise.race` deadline guards,
+are unsupported. The host enforces the execution deadline (30 s by default in
+ExecuteCode). Use bounded batches with `Promise.allSettled` to return successes
+and failures before the deadline; it does not add a timeout. For checking back
+later, use `macro.routines.create`. These restrictions steer agents and are not
+a security boundary.
+The trusted bootstrap dynamically imports generated `main.ts` so its module
+reads are subject to the scratch read permission. Both static and dynamic imports
+outside scratch are covered by real-runtime tests.
+
+A short-lived normal user token arrives through the child's private stdin pipe;
+it is not placed in argv, environment variables, or a credential file. The token
+has the user's ordinary API permissions and expires independently of the child.
+It is not revoked immediately when a process ends. Programs must not print or
+return credentials. The supervisor redacts the exact run token from output and
+errors to prevent accidental disclosure; this does not prevent deliberate encoded
+disclosure by code that already holds the token. Direct SDK writes do not have per-call interactive approval.
+
+Timeout, cancellation, a dropped caller, and harness shutdown kill and reap the
+child before deleting scratch. API writes already accepted by a service may
+complete afterward and must not be blindly retried. SDK operation events carry only an operation name, request identity and status.
+They are bounded diagnostics, not proof of a committed action. Console output
+and progress are program-authored and may be incomplete. W3C trace context and
+`x-macro-code-execution: 1` are sent on every request to a configured service
+origin, whatever credential the request carries. That header is how an API tells a program's
+request from the person's, so in every run `fetch` is the only way out. Raw
+sockets, listeners and servers (`Deno.connect`, `listen`, `serve` and the like),
+WebSocket and EventSource, `Deno[Deno.internal]` and `process`'s
+`getBuiltinModule` and `binding` are removed. The import map sends every Node
+built-in to a module that throws, except a short list that neither connects,
+starts processes nor loads other built-ins (`NODE_ALLOWED` in
+`src/deno.rs`); a test fails when the pinned Deno lists a built-in the
+map doesn't know. Like a dry run, this is held inside the process: the
+sandbox's `--allow-net` still reaches the API origins directly.
+
+A proxied run (`Egress::Proxied`) is the exception: `--allow-net` names only
+a loopback forwarder the runner starts for that run. The program keeps the
+real hosts for its links, its fetch sends their requests to the forwarder,
+and the forwarder, outside the realm, sets the mark and
+the trace context (a child of the run's span) on every request, dropping
+the ones the program set. It follows no redirects and stops with the run.
+
+Deno shares the harness container. The heap setting does not hard-limit native
+memory, ArrayBuffers, or CPU; a container OOM can affect the harness and other
+executions. A separate executor service remains a future isolation option.
+
+## Verification
+
+The pinned runtime is required for the opt-in real Deno suite. From the repository
+root inside Nix, with `SQLX_OFFLINE` unset:
+
+```sh
+cargo test -p code_execution_outbound -- --include-ignored
+```
+
+The suite covers actual SDK HTTP authentication and concurrency, prebundled
+Handlebars, TypeScript and plain JavaScript entry modules, type checking before
+a run, filesystem/import/process/network
+restrictions including redirects, output bounds, cancellation, deadlines,
+backpressure, and cleanup. It makes no model-provider calls.
+
+## Scope
+
+Type-checks and runs a bounded TypeScript program in a fresh Deno process inside the calling
+service. It implements the `CodeRunner` and `ProgramChecker` ports of
+`crates/ai/code_mode/code_execution/core`, which owns admission, cancellation and the
+protocol types. Session authentication, token issuance and execution storage
+belong to `crates/ai/code_mode/agent_code_mode` and its composition root.
+
+## Start here
+
+- `README.md`: permissions, limits and the program contract.
+- `../core/src/service.rs`: admission, the type check before a run, and
+  cancellation.
+- `../core/src/context.rs`: `CodeContext`, the type of an attended `main`'s
+  argument; ambient, and also importable as a type from `@macro-inc/sdk`.
+- `src/deno.rs`: process lifecycle, restricted permissions and the
+  import map (`NODE_ALLOWED`, `NODE_BUILTINS`; blocked built-ins resolve to
+  `deno/unavailable.mjs`).
+- `src/deno/bootstrap.mjs`: program loading, unattended dry runs
+  (a routine's entity knobs, marked `$entity`, reach `main` as SDK handles;
+  its `subRoutines` ids become `{ spawn }` over `macro.routines.spawn`, and
+  `inputs` defaults to `{}`),
+  removing every way to the network but `fetch`, and final JSON protocol.
+  Before building the program's client it installs the process's SDK
+  policies: the per-operation call budget, diagnostics, and a search limit
+  (`limitSearches`, `SEARCHES_IN_FLIGHT` = 4), so every client the program
+  builds sends at most four searches at once and the rest wait in call order:
+  the search cluster's few threads queue every user's search behind a
+  program's burst, while one at a time pushes programs with dozens of searches
+  past their deadline.
+- `src/deno/check.rs`: type-checking TypeScript against the SDK.
+- `../core/src/operations.rs`: the generated operation catalog (labels, routes,
+  read or write) and the SDK fingerprint.
+
+## Boundaries
+
+  Everything else depends on `code_execution_core`, so a runner edit rebuilds
+  only this crate and the harness.
+
+## Gotchas
+
+The bundled public SDK makes ordinary HTTP requests. There is no tool-name
+proxy or host-call bridge. Cancellation stops the process; it does not roll back
+completed API writes. SDK and Handlebars bundles, the operation catalog and
+the SDK's type declarations come from `crates/ai/code_mode/code_mode_assets`, generated from
+the public SDK at build time by `packages/code-mode-sdk`. A POST that only reads
+must be listed in the generator's `postReads`, or dry runs skip it.
+The SDK adds `x-macro-sdk-verb` to each generated call from the hand-assigned
+registry; the header is attached to that call's options before request dispatch.
+
+Every request to an SDK origin carries `x-macro-code-execution: 1`, whatever
+credential it carries. A program can drop it with a raw `fetch`, so a refusal
+that must hold reads the credential's signed claims too: every code-mode
+credential, public MCP's included, signs an agent or a routine
+(`macro_authorization::is_program_run`), and the header never overrides a
+signed claim. The calendar mutation routes demand the copy's `inbox` from
+every program run; the calendar create route and the email send and schedule
+routes refuse agent runs (`macro_authorization::is_agent_run`) unless the send
+quotes the user's approval, so an owner routine step (signed `routine_id`, no
+agent) sends and creates. The email sign-in and the MCP OAuth broker take no
+credential, so the header is what refuses a program there.
+
+A program reads Macro's own sign-in emails redacted (email and storage-service responses, `email_types::sign_in_email`), and GraphQL refuses it.
+
+A run whose `RunEnvironment::egress` is `Egress::Proxied` reaches the hosts
+only through a loopback forwarder the runner starts for it
+(`src/deno/egress.rs`): `--allow-net` names only that listener.
+The child keeps the real hosts, which the links it builds need, and its
+fetch sends a request to a host's base to that service under the forwarder
+(`forwarder` in the child's context, `http://127.0.0.1:<port>/<service>`).
+The forwarder sets the mark and trace context itself, outside the realm, drops
+the ones the program set, follows no redirects and records a
+`code_execution.egress` span per request. It stops when the run ends, is
+cancelled or times out. The agent harness picks it per user with the
+fail-closed `enable-code-execution-egress-proxy` flag; `Egress::Direct` (the
+default) is the old path.
+
+`RunEnvironment::endpoints` carries the SDK's hosts and the web app origin; the
+host fills both from `service_urls`. Leaving `webAppUrl` out of
+`new Macro(...)` makes the SDK default to prod, so `webUrl()` links on dev and
+local would point at macro.com.
+
+`ExecutionService` checks every attended program before it takes a process
+slot; one with type errors fails with `FailureCode::Compile` and the checker's
+messages, and a busy or failed checker fails the run rather than running it
+unchecked. Unattended (routine) programs are checked by their host as a whole
+routine when saved, so their runs aren't checked again. Hosts call
+`ProgramExecutor::check_program` before doing anything for a run (owner
+approval, credentials), so a type error stops it there; that pass covers the
+next run of the same source and `ContextShape`, which skips its own check
+(`check = prechecked`).
+
+The bootstrap bans timers before importing `main.ts`, and the import map points
+node timer modules (and, in attended runs, worker modules) at `timers.mjs`; every
+other built-in outside `NODE_ALLOWED` goes to `unavailable.mjs`. Bumping
+`DENO_VERSION` means running `every_node_builtin_but_the_allowed_ones_is_unavailable`
+and adding any new built-in to `NODE_BUILTINS`. The bundled SDK's only timer is
+the SSE reconnect delay, so a reconnecting event stream fails the same way.
+Keep both timer errors explicit about unsupported deadline guards, the host's
+execution deadline, and bounded `Promise.allSettled` batches for partial results;
+`Promise.allSettled` itself does not impose a timeout.
+
+The bootstrap replaces a result's `data` larger than `Limits::max_result_bytes`
+with an outline and preview, keeping `reviews`; the frame limit stays the backstop.
+An unattended result is never summarized: later routine steps read it whole, so
+one over the limit fails the run with a message saying so.
+
+A promise that rejects before the program awaits or catches it would end Deno
+with no frame; the bootstrap's `unhandledrejection` listener reports its reason
+as the run's error instead, with how to avoid it and, as `stop()` does, a warning
+that calls already started may have taken effect.
+
+Every Deno child's `code_execution.process` span records how it ended:
+`process.exit_code` or `process.signal`, `process.wall_ms`, `process.cpu_ms`
+and `process.peak_rss_kib` (`src/deno/exit.rs`). Peak memory is `VmHWM`
+sampled from procfs every 250 ms while the child runs, since it is gone
+before the child's pipes close (a child that dies within one interval
+shows only its startup peak); CPU time is read once more after they close.
+A run the deadline, a cancellation or a protocol error cuts short records
+the same fields with `process.killed = true` (its status is the runner's
+kill). A child that ends on its own without exit code 0 after its terminal
+frame logs one `Deno child ended abnormally` warning with the same fields.
+
+## Checks
+
+- `cargo test -p code_execution_outbound --lib -- --include-ignored` from the
+  repository root with Deno available; real-process tests exercise permissions
+  and cleanup.
+- `cargo test -p code_execution_core` for admission and cancellation.

@@ -1,0 +1,35 @@
+[package]
+edition = "2024"
+name = "hosted_runtimes_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["hosted_runtimes_core/default"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+axum = { workspace = true }
+chrono = { workspace = true }
+hosted_runtimes_core = { workspace = true, default-features = false, features = ["schema"] }
+macro_user_id = { workspace = true }
+model_error_response = { workspace = true }
+semver = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+hosted_runtimes_core = {workspace = true, default-features = false, features = ["schema", "test-utils"]}
+chrono = { workspace = true, features = ["serde"] }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }
+feature_flags_core = { workspace = true, features = ["test-utils"] }

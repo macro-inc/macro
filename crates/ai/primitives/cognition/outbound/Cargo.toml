@@ -1,0 +1,24 @@
+[package]
+name = "cognition_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+async-trait = { workspace = true }
+cognition_core = { workspace = true, default-features = false }
+macro_tower_layers = { workspace = true }
+macro_user_id = { workspace = true }
+reqwest = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+tracing = { workspace = true }
+macro_auth = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "net"] }
+wiremock = { workspace = true }

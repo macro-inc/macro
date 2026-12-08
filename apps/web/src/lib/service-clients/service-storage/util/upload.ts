@@ -16,6 +16,7 @@ import {
   uploadNativeStagedFileToPresignedUrl,
 } from '@core/mobile/nativeStagedUpload';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { NativeRequestTooLargeError } from '@core/util/platformFetch';
 import { holdAutomaticReload } from '@core/util/reloadForNewerBuild';
 import type { ResultError } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
@@ -131,6 +132,8 @@ async function uploadWithProgress(
 
   // TODO: remove toast logic from dss upload util
   const handleUploadError = (err: ResultError<string>[] | Error | string) => {
+    // Its message tells the user what to do.
+    if (err instanceof NativeRequestTooLargeError) throw err;
     if (Array.isArray(err) && err[0]?.code === DOCUMENT_NAME_TOO_LONG_CODE) {
       let maxLength: number | undefined;
       try {
@@ -193,25 +196,35 @@ async function uploadWithProgress(
     return handleUploadError(error instanceof Error ? error : String(error));
   }
   const { sha } = source;
+  let tooLarge: NativeRequestTooLargeError | undefined;
   const putFile = async (presignedUrl: string, type: MimeType) => {
     if (source.kind === 'file') {
-      const sent = await uploadWithPresignedUrl({
-        presignedUrl,
-        buffer: source.file,
-        sha,
-        type,
-        onProgress: progress?.sending,
-      });
+      let sent: boolean;
+      try {
+        sent = await uploadWithPresignedUrl({
+          presignedUrl,
+          buffer: source.file,
+          sha,
+          type,
+          onProgress: progress?.sending,
+        });
+      } catch (error) {
+        // Remove the document like any failed send, then say why.
+        if (!(error instanceof NativeRequestTooLargeError)) throw error;
+        tooLarge = error;
+        return false;
+      }
       if (sent) progress?.processing();
       return sent;
     }
-    // The native transport doesn't report bytes sent.
+    // Native builds before progress reporting never call `onProgress`.
     progress?.sending(null);
     try {
       await uploadNativeStagedFileToPresignedUrl(
         { ...source.staged, mimeType: type },
         presignedUrl,
-        nativeUploadChecksum(sha)
+        nativeUploadChecksum(sha),
+        { onProgress: progress?.sending }
       );
       progress?.processing();
       return true;
@@ -266,7 +279,7 @@ async function uploadWithProgress(
   if (!(await putFile(presignedUrl, resolvedContentType))) {
     console.error('failed to upload', documentId, 'removing...');
     await storageServiceClient.deleteDocument({ documentId });
-    return handleUploadError('Failed to upload file');
+    return handleUploadError(tooLarge ?? 'Failed to upload file');
   }
 
   // Document upload finalization is owned by the backend S3 ObjectCreated

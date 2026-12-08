@@ -1,0 +1,37 @@
+[package]
+edition = "2024"
+name = "event_stream_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+axum = { workspace = true }
+chrono = { workspace = true }
+event_stream_core = { workspace = true }
+futures = { workspace = true }
+hex = { workspace = true }
+kafka_util = { workspace = true }
+macro_authorization_core = { workspace = true }
+macro_authorization_inbound = { workspace = true }
+macro_event_broker_core = { workspace = true }
+macro_event_broker_inbound = { workspace = true }
+model_error_response = { workspace = true }
+rdkafka = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+bot_id = { workspace = true }
+harness_id = { workspace = true }
+http-body-util = { workspace = true }
+macro_user_id = { workspace = true }
+model_user = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+tower = { workspace = true }

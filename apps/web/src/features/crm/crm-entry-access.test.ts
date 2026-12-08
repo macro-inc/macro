@@ -1,27 +1,52 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
-import { useQuickAccessCrmCompaniesQuery } from './crm-search';
-import { createCrmUserCardAction } from './crm-user-action';
-import { useQuickAccessCrmContactsQuery } from './record-adapter';
+import type { CrmContact } from './core/contact';
+import {
+  useQuickAccessCrmCompaniesQuery,
+  useQuickAccessCrmContactsQuery,
+} from './crm-search';
+import { createCrmUserCardActions } from './crm-user-action';
 
 const state = vi.hoisted(() => ({
   allowed: (): boolean => true,
   companyOptions: undefined as (() => { enabled: boolean }) | undefined,
   contactOptions: undefined as (() => { enabled: boolean }) | undefined,
   lookupOptions: undefined as (() => { enabled: boolean }) | undefined,
+  contact: { id: 'contact' } as Pick<
+    CrmContact,
+    'id' | 'linkedinUrl' | 'phones'
+  >,
 }));
 vi.mock('@service-storage/crm-access-authority', () => ({
   crmAccessAllowed: () => state.allowed(),
 }));
 vi.mock('@service-storage/client', () => ({ storageServiceClient: {} }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupItemsQuery: (_args: unknown, options: typeof state.companyOptions) => {
-    state.companyOptions = options;
+  QUICK_ACCESS_FEED_OPTIONS: { ignoresNotifications: true },
+  useSoupItemsQuery: (
+    input: () => { filters?: { crmContactFilter?: unknown } | null },
+    options: typeof state.companyOptions
+  ) => {
+    if (input().filters?.crmContactFilter) state.contactOptions = options;
+    else state.companyOptions = options;
     return {
-      isSuccess: true,
-      data: [
-        { id: 'company', type: 'crm_company', name: 'Company', hidden: false },
-      ],
+      isPending: false,
+      data: {
+        entities: [
+          {
+            id: 'company',
+            type: 'crm_company',
+            name: 'Company',
+            hidden: false,
+          },
+          {
+            id: 'contact',
+            type: 'crm_contact',
+            name: 'Contact',
+            hidden: false,
+          },
+        ],
+      },
     };
   },
 }));
@@ -33,22 +58,7 @@ vi.mock('@tanstack/solid-query', async (importOriginal) => ({
   useMutation: vi.fn(),
   useQuery: (options: typeof state.lookupOptions) => {
     state.lookupOptions = options;
-    return { isSuccess: true, data: { id: 'contact' } };
-  },
-  useInfiniteQuery: (options: typeof state.contactOptions) => {
-    state.contactOptions = options;
-    return {
-      isPending: false,
-      data: {
-        pages: [
-          {
-            contacts: [
-              { id: 'contact', crmContactName: 'Contact', hidden: false },
-            ],
-          },
-        ],
-      },
-    };
+    return { isSuccess: true, data: state.contact };
   },
 }));
 vi.mock('@queries/team/teams', () => ({
@@ -68,7 +78,10 @@ vi.mock('@core/context/quickAccess/context', () => ({
 }));
 
 let dispose: (() => void) | undefined;
-afterEach(() => dispose?.());
+afterEach(() => {
+  dispose?.();
+  state.contact = { id: 'contact' };
+});
 
 it('stops company and contact suggestion queries and conceals cached rows for denied members', () => {
   createRoot((cleanup) => {
@@ -95,13 +108,75 @@ it('removes the user-card action and disables its contact lookup on live denial'
     dispose = cleanup;
     const [allowed, setAllowed] = createSignal(true);
     state.allowed = allowed;
-    const action = createCrmUserCardAction(() => 'person@example.com');
-    expect(action()?.id).toBe('open-contact');
+    const actions = createCrmUserCardActions(
+      () => 'person@example.com',
+      () => ({ enabled: false })
+    );
+    const ids = () => actions().map((action) => action.id);
+    expect(ids()).toEqual(['open-contact']);
     expect(state.lookupOptions?.().enabled).toBe(true);
     setAllowed(false);
-    expect(action()).toBeUndefined();
+    expect(ids()).toEqual([]);
     expect(state.lookupOptions?.().enabled).toBe(false);
     setAllowed(true);
-    expect(action()?.id).toBe('open-contact');
+    expect(ids()).toEqual(['open-contact']);
+  });
+});
+
+it('offers Open LinkedIn after Open contact only for a contact with a profile the member can open', () => {
+  createRoot((cleanup) => {
+    dispose = cleanup;
+    const [allowed, setAllowed] = createSignal(true);
+    state.allowed = allowed;
+    state.contact = {
+      id: 'contact',
+      linkedinUrl: 'https://www.linkedin.com/in/example-person',
+    };
+    const actions = createCrmUserCardActions(
+      () => 'person@example.com',
+      () => ({ enabled: false })
+    );
+    const ids = () => actions().map((action) => action.id);
+    expect(ids()).toEqual(['open-contact', 'open-linkedin']);
+    setAllowed(false);
+    expect(ids()).toEqual([]);
+  });
+  dispose?.();
+  createRoot((cleanup) => {
+    dispose = cleanup;
+    state.allowed = () => true;
+    state.contact = { id: 'contact', linkedinUrl: null };
+    const actions = createCrmUserCardActions(
+      () => 'person@example.com',
+      () => ({ enabled: false })
+    );
+    expect(actions().map((action) => action.id)).toEqual(['open-contact']);
+  });
+});
+
+it('keeps calling actions behind both live rollout and CRM access', () => {
+  createRoot((cleanup) => {
+    dispose = cleanup;
+    const [allowed, setAllowed] = createSignal(true);
+    const [enabled, setEnabled] = createSignal(false);
+    state.allowed = allowed;
+    state.contact = {
+      id: 'contact',
+      phones: [{ phone: '+12025550143', formatted: '+1 202-555-0143' }],
+    };
+    const actions = createCrmUserCardActions(
+      () => 'person@example.com',
+      () => ({ enabled: enabled() })
+    );
+    const ids = () => actions().map((action) => action.id);
+    expect(ids()).toEqual(['open-contact']);
+    setEnabled(true);
+    expect(ids()).toEqual(['open-contact', 'call-1']);
+    setAllowed(false);
+    expect(ids()).toEqual([]);
+    setAllowed(true);
+    expect(ids()).toEqual(['open-contact', 'call-1']);
+    setEnabled(false);
+    expect(ids()).toEqual(['open-contact']);
   });
 });

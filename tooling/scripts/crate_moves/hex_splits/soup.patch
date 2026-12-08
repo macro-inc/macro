@@ -1,0 +1,984 @@
+diff --git a/crates/search/soup/core/Cargo.toml b/crates/search/soup/core/Cargo.toml
+index cef54df5a38..bc29f861f6f 100644
+--- a/crates/search/soup/core/Cargo.toml
++++ b/crates/search/soup/core/Cargo.toml
+@@ -28,34 +28,33 @@ axum = [
+   "pagination_types/axum",
+   "soup_types/schema",
+ ]
+-inbound = ["email/inbound", "entity_access/inbound", "ports"]
+-outbound = ["crm/outbound", "ports", "properties/outbound"]
+-ports = ["crm/ports", "dep:tokio", "frecency_core/ports"]
++inbound = ["email/inbound", "entity_access_core/inbound", "entity_access_core/ports", "ports"]
++outbound = ["crm_core/outbound", "crm_core/ports", "ports"]
++ports = ["crm_core/ports", "dep:tokio", "frecency_core/ports"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ anyhow = { workspace = true }
+-call = { workspace = true, features = ["ports"] }
+-channels = { workspace = true, features = ["list"] }
++call_core = { workspace = true, features = ["ports"] }
++channels_core = { workspace = true, features = ["list", "ports"] }
+ chrono = { workspace = true }
+ cowlike = { workspace = true }
+-crm = { workspace = true }
++crm_core = { workspace = true }
+ either = { workspace = true }
+ email = { workspace = true, features = ["ports"] }
+-entity_access = { workspace = true }
++entity_access_core = { workspace = true }
+ entity_kind = { workspace = true }
+ favorites = { workspace = true, features = ["ports"] }
+ filter_ast = { workspace = true }
+-foreign_entity = { workspace = true, features = ["ports"] }
++foreign_entity_core = { workspace = true, features = ["ports"] }
+ frecency_core = { workspace = true }
+-github_pull_requests = { workspace = true, features = ["ports"] }
++github_pull_requests_core = { workspace = true, features = ["ports"] }
+ grouping_types = { workspace = true }
+ indexmap = { workspace = true }
+ item_filters = { workspace = true, default-features = true }
+ macro_user_id = { workspace = true }
+ non_empty = { workspace = true }
+ pagination_types = { workspace = true }
+-properties = { workspace = true }
+ properties_types = { workspace = true }
+ recursion = { workspace = true }
+ rootcause = { workspace = true }
+diff --git a/crates/search/soup/core/src/models.rs b/crates/search/soup/core/src/models.rs
+index 12f4f8b42ef..894aa664f82 100644
+--- a/crates/search/soup/core/src/models.rs
++++ b/crates/search/soup/core/src/models.rs
+@@ -13,14 +13,14 @@ pub(crate) mod exclusions;
+ #[cfg(all(test, feature = "ports"))]
+ mod test;
+ 
+-use crm::domain::auth::CrmTeamReceipt;
+-use crm::domain::companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor};
++use crm_core::auth::CrmTeamReceipt;
++use crm_core::companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor};
+ use email::domain::models::PreviewView;
+-use entity_access::domain::models::MemberTeamRole;
++use entity_access_core::models::MemberTeamRole;
+ use entity_kind::{Entity, EntityType};
+-use foreign_entity::domain::models::SourceId;
++use foreign_entity_core::models::SourceId;
+ use frecency_core::models::{AggregateFrecency, FrecencyQueryErr};
+-use github_pull_requests::domain::models::GithubPullRequestError;
++use github_pull_requests_core::models::GithubPullRequestError;
+ use grouping_types::GroupingConfig;
+ use item_filters::{
+     EntityFilters,
+@@ -40,12 +40,12 @@ use uuid::Uuid;
+ // Only the service's sub-request builders below use these.
+ #[cfg(feature = "ports")]
+ use {
+-    call::domain::models::GetCallRecordsRequest,
+-    channels::domain::models::{GetChannelsRequest, GetThreadReplyRowsRequest},
++    call_core::models::GetCallRecordsRequest,
++    channels_core::models::{GetChannelsRequest, GetThreadReplyRowsRequest},
+     email::domain::models::GetEmailsRequest,
+-    entity_access::domain::models::EntityAccessReceipt,
++    entity_access_core::models::EntityAccessReceipt,
+     filter_ast::Expr,
+-    foreign_entity::domain::ports::ForeignEntityListQuery,
++    foreign_entity_core::ports::ForeignEntityListQuery,
+     item_filters::ast::{
+         LiteralTree,
+         calendar_event::CalendarEventLiteral,
+@@ -89,35 +89,22 @@ pub enum SoupType {
+ 
+ /// the parameters required for a [SimpleSortMethod]
+ #[cfg(feature = "ports")]
+-#[cfg_attr(
+-    not(any(feature = "outbound", test)),
+-    expect(
+-        dead_code,
+-        reason = "only the outbound Postgres repository and tests read it"
+-    )
+-)]
+ #[derive(Debug, Clone)]
+ pub struct SimpleSortRequest<'a> {
+     /// the limit of the number of items to return
+-    pub(crate) limit: u16,
++    pub limit: u16,
+     /// the [Query] the client passes (if any)
+-    pub(crate) cursor: SimpleSortQuery,
++    pub cursor: SimpleSortQuery,
+     /// the id of the user
+-    pub(crate) user_id: MacroUserIdStr<'a>,
++    pub user_id: MacroUserIdStr<'a>,
+ }
+ 
+ pub use grouping::query::GroupedSortRequest;
+ 
++/// The cursor query of a [SimpleSortRequest].
+ #[cfg(feature = "ports")]
+-#[cfg_attr(
+-    not(any(feature = "outbound", test)),
+-    expect(
+-        dead_code,
+-        reason = "only the outbound Postgres repository and tests read it"
+-    )
+-)]
+ #[derive(Debug, Clone)]
+-pub(crate) enum SimpleSortQuery {
++pub enum SimpleSortQuery {
+     /// we dont have anything to filter out
+     NoFilter(Query<Uuid, SimpleSortMethod, ()>),
+     /// we filter out items that DO have a [Frecency] record
+@@ -166,7 +153,8 @@ impl SimpleSortQuery {
+ 
+ #[cfg(any(feature = "outbound", all(test, feature = "ports")))]
+ impl SimpleSortQuery {
+-    pub(crate) fn sort_method(&self) -> &SimpleSortMethod {
++    /// The timestamp this query sorts on.
++    pub fn sort_method(&self) -> &SimpleSortMethod {
+         match self {
+             SimpleSortQuery::NoFilter(query) => query.sort_method(),
+             SimpleSortQuery::FilterFrecency(query) => query.sort_method(),
+@@ -218,7 +206,8 @@ impl<T> SoupQuery<T> {
+         }
+     }
+ 
+-    pub(crate) fn map<F, U>(self, f: F) -> SoupQuery<U>
++    /// Maps the query's filter, keeping its sort and cursor.
++    pub fn map<F, U>(self, f: F) -> SoupQuery<U>
+     where
+         F: FnOnce(T) -> U,
+     {
+@@ -242,11 +231,11 @@ impl<T> SoupQuery<T> {
+ 
+ /// the inner private type for [SoupQuery::Simple]
+ #[derive(Debug)]
+-pub struct SimpleQueryInner<T>(pub(crate) Query<Uuid, SimpleSortMethod, T>);
++pub struct SimpleQueryInner<T>(pub Query<Uuid, SimpleSortMethod, T>);
+ 
+ /// the inner private type for [SoupQuery::Frecency]
+ #[derive(Debug)]
+-pub struct FrecencyQueryInner<T>(pub(crate) Query<Uuid, Frecency, T>);
++pub struct FrecencyQueryInner<T>(pub Query<Uuid, Frecency, T>);
+ 
+ /// the inner private type for [SoupQuery::Touched]
+ ///
+@@ -255,7 +244,7 @@ pub struct FrecencyQueryInner<T>(pub(crate) Query<Uuid, Frecency, T>);
+ /// the cursor round-trip byte-for-byte (see
+ /// [`TouchedPagePosition::entity_id`]).
+ #[derive(Debug)]
+-pub struct TouchedQueryInner<T>(pub(crate) Query<String, TouchedByMe, T>);
++pub struct TouchedQueryInner<T>(pub Query<String, TouchedByMe, T>);
+ 
+ /// the inner private type for [SoupQuery::Notified]
+ ///
+@@ -263,7 +252,7 @@ pub struct TouchedQueryInner<T>(pub(crate) Query<String, TouchedByMe, T>);
+ /// keyset compares it byte-for-byte against `notification.event_item_id`,
+ /// an unconstrained TEXT column.
+ #[derive(Debug)]
+-pub struct NotifiedQueryInner<T>(pub(crate) Query<String, NotifiedAt, T>);
++pub struct NotifiedQueryInner<T>(pub Query<String, NotifiedAt, T>);
+ 
+ impl<T> SoupQuery<T> {
+     /// create a new instance of a [SimpleSortMethod] with [T] this is used to
+@@ -421,7 +410,9 @@ pub trait IntoSoupReqAst {
+     fn into_ast(self) -> Result<SoupRequest<Option<EntityFilterAst>>, ExpandErr>;
+ }
+ 
+-impl IntoSoupReqAst for SoupRequest<EntityFilters> {
++/// Every request whose filter converts on its own converts the same way: each
++/// query's filter goes through [`IntoSoupFilterAst::into_filter_ast`].
++impl<T: IntoSoupFilterAst> IntoSoupReqAst for SoupRequest<T> {
+     fn into_ast(self) -> Result<SoupRequest<Option<EntityFilterAst>>, ExpandErr> {
+         let SoupRequest {
+             soup_type,
+@@ -433,34 +424,28 @@ impl IntoSoupReqAst for SoupRequest<EntityFilters> {
+             link_ids,
+         } = self;
+ 
+-        Ok(SoupRequest {
+-            soup_type,
+-            limit,
+-            cursor: cursor.into_ast()?,
+-            sort_direction,
+-            user,
+-            email_preview_view,
+-            link_ids,
+-        })
+-    }
+-}
+-
+-impl IntoSoupReqAst for SoupRequest<EntityFilterAst> {
+-    fn into_ast(self) -> Result<SoupRequest<Option<EntityFilterAst>>, ExpandErr> {
+-        let SoupRequest {
+-            soup_type,
+-            limit,
+-            cursor,
+-            sort_direction,
+-            user,
+-            email_preview_view,
+-            link_ids,
+-        } = self;
++        let cursor = match cursor {
++            SoupQuery::Property(query) => {
++                SoupQuery::Property(query.try_map_filter(T::into_filter_ast)?)
++            }
++            SoupQuery::Simple(SimpleQueryInner(query)) => {
++                SoupQuery::Simple(SimpleQueryInner(query.try_map_filter(T::into_filter_ast)?))
++            }
++            SoupQuery::Frecency(FrecencyQueryInner(query)) => SoupQuery::Frecency(
++                FrecencyQueryInner(query.try_map_filter(T::into_filter_ast)?),
++            ),
++            SoupQuery::Touched(TouchedQueryInner(query)) => {
++                SoupQuery::Touched(TouchedQueryInner(query.try_map_filter(T::into_filter_ast)?))
++            }
++            SoupQuery::Notified(NotifiedQueryInner(query)) => SoupQuery::Notified(
++                NotifiedQueryInner(query.try_map_filter(T::into_filter_ast)?),
++            ),
++        };
+ 
+         Ok(SoupRequest {
+             soup_type,
+             limit,
+-            cursor: cursor.map(|f| if f.is_empty() { None } else { Some(f) }),
++            cursor,
+             sort_direction,
+             user,
+             email_preview_view,
+@@ -1202,9 +1187,7 @@ pub struct AttentionSoupPage {
+ /// query builder, which the candidate query cannot reach. Rejecting up front
+ /// beats silently returning a feed with those events unfiltered.
+ #[cfg(feature = "ports")]
+-pub(crate) fn calendar_filter_supported_by_notified(
+-    tree: Option<&Expr<CalendarEventLiteral>>,
+-) -> bool {
++pub fn calendar_filter_supported_by_notified(tree: Option<&Expr<CalendarEventLiteral>>) -> bool {
+     tree.is_none_or(|expr| {
+         expr.collapse_frames(|frame| match frame {
+             filter_ast::ExprFrame::And(a, b) | filter_ast::ExprFrame::Or(a, b) => a && b,
+diff --git a/crates/search/soup/core/src/models/contact_listing.rs b/crates/search/soup/core/src/models/contact_listing.rs
+index 3b7a7735588..bf60c39fa80 100644
+--- a/crates/search/soup/core/src/models/contact_listing.rs
++++ b/crates/search/soup/core/src/models/contact_listing.rs
+@@ -1,7 +1,7 @@
+ //! Translate Soup pagination into the CRM contact listing contract.
+ 
+-use crm::domain::{auth::CrmTeamReceipt, contact_listing::CrmContactListQuery};
+-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
++use crm_core::{auth::CrmTeamReceipt, contact_listing::CrmContactListQuery};
++use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
+ use item_filters::ast::EntityFilterAst;
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+diff --git a/crates/search/soup/core/src/models/test/exclusions.rs b/crates/search/soup/core/src/models/test/exclusions.rs
+index eb1ea977080..48fa1d85b6f 100644
+--- a/crates/search/soup/core/src/models/test/exclusions.rs
++++ b/crates/search/soup/core/src/models/test/exclusions.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use entity_access::domain::models::EntityAccessReceipt;
++use entity_access_core::models::EntityAccessReceipt;
+ use item_filters::ast::LiteralTree;
+ use item_filters::ast::channel::{ChannelLiteral, ChannelThreadLiteral};
+ use item_filters::ast::crm_association::CrmAssociation;
+diff --git a/crates/search/soup/core/src/ports.rs b/crates/search/soup/core/src/ports.rs
+index fa0a41001d6..f31cfda2a90 100644
+--- a/crates/search/soup/core/src/ports.rs
++++ b/crates/search/soup/core/src/ports.rs
+@@ -11,7 +11,7 @@ use crate::models::{
+     SoupPropertiesField, SoupRequest, TouchedEntity, TouchedSoupRequest,
+     grouping::ItemGroupingInfo,
+ };
+-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
++use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
+ use entity_kind::{Entity, EntityType};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use pagination_types::{
+diff --git a/crates/search/soup/core/src/service.rs b/crates/search/soup/core/src/service.rs
+index 9566ce9c712..1ca3bfd873e 100644
+--- a/crates/search/soup/core/src/service.rs
++++ b/crates/search/soup/core/src/service.rs
+@@ -13,13 +13,13 @@ use crate::{
+     },
+     ports::{SoupOutput, SoupRepo, SoupService},
+ };
+-use call::domain::{models::GetCallRecordsRequest, ports::CallRecordQueryService};
+-use channels::domain::{
++use call_core::{models::GetCallRecordsRequest, ports::CallRecordQueryService};
++use channels_core::{
+     models::{GetChannelsRequest, GetThreadReplyRowsRequest},
+     ports::ChannelListService,
+ };
+ use cowlike::CowLike;
+-use crm::domain::{
++use crm_core::{
+     auth::CrmTeamReceipt,
+     companies_repo::CrmCompanyListSort,
+     contact_listing::CrmContactListQuery,
+@@ -30,10 +30,10 @@ use email::domain::{
+     models::{EmailErr, GetEmailsRequest, MAX_PREVIEW_PAGE, PreviewView, PreviewViewStandardLabel},
+     ports::EmailPreviewServiceReadOnly,
+ };
+-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
++use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
+ use entity_kind::{Entity, EntityType};
+ use filter_ast::Expr;
+-use foreign_entity::domain::{
++use foreign_entity_core::{
+     models::{ForeignEntity, SourceId},
+     ports::ForeignEntityListQuery,
+ };
+@@ -43,7 +43,7 @@ use frecency_core::{
+     },
+     ports::FrecencyQueryService,
+ };
+-use github_pull_requests::domain::{
++use github_pull_requests_core::{
+     models::GithubPullRequestSortDirection, ports::GithubPullRequestListing,
+ };
+ use item_filters::ast::{
+@@ -1496,7 +1496,7 @@ where
+             )
+             .await
+             .map_err(|err| match err {
+-                crm::domain::model::CrmError::AdminRoleRequired => SoupErr::CrmAdminRequired,
++                crm_core::model::CrmError::AdminRoleRequired => SoupErr::CrmAdminRequired,
+                 _ => SoupErr::CrmErr,
+             })?
+             .into_iter()
+@@ -1524,7 +1524,10 @@ where
+             .map_err(|_| SoupErr::CallErr)?
+             .into_iter()
+             .map(|record| {
+-                SoupItem::Call(call::soup::soup_call_record_for_user(record, &user_id_str))
++                SoupItem::Call(call_core::soup::soup_call_record_for_user(
++                    record,
++                    &user_id_str,
++                ))
+             })
+             .collect();
+ 
+diff --git a/crates/search/soup/core/src/service/agent_metadata.rs b/crates/search/soup/core/src/service/agent_metadata.rs
+index 89b3438fa5b..7dc730d76e7 100644
+--- a/crates/search/soup/core/src/service/agent_metadata.rs
++++ b/crates/search/soup/core/src/service/agent_metadata.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::collections::{HashMap, HashSet};
+ 
+-use github_pull_requests::domain::models::{PullRequestRef, RepositorySlug};
++use github_pull_requests_core::models::{PullRequestRef, RepositorySlug};
+ use soup_types::agent_session::AgentPullRequestState;
+ 
+ use super::*;
+diff --git a/crates/search/soup/core/src/service/crm_association.rs b/crates/search/soup/core/src/service/crm_association.rs
+index 48482be37c1..12d163b29f4 100644
+--- a/crates/search/soup/core/src/service/crm_association.rs
++++ b/crates/search/soup/core/src/service/crm_association.rs
+@@ -27,8 +27,8 @@
+ //! path, which also matches entity-column cells.
+ use super::*;
+ use crate::models::{CrmPropertyEdge, exclusions};
+-use channels::domain::models::{MessageParent, ReferenceSource, ReferenceTarget};
+-use crm::domain::{
++use channels_core::models::{MessageParent, ReferenceSource, ReferenceTarget};
++use crm_core::{
+     association::{CrmAssociation, CrmRecordAssociation},
+     auth::CrmTeamReceipt,
+     model::CrmError,
+diff --git a/crates/search/soup/core/src/service/crm_association/test.rs b/crates/search/soup/core/src/service/crm_association/test.rs
+index 6bdf915b770..f721f4be6a7 100644
+--- a/crates/search/soup/core/src/service/crm_association/test.rs
++++ b/crates/search/soup/core/src/service/crm_association/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use channels::domain::models::ReferencingMessage;
++use channels_core::models::ReferencingMessage;
+ use cool_asserts::assert_matches;
+ 
+ const COMPANY: Uuid = Uuid::from_u128(0xc0);
+@@ -249,7 +249,7 @@ fn requested_opt_in_sources_are_constrained() {
+         access: CrmTeamReceipt::from_team_receipt(
+             EntityAccessReceipt::dangerously_assert_internal_user(
+                 &Uuid::from_u128(1).to_string(),
+-                entity_access::domain::models::EntityType::Team,
++                entity_access_core::models::EntityType::Team,
+             ),
+         )
+         .unwrap(),
+@@ -259,7 +259,7 @@ fn requested_opt_in_sources_are_constrained() {
+         company_ids,
+         hidden: None,
+         search: None,
+-        sort: crm::domain::companies_repo::CrmCompanyListSort::UpdatedAt,
++        sort: crm_core::companies_repo::CrmCompanyListSort::UpdatedAt,
+         cursor: None,
+         limit: 20,
+     };
+diff --git a/crates/search/soup/core/src/service/crm_mapping.rs b/crates/search/soup/core/src/service/crm_mapping.rs
+index 4d79bc1ccf1..8405457bbf8 100644
+--- a/crates/search/soup/core/src/service/crm_mapping.rs
++++ b/crates/search/soup/core/src/service/crm_mapping.rs
+@@ -1,6 +1,6 @@
+ //! Pure conversion of CRM records into their existing Soup item shapes.
+ 
+-use crm::domain::model::{CrmCompanyForSoup, CrmContactForSoup, CrmDomain};
++use crm_core::model::{CrmCompanyForSoup, CrmContactForSoup, CrmDomain};
+ use soup_types::{
+     crm_company::{SoupCrmCompany, SoupCrmDomain},
+     crm_contact::SoupCrmContact,
+diff --git a/crates/search/soup/core/src/service/tests.rs b/crates/search/soup/core/src/service/tests.rs
+index 55a1115072b..0d1d3f7d05c 100644
+--- a/crates/search/soup/core/src/service/tests.rs
++++ b/crates/search/soup/core/src/service/tests.rs
+@@ -1,6 +1,6 @@
+ use crate::models::{NotifiedEntity, TouchedEntity};
+ use crate::ports::MockSoupRepo;
+-use channels::domain::{
++use channels_core::{
+     models::{
+         ChannelMessage, GetChannelsRequest, GetThreadReplyRowsRequest, ThreadInfo, ThreadReply,
+     },
+@@ -12,7 +12,7 @@ use cool_asserts::assert_matches;
+ use email::domain::models::{EnrichedEmailThreadPreview, PreviewView};
+ use entity_kind::EntityType;
+ use filter_ast::Expr;
+-use foreign_entity::domain::{
++use foreign_entity_core::{
+     models::{ForeignEntity, SourceId},
+     ports::ForeignEntityListQuery,
+ };
+@@ -20,9 +20,7 @@ use frecency::domain::models::{FrecencyPageRequest, FrecencyPageResponse};
+ use frecency::domain::ports::MockFrecencyQueryService;
+ use frecency::domain::services::FrecencyQueryServiceImpl;
+ use frecency::{domain::models::AggregateFrecency, outbound::mock::MockFrecencyStorage};
+-use github_pull_requests::domain::models::{
+-    GithubPullRequestError, GithubPullRequestSortDirection,
+-};
++use github_pull_requests_core::models::{GithubPullRequestError, GithubPullRequestSortDirection};
+ use grouping_types::{GroupByField, GroupingConfig};
+ use item_filters::{
+     ChannelThreadFilters, EntityFilters, ForeignEntityFilters,
+@@ -75,7 +73,7 @@ impl ChannelListService for NoopCommsService {
+     async fn get_channels(
+         &self,
+         req: GetChannelsRequest,
+-    ) -> Result<Vec<channels::domain::models::ChannelWithLatest>, Report> {
++    ) -> Result<Vec<channels_core::models::ChannelWithLatest>, Report> {
+         assert!(!req.include_frecency);
+         Ok(Vec::new())
+     }
+@@ -83,7 +81,7 @@ impl ChannelListService for NoopCommsService {
+     async fn get_activities(
+         &self,
+         _user: MacroUserIdStr<'_>,
+-    ) -> Result<Vec<channels::domain::models::Activity>, Report> {
++    ) -> Result<Vec<channels_core::models::Activity>, Report> {
+         Ok(Vec::new())
+     }
+ 
+@@ -96,15 +94,15 @@ impl ChannelListService for NoopCommsService {
+ 
+     async fn get_reference_sources(
+         &self,
+-        _targets: &[channels::domain::models::ReferenceTarget],
+-    ) -> Result<Vec<channels::domain::models::ReferenceSource>, Report> {
++        _targets: &[channels_core::models::ReferenceTarget],
++    ) -> Result<Vec<channels_core::models::ReferenceSource>, Report> {
+         Ok(Vec::new())
+     }
+ 
+     async fn get_names(
+         &self,
+         _names: std::collections::HashSet<MacroUserIdStr<'_>>,
+-    ) -> Result<Vec<channels::domain::models::UserName>, Report> {
++    ) -> Result<Vec<channels_core::models::UserName>, Report> {
+         Ok(Vec::new())
+     }
+ }
+@@ -144,7 +142,7 @@ impl ChannelListService for RecordingCommsService {
+     async fn get_channels(
+         &self,
+         req: GetChannelsRequest,
+-    ) -> Result<Vec<channels::domain::models::ChannelWithLatest>, Report> {
++    ) -> Result<Vec<channels_core::models::ChannelWithLatest>, Report> {
+         assert!(!req.include_frecency);
+         *self.channel_calls.lock().unwrap() += 1;
+         self.channel_filters
+@@ -157,7 +155,7 @@ impl ChannelListService for RecordingCommsService {
+     async fn get_activities(
+         &self,
+         _user: MacroUserIdStr<'_>,
+-    ) -> Result<Vec<channels::domain::models::Activity>, Report> {
++    ) -> Result<Vec<channels_core::models::Activity>, Report> {
+         Ok(Vec::new())
+     }
+ 
+@@ -174,15 +172,15 @@ impl ChannelListService for RecordingCommsService {
+ 
+     async fn get_reference_sources(
+         &self,
+-        _targets: &[channels::domain::models::ReferenceTarget],
+-    ) -> Result<Vec<channels::domain::models::ReferenceSource>, Report> {
++        _targets: &[channels_core::models::ReferenceTarget],
++    ) -> Result<Vec<channels_core::models::ReferenceSource>, Report> {
+         Ok(Vec::new())
+     }
+ 
+     async fn get_names(
+         &self,
+         _names: std::collections::HashSet<MacroUserIdStr<'_>>,
+-    ) -> Result<Vec<channels::domain::models::UserName>, Report> {
++    ) -> Result<Vec<channels_core::models::UserName>, Report> {
+         Ok(Vec::new())
+     }
+ }
+@@ -192,27 +190,27 @@ struct NoopCallRecordQueryService;
+ impl CallRecordQueryService for NoopCallRecordQueryService {
+     async fn get_user_call_records(
+         &self,
+-        _req: call::domain::models::GetCallRecordsRequest,
+-    ) -> Result<Vec<call::domain::models::CallRecord>, call::domain::models::CallError> {
++        _req: call_core::models::GetCallRecordsRequest,
++    ) -> Result<Vec<call_core::models::CallRecord>, call_core::models::CallError> {
+         Ok(Vec::new())
+     }
+ 
+     async fn get_call_record_people(
+         &self,
+         _call_record_id: Uuid,
+-    ) -> Result<call::domain::models::CallPeople, call::domain::models::CallError> {
++    ) -> Result<call_core::models::CallPeople, call_core::models::CallError> {
+         Ok(Default::default())
+     }
+ }
+ 
+ #[derive(Clone)]
+ struct RecordingCallRecordQueryService {
+-    records: Vec<call::domain::models::CallRecord>,
++    records: Vec<call_core::models::CallRecord>,
+     calls: Arc<Mutex<u32>>,
+ }
+ 
+ impl RecordingCallRecordQueryService {
+-    fn new(records: Vec<call::domain::models::CallRecord>) -> Self {
++    fn new(records: Vec<call_core::models::CallRecord>) -> Self {
+         Self {
+             records,
+             calls: Arc::new(Mutex::new(0)),
+@@ -227,8 +225,8 @@ impl RecordingCallRecordQueryService {
+ impl CallRecordQueryService for RecordingCallRecordQueryService {
+     async fn get_user_call_records(
+         &self,
+-        _req: call::domain::models::GetCallRecordsRequest,
+-    ) -> Result<Vec<call::domain::models::CallRecord>, call::domain::models::CallError> {
++        _req: call_core::models::GetCallRecordsRequest,
++    ) -> Result<Vec<call_core::models::CallRecord>, call_core::models::CallError> {
+         *self.calls.lock().unwrap() += 1;
+         Ok(self.records.clone())
+     }
+@@ -236,7 +234,7 @@ impl CallRecordQueryService for RecordingCallRecordQueryService {
+     async fn get_call_record_people(
+         &self,
+         _call_record_id: Uuid,
+-    ) -> Result<call::domain::models::CallPeople, call::domain::models::CallError> {
++    ) -> Result<call_core::models::CallPeople, call_core::models::CallError> {
+         Ok(Default::default())
+     }
+ }
+@@ -246,9 +244,9 @@ fn call_record(
+     channel_id: Uuid,
+     created_by: &str,
+     started_at: DateTime<Utc>,
+-) -> call::domain::models::CallRecord {
+-    call::domain::models::CallRecord {
+-        discussion: call::domain::models::CallDiscussion::CallChat {
++) -> call_core::models::CallRecord {
++    call_core::models::CallRecord {
++        discussion: call_core::models::CallDiscussion::CallChat {
+             call_id: uuid::Uuid::nil(),
+         },
+         call_id,
+@@ -280,7 +278,7 @@ fn call_record(
+     }
+ }
+ 
+-use crm::domain::service::NoOpCrmService;
++use crm_core::service::NoOpCrmService;
+ 
+ #[derive(Clone)]
+ struct NoopPullRequestListing;
+@@ -978,7 +976,7 @@ async fn team_receipt_contributes_team_foreign_entity_source_id() {
+         .times(1)
+         .returning(|_params| Box::pin(async move { Ok(Vec::new()) }));
+ 
+-    let team_receipt = entity_access::domain::models::EntityAccessReceipt::<MemberTeamRole>::dangerously_assert_authenticated_user(
++    let team_receipt = entity_access_core::models::EntityAccessReceipt::<MemberTeamRole>::dangerously_assert_authenticated_user(
+         user.clone(),
+         &team_id.to_string(),
+         EntityType::Team,
+diff --git a/crates/search/soup/core/src/service/tests/crm_association.rs b/crates/search/soup/core/src/service/tests/crm_association.rs
+index 1391a84d384..d807e1b683f 100644
+--- a/crates/search/soup/core/src/service/tests/crm_association.rs
++++ b/crates/search/soup/core/src/service/tests/crm_association.rs
+@@ -2,10 +2,8 @@
+ //! source constraints, and the cursor contract.
+ use super::*;
+ use crate::models::{CrmPropertyEdge, DynamicSort};
+-use channels::domain::models::{
+-    MessageParent, ReferenceSource, ReferenceTarget, ReferencingMessage,
+-};
+-use crm::domain::{
++use channels_core::models::{MessageParent, ReferenceSource, ReferenceTarget, ReferencingMessage};
++use crm_core::{
+     association::{CrmAssociation, CrmRecordAssociation},
+     auth::{CrmCompanyReceipt, CrmContactReceipt, CrmTeamReceipt},
+     companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor},
+@@ -18,7 +16,7 @@ use crm::domain::{
+         CrmScopePrecheck, CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome,
+     },
+ };
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     BotId, BotReceiptScope, EditAccessLevel, Entity, EntityAccessAuth, EntityPermission,
+     EntityType as AccessEntityType, TeamRole, ViewAccessLevel,
+ };
+@@ -77,7 +75,7 @@ impl EmailPrivacyService for FakeCrm {
+         _: &CrmTeamReceipt<MemberTeamRole>,
+         _: Option<Uuid>,
+         _: Option<Uuid>,
+-    ) -> Result<crm::domain::email_privacy::ExcludedEmailThreads, CrmError> {
++    ) -> Result<crm_core::email_privacy::ExcludedEmailThreads, CrmError> {
+         panic!("unexpected excluded_email_threads call")
+     }
+ 
+@@ -144,7 +142,7 @@ impl CrmService for FakeCrm {
+         user_id: &str,
+         access: Option<&CrmTeamReceipt<MemberTeamRole>>,
+         entity_types: &[PropertyEntityType],
+-    ) -> Result<Vec<crm::domain::association::CrmActivityEdge>, CrmError> {
++    ) -> Result<Vec<crm_core::association::CrmActivityEdge>, CrmError> {
+         assert_eq!(user_id, USER);
+         self.edge_access.lock().unwrap().push(access.map(|access| {
+             let bot = match access.receipt().auth() {
+@@ -160,12 +158,10 @@ impl CrmService for FakeCrm {
+         Ok(ACTIVITY_EDGES
+             .into_iter()
+             .filter(|(entity_type, _)| entity_types.contains(entity_type))
+-            .map(
+-                |(entity_type, id)| crm::domain::association::CrmActivityEdge {
+-                    entity_type,
+-                    entity_id: id.to_string(),
+-                },
+-            )
++            .map(|(entity_type, id)| crm_core::association::CrmActivityEdge {
++                entity_type,
++                entity_id: id.to_string(),
++            })
+             .collect())
+     }
+ 
+@@ -173,8 +169,8 @@ impl CrmService for FakeCrm {
+         &self,
+         _user_id: &str,
+         _access: Option<&CrmTeamReceipt<MemberTeamRole>>,
+-        _query: crm::domain::contact_listing::CrmContactListQuery,
+-    ) -> Result<Vec<crm::domain::contact_listing::CrmContactForSoup>, CrmError> {
++        _query: crm_core::contact_listing::CrmContactListQuery,
++    ) -> Result<Vec<crm_core::contact_listing::CrmContactForSoup>, CrmError> {
+         unimplemented!("FakeCrm.list_contacts_for_soup")
+     }
+ 
+@@ -282,70 +278,56 @@ impl CrmService for FakeCrm {
+ 
+     async fn set_contact_email(
+         &self,
+-        _access: &crm::domain::auth::CrmContactReceipt<
+-            entity_access::domain::models::EditAccessLevel,
+-        >,
++        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
+         _email: &str,
+-    ) -> Result<crm::domain::model::CrmContact, CrmError> {
++    ) -> Result<crm_core::model::CrmContact, CrmError> {
+         Err(CrmError::ContactNotFoundForTeam)
+     }
+ 
+     async fn set_contact_company(
+         &self,
+-        _access: &crm::domain::auth::CrmContactReceipt<
+-            entity_access::domain::models::EditAccessLevel,
+-        >,
++        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
+         _company_id: uuid::Uuid,
+-    ) -> Result<crm::domain::model::CrmContact, CrmError> {
++    ) -> Result<crm_core::model::CrmContact, CrmError> {
+         Err(CrmError::ContactNotFoundForTeam)
+     }
+ 
+     async fn add_contact_email(
+         &self,
+-        _access: &crm::domain::auth::CrmContactReceipt<
+-            entity_access::domain::models::EditAccessLevel,
+-        >,
++        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
+         _email: &str,
+-    ) -> Result<crm::domain::model::CrmContact, CrmError> {
++    ) -> Result<crm_core::model::CrmContact, CrmError> {
+         Err(CrmError::ContactNotFoundForTeam)
+     }
+ 
+     async fn remove_contact_email(
+         &self,
+-        _access: &crm::domain::auth::CrmContactReceipt<
+-            entity_access::domain::models::EditAccessLevel,
+-        >,
++        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
+         _email: &str,
+-    ) -> Result<crm::domain::model::CrmContact, CrmError> {
++    ) -> Result<crm_core::model::CrmContact, CrmError> {
+         Err(CrmError::ContactNotFoundForTeam)
+     }
+ 
+     async fn add_company_domain(
+         &self,
+-        _access: &crm::domain::auth::CrmCompanyReceipt<
+-            entity_access::domain::models::EditAccessLevel,
+-        >,
++        _access: &crm_core::auth::CrmCompanyReceipt<entity_access_core::models::EditAccessLevel>,
+         _domain: &str,
+-    ) -> Result<crm::domain::model::CrmCompanyWithContacts, CrmError> {
++    ) -> Result<crm_core::model::CrmCompanyWithContacts, CrmError> {
+         Err(CrmError::CompanyNotFoundForTeam)
+     }
+ 
+     async fn remove_company_domain(
+         &self,
+-        _access: &crm::domain::auth::CrmCompanyReceipt<
+-            entity_access::domain::models::EditAccessLevel,
+-        >,
++        _access: &crm_core::auth::CrmCompanyReceipt<entity_access_core::models::EditAccessLevel>,
+         _domain: &str,
+-    ) -> Result<crm::domain::model::CrmCompanyWithContacts, CrmError> {
++    ) -> Result<crm_core::model::CrmCompanyWithContacts, CrmError> {
+         Err(CrmError::CompanyNotFoundForTeam)
+     }
+ 
+     async fn unlink_contact_company(
+         &self,
+-        _access: &crm::domain::auth::CrmContactReceipt<
+-            entity_access::domain::models::EditAccessLevel,
+-        >,
+-    ) -> Result<crm::domain::model::CrmContact, CrmError> {
++        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
++    ) -> Result<crm_core::model::CrmContact, CrmError> {
+         Err(CrmError::ContactNotFoundForTeam)
+     }
+ 
+@@ -391,8 +373,8 @@ impl CrmService for FakeCrm {
+     async fn list_company_contacts_page(
+         &self,
+         _access: &CrmCompanyReceipt<ViewAccessLevel>,
+-        _query: crm::domain::model::CrmCompanyContactsQuery,
+-    ) -> Result<crm::domain::model::CrmCompanyContactsPage, CrmError> {
++        _query: crm_core::model::CrmCompanyContactsQuery,
++    ) -> Result<crm_core::model::CrmCompanyContactsPage, CrmError> {
+         unimplemented!("FakeCrm.list_company_contacts_page")
+     }
+ 
+@@ -441,7 +423,7 @@ impl CrmService for FakeCrm {
+         _user_id: &str,
+         _company_ids: &[uuid::Uuid],
+         _contact_ids: &[uuid::Uuid],
+-    ) -> Result<crm::domain::previews::CrmPreviews, CrmError> {
++    ) -> Result<crm_core::previews::CrmPreviews, CrmError> {
+         unimplemented!("FakeCrm.preview_records")
+     }
+ 
+@@ -473,7 +455,7 @@ impl CrmService for FakeCrm {
+     async fn list_blocked_domains(
+         &self,
+         _access: &CrmTeamReceipt<MemberTeamRole>,
+-    ) -> Result<Vec<crm::domain::model::CrmBlockedDomain>, CrmError> {
++    ) -> Result<Vec<crm_core::model::CrmBlockedDomain>, CrmError> {
+         unimplemented!("FakeCrm.list_blocked_domains")
+     }
+ 
+@@ -500,14 +482,14 @@ impl ChannelListService for ReferencingComms {
+     async fn get_channels(
+         &self,
+         _req: GetChannelsRequest,
+-    ) -> Result<Vec<channels::domain::models::ChannelWithLatest>, Report> {
++    ) -> Result<Vec<channels_core::models::ChannelWithLatest>, Report> {
+         Ok(Vec::new())
+     }
+ 
+     async fn get_activities(
+         &self,
+         _user: MacroUserIdStr<'_>,
+-    ) -> Result<Vec<channels::domain::models::Activity>, Report> {
++    ) -> Result<Vec<channels_core::models::Activity>, Report> {
+         Ok(Vec::new())
+     }
+ 
+@@ -553,7 +535,7 @@ impl ChannelListService for ReferencingComms {
+     async fn get_names(
+         &self,
+         _names: std::collections::HashSet<MacroUserIdStr<'_>>,
+-    ) -> Result<Vec<channels::domain::models::UserName>, Report> {
++    ) -> Result<Vec<channels_core::models::UserName>, Report> {
+         Ok(Vec::new())
+     }
+ }
+@@ -1047,14 +1029,14 @@ async fn sales_tasks_pass_a_bots_team_receipt_to_the_edges_read() {
+ fn company(id: Uuid, name: Option<&str>, domain: &str) -> CrmCompanyForSoup {
+     let updated_at = DateTime::from_timestamp(1_700_000_000 + id.as_u128() as i64, 0).unwrap();
+     CrmCompanyForSoup {
+-        company: crm::domain::model::CrmCompany {
++        company: crm_core::model::CrmCompany {
+             id,
+             team_id: Uuid::from_u128(4),
+             email_sync: true,
+             hidden: false,
+             created_at: updated_at,
+             updated_at,
+-            domains: vec![crm::domain::model::CrmDomain {
++            domains: vec![crm_core::model::CrmDomain {
+                 id: Uuid::now_v7(),
+                 company_id: id,
+                 domain: domain.to_owned(),
+diff --git a/crates/search/soup/inbound/Cargo.toml b/crates/search/soup/inbound/Cargo.toml
+index 7cacce341bb..069740386f7 100644
+--- a/crates/search/soup/inbound/Cargo.toml
++++ b/crates/search/soup/inbound/Cargo.toml
+@@ -53,15 +53,12 @@ anyhow = { workspace = true }
+ async-trait = { workspace = true, optional = true }
+ axum = { workspace = true, optional = true }
+ axum-extra = { workspace = true, optional = true }
+-call = { workspace = true, features = ["ports"] }
+ chrono = { workspace = true }
+ cowlike = { workspace = true }
+-either = { workspace = true }
+ email = { workspace = true, features = ["ports", "inbound"] }
+ entity_access = { workspace = true }
+ entity_kind = { workspace = true }
+ filter_ast = { workspace = true }
+-foreign_entity = { workspace = true, features = ["ports"] }
+ grouping_types = { workspace = true }
+ item_filters = { workspace = true, default-features = true }
+ macro_authorization = { workspace = true, features = ["axum"], optional = true }
+diff --git a/crates/search/soup/inbound/src/axum_router.rs b/crates/search/soup/inbound/src/axum_router.rs
+index bf8ee62d1f4..d682dbec193 100644
+--- a/crates/search/soup/inbound/src/axum_router.rs
++++ b/crates/search/soup/inbound/src/axum_router.rs
+@@ -59,9 +59,8 @@ use rootcause::{Report, report};
+ use serde::{Deserialize, Serialize};
+ use soup_core::{
+     models::{
+-        DynamicSort, EnrichedSoupItem, FrecencyQueryInner, GroupedSortRequest, IntoSoupFilterAst,
+-        IntoSoupReqAst, NotifiedQueryInner, SimpleQueryInner, SoupErr, SoupItemWithProperties,
+-        SoupQuery, SoupRequest, SoupSortDirection, SoupType, TouchedQueryInner,
++        DynamicSort, EnrichedSoupItem, GroupedSortRequest, IntoSoupFilterAst, IntoSoupReqAst,
++        SoupErr, SoupItemWithProperties, SoupQuery, SoupRequest, SoupSortDirection, SoupType,
+         grouping::{GroupMeta, build_grouped_response},
+     },
+     ports::SoupService,
+@@ -1444,52 +1443,6 @@ pub enum CompoundDocumentLiteral {
+     FileAssoc(String),
+ }
+ 
+-impl IntoSoupReqAst for SoupRequest<ApiEntityFilterAst> {
+-    fn into_ast(self) -> Result<SoupRequest<Option<EntityFilterAst>>, ExpandErr> {
+-        let SoupRequest {
+-            soup_type,
+-            limit,
+-            cursor,
+-            sort_direction,
+-            user,
+-            email_preview_view,
+-            link_ids,
+-        } = self;
+-
+-        let cursor = match cursor {
+-            SoupQuery::Property(query) => SoupQuery::Property(
+-                query.try_map_filter(ApiEntityFilterAst::into_optional_entity_ast)?,
+-            ),
+-            SoupQuery::Simple(SimpleQueryInner(query)) => SoupQuery::Simple(SimpleQueryInner(
+-                query.try_map_filter(ApiEntityFilterAst::into_optional_entity_ast)?,
+-            )),
+-            SoupQuery::Frecency(FrecencyQueryInner(query)) => {
+-                SoupQuery::Frecency(FrecencyQueryInner(
+-                    query.try_map_filter(ApiEntityFilterAst::into_optional_entity_ast)?,
+-                ))
+-            }
+-            SoupQuery::Touched(TouchedQueryInner(query)) => SoupQuery::Touched(TouchedQueryInner(
+-                query.try_map_filter(ApiEntityFilterAst::into_optional_entity_ast)?,
+-            )),
+-            SoupQuery::Notified(NotifiedQueryInner(query)) => {
+-                SoupQuery::Notified(NotifiedQueryInner(
+-                    query.try_map_filter(ApiEntityFilterAst::into_optional_entity_ast)?,
+-                ))
+-            }
+-        };
+-
+-        Ok(SoupRequest {
+-            soup_type,
+-            limit,
+-            cursor,
+-            sort_direction,
+-            user,
+-            email_preview_view,
+-            link_ids,
+-        })
+-    }
+-}
+-
+ impl ApiEntityFilterAst {
+     fn into_optional_entity_ast(self) -> Result<Option<EntityFilterAst>, ExpandErr> {
+         let ast = self
+diff --git a/crates/search/soup/outbound/src/pg_soup_repo.rs b/crates/search/soup/outbound/src/pg_soup_repo.rs
+index c3fba8f5e06..17c5830638a 100644
+--- a/crates/search/soup/outbound/src/pg_soup_repo.rs
++++ b/crates/search/soup/outbound/src/pg_soup_repo.rs
+@@ -646,7 +646,7 @@ macro_rules! map_soup_projection_hydration {
+     () => {
+         |r| {
+             let document_server_facts = match r.item_type.as_ref() {
+-                "document" => Some($crate::domain::models::SoupDocumentServerFacts {
++                "document" => Some(::soup_core::models::SoupDocumentServerFacts {
+                     is_email_attachment: r.is_email_attachment,
+                     is_important: r.is_important,
+                     status_option_ids: r.status_option_ids.clone(),
+@@ -654,7 +654,7 @@ macro_rules! map_soup_projection_hydration {
+                 _ => None,
+             };
+             $crate::map_soup_type!(@item r).map(|item| {
+-                $crate::domain::models::SoupProjectionHydration {
++                ::soup_core::models::SoupProjectionHydration {
+                     item,
+                     document_server_facts,
+                     sort_key: None,
+diff --git a/crates/search/soup/outbound/src/pg_soup_repo/database_row.rs b/crates/search/soup/outbound/src/pg_soup_repo/database_row.rs
+index bdbf3ee02b8..42bcd9b30e9 100644
+--- a/crates/search/soup/outbound/src/pg_soup_repo/database_row.rs
++++ b/crates/search/soup/outbound/src/pg_soup_repo/database_row.rs
+@@ -26,7 +26,7 @@ pub(super) async fn by_ids(
+         return Ok(Vec::new());
+     }
+     let rows = sqlx::query_file!(
+-        "src/outbound/pg_soup_repo/database_row/by_ids.sql",
++        "src/pg_soup_repo/database_row/by_ids.sql",
+         req.user_id.as_ref(),
+         &ids,
+     )
+diff --git a/crates/search/soup/outbound/src/pg_soup_repo/initiative.rs b/crates/search/soup/outbound/src/pg_soup_repo/initiative.rs
+index 01edb00f615..dc9fed9533c 100644
+--- a/crates/search/soup/outbound/src/pg_soup_repo/initiative.rs
++++ b/crates/search/soup/outbound/src/pg_soup_repo/initiative.rs
+@@ -25,7 +25,7 @@ pub(super) async fn by_ids(
+         return Ok(Vec::new());
+     }
+     let rows = sqlx::query_file!(
+-        "src/outbound/pg_soup_repo/initiative/by_ids.sql",
++        "src/pg_soup_repo/initiative/by_ids.sql",
+         req.user_id.as_ref(),
+         &ids,
+     )

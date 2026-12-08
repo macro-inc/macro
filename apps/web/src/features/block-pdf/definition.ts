@@ -10,7 +10,9 @@ import type { GetDocumentResponseDataViewLocation } from '@service-storage/gener
 import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { err, ok } from 'neverthrow';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
+import { PdfSkeleton } from './component/PdfSkeleton';
 import PdfJsWorker from './PdfViewer/pdfjs-worker?worker';
+import { parsePdfDocument } from './util/parse-pdf-document';
 
 export const definition = defineBlock({
   name: 'pdf',
@@ -20,8 +22,9 @@ export const definition = defineBlock({
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   },
   component: lazy(() => import('./component/Block')),
+  loading: PdfSkeleton,
   liveTrackingEnabled: true,
-  async load(source, intent) {
+  async load(source, intent, span) {
     if (source.type === 'dss') {
       const { getDocument, GlobalWorkerOptions } = await import('pdfjs-dist');
       if (!GlobalWorkerOptions.workerPort)
@@ -47,12 +50,15 @@ export const definition = defineBlock({
 
       const buffer = await blob.arrayBuffer();
       const data = new Uint8Array(buffer);
-      const task = getDocument({ data, isEvalSupported: false });
-      const documentProxy = await task.promise;
+      const documentProxy = await parsePdfDocument(
+        () => getDocument({ data, isEvalSupported: false }),
+        span
+      );
+      if (documentProxy.isErr()) return err(documentProxy.error);
 
       return ok({
         ...documentFile,
-        documentProxy,
+        documentProxy: documentProxy.value,
       });
     }
 

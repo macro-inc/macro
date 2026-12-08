@@ -56,6 +56,7 @@ it('loads and copies only the username without disclosing or caching the passwor
         value={{
           scope: FIXTURE_SCOPE,
           source,
+          metadata: source.metadata,
           recipients: () => [],
           recipientsLoading: () => false,
           recipientsError: () => false,
@@ -139,6 +140,7 @@ it.each(['username', 'copyUsername'] as const)(
           value={{
             scope: FIXTURE_SCOPE,
             source,
+            metadata: source.metadata,
             recipients: () => [],
             recipientsLoading: () => false,
             recipientsError: () => false,

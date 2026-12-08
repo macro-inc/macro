@@ -1,5 +1,6 @@
 import { expect, test } from './harness/fixtures';
 import { injectFault, notice, replyEditor, sentMessages } from './harness/send';
+import { messageCard } from './harness/thread';
 import { confirmed, did, saw } from './ledger/record';
 
 test.describe('a send from an Outlook inbox', () => {
@@ -77,9 +78,18 @@ test.describe('a send from an Outlook inbox', () => {
       .getByRole('button', { name: 'Sent' })
       .click();
     did('AL-002', 'F-030');
-    await expect(
-      page.getByRole('main').getByText('Works for me.')
-    ).toBeVisible();
+    // Sent lists threads. Open the thread to see the reply body.
+    const sentThread = page
+      .getByRole('grid', { name: 'Email' })
+      .getByRole('row', { name: /Lunch\?/ });
+    await expect(sentThread).toBeVisible();
     saw('STL-923');
+    await sentThread.click();
+    await expect(page).toHaveURL(new RegExp(thread.id));
+    await expect(
+      messageCard(page, 'Works for me.').getByText('Works for me.', {
+        exact: true,
+      })
+    ).toBeVisible();
   });
 });

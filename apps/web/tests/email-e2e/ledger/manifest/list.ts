@@ -57,7 +57,7 @@ export const list = {
     {
       id: 'SL-09',
       name: 'Reminders tab',
-      opened: 'Sidebar Reminders; touch sidebar sheet; flag enable-reminders',
+      opened: 'Sidebar Reminders; touch sidebar sheet',
       viewports: BOTH_VIEWPORTS,
     },
     {
@@ -207,7 +207,6 @@ export const list = {
         'src/features/email-view/components/EmailSidebar.tsx',
         'src/features/email-view/tab-availability.ts',
       ],
-      flag: 'enable-reminders (Reminders item only)',
       note: 'Spam=Gmail Spam/Outlook Junk; Trash=Gmail Trash/Outlook Deleted Items',
     },
     {
@@ -232,13 +231,13 @@ export const list = {
     {
       id: 'AL-006',
       surface: 'SL-17',
-      fn: ['F-029', 'F-030'],
-      action: 'switch tab by sidebar number',
+      fn: ['F-029'],
+      action: 'switch Inbox tab by number',
       trigger:
-        'hotkey 1..9 (Signal, then the sidebar tabs, then Library, visible ones only)',
+        'hotkey 1..3 by position among the Inbox tabs (Focus when shown, Signal, Noise), while the keyboard is on the list',
       source: [
         'src/components/view-shell/use-view-tab-hotkeys.ts',
-        'src/features/email-view/components/EmailSidebar.tsx',
+        'src/features/email-view/components/EmailHeader.tsx',
       ],
       viewports: ['desktop'],
     },
@@ -247,10 +246,11 @@ export const list = {
       surface: 'SL-18',
       fn: ['F-029'],
       action: 'cycle Inbox tabs',
-      trigger: 'hotkey Tab / Shift+Tab (not while the list grid has focus)',
+      trigger:
+        'hotkey Tab / Shift+Tab while the keyboard is on the list or nothing has focus, or right after a click on a sidebar folder or account or on Mail in the app rail (otherwise focus order on a control)',
       source: [
         'src/components/view-shell/use-view-tab-hotkeys.ts',
-        'src/features/email-view/components/EmailSidebar.tsx',
+        'src/features/email-view/components/EmailHeader.tsx',
       ],
     },
     {
@@ -263,6 +263,19 @@ export const list = {
       registered: [
         // biome-ignore lint/suspicious/noTemplateCurlyInString: the key derive.ts prints
         'src/features/email-view/use-email-view-hotkeys.ts#Back to ${ EMAIL_TABS.find((item) => item.id === DEFAULT_EMAIL_TAB)?.label }',
+      ],
+      viewports: ['desktop'],
+    },
+    {
+      id: 'AL-914',
+      surface: 'SL-18',
+      fn: ['F-050'],
+      action: 'close a search field left open with nothing typed',
+      trigger:
+        'hotkey Escape (list has keyboard, no selection, search field open and empty)',
+      source: ['src/features/email-view/use-email-view-hotkeys.ts'],
+      registered: [
+        'src/features/email-view/use-email-view-hotkeys.ts#commandMenu.closeSearch',
       ],
       viewports: ['desktop'],
     },
@@ -1047,7 +1060,6 @@ export const list = {
         'src/features/next-soup/actions/use-entity-action-hotkeys.ts',
         'src/features/next-soup/actions/make-create-reminder-action.ts',
       ],
-      flag: 'enable-reminders',
       viewports: ['desktop'],
     },
     {
@@ -1159,7 +1171,6 @@ export const list = {
       action: 'swipe right to open Remind me',
       trigger: 'touch swipe right on row (not from the left screen edge)',
       source: ['src/features/email-view/components/EmailList.tsx'],
-      flag: 'enable-reminders',
       viewports: ['phone'],
     },
     {
@@ -1172,7 +1183,6 @@ export const list = {
         'src/features/reminders/components/reminder-schedule-indicator.tsx',
         'src/features/reminders/views/email-row-schedule.tsx',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-099',
@@ -1399,7 +1409,6 @@ export const list = {
       state: 'No email reminders',
       trigger: 'Reminders empty',
       source: ['src/features/email-view/components/EmailEmptyState.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-015',
@@ -1493,7 +1502,7 @@ export const list = {
       id: 'STL-024',
       surface: 'SL-23',
       fn: ['F-036'],
-      state: '"Load More" row; "Loading..." with aria-busy while a page loads',
+      state: '"Load More" row; its button busy and disabled while a page loads',
       trigger: 'more pages available',
       source: ['src/features/email-view/components/EmailList.tsx'],
     },
@@ -1574,7 +1583,6 @@ export const list = {
       state: 'reminder clock indicator',
       trigger: 'row has reminder',
       source: ['src/features/reminders/views/email-row-schedule.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-033',
@@ -1663,9 +1671,13 @@ export const list = {
       id: 'STL-042',
       surface: 'SL-23',
       fn: ['F-072'],
-      state: 'toast "Marked as not done" / "Failed to mark as not done"',
+      state:
+        'the row leaves Archived (no notice); toast "Failed to mark as not done" when the write fails',
       trigger: 'mark not done',
-      source: ['src/features/next-soup/actions/make-mark-not-done-action.ts'],
+      source: [
+        'src/features/next-soup/actions/make-mark-not-done-action.ts',
+        'src/features/email-view/queries/use-email-query.ts',
+      ],
     },
     {
       id: 'STL-409',
@@ -1680,17 +1692,25 @@ export const list = {
       id: 'STL-043',
       surface: 'SL-23',
       fn: ['F-069'],
-      state: 'toast "Marked as unread" / "Failed to mark as unread"',
+      state:
+        'the row shows its unread mark (no notice); toast "Failed to mark as unread" when the write fails',
       trigger: 'u',
-      source: ['src/features/next-soup/actions/make-mark-unread-action.ts'],
+      source: [
+        'src/features/next-soup/actions/make-mark-unread-action.ts',
+        'src/features/entity/components/UnreadIndicator.tsx',
+      ],
     },
     {
       id: 'STL-044',
       surface: 'SL-23',
       fn: ['F-068'],
-      state: 'toast "Marked as read" / "Failed to mark as read"',
+      state:
+        'the row loses its unread mark (no notice); toast "Failed to mark as read" when the write fails',
       trigger: 'Shift+U',
-      source: ['src/features/next-soup/actions/make-mark-unread-action.ts'],
+      source: [
+        'src/features/next-soup/actions/make-mark-unread-action.ts',
+        'src/features/entity/components/UnreadIndicator.tsx',
+      ],
     },
     {
       id: 'STL-045',
@@ -1704,9 +1724,11 @@ export const list = {
       id: 'STL-408',
       surface: 'SL-23',
       fn: ['F-083'],
-      state: 'toast "Restored from Trash" / "Failed to restore from Trash"',
+      state:
+        'the row is back in the list (no notice); toast "Failed to restore from Trash" when the restore is refused',
       trigger: 'Undo in the "Moved to Trash" toast',
       source: ['src/features/next-soup/actions/make-delete-action.ts'],
+      note: 'a Trash from the list or an open thread beside it comes back to the list; only a Trash with no list to come back to (a thread opened on its own) says "Restored from Trash"',
     },
     {
       id: 'STL-046',
@@ -1734,19 +1756,22 @@ export const list = {
       id: 'STL-048',
       surface: 'SL-23',
       fn: ['F-073', 'F-074'],
-      state:
-        'toast "Added to favorites" / "Removed from favorites"; alert "<message>, waiting to sync"; "Failed to update favorites"',
-      trigger: 'star (success, offline, failure)',
+      state: 'alert "<message>, waiting to sync"; "Failed to update favorites"',
+      trigger: 'star (offline, failure)',
       source: ['src/features/next-soup/actions/make-favorite-action.ts'],
+      note: "a star that goes through raises no notice: the row's star shows it (STL-036)",
     },
     {
       id: 'STL-049',
       surface: 'SL-23',
       fn: ['F-079'],
       state:
-        'toast "Muted notifications" / "Unmuted notifications" / "Failed to mute notifications" / "Failed to unmute notifications"',
+        'the row\'s menu offers "Unmute notifications" once muted and "Mute notifications" once unmuted (no notice); toast "Failed to mute notifications" / "Failed to unmute notifications" when the write fails',
       trigger: 'Shift+M',
-      source: ['src/features/next-soup/actions/make-mute-action.ts'],
+      source: [
+        'src/features/next-soup/actions/make-mute-action.ts',
+        'src/features/notifications/components/NotificationMuteMenu.tsx',
+      ],
       needs: 'the notification service',
     },
     {
@@ -1789,9 +1814,10 @@ export const list = {
       id: 'STL-053',
       surface: 'SL-06',
       fn: ['F-119'],
-      state: 'toast "Draft discarded" / "Failed to discard draft"',
-      trigger: 'discard draft from list',
+      state: 'toast "Failed to discard draft"',
+      trigger: 'discard draft from list fails',
       source: ['src/features/next-soup/actions/make-discard-draft-action.ts'],
+      note: 'a discard that goes through raises no notice: the row leaves Drafts',
     },
     {
       id: 'STL-054',
@@ -1908,7 +1934,6 @@ export const list = {
       state: 'an if-no-reply reminder is gone once a reply arrives',
       trigger: 'a reply arrives on a thread with such a reminder',
       source: ['src/features/email-view/components/EmailList.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-922',
@@ -2152,7 +2177,6 @@ export const list = {
         'src/features/reminders/components/reminder-schedule-indicator.tsx',
         'src/features/reminders/views/email-row-schedule.tsx',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-974',

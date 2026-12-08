@@ -1,13 +1,12 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Skeleton } from '@ui';
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
 
 export function CanvasMediaSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Loading media"
-      class="skeleton-shimmer size-full bg-skeleton"
-    />
+    <Skeleton.Root label="Loading media" class="size-full">
+      <Skeleton.Box radius="sm" class="size-full" />
+    </Skeleton.Root>
   );
 }
 

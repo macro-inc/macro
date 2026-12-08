@@ -25,6 +25,7 @@ import { Input } from '@channel/Input/Input';
 import type { InputAttachmentData, InputCommands } from '@channel/Input/types';
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import { preloadAgentFold } from '@core/agent-fold/client';
+import { createComposerItemDrop } from '@core/component/AI/primitives/create-composer-item-drop';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { ComposerEditor } from '@core/component/LexicalMarkdown/component/ComposerEditor';
 import {
@@ -92,6 +93,13 @@ export interface AgentInputProps {
   onSend: (markdown: string, attachments: InputAttachmentData[]) => void;
   onStop?: () => void;
   /**
+   * A plain Enter with nothing to send: no text, no attachments, no
+   * modifier, no IME composition. The composer installs it only while a
+   * queued message is there to steer; absent, Enter on an empty draft does
+   * nothing.
+   */
+  onEnterEmpty?: () => void;
+  /**
    * Files attached so far, uploaded or still uploading. Owned by the parent
    * (an `InputAttachmentTracker`), which is what lets the composer clear
    * them after a send.
@@ -119,6 +127,20 @@ export interface AgentInputProps {
    *  `undefined` again on unmount. */
   registerFocus?: (focus: (() => void) | undefined) => void;
 }
+
+/**
+ * A fresh Enter with no modifier: not the Enter that confirms an IME
+ * composition, and not a held key's auto-repeat (which would steer one
+ * queued row after another).
+ */
+const isPlainEnter = (event: KeyboardEvent) =>
+  !event.repeat &&
+  !event.altKey &&
+  !event.ctrlKey &&
+  !event.metaKey &&
+  !event.shiftKey &&
+  !event.isComposing &&
+  event.keyCode !== 229;
 
 export function AgentInput(props: AgentInputProps) {
   const imageUnsupportedReason = () =>
@@ -177,6 +199,9 @@ export function AgentInput(props: AgentInputProps) {
     !props.readOnly &&
     !dictation.active();
 
+  const isEmpty = () =>
+    markdown().trim().length === 0 && attachments().length === 0;
+
   // The channel composer's chips, drop zone, and overlay read their state
   // from `Input.Root`'s context; this is that context, over this composer's
   // props. Only attaching and removing do anything - there is no channel
@@ -225,11 +250,18 @@ export function AgentInput(props: AgentInputProps) {
         );
       },
     })
-    .onEnter(() => {
+    .onEnter((event) => {
       // On a virtual keyboard Enter is a newline, as in channels; the send
       // button is the only way to submit.
       if (isTouchDevice()) return false;
       if (canSend()) send();
+      else if (
+        isEmpty() &&
+        isPlainEnter(event) &&
+        !props.readOnly &&
+        !dictation.active()
+      )
+        props.onEnterEmpty?.();
       return true;
     })
     .onFocusLeave({
@@ -243,6 +275,10 @@ export function AgentInput(props: AgentInputProps) {
     })
     .onChange(setMarkdown);
 
+  const itemDrop = createComposerItemDrop({
+    editor: () => editor.lexical,
+    enabled: () => !props.disabled && !props.readOnly && !dictation.active(),
+  });
   // A parent can restore or clear the draft after the editor has mounted.
   createEffect(() => {
     const next = markdown();
@@ -319,6 +355,8 @@ export function AgentInput(props: AgentInputProps) {
         {/* h-auto beats Surface's size-full so the in-flow controls are not
             clipped over the editor (that was Auto sitting on the placeholder). */}
         <ComposerSurface
+          ref={itemDrop.ref}
+          classList={{ 'outline-2 outline-accent': itemDrop.isDraggedOver() }}
           class="relative h-auto transition-[height] duration-150 ease-out motion-reduce:transition-none"
           style={{
             height: height() === undefined ? undefined : `${height()}px`,
@@ -371,6 +409,7 @@ export function AgentInput(props: AgentInputProps) {
                 >
                   <ComposerEditor
                     config={editor}
+                    onConnect={itemDrop.onConnect}
                     initialValue={markdown()}
                     disabled={props.readOnly}
                     placeholder={
@@ -419,7 +458,9 @@ export function AgentInput(props: AgentInputProps) {
                       )}
                     />
                   </Show>
-                  <div class="ml-auto flex shrink-0 items-center gap-[3.75px]">
+                  {/* Shrinkable, so a long model name truncates inside the
+                      composer; dictation and Send or Stop never shrink. */}
+                  <div class="ml-auto flex min-w-0 items-center gap-[3.75px]">
                     <Show when={props.modelControl}>
                       <div class="min-w-0">{props.modelControl}</div>
                     </Show>

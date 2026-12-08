@@ -1,9 +1,9 @@
 //! Maps chat lifecycle events to search-index actions and processes them.
 
-use ::chat::domain::events::{ChatMacroEvent, ChatTopicEvent};
-use macro_event_broker::MacroEvent as _;
+use macro_event_broker_core::MacroEvent as _;
 use opensearch_client::OpensearchClient;
 use sqlx::PgPool;
+use {::ai_chat_core::events::ChatMacroEvent, ::ai_chat_core::events::ChatTopicEvent};
 
 use super::{Attempted, Attempts, Handled};
 use crate::process::chat::{remove_chat_message, upsert_chat_message_by_ids};

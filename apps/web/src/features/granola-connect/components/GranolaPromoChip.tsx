@@ -1,6 +1,6 @@
-import { PipedreamConnectorIcon } from '@core/pipedream/ConnectorIcon';
+import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import { Spinner } from '@ui/components/Spinner';
 import { Show } from 'solid-js';
 import { GRANOLA_APP_SLUG, GRANOLA_ICON_URL } from '../core/granola';
 
@@ -17,7 +17,7 @@ export function GranolaPromoChip(props: {
       class="group flex w-full items-center gap-2.5 rounded-lg border border-accent/25 bg-linear-to-r from-accent/15 via-accent/5 to-success/10 px-2.5 py-2 text-left outline-none transition-colors hover:border-accent/45 hover:from-accent/20 focus-visible:border-edge-focus disabled:opacity-60"
     >
       <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-panel shadow-xs">
-        <PipedreamConnectorIcon
+        <ConnectorIcon
           appSlug={GRANOLA_APP_SLUG}
           iconUrl={GRANOLA_ICON_URL}
           class="size-4"
@@ -37,7 +37,7 @@ export function GranolaPromoChip(props: {
           <ArrowRightIcon class="size-3.5 shrink-0 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
         }
       >
-        <SpinnerIcon class="size-3.5 shrink-0 animate-spin text-ink-muted" />
+        <Spinner decorative class="size-3.5 shrink-0 text-ink-muted" />
       </Show>
     </button>
   );

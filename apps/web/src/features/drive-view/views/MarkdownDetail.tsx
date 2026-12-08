@@ -27,20 +27,18 @@ import { blockNameToDefaultFile } from '@core/constant/allBlocks';
 import { ENABLE_MARKDOWN_SIDE_PANEL } from '@core/constant/featureFlags';
 import { createMethodRegistration } from '@core/orchestrator';
 import type { DocumentEntity } from '@entity';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { Telemetry } from '@macro-inc/observability';
 import { DocumentNotificationReadMarker } from '@notifications';
 import { useItemRawName } from '@queries/preview';
 import { invalidateDocumentLoadBundle } from '@queries/storage/documentLoad/documentLoadBundle';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createComputed,
   ErrorBoundary,
   type JSX,
-  Match,
   type ParentProps,
   Show,
-  Switch,
 } from 'solid-js';
 import { FileDetailLoadGate } from '../components/FileDetail';
 import type { FileDetailContext } from '../util/file-detail-context';
@@ -66,26 +64,19 @@ export function MarkdownDetailBodyState(props: {
   const entityLabel = () => props.entityLabel ?? 'document';
 
   return (
-    <div class="grid size-full place-items-center text-ink-muted">
-      <Switch
-        fallback={
-          <SpinnerIcon
-            aria-hidden={false}
-            aria-label={`Loading ${entityLabel()}`}
-            class="size-5 animate-spin"
-          />
-        }
-      >
-        <Match when={props.error !== undefined}>
-          <div class="flex max-w-xl flex-col items-center gap-3 px-6 text-center">
-            <span>This {entityLabel()} couldn’t be displayed.</span>
-            <Button variant="secondary" size="sm" onClick={props.onAction}>
-              {props.actionLabel ?? 'Reset'}
-            </Button>
-          </div>
-        </Match>
-      </Switch>
-    </div>
+    <Show
+      when={props.error !== undefined}
+      fallback={<Skeleton.DocPage label={`Loading ${entityLabel()}`} />}
+    >
+      <div class="grid size-full place-items-center text-ink-muted">
+        <div class="flex max-w-xl flex-col items-center gap-3 px-6 text-center">
+          <span>This {entityLabel()} couldn’t be displayed.</span>
+          <Button variant="secondary" size="sm" onClick={props.onAction}>
+            {props.actionLabel ?? 'Reset'}
+          </Button>
+        </div>
+      </div>
+    </Show>
   );
 }
 

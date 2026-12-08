@@ -60,7 +60,9 @@ pub enum Providers {
     Gmail,
     /// Outlook inboxes only.
     Outlook,
-    /// Inboxes of either provider.
+    /// IMAP inboxes only.
+    Imap,
+    /// Gmail and Outlook inboxes (the original paired coverage tier).
     Both,
 }
 
@@ -83,13 +85,16 @@ pub struct Row {
 }
 
 impl Row {
+    pub(crate) fn source_file(&self) -> &str {
+        self.source
+            .rsplit_once(':')
+            .map_or(self.source.as_str(), |(file, _)| file)
+    }
+
     /// The row without the line of its source: a line moves whenever the
     /// file above it changes, which is no change to the entry point.
     fn identity(&self) -> String {
-        let file = self
-            .source
-            .rsplit_once(':')
-            .map_or(self.source.as_str(), |(file, _)| file);
+        let file = self.source_file();
         format!(
             "{}\t{}\t{}\t{}\t{file}",
             self.kind, self.key, self.providers, self.matcher

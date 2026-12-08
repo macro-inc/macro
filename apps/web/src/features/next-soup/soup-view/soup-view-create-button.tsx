@@ -28,7 +28,15 @@ import { useMaybeSoupView } from './soup-view-context';
 
 // Which blocks to show as create options per view, in order
 const VIEW_CREATE_BLOCKNAMES: Partial<Record<ListView, CreatableName[]>> = {
-  documents: ['md', 'snippet', 'spreadsheet', 'canvas', 'code', 'project'],
+  documents: [
+    'md',
+    'snippet',
+    'spreadsheet',
+    'canvas',
+    'slides',
+    'code',
+    'project',
+  ],
   tasks: ['task'],
   agents: ['agent', 'routine', 'skill'],
   mail: ['email'],
@@ -174,7 +182,7 @@ export const SoupViewCreateButton = () => {
       return;
     }
     if (option.id === 'import-file') {
-      openFilePicker({ multiple: true }, async (files) => {
+      openFilePicker({ multiple: true, nativeUpload: true }, async (files) => {
         await handleFileUpload(files, false);
       });
       return;

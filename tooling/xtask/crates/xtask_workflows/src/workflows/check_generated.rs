@@ -15,7 +15,7 @@ use crate::workflows::{runners, steps};
 /// Files whose change makes `PR CI` call this workflow.
 pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("tooling/xtask/**"),
-    xtask_paths::repo_glob!("crates/macro_event_topics/**"),
+    xtask_paths::repo_glob!("crates/platform/events/macro_event_topics/**"),
     xtask_paths::repo_glob!(".github/workflows/**"),
     xtask_paths::repo_glob!(".github/actions/**"),
     xtask_paths::repo_glob!(".github/actionlint.yaml"),

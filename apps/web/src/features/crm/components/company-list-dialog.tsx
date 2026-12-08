@@ -1,6 +1,8 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, Dialog, Panel } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
+import { CrmListSkeleton } from './list-state';
 
 /** Mounted for one editing session so cancel never changes the stored collection. */
 export function CrmListDialog(props: {
@@ -100,12 +102,15 @@ export function CrmListDialog(props: {
                   </label>
                 )}
               </For>
-              <Show when={!filtered().length}>
-                <p class="py-3 text-sm text-ink-muted">
-                  {props.loading
-                    ? 'Loading companies…'
-                    : 'No matching companies'}
-                </p>
+              <Show when={!filtered().length && props.loading}>
+                <CrmListSkeleton
+                  label={t('crm.loadingCompanies')}
+                  count={5}
+                  panel
+                />
+              </Show>
+              <Show when={!filtered().length && !props.loading}>
+                <p class="py-3 text-sm text-ink-muted">No matching companies</p>
               </Show>
             </div>
             <p class="text-xs text-ink-muted">

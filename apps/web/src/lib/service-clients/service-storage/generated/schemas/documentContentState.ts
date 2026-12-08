@@ -16,4 +16,5 @@ export const DocumentContentState = {
   unknown: 'unknown',
   pending: 'pending',
   ready: 'ready',
+  failed: 'failed',
 } as const;

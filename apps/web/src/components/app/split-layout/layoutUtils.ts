@@ -13,7 +13,11 @@ import {
   type CollapsibleItemInput,
   useRegisterPriorityCollapseItem,
 } from '../../priority-collapse/createPriorityCollapser';
-import { SplitLayoutContext, SplitPanelContext } from './context';
+import {
+  SplitLayoutContext,
+  SplitPanelContext,
+  type SplitPanelContextType,
+} from './context';
 import type {
   SplitContent,
   SplitContentType,
@@ -72,6 +76,16 @@ export function splitViewId(
  */
 export function withSplitPanelOwner<T>(name: string, factory: () => T): T {
   return useSplitPanelOrThrow().replaceOwnedSlot(name, factory);
+}
+
+/** The split's own hotkey scope, also from content an inline preview hosts. */
+export function splitRootScope(
+  panel: Pick<
+    SplitPanelContextType,
+    'splitHotkeyScope' | 'splitRootHotkeyScope'
+  >
+): string {
+  return panel.splitRootHotkeyScope ?? panel.splitHotkeyScope;
 }
 
 /**
@@ -144,15 +158,19 @@ export function useCanAutofocusSplitContent() {
  * @param manager
  * @param predicate A function that returns true to remove a SplitContent entry
  *     from all splits' histories.
+ * @returns For an Undo that brings the items back: the browser's Back and
+ *     Forward reach them again.
  */
 export function globalRemoveFromSplitHistory(
   manager: SplitManager,
   predicate: (item: SplitContent) => boolean
-) {
+): () => void {
   for (const split of manager.splits()) {
     const handle = manager.getSplit(split.id);
     handle?.removeFromHistory(predicate);
   }
+
+  return () => manager.releaseHistoryRemoval(predicate);
 }
 
 /**
@@ -163,7 +181,10 @@ export function globalRemoveFromSplitHistory(
  * `mergeHistory` drops the split's current entry so the deleted entity does
  * not linger as a back target.
  */
-export function returnSplitToRecentListView(handle: SplitHandle) {
+export function returnSplitToRecentListView(
+  handle: SplitHandle,
+  options?: { replace?: boolean }
+) {
   const target = handle
     .history()
     .slice(0, -1)
@@ -172,7 +193,7 @@ export function returnSplitToRecentListView(handle: SplitHandle) {
   if (target) {
     handle.replace({ next: target, mergeHistory: true });
   } else {
-    handle.reset();
+    handle.reset(options);
   }
 }
 

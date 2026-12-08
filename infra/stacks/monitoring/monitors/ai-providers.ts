@@ -13,7 +13,7 @@
 //   provider with Macro's key.
 // - The `ai.provider_account_unavailable` span with `ai.provider` and
 //   `ai.account_unavailable`, from ai-editing-worker
-//   (services/ai-editing-worker/src/provider-account.ts): the worker's logs do
+//   (services/ai_editing_service/src/provider-account.ts): the worker's logs do
 //   not reach Datadog, its spans do, unsampled.
 // - The `ai usage priced` INFO log, with `provider` (the routing segment of the
 //   model id, absent for bare ids) and `cost_usd`, from `ai_usage` for every
@@ -180,6 +180,7 @@ prodMonitor('ai-editing-provider-account-unavailable', {
 for (const { provider, name, usd: cap } of MONTHLY_CAPS) {
   // Calendar month to date: provider caps reset on the 1st (UTC).
   const spend = `sum(current_1mo):${QUERIES.monthToDate(provider)}`;
+  const monthToDate = { monthStarts: 1, dayStarts: '00:00' };
   const description = `Priced ${name} spend this month is \${{value}} against its $${cap} monthly cap. At the cap ${name} suspends the account and every request on it fails.
 
 Raise the cap in ${name}'s billing console, then update MONTHLY_CAPS in infra/stacks/monitoring/monitors/ai-providers.ts. Priced spend is Macro's estimate from ai_pricing; the console is the source of truth.`;
@@ -188,6 +189,7 @@ Raise the cap in ${name}'s billing console, then update MONTHLY_CAPS in infra/st
     title: TITLES.nearingCap(name),
     service: 'agent-harness-service',
     query: `${spend} >= ${cap * 0.8}`,
+    evaluationWindow: monthToDate,
     monitorThresholds: {
       critical: String(cap * 0.8),
       warning: String(cap * 0.5),
@@ -205,6 +207,7 @@ Raise the cap in ${name}'s billing console, then update MONTHLY_CAPS in infra/st
     title: TITLES.reachedCap(name),
     service: 'agent-harness-service',
     query: `${spend} >= ${cap}`,
+    evaluationWindow: monthToDate,
     monitorThresholds: { critical: String(cap) },
     pages: false,
     description,

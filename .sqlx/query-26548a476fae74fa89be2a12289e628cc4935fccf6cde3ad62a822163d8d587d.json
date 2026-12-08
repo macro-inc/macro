@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE project_template_application SET project_created = true WHERE creation_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "26548a476fae74fa89be2a12289e628cc4935fccf6cde3ad62a822163d8d587d"
+}

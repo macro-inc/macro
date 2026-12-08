@@ -18,6 +18,7 @@ export const ALL_INBOX_ROW_TYPES: readonly InboxRowType[] = [
   'access_requested',
   'access_granted',
   'access_removed',
+  'email_sharing_changed',
 ];
 
 /** The kinds of notification a reader filters by. */
@@ -55,7 +56,7 @@ export const rowCategory = (type: InboxRowType): InboxCategory =>
     .with('channel_thread', 'discussion_thread', () => 'replies' as const)
     .with('channel_messages', () => 'messages' as const)
     .with('discussion_messages', () => 'comments' as const)
-    .with('email', () => 'email' as const)
+    .with('email', 'email_sharing_changed', () => 'email' as const)
     .with('task', () => 'tasks' as const)
     .with('pull_request', () => 'pull_requests' as const)
     .with('calendar_event', 'calendar_join_request', () => 'calendar' as const)
@@ -72,21 +73,21 @@ export type InboxStatus = 'all' | 'unread';
 
 export type InboxFilters = {
   status: InboxStatus;
-  /** No selection includes every category, including kinds added later. */
-  selectedCategories: readonly InboxCategory[];
+  /** All includes future kinds; an empty list explicitly shows nothing. */
+  categories: 'all' | readonly InboxCategory[];
 };
 
 export const DEFAULT_INBOX_FILTERS: InboxFilters = {
   status: 'all',
-  selectedCategories: [],
+  categories: 'all',
 };
 
-/** No selection reads every row type; otherwise read only the selected kinds. */
+/** Read all kinds or the explicit selection, including an empty selection. */
 export function rowTypesFor(filters: InboxFilters): InboxRowType[] {
   return ALL_INBOX_ROW_TYPES.filter(
     (type) =>
-      filters.selectedCategories.length === 0 ||
-      filters.selectedCategories.includes(rowCategory(type))
+      filters.categories === 'all' ||
+      filters.categories.includes(rowCategory(type))
   );
 }
 
@@ -159,17 +160,17 @@ export function clearIncludes(clear: InboxClear, row: ClearableRow): boolean {
 }
 
 /**
- * How many kinds of notification are selected, for the filter trigger's badge.
+ * How many kinds are excluded, for the filter trigger's badge.
  * The All and Unread toggle shows its own state.
  */
 export function activeFilterCount(filters: InboxFilters): number {
-  return filters.selectedCategories.length;
+  return filters.categories === 'all'
+    ? 0
+    : INBOX_CATEGORIES.length - filters.categories.length;
 }
 
 const isStatus = (value: unknown): value is InboxStatus =>
   value === 'all' || value === 'unread';
-const isCategory = (value: unknown): value is InboxCategory =>
-  INBOX_CATEGORIES.some((category) => category === value);
 
 /** Read saved filters, keeping only what this build understands. */
 export function parseInboxFilters(raw: string | null): InboxFilters {
@@ -182,30 +183,42 @@ export function parseInboxFilters(raw: string | null): InboxFilters {
   }
   if (typeof value !== 'object' || value === null) return DEFAULT_INBOX_FILTERS;
   const status = 'status' in value ? value.status : undefined;
+  const categories = 'categories' in value ? value.categories : undefined;
+  if (categories === 'all' || Array.isArray(categories)) {
+    return {
+      status: isStatus(status) ? status : 'all',
+      categories:
+        categories === 'all'
+          ? 'all'
+          : INBOX_CATEGORIES.filter((category) =>
+              categories.includes(category)
+            ),
+    };
+  }
+
+  // Older selectedCategories used an empty array to mean all. Keep that
+  // meaning only at the storage boundary so None survives the next visit.
   const selected =
     'selectedCategories' in value ? value.selectedCategories : undefined;
-  let selectedCategories: InboxCategory[];
+  let migrated: InboxFilters['categories'] = 'all';
   if (Array.isArray(selected)) {
-    selectedCategories = INBOX_CATEGORIES.filter((category) =>
+    const known = INBOX_CATEGORIES.filter((category) =>
       selected.includes(category)
     );
+    if (known.length > 0) migrated = known;
   } else {
-    // Preserve the kinds a legacy filter showed. With nothing hidden, keep
-    // the empty selection so newly introduced categories also stay visible.
     const hidden =
       'hiddenCategories' in value ? value.hiddenCategories : undefined;
-    const hiddenCategories = Array.isArray(hidden)
-      ? hidden.filter(isCategory)
+    const known = Array.isArray(hidden)
+      ? INBOX_CATEGORIES.filter((category) => hidden.includes(category))
       : [];
-    selectedCategories =
-      hiddenCategories.length > 0
-        ? INBOX_CATEGORIES.filter(
-            (category) => !hiddenCategories.includes(category)
-          )
-        : [];
+    if (known.length > 0 && known.length < INBOX_CATEGORIES.length)
+      migrated = INBOX_CATEGORIES.filter(
+        (category) => !known.includes(category)
+      );
   }
   return {
     status: isStatus(status) ? status : 'all',
-    selectedCategories,
+    categories: migrated,
   };
 }

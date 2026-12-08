@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, at, kind, reason, country\n            FROM agent_browser_network_events\n            WHERE agent_id = $1\n              AND (at, id) < (\n                  COALESCE($2::timestamptz, 'infinity'),\n                  COALESCE($3::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff')\n              )\n            ORDER BY at DESC, id DESC\n            LIMIT $4\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "country",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "baa7b211529f2c7ebc206e237395c5f3d7075e300c7c85d86762b4ae9cbe51e2"
+}

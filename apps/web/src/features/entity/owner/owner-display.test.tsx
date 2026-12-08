@@ -21,6 +21,8 @@ vi.mock('@core/user', async () => ({
     (id && mocks.displayNames.get(id)) ?? '',
   getDisplayNameParts: () => ({ firstName: '', lastName: '' }),
   getInitials: () => '',
+  getShownEmailFor: (id: string | undefined, email?: string) =>
+    id?.startsWith('macro|') ? id.slice('macro|'.length) : email || undefined,
   useIsConnectedSecondaryInbox: () => () => false,
 }));
 vi.mock('@queries/bots/profiles', () => ({

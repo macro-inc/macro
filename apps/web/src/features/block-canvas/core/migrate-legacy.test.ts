@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs';
 import {
   createGraphicsEditor,
   drawableIds,
   setShapeLabelCommand,
 } from '@macro-inc/graphics';
+import { LoroDoc } from 'loro-crdt';
 import { describe, expect, it, vi } from 'vitest';
+import { readSharedCanvas } from './collaboration';
 import { readCanvasFile } from './document-format';
 import { loadCanvasFile } from './load-document';
 import { migrateLegacyCanvas } from './migrate-legacy';
@@ -103,6 +106,86 @@ describe('versioned canvas migration', () => {
       },
     });
     expect(readCanvasFile(JSON.parse(JSON.stringify(file)))).toEqual(file);
+  });
+
+  it('keeps a group together when a grouped connector was painted apart from it', () => {
+    // The legacy painter ordered a connected connector by its targets' own
+    // sort orders, ignoring its group, so `edge` painted below `loose` while
+    // the group's shapes painted above it. Graphics paints bound connectors
+    // above their targets.
+    const source = {
+      nodes: [
+        shape('first', { groupId: 'group', sortOrder: 1 }),
+        shape('second', { groupId: 'group', sortOrder: 2 }),
+        shape('loose', { sortOrder: 3 }),
+      ],
+      edges: [
+        {
+          id: 'edge',
+          groupId: 'group',
+          from: { type: 'connected', node: 'first', side: 'right' },
+          to: { type: 'connected', node: 'second', side: 'left' },
+        },
+      ],
+      groups: [
+        {
+          id: 'group',
+          childNodes: ['first', 'second'],
+          childEdges: ['edge'],
+          sortOrder: 4,
+        },
+      ],
+    };
+    const before = structuredClone(source);
+    const file = migrateLegacyCanvas(source, plainRichText);
+    expect(drawableIds(file.document)).toEqual([
+      'loose',
+      'first',
+      'second',
+      'edge',
+    ]);
+    for (const id of ['first', 'second', 'edge'])
+      expect(file.document.items[id]).toMatchObject({
+        placement: { parentId: 'group' },
+      });
+    expect(file.legacy?.notes).toContain(
+      'Some grouped items were restacked to keep each group together; their original order is retained in the migration source.'
+    );
+    expect(file.legacy?.source).toEqual(before);
+  });
+
+  it('keeps groups that share a legacy sort order apart', () => {
+    const file = migrateLegacyCanvas(
+      {
+        nodes: [
+          shape('a1', { groupId: 'a', sortOrder: 1 }),
+          shape('b1', { groupId: 'b', sortOrder: 2 }),
+          shape('a2', { groupId: 'a', sortOrder: 3 }),
+        ],
+        groups: [
+          { id: 'a', childNodes: ['a1', 'a2'], sortOrder: 1 },
+          { id: 'b', childNodes: ['b1'], sortOrder: 1 },
+        ],
+      },
+      plainRichText
+    );
+    expect(drawableIds(file.document)).toEqual(['b1', 'a1', 'a2']);
+  });
+
+  it('records no restacking note when groups are already contiguous', () => {
+    const file = migrateLegacyCanvas(
+      {
+        nodes: [
+          shape('a1', { groupId: 'a', sortOrder: 1 }),
+          shape('a2', { groupId: 'a', sortOrder: 2 }),
+          shape('loose', { sortOrder: 3 }),
+        ],
+        groups: [{ id: 'a', childNodes: ['a1', 'a2'], sortOrder: 1 }],
+      },
+      plainRichText
+    );
+    expect(drawableIds(file.document)).toEqual(['a1', 'a2', 'loose']);
+    expect(file.legacy?.notes).toEqual([]);
   });
 
   it('retains same-version extension fields through validation and freezing', () => {
@@ -313,4 +396,18 @@ describe('versioned canvas migration', () => {
     expect(file.document.rootId).not.toBe('scene-root');
     expect(file.document.items['scene-root']?.type).toBe('rectangle');
   });
+});
+
+it('the backend creation seed uses the browser Canvas schema and an empty scene', () => {
+  const doc = new LoroDoc();
+  try {
+    doc.import(readFileSync('../../static_assets/canvas-golden.1.bin'));
+    const file = readSharedCanvas(doc);
+    expect(file.version).toBe(2);
+    expect(file.document.items).toEqual({
+      [file.document.rootId]: { id: file.document.rootId, type: 'surface' },
+    });
+  } finally {
+    doc.free();
+  }
 });

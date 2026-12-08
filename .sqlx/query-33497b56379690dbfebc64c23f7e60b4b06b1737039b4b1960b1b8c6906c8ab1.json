@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO project_template_application (creation_id, user_id, snapshot)\n             VALUES ($1, $2, $3) ON CONFLICT (creation_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "33497b56379690dbfebc64c23f7e60b4b06b1737039b4b1960b1b8c6906c8ab1"
+}

@@ -4,7 +4,7 @@ import {
   type WorkFeedQuery,
   type WorkFeedQueryVariables,
 } from '@service-storage/graphql/generated/graphql';
-import type { Client } from '@urql/core';
+import type { Client, OperationResult } from '@urql/core';
 import type { Accessor } from 'solid-js';
 import type {
   WorkFeedEntry,
@@ -53,6 +53,8 @@ export function createWorkFeedQuery(options: {
   scope: Accessor<WorkFeedScope>;
   state: Accessor<WorkFeedPageState | undefined>;
   enabled: Accessor<boolean>;
+  /** Sees each page read as it lands. */
+  onResult?: (result: OperationResult) => void;
 }) {
   return createUrqlInfiniteQuery<
     WorkFeedQuery,
@@ -72,6 +74,7 @@ export function createWorkFeedQuery(options: {
       enabled: options.enabled(),
       requestPolicy: 'cache-and-network',
       keepPreviousData: true,
+      onResult: options.onResult,
       select: ({ pages, pageParams }) => ({
         entries: pages
           .flatMap((page) => page.user.workFeed.entries)

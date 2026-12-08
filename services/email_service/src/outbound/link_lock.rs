@@ -3,7 +3,6 @@
 //! lock exclusively. These writes give up after 5 s (SQLSTATE 55P03) with a
 //! retryable error instead of holding a pooled connection for as long.
 
-use email::domain::mailbox::DatabaseFailure;
 use sqlx::{PgPool, Postgres, Transaction};
 
 /// Opens a transaction that gives up on a lock it cannot get within 5 s.
@@ -17,7 +16,7 @@ pub(crate) async fn begin(pool: &PgPool) -> Result<Transaction<'static, Postgres
 
 /// Whether a statement gave up waiting for a lock.
 pub(crate) fn is_lock_timeout(error: &sqlx::Error) -> bool {
-    DatabaseFailure::from(error).is_lock_timeout()
+    email_outbound::mailbox_pg::database_failure(error).is_lock_timeout()
 }
 
 /// Whether a lock timeout is anywhere in the error's chain.

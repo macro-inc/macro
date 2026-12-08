@@ -4,11 +4,15 @@ use-default-rules = false
 globs = ["static_assets/**"]
 mark-changed = [
   "cache-core",
-  "collab_surface",
+  "cache-diff-fuzz",
+  "cache-schema",
+  "cache-wasm",
+  "collab_surface_outbound",
   "complete_graph",
-  "documents",
+  "documents_outbound",
   "graphql_calendar",
   "seed_cli",
+  "soup_sync_stream",
   "xtask_email_coverage",
   "xtask_graphql_schema_compat",
   "xtask_local",
@@ -25,3 +29,8 @@ globs = [
   "packages/sdk/**",
 ]
 mark-changed = ["code_mode_assets"]
+
+# xtask_doppler_bins offline tests read .github/services-config.json directly.
+[[path-rule]]
+globs = [".github/services-config.json"]
+mark-changed = ["xtask_doppler_bins"]

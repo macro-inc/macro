@@ -1,6 +1,8 @@
 # The Macro computer guest as a NixOS module: macrod, harnessd, Claude Code, herdr,
 # Chromium on an Xvnc display, Docker and nix-ld. `_container.nix` adds the
-# Docker image on top; `_vm-test.nix` boots this module alone.
+# Docker image on top; `_vm-test.nix` boots this module alone. macrod and
+# harnessd run only on a person's computer: an agent teammate's runs the
+# teammate guest daemon instead (`_agent.nix`).
 {
   config,
   lib,
@@ -92,6 +94,21 @@ let
   macroDirectory = macroOwner // {
     mode = "0755";
   };
+  # `ExecCondition`s: whether this computer is a `role`'s, from the image's
+  # role, or when it has none, the one macro-restore wrote. A unit gated on
+  # one is skipped, not failed, on the other's, even when started by hand.
+  roleIs =
+    role:
+    pkgs.writeShellScript "macro-role-is-${role}" (
+      if cfg.role == null then
+        ''
+          read -r actual < /run/macro/role && [ "$actual" = ${role} ]
+        ''
+      else if cfg.role == role then
+        "exit 0"
+      else
+        "exit 1"
+    );
   userService = description: service: {
     inherit description;
     wantedBy = [ "default.target" ];
@@ -105,9 +122,34 @@ let
   };
 in
 {
-  imports = [ ./_agent.nix ];
+  imports = [
+    ./_agent.nix
+    ./_home.nix
+  ];
 
   options.macro.box = {
+    role = lib.mkOption {
+      type = lib.types.nullOr (
+        lib.types.enum [
+          "person"
+          "agent"
+        ]
+      );
+      default = if cfg.agentMode then "agent" else "person";
+      defaultText = lib.literalExpression ''if agentMode then "agent" else "person"'';
+      description = ''
+        Whom every computer from this image is for: an `agent` image starts
+        `macro-agent.target` (the agent and the teammate guest daemon), a
+        `person` image macrod and harnessd. Null leaves it to the restore,
+        which writes `/run/macro/role`.
+      '';
+    };
+    roleIs = lib.mkOption {
+      type = lib.types.attrsOf lib.types.path;
+      readOnly = true;
+      default = lib.genAttrs [ "person" "agent" ] roleIs;
+      description = "`ExecCondition`s that skip a unit on the other role's computer.";
+    };
     macrod = lib.mkOption {
       type = lib.types.package;
       description = "The macrod package.";
@@ -115,6 +157,16 @@ in
     harnessd.package = lib.mkOption {
       type = lib.types.package;
       description = "The harnessd package: agent sign-ins.";
+    };
+    macrodStateDirectory = lib.mkOption {
+      type = lib.types.path;
+      readOnly = true;
+      default = persistentMacrodState;
+      description = ''
+        Where `/var/lib/macrod` really is (the enrollment marker, the agent's
+        environment): `/home/.system/macrod` on the data disk, which it links
+        to, else `/var/lib/macrod` itself.
+      '';
     };
     harnessd.stateDirectory = lib.mkOption {
       type = lib.types.path;
@@ -154,9 +206,20 @@ in
       type = lib.types.path;
       description = "herdr's source at a release tag: its package and official agent skill.";
     };
+    revision = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = ''
+        The source revision the image is built from: the flake's rev, or
+        `<rev>-dirty` from a dirty tree. Written to `/etc/macro/revision`,
+        which the teammate guest daemon's hello reports as `build.commit`.
+        Set at image build time, so the daemon's own package never depends
+        on the commit.
+      '';
+    };
     enrollFrom = lib.mkOption {
       type = lib.types.str;
-      description = "`macrod enroll --from`: `mmds` or `file:<path>`.";
+      description = "Where the enrollment is, `mmds` or `file:<path>`: `macrod enroll --from` and the teammate guest daemon's `--from`.";
     };
     agentMode = lib.mkOption {
       type = lib.types.bool;
@@ -178,6 +241,17 @@ in
   };
 
   config = {
+    assertions = [
+      {
+        assertion = cfg.role != "agent" || cfg.agentMode;
+        message = "macro.box.role = \"agent\" needs macro.box.agentMode (macro without sudo or docker)";
+      }
+      {
+        assertion = cfg.role != null || cfg.agentMode;
+        message = "a role decided at restore needs macro.box.agentMode: the agent's units must be in the image";
+      }
+    ];
+
     nixpkgs.config.allowUnfreePredicate = package: lib.getName package == "claude-code";
 
     networking.hostName = "macro-computer";
@@ -213,6 +287,7 @@ in
     ];
 
     environment.etc = skel // {
+      "macro/revision" = lib.mkIf (cfg.revision != null) { text = "${cfg.revision}\n"; };
       "claude-code/CLAUDE.md".source = ./files/etc/claude-code/CLAUDE.md;
       "claude-code/managed-settings.json".source = json.generate "managed-settings.json" {
         "$schema" = "https://json.schemastore.org/claude-code-settings.json";
@@ -278,30 +353,11 @@ in
       cfg.chromeDevtoolsMcp
       herdr
     ]
+    # The everyday tools, which a teammate's Home Manager also gets by default.
+    ++ import ./_macro-base/tools.nix pkgs
     ++ (with pkgs; [
       chromium
-      nodejs_24
-      python3
-      uv
       git
-      gcc
-      gnumake
-      pkg-config
-      openssl
-      curl
-      wget
-      jq
-      unzip
-      zip
-      xz
-      zstd
-      file
-      tmux
-      rsync
-      htop
-      lsof
-      psmisc
-      vim
       openbox
       tigervnc
       xterm
@@ -321,7 +377,8 @@ in
       };
     };
 
-    # Agents install with `nix shell` and `nix profile install`.
+    # Agents try tools with `nix shell`; a teammate keeps its own with Home
+    # Manager (`_home.nix`).
     nix.settings = {
       experimental-features = [
         "nix-command"
@@ -383,7 +440,7 @@ in
     # marker) and reaches the network the moment DHCP answers.
     systemd.services.macrod-enroll = {
       description = "Join this computer to Macro";
-      wantedBy = [ "multi-user.target" ];
+      wantedBy = lib.optionals (cfg.role == "person") [ "multi-user.target" ];
       before = [ "macrod.service" ];
       # Runs on every boot: `macrod enroll` re-enrolls for a newer
       # generation and keeps the existing enrollment otherwise.
@@ -396,6 +453,9 @@ in
         MACRO_ENROLLED_MARKER = enrolledMarker;
       };
       serviceConfig = {
+        # Never on an agent's computer: the host's and the Docker fleet's
+        # enrollment restart name this unit on every computer.
+        ExecCondition = cfg.roleIs.person;
         Type = "oneshot";
         RemainAfterExit = true;
         # macrod requires it; keep trying until the source shows up.
@@ -419,7 +479,7 @@ in
 
     systemd.services.macrod = {
       description = "Macro agent daemon";
-      wantedBy = [ "multi-user.target" ];
+      wantedBy = lib.optionals (cfg.role == "person") [ "multi-user.target" ];
       # Wants, not Requires: a first enroll attempt that fails must not fail
       # macrod's start for good; the enroll retry starts it once enrolled.
       wants = [ "macrod-enroll.service" ];
@@ -432,6 +492,7 @@ in
         StartLimitIntervalSec = 0;
       };
       serviceConfig = {
+        ExecCondition = cfg.roleIs.person;
         User = "macro";
         Group = "macro";
         WorkingDirectory = workspace;
@@ -448,14 +509,15 @@ in
     };
 
     # Owns each agent's sign-in; the control plane runs `harnessd` (the
-    # client) through the fleet's exec. See crates/harnessd/AGENTS.md.
+    # client) through the fleet's exec. See crates/ai/teammates/harnessd/AGENTS.md.
     systemd.services.harnessd = {
       description = "Agent sign-ins on this computer";
-      wantedBy = [ "multi-user.target" ];
+      wantedBy = lib.optionals (cfg.role == "person") [ "multi-user.target" ];
       path = systemPath;
       environment.HOME = home;
       unitConfig.StartLimitIntervalSec = 0;
       serviceConfig = {
+        ExecCondition = cfg.roleIs.person;
         User = "macro";
         Group = "macro";
         RuntimeDirectory = "harnessd";

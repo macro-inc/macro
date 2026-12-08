@@ -1,6 +1,7 @@
 import { PLAN_BY_TIER, type PlanTier } from '@app/features/paywall/plans';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CreditCardIcon from '@icon/system/regular/credit-card.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import { IntegrationRow, SettingsCard } from '../primitives';
 
@@ -20,7 +21,14 @@ export function CurrentPlanCard(props: {
         <IntegrationRow
           icon={<CreditCardIcon />}
           title={
-            <Show when={props.tier} fallback="Loading plan…">
+            <Show
+              when={props.tier}
+              fallback={
+                <Skeleton.Root label="Loading plan">
+                  <Skeleton.Line size="base" width={96} />
+                </Skeleton.Root>
+              }
+            >
               {(tier) => `${PLAN_BY_TIER[tier()].name} plan`}
             </Show>
           }

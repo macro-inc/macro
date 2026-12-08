@@ -1,6 +1,10 @@
 import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
-import type { IdentityBindingWire } from '../protocol';
+import type { TaskDependencyRecipe } from '../authority.generated';
+import type {
+  EmailTrashRestoreSnapshot,
+  IdentityBindingWire,
+} from '../protocol';
 /**
  * Typed entry point for durable optimistic GraphQL mutations.
  *
@@ -119,17 +123,27 @@ export type QueryRevalidation = {
   onlyOnLinkFailure?: boolean;
 };
 
+/** Receipt of durable enqueue, with optional host-captured email preimages. */
+export type OptimisticMutationEnqueued = {
+  transactionId?: string;
+  emailTrashRestore?: EmailTrashRestoreSnapshot;
+};
+
 export type OptimisticMutationOptions = {
   /** Authority epoch in which cached source records were read. */
   snapshotRejected?: boolean;
   authorizationEpoch?: string;
+  /** Keep the caller waiting while this runner can advance the queue. */
+  waitForQueue?: boolean;
   /** Required RFC UUID; reuse only when the newer intent safely replaces the older one. */
   uuid: string;
   /** Opaque durable client correlation; never included in GraphQL variables. */
   clientMetadata?: Record<string, unknown>;
+  taskDependencyRecipe?: TaskDependencyRecipe;
   identityBindings?: readonly IdentityBindingWire[];
-  /** Runs after durable layer installation, independently of HTTP settlement. */
-  onEnqueued?: () => void;
+  /** Runs after durable layer installation, independently of HTTP settlement,
+   * with the queue's transaction (none when a disabled cache sends it on). */
+  onEnqueued?: (enqueued: OptimisticMutationEnqueued) => void;
   updates?: readonly OptimisticUpdate[];
   /** Relevant queries that cannot safely be updated still revalidate on success. */
   revalidations?: readonly QueryRevalidation[];
@@ -156,10 +170,12 @@ export type OptimisticPatch<T> = T extends readonly (infer Item)[]
 export type OptimisticMutationContext<TData = unknown> = {
   snapshotRejected?: boolean;
   authorizationEpoch?: string;
+  waitForQueue?: boolean;
   uuid: string;
   optimisticResponse: TData;
   /** Opaque durable client correlation; never included in GraphQL variables. */
   clientMetadata?: Record<string, unknown>;
+  taskDependencyRecipe?: TaskDependencyRecipe;
   identityBindings?: IdentityBindingWire[];
   linkPatches: OptimisticLinkPatchWire[];
   revalidations: QueryRevalidationWire[];
@@ -174,7 +190,11 @@ export type OptimisticMutationDisposition<TData> =
 
 /** Exchange-private metadata attached after queue routing or settlement. */
 export type OptimisticMutationDispositionMetadata =
-  | { kind: 'committed'; transactionId?: string }
+  | {
+      kind: 'committed';
+      transactionId?: string;
+      cacheEffectsApplied?: boolean;
+    }
   | { kind: 'queued'; transactionId: string }
   | {
       kind: 'superseded';
@@ -213,6 +233,7 @@ export function withoutOptimisticSnapshot(operation: Operation): Operation {
     [OPTIMISTIC_MUTATION_CONTEXT_KEY]: {
       ...context,
       snapshotRejected: true,
+      taskDependencyRecipe: undefined,
       optimisticResponse: undefined,
       linkPatches: [],
       revalidations,
@@ -265,6 +286,24 @@ export function withOptimisticMutationDisposition(
   };
 }
 
+function dispositionMetadata(result: Pick<OperationResult, 'extensions'>) {
+  const value: unknown =
+    result.extensions?.[OPTIMISTIC_MUTATION_DISPOSITION_KEY];
+  if (value === null || typeof value !== 'object' || !('kind' in value)) {
+    return undefined;
+  }
+
+  return value as OptimisticMutationDispositionMetadata;
+}
+
+/** A durable commit carried its own list revalidations through the queue. */
+export function queuedMutationCommitOf(
+  result: Pick<OperationResult, 'extensions'>
+) {
+  const metadata = dispositionMetadata(result);
+  if (metadata?.kind === 'committed' && metadata.transactionId) return metadata;
+}
+
 /** Reads the typed caller-facing disposition attached by the cache exchange. */
 export function optimisticMutationDispositionOf<
   TData,
@@ -272,13 +311,8 @@ export function optimisticMutationDispositionOf<
 >(
   result: OperationResult<TData, TVariables>
 ): OptimisticMutationDisposition<TData> | undefined {
-  const value: unknown =
-    result.extensions?.[OPTIMISTIC_MUTATION_DISPOSITION_KEY];
-  if (value === null || typeof value !== 'object' || !('kind' in value)) {
-    return undefined;
-  }
-
-  const metadata = value as OptimisticMutationDispositionMetadata;
+  const metadata = dispositionMetadata(result);
+  if (!metadata) return undefined;
   if (metadata.kind === 'queued' && metadata.transactionId) {
     return { kind: 'queued', transactionId: metadata.transactionId };
   }
@@ -572,6 +606,8 @@ export function optimisticMutationContext<TData>(
   const context: OptimisticMutationContext<TData> = {
     uuid,
     snapshotRejected: options.snapshotRejected,
+    taskDependencyRecipe: options.taskDependencyRecipe,
+    waitForQueue: options.waitForQueue,
     clientMetadata: options.clientMetadata,
     optimisticResponse: optimisticData,
     authorizationEpoch:
@@ -594,11 +630,18 @@ export function optimisticMutationContext<TData>(
 }
 
 /** Acknowledge installation without allowing caller code to interrupt queue routing. */
-export function notifyOptimisticMutationEnqueued(op: Operation): void {
+export function notifyOptimisticMutationEnqueued(
+  op: Operation,
+  transactionId?: string,
+  emailTrashRestore?: EmailTrashRestoreSnapshot
+): void {
   const notify: unknown = op.context[OPTIMISTIC_ENQUEUED_CONTEXT_KEY];
   if (typeof notify !== 'function') return;
   try {
-    notify();
+    notify({
+      transactionId,
+      ...(emailTrashRestore ? { emailTrashRestore } : {}),
+    });
   } catch (error) {
     console.warn('Optimistic enqueue acknowledgement failed', error);
   }
@@ -625,6 +668,8 @@ export function optimisticContextOf(
     return {
       uuid: context.uuid,
       snapshotRejected: context.snapshotRejected,
+      taskDependencyRecipe: context.taskDependencyRecipe,
+      waitForQueue: context.waitForQueue === true,
       clientMetadata: context.clientMetadata,
       optimisticResponse: context.optimisticResponse,
       authorizationEpoch: context.authorizationEpoch,

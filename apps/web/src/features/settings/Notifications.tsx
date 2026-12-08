@@ -1,14 +1,19 @@
 import { NotificationSoundSettingsView } from '@app/features/notification-sounds/views/NotificationSoundSettingsView';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { inEnglish } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
-import { enableAgentNotifications } from '@core/constant/featureFlags';
+import {
+  enableAgentNotifications,
+  enableWhatsappLinked,
+} from '@core/constant/featureFlags';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   EMAIL_DIGEST_NOTIFICATION_TYPE,
   listedNotificationEvents,
   NOTIFICATION_EVENT_GROUPS,
+  WHATSAPP_MOBILE_NOTIFICATION_TYPE,
 } from '@notifications/notification-event-catalog';
 import { useNotificationSettings } from '@notifications/notification-settings';
 import { notificationsBlockedMessage } from '@notifications/notifications-blocked-message';
@@ -24,7 +29,10 @@ import {
   useUnmuteItemMutation,
 } from '@queries/notification/unsubscribes';
 import { ToggleSwitch } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, getOwner, Show } from 'solid-js';
+import { SettingsRowsSkeleton } from './components/settings-skeletons';
+import { ExternalNotificationSettings } from './ExternalNotificationSettings';
 import { MutedItemRow } from './MutedItemRow';
 import {
   SettingsCard,
@@ -41,6 +49,7 @@ export function Notifications() {
   const [pushPending, setPushPending] = createSignal(false);
   const preferencesQuery = useNotificationTypePreferencesQuery();
   const agentNotifications = useFeatureFlag(enableAgentNotifications);
+  const whatsappLinked = useFeatureFlag(enableWhatsappLinked);
   const setTypeEnabled = useSetNotificationTypeEnabledMutation();
   const mutedEntitiesQuery = useMutedEntitiesQuery({ limit: 100 });
   const unmuteItem = useUnmuteItemMutation();
@@ -75,7 +84,7 @@ export function Notifications() {
       analytics.track('notifications_toggled');
       await platformSettings.toggle(enabled);
       if (enabled && !platformSettings.isEnabled()) {
-        toast.failure(notificationsBlockedMessage());
+        toast.failure(inEnglish(notificationsBlockedMessage));
       }
     } catch (error) {
       console.error('Could not update notification permission', error);
@@ -150,14 +159,15 @@ export function Notifications() {
             label="Email digest"
             description="A periodic email of unread notifications. Inbox items are unchanged."
           >
-            <ToggleSwitch
-              size="md"
-              checked={isTypeEnabled(EMAIL_DIGEST_NOTIFICATION_TYPE)}
-              disabled={!prefsReady()}
-              onChange={(enabled) =>
-                toggleType(EMAIL_DIGEST_NOTIFICATION_TYPE, enabled)
-              }
-            />
+            <Show when={prefsReady()} fallback={<ToggleSkeleton />}>
+              <ToggleSwitch
+                size="md"
+                checked={isTypeEnabled(EMAIL_DIGEST_NOTIFICATION_TYPE)}
+                onChange={(enabled) =>
+                  toggleType(EMAIL_DIGEST_NOTIFICATION_TYPE, enabled)
+                }
+              />
+            </Show>
           </SettingsRow>
         </SettingsCard>
       </SettingsSection>
@@ -179,12 +189,13 @@ export function Notifications() {
                     label={event.label}
                     description={event.description}
                   >
-                    <ToggleSwitch
-                      size="md"
-                      checked={isTypeEnabled(event.type)}
-                      disabled={!prefsReady()}
-                      onChange={(enabled) => toggleType(event.type, enabled)}
-                    />
+                    <Show when={prefsReady()} fallback={<ToggleSkeleton />}>
+                      <ToggleSwitch
+                        size="md"
+                        checked={isTypeEnabled(event.type)}
+                        onChange={(enabled) => toggleType(event.type, enabled)}
+                      />
+                    </Show>
                   </SettingsRow>
                 )}
               </For>
@@ -192,6 +203,16 @@ export function Notifications() {
           </SettingsSection>
         )}
       </For>
+
+      <Show when={whatsappLinked().enabled}>
+        <ExternalNotificationSettings
+          whatsappOnMobile={isTypeEnabled(WHATSAPP_MOBILE_NOTIFICATION_TYPE)}
+          disabled={!prefsReady()}
+          onWhatsappOnMobileChange={(enabled) =>
+            toggleType(WHATSAPP_MOBILE_NOTIFICATION_TYPE, enabled)
+          }
+        />
+      </Show>
 
       <SettingsSection
         title="Snoozed items"
@@ -219,7 +240,11 @@ export function Notifications() {
             }
             fallback={
               !mutedEntitiesQuery.isError && (
-                <SettingsRow label="Loading snoozed items…" />
+                <SettingsRowsSkeleton
+                  label="Loading snoozed items"
+                  count={2}
+                  leading="icon"
+                />
               )
             }
           >
@@ -280,10 +305,24 @@ export function Notifications() {
           <Show
             when={permanentlyMutedEntities().length > 0}
             fallback={
-              <SettingsRow
-                label="Nothing muted"
-                description="Items you mute stop sending notifications."
-              />
+              <Show
+                when={
+                  mutedEntitiesQuery.isError ||
+                  queryReadyGate(mutedEntitiesQuery)
+                }
+                fallback={
+                  <SettingsRowsSkeleton
+                    label="Loading muted items"
+                    count={2}
+                    leading="icon"
+                  />
+                }
+              >
+                <SettingsRow
+                  label="Nothing muted"
+                  description="Items you mute stop sending notifications."
+                />
+              </Show>
             }
           >
             <For each={permanentlyMutedEntities()}>
@@ -304,5 +343,14 @@ export function Notifications() {
         </SettingsCard>
       </SettingsSection>
     </SettingsPage>
+  );
+}
+
+/** A switch's place while its saved value loads, so it never shows a wrong state. */
+function ToggleSkeleton() {
+  return (
+    <Skeleton.Root label="Loading setting">
+      <Skeleton.Box radius="full" class="h-5 w-9" />
+    </Skeleton.Root>
   );
 }

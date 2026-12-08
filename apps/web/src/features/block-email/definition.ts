@@ -1,8 +1,10 @@
 import { defineBlock, LoadErrors } from '@core/block';
 import { lazy } from '@core/util/lazy';
 import { ok } from 'neverthrow';
+import { EmailThreadSkeleton } from './component/email-thread-skeleton';
 
 export const definition = defineBlock({
+  loading: EmailThreadSkeleton,
   name: 'email',
   description: 'View and manage email threads',
   component: lazy(() => import('./component/Block')),

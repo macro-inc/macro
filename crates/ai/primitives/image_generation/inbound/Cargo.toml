@@ -1,0 +1,35 @@
+[package]
+name = "image_generation_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+ai_toolset = { workspace = true }
+async-trait = { workspace = true }
+axum = {workspace = true}
+bot_id = { workspace = true }
+image_generation_core = { workspace = true, default-features = false }
+model_owner = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+utoipa = {workspace = true}
+uuid = { workspace = true }
+ai_billing_core = {workspace = true, default-features = false}
+ai_billing_inbound = {workspace = true, default-features = false}
+entity_registry_core = {workspace = true, default-features = false}
+entity_registry_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+anyhow = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true, features = ["util"] }

@@ -1,6 +1,6 @@
 //! Stripe's webhook. It verifies the signature, stores the event in the
 //! Stripe inbox and answers 200; the inbox's consumers apply it in the
-//! background (`crates/stripe_inbox`). It calls no Stripe API and does no
+//! background (`crates/billing/stripe_inbox`). It calls no Stripe API and does no
 //! domain work, so Stripe never waits on, or redelivers because of, one.
 
 use axum::{
@@ -9,8 +9,8 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Json, Response},
 };
-use model::response::ErrorResponse;
-use stripe_inbox::domain::service::ReceiveError;
+use shared_types::response::ErrorResponse;
+use stripe_inbox_core::service::ReceiveError;
 
 use crate::api::context::ApiContext;
 

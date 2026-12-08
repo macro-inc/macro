@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT member.user_id AS \"manager?\"\n               FROM team_agents agent\n               LEFT JOIN team_user member\n                 ON member.team_id = agent.team_id AND member.user_id = agent.created_by\n               WHERE agent.user_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "manager?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "18bf58cd6e7ce9505ad9c5e3f3321e0b93b0dde6c30afe3dc945a3c3abf0861f"
+}

@@ -4,7 +4,8 @@
 //   remind  a new commit: pending "not run" with the command to run it, unless
 //           the commit already has a gate status
 //   start   a requested run begins: remove the label, check the merge commit
-//           holds the PR head, set pending
+//           holds the PR head, set pending; or, when this head already passed,
+//           keep the pass and run nothing (`repeatOfPass`)
 //   finish  the run ends: success when every job passed or was path-skipped
 //   label   the label goes on a PR: fail when it can't start PR CI, because the
 //           PR conflicts with main or its merge commit predates PR CI
@@ -18,7 +19,7 @@
 // edits them decides its own verdict. Both fork steps fail closed instead: the
 // fork's CI sources must be the trees it branched from (`ciSourceChanges`).
 
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 
 const API = 'https://api.github.com';
 const DESCRIPTION_LIMIT = 140;
@@ -39,6 +40,10 @@ export const STALE_MERGE =
   "PR CI can't start: this PR's merge commit predates PR CI. Merge main in, push, and add the run-ci label again.";
 export const CONFLICTS =
   "PR CI can't start: this PR conflicts with main. Merge main in, push, and add the run-ci label again.";
+// Added to a pass a repeat request kept, so the next request runs.
+export const KEPT_PASS = 'add run-ci again to rerun';
+// Merge train branches: each train's run is its own verdict, never a repeat.
+export const TRAIN_PREFIX = 'train/';
 export const FORK_CHANGES_CI =
   'fork changes CI workflows: a maintainer must review and run CI from a branch';
 
@@ -103,6 +108,23 @@ const label = () => env('CI_GATE_LABEL');
 /// REST, because `gh pr edit` fails on older gh releases.
 export function runCommand(repository: string, pr: string, labelName: string): string {
   return `gh api repos/${repository}/issues/${pr}/labels -f "labels[]=${labelName}"`;
+}
+
+/// Whether a request repeats a pass this head already has, so it runs
+/// nothing. Never for a merge train branch, a re-run of a run (attempt above
+/// 1), or the request after a kept pass: those are reruns asked for on purpose.
+export function repeatOfPass(
+  status: { state: string; description: string } | undefined,
+  head: string,
+  headRef: string,
+  attempt: string,
+): boolean {
+  return (
+    status?.state === 'success' &&
+    status.description === `Passed on ${head.slice(0, 7)}` &&
+    !headRef.startsWith(TRAIN_PREFIX) &&
+    attempt === '1'
+  );
 }
 
 /// The finished run's verdict from `toJSON(needs)`. Start must have succeeded;
@@ -327,8 +349,20 @@ async function start() {
   }
 
   if (sameRepo) {
+    const status = await gateStatus(head);
+    if (repeatOfPass(status, head, env('HEAD_REF'), env('RUN_ATTEMPT'))) {
+      await setStatus(head, 'success', `Passed on ${head.slice(0, 7)}; ${KEPT_PASS}`, runUrl);
+      output('run', 'false');
+      return;
+    }
     await setStatus(head, 'pending', `${RUNNING} ${head.slice(0, 7)}`, runUrl);
   }
+  output('run', 'true');
+}
+
+/// Append `name=value` to the step's outputs.
+function output(name: string, value: string) {
+  appendFileSync(env('GITHUB_OUTPUT'), `${name}=${value}\n`);
 }
 
 async function finish() {

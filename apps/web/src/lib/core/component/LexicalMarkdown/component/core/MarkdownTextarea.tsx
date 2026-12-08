@@ -149,6 +149,11 @@ interface MarkdownTextareaProps {
    * every key to itself.
    */
   releaseEscape?: boolean;
+  /**
+   * Handles an Escape no menu of the editor takes. Return true to replace the
+   * editor's own handling, which blurs it and leaves focus on the page.
+   */
+  onUnclaimedEscape?: (e: KeyboardEvent) => boolean;
 }
 
 export function MarkdownTextarea(props: MarkdownTextareaProps) {
@@ -377,6 +382,7 @@ export function MarkdownTextarea(props: MarkdownTextareaProps) {
     editor.registerCommand(
       KEY_ESCAPE_COMMAND,
       (e) => {
+        if (props.onUnclaimedEscape?.(e)) return true;
         unclaimedEscape = e;
         return false;
       },

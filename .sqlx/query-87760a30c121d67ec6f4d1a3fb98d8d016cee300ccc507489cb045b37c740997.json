@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH previous AS (\n                SELECT id, confirmed_at IS NULL AND unconfirmed_at IS NOT NULL AS shown\n                FROM calendar_outlook_declines\n                WHERE id = $1 AND mailbox_key = calendar_outlook_mailbox_key($2)\n                FOR UPDATE\n            )\n            UPDATE calendar_outlook_declines d\n            SET confirmed_at = CASE WHEN $3 THEN now() ELSE d.confirmed_at END,\n                unconfirmed_at = CASE\n                    WHEN NOT $3 AND d.unconfirmed_at IS NULL\n                        AND d.submitted_at < now() - interval '5 minutes'\n                    THEN now()\n                    ELSE d.unconfirmed_at\n                END,\n                next_check_at = now() + interval '120 seconds'\n            FROM previous\n            WHERE d.id = previous.id\n            RETURNING previous.shown\n                IS DISTINCT FROM (d.confirmed_at IS NULL AND d.unconfirmed_at IS NOT NULL)\n                AS \"changed!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "changed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "87760a30c121d67ec6f4d1a3fb98d8d016cee300ccc507489cb045b37c740997"
+}

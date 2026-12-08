@@ -1,10 +1,10 @@
 //! Live-stream contact audience backed by the contacts crate's exact lookup.
 
-use contacts::domain::models::query::ContactLookup;
-use contacts::domain::ports::ContactsPageService;
+use contacts_core::models::query::ContactLookup;
+use contacts_core::ports::ContactsPageService;
+use event_stream_core::ports::ContactDirectory;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
-use webhook::domain::ports::WebhookContactChecker;
 
 /// Answers "is `other` in `user`'s directory" with one indexed point lookup
 /// (`lookup.sql`), never by paging the user's contact list.
@@ -28,22 +28,20 @@ impl<R> Clone for ContactsStreamChecker<R> {
     }
 }
 
-impl<R: ContactsPageService> WebhookContactChecker for ContactsStreamChecker<R> {
-    type Err = anyhow::Error;
-
+impl<R: ContactsPageService> ContactDirectory for ContactsStreamChecker<R> {
     async fn is_contact(
         &self,
-        user: MacroUserIdStr<'static>,
-        other: MacroUserIdStr<'static>,
-    ) -> Result<bool, Self::Err> {
+        user: &MacroUserIdStr<'static>,
+        other: &MacroUserIdStr<'static>,
+    ) -> Result<bool, rootcause::Report> {
         let Some(lookup) = ContactLookup::new(vec![other.clone()]) else {
             return Ok(false);
         };
         let found = self
             .repository
-            .lookup_contact_ids(user, &lookup)
+            .lookup_contact_ids(user.clone(), &lookup)
             .await
-            .map_err(|error| anyhow::anyhow!("contact lookup failed: {error:?}"))?;
+            .map_err(|error| rootcause::report!("contact lookup failed: {error:?}"))?;
         Ok(found.iter().any(|id| id.as_ref() == other.as_ref()))
     }
 }

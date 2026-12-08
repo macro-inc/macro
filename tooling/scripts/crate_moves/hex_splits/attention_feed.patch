@@ -1,0 +1,98 @@
+diff --git a/crates/search/attention_feed/AGENTS.md b/crates/search/attention_feed/AGENTS.md
+index bd79e75109f..74f9e8b8b82 100644
+--- a/crates/search/attention_feed/AGENTS.md
++++ b/crates/search/attention_feed/AGENTS.md
+@@ -45,7 +45,7 @@ whose `DoneReceipt` is the undo token. Subscriptions run `FeedTriggers` through
+ ## Recipes
+ 
+ - Change how notifications key to candidates: `core/src/keying.rs` and the
+-  matching `thread_keyed` SQL in `crates/search/soup/src/outbound/pg_soup_repo/attention.rs`,
++  matching `thread_keyed` SQL in `crates/search/soup/outbound/src/pg_soup_repo/attention.rs`,
+   with tests on both sides.
+ 
+ ## Checks
+diff --git a/crates/search/attention_feed/core/Cargo.toml b/crates/search/attention_feed/core/Cargo.toml
+index bc2a5ddea23..5269ce67e7c 100644
+--- a/crates/search/attention_feed/core/Cargo.toml
++++ b/crates/search/attention_feed/core/Cargo.toml
+@@ -5,7 +5,7 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-inbound = ["entity_access/inbound"]
++inbound = ["entity_access_core/inbound", "entity_access_core/ports"]
+ test-utils = []
+ 
+ [dependencies]
+@@ -13,13 +13,13 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ async-stream = { workspace = true }
+ base64 = { workspace = true }
+ chrono = { workspace = true, features = ["serde"] }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, features = ["ports"] }
+ entity_kind = { workspace = true }
+ futures = { workspace = true }
+ item_filters = { workspace = true, default-features = true }
+ macro_user_id = { workspace = true }
+ model_notifications = { workspace = true }
+-notification = { workspace = true, default-features = true }
++notification_core = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+diff --git a/crates/search/attention_feed/core/src/acknowledge/test.rs b/crates/search/attention_feed/core/src/acknowledge/test.rs
+index 43b6763018d..762e77f068e 100644
+--- a/crates/search/attention_feed/core/src/acknowledge/test.rs
++++ b/crates/search/attention_feed/core/src/acknowledge/test.rs
+@@ -1,5 +1,5 @@
+ use entity_kind::EntityType;
+-use notification::domain::models::NotificationState;
++use notification_core::models::NotificationState;
+ 
+ use super::*;
+ use crate::test_support::*;
+diff --git a/crates/search/attention_feed/core/src/keying.rs b/crates/search/attention_feed/core/src/keying.rs
+index 4a71b193c50..b7c0a9f6179 100644
+--- a/crates/search/attention_feed/core/src/keying.rs
++++ b/crates/search/attention_feed/core/src/keying.rs
+@@ -8,7 +8,7 @@
+ 
+ use entity_kind::{Entity, EntityType};
+ use model_notifications::NotifEvent;
+-use notification::domain::models::UserNotificationRow;
++use notification_core::models::UserNotificationRow;
+ 
+ use super::models::CandidateKeying;
+ 
+diff --git a/crates/search/attention_feed/core/src/models.rs b/crates/search/attention_feed/core/src/models.rs
+index 216ec2a1b6c..b4199cf80dd 100644
+--- a/crates/search/attention_feed/core/src/models.rs
++++ b/crates/search/attention_feed/core/src/models.rs
+@@ -4,12 +4,12 @@ use std::{str::FromStr, sync::Arc};
+ 
+ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
++use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
+ use entity_kind::{Entity, EntityType};
+ use item_filters::ast::EntityFilterAst;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_notifications::NotifEvent;
+-use notification::domain::models::{NotificationState, UserNotificationRow};
++use notification_core::models::{NotificationState, UserNotificationRow};
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+ 
+diff --git a/crates/search/attention_feed/core/src/test_support.rs b/crates/search/attention_feed/core/src/test_support.rs
+index 2bc0712b2ef..466f6320df6 100644
+--- a/crates/search/attention_feed/core/src/test_support.rs
++++ b/crates/search/attention_feed/core/src/test_support.rs
+@@ -11,7 +11,7 @@ use chrono::{DateTime, TimeZone, Utc};
+ use entity_kind::{Entity, EntityType};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_notifications::NotifEvent;
+-use notification::domain::models::{NotificationState, UserNotificationRow};
++use notification_core::models::{NotificationState, UserNotificationRow};
+ use rootcause::Report;
+ use serde_json::{Value, json};
+ use uuid::Uuid;

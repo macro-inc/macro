@@ -1,0 +1,32 @@
+# DO NOT EDIT — regenerate with `cargo x workflows` (from the repository root).
+# Source: tooling/xtask/crates/xtask_workflows/src/workflows/code_check_repository.rs
+name: repository checks
+on:
+  workflow_call: {}
+permissions:
+  contents: read
+jobs:
+  checks:
+    name: Python checks
+    runs-on: namespace-profile-linux-tiny-no-cache
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_TITLE: ${{ github.event.pull_request.title }}
+      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+      PR_BASE: HEAD^1
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          clean: 'false'
+          persist-credentials: 'false'
+          fetch-depth: '2'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Run checks
+        run: |
+          if [ "$PR_AUTHOR" = "dependabot[bot]" ]; then unset PR_TITLE; fi
+          python3 checks/run.py
+        shell: bash

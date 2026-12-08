@@ -10,7 +10,7 @@ import type { SuggestionItemParts } from './context/suggestions-source';
 import type { SuggestionTarget } from './core/suggestion';
 
 /** The app's item type for an suggestion's target; a saved routine is listed by its own name. */
-function itemType(target: SuggestionTarget): ItemType | undefined {
+export function itemType(target: SuggestionTarget): ItemType | undefined {
   if (target.entityType === 'scheduled_action') return 'routine';
 
   return stringToItemType(target.entityType);
@@ -112,7 +112,7 @@ function SourceLabel(props: SourceProps) {
  */
 function Source(props: SourceProps) {
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <SourceLabel {...props} />
     </Suspense>
   );

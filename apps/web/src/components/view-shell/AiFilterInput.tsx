@@ -1,8 +1,8 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
 import { Telemetry } from '@macro-inc/observability';
 import { cn } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 
 /** `applied` may carry a `note` explaining any part of the request left unmapped. */
@@ -143,7 +143,7 @@ export function AiFilterInput(props: AiFilterInputProps) {
           when={pending()}
           fallback={<SparkleIcon class="size-3.5 shrink-0 text-ink-muted" />}
         >
-          <SpinnerIcon class="size-3.5 shrink-0 animate-spin text-ink-muted" />
+          <Spinner decorative class="size-3.5 shrink-0 text-ink-muted" />
         </Show>
         <input
           ref={setInput}

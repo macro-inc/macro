@@ -196,6 +196,57 @@ describe('AgentSession', () => {
     await expect(request?.json()).resolves.toEqual({ name: 'Fix Flaky Tests' });
   });
 
+  test('reads and replaces the caller notification settings for a session', async () => {
+    const requests: Request[] = [];
+    const otherSession = '0198a4cc-e138-7670-a308-a6b766602799';
+    globalThis.fetch = (async (input) => {
+      const request = input instanceof Request ? input : new Request(input);
+      requests.push(request);
+      if (request.method === 'PUT') {
+        const body = (await request.clone().json()) as { enabled: string[] };
+        return Response.json({ sessionId, enabled: body.enabled });
+      }
+      return Response.json({
+        sessions: [{ sessionId: otherSession, enabled: [] }],
+      });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { notification: 'https://notification.example.test' },
+    });
+    const agent = macro.agentSessions.byId(sessionId);
+
+    // A session without settings notifies for every kind.
+    await expect(agent.notificationSettings()).resolves.toEqual({
+      enabled: [
+        'agent_session_settled',
+        'agent_session_waiting_for_input',
+        'ping',
+      ],
+    });
+    await expect(
+      agent.setNotificationSettings({
+        enabled: ['agent_session_waiting_for_input', 'ping'],
+      }),
+    ).resolves.toEqual({
+      enabled: ['agent_session_waiting_for_input', 'ping'],
+    });
+
+    expect(requests.map((request) => [request.method, request.url])).toEqual([
+      [
+        'GET',
+        'https://notification.example.test/notification_settings/agent_sessions',
+      ],
+      [
+        'PUT',
+        `https://notification.example.test/notification_settings/agent_sessions/${sessionId}`,
+      ],
+    ]);
+    await expect(requests[1]?.json()).resolves.toEqual({
+      enabled: ['agent_session_waiting_for_input', 'ping'],
+    });
+  });
+
   test('archives and unarchives a session through the agent-harness service', async () => {
     const requests: Request[] = [];
     globalThis.fetch = (async (input) => {
@@ -218,47 +269,6 @@ describe('AgentSession', () => {
     ]);
     await expect(requests[0]?.json()).resolves.toEqual({ archived: true });
     await expect(requests[1]?.json()).resolves.toEqual({ archived: false });
-  });
-
-  test('registers, unregisters, and lists work as entity handles', async () => {
-    const registration = {
-      id: '0198a4cc-e138-7670-a308-a6b766602702',
-      accountId: 'macro|agent@example.com',
-      agentSessionId: sessionId,
-      registeredAt: '2026-08-24T12:00:00Z',
-    };
-    const requests: Request[] = [];
-    globalThis.fetch = (async (input) => {
-      const request = input instanceof Request ? input : new Request(input);
-      requests.push(request);
-      if (request.method === 'DELETE') {
-        return new Response(null, { status: 204 });
-      }
-      return Response.json(
-        request.method === 'PUT' ? registration : [registration],
-      );
-    }) as typeof fetch;
-    const macro = new Macro({
-      token: 'user-token',
-      hosts: { 'agent-harness': 'https://agent.example.test' },
-    });
-    const agentSession = macro.agentSessions.byId(sessionId);
-
-    const registered = await agentSession.registerAsWork();
-    await agentSession.unregisterAsWork();
-    const [listed] = await macro.agentSessions.registeredWork();
-
-    expect(registered.session.id).toBe(sessionId);
-    expect(registered.account.id).toBe('macro|agent@example.com');
-    expect(registered.registeredAt).toBe('2026-08-24T12:00:00Z');
-    expect(listed?.session.id).toBe(sessionId);
-    expect(
-      requests.map((request) => `${request.method} ${request.url}`),
-    ).toEqual([
-      `PUT https://agent.example.test/agent-sessions/${sessionId}/work-registration`,
-      `DELETE https://agent.example.test/agent-sessions/${sessionId}/work-registration`,
-      'GET https://agent.example.test/agent-work-registrations',
-    ]);
   });
 
   test('resizes a session sandbox through the agent-harness service', async () => {

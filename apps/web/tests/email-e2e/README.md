@@ -1,6 +1,6 @@
 # Email browser suite
 
-The built web app in headless Chromium against the `crates/email_e2e` stack:
+The built web app in headless Chromium against the `crates/testing/email_e2e` stack:
 the real `email_service`, `pubsub_workers` and `document_storage_service`
 (GraphQL), with the Gmail and Outlook emulators as the providers. Each test
 gets its own stack, user and linked inbox, so tests run in parallel and share
@@ -8,8 +8,8 @@ nothing.
 
 Use it for what only the whole path can decide: what the composer really
 sends, what the list and thread view do with what the services answer, what
-reaches the provider. Logic of one component belongs in that feature's
-`browser-test/` fixture suite, which needs no backend and is much cheaper.
+reaches the provider. Isolated component interactions belong in the CI-wired `tests/functional/`
+suite, which uses the app's Vite configuration and needs no backend.
 
 ## Running
 
@@ -19,13 +19,18 @@ just email-e2e-browser reply           # arguments go to Playwright
 just apps/web/test-email-e2e-browser   # only the run, when everything is built
 ```
 
-It needs what `just email-e2e` needs (`crates/email_e2e/AGENTS.md`: Postgres,
+Before Chromium starts, the harness checks the bundle's same-origin gateway
+marker. Rebuild with `just build-email-e2e` from `apps/web`, or rebuild the local
+stack's bundle for the full-stack tier, if it rejects the bundle.
+
+It needs what `just email-e2e` needs (`crates/testing/email_e2e/AGENTS.md`: Postgres,
 Redis, an ElasticMQ and a Kafka broker in `EMAIL_E2E_*`), the repository's
 `bun install`, and Chromium (`bunx playwright install chromium`, or
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). `EMAIL_E2E_BROWSER_WORKERS` sets how
 many tests run at once (4); each runs three services and a browser, and half
-as many stacks again wait started for the next tests (about 0.5 GB, 40
-Postgres connections and one Redis database each).
+as many stacks again wait started for the next tests (about 0.5 GB and one
+Redis database each; a waiting stack holds about 25 Postgres connections, one
+running a test about 50).
 
 On a shared host, run builds and suites under `ionice -c3 nice -n10` with
 `CARGO_BUILD_JOBS=2`, `EMAIL_E2E_BROWSER_WORKERS=1` and `EMAIL_E2E_STACK_POOL=0`.
@@ -41,7 +46,7 @@ the app's disconnected paths.
 
 ## How it works
 
-- `global-setup.ts` starts `email_e2e_stacks` (`crates/email_e2e/src/stack_server.rs`),
+- `global-setup.ts` starts `email_e2e_stacks` (`crates/testing/email_e2e/src/stack_server.rs`),
   which starts and stops stacks over HTTP; `harness/stack.ts` is its client.
   It keeps a stack for every two workers started ahead (`EMAIL_E2E_STACK_POOL`; `0`
   starts each when asked): a test is handed a started stack, which no other
@@ -51,27 +56,39 @@ the app's disconnected paths.
   (`apps/web/dist`, or `EMAIL_E2E_DIST`) and proxies `/email` and `/dss` to
   that test's services, signing each request as the test's user with the
   services' internal headers. There is no authentication service: the few
-  `/auth` calls the app needs at startup are answered there, and `front.stub`
-  answers more. The bundle's own files reach the page from the test process
+  `/auth` calls the app needs at startup are answered there. The connector
+  list and catalog reads (`GET /cognition/connectors` and
+  `GET /cognition/connectors/catalog`) return an empty list and catalog page,
+  since the stack has no connector service. `front.stub` answers more.
+  The bundle's own files reach the page from the test process
   (a route in the fixture answers with what the front would send), not over
   the network.
 - The bundle is built by `just apps/web/build-email-e2e`: every service on the
   page's own origin, with the inbox re-sync control switched on
   (`VITE_ENABLE_INBOX_RESYNC`), which is off in a normal build.
+- Pull-to-refresh cases silence Soup and gateway live updates while answering
+  gateway heartbeats, so only the gesture can bring the next row. Settings
+  recovery cases keep the list fault active until Retry requests it, then allow
+  automatic recovery after releasing the fault.
 - The connection gateway is not run. The fixture answers the browser's gateway
-  socket and passes on what the email services ask the gateway to send the user.
+  socket, answers `ping` with `pong` as the real gateway does, and passes on
+  what the email services ask the gateway to send the user. Missing heartbeat
+  replies would create artificial reconnect refreshes during long tests.
 - Not in the stack: the notification, search, contacts and calendar services.
-  New mail does not appear in an open list by itself; sync, then open.
-- The bundle has unified notifications on (`enable-unified-notifications` is
-  on in dev), so the navigation's unread marks, the Mail badge among them,
-  follow the server's count of unread notification rows, which only the
-  notification service writes: on a test's own stack they never light. Test
-  them on the full-stack tier.
+  The live Mail tests need an isolated Kafka broker. Other tests wait for sync
+  before opening the list.
+- The navigation's unread marks, the Mail badge among them, follow the
+  server's count of unread notification rows, which only the notification
+  service writes: on a test's own stack they never light. Test them on the
+  full-stack tier.
 
 `authority-requests.spec.ts` counts permission reads through inbox navigation,
-thread reads and draft autosaves against the real services. Its Soup frames are
-protocol fixtures: the stack's HTTP recording proxy cannot relay WebSocket
-upgrades. Those counts measure client frame handling, not live Kafka delivery.
+thread reads and draft autosaves against the real services. It sends a fixed
+number of Soup protocol frames to keep the permission request budget
+deterministic. The live Mail tests exercise Kafka delivery.
+
+Use `mailbox.emitRefresh` on the per-test tier to send synthetic refresh frames.
+Silence live updates when testing pull-to-refresh or a scheduled Undo failure.
 
 ## Writing a test
 
@@ -102,6 +119,16 @@ test('a reply goes out in the thread', async ({ page, mailbox }) => {
   `lapseGrant` (`harness/ways-elsewhere.ts`) revokes the grant at the
   emulator. Setting `needs_reauth` with `stack.sql` alone lasts only until the
   services get a token for the inbox from a provider that still grants it.
+- The app fills its cache in the background with the streamed cache sync
+  (`POST /dss/items/soup/graphql/stream`, from the cache worker; on in this
+  development build) or, when that is off or refused, the paged backfill's
+  `…Backfill` GraphQL requests. A test that waits for, holds or fails that
+  fill covers both: `catchUpFinished`, `cacheFilled` and
+  `full-stack-notifications.spec.ts`'s `backfilled` accept either (a stream
+  counts for a page only if it ended after the page last navigated), the
+  front records each sync stream (`front.syncStreams`, `streamedSyncListed`),
+  and `front.hold` and `front.stub` hold or fail the stream, which
+  `page.route` may not see.
 - Failures of what the app depends on: `stack.failNextServiceRequest`,
   `stack.refuseQueueSends`, emulator faults, and Playwright's `page.route`.
 - Mark what the test covers: `did('AL-171')` where it performs an action of
@@ -158,7 +185,7 @@ nix develop -c just apps/web/test-email-e2e-full-stack email-e2e reply   # only 
   The whole tier signs up from one address, so `harness/sign-up-limit.ts`
   clears that counter in the stack's own Redis before each sign-up, and only
   in a Redis on this machine. The key is read from
-  `crates/macro_cache_client/src/create_user_rate_limit.rs`, and the run
+  `crates/clients/services/macro_cache_client/src/create_user_rate_limit.rs`, and the run
   stops before its first test if a sign-up leaves no such key: change the
   harness with the service when the counter moves.
 - The emulators forget everything when the stack restarts, while the
@@ -186,14 +213,16 @@ nix develop -c just apps/web/test-email-e2e-full-stack email-e2e reply   # only 
   is finished (`backfilled` in `full-stack-notifications.spec.ts`).
   `askAs(user, path)` asks a service as another signed-in user.
 - The assistant never calls a model there. The stack runs a stand-in for
-  the model (`crates/model_emulator`) that answers from scripts:
+  the model (`crates/testing/model_emulator`) that answers from scripts:
   `harness/model.ts` adds one (`scriptModel`: the model's turns, each text
   or tool calls), and the conversation whose message carries
   `scriptMarker(name)` is answered from it. The stand-in is shared, so a
   test names its script with `scriptName`. `modelRequests(name)` answers
   what the assistant sent, tool declarations included.
   `full-stack-assistant.spec.ts` drafts an email for review and reads mail
-  through scripted tool calls this way.
+  through scripted tool calls this way. Type the entry point of each scripted
+  ExecuteCode program with the ambient `CodeContext` so the real checker can
+  validate the SDK calls before execution.
 - The tier writes its evidence to `ledger-results/full-stack/`, and the
   report counts it together with the per-test run's. What only the tier
   covers is listed in `ledger/full-stack-only.tsv` (`ledger/README.md`):
@@ -283,21 +312,34 @@ One spec file per area; helpers a file shares with others are in `harness/`.
 
 - `harness/linking.ts` stands in for the authentication service's link
   endpoints and the provider callback; the consent pages are the emulators'.
-- `list.spec.ts`'s new-mail test runs only with `EMAIL_E2E_LIVE_UPDATES=1`
+- `list.spec.ts`'s live Mail tests run only with `EMAIL_E2E_LIVE_UPDATES=1`
   and alone: every stack's services read live updates in one Kafka consumer
   group, so another running stack can take the event.
-  The per-test stack's recording proxy currently buffers HTTP responses and
-  removes `Connection`; it does not relay WebSocket upgrades. Its Soup socket
-  therefore fails the handshake even with a private broker, and the readiness
-  probe fails before the test exercises list updates. Live subscription delivery
-  remains unverified by this test until the proxy supports upgraded connections.
+  The front routes upgrades directly to the scenario's DSS listener. Ordinary
+  GraphQL requests still use the HTTP recording proxy. The sender filter test
+  writes through a separate HTTP client for the same account and counts list
+  requests from the browser while its open list moves the affected rows.
 
 ## Fixture tests
 
-Bugs that one component decides are covered in the features' `browser-test/`
-suites instead (the email composer, the calendar, event details, signatures,
-unavailable mentions) and in `packages/email-renderer`. `just
-apps/web/test-email-fixtures-browser` runs the ones that cover an email or
-calendar bug class; the recipe lists them. The CI job runs it beside this
-suite. `src/features/calendar/browser-test` mounts the calendar over scripted
-`/calendar` routes until `calendar_service` is part of the stack.
+Email rendering fixtures live in `packages/email-renderer`.
+
+### IMAP and SMTP
+
+Run `just imap-e2e-browser` for the desktop and phone IMAP enrollment and reply
+cases. This tier uses the authenticated local stack, a Dovecot IMAP and
+submission server, and Mailpit. The independent test client appends the inbound
+message over IMAP and reads the resulting SMTP reply through Mailpit. The
+full-stack CI job requires both layouts to save and reopen folder settings,
+reconnect the same account, and record the visible confirmations and real
+browser API requests in the coverage ledger.
+
+To inspect enrollment in local Tempo, run the same no-Doppler stack with
+`--traces lgtm` and build the full-stack web bundle with
+`VITE_ENABLE_BROWSER_OTEL=true`, `VITE_OTEL_ENV=local` and
+`VITE_OTEL_EXPORTER_URL=/i/otlp/v1/traces`. Run
+`just apps/web/test-email-e2e-full-stack imap-mail full-stack-imap`.
+Each case records its enrollment trace ID in the Playwright JSON report's
+`imap-enrollment-trace` attachment. Look up that ID in local Tempo to follow
+the browser request through the email and IMAP services. Playwright's network
+trace stays off because the enrollment request contains the lab password.

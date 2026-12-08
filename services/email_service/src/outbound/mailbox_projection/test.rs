@@ -1,10 +1,10 @@
 use super::*;
 use crate::outbound::inbox_source::recording::{Recorded, RecordingContactLists};
-use contacts::domain::models::list::InboxProvider;
-use email_api_client::domain::models::{EmailApiError, RateLimitOrigin};
+use contacts_core::models::list::InboxProvider;
+use email_api_client_core::models::{EmailApiError, RateLimitOrigin};
 use email_db_client::attachments::provider::upload::new_email_media_atts;
+use email_types::service::link::UserProvider;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use models_email::service::link::UserProvider;
 use sqlx::PgPool;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -24,7 +24,13 @@ impl Downloads {
 }
 
 impl MailboxAttachmentAccess for Downloads {
-    async fn download(&self, _: MailboxKey, _: &str, _: &str) -> Result<Vec<u8>, MailboxError> {
+    async fn download(
+        &self,
+        _: UserProvider,
+        _: MailboxKey,
+        _: &str,
+        _: &str,
+    ) -> Result<Vec<u8>, MailboxError> {
         self.count.fetch_add(1, Ordering::SeqCst);
         self.answer.clone().map_err(MailboxError::Provider)
     }
@@ -45,8 +51,8 @@ fn effects<A: MailboxAttachmentAccess>(
     attachments: A,
     sfs_url: &str,
 ) -> impl MailboxProjectionEffects {
-    let contacts = Arc::new(contacts::domain::service::SqsContactsIngress {
-        queue: contacts::outbound::ingress::SqsContactsQueue::new(
+    let contacts = Arc::new(contacts_core::service::SqsContactsIngress {
+        queue: contacts_outbound::ingress::SqsContactsQueue::new(
             unused_sqs(),
             UNUSED_URL.to_string(),
         ),
@@ -69,7 +75,7 @@ fn unused_sqs() -> aws_sdk_sqs::Client {
 
 fn effects_with_contacts<
     A: MailboxAttachmentAccess,
-    C: contacts::domain::ports::ContactsIngress + ContactListIngress + 'static,
+    C: contacts_core::ports::ContactsIngress + ContactListIngress + 'static,
 >(
     db: PgPool,
     attachments: A,
@@ -79,18 +85,27 @@ fn effects_with_contacts<
     let sqs = unused_sqs();
     MailboxEffects {
         attachments,
-        invitations: email::outbound::invitation_pg::InvitationPgRepository(db.clone()),
-        broker: macro_event_broker::MacroEventBrokerService::new(
-            macro_event_broker::KafkaEventPublisher::new("127.0.0.1:9").unwrap(),
-            tokio_util::task::TaskTracker::new(),
-        ),
-        notification: Arc::new(notification::domain::service::SqsNotificationIngress {
-            queue: notification::outbound::queue::SqsQueue::new(
-                sqs.clone(),
-                UNUSED_URL.to_string(),
+        invitations: email_outbound::invitation_pg::InvitationPgRepository(db.clone()),
+        broker: macro_event_broker_core::MacroEventBrokerService::new(
+            macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new(
+                "127.0.0.1:9",
+            )
+            .unwrap(),
+            macro_event_broker_outbound::spawner::TrackedSpawner::new(
+                tokio_util::task::TaskTracker::new(),
             ),
+        ),
+        notification: Arc::new(notification_core::service::SqsNotificationIngress {
+            queue: notification_outbound::queue::SqsQueue::new(sqs.clone(), UNUSED_URL.to_string()),
         }),
         contacts,
+        crm_population: crate::outbound::crm_population::requests(
+            crate::util::redis::RedisClient::new(
+                redis::Client::open("redis://127.0.0.1:9/").unwrap(),
+                60,
+            ),
+            sqs_client::SQS::new(sqs.clone()),
+        ),
         queue: sqs_client::SQS::new(sqs),
         gateway: connection_gateway_client::client::ConnectionGatewayClient::new(
             "test".to_string(),
@@ -135,7 +150,7 @@ fn context() -> ProjectionContext {
     }))
     .unwrap();
     ProjectionContext {
-        link: models_email::service::link::Link {
+        link: email_types::service::link::Link {
             id: LINK_ID,
             macro_id: MacroUserIdStr::try_from("macro|claim_test@example.com".to_owned()).unwrap(),
             fusionauth_user_id: LINK_ID.to_string(),
@@ -192,7 +207,7 @@ async fn upload_state(db: &PgPool) -> UploadState {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -244,7 +259,7 @@ async fn an_attachment_whose_download_keeps_being_interrupted_is_abandoned(db: P
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -276,6 +291,100 @@ async fn a_throttled_download_is_never_counted_against_the_attachment(db: PgPool
     assert!(!state.claimed && !state.abandoned);
 }
 
+/// The request gate refusing the first download, as it does while the
+/// mailbox's import reads hold its slots, then Graph answering every download.
+#[derive(Default)]
+struct RefusedFirst {
+    count: AtomicUsize,
+}
+
+impl MailboxAttachmentAccess for RefusedFirst {
+    async fn download(
+        &self,
+        _: email_types::service::link::UserProvider,
+        _: MailboxKey,
+        _: &str,
+        _: &str,
+    ) -> Result<Vec<u8>, MailboxError> {
+        if self.count.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(MailboxError::Provider(EmailApiError::RateLimited {
+                retry_after: Some(std::time::Duration::from_secs(1)),
+                origin: RateLimitOrigin::Gate(
+                    email_api_client_core::models::GateLimit::Concurrency,
+                ),
+            }));
+        }
+        Ok(b"file".to_vec())
+    }
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../crates/email/email_db_client/fixtures",
+        scripts("upload_claim_tests")
+    )
+)]
+async fn a_pass_stopped_by_a_refused_download_leaves_its_other_attachments_unclaimed(db: PgPool) {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let storage = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/internal/file"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "upload_url": format!("{}/upload", storage.uri()),
+            "file_location": format!("{}/file/stored", storage.uri()),
+            "id": Uuid::from_u128(0x5f5).to_string(),
+        })))
+        .mount(&storage)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/upload"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&storage)
+        .await;
+    let effects = effects(db.clone(), RefusedFirst::default(), &storage.uri());
+
+    // The message has two attachments; the first download is refused.
+    let error = effects
+        .attachments(MAILBOX, &context(), false)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            MailboxError::Provider(EmailApiError::RateLimited { .. })
+        ),
+        "{error:?}"
+    );
+    let claimed = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM email_attachments
+        WHERE message_id = $1 AND upload_claimed_at IS NOT NULL"#,
+        MESSAGE_ID
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(claimed, 0);
+
+    // The retry a second later stores both, rather than finding the second
+    // still claimed and waiting out the claim.
+    effects
+        .attachments(MAILBOX, &context(), false)
+        .await
+        .unwrap();
+    let stored = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM email_attachments_sfs WHERE attachment_id IN ($1,$2)"#,
+        IMAGE_ID,
+        VIDEO_ID
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(stored, 2);
+}
+
 /// A pass whose claim goes stale while it downloads: another pass takes the
 /// attachment over and abandons it before this download fails.
 struct OvertakenDownload<E> {
@@ -284,7 +393,13 @@ struct OvertakenDownload<E> {
 }
 
 impl<E: MailboxProjectionEffects> MailboxAttachmentAccess for OvertakenDownload<E> {
-    async fn download(&self, _: MailboxKey, _: &str, _: &str) -> Result<Vec<u8>, MailboxError> {
+    async fn download(
+        &self,
+        _: UserProvider,
+        _: MailboxKey,
+        _: &str,
+        _: &str,
+    ) -> Result<Vec<u8>, MailboxError> {
         sqlx::query!(
             "UPDATE email_attachments SET upload_claimed_at = now() - interval '4 minutes'
             WHERE id = $1",
@@ -304,7 +419,7 @@ impl<E: MailboxProjectionEffects> MailboxAttachmentAccess for OvertakenDownload<
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -356,7 +471,7 @@ async fn a_pass_that_lost_its_claim_leaves_the_next_pass_abandonment_alone(db: P
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -455,7 +570,7 @@ impl Logs {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -517,7 +632,7 @@ async fn a_failed_upload_logs_no_part_of_its_presigned_url(db: PgPool) {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -558,7 +673,13 @@ struct LockedRowDownload {
 }
 
 impl MailboxAttachmentAccess for LockedRowDownload {
-    async fn download(&self, _: MailboxKey, _: &str, _: &str) -> Result<Vec<u8>, MailboxError> {
+    async fn download(
+        &self,
+        _: UserProvider,
+        _: MailboxKey,
+        _: &str,
+        _: &str,
+    ) -> Result<Vec<u8>, MailboxError> {
         let mut lock = self.db.begin().await.unwrap();
         sqlx::query!(
             "SELECT id FROM email_attachments WHERE id = $1 FOR UPDATE",
@@ -575,7 +696,7 @@ impl MailboxAttachmentAccess for LockedRowDownload {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../crates/email/email_db_client/fixtures",
         scripts("upload_claim_tests")
     )
 )]
@@ -621,6 +742,53 @@ async fn a_failure_that_cannot_be_recorded_still_names_its_attachment(db: PgPool
     );
 }
 
+#[cfg(feature = "connection_gateway")]
+#[tokio::test]
+async fn durable_refresh_retries_a_refused_gateway_handoff() {
+    use wiremock::matchers::method;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let gateway = MockServer::start().await;
+    let client = connection_gateway_client::client::ConnectionGatewayClient::new(
+        "test".to_owned(),
+        gateway.uri(),
+    );
+    Mock::given(method("POST"))
+        .respond_with(
+            ResponseTemplate::new(503).set_body_json(serde_json::json!({"error": "unavailable"})),
+        )
+        .mount(&gateway)
+        .await;
+    assert!(matches!(
+        refresh_email_durable(
+            &client,
+            "viewer",
+            RefreshEmailEvent::Backfill {
+                link_id: Uuid::from_u128(1),
+                status: email_types::api::refresh::BackfillStatus::Complete,
+            }
+        )
+        .await,
+        Err(MailboxError::Effect(EffectFailure::Downstream))
+    ));
+    gateway.reset().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"receipts": []})))
+        .expect(1)
+        .mount(&gateway)
+        .await;
+    refresh_email_durable(
+        &client,
+        "viewer",
+        RefreshEmailEvent::Backfill {
+            link_id: Uuid::from_u128(1),
+            status: email_types::api::refresh::BackfillStatus::Complete,
+        },
+    )
+    .await
+    .unwrap();
+}
+
 fn correspondence(provider: UserProvider) -> CorrespondenceProjection {
     CorrespondenceProjection {
         link_id: LINK_ID,
@@ -643,6 +811,7 @@ async fn correspondents_are_connected_and_join_the_owners_list_for_the_inbox_pro
     for (provider, list) in [
         (UserProvider::Outlook, InboxProvider::Outlook),
         (UserProvider::Gmail, InboxProvider::Gmail),
+        (UserProvider::Imap, InboxProvider::Imap),
     ] {
         let lists = Arc::new(RecordingContactLists::default());
         let effects = effects_with_contacts(

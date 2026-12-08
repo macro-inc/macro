@@ -14,6 +14,7 @@ import {
   useAgentSessionHeader,
 } from '@app/features/block-agent/component/agent-session-header';
 import { useAutoArchiveFileOperations } from '@app/features/block-agent/component/auto-archive-file-operations';
+import { StaleRuntimeCredentialNotice } from '@app/features/block-agent/component/StaleRuntimeCredentialNotice';
 import { AgentSidePanelSections } from '@app/features/block-agent/component/sidepanel/AgentSidePanelSections';
 import { Transcript } from '@app/features/block-agent/component/Transcript';
 import { useAgentSession } from '@app/features/block-agent/context/AgentSessionContext';
@@ -28,7 +29,7 @@ import {
 } from '@app/features/changes/changes';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { SessionAgentRuntime } from '@app/features/runtime-sharing/views/SessionAgentRuntime';
-import { LocalRuntimePrompt } from '@app/features/settings/components/local-runtime-prompt';
+import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
@@ -87,20 +88,26 @@ function SessionClearance(
 
 function SessionCommands(props: {
   entity: AgentSessionEntity;
-  onDeleted: () => void;
+  onDeleted: (sessionId: string) => void;
 }) {
   const panel = useSplitPanelOrThrow();
   useBlockEntityCommands({
     id: props.entity.id,
     scopeId: panel.splitHotkeyScope,
     resolveEntity: () => props.entity,
-    onDeleted: props.onDeleted,
+    onDeleted: (entities) => {
+      for (const entity of entities) {
+        if (entity.type === 'agent_session') props.onDeleted(entity.id);
+      }
+    },
   });
   return null;
 }
 
 /** The session's own header on touch, the one its block shows. */
-function SessionMobileHeader(props: { onDeleted: () => void }) {
+function SessionMobileHeader(props: {
+  onDeleted: (sessionId: string) => void;
+}) {
   const { metadata, session } = useAgentSession();
   const header = useAgentSessionHeader({
     session,
@@ -117,7 +124,7 @@ function SessionMobileHeader(props: { onDeleted: () => void }) {
 }
 
 function SessionContent(props: {
-  onDeleted: () => void;
+  onDeleted: (sessionId: string) => void;
   notificationSource: NotificationSource;
 }) {
   const {
@@ -129,6 +136,7 @@ function SessionContent(props: {
     session,
     sessionId,
     startupError,
+    retryStartup,
   } = useAgentSession();
   const searchTarget = createAgentRouteTarget();
   const panel = useSplitPanelOrThrow();
@@ -367,12 +375,24 @@ function SessionContent(props: {
                           centered
                           title="The agent could not be started"
                           description={error()}
+                          primaryAction={
+                            retryStartup()
+                              ? {
+                                  label: 'Retry',
+                                  onClick: () => retryStartup()?.(),
+                                }
+                              : undefined
+                          }
                         />
                       )}
                     </Show>
                   }
                 >
                   <AgentPreviewBanner />
+                  <ConnectorsOutageBanner
+                    dismissible
+                    class="mx-4 mt-3 shrink-0"
+                  />
                   <SessionClearance
                     enabled={persistentFloating()}
                     class="transcript-host @min-[900px]/agent-session:pr-(--details-clearance)"
@@ -401,7 +421,9 @@ function SessionContent(props: {
                         >
                           <ChangesHandoff />
                           <ReviewNotesDock />
-                          <LocalRuntimePrompt />
+                          <StaleRuntimeCredentialNotice
+                            stale={session()?.runtimeCredentialStale ?? false}
+                          />
                           <Show when={session()?.botId}>
                             {(botId) => (
                               <SessionAgentRuntime
@@ -433,7 +455,7 @@ export function AgentSessionPane(props: {
   id: string;
   notificationSource: NotificationSource;
   onSessionId: (sessionId: string) => void;
-  onDeleted: () => void;
+  onDeleted: (sessionId: string) => void;
 }) {
   return (
     <>

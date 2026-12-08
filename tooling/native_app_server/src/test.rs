@@ -1,7 +1,7 @@
 use std::io::Write;
 
-use native_app_service::domain::models::{AllTargets, MobileTarget};
 use zip::write::SimpleFileOptions;
+use {native_app_service_core::models::AllTargets, native_app_service_core::models::MobileTarget};
 
 use super::read_archive_manifest;
 

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hosted_runtime\n            SET wake_requested_at = COALESCE(wake_requested_at, $2),\n                wake_requested_cause = CASE\n                    WHEN wake_requested_at IS NULL THEN $3 ELSE wake_requested_cause\n                END,\n                wake_requested_traceparent = CASE\n                    WHEN wake_requested_at IS NULL THEN $4 ELSE wake_requested_traceparent\n                END\n            WHERE id = $1 AND hibernated_at IS NOT NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2a867aad9fe2e4e30550f8040285f3f42ff88f42e21c74bc92a82af29e09a71a"
+}

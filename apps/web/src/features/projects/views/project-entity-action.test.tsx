@@ -85,7 +85,7 @@ it('renames the project from a list row and closes', async () => {
 
   await vi.waitFor(() => expect(view.shown()).toBe(false));
   expect(rename).toHaveBeenCalledExactlyOnceWith('launch', 'Launch v2');
-  expect(toast.success).toHaveBeenCalledOnce();
+  expect(toast.success).not.toHaveBeenCalled();
 });
 
 it('keeps only the projects that failed to delete for a retry', async () => {

@@ -1,18 +1,26 @@
+import type { EmailSendAttemptFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { departedSendHeld } from './departed-sends';
 import { setQueuedSendSession, useQueuedEmailSends } from './queued-sends';
-import type { EmailSendIntent } from './send-queue';
+import { type EmailSendIntent, settledSendAttempt } from './send-queue';
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
   recover: vi.fn(async () => {}),
-  status: vi.fn(async () => null),
+  status: vi.fn(async (): Promise<unknown> => null),
   warn: vi.fn(),
   info: vi.fn(),
 }));
 vi.mock('@macro-inc/observability', () => ({
   NOOP_SPAN: {},
-  Telemetry: { error: vi.fn(), info: mocks.info, warn: mocks.warn },
+  Telemetry: {
+    error: vi.fn(),
+    info: mocks.info,
+    warn: mocks.warn,
+    span: (_name: string, run: (span: object) => unknown) =>
+      run({ setAttr() {}, error() {} }),
+  },
 }));
 vi.mock('./send-queue', async (original) => ({
   ...(await original<typeof import('./send-queue')>()),
@@ -49,6 +57,25 @@ const intent: EmailSendIntent = {
     },
   },
 };
+
+const onItsWay: EmailSendIntent = { ...intent, cancellationRequested: false };
+const answer = (status: EmailSendAttemptFieldsFragment['status']) =>
+  ({
+    attemptId: 'attempt',
+    status,
+    sendTime: null,
+    threadId: 'server-thread',
+    message: { id: 'server-copy', threadId: 'server-thread' },
+  }) as EmailSendAttemptFieldsFragment;
+
+function mountQueue() {
+  let dispose = () => {};
+  const queue = createRoot((cleanup) => {
+    dispose = cleanup;
+    return useQueuedEmailSends();
+  });
+  return { queue, dispose };
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -188,4 +215,129 @@ it('ignores a late failed read after a newer journal refresh succeeds', async ()
   expect(queue.intents()).toEqual([intent]);
   expect(mocks.warn).not.toHaveBeenCalled();
   dispose();
+});
+
+it('holds back a send that leaves the queue for any panel that reads it later, until the session changes', async () => {
+  mocks.read.mockResolvedValue([intent]);
+  let dispose = () => {};
+  const queue = createRoot((cleanup) => {
+    dispose = cleanup;
+    return useQueuedEmailSends();
+  });
+  try {
+    await queue.refresh();
+    expect(departedSendHeld('attempt')).toBe(false);
+    mocks.read.mockResolvedValue([]);
+    await queue.refresh();
+    expect(departedSendHeld('attempt')).toBe(true);
+    setQueuedSendSession(undefined);
+    expect(departedSendHeld('attempt')).toBe(false);
+  } finally {
+    dispose();
+  }
+});
+
+it('lists a send that left the queue on its way until the server says it was delivered, then once more as delivered', async () => {
+  const status = Promise.withResolvers<unknown>();
+  mocks.status.mockReturnValueOnce(status.promise);
+  mocks.read.mockResolvedValue([onItsWay]);
+  const { queue, dispose } = mountQueue();
+  try {
+    await queue.refresh();
+    expect(queue.departing()).toEqual([]);
+    // Delivered and retired between two reads: this page never reads it
+    // delivered.
+    mocks.read.mockResolvedValue([]);
+    await queue.refresh();
+    expect(queue.intents()).toEqual([]);
+    expect(queue.departing()).toEqual([onItsWay]);
+    expect(mocks.status).toHaveBeenCalledExactlyOnceWith({
+      attemptId: 'attempt',
+      linkId: 'inbox',
+    });
+
+    status.resolve(answer('SENT'));
+    await vi.waitFor(() =>
+      expect(settledSendAttempt(queue.departing()[0])).toEqual(answer('SENT'))
+    );
+    await queue.refresh();
+    expect(queue.departing()).toEqual([]);
+  } finally {
+    dispose();
+  }
+});
+
+it.each([
+  ['cancelled', async () => answer('CANCELLED')],
+  ['unknown to the server', async () => null],
+  [
+    'unreadable',
+    async () => {
+      throw new Error('offline');
+    },
+  ],
+])(
+  'stops listing a send that left the queue once the server says it was %s',
+  async (_ending, status) => {
+    mocks.status.mockImplementationOnce(status);
+    mocks.read.mockResolvedValue([onItsWay]);
+    const { queue, dispose } = mountQueue();
+    try {
+      await queue.refresh();
+      mocks.read.mockResolvedValue([]);
+      await queue.refresh();
+      await vi.waitFor(() => expect(queue.departing()).toEqual([]));
+      expect(mocks.status).toHaveBeenCalledOnce();
+    } finally {
+      dispose();
+    }
+  }
+);
+
+it('asks nothing about a send that left after it was read delivered, or that the outbox never listed', async () => {
+  mocks.read.mockResolvedValue([
+    {
+      ...onItsWay,
+      uuid: 'delivered',
+      response: {
+        sendEmailMessage: {
+          attempt: answer('SENT'),
+        },
+      },
+    },
+    { ...onItsWay, uuid: 'cancelled', locallyCancelled: true },
+    {
+      ...onItsWay,
+      uuid: 'failed',
+      phase: 'failed',
+      cancellationRequested: true,
+    },
+    {
+      ...onItsWay,
+      uuid: 'scheduled',
+      metadata: {
+        ...onItsWay.metadata,
+        payload: {
+          ...onItsWay.metadata.payload,
+          input: {
+            ...onItsWay.metadata.payload.input,
+            message: {
+              ...onItsWay.metadata.payload.input.message,
+              sendTime: '2030-01-01T09:00:00.000Z',
+            },
+          },
+        },
+      },
+    },
+  ]);
+  const { queue, dispose } = mountQueue();
+  try {
+    await queue.refresh();
+    mocks.read.mockResolvedValue([]);
+    await queue.refresh();
+    expect(queue.departing()).toEqual([]);
+    expect(mocks.status).not.toHaveBeenCalled();
+  } finally {
+    dispose();
+  }
 });

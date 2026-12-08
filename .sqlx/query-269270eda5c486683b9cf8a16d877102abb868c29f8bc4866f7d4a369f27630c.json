@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT written.kind, written.object, written.fingerprint AS \"fingerprint!\"\n        FROM import_entity AS entity\n        JOIN import_entity_written AS written ON written.import_id = entity.id\n        WHERE entity.id = $2 AND entity.user_id = $1 AND entity.source = 'google_drive'\n          AND entity.status = 'imported' AND entity.entity_id IS NOT NULL\n          AND entity.entity_id <> $3\n          AND written.macro_id = $4 AND written.fingerprint IS NOT NULL\n          AND NOT EXISTS (\n              SELECT 1 FROM import_entity AS other WHERE other.user_id = $1 AND other.entity_id = $3\n          )\n          AND (\n              written.kind = 'stale_copy'\n              OR (written.kind = 'document' AND (\n                  SELECT latest.macro_id FROM import_entity_written AS latest\n                  WHERE latest.import_id = entity.id AND latest.kind = 'document'\n                  ORDER BY CASE WHEN latest.object = '' THEN 0\n                                ELSE substring(latest.object FROM 12)::int END DESC\n                  LIMIT 1\n              ) IS DISTINCT FROM $4)\n          )\n        FOR UPDATE OF entity, written\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "object",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "fingerprint!",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "269270eda5c486683b9cf8a16d877102abb868c29f8bc4866f7d4a369f27630c"
+}

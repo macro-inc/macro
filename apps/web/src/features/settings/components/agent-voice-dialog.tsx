@@ -2,7 +2,6 @@ import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode } from '@core/util/result';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import {
   useAgentVoiceQuery,
@@ -10,6 +9,7 @@ import {
 } from '@queries/team-agents/voices';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Button, Dialog, Panel } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createSignal, onCleanup, Show } from 'solid-js';
 import { currentVoice } from '../core/voices';
 import { useVoicePickerSource, VoicePicker } from './voice-picker';
@@ -18,6 +18,7 @@ function AgentVoiceSettings(props: {
   teamId: string;
   agent: TeamAgent;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   let disposed = false;
   onCleanup(() => {
@@ -62,7 +63,12 @@ function AgentVoiceSettings(props: {
       : t('teamAgents.voiceSaveFailed');
 
   return (
-    <Dialog open onOpenChange={(open) => !open && close()} class="w-120">
+    <Dialog
+      open
+      onOpenChange={(open) => !open && close()}
+      onCloseAutoFocus={props.onCloseAutoFocus}
+      class="w-120"
+    >
       <Panel depth={2} class="max-h-[75vh] text-ink rounded-xl">
         <Panel.Header class="px-3 gap-2">
           <Dialog.CloseButton
@@ -132,7 +138,7 @@ function AgentVoiceSettings(props: {
             onClick={submit}
           >
             <Show when={save.isPending} fallback={t('teamAgents.saveVoice')}>
-              <SpinnerIcon class="size-4 animate-spin" />
+              <Spinner size="sm" decorative />
               <span class="sr-only">{t('teamAgents.savingVoice')}</span>
             </Show>
           </Button>
@@ -147,6 +153,7 @@ export function AgentVoiceDialog(props: {
   teamId: string;
   agent: TeamAgent | undefined;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <Show keyed when={props.agent}>
@@ -155,6 +162,7 @@ export function AgentVoiceDialog(props: {
           teamId={props.teamId}
           agent={agent}
           onClose={props.onClose}
+          onCloseAutoFocus={props.onCloseAutoFocus}
         />
       )}
     </Show>

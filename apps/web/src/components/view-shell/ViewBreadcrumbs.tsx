@@ -116,15 +116,25 @@ function BreadcrumbButton(props: ViewBreadcrumbsButtonProps) {
     'isActive',
     'tooltip',
     'type',
+    'ref',
   ]);
+  let target: HTMLButtonElement | undefined;
+  // Detail crumbs truncate a text span beside their icon; return crumbs can
+  // contain plain text. Measure the text, not the surrounding flex wrapper.
+  const measureTarget = () =>
+    target?.querySelector<HTMLElement>('.truncate') ?? target;
 
   const button = () => (
     <button
       {...rest}
+      ref={(element) => {
+        target = element;
+        if (typeof local.ref === 'function') local.ref(element);
+      }}
       type={local.type ?? 'button'}
       aria-current={local.isActive ? 'page' : undefined}
       class={cn(
-        'flex h-7 min-w-0 items-center px-1 font-semibold text-sm tracking-[-0.03em] outline-none transition-colors focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none',
+        'flex h-7 min-w-0 items-center overflow-hidden whitespace-nowrap px-1 font-semibold text-sm tracking-[-0.03em] outline-none transition-colors focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none',
         local.isActive
           ? 'shrink text-ink'
           : 'text-ink-muted hover:text-ink focus-visible:text-ink',
@@ -143,8 +153,13 @@ function BreadcrumbButton(props: ViewBreadcrumbsButtonProps) {
         // and its label paints over the separator and the next item.
         return (
           <Tooltip
-            class={cn('min-w-0', local.isActive && 'shrink', local.class)}
+            class={cn(
+              'min-w-0 max-w-full',
+              local.isActive && 'shrink',
+              local.class
+            )}
             label={tooltip()}
+            measureTarget={measureTarget}
           >
             {button()}
           </Tooltip>
@@ -265,7 +280,10 @@ function Outlet(props: ViewBreadcrumbsOutletProps) {
     <nav
       aria-label="Breadcrumb"
       {...rest}
-      class={cn('flex min-w-0 items-center gap-0.5 text-sm', local.class)}
+      class={cn(
+        'flex min-w-0 max-w-full items-center gap-0.5 overflow-hidden whitespace-nowrap text-sm',
+        local.class
+      )}
     >
       <For each={entries()}>
         {(entry, index) => (

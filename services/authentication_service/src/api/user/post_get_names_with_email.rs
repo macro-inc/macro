@@ -4,14 +4,17 @@ use axum::{
     extract::{self, State},
     http::StatusCode,
 };
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
 use macro_db_client::user::get_user_name::get_user_names_with_email;
 use macro_user_id::user_id::MacroUserId;
 use macro_user_id::{cowlike::CowLike, lowercased::Lowercase};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
-use model::response::ErrorResponse;
-use model::user::UserNames;
 use non_empty::NonEmpty;
+use shared_types::response::ErrorResponse;
+use shared_types::user::UserNames;
 
 #[derive(Default, Debug, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
 pub struct GetNamesWithEmailRequestBody {
@@ -53,7 +56,7 @@ pub async fn handler(
         )
     })?;
 
-    let user_names = get_user_names_with_email(
+    let mut user_names = get_user_names_with_email(
         &ctx.db,
         authorization.authorization.user.macro_user_id.as_ref(),
         user_profile_ids,
@@ -63,5 +66,6 @@ pub async fn handler(
         tracing::error!(error=?e, "failed to get user names with email");
         (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
     })?;
+    ctx.shown_emails.fill(&mut user_names).await;
     Ok(Json(UserNames { names: user_names }))
 }

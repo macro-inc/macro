@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { AgentTag } from '@core/component/AgentTag';
 import { UserIcon } from '@core/component/UserIcon';
+import { agentInitial } from '@core/user/agent-initial';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { type JSX, Show } from 'solid-js';
 import { TeamAgentStatusLabel } from './team-agent-status';
@@ -14,8 +15,6 @@ export function TeamAgentRow(props: {
   agent: TeamAgent;
   /** Its ⋯; left out for viewers who can't change anything. */
   menu?: JSX.Element;
-  /** Which Claude its computer runs on, for viewers who manage it. */
-  claude?: JSX.Element;
   /** The step its computer's setup is on, while it is being set up. */
   setupStep?: string;
   /** Sets its failed computer up again; for viewers who manage it. */
@@ -29,14 +28,20 @@ export function TeamAgentRow(props: {
     >
       <div class="flex items-center gap-3 min-w-0 flex-1">
         <div class="shrink-0">
-          <UserIcon id={props.agent.userId} isDeleted={false} size="lg" />
+          <UserIcon
+            id={props.agent.userId}
+            name={props.agent.name}
+            initials={agentInitial(props.agent.name)}
+            isDeleted={false}
+            size="lg"
+          />
         </div>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5 min-w-0">
             <div class="text-sm font-medium text-ink truncate">
               {props.agent.name}
             </div>
-            <AgentTag />
+            <AgentTag userId={props.agent.userId} />
           </div>
           <div class="text-xs text-ink-muted truncate">
             {props.agent.jobDescription}
@@ -55,7 +60,7 @@ export function TeamAgentRow(props: {
               </div>
             )}
           </Show>
-          {/* Under the description, like the Claude line's action. */}
+          {/* Under the description. */}
           <Show when={props.onRetry}>
             {(retry) => (
               <button
@@ -69,7 +74,6 @@ export function TeamAgentRow(props: {
               </button>
             )}
           </Show>
-          {props.claude}
         </div>
       </div>
       {props.menu}

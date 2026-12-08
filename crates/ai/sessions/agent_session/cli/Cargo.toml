@@ -1,0 +1,42 @@
+[package]
+name = "agent_session_cli"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+agent_session_core = {workspace = true, features = ["admission", "cli", "schema"]}
+agent_session_outbound = {workspace = true, features = ["cli", "schema"]}
+anyhow = {workspace = true}
+aws-sdk-secretsmanager = {workspace = true}
+bots_core = {workspace = true }
+bots_outbound = {workspace = true }
+clap = {workspace = true, features = ["derive"]}
+entity_registry_core = {workspace = true}
+entity_registry_db_utils = {workspace = true}
+macro_aws_config = {workspace = true}
+macro_env = {workspace = true}
+macro_user_id = {workspace = true, features = ["schema", "sqlx"]}
+macro_uuid = {workspace = true}
+model_owner = {workspace = true}
+serde = {workspace = true, features = ["derive"]}
+serde_json = {workspace = true}
+sqlx = {workspace = true, features = ["chrono", "json", "postgres", "runtime-tokio-rustls", "uuid"]}
+thiserror = {workspace = true}
+tokio = {workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync"]}
+tracing = {workspace = true}
+tracing-subscriber = {workspace = true, features = ["env-filter"]}
+trigger_context = {workspace = true, features = ["schema"]}
+url = {workspace = true}
+urlencoding = {workspace = true}
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+agent-client-protocol = {workspace = true, features = ["unstable_elicitation"]}
+agent_runtime_protocol_core = {workspace = true, features = ["transport"]}
+agent_runtime_protocol_outbound = {workspace = true}
+axum = {workspace = true, features = ["tower-log"]}
+base64 = {workspace = true}
+chrono = {workspace = true, features = ["serde"]}
+sha2 = {workspace = true}
+tokio-tungstenite = {workspace = true, features = ["connect", "rustls-tls-webpki-roots"]}

@@ -458,7 +458,8 @@ const CADDY_TAIL: &str = r#"
 "#;
 
 /// Catch only non-backend paths, including Vite assets and HMR upgrades.
-/// Forward the original Host so Vite enforces the detected machine allowlist.
+/// Forward the original Host so Vite enforces its allowlist: the detected
+/// machine name and Tailscale MagicDNS (`.ts.net`) names.
 const FRONTEND_VITE: &str = r#"    handle {
         # Bare HTTP service prefixes have no handler. Do not send them to
         # Vite, whose backend proxy would send them straight back here.

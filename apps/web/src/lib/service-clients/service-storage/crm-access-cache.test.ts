@@ -174,6 +174,29 @@ it('uses one proof for a scripted inbox, thread, draft and realtime session', as
   expect(mocks.retire).not.toHaveBeenCalled();
 });
 
+it('keeps active read generations across repeated cache transport failures', async () => {
+  const host = await boot(`${TEAM}:allowed`);
+  const generation = cacheSessionGeneration.capture();
+  mocks.retire.mockClear();
+  mocks.cancel.mockClear();
+
+  for (let restart = 0; restart < 3; restart++) {
+    installCrmCacheHost(undefined);
+    await crmAccessAuthority.refresh();
+    expect(crmAccessAuthority.state()).toBe('allowed');
+    expect(cacheSessionGeneration.isCurrent(generation)).toBe(true);
+
+    installCrmCacheHost(host);
+    await crmAccessAuthority.refresh();
+    expect(cacheSessionGeneration.isCurrent(generation)).toBe(true);
+  }
+
+  // Retiring identity would unmount every authenticated route, even though
+  // neither the account nor the permission proof changed with the transport.
+  expect(mocks.retire).not.toHaveBeenCalled();
+  expect(mocks.cancel).not.toHaveBeenCalled();
+});
+
 it('refetches only after the latest overlapping retirement finishes', async () => {
   const host = await boot();
   mocks.refetch.mockClear();
@@ -222,6 +245,34 @@ it('refetches live reads after disk retirement fails while retaining the proven 
   expect(crmAccessAuthority.state()).toBe('denied');
   expect(cacheSessionGeneration.state().paused).toBe(false);
   expect(mocks.refetch).toHaveBeenCalledOnce();
+});
+
+it('keeps the owner privacy controls through a denial, as an account change does not', async () => {
+  await boot();
+  mocks.retire.mockClear();
+  mocks.proof.mockResolvedValue(ok({ team_id: TEAM, allowed: false }));
+  await crmAccessAuthority.refresh();
+
+  const privacy = ['crm', 'emailPolicy', 'owner'];
+  const record = ['crm', 'company', 'company'];
+  const unknown = ['a-family-added-later', 'item'];
+  expect(mocks.retire).toHaveBeenCalledOnce();
+  const denial = mocks.retire.mock.calls[0][0];
+  expect([privacy, record, unknown].map((key) => denial(key))).toEqual([
+    false,
+    true,
+    true,
+  ]);
+
+  // Another account retires every snapshot as soon as it signs in.
+  mocks.retire.mockClear();
+  mocks.auth.mockResolvedValue({
+    authenticated: true,
+    userId: 'another-viewer',
+  });
+  setCrmAccessSession('another-viewer');
+  await cacheSessionGeneration.settled();
+  expect(mocks.retire.mock.calls[0][0](privacy)).toBe(true);
 });
 
 it.each(['pending', 'failed'] as const)(

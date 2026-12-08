@@ -1,0 +1,658 @@
+diff --git a/crates/databases/AGENTS.md b/crates/databases/AGENTS.md
+index f2cff4ae7d2..380c43a0cc1 100644
+--- a/crates/databases/AGENTS.md
++++ b/crates/databases/AGENTS.md
+@@ -61,6 +61,10 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | [`system_properties`](system_properties/AGENTS.md) | Part of the shared properties feature — database operations for system-managed properties: predefined properties (e.g. |
+ | [`system_properties/core`](system_properties/core/AGENTS.md) (package `system_properties_core`) | Part of `system_properties`: the domain: models, ports and services. No I/O. |
+ | [`system_properties/outbound`](system_properties/outbound/AGENTS.md) (package `system_properties_outbound`) | Part of `system_properties`: the outbound adapters behind the core's ports: storage, queues and external clients. |
++| [`database_syncs`](database_syncs/AGENTS.md) | Keeps tables in sync with Granola and Notion. |
++| [`database_syncs/core`](database_syncs/core/AGENTS.md) (package `database_syncs_core`) | Models, ports and services. |
++| [`database_syncs/inbound`](database_syncs/inbound/AGENTS.md) (package `database_syncs_inbound`) | Adapters that drive the core. |
++| [`database_syncs/outbound`](database_syncs/outbound/AGENTS.md) (package `database_syncs_outbound`) | Adapters that implement the core ports. |
+ 
+ ## Recipes
+ 
+diff --git a/crates/databases/database_syncs/AGENTS.md b/crates/databases/database_syncs/AGENTS.md
+index aebaf04da81..29d6b2ba6f4 100644
+--- a/crates/databases/database_syncs/AGENTS.md
++++ b/crates/databases/database_syncs/AGENTS.md
+@@ -14,8 +14,8 @@ first through the databases API)
+ creates the table and its columns in one op batch under ids derived from the
+ client-minted sync id, then stores the sync, due at once. The harness worker
+ (`inbound::worker::run_worker`) leases a due sync, re-checks the creator's edit
+-access, reads the source, reconciles columns (`domain/columns.rs`), plans rows
+-(`domain/plan.rs`), then writes 500-row batches, recording each batch in
++access, reads the source, reconciles columns (`core/src/columns.rs`), plans rows
++(`core/src/plan.rs`), then writes 500-row batches, recording each batch in
+ `database_sync_rows`. Granola imports mark the owner's Granola syncs due
+ (`inbound::call_imports::SyncOnCallImport`); otherwise Granola runs every 15
+ minutes and Notion every 30.
+@@ -31,8 +31,8 @@ minutes and Notion every 30.
+ - Owns: `database_syncs`, `database_sync_rows`, the `/databases/syncs` routes
+   (served by `agent_harness_service` cognition, not the document storage
+   service), the worker.
+-- Not here: Notion reading and its column/cell mapping → `crates/import_notion`;
+-  Granola ingestion → `crates/granola_sync`; table writes → `crates/databases`.
++- Not here: Notion reading and its column/cell mapping → `crates/integrations/import_notion`;
++  Granola ingestion → `crates/integrations/granola_sync`; table writes → `crates/databases/databases`.
+ 
+ ## Boundaries
+ 
+@@ -44,7 +44,7 @@ minutes and Notion every 30.
+ 
+ ## Checks
+ 
+-- `cargo test -p database_syncs --all-features` (`SQLX_OFFLINE` unset; needs a
++- `cargo test -p database_syncs -p database_syncs_core -p database_syncs_inbound -p database_syncs_outbound --all-features` (`SQLX_OFFLINE` unset; needs a
+   migrated local MacroDB)
+ 
+ ## Gotchas
+diff --git a/crates/databases/database_syncs/Cargo.toml b/crates/databases/database_syncs/Cargo.toml
+index bbaab35d8cc..79103aebb5d 100644
+--- a/crates/databases/database_syncs/Cargo.toml
++++ b/crates/databases/database_syncs/Cargo.toml
+@@ -6,18 +6,8 @@ version = "0.1.0"
+ 
+ [features]
+ default = []
+-inbound = [
+-  "database_syncs_core/inbound",
+-  "dep:database_syncs_inbound",
+-  "database_syncs_inbound/inbound",
+-  "database_syncs_outbound?/inbound",
+-]
+-postgres = [
+-  "database_syncs_core/postgres",
+-  "database_syncs_inbound?/postgres",
+-  "dep:database_syncs_outbound",
+-  "database_syncs_outbound/postgres",
+-]
++inbound = ["dep:database_syncs_inbound"]
++postgres = ["dep:database_syncs_outbound"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+diff --git a/crates/databases/database_syncs/core/Cargo.toml b/crates/databases/database_syncs/core/Cargo.toml
+index 38946dc2d19..6e6caf50d45 100644
+--- a/crates/databases/database_syncs/core/Cargo.toml
++++ b/crates/databases/database_syncs/core/Cargo.toml
+@@ -4,18 +4,14 @@ name = "database_syncs_core"
+ publish = false
+ version = "0.1.0"
+ 
+-[features]
+-inbound = ["databases/inbound", "entity_access/inbound"]
+-postgres = ["databases/outbound"]
+-
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-call = { workspace = true, features = ["ports"] }
++call_core = { workspace = true, features = ["ports"] }
+ chrono = { workspace = true, features = ["serde"] }
+-databases = { workspace = true, features = ["ports"] }
++databases_core = { workspace = true, features = ["ports"] }
+ databases_types = { workspace = true }
+-entity_access = { workspace = true, features = ["ports"] }
+-import_notion = { workspace = true }
++entity_access_core = { workspace = true, features = ["ports"] }
++import_notion_core = { workspace = true }
+ macro_user_id = { workspace = true }
+ opentelemetry = { workspace = true, features = ["trace"] }
+ rootcause = { workspace = true }
+@@ -31,6 +27,4 @@ utoipa = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-databases = { workspace = true, features = ["postgres"] }
+-entity_access = { workspace = true, features = ["outbound"] }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+diff --git a/crates/databases/database_syncs/core/src/columns.rs b/crates/databases/database_syncs/core/src/columns.rs
+index 97fbfc9963e..0d58b9a5071 100644
+--- a/crates/databases/database_syncs/core/src/columns.rs
++++ b/crates/databases/database_syncs/core/src/columns.rs
+@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
+ use databases_types::{
+     ColumnChange, ColumnId, ColumnKind, DatabaseOp, NewColumn, NewOption, OptionId, TableId,
+ };
+-use import_notion::domain::macro_cells::MAX_NAME;
++use import_notion_core::macro_cells::MAX_NAME;
+ 
+ use crate::models::{DetachReason, DetachedColumn, SyncField, SyncedColumn};
+ 
+diff --git a/crates/databases/database_syncs/core/src/lib.rs b/crates/databases/database_syncs/core/src/lib.rs
+index c940e93619f..f33e3bd5b09 100644
+--- a/crates/databases/database_syncs/core/src/lib.rs
++++ b/crates/databases/database_syncs/core/src/lib.rs
+@@ -1,6 +1,4 @@
+ #![deny(missing_docs)]
+-// The end-to-end test's future, over the real databases service, is deep.
+-#![cfg_attr(test, recursion_limit = "256")]
+ //! Synced tables: a table of a Macro database kept in sync with an outside
+ //! source (Granola meetings, a Notion data source) by a background worker.
+ //! Each run upserts the source's rows by their external id, through the
+diff --git a/crates/databases/database_syncs/core/src/models.rs b/crates/databases/database_syncs/core/src/models.rs
+index 1bd0102fb9e..726e39722f3 100644
+--- a/crates/databases/database_syncs/core/src/models.rs
++++ b/crates/databases/database_syncs/core/src/models.rs
+@@ -1,9 +1,9 @@
+ //! A synced table, where it reads from, and how its last run went.
+ 
+ use chrono::{DateTime, Utc};
+-use databases::domain::models::DatabaseError;
++use databases_core::models::DatabaseError;
+ use databases_types::{ColumnId, DatabaseId, TableId};
+-use import_notion::domain::model::NotionId;
++use import_notion_core::model::NotionId;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/databases/database_syncs/core/src/ports.rs b/crates/databases/database_syncs/core/src/ports.rs
+index 384aa9cdde1..499ebe6e445 100644
+--- a/crates/databases/database_syncs/core/src/ports.rs
++++ b/crates/databases/database_syncs/core/src/ports.rs
+@@ -2,10 +2,10 @@
+ 
+ use std::collections::HashSet;
+ 
+-use call::domain::imports::ImportedCallRecord;
+-use databases::domain::models::{DatabaseError, Viewer};
++use call_core::imports::ImportedCallRecord;
++use databases_core::models::{DatabaseError, Viewer};
+ use databases_types::{DatabaseId, DatabaseOp, OpResult, RowId, TableId};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ use crate::columns::TableColumn;
+diff --git a/crates/databases/database_syncs/core/src/service.rs b/crates/databases/database_syncs/core/src/service.rs
+index 660099c4727..35fe73e6206 100644
+--- a/crates/databases/database_syncs/core/src/service.rs
++++ b/crates/databases/database_syncs/core/src/service.rs
+@@ -8,18 +8,18 @@ mod test;
+ use std::collections::{HashMap, HashSet};
+ use std::time::Duration;
+ 
+-use databases::domain::models::{DatabaseError, Viewer};
+-use databases::domain::ports::CreatorAccess;
++use databases_core::models::{DatabaseError, Viewer};
++use databases_core::ports::CreatorAccess;
+ use databases_types::{DatabaseId, DatabaseOp, TableChange};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, EntityType, RequiredPermission,
+ };
+-use import_notion::domain::inventory::all_users;
+-use import_notion::domain::macro_cells::{PeopleMap, Person, capped_name};
+-use import_notion::domain::model::{
++use import_notion_core::inventory::all_users;
++use import_notion_core::macro_cells::{PeopleMap, Person, capped_name};
++use import_notion_core::model::{
+     NotionId, NotionPage, NotionValue, ReferenceKind, RowsNext, SearchHit, SearchObject,
+ };
+-use import_notion::domain::ports::{NotionApi, NotionConnections, NotionError};
++use import_notion_core::ports::{NotionApi, NotionConnections, NotionError};
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ use crate::columns::{WantedColumn, reconcile, unique_name};
+diff --git a/crates/databases/database_syncs/core/src/service/run.rs b/crates/databases/database_syncs/core/src/service/run.rs
+index c262ac78eb9..66da63251f7 100644
+--- a/crates/databases/database_syncs/core/src/service/run.rs
++++ b/crates/databases/database_syncs/core/src/service/run.rs
+@@ -5,13 +5,13 @@
+ use std::collections::HashMap;
+ use std::time::Duration;
+ 
+-use databases::domain::models::{DatabaseError, OpRefusal, Viewer};
+-use databases::domain::ports::CreatorAccess;
++use databases_core::models::{DatabaseError, OpRefusal, Viewer};
++use databases_core::ports::CreatorAccess;
+ use databases_types::{
+     CellValue, CellWrite, DatabaseId, DatabaseOp, OptionId, OptionRef, RowChange, RowChanges,
+     RowId, RowsChange, TableId,
+ };
+-use import_notion::domain::ports::NotionConnections;
++use import_notion_core::ports::NotionConnections;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use tracing::Instrument;
+ use uuid::Uuid;
+@@ -614,8 +614,8 @@ where
+         &self,
+         target: &Target,
+     ) -> Result<
+-        entity_access::domain::models::EntityAccessReceipt<
+-            entity_access::domain::models::EditAccessLevel,
++        entity_access_core::models::EntityAccessReceipt<
++            entity_access_core::models::EditAccessLevel,
+         >,
+         RunFailure,
+     > {
+diff --git a/crates/databases/database_syncs/core/src/service/test.rs b/crates/databases/database_syncs/core/src/service/test.rs
+index 4aa56019b2a..d4a19f37ea9 100644
+--- a/crates/databases/database_syncs/core/src/service/test.rs
++++ b/crates/databases/database_syncs/core/src/service/test.rs
+@@ -4,13 +4,13 @@ mod notion_reads;
+ use std::collections::BTreeMap;
+ use std::time::Duration;
+ 
+-use call::domain::imports::ImportedCallRecord;
+-use call::domain::records::ExternalCallId;
++use call_core::imports::ImportedCallRecord;
++use call_core::records::ExternalCallId;
+ use chrono::{TimeZone, Utc};
+ use databases_types::{
+     CellValue, CellWrite, ColumnId, ColumnKind, EntityKind, EntityRef, RowId, TableId,
+ };
+-use import_notion::domain::model::{
++use import_notion_core::model::{
+     NotionDataSource, NotionId, NotionPage, NotionParent, NotionPropertyKind, NotionPropertySchema,
+     NotionUser, NotionValue,
+ };
+@@ -971,7 +971,7 @@ async fn a_notion_table_follows_new_properties_and_never_deletes_on_a_cut_off_re
+         id: "st".to_string(),
+         name: "Status".to_string(),
+         kind: NotionPropertyKind::Status {
+-            options: vec![import_notion::domain::model::NotionOption {
++            options: vec![import_notion_core::model::NotionOption {
+                 id: "o1".to_string(),
+                 name: "Doing".to_string(),
+                 color: "blue".to_string(),
+@@ -1081,7 +1081,7 @@ async fn a_select_option_added_in_macro_under_the_same_label_is_reused() {
+         .push((macro_done, "done".to_string()));
+     *notion.source.lock().unwrap() = Some(tasks_source(vec![NotionPropertySchema {
+         kind: NotionPropertyKind::Select {
+-            options: vec![import_notion::domain::model::NotionOption {
++            options: vec![import_notion_core::model::NotionOption {
+                 id: "o1".to_string(),
+                 name: "Done".to_string(),
+                 color: "green".to_string(),
+diff --git a/crates/databases/database_syncs/core/src/service/test/fakes.rs b/crates/databases/database_syncs/core/src/service/test/fakes.rs
+index 23695307153..227c38645fa 100644
+--- a/crates/databases/database_syncs/core/src/service/test/fakes.rs
++++ b/crates/databases/database_syncs/core/src/service/test/fakes.rs
+@@ -4,21 +4,21 @@ use std::collections::{HashMap, HashSet};
+ use std::sync::{Arc, Mutex};
+ use std::time::Duration;
+ 
+-use call::domain::imports::ImportedCallRecord;
++use call_core::imports::ImportedCallRecord;
+ use chrono::{DateTime, TimeZone, Utc};
+-use databases::domain::models::{DatabaseError, OpRefusal, Viewer};
+-use databases::domain::ports::CreatorAccess;
++use databases_core::models::{DatabaseError, OpRefusal, Viewer};
++use databases_core::ports::CreatorAccess;
+ use databases_types::{
+     CellValue, CellWrite, ColumnChange, DatabaseId, DatabaseOp, NewColumn, OpResult, RowChanges,
+     RowId, RowsChange, RowsResult, TableChange, TableId, TableResult, TableVersion,
+ };
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, EntityType};
+-use import_notion::domain::model::{
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, EntityType};
++use import_notion_core::model::{
+     CutReferences, NotionDataSource, NotionId, NotionPage, NotionUser, PageMarkdown, Paged,
+     ReferenceKind, RowsNext, RowsPage, SearchHit, SearchObject,
+ };
+-use import_notion::domain::ports::{NotionApi, NotionConnections, NotionError};
+-use import_notion::domain::views::{NotionView, ViewScope};
++use import_notion_core::ports::{NotionApi, NotionConnections, NotionError};
++use import_notion_core::views::{NotionView, ViewScope};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+diff --git a/crates/databases/database_syncs/core/src/source.rs b/crates/databases/database_syncs/core/src/source.rs
+index 6ebdb0f7d04..62f75368f25 100644
+--- a/crates/databases/database_syncs/core/src/source.rs
++++ b/crates/databases/database_syncs/core/src/source.rs
+@@ -2,14 +2,14 @@
+ //! values, by field. Column and option ids derive from the sync, so every
+ //! run (and a retried create) names the same ones.
+ 
+-use call::domain::imports::ImportedCallRecord;
++use call_core::imports::ImportedCallRecord;
+ use chrono::{DateTime, Utc};
+ use databases_types::{CellValue, ColumnId, ColumnKind, EntityKind, EntityRef, TableId};
+-use import_notion::domain::macro_cells::{
++use import_notion_core::macro_cells::{
+     ColumnNames, ColumnShape, PeopleMap, PlannedColumn, cell, derived_id, is_web_url,
+     planned_column,
+ };
+-use import_notion::domain::model::{NotionDataSource, NotionPage, NotionPropertyKind, NotionValue};
++use import_notion_core::model::{NotionDataSource, NotionPage, NotionPropertyKind, NotionValue};
+ 
+ use crate::columns::WantedColumn;
+ use crate::models::{GranolaField, SyncField, SyncId};
+diff --git a/crates/databases/database_syncs/core/src/trace_context.rs b/crates/databases/database_syncs/core/src/trace_context.rs
+index 1cc56bdacdc..f74c091729a 100644
+--- a/crates/databases/database_syncs/core/src/trace_context.rs
++++ b/crates/databases/database_syncs/core/src/trace_context.rs
+@@ -11,23 +11,6 @@ use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+ /// The carrier key of a W3C traceparent.
+ const TRACEPARENT: &str = "traceparent";
+ 
+-/// The current span's traceparent, when it has a valid context.
+-#[cfg_attr(
+-    not(feature = "postgres"),
+-    expect(dead_code, reason = "only the Postgres repository stores it")
+-)]
+-pub(crate) fn current() -> Option<String> {
+-    let context = tracing::Span::current().context();
+-    if !context.span().span_context().is_valid() {
+-        return None;
+-    }
+-    let mut carrier = HashMap::new();
+-    opentelemetry::global::get_text_map_propagator(|propagator| {
+-        propagator.inject_context(&context, &mut carrier);
+-    });
+-    carrier.remove(TRACEPARENT)
+-}
+-
+ /// Link `span` to the span `traceparent` names. A missing or invalid one
+ /// leaves `span` as it is.
+ pub(crate) fn link(span: &tracing::Span, traceparent: Option<&str>) {
+diff --git a/crates/databases/database_syncs/inbound/Cargo.toml b/crates/databases/database_syncs/inbound/Cargo.toml
+index 120f8341be8..46f97df6e95 100644
+--- a/crates/databases/database_syncs/inbound/Cargo.toml
++++ b/crates/databases/database_syncs/inbound/Cargo.toml
+@@ -4,23 +4,21 @@ name = "database_syncs_inbound"
+ publish = false
+ version = "0.1.0"
+ 
+-[features]
+-inbound = ["databases/inbound", "entity_access/inbound", "database_syncs_core/inbound"]
+-postgres = ["databases/outbound", "database_syncs_core/postgres"]
+-
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ async-trait = { workspace = true }
+ axum = { workspace = true }
+-call = { workspace = true, features = ["ports"] }
+-database_syncs_core = { workspace = true, default-features = false, features = ["inbound"] }
+-databases = { workspace = true, features = ["ports", "inbound"] }
+-entity_access = { workspace = true, features = ["ports", "inbound"] }
++call_core = { workspace = true, features = ["ports"] }
++database_syncs_core = { workspace = true, default-features = false }
++databases_core = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, features = ["ports"] }
++entity_access_inbound = { workspace = true, features = ["inbound"] }
+ macro_authorization = { workspace = true, features = ["axum"] }
+ macro_user_id = { workspace = true }
+ model_error_response = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
++thiserror = { workspace = true }
+ tokio = { workspace = true, features = ["time"] }
+ tokio-util = { workspace = true }
+ tracing = { workspace = true }
+@@ -29,9 +27,7 @@ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+ chrono = { workspace = true, features = ["serde"] }
+-databases = { workspace = true, features = ["postgres"] }
+ databases_types = { workspace = true }
+-entity_access = { workspace = true, features = ["outbound"] }
+-import_notion = { workspace = true }
++import_notion_core = { workspace = true }
+ serde_json = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+diff --git a/crates/databases/database_syncs/inbound/src/axum_router.rs b/crates/databases/database_syncs/inbound/src/axum_router.rs
+index 1b149f30e64..0ff6e802cd4 100644
+--- a/crates/databases/database_syncs/inbound/src/axum_router.rs
++++ b/crates/databases/database_syncs/inbound/src/axum_router.rs
+@@ -12,10 +12,10 @@ use axum::http::StatusCode;
+ use axum::response::IntoResponse;
+ use axum::routing::{delete, get, post};
+ use axum::{Json, Router};
+-use databases::domain::models::DatabaseError;
+-use entity_access::domain::models::EditAccessLevel;
+-use entity_access::domain::ports::EntityAccessService;
+-use entity_access::inbound::axum_extractors::DatabaseAccessLevelExtractor;
++use databases_core::models::DatabaseError;
++use entity_access_core::models::EditAccessLevel;
++use entity_access_core::ports::EntityAccessService;
++use entity_access_inbound::axum_extractors::DatabaseAccessLevelExtractor;
+ use macro_authorization::{
+     MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
+ };
+@@ -124,9 +124,14 @@ pub struct ListDatabaseSyncsResponse {
+     pub syncs: Vec<DatabaseSync>,
+ }
+ 
+-impl IntoResponse for DatabaseSyncError {
++/// HTTP response mapping for database sync use-case errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct DatabaseSyncApiError(#[from] DatabaseSyncError);
++
++impl IntoResponse for DatabaseSyncApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let (status, message) = match self {
++        let (status, message) = match self.0 {
+             // By class only: a refusal can quote the source's values or titles.
+             DatabaseSyncError::Database(error) => match error {
+                 DatabaseError::NotFound => (StatusCode::NOT_FOUND, "not found".to_string()),
+@@ -228,7 +233,7 @@ impl IntoResponse for DatabaseSyncError {
+ pub async fn sources_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabaseSyncsRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
+-) -> Result<Json<AvailableSources>, DatabaseSyncError>
++) -> Result<Json<AvailableSources>, DatabaseSyncApiError>
+ where
+     Service: DatabaseSyncsService,
+     Authorization: MacroAuthorizationService,
+@@ -266,7 +271,7 @@ pub async fn create_sync_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabaseSyncsRouterState<Service, EntityAccess, Authorization>>,
+     Json(request): Json<NewSync>,
+-) -> Result<(StatusCode, Json<DatabaseSync>), DatabaseSyncError>
++) -> Result<(StatusCode, Json<DatabaseSync>), DatabaseSyncApiError>
+ where
+     Service: DatabaseSyncsService,
+     EntityAccess: EntityAccessService,
+@@ -297,7 +302,7 @@ where
+ pub async fn list_syncs_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabaseSyncsRouterState<Service, EntityAccess, Authorization>>,
+-) -> Result<Json<ListDatabaseSyncsResponse>, DatabaseSyncError>
++) -> Result<Json<ListDatabaseSyncsResponse>, DatabaseSyncApiError>
+ where
+     Service: DatabaseSyncsService,
+     EntityAccess: EntityAccessService,
+@@ -333,7 +338,7 @@ pub async fn sync_now_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabaseSyncsRouterState<Service, EntityAccess, Authorization>>,
+     Path(path): Path<(Uuid, SyncId)>,
+-) -> Result<StatusCode, DatabaseSyncError>
++) -> Result<StatusCode, DatabaseSyncApiError>
+ where
+     Service: DatabaseSyncsService,
+     EntityAccess: EntityAccessService,
+@@ -369,7 +374,7 @@ pub async fn delete_sync_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabaseSyncsRouterState<Service, EntityAccess, Authorization>>,
+     Path(path): Path<(Uuid, SyncId)>,
+-) -> Result<StatusCode, DatabaseSyncError>
++) -> Result<StatusCode, DatabaseSyncApiError>
+ where
+     Service: DatabaseSyncsService,
+     EntityAccess: EntityAccessService,
+diff --git a/crates/databases/database_syncs/inbound/src/axum_router/test.rs b/crates/databases/database_syncs/inbound/src/axum_router/test.rs
+index 281c753bea1..d0a5e0eb499 100644
+--- a/crates/databases/database_syncs/inbound/src/axum_router/test.rs
++++ b/crates/databases/database_syncs/inbound/src/axum_router/test.rs
+@@ -4,7 +4,7 @@ use serde_json::{Value, json};
+ use super::*;
+ 
+ async fn answer(error: DatabaseSyncError) -> (StatusCode, Value) {
+-    let response = error.into_response();
++    let response = DatabaseSyncApiError::from(error).into_response();
+     let status = response.status();
+     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+     (status, serde_json::from_slice(&body).unwrap())
+@@ -56,7 +56,7 @@ fn a_sync_serializes_its_source_and_status_tagged() {
+         )
+         .unwrap(),
+         source: SyncSource::NotionDataSource {
+-            data_source_id: import_notion::domain::model::NotionId::parse(
++            data_source_id: import_notion_core::model::NotionId::parse(
+                 "0123456789abcdef0123456789abcdef",
+             )
+             .unwrap(),
+@@ -112,7 +112,7 @@ fn a_sync_serializes_its_source_and_status_tagged() {
+ 
+ #[tokio::test]
+ async fn a_databases_refusal_answers_by_class_without_quoting_the_source() {
+-    let refusal = DatabaseError::InvalidOp(databases::domain::models::OpRefusal {
++    let refusal = DatabaseError::InvalidOp(databases_core::models::OpRefusal {
+         op: 0,
+         row: None,
+         column: None,
+diff --git a/crates/databases/database_syncs/inbound/src/call_imports.rs b/crates/databases/database_syncs/inbound/src/call_imports.rs
+index 8cc5316c519..ccb74dcaf80 100644
+--- a/crates/databases/database_syncs/inbound/src/call_imports.rs
++++ b/crates/databases/database_syncs/inbound/src/call_imports.rs
+@@ -4,10 +4,10 @@
+ use std::sync::Arc;
+ 
+ use async_trait::async_trait;
+-use call::domain::imports::{
++use call_core::imports::{
+     CallImportService, ImportedCall, ImportedCallPreview, ImportedCallRecord,
+ };
+-use call::domain::records::{CallEntityRecord, CallProvider};
++use call_core::records::{CallEntityRecord, CallProvider};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+diff --git a/crates/databases/database_syncs/inbound/src/lib.rs b/crates/databases/database_syncs/inbound/src/lib.rs
+index 8cc79d451d2..ab91979fe1f 100644
+--- a/crates/databases/database_syncs/inbound/src/lib.rs
++++ b/crates/databases/database_syncs/inbound/src/lib.rs
+@@ -1,6 +1,4 @@
+ #![deny(missing_docs)]
+-// The end-to-end test's future, over the real databases service, is deep.
+-#![cfg_attr(test, recursion_limit = "256")]
+ //! Part of `database_syncs`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+ //!
+ //! Driving adapters: the Axum syncs router, the worker that runs due syncs,
+diff --git a/crates/databases/database_syncs/outbound/Cargo.toml b/crates/databases/database_syncs/outbound/Cargo.toml
+index fc04bc0d91b..78b113297ee 100644
+--- a/crates/databases/database_syncs/outbound/Cargo.toml
++++ b/crates/databases/database_syncs/outbound/Cargo.toml
+@@ -4,15 +4,11 @@ name = "database_syncs_outbound"
+ publish = false
+ version = "0.1.0"
+ 
+-[features]
+-inbound = ["databases/inbound", "entity_access/inbound", "database_syncs_core/inbound"]
+-postgres = ["databases/outbound", "database_syncs_core/postgres"]
+-
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ call = { workspace = true, features = ["ports"] }
+ chrono = { workspace = true, features = ["serde"] }
+-database_syncs_core = { workspace = true, default-features = false, features = ["postgres"] }
++database_syncs_core = { workspace = true, default-features = false }
+ databases = { workspace = true, features = ["ports", "outbound"] }
+ databases_types = { workspace = true }
+ entity_access = { workspace = true, features = ["ports"] }
+@@ -21,12 +17,14 @@ hex = { workspace = true }
+ import_notion = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
++opentelemetry = { workspace = true, features = ["trace"] }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+ sqlx = { workspace = true }
+ teams = { workspace = true, features = ["ports"] }
+ tracing = { workspace = true }
++tracing-opentelemetry = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+diff --git a/crates/databases/database_syncs/outbound/src/lib.rs b/crates/databases/database_syncs/outbound/src/lib.rs
+index 603faea2b4a..b30aa4bc2cd 100644
+--- a/crates/databases/database_syncs/outbound/src/lib.rs
++++ b/crates/databases/database_syncs/outbound/src/lib.rs
+@@ -10,6 +10,6 @@ pub mod databases_tables;
+ pub mod granola_meetings;
+ pub mod pg_syncs_repo;
+ pub mod team_directory;
++mod trace_context;
+ 
+-#[cfg(feature = "postgres")]
+ pub mod wiring;
+diff --git a/crates/databases/database_syncs/outbound/src/pg_syncs_repo.rs b/crates/databases/database_syncs/outbound/src/pg_syncs_repo.rs
+index 8e09bea3656..fd49520707c 100644
+--- a/crates/databases/database_syncs/outbound/src/pg_syncs_repo.rs
++++ b/crates/databases/database_syncs/outbound/src/pg_syncs_repo.rs
+@@ -14,13 +14,13 @@ use serde::{Deserialize, Serialize};
+ use sqlx::PgPool;
+ use uuid::Uuid;
+ 
++use crate::trace_context;
+ use database_syncs_core::models::{
+     ClaimedSync, DatabaseSync, FinishedRun, NewSyncRecord, SourceKind, SyncFailure, SyncId,
+     SyncScan, SyncSource, SyncStatus,
+ };
+ use database_syncs_core::plan::{Fingerprint, RowMapping};
+ use database_syncs_core::ports::DatabaseSyncsRepo;
+-use database_syncs_core::trace_context;
+ 
+ /// [`DatabaseSyncsRepo`] over MacroDB.
+ #[derive(Debug, Clone)]
+diff --git a/crates/databases/database_syncs/outbound/src/trace_context.rs b/crates/databases/database_syncs/outbound/src/trace_context.rs
+new file mode 100644
+index 00000000000..8fb3f1e461a
+--- /dev/null
++++ b/crates/databases/database_syncs/outbound/src/trace_context.rs
+@@ -0,0 +1,22 @@
++//! Trace context recorded with a sync when an operation makes it due.
++
++use std::collections::HashMap;
++
++use opentelemetry::trace::TraceContextExt as _;
++use tracing_opentelemetry::OpenTelemetrySpanExt as _;
++
++/// The carrier key of a W3C traceparent.
++const TRACEPARENT: &str = "traceparent";
++
++/// The current span's traceparent, when it has a valid context.
++pub(crate) fn current() -> Option<String> {
++    let context = tracing::Span::current().context();
++    if !context.span().span_context().is_valid() {
++        return None;
++    }
++    let mut carrier = HashMap::new();
++    opentelemetry::global::get_text_map_propagator(|propagator| {
++        propagator.inject_context(&context, &mut carrier);
++    });
++    carrier.remove(TRACEPARENT)
++}
+diff --git a/crates/databases/database_syncs/src/lib.rs b/crates/databases/database_syncs/src/lib.rs
+index 9eaeb4fdd20..5e147c95ea5 100644
+--- a/crates/databases/database_syncs/src/lib.rs
++++ b/crates/databases/database_syncs/src/lib.rs
+@@ -1,6 +1,4 @@
+ #![deny(missing_docs)]
+-// The end-to-end test's future, over the real databases service, is deep.
+-#![cfg_attr(test, recursion_limit = "256")]
+ //! Facade over the split `database_syncs` crates, kept so imports such as
+ //! `database_syncs::domain::...` keep working. New code should depend on the layer it
+ //! needs:
+@@ -11,8 +9,6 @@
+ /// The domain: models, ports and services. No I/O (`database_syncs_core`).
+ pub use database_syncs_core as domain;
+ 
+-pub(crate) use database_syncs_core::trace_context;
+-
+ /// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`database_syncs_inbound`).
+ #[cfg(feature = "inbound")]
+ pub use database_syncs_inbound as inbound;
+@@ -21,5 +17,5 @@ pub use database_syncs_inbound as inbound;
+ #[cfg(feature = "postgres")]
+ pub use database_syncs_outbound as outbound;
+ 
+-#[cfg(all(feature = "postgres", any(feature = "postgres")))]
++#[cfg(feature = "postgres")]
+ pub use database_syncs_outbound::wiring;

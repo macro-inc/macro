@@ -1,11 +1,14 @@
-import { QUERY_FILTERS_BASE } from '@app/features/next-soup/filters/query-filters';
-import { UserIcon } from '@core/component/UserIcon';
 import { useQuickAccess } from '@core/context/quickAccess';
-import { getDisplayName, tryMacroId } from '@core/user';
 import { type DateValue, formatDate } from '@core/util/date';
+import { OwnerLabel } from '@entity/owner/owner-display';
+import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import { HoverCard } from '@ui';
 import { type ParentProps, Show } from 'solid-js';
+import {
+  documentMetadataOptions,
+  documentMetadataSoupInput,
+} from './document-metadata-query';
 
 type DocumentTitleProps = {
   documentId: string;
@@ -22,18 +25,12 @@ function DocumentTitleDetails(props: DocumentTitleProps) {
     return item?.kind === 'entity' ? item : undefined;
   };
   const metadata = useSoupItemsQuery(
-    () => ({
-      params: { limit: 1 },
-      body: {
-        ...QUERY_FILTERS_BASE,
-        document_filters: { document_ids: [props.documentId] },
-      },
-    }),
-    () => ({ staleTime: 60_000 })
+    () => documentMetadataSoupInput(props.documentId),
+    () => documentMetadataOptions(props.documentId)
   );
   const resolved = () =>
-    metadata.isSuccess
-      ? metadata.data.find((item) => item.id === props.documentId)
+    queryReadyGate(metadata)
+      ? metadata.data.entities.find((item) => item.id === props.documentId)
       : undefined;
   const ownerId = () =>
     props.ownerId ?? cached()?.data.ownerId ?? resolved()?.ownerId;
@@ -50,22 +47,17 @@ function DocumentTitleDetails(props: DocumentTitleProps) {
       role="group"
       aria-label={`Details for ${props.name}`}
     >
-      <div class="flex min-w-0 items-center gap-2.5 pb-3">
-        <Show when={ownerId()}>
+      <div class="flex min-h-6 min-w-0 items-center pb-3 text-xs">
+        <Show when={ownerId()} fallback="Not available">
           {(owner) => (
-            <UserIcon
-              id={owner()}
-              size="md"
+            <OwnerLabel
+              ownerId={owner()}
               suppressClick
               showTooltip={false}
+              iconSize="md"
             />
           )}
         </Show>
-        <div class="min-w-0 truncate text-xs">
-          <Show when={ownerId()} fallback="Not available">
-            {(owner) => getDisplayName(tryMacroId(owner())) || owner()}
-          </Show>
-        </div>
       </div>
       <dl class="grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-[2em] gap-y-1.5 border-t border-edge-muted pt-2.5">
         <dt class="text-ink-muted">Created</dt>

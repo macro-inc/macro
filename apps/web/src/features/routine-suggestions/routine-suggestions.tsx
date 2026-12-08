@@ -16,15 +16,21 @@ import { enableRoutineStarterTemplates } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
-import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { useEnsureTagSetMutation } from '@queries/properties/tags';
 import type {
   RoutineSuggestion,
   SuggestionFrom,
 } from '@service-scheduled-action/generated/schemas';
-import { Tabs } from '@ui';
+import { Button, Tabs } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
-import { type Accessor, createMemo, createSignal, Show } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  Show,
+} from 'solid-js';
 import type { RoutinesDiscover } from '../routines/components/routines-list';
 import {
   availableTemplates,
@@ -36,7 +42,7 @@ import { useCreateScheduleMutation } from '../routines/queries/schedules';
 import { startRoutineDraft } from '../routines/routine-draft-start';
 import { RoutineSuggestionsCard } from './components/routine-suggestions-card';
 import { RoutineSuggestionsDialog } from './components/routine-suggestions-dialog';
-import { hasUnseenPicks } from './core/discover';
+import { forYouPicks, hasUnseenPicks } from './core/discover';
 import {
   discoverItems,
   type SuggestionContext,
@@ -51,6 +57,7 @@ import {
   type RoutineSurface,
   SURFACE_LABEL_KEYS,
 } from './core/surfaces';
+import { createDialogFocusReturn } from './primitives/dialog-focus-return';
 import { createDiscoverSeen } from './primitives/discover-seen';
 import {
   createSuggestionActions,
@@ -245,6 +252,11 @@ function SidebarCard(props: { surface: RoutineSurface; class?: string }) {
     }
   );
   const [open, setOpen] = createSignal(false);
+  const focusReturn = createDialogFocusReturn();
+  const leave = () => {
+    focusReturn.leave();
+    setOpen(false);
+  };
   const [kind, setKind] = createSignal<SuggestionFrom>();
   const label = () => t(SURFACE_LABEL_KEYS[props.surface]);
   const counts = () => {
@@ -260,7 +272,8 @@ function SidebarCard(props: { surface: RoutineSurface; class?: string }) {
     if (!forYou || !templates) return 'all';
     return kind() ?? 'for_you';
   };
-  const openDialog = () => {
+  const openDialog = (trigger: HTMLButtonElement) => {
+    focusReturn.opened(trigger);
     analytics.track('routine_suggestions_opened', {
       surface: props.surface,
       suggestions: forSurface()?.length ?? 0,
@@ -354,9 +367,10 @@ function SidebarCard(props: { surface: RoutineSurface; class?: string }) {
         }
         generating={source.generating()}
         onSeeAll={() => {
-          setOpen(false);
+          leave();
           openAgentsPage(layout, 'routines');
         }}
+        onCloseAutoFocus={focusReturn.onCloseAutoFocus}
       >
         <TraceFlow
           name="routine_suggestions.list"
@@ -368,7 +382,7 @@ function SidebarCard(props: { surface: RoutineSurface; class?: string }) {
           <SurfaceSuggestions
             surface={props.surface}
             kind={shownKind()}
-            onLeave={() => setOpen(false)}
+            onLeave={leave}
           />
         </TraceFlow>
       </RoutineSuggestionsDialog>
@@ -417,7 +431,10 @@ export function useForYouRoutineSuggestions() {
 }
 
 /** The one row of suggestions above the routines list. */
-function RoutinesSuggestionRow(props: { onOpenDiscover(): void }) {
+function RoutinesSuggestionRow(props: {
+  onOpenDiscover(): void;
+  empty: boolean;
+}) {
   const list = useSuggestionList(
     () => ({ kind: 'routines' }),
     () => {}
@@ -432,6 +449,7 @@ function RoutinesSuggestionRow(props: { onOpenDiscover(): void }) {
           actions={list.actions}
           onOpenDiscover={props.onOpenDiscover}
           onOpenRoutine={list.openRoutine}
+          empty={props.empty}
         />
       )}
     </Show>
@@ -450,12 +468,34 @@ function matchesSearch(item: SuggestionItem, search: string) {
 }
 
 /** Discover: every suggestion and template, filtered by part of the app. */
-function RoutinesDiscoverPage(props: { search: Accessor<string> }) {
+function RoutinesDiscoverPage(props: {
+  search: Accessor<string>;
+  onLeave?: () => void;
+  /** Discover showed these AI picks. */
+  onShown(picks: string[]): void;
+}) {
   const list = useSuggestionList(
     () => ({ kind: 'routines' }),
-    () => {}
+    () => props.onLeave?.()
   );
-  const all = useDiscoverItems(list);
+  const suggestionsEnabled = useRoutineSuggestionsEnabled();
+  const loaded = useDiscoverItems(list);
+  // Without suggestions, Discover is the template library.
+  const templatesOnly = () => !suggestionsEnabled() || list.source.failed();
+  const all = () => (templatesOnly() ? list.templates() : loaded());
+  // Every pick is on this page, so the ones loaded while it's open are seen.
+  // The query updates the array in place, so read the picks while tracking.
+  createEffect(
+    on(
+      () => {
+        const suggestions = list.source.suggestions();
+        return suggestions && forYouPicks(suggestions);
+      },
+      (picks) => {
+        if (picks) props.onShown(picks);
+      }
+    )
+  );
   const [area, setArea] = createSignal<AreaFilter>('all');
   const areas = createMemo(() => {
     const present = new Set(all()?.flatMap((item) => item.surfaces));
@@ -475,30 +515,42 @@ function RoutinesDiscoverPage(props: { search: Accessor<string> }) {
     suggestionListView({
       suggestions: visible(),
       generating: list.source.generating(),
-      failed: list.source.failed(),
+      failed: list.source.failed() && !list.templates()?.length,
     });
   usePending('routine_suggestions.load', () => view().kind === 'loading');
   return (
     <section
       aria-label={t('routineSuggestions.discover')}
-      class="flex min-w-0 flex-col gap-3.5 px-4 pt-4 pb-6"
+      class="flex min-w-0 flex-col gap-3.5"
     >
-      <div class="flex min-w-0 flex-wrap items-center gap-3">
-        <Show when={areas().length > 2}>
-          <Tabs
-            aria-label={t('routineSuggestions.areaLabel')}
-            size="sm"
-            wrap
-            options={areas()}
-            value={area()}
-            onChange={setArea}
-          />
-        </Show>
-        <span class="ml-auto flex items-center gap-1 text-xs text-ink-extra-muted">
-          <SparkleIcon class="size-3 text-violet-ink" aria-hidden="true" />
-          {t('routineSuggestions.discoverHint')}
-        </span>
-      </div>
+      {/* Suggestions failed but templates stand in: say so, and offer a retry. */}
+      <Show
+        when={
+          suggestionsEnabled() &&
+          list.source.failed() &&
+          (list.templates()?.length ?? 0) > 0
+        }
+      >
+        <div
+          role="alert"
+          class="flex items-center justify-between gap-2 text-sm text-failure"
+        >
+          {t('routineSuggestions.failed')}
+          <Button variant="ghost" size="sm" onClick={list.source.retry}>
+            {t('routineSuggestions.retry')}
+          </Button>
+        </div>
+      </Show>
+      <Show when={areas().length > 2}>
+        <Tabs
+          aria-label={t('routineSuggestions.areaLabel')}
+          size="sm"
+          wrap
+          options={areas()}
+          value={area()}
+          onChange={setArea}
+        />
+      </Show>
       <SuggestionDiscoverGrid
         view={view()}
         actions={list.actions}
@@ -517,23 +569,27 @@ function RoutinesDiscoverPage(props: { search: Accessor<string> }) {
 /**
  * What the Routines page shows of suggestions: one row above the list, and
  * the Discover tab with a violet dot while it has AI picks the person hasn't
- * seen there. Undefined where suggestions are off, and on touch.
+ * seen there. Touch also offers the library when only templates are enabled.
  */
-export function useRoutinesDiscover(): Accessor<RoutinesDiscover | undefined> {
+export function useRoutinesDiscover(
+  options: { onLeave?: () => void } = {}
+): Accessor<RoutinesDiscover | undefined> {
   const enabled = useRoutineSuggestionsEnabled();
-  const source = useRoutineSuggestions();
+  const starterTemplates = useFeatureFlag(enableRoutineStarterTemplates);
+  // Touch has no unseen badge. Its Discover page subscribes when opened.
+  const source = useRoutineSuggestions(() => !isTouchDevice());
   const seen = createDiscoverSeen(useUserId());
-  const picks = () =>
-    (source.suggestions() ?? [])
-      .filter((suggestion) => suggestion.from === 'for_you')
-      .map((suggestion) => suggestion.id);
+  const picks = () => forYouPicks(source.suggestions() ?? []);
   const discover: RoutinesDiscover = {
-    row: (openDiscover) => (
+    row: (openDiscover, host) => (
       <TraceFlow
         name="routine_suggestions.list"
         attributes={{ 'routine.suggestion.placement': 'routines' }}
       >
-        <RoutinesSuggestionRow onOpenDiscover={openDiscover} />
+        <RoutinesSuggestionRow
+          onOpenDiscover={openDiscover}
+          empty={host.empty}
+        />
       </TraceFlow>
     ),
     page: (search) => (
@@ -541,11 +597,17 @@ export function useRoutinesDiscover(): Accessor<RoutinesDiscover | undefined> {
         name="routine_suggestions.list"
         attributes={{ 'routine.suggestion.placement': 'discover' }}
       >
-        <RoutinesDiscoverPage search={search} />
+        <RoutinesDiscoverPage
+          search={search}
+          onLeave={options.onLeave}
+          onShown={seen.markSeen}
+        />
       </TraceFlow>
     ),
     unseen: () => hasUnseenPicks(picks(), seen.seen()),
-    onSeen: () => seen.markSeen(picks()),
   };
-  return () => (enabled() && !isTouchDevice() ? discover : undefined);
+  return () =>
+    enabled() || (isTouchDevice() && starterTemplates().enabled)
+      ? discover
+      : undefined;
 }

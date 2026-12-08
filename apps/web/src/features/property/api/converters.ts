@@ -14,6 +14,7 @@ import type {
   ValueType,
 } from '../types';
 import { isEntityReferenceArray, isStringArray } from '../utils/typeGuards';
+import { readStoredDate, writeStoredDate } from '../utils/whole-day';
 
 /**
  * Normalized flat value type for PropertyApiValues conversion
@@ -123,10 +124,16 @@ export function entityPropertyFromApi(
           dateVal &&
           (typeof dateVal === 'string' || typeof dateVal === 'number')
         ) {
+          const hasTime =
+            'has_time' in propertyValue && propertyValue.has_time === true;
           return {
             ...baseProperty,
             valueType: 'DATE',
-            value: new Date(dateVal),
+            value:
+              typeof dateVal === 'string'
+                ? readStoredDate(dateVal, hasTime)
+                : new Date(dateVal),
+            ...(hasTime ? { hasTime: true } : {}),
           };
         }
       }
@@ -230,7 +237,8 @@ export function propertyValueToApi(
       }
       return {
         type: 'date',
-        value: apiValues.value.toISOString(),
+        value: writeStoredDate(apiValues.value, apiValues.hasTime),
+        ...(apiValues.hasTime ? { has_time: true } : {}),
       };
 
     case 'DATE_RANGE':

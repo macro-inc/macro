@@ -1,10 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { stayOnline } from '../index.ts';
 
+/**
+ * Waits on what the server and the presence report, never on the clock: each
+ * step resolves when its event happens, so a slow machine only takes longer.
+ */
 describe('stayOnline', () => {
   test('connects with the API key, pings, and reconnects after a drop', async () => {
     const seen: { key: string | null; messages: string[] }[] = [];
-    let connections = 0;
+    // The second connection has had its first ping and one from the interval.
+    const pinged = Promise.withResolvers<void>();
     const server = Bun.serve<{ index: number }>({
       port: 0,
       fetch: (request, server) => {
@@ -17,27 +22,35 @@ describe('stayOnline', () => {
           : new Response('no', { status: 400 });
       },
       websocket: {
-        open: (socket) => {
-          connections += 1;
-          // Drop the first connection, to see it come back.
-          if (connections === 1)
-            setTimeout(() => socket.close(1012, 'restart'), 20);
-        },
         message: (socket, message) => {
-          seen[socket.data.index]?.messages.push(String(message));
+          const connection = seen[socket.data.index];
+          connection?.messages.push(String(message));
+          // Drop the first connection once it has pinged, to see it come back.
+          if (socket.data.index === 0) socket.close(1012, 'restart');
+          if (
+            socket.data.index === 1 &&
+            (connection?.messages.length ?? 0) >= 2
+          )
+            pinged.resolve();
         },
       },
     });
     const changes: unknown[] = [];
+    const offline = Promise.withResolvers<void>();
     const online = stayOnline({
       apiKey: async () => 'k3y',
       url: `ws://127.0.0.1:${server.port}`,
       ping: 30,
-      onChange: (change) => changes.push(change),
+      onChange: (change) => {
+        changes.push(change);
+        // The third change: the second connection, closed by `stop`.
+        if (!change.online && changes.length > 3) offline.resolve();
+      },
     });
-    await Bun.sleep(1_300);
+
+    await pinged.promise;
     online.stop();
-    await Bun.sleep(50);
+    await offline.promise;
     server.stop(true);
 
     expect(seen.length).toBe(2);

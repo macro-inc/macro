@@ -1,7 +1,6 @@
 import {
   CollapsibleSection,
   SearchBar,
-  useViewTabHotkeys,
   ViewSidebar,
 } from '@app/components/view-shell';
 import { ViewCreateMenu } from '@app/features/command/view-create-menu';
@@ -14,10 +13,9 @@ import { PrStatusIcon } from '@block-pr/component/PrStatus';
 import { PR_ORIGIN_LABELS, type PrOriginTool } from '@block-pr/data/pr-origin';
 import {
   type PrForeignEntityData,
-  prForeignEntityQueryOptions,
+  usePrForeignEntityQuery,
 } from '@block-pr/data/queries';
 import { prDisplayName } from '@block-pr/util/prKey';
-import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import {
   canOpenInNewTab,
   openInNewTab,
@@ -42,7 +40,6 @@ import {
 } from '@queries/favorites/favorites';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { makePersisted } from '@solid-primitives/storage';
-import { useQueries } from '@tanstack/solid-query';
 import { TagDot } from '@ui';
 import { type Component, createMemo, createSignal, For, Show } from 'solid-js';
 import {
@@ -132,6 +129,28 @@ function ReviewFavoriteRow(props: {
   );
 }
 
+function ReviewFavoriteItem(props: {
+  favorite: Favorite;
+  onOpenReview: (id: string, newSplit: boolean) => void;
+  activeForeignEntityId?: string;
+}) {
+  const query = usePrForeignEntityQuery(() => props.favorite.entityId);
+  const data = () => (query.isPending ? undefined : query.data);
+
+  return (
+    <Show when={data()}>
+      {(pullRequest) => (
+        <ReviewFavoriteRow
+          favorite={props.favorite}
+          data={pullRequest()}
+          onOpenReview={props.onOpenReview}
+          activeForeignEntityId={props.activeForeignEntityId}
+        />
+      )}
+    </Show>
+  );
+}
+
 function ReviewFavorites(props: {
   onOpenReview: (id: string, newSplit: boolean) => void;
   activeForeignEntityId?: string;
@@ -142,23 +161,12 @@ function ReviewFavorites(props: {
       .filter((favorite) => favorite.entityType === 'foreign_entity')
       .sort((left, right) => left.sortOrder - right.sortOrder)
   );
-  const queries = useQueries(() => ({
-    queries: favorites().map((favorite) =>
-      prForeignEntityQueryOptions(favorite.entityId)
-    ),
-  }));
-  const pullRequests = () =>
-    favorites().flatMap((favorite, index) => {
-      const query = queries[index];
-      const data = query?.isPending ? undefined : query?.data;
-      return data?.id === favorite.entityId ? [{ favorite, data }] : [];
-    });
   const [open, setOpen] = makePersisted(createSignal(true), {
     name: 'reviews-favorites-open',
   });
 
   return (
-    <Show when={pullRequests().length > 0}>
+    <Show when={favorites().length > 0}>
       <CollapsibleSection.Root
         sectionId="favorites"
         sectionLabel="Favorites"
@@ -173,11 +181,10 @@ function ReviewFavorites(props: {
         </CollapsibleSection.Header>
         <CollapsibleSection.Content>
           <ViewSidebar.Nav aria-label="Favorite pull requests">
-            <For each={pullRequests()}>
-              {({ favorite, data }) => (
-                <ReviewFavoriteRow
+            <For each={favorites()}>
+              {(favorite) => (
+                <ReviewFavoriteItem
                   favorite={favorite}
-                  data={data}
                   onOpenReview={props.onOpenReview}
                   activeForeignEntityId={props.activeForeignEntityId}
                 />
@@ -321,15 +328,6 @@ export function ReviewsSidebar(props: {
   onOpenReview: (id: string, newSplit: boolean) => void;
   activeForeignEntityId?: string;
 }) {
-  const panel = useSplitPanelOrThrow();
-  useViewTabHotkeys({
-    scopeId: panel.splitHotkeyScope,
-    enabled: panel.isPanelActive,
-    ids: () => [...REVIEWS_SCOPES],
-    activeId: () => props.scope,
-    setActiveId: props.onScopeChange,
-  });
-
   return (
     <ViewSidebar.Root reorderId="reviews" aria-label="Reviews navigation">
       <ViewSidebar.Header>

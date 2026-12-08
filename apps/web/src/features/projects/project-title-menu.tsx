@@ -1,12 +1,16 @@
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import type { BlockTool } from '@components/app/block-tool';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
+import { enableProjectFolders } from '@core/constant/featureFlags';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PriorityIcon from '@icon/system/regular/chart-bar.svg';
 import StatusIcon from '@icon/system/regular/circle-dashed.svg';
+import FolderIcon from '@icon/system/regular/folder.svg';
+import LayoutIcon from '@icon/system/regular/layout.svg';
 import RenameIcon from '@icon/system/regular/note-pencil.svg';
 import ShareIcon from '@icon/system/regular/share-network.svg';
 import SquaresFourIcon from '@icon/system/regular/squares-four.svg';
@@ -15,8 +19,10 @@ import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { formatOptionValue } from '@property/utils/formatting';
 import { type ManagedDialogProps, openDialog } from '@ui';
-import { createSignal, getOwner, Show } from 'solid-js';
+import { createSignal, getOwner, onCleanup, Show } from 'solid-js';
+import { ProjectTemplateEditorDialog } from '../project-templates/views/project-template-controls';
 import { DeleteProjectsDialog } from './components/delete-projects-dialog';
+import { MoveProjectFolderDialog } from './components/project-location-picker';
 import { RenameProjectDialog } from './components/rename-project-dialog';
 import {
   type ProjectSource,
@@ -30,6 +36,7 @@ import {
   type ProjectSection,
 } from './core/project';
 import { openProject } from './open-project';
+import { createShownProjectDelete } from './primitives/delete-shown-project';
 import { MobileProjectTitleMenu } from './views/mobile/project-title-menu';
 import { ProjectTitleMenuView } from './views/project-title-menu';
 
@@ -39,11 +46,18 @@ type ProjectTitleMenuProps = {
   commands: ReturnType<ProjectsContext['createCommands']>;
   section: ProjectSection;
   onShare(): void;
-  onDelete(): void;
+  onDelete(projectId: string): void;
 };
 
 export type ProjectTitleMenuActions = Record<
-  'openInNewSplit' | 'rename' | 'status' | 'priority' | 'share' | 'remove',
+  | 'openInNewSplit'
+  | 'rename'
+  | 'moveToFolder'
+  | 'saveTemplate'
+  | 'status'
+  | 'priority'
+  | 'share'
+  | 'remove',
   BlockTool
 >;
 
@@ -53,9 +67,16 @@ export type ProjectTitleMenuViewProps = {
 };
 
 export function ProjectTitleMenu(props: ProjectTitleMenuProps) {
-  const definitions = useProjectsContext().createPropertyDefinitionsSource();
+  const context = useProjectsContext();
+  const definitions = context.createPropertyDefinitionsSource();
+  const projectFoldersFlag = useFeatureFlag(enableProjectFolders);
+  const [capturingTemplate, setCapturingTemplate] = createSignal(false);
   const layout = useSplitLayout();
   const owner = getOwner();
+  let alive = true;
+  onCleanup(() => {
+    alive = false;
+  });
   const definition = (id: string) =>
     definitions
       .properties()
@@ -75,8 +96,8 @@ export function ProjectTitleMenu(props: ProjectTitleMenuProps) {
         values: [optionId],
       });
     } catch (error) {
+      // saveProperty has told the person why.
       console.error('Failed to update project', error);
-      toast.failure(`Could not update ${property.displayName.toLowerCase()}`);
     }
   };
   const renameProject = async (name: string) => {
@@ -91,33 +112,42 @@ export function ProjectTitleMenu(props: ProjectTitleMenuProps) {
       onRename={renameProject}
     />
   );
-  const DeleteDialog = (dialog: ManagedDialogProps) => {
-    const [error, setError] = createSignal<string>();
-    const deleteProject = async () => {
-      if (!canDeleteProject(props.project)) {
-        setError('Only the project owner can delete it.');
-        return;
-      }
-      const projectId = props.project.id;
-      setError(undefined);
-      try {
-        await props.commands.delete(projectId);
-        if (props.project.id === projectId) props.onDelete();
-        dialog.onOpenChange(false);
-      } catch (error) {
-        if (props.project.id !== projectId) return;
-        setError(
-          error instanceof Error ? error.message : 'Could not delete project.'
+  const MoveFolderDialog = (dialog: ManagedDialogProps) => (
+    <MoveProjectFolderDialog
+      open={dialog.open}
+      onOpenChange={dialog.onOpenChange}
+      project={props.project}
+      onMove={async (parentFolderId) => {
+        if (!props.commands.moveToFolder) return;
+        await props.commands.moveToFolder(props.project.id, parentFolderId);
+        toast.success(
+          parentFolderId
+            ? t('drive.toastMoved', {
+                count: 1,
+                destination: t('drive.folders'),
+              })
+            : t('drive.toastMovedToRoot', { count: 1 })
         );
-      }
-    };
+      }}
+    />
+  );
+  const DeleteDialog = (dialog: ManagedDialogProps) => {
+    const onDelete = props.onDelete;
+    const deletion = createShownProjectDelete({
+      project: () => props.project,
+      remove: (projectId) => props.commands.delete(projectId),
+      onDeleted: (projectId) => {
+        dialog.onOpenChange(false);
+        onDelete(projectId);
+      },
+    });
     return (
       <DeleteProjectsDialog
         count={1}
         pending={props.commands.pending()}
-        error={error()}
+        error={deletion.error()}
         onOpenChange={dialog.onOpenChange}
-        onDelete={() => fireAndForget(deleteProject(), 'projects')}
+        onDelete={() => fireAndForget(deletion.run(), 'projects')}
       />
     );
   };
@@ -139,6 +169,44 @@ export function ProjectTitleMenu(props: ProjectTitleMenuProps) {
       }));
     },
   });
+  const saveAsTemplate = async () => {
+    const templates = context.templates;
+    if (!templates?.enabled() || capturingTemplate() || definitions.loading())
+      return;
+    const viewer = templates.userId();
+    const id = props.project.id;
+    setCapturingTemplate(true);
+    try {
+      const contents = await templates.capture(id);
+      if (
+        !alive ||
+        !templates.enabled() ||
+        templates.userId() !== viewer ||
+        props.project.id !== id
+      )
+        return;
+      openDialog(
+        ProjectTemplateEditorDialog,
+        {
+          capabilities: templates,
+          context,
+          definitions: definitions.properties(),
+          contents,
+        },
+        { owner }
+      );
+    } catch {
+      if (
+        alive &&
+        templates.enabled() &&
+        templates.userId() === viewer &&
+        props.project.id === id
+      )
+        toast.failure(t('create.projectTemplateError'));
+    } finally {
+      if (alive) setCapturingTemplate(false);
+    }
+  };
   const actions: ProjectTitleMenuActions = {
     openInNewSplit: {
       label: () => t('entityActions.openInNewSplit'),
@@ -165,6 +233,36 @@ export function ProjectTitleMenu(props: ProjectTitleMenuProps) {
         );
       },
       condition: () => canEditProject(props.project),
+    },
+    moveToFolder: {
+      label: () => t('drive.moveProjectToFolder'),
+      icon: FolderIcon,
+      group: 'file',
+      action: () => {
+        openDialog(
+          MoveFolderDialog,
+          {},
+          {
+            owner,
+            key: `project-title:move:${props.project.id}`,
+          }
+        );
+      },
+      condition: () =>
+        !projectFoldersFlag().loading &&
+        projectFoldersFlag().enabled &&
+        canDeleteProject(props.project) &&
+        Boolean(props.commands.moveToFolder),
+    },
+    saveTemplate: {
+      label: () => t('create.projectTemplateSaveAs'),
+      icon: LayoutIcon,
+      group: 'file',
+      condition: () =>
+        Boolean(context.templates?.enabled()) &&
+        !capturingTemplate() &&
+        !definitions.loading(),
+      action: () => fireAndForget(saveAsTemplate(), 'project-templates'),
     },
     status: optionTool(
       SYSTEM_PROPERTY_IDS.STATUS,

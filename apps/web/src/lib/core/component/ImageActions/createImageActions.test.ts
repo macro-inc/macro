@@ -41,4 +41,17 @@ describe('createImageActions', () => {
     await copyAndFetch(src);
     expect(platformFetch).toHaveBeenCalledWith(src, undefined);
   });
+
+  it('resolves to whether the image was copied, so its button can check', async () => {
+    const actions = createRoot(() =>
+      createImageActions({
+        src: () => 'https://x.test/a.png',
+        imageId: () => 'a',
+      })
+    );
+    copyImageToClipboard.mockResolvedValueOnce(true);
+    expect(await actions.copyToClipboard()).toBe(true);
+    copyImageToClipboard.mockResolvedValueOnce(false);
+    expect(await actions.copyToClipboard()).toBe(false);
+  });
 });

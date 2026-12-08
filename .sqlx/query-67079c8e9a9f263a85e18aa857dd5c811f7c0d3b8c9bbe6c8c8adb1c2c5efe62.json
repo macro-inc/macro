@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT folder_id, uid_validity, after_uid, rebuild\n            FROM imap_location_retirements\n            WHERE link_id = $1\n            ORDER BY folder_id, uid_validity\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folder_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "uid_validity",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "after_uid",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "rebuild",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "67079c8e9a9f263a85e18aa857dd5c811f7c0d3b8c9bbe6c8c8adb1c2c5efe62"
+}

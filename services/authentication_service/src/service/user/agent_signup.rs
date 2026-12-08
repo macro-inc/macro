@@ -4,5 +4,6 @@
 /// FusionAuth user metadata key marking a signup that asked for an agent.
 pub(crate) const AGENT_SIGNUP_DATA_KEY: &str = "isAgent";
 
-/// Name of the API key shown during agent setup. Repeating setup replaces it.
+/// Name of the API key shown during agent setup. Repeating setup keeps it,
+/// unless the agent asks for a new one.
 pub(crate) const AGENT_SIGNUP_KEY_NAME: &str = "Agent signup";

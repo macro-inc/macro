@@ -1,3 +1,4 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import {
   type CallSoundId,
@@ -13,42 +14,81 @@ const START_DELAY_S = 0.01;
 /** A blocked resume or device switch must not queue a cue for the next gesture. */
 const MAX_CUE_DELAY_MS = 250;
 
-/** Calls own an output; notifications keep using the system-default output. */
+/**
+ * Calls own an output; notifications keep using the system-default output.
+ *
+ * A chosen speaker is reached through a media element (the same output API
+ * as LiveKit, which also covers browsers with HTMLMediaElement.setSinkId but
+ * not AudioContext.setSinkId). A playing media element makes WebKit take the
+ * iOS audio session for playback, which pauses other apps' music, while a bare
+ * AudioContext only mixes with it. So the element plays only while a call has
+ * a speaker chosen, and cues go straight to the default output otherwise.
+ */
 export function createSoundPlayer(outputDeviceId?: () => string | null) {
   let context: AudioContext | undefined;
-  let destination: AudioNode | undefined;
+  let stream: MediaStreamAudioDestinationNode | undefined;
   let output: HTMLAudioElement | undefined;
   let routing: Promise<void> | undefined;
+  let starting: Promise<void> | undefined;
   let disposed = false;
+  /** Whether the context may stay running between cues. */
+  let keepRunning = false;
+  /** Cues waiting to start plus tones still sounding. */
+  let busy = 0;
+  /** Suspends not yet settled; the context may still report "running". */
+  let suspending = 0;
 
   function audioContext(): AudioContext | undefined {
     if (disposed) return undefined;
     if (context) return context;
     if (typeof AudioContext === 'undefined') return undefined;
     context = new AudioContext();
-    destination = context.destination;
-
-    // Use the same output API as LiveKit, including browsers that support
-    // HTMLMediaElement.setSinkId but not AudioContext.setSinkId.
-    if (outputDeviceId && 'setSinkId' in HTMLMediaElement.prototype) {
-      const stream = context.createMediaStreamDestination();
-      destination = stream;
-      output = new Audio();
-      output.srcObject = stream.stream;
-    }
     return context;
   }
 
+  /** The speaker cues must reach, or null for the default output. */
+  function chosenOutput(): string | null {
+    if (!outputDeviceId || !('setSinkId' in HTMLMediaElement.prototype)) {
+      return null;
+    }
+    return outputDeviceId() || null;
+  }
+
+  /** The element feeding the chosen speaker, created on first use. */
+  function routedOutput(current: AudioContext): HTMLAudioElement {
+    if (!stream || !output) {
+      stream = current.createMediaStreamDestination();
+      output = new Audio();
+      output.srcObject = stream.stream;
+    }
+    return output;
+  }
+
   async function routeOutput(): Promise<void> {
-    if (!output || !outputDeviceId) return;
     // Serialize switches and re-read the selection after each await so an old
     // switch can never overwrite the newest speaker selection.
-    while (!disposed && output.sinkId !== (outputDeviceId() ?? '')) {
-      await output.setSinkId(outputDeviceId() ?? '');
+    while (!disposed && output) {
+      const deviceId = chosenOutput();
+      if (!deviceId) {
+        // Hand the audio session back once no speaker is chosen.
+        output.pause();
+        return;
+      }
+      if (output.sinkId === deviceId) return;
+      await output.setSinkId(deviceId);
     }
   }
 
-  async function syncOutput(): Promise<void> {
+  /** Tones scheduled before the element plays would be lost, so cues wait. */
+  async function startOutput(element: HTMLAudioElement): Promise<void> {
+    try {
+      await element.play();
+    } finally {
+      starting = undefined;
+    }
+  }
+
+  async function routeSerialized(): Promise<void> {
     if (routing) return routing;
     routing = routeOutput();
     try {
@@ -58,15 +98,70 @@ export function createSoundPlayer(outputDeviceId?: () => string | null) {
     }
   }
 
+  /** Start or stop the chosen speaker's element to match the selection. */
+  async function syncOutput(): Promise<void> {
+    if (disposed) return;
+    if (!chosenOutput()) {
+      // Hand the audio session back as soon as no speaker is chosen, even
+      // while an earlier switch is still settling.
+      output?.pause();
+      return;
+    }
+
+    // A speaker chosen after audio was unlocked starts its element now, so
+    // the call's first cue is not dropped while the element starts.
+    const element = context ? routedOutput(context) : undefined;
+    if (element?.paused) starting = startOutput(element);
+    await Promise.all([starting, routeSerialized()]);
+  }
+
+  /**
+   * A running AudioContext holds the device's audio output (on iOS, the audio
+   * session, which keeps a backgrounded app awake), so it runs only while a
+   * cue sounds or while its owner keeps it ready for the next one.
+   */
+  function release() {
+    if (disposed || keepRunning || busy > 0 || !context) return;
+    if (context.state === 'closed') return;
+    // Suspending a suspended context is a no-op, and an unlock still settling
+    // resumes first, so this always ends suspended.
+    fireAndForget(suspend(context), 'audio-suspend');
+  }
+
+  /** WebKit reports "running" until a suspend settles, so track it here. */
+  async function suspend(current: AudioContext): Promise<void> {
+    suspending += 1;
+    try {
+      await current.suspend();
+    } finally {
+      suspending -= 1;
+    }
+  }
+
+  /** Keep the context running between cues, or suspend it once it is idle. */
+  function setKeepRunning(keep: boolean) {
+    keepRunning = keep;
+    release();
+  }
+
+  function settle() {
+    busy -= 1;
+    release();
+  }
+
   /** Call synchronously inside the gesture, before any network/media awaits. */
   async function unlock(): Promise<void> {
     const current = audioContext();
     if (!current || current.state === 'closed') return;
-    // Start both gated APIs before awaiting either. "interrupted" also needs
-    // resume on Safari after the OS temporarily takes the audio device.
-    const resume = current.state === 'running' ? undefined : current.resume();
-    const play = output?.paused ? output.play() : undefined;
-    await Promise.all([resume, play, syncOutput()]);
+    // Start both gated APIs before awaiting either: syncOutput starts the
+    // chosen speaker's element synchronously. "interrupted" also needs resume
+    // on Safari after the OS temporarily takes the audio device.
+    // A suspend still settling would win over a skipped resume.
+    const resume =
+      current.state === 'running' && suspending === 0
+        ? undefined
+        : current.resume();
+    await Promise.all([resume, syncOutput()]);
   }
 
   async function play(
@@ -74,6 +169,18 @@ export function createSoundPlayer(outputDeviceId?: () => string | null) {
     volume: number
   ): Promise<void> {
     if (disposed || volume <= 0) return;
+    busy += 1;
+    try {
+      await playCue(id, volume);
+    } finally {
+      settle();
+    }
+  }
+
+  async function playCue(
+    id: NotificationSoundId | CallSoundId,
+    volume: number
+  ): Promise<void> {
     await Telemetry.span('audio.cue.play', async (span) => {
       span.setAttr('audio.cue', id);
       const requestedAt = performance.now();
@@ -89,9 +196,14 @@ export function createSoundPlayer(outputDeviceId?: () => string | null) {
         clearTimeout(timeout);
       }
       const current = context;
-      if (disposed || !current || !destination) return;
+      if (disposed || !current) return;
+      const routed = chosenOutput() !== null;
+      const destination = routed ? stream : current.destination;
+      if (!destination) return;
       const expired = performance.now() - requestedAt >= MAX_CUE_DELAY_MS;
-      const outputReady = !output || (!output.paused && !routing);
+      const outputReady =
+        !routed ||
+        (output !== undefined && !output.paused && !starting && !routing);
       if (expired || current.state !== 'running' || !outputReady) {
         span.setAttr('audio.outcome', 'not-ready');
         return;
@@ -125,9 +237,11 @@ export function createSoundPlayer(outputDeviceId?: () => string | null) {
           );
         }
         oscillator.connect(gain);
+        busy += 1;
         oscillator.onended = () => {
           oscillator.disconnect();
           gain.disconnect();
+          settle();
         };
         oscillator.start(toneStart);
         oscillator.stop(toneEnd);
@@ -145,9 +259,11 @@ export function createSoundPlayer(outputDeviceId?: () => string | null) {
     if (context && context.state !== 'closed') await context.close();
   }
 
-  return { unlock, play, syncOutput, dispose };
+  return { unlock, play, syncOutput, setKeepRunning, dispose };
 }
 
-const NOTIFICATION_PLAYER = createSoundPlayer();
-export const unlockNotificationSounds = NOTIFICATION_PLAYER.unlock;
-export const playNotificationSound = NOTIFICATION_PLAYER.play;
+export type SoundPlayer = ReturnType<typeof createSoundPlayer>;
+
+/** Notification sounds and settings previews share one context. */
+export const NOTIFICATION_SOUND_PLAYER = createSoundPlayer();
+export const playNotificationSound = NOTIFICATION_SOUND_PLAYER.play;

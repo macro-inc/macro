@@ -4,10 +4,13 @@ use axum::Extension;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use email::domain::mailbox::lifecycle::InboxActor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::{EmptyResponse, ErrorResponse};
-use models_email::email::service::link::Link;
+use email_core::mailbox::lifecycle::InboxActor;
+use email_types::email::service::link::Link;
+use shared_types::response::{EmptyResponse, ErrorResponse};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Disables inbox syncing for the selected inbox.
 ///

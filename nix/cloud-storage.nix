@@ -70,30 +70,33 @@
       sqlxFilter = path: _type: builtins.match ".*\\.sqlx/.*\\.json$" path != null;
       pdfiumFilter = path: _type: builtins.match ".*pdfium-lib/.*\\.(so|dylib)$" path != null;
       # `.sh` is required so `include_str!` of
-      # `crates/agent_harness/container/ensure_ready.sh` survives the prune;
+      # `crates/ai/sessions/agent_harness/container/ensure_ready.sh` survives the prune;
       # `.ttf` and `.xml` for the fonts and preset shape definitions that
-      # `crates/pptx_engine` embeds with `include_bytes!`; `.graphql` for the
-      # `static_assets/schema.graphql` that `cache-core`'s build script reads;
+      # `crates/engines/pptx/pptx_engine` embeds with `include_bytes!`; `.graphql` for the
+      # `static_assets/schema.graphql` that `cache-schema`'s build script reads;
       # `.jsonl` for the recorded sessions `agent_fold` tests embed; `.mjs`
       # for the Deno bootstrap and timer shims; `.lua` for the Redis scripts
-      # `crates/rate_limit` embeds;
+      # `crates/platform/http/rate_limit` embeds;
       # `.proto` for the protobuf files the `whatsmeow_proto` and
-      # `whatsmeow_signal` build scripts compile.
+      # `whatsmeow_signal` build scripts compile; `.schema` for the marker
+      # `cache-core` embeds with `include_bytes!`.
       assetFilter =
         path: _type:
-        builtins.match ".*\\.(md|html|txt|json|jsonl|canvas|sql|sh|ttf|xml|graphql|mjs|proto|lua)$" path != null;
-      # `crates/routine_program` embeds its catalog programs with `include_str!`.
+        builtins.match ".*\\.(md|html|txt|json|jsonl|canvas|sql|sh|ttf|xml|graphql|mjs|proto|lua|schema)$" path != null
+        # The engine embeds its verified mail-provider catalog.
+        || pkgs.lib.hasSuffix "/crates/email/imap_engine/catalog/providers.toml" (toString path);
+      # `crates/ai/routines/routine_program` embeds its catalog programs with `include_str!`.
       # Only these `.ts` files: matching every `.ts` would pull the web app into
       # the Rust source hash.
       routineCatalogFilter =
-        path: _type: builtins.match ".*/crates/routine_program/src/catalog/[^/]*\\.ts$" (toString path) != null;
+        path: _type: builtins.match ".*/crates/ai/routines/routine_program/src/catalog/[^/]*\\.ts$" (toString path) != null;
       # Rust templates (askama, minijinja) include their stylesheets, such as
-      # `services/mcp_auth_proxy/templates/broker_page.css`. Only `templates/`
+      # `services/mcp_auth_proxy_service/templates/broker_page.css`. Only `templates/`
       # stylesheets under Rust crates and services: matching every `.css` would
       # pull the web app into the Rust source hash.
       templateCssFilter =
         path: _type:
-        builtins.match ".*/(crates|services)/[^/]+/templates/.*\\.css$" (toString path) != null;
+        builtins.match ".*/(crates|services)/(.+/)?[^/]+/templates/.*\\.css$" (toString path) != null;
       # Rust local HTTP clients embed only the public proxy CA, never its keys.
       localCaFilter = path: _type: pkgs.lib.hasSuffix "/infra/local/certs/ca.pem" (toString path);
       binFilter = path: _type: builtins.match ".*\\.bin$" path != null;
@@ -150,6 +153,34 @@
       # pruned sources; only changes when a manifest or the lock changes.
       deployDummySrc = craneLib.mkDummySrc { inherit src; };
 
+      # The [patch.crates-io] crates kept under vendor/, read from the root
+      # manifest so a new one is covered without touching this file.
+      vendoredPatchDirs = builtins.filter (dir: pkgs.lib.hasPrefix "vendor/" dir) (
+        map (patch: patch.path or "") (
+          builtins.attrValues ((builtins.fromTOML (builtins.readFile ../Cargo.toml)).patch.crates-io or { })
+        )
+      );
+      isVendoredPatch =
+        rel:
+        rel == "vendor"
+        || builtins.any (dir: rel == dir || pkgs.lib.hasPrefix (dir + "/") rel) vendoredPatchDirs;
+      vendoredPatchesSrc = pkgs.lib.cleanSourceWith {
+        src = ../.;
+        name = "cloud-storage-vendored-patches";
+        filter = path: _type: isVendoredPatch (pkgs.lib.removePrefix ((toString ../.) + "/") (toString path));
+      };
+
+      # What every buildDepsOnly compiles: mkDummySrc stubs every path crate,
+      # the patched ones under vendor/ too, and crates.io crates compile
+      # against those (sqlx-macros-core uses sqlx-postgres's items), so they
+      # keep their real sources. Only the vendored crates, not rootDepsSrc,
+      # so a .sqlx or asset change leaves the deps artifacts cached.
+      depsDummySrc = pkgs.runCommand "cloud-storage-deps-dummy-src" { } ''
+        cp -rT ${deployDummySrc} $out
+        chmod -R +w $out
+        cp -rfT ${vendoredPatchesSrc} $out
+      '';
+
       # Real sources of one workspace crate dir, same filter as the full tree
       # (keeps per-crate assets: pdfium blobs, .sql migrations, templates).
       crateDirSrc =
@@ -158,6 +189,28 @@
           src = ../. + "/${dir}";
           filter = srcFilter;
           name = "crate-${builtins.replaceStrings [ "/" ] [ "-" ] dir}";
+        };
+
+      # A hexagonal family's root (`crates/<group>/<name>`, no manifest of its
+      # own) holds files its layer crates embed, such as the IMAP provider
+      # catalog or the code-mode skill. The closure map lists it beside the
+      # layer crates; this copies it without its `core`/`inbound`/`outbound`/
+      # `cli` directories, which come from their own entries (or stay stubs).
+      isFamilyRoot = dir: !(builtins.pathExists (../. + "/${dir}/Cargo.toml"));
+      familyRootSrc =
+        dir:
+        let
+          root = toString (../. + "/${dir}");
+        in
+        pkgs.lib.cleanSourceWith {
+          src = ../. + "/${dir}";
+          filter =
+            path: type:
+            !(builtins.any (
+              layer: toString path == "${root}/${layer}" || pkgs.lib.hasPrefix "${root}/${layer}/" (toString path)
+            ) [ "core" "inbound" "outbound" "cli" ])
+            && srcFilter path type;
+          name = "family-${builtins.replaceStrings [ "/" ] [ "-" ] dir}";
         };
 
       # Workspace-root files that crates read across crate boundaries: the
@@ -183,11 +236,7 @@
           || (pkgs.lib.hasPrefix ".sqlx/" rel)
           || (rel == "static_assets")
           || (pkgs.lib.hasPrefix "static_assets/" rel)
-          || (rel == "vendor")
-          || (rel == "vendor/utoipa-swagger-ui")
-          || (pkgs.lib.hasPrefix "vendor/utoipa-swagger-ui/" rel)
-          || (rel == "vendor/chrono-tz")
-          || (pkgs.lib.hasPrefix "vendor/chrono-tz/" rel)
+          || (isVendoredPatch rel)
           || (
             type == "regular"
             && !(pkgs.lib.hasInfix "/" rel)
@@ -205,18 +254,30 @@
               "No '${rootPackage}' entry in .github/workspace-dep-closures.json; "
               + "run `just hakari` from the repository root and commit the result."
             ));
-          overlays = pkgs.lib.concatMapStrings (dir: ''
-            rm -rf "$out/${dir}"
-            cp -rT ${crateDirSrc dir} "$out/${dir}"
-            chmod -R +w "$out/${dir}"
-          '') dirs;
+          # A family root is merged in, not replaced: its layer directories
+          # already hold the stubs (or overlays) of every member.
+          overlays = pkgs.lib.concatMapStrings (
+            dir:
+            if isFamilyRoot dir then
+              ''
+                mkdir -p "$out/${dir}"
+                cp -rT ${familyRootSrc dir} "$out/${dir}"
+                chmod -R +w "$out/${dir}"
+              ''
+            else
+              ''
+                rm -rf "$out/${dir}"
+                cp -rT ${crateDirSrc dir} "$out/${dir}"
+                chmod -R +w "$out/${dir}"
+              ''
+          ) dirs;
         in
         pkgs.runCommand "cloud-storage-src-${pname}" { } ''
           cp -rT ${deployDummySrc} $out
           chmod -R +w $out
           cp -rfT ${rootDepsSrc} $out
           chmod -R +w $out
-          ${pkgs.lib.optionalString (builtins.elem "crates/agent_git" dirs) ''
+          ${pkgs.lib.optionalString (builtins.elem "crates/ai/teammates/agent_git/core" dirs) ''
             mkdir -p $out/packages
             rm -rf $out/packages/starter-agent
             cp -rT ${starterAgentSrc} $out/packages/starter-agent
@@ -226,7 +287,7 @@
         '';
 
       # ── Code-mode assets ──────────────────────────────────────────
-      # crates/code_mode_assets embeds the Deno SDK bundle and agent SDK docs.
+      # crates/ai/code_mode/code_mode_assets embeds the Deno SDK bundle and agent SDK docs.
       # Its build script runs the generator itself unless CODE_MODE_ASSETS_DIR
       # names prebuilt assets, as every Nix build of it does: the sandbox has
       # no network for a bun install. Keep this filter in step with the build
@@ -330,6 +391,7 @@
       cargoArtifacts = craneLib.buildDepsOnly (
         commonArgs
         // {
+          dummySrc = depsDummySrc;
           cargoExtraArgs = "--locked --all-features";
         }
       );
@@ -609,6 +671,7 @@
       deployCargoArtifacts = craneLib.buildDepsOnly (
         commonArgs
         // {
+          dummySrc = depsDummySrc;
           pname = "cloud-storage-deploy-deps";
           doCheck = false;
           # buildDepsOnly runs a cargo check in buildPhase by default; keep this
@@ -630,7 +693,7 @@
           commonArgs
           # Only services that embed the assets depend on them, so an SDK
           # change leaves the other deploy derivations cached.
-          // pkgs.lib.optionalAttrs (builtins.elem "crates/code_mode_assets" (
+          // pkgs.lib.optionalAttrs (builtins.elem "crates/ai/code_mode/code_mode_assets" (
             workspaceDepClosures.${packageName} or [ ]
           )) codeModeAssetsEnv
           // {
@@ -655,15 +718,16 @@
           }
         );
 
-      # The daemons baked into the Macro computer image (nix/macro-box), built
-      # like the deploy leaves: a pruned source, so only a change in their own
-      # crate closure rebuilds them, over third-party deps compiled once per
-      # Cargo.lock. A local stack with `--computers docker` builds these on
-      # every `run_local`.
+      # The daemons baked into the Macro computer image (nix/macro-box). A local
+      # stack with `--computers docker` builds these on every `run_local`, so
+      # they build from a workspace pruned to their own dependency closure
+      # (nix-support/pruned-cargo-workspace.nix): their third-party deps only
+      # rebuild when a guest crate's manifest or a package it locks changes,
+      # not on every dependency bump elsewhere in the repository.
       guestBinaryDefinitions = [
         {
           pname = "macrod";
-          packageName = "coding_agent_worker";
+          packageName = "macrod";
         }
         {
           pname = "harnessd";
@@ -671,14 +735,34 @@
         }
       ];
 
-      guestCargoArtifacts = craneLib.buildDepsOnly (
+      guestWorkspace = import ../nix-support/pruned-cargo-workspace.nix { inherit pkgs craneLib; } {
+        name = "macro-box-guest";
+        root = ../.;
+        memberDirs = builtins.concatMap (
+          def: workspaceDepClosures.${def.packageName}
+        ) guestBinaryDefinitions;
+        inherit crateDirSrc familyRootSrc rootDepsSrc;
+        outputHashes = import ../nix-support/root-cargo-output-hashes.nix;
+      };
+
+      guestCommonArgs =
         commonArgs
+        // guestWorkspace.lockCheck
         // {
+          inherit (guestWorkspace) src cargoVendorDir;
+        };
+
+      guestCargoArtifacts = craneLib.buildDepsOnly (
+        guestCommonArgs
+        // {
+          inherit (guestWorkspace) dummySrc;
           pname = "macro-box-guest-deps";
           doCheck = false;
           cargoCheckCommand = "true";
+          # No --locked: the pruned lock is not cargo's own serialization.
+          # The vendored sources hold exactly its versions.
           cargoExtraArgs =
-            "--locked "
+            "--offline "
             + pkgs.lib.concatMapStringsSep " " (
               def: "--package ${def.packageName} --bin ${def.pname}"
             ) guestBinaryDefinitions;
@@ -689,13 +773,12 @@
       guestBinaryPackage =
         { pname, packageName }:
         craneLib.buildPackage (
-          commonArgs
+          guestCommonArgs
           // {
-            src = prunedDeploySrc "guest-${pname}" packageName;
             cargoArtifacts = guestCargoArtifacts;
             pname = "macro-box-${pname}";
             doCheck = false;
-            cargoExtraArgs = "--locked --package ${packageName} --bin ${pname}";
+            cargoExtraArgs = "--offline --package ${packageName} --bin ${pname}";
             CARGO_PROFILE = "release";
             installPhaseCommand = ''
               install -Dm0755 target/release/${pname} "$out/bin/${pname}"
@@ -708,6 +791,51 @@
           name = "macro-box-${def.pname}";
           value = guestBinaryPackage def;
         }) guestBinaryDefinitions
+      );
+
+      # The teammate guest daemon (`teammates_admin guest serve`), baked into
+      # the Macro computer image beside macrod. Its own pruned workspace and
+      # deps: it builds with no features, so without the operator
+      # subcommands and the harness's domain crates (no sqlx, axum or AWS),
+      # which one cargo run with macrod's default features can't express.
+      teammateGuestWorkspace = import ../nix-support/pruned-cargo-workspace.nix { inherit pkgs craneLib; } {
+        name = "macro-box-teammate-guest";
+        root = ../.;
+        memberDirs = workspaceDepClosures.teammates_admin;
+        inherit crateDirSrc familyRootSrc rootDepsSrc;
+        outputHashes = import ../nix-support/root-cargo-output-hashes.nix;
+      };
+
+      teammateGuestCommonArgs =
+        commonArgs
+        // teammateGuestWorkspace.lockCheck
+        // {
+          inherit (teammateGuestWorkspace) src cargoVendorDir;
+          # No --locked: the pruned lock is not cargo's own serialization.
+          cargoExtraArgs = "--offline --no-default-features --package teammates_admin --bin teammates_admin";
+          CARGO_PROFILE = "release";
+          doCheck = false;
+        };
+
+      teammateGuestCargoArtifacts = craneLib.buildDepsOnly (
+        teammateGuestCommonArgs
+        // {
+          inherit (teammateGuestWorkspace) dummySrc;
+          pname = "macro-box-teammate-guest-deps";
+          cargoCheckCommand = "true";
+        }
+      );
+
+      teammateGuestPackage = craneLib.buildPackage (
+        teammateGuestCommonArgs
+        // {
+          pname = "macro-box-teammate-guest";
+          cargoArtifacts = teammateGuestCargoArtifacts;
+          installPhaseCommand = ''
+            install -Dm0755 target/release/teammates_admin "$out/bin/teammates_admin"
+          '';
+          meta.mainProgram = "teammates_admin";
+        }
       );
 
       deployServiceBinaryPackages = pkgs.lib.listToAttrs (
@@ -953,6 +1081,7 @@
       lambdaDeployCargoArtifacts = craneLib.buildDepsOnly (
         lambdaCommonArgs
         // {
+          dummySrc = depsDummySrc;
           pname = "cloud-storage-lambda-deps";
           doCheck = false;
           # buildDepsOnly runs a cargo check in buildPhase by default; keep this
@@ -996,7 +1125,7 @@
                 # ./pdfium-lib/linux/libpdfium.so relative to the Lambda task
                 # root, so the blob has to ride along in bootstrap.zip at that
                 # same relative path.
-                ( cd services/${lambdaName} && ${pkgs.zip}/bin/zip -r -X "$out/${lambdaName}/bootstrap.zip" pdfium-lib/linux )
+                ( cd services/document_text_extractor_service && ${pkgs.zip}/bin/zip -r -X "$out/${lambdaName}/bootstrap.zip" pdfium-lib/linux )
               ''}
               ${pkgs.lib.optionalString (lambdaName == "call_recording_preview_handler") ''
                 cp "${callRecordingPreviewFfmpegLayer}/${lambdaName}/ffmpeg-layer.zip" "$out/${lambdaName}/ffmpeg-layer.zip"
@@ -1012,7 +1141,7 @@
         }) lambdaNames
       );
 
-      # The Namespace CLI, the other sandbox provider crates/agent_harness
+      # The Namespace CLI, the other sandbox provider crates/ai/sessions/agent_harness
       # talks to. Only used to mint the bearer tokens its Compute API wants
       # (`just namespace-token`); the harness itself speaks the API directly.
       # Not in nixpkgs either, and shipped as goreleaser tarballs rather than
@@ -1057,7 +1186,7 @@
           '';
         };
 
-      # The Daytona CLI (sandbox snapshots for crates/agent_harness) is not in
+      # The Daytona CLI (sandbox snapshots for crates/ai/sessions/agent_harness) is not in
       # nixpkgs and is only published as prebuilt release binaries, so this
       # installs the asset rather than building from source. Pinned instead of
       # tracking `latest` so the shell stays reproducible; bump the version and
@@ -1147,6 +1276,8 @@
         )
       );
 
+      qualifier = pkgs.callPackage ./_qualifier.nix { };
+
       shellTools =
         with pkgs;
         [
@@ -1154,6 +1285,7 @@
           daytona
           goalert-mcp
           goalert-mcp-macro
+          qualifier
           nsc
           parallel
           docker-compose
@@ -1242,14 +1374,56 @@
       checks = {
         code-mode-assets = codeModeAssets;
         # Deploy builds compile [patch.crates-io] crates from the pruned
-        # source, so their real code (not mkDummySrc's stubs) must be there.
-        pruned-deploy-src-vendored-patches = pkgs.runCommand "cloud-storage-pruned-vendored-patches" { } ''
-          grep -q "fn write_embed_code" \
-            ${prunedDeploySrc "service-agent-harness-service" "agent_harness_service"}/vendor/utoipa-swagger-ui/build.rs
-          grep -q "IANA_TZDB_VERSION" \
-            ${prunedDeploySrc "service-agent-harness-service" "agent_harness_service"}/vendor/chrono-tz/src/prebuilt/directory.rs
-          touch $out
-        '';
+        # source, and deps-only builds from their dummy source, so their real
+        # code (not mkDummySrc's stubs) must be in both. Each vendored crate
+        # is compared whole, in a pruned source and every deps-only source, so
+        # a new one or a new buildDepsOnly without depsDummySrc fails here,
+        # not in a deploy.
+        pruned-deploy-src-vendored-patches =
+          pkgs.runCommand "cloud-storage-pruned-vendored-patches"
+            { nativeBuildInputs = [ pkgs.diffutils ]; }
+            ''
+              ${pkgs.lib.concatMapStrings
+                (
+                  built:
+                  pkgs.lib.concatMapStrings (dir: ''
+                    diff -r ${vendoredPatchesSrc}/${dir} ${built}/${dir}
+                  '') vendoredPatchDirs
+                )
+                [
+                  (prunedDeploySrc "service-agent-harness-service" "agent_harness_service")
+                  cargoArtifacts.src
+                  deployCargoArtifacts.src
+                  lambdaDeployCargoArtifacts.src
+                ]
+              }
+              # The guest workspace keeps only the patches its lock uses.
+              ${pkgs.lib.concatMapStrings
+                (
+                  built:
+                  pkgs.lib.concatMapStrings (dir: ''
+                    diff -r ${vendoredPatchesSrc}/${dir} ${built}/${dir}
+                  '') guestWorkspace.patchDirs
+                )
+                [
+                  guestCargoArtifacts.src
+                  guestWorkspace.src
+                ]
+              }
+              ${pkgs.lib.concatMapStrings
+                (
+                  built:
+                  pkgs.lib.concatMapStrings (dir: ''
+                    diff -r ${vendoredPatchesSrc}/${dir} ${built}/${dir}
+                  '') teammateGuestWorkspace.patchDirs
+                )
+                [
+                  teammateGuestCargoArtifacts.src
+                  teammateGuestWorkspace.src
+                ]
+              }
+              touch $out
+            '';
         pruned-deploy-src-starter-agent =
           pkgs.runCommand "cloud-storage-pruned-starter-agent"
             { nativeBuildInputs = [ pkgs.diffutils ]; }
@@ -1257,6 +1431,24 @@
               diff -r ${starterAgentSrc} ${src}/packages/starter-agent
               diff -r ${starterAgentSrc} \
                 ${prunedDeploySrc "service-agent-harness-service" "agent_harness_service"}/packages/starter-agent
+              touch $out
+            '';
+        # Files at a family root that layer crates embed must reach the
+        # pruned sources (each line is one embed a deploy compiles).
+        pruned-deploy-src-family-roots =
+          pkgs.runCommand "cloud-storage-pruned-family-roots"
+            { nativeBuildInputs = [ pkgs.diffutils ]; }
+            ''
+              harness=${prunedDeploySrc "service-agent-harness-service" "agent_harness_service"}
+              email=${prunedDeploySrc "service-email-service" "email_service"}
+              for file in \
+                crates/email/imap_engine/catalog/providers.toml \
+                crates/ai/code_mode/agent_code_mode/SKILL.md \
+                crates/ai/sessions/agent_harness/container/ensure_ready.sh; do
+                diff ${src}/$file $harness/$file
+              done
+              diff ${src}/crates/email/imap_engine/catalog/providers.toml \
+                $email/crates/email/imap_engine/catalog/providers.toml
               touch $out
             '';
         fmt = craneLib.cargoFmt {
@@ -1343,6 +1535,9 @@
       // dopplerConfigBinPackages
       // deployServiceBinaryPackages
       // guestBinaryPackages
+      // {
+        macro-box-teammate-guest = teammateGuestPackage;
+      }
       // {
         deploy-service-binaries-document-storage-service = documentStorageDeployBinaries;
         deploy-service-binaries-email-service = emailServiceDeployBinaries;

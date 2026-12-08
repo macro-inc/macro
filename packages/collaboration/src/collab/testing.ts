@@ -35,6 +35,7 @@ export class MockWALStore<T> implements WALStore<T> {
   private gate: Promise<void> = Promise.resolve();
   private openGate: () => void = () => {};
 
+  /** Holds store writes (a slow disk) until {@link resume}. */
   public pause() {
     this.gate = new Promise((r) => (this.openGate = r));
   }
@@ -44,17 +45,19 @@ export class MockWALStore<T> implements WALStore<T> {
     this.gate = Promise.resolve();
   }
 
-  public async append(update: T): Promise<void> {
+  public async append(update: T): Promise<number> {
+    await this.gate;
+    const id = this.nextId++;
     this.entries.push({
-      id: this.nextId++,
+      id,
       update,
       delivered: false,
       createdAt: Date.now(),
     });
+    return id;
   }
 
   public async getAll(): Promise<WALEntry<T>[]> {
-    await this.gate;
     return this.entries.map((e) => ({ ...e }));
   }
 

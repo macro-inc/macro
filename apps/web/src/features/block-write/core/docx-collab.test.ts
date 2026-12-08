@@ -5,9 +5,9 @@ import type {
   EditResult,
   RemoteChange,
 } from '@core/docx-engine/types';
+import { applyToText } from '@macro-inc/collaboration/office/rich-text-delta';
 import { LoroDoc, LoroText } from 'loro-crdt';
 import { describe, expect, it } from 'vitest';
-import { applyToText } from './delta';
 import { DocxCollab, type DocxEngine } from './docx-collab';
 import {
   DOCX_LORO_CONTAINERS,

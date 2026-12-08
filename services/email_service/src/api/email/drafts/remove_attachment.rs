@@ -6,13 +6,16 @@ use axum::{
     response::IntoResponse,
 };
 use axum_extra::extract::Cached;
-use email::inbound::axum::api_types::DraftEditPrecondition;
-use email::inbound::axum::axum_impls::EmailLinkExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::EmptyResponse;
-use model::response::ErrorResponse;
+use email_inbound::axum::api_types::DraftEditPrecondition;
+use email_inbound::axum::axum_impls::EmailLinkExtractor;
+use shared_types::response::EmptyResponse;
+use shared_types::response::ErrorResponse;
 use utoipa::IntoParams;
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 #[derive(serde::Serialize, serde::Deserialize, Debug, IntoParams)]
 pub struct PathParams {
     /// The ID of the draft to remove the attachment from.
@@ -54,7 +57,7 @@ pub async fn handler(
             link.id,
             draft_id,
             attachment_id,
-            email::domain::draft_attachments::RemovalKind::UploadedOrNative,
+            email_core::draft_attachments::RemovalKind::UploadedOrNative,
             precondition.draft_generation,
         )
         .await?;

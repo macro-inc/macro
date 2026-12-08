@@ -1,22 +1,9 @@
-use std::sync::Arc;
-
-use pipedream_mcp::domain::models::{ConnectApp, ConnectorOverlay};
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 use super::*;
 
 fn owner() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@example.com").expect("a valid user id")
-}
-
-fn connection(app_slug: &str, provider: ConnectionProvider, enabled: bool) -> PipedreamConnection {
-    PipedreamConnection {
-        user_id: owner(),
-        app_slug: app_slug.to_owned(),
-        server_name: format!("{app_slug} name"),
-        account_id: format!("apn_{app_slug}"),
-        enabled,
-        provider,
-    }
 }
 
 fn app(slug: &str) -> AgentMcpServer {
@@ -26,163 +13,357 @@ fn app(slug: &str) -> AgentMcpServer {
     }
 }
 
-/// The owner's connections, and the apps overlaid with Macro's own MCP
-/// server.
-struct Store {
-    connections: Vec<PipedreamConnection>,
-    overlaid: Vec<&'static str>,
+fn apps(
+    fake: &FakeConnectors,
+) -> RoutineConnectedApps<connectors_outbound::composition::Connectors> {
+    RoutineConnectedApps::new(Arc::new(fake.build()))
 }
 
-impl ConnectionStore for Store {
-    type Err = std::convert::Infallible;
-
-    async fn save(&self, _record: &PipedreamConnection) -> Result<(), Self::Err> {
-        unreachable!("counting connections never writes")
-    }
-
-    async fn load(
-        &self,
-        _user_id: &MacroUserIdStr<'static>,
-        _app_slug: &str,
-    ) -> Result<Option<PipedreamConnection>, Self::Err> {
-        unreachable!("counting connections lists them")
-    }
-
-    async fn delete(
-        &self,
-        _user_id: &MacroUserIdStr<'static>,
-        _app_slug: &str,
-    ) -> Result<(), Self::Err> {
-        unreachable!("counting connections never deletes")
-    }
-
-    async fn list(
-        &self,
-        _user_id: &MacroUserIdStr<'static>,
-    ) -> Result<Vec<PipedreamConnection>, Self::Err> {
-        Ok(self.connections.clone())
-    }
+fn held(slug: &str) -> FakeConnection {
+    FakeConnection::app(slug).named(&format!("{slug} name"))
 }
 
-impl ConnectorOverlays for Store {
-    async fn overlays(&self) -> anyhow::Result<Vec<ConnectorOverlay>> {
-        unreachable!("an app's overlay is looked up by its slug")
-    }
-
-    async fn overlay(&self, app_slug: &str) -> anyhow::Result<Option<ConnectorOverlay>> {
-        Ok(self.overlaid.contains(&app_slug).then(|| ConnectorOverlay {
-            app_slug: app_slug.to_owned(),
-            server_url: format!("https://mcp.{app_slug}.example/mcp"),
-        }))
-    }
+async fn sorted_slugs(
+    apps: &RoutineConnectedApps<connectors_outbound::composition::Connectors>,
+) -> Vec<String> {
+    let mut slugs = apps.connected_app_slugs(&owner()).await.unwrap();
+    slugs.sort();
+    slugs
 }
 
-fn store() -> Store {
-    Store {
-        connections: vec![
-            connection("linear", ConnectionProvider::Pipedream, true),
-            connection("notion", ConnectionProvider::Connect, true),
-            connection("github", ConnectionProvider::Pipedream, false),
-        ],
-        overlaid: vec!["sentry"],
-    }
-}
-
-/// Macro Connect, configured: whether the owner is on it alone, and the
-/// apps it serves.
-struct Connect {
-    only: bool,
-    serves: Vec<&'static str>,
-}
-
-impl MacroConnect for Connect {
-    async fn connect_only(&self, _user_id: &MacroUserIdStr<'static>) -> bool {
-        self.only
-    }
-
-    async fn app_for_slug(&self, app_slug: &str) -> anyhow::Result<Option<ConnectApp>> {
-        Ok(self.serves.contains(&app_slug).then(|| ConnectApp {
-            app_id: format!("app_{app_slug}"),
-            app_slug: app_slug.to_owned(),
-            name: app_slug.to_owned(),
-        }))
-    }
-
-    async fn create_connect_session(
-        &self,
-        _user_id: &MacroUserIdStr<'static>,
-        _app: &ConnectApp,
-    ) -> anyhow::Result<String> {
-        unreachable!("counting connections starts no session")
-    }
-
-    async fn is_connected(
-        &self,
-        _user_id: &MacroUserIdStr<'static>,
-        _app_id: &str,
-    ) -> anyhow::Result<bool> {
-        unreachable!("counting connections reads the stored grants")
-    }
-
-    async fn delete_connection(
-        &self,
-        _user_id: &MacroUserIdStr<'static>,
-        _app_id: &str,
-    ) -> anyhow::Result<()> {
-        unreachable!("counting connections never deletes")
-    }
-}
-
-fn connect(only: bool, serves: &[&'static str]) -> Option<Arc<Connect>> {
-    Some(Arc::new(Connect {
-        only,
-        serves: serves.to_vec(),
-    }))
-}
-
-/// Enabled grants count, from either backend, as dispatch uses them: a
-/// Pipedream grant unless the owner is on Macro Connect alone, and a Connect
-/// grant only where Connect is configured.
+/// What routines count as connected is what chat counts: usable app
+/// connections from any source, never a disabled one, a grant needing
+/// reauthorization, or a server added by URL.
 #[tokio::test]
-async fn only_grants_dispatch_would_use_are_connected() {
-    let without_connect = PipedreamConnectedApps::new(store(), None::<Arc<Connect>>);
-    let beside_pipedream = PipedreamConnectedApps::new(store(), connect(false, &[]));
-    let connect_alone = PipedreamConnectedApps::new(store(), connect(true, &[]));
-
-    for (apps, connected) in [
-        (&without_connect, vec!["linear"]),
-        (&beside_pipedream, vec!["linear", "notion"]),
-        (&connect_alone, vec!["notion"]),
-    ] {
-        assert_eq!(apps.connected_app_slugs(&owner()).await.unwrap(), connected);
-        assert_eq!(
-            apps.connected(&owner()).await.unwrap(),
-            connected.iter().map(|slug| app(slug)).collect::<Vec<_>>()
+async fn usable_app_connections_are_connected() {
+    let fake = FakeConnectors::new()
+        .with_overlay("figma", "https://mcp.figma.com/mcp")
+        .with_connection(&owner(), held("linear"))
+        .with_connection(&owner(), held("figma"))
+        .with_connection(&owner(), held("github"))
+        .with_connection(&owner(), held("asana").disabled())
+        .with_connection(&owner(), held("notion").needs_reauth())
+        .with_connection(
+            &owner(),
+            FakeConnection::server("https://mcp.example.com/mcp"),
         );
-    }
+    let apps = apps(&fake);
+
+    assert_eq!(sorted_slugs(&apps).await, ["figma", "github", "linear"]);
+    let mut connected = apps.connected(&owner()).await.unwrap();
+    connected.sort_by(|a, b| a.app_slug.cmp(&b.app_slug));
+    assert_eq!(connected, [app("figma"), app("github"), app("linear")]);
 }
 
-/// An overlaid app connects to its vendor's own MCP server, never to a
-/// grant a routine counts, so a routine can't require it. An owner on
-/// Connect alone connects every app through Connect and never sees an
-/// overlay: they can require exactly the apps Connect serves.
+/// The aliases of one app count as that app.
 #[tokio::test]
-async fn a_missing_app_is_requirable_only_where_its_owner_can_connect_it() {
-    let asked = || vec![app("sentry"), app("asana"), app("linear")];
-    let without_connect = PipedreamConnectedApps::new(store(), None::<Arc<Connect>>);
-    let beside_pipedream = PipedreamConnectedApps::new(store(), connect(false, &["sentry"]));
-    let connect_alone = PipedreamConnectedApps::new(store(), connect(true, &["sentry", "asana"]));
-    let unserved = PipedreamConnectedApps::new(store(), connect(true, &[]));
+async fn an_aliased_app_is_connected_under_its_canonical_slug() {
+    let fake = FakeConnectors::new().with_connection(&owner(), held("slack_v2"));
 
-    for apps in [&without_connect, &beside_pipedream] {
-        assert_eq!(
-            apps.requirable(&owner(), asked()).await.unwrap(),
-            [app("asana"), app("linear")]
-        );
-    }
+    assert_eq!(sorted_slugs(&apps(&fake)).await, ["slack"]);
+}
+
+/// A routine may require any catalog app, overlaid ones included: once
+/// connected, through whichever source counts, it is connected for the
+/// routine as it is for chat. An app the catalog doesn't have is dropped.
+#[tokio::test]
+async fn a_missing_app_is_requirable_when_it_is_in_the_catalog() {
+    let fake = FakeConnectors::new()
+        .with_catalog_app("asana")
+        .with_overlay("sentry", "https://mcp.sentry.dev/mcp");
+
     assert_eq!(
-        connect_alone.requirable(&owner(), asked()).await.unwrap(),
+        apps(&fake)
+            .requirable(
+                &owner(),
+                vec![
+                    app("sentry"),
+                    app("asana"),
+                    app("not-an-app"),
+                    app("Bad Slug")
+                ]
+            )
+            .await
+            .unwrap(),
         [app("sentry"), app("asana")]
     );
-    assert_eq!(unserved.requirable(&owner(), asked()).await.unwrap(), []);
+}
+
+/// A routine saved with an alias requires the app the alias names: a stored
+/// `slack_v2` is met by the connection answered as `slack`, and the reverse.
+#[tokio::test]
+async fn a_required_alias_is_met_by_the_apps_connection() {
+    let fake = FakeConnectors::new()
+        .with_connection(&owner(), held("slack_v2"))
+        .with_connection(&owner(), held("linear"));
+    let apps = apps(&fake);
+
+    assert!(apps.all_connected(&owner(), &["slack_v2"]).await.unwrap());
+    assert!(
+        apps.all_connected(&owner(), &["slack", "linear"])
+            .await
+            .unwrap()
+    );
+    assert!(
+        !apps
+            .all_connected(&owner(), &["slack_v2", "notion"])
+            .await
+            .unwrap()
+    );
+    assert!(!apps.all_connected(&owner(), &["Not A Slug"]).await.unwrap());
+}
+
+struct PendingRoutineSessions;
+
+impl RoutineSessions for PendingRoutineSessions {
+    async fn validate(
+        &self,
+        _: ValidateRoutineSession,
+    ) -> Result<ValidatedRoutineSession, RoutineSessionError> {
+        std::future::pending().await
+    }
+
+    async fn prepare(
+        &self,
+        _: PrepareRoutineSession,
+    ) -> Result<PreparedRoutineSession, RoutineSessionError> {
+        std::future::pending().await
+    }
+
+    async fn prompt(
+        &self,
+        _: PromptRoutineSession,
+    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+        std::future::pending().await
+    }
+
+    async fn status(
+        &self,
+        _: RoutineSessionAction,
+    ) -> Result<RoutineActionStatus, RoutineSessionError> {
+        std::future::pending().await
+    }
+
+    async fn cancel(&self, _: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+        std::future::pending().await
+    }
+
+    async fn activity(
+        &self,
+        _: RoutineSessionAction,
+    ) -> Result<RoutineActivity, RoutineSessionError> {
+        std::future::pending().await
+    }
+
+    async fn delete(&self, _: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+        std::future::pending().await
+    }
+}
+
+fn sample_selection() -> ValidateRoutineSession {
+    ValidateRoutineSession {
+        owner: owner(),
+        bot_id: bot_id::BotId::new_from_uuid(uuid::Uuid::now_v7()),
+        model: None,
+        mcp_servers: Vec::new(),
+    }
+}
+
+fn sample_action() -> RoutineSessionAction {
+    let selection = sample_selection();
+    RoutineSessionAction {
+        owner: selection.owner,
+        bot_id: selection.bot_id,
+        session_id: agent_session_core::model::AgentSessionId::new(),
+        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
+    }
+}
+
+/// Timeouts match the removed loopback transport: prompt reports delivery
+/// unknown so callers never replay it; every other operation fails closed.
+#[tokio::test(start_paused = true)]
+async fn bounded_routine_sessions_enforce_deadlines_without_prompt_replay() {
+    let bounded = BoundedRoutineSessions::new(PendingRoutineSessions);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(
+        bounded.validate(sample_selection()).await,
+        Err(RoutineSessionError::OperationFailed)
+    );
+    assert_eq!(start.elapsed(), REQUEST_TIMEOUT);
+
+    let start = tokio::time::Instant::now();
+    let action = sample_action();
+    assert_eq!(
+        bounded
+            .prepare(PrepareRoutineSession {
+                selection: sample_selection(),
+                session_id: action.session_id,
+                source: agent_session_core::model::SessionSource::Routine,
+                visibility: agent_session_core::model::SessionVisibility::Unlisted,
+                origin: trigger_context::TriggerOrigin::Unknown,
+                billing: Default::default(),
+                instructions: None,
+            })
+            .await,
+        Err(RoutineSessionError::OperationFailed)
+    );
+    assert_eq!(start.elapsed(), REQUEST_TIMEOUT);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(
+        bounded
+            .prompt(PromptRoutineSession {
+                action: action.clone(),
+                prompt: "run".into(),
+                context: None,
+                withhold_content: false,
+            })
+            .await,
+        Err(RoutineSessionError::PromptDeliveryUnknown)
+    );
+    assert_eq!(start.elapsed(), REQUEST_TIMEOUT);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(
+        bounded.status(action.clone()).await,
+        Err(RoutineSessionError::OperationFailed)
+    );
+    assert_eq!(start.elapsed(), SNAPSHOT_TIMEOUT);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(
+        bounded.cancel(action.clone()).await,
+        Err(RoutineSessionError::OperationFailed)
+    );
+    assert_eq!(start.elapsed(), SNAPSHOT_TIMEOUT);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(
+        bounded.activity(action.clone()).await,
+        Err(RoutineSessionError::OperationFailed)
+    );
+    assert_eq!(start.elapsed(), SNAPSHOT_TIMEOUT);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(
+        bounded.delete(action).await,
+        Err(RoutineSessionError::OperationFailed)
+    );
+    assert_eq!(start.elapsed(), SNAPSHOT_TIMEOUT);
+}
+
+#[derive(Default)]
+struct CountingRoutineSessions {
+    prompts: std::sync::atomic::AtomicUsize,
+}
+
+impl RoutineSessions for CountingRoutineSessions {
+    async fn validate(
+        &self,
+        _: ValidateRoutineSession,
+    ) -> Result<ValidatedRoutineSession, RoutineSessionError> {
+        Ok(ValidatedRoutineSession { managed: true })
+    }
+
+    async fn prepare(
+        &self,
+        command: PrepareRoutineSession,
+    ) -> Result<PreparedRoutineSession, RoutineSessionError> {
+        Ok(PreparedRoutineSession {
+            session_id: command.session_id,
+        })
+    }
+
+    async fn prompt(
+        &self,
+        command: PromptRoutineSession,
+    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+        self.prompts
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(RoutinePromptAccepted {
+            action_id: command.action.action_id,
+            queued: false,
+        })
+    }
+
+    async fn status(
+        &self,
+        _: RoutineSessionAction,
+    ) -> Result<RoutineActionStatus, RoutineSessionError> {
+        Ok(RoutineActionStatus::Succeeded)
+    }
+
+    async fn cancel(&self, _: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+        Ok(())
+    }
+}
+
+/// Oversized prompt commands (> 1 MiB) are rejected with `InvalidCommand`
+/// before reaching the inner service, without echoing prompt content.
+#[tokio::test]
+async fn oversized_prompt_is_rejected_without_dispatch_or_content_in_error() {
+    use std::sync::atomic::Ordering;
+
+    let inner = Arc::new(CountingRoutineSessions::default());
+    let bounded = BoundedRoutineSessions::new(Arc::clone(&inner));
+    let secret = "secret-routine-prompt-content";
+    let mut huge_prompt = String::from(secret);
+    huge_prompt.push_str(&"x".repeat(MAX_COMMAND_BYTES));
+
+    let error = bounded
+        .prompt(PromptRoutineSession {
+            action: sample_action(),
+            prompt: huge_prompt,
+            context: None,
+            withhold_content: false,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error, RoutineSessionError::InvalidCommand);
+    assert!(!error.to_string().contains(secret));
+    assert_eq!(inner.prompts.load(Ordering::SeqCst), 0);
+
+    // Oversized serialized trigger context is rejected by the same 1 MiB cap.
+    let error = bounded
+        .prompt(PromptRoutineSession {
+            action: sample_action(),
+            prompt: "short prompt".into(),
+            context: Some(trigger_context::TriggerContext::Routine(
+                trigger_context::RoutineContext {
+                    routine_id: uuid::Uuid::nil(),
+                    name: "Oversized context".into(),
+                    owner: trigger_context::ContextPerson {
+                        id: owner().to_string(),
+                        name: "owner".into(),
+                        email: None,
+                    },
+                    instructions: format!("{secret}{}", "y".repeat(MAX_COMMAND_BYTES)),
+                    triggers: Vec::new(),
+                    firing: trigger_context::RoutineFiring::Manual {
+                        requested_at: chrono::DateTime::UNIX_EPOCH,
+                    },
+                },
+            )),
+            withhold_content: false,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error, RoutineSessionError::InvalidCommand);
+    assert!(!error.to_string().contains(secret));
+    assert_eq!(inner.prompts.load(Ordering::SeqCst), 0);
+
+    // A normal-sized prompt still dispatches to the inner service.
+    let action = sample_action();
+    let accepted = bounded
+        .prompt(PromptRoutineSession {
+            action: action.clone(),
+            prompt: "normal prompt".into(),
+            context: None,
+            withhold_content: false,
+        })
+        .await
+        .unwrap();
+    assert_eq!(accepted.action_id, action.action_id);
+    assert_eq!(inner.prompts.load(Ordering::SeqCst), 1);
 }

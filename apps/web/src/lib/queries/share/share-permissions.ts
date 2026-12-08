@@ -6,6 +6,7 @@ import { dssFetch, storageServiceClient } from '@service-storage/client';
 import type { ThreadChannelShare } from '@service-storage/generated/schemas/threadChannelShare';
 import { queryOptions } from '@tanstack/solid-query';
 import { fetchAgentSessionSharePermissions } from '../agent-session/share-permissions';
+import { fetchCallSharePermission } from '../call/call';
 import { queryClient } from '../client';
 import { fetchExternalChatPermissions } from '../external-chats/share-permissions';
 import { fetchInitiativeSharePermissions } from '../initiative/share-permissions';
@@ -34,6 +35,7 @@ export async function fetchSharePermissions(
       teamShareAccessLevel: null,
     }));
   }
+  if (itemType === 'call') return fetchCallSharePermission(id);
   if (itemType === 'external_chat') return fetchExternalChatPermissions(id);
   if (itemType === 'crm_pipeline') return fetchPipelineSharePermissions(id);
   if (itemType === 'agent_session') {

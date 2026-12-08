@@ -5,19 +5,27 @@ import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/
 import type { EventReminders } from '@service-storage/generated/schemas/eventReminders';
 import type { EventTransparency } from '@service-storage/generated/schemas/eventTransparency';
 import type { EventType } from '@service-storage/generated/schemas/eventType';
+import type { EventVisibility } from '@service-storage/generated/schemas/eventVisibility';
 import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy';
 import type { ViewerCapabilities } from '@service-storage/generated/schemas/viewerCapabilities';
 import {
   isTimedPointEvent,
   multiDayTimedDisplayRange,
 } from './utils/calendar-date';
-import { canEditCalendarEventTime } from './utils/event-interaction';
+import {
+  calendarEventTimeLock,
+  canEditCalendarEventTime,
+} from './utils/event-interaction';
 
-/** Supported FullCalendar period views. */
-export type CalendarPeriodView =
+/** Periods rendered by the FullCalendar grid. */
+export type CalendarGridPeriodView =
   | 'dayGridMonth'
   | 'timeGridWeek'
-  | 'timeGridDay';
+  | 'timeGridDay'
+  | 'timeGridThreeDay';
+
+/** Route periods; Agenda is not a FullCalendar view. */
+export type CalendarPeriodView = CalendarGridPeriodView | 'agenda';
 
 /** The conferencing system backing an event's join URL. */
 type ConferenceProvider = 'google_meet' | 'microsoft_teams' | 'other';
@@ -38,13 +46,23 @@ export interface CalendarSource {
   name: string;
   /** Semantic CSS color used for events from this source. */
   color: string;
+  /**
+   * Whether `color` is the person's own choice for this calendar, not the
+   * account default or the provider's.
+   */
+  hasCustomColor?: boolean;
+  /**
+   * Whether `color` is one the person picked, for this calendar or as its
+   * account's default, rather than the provider's. Events show it as picked.
+   */
+  hasPickedColor?: boolean;
   /** Connected inbox address, when the source came from a visible calendar. */
   emailAddress?: string;
   /** Connected inbox link that syncs this calendar, for grouping by account. */
   emailLinkId?: string;
   /** Whether this source is its connected inbox's primary calendar. */
   isPrimary?: boolean;
-  /** Whether this is a subscribed system calendar (holidays, birthdays). */
+  /** Whether the account subscribes to this calendar as a feed (Google's holidays and birthdays, or one added by URL or from the web). */
   isSubscription?: boolean;
   /** A persistent sync failure isolated to this calendar, for a settings badge. */
   syncError?: string;
@@ -117,6 +135,8 @@ export interface CalendarEvent {
   eventType?: EventType;
   /** `transparent` events show the owner as free; absent means busy. */
   transparency?: EventTransparency;
+  /** Sharing visibility of the displayed calendar copy. */
+  visibility?: EventVisibility;
   /** Calendar of the copy this chip shows. Mutations address that copy. */
   calendarId?: string;
   /**
@@ -235,6 +255,12 @@ export function isCalendarEventVisible(
   isSourceVisible?: (sourceId: string) => boolean
 ): boolean {
   if (!isSourceVisible) return true;
+  // Team overlays require both the master switch and their member calendar.
+  if (event.sourceCalendarIds.includes(TEAM_OOO_SOURCE_ID)) {
+    return (
+      isSourceVisible(TEAM_OOO_SOURCE_ID) && isSourceVisible(event.calendar.id)
+    );
+  }
   const sourceIds =
     event.sourceCalendarIds.length > 0
       ? event.sourceCalendarIds
@@ -247,6 +273,19 @@ export function reminderCalendarIdOf(
   event: Pick<CalendarEvent, 'reminderCalendarId' | 'calendarId'>
 ) {
   return event.reminderCalendarId ?? event.calendarId;
+}
+
+type OccurrenceTime = CalendarOccurrenceItem['occurrence']['time'];
+
+/**
+ * A timed occurrence's zone. The server stores occurrences without one, so a
+ * read from the occurrence table falls back to the series' own zone, which
+ * wording a repeat rule on the reader's days needs.
+ */
+function occurrenceTimeZone(time: OccurrenceTime, series: OccurrenceTime) {
+  if (time.kind !== 'timed') return undefined;
+  if (time.timeZone) return time.timeZone;
+  return series.kind === 'timed' ? (series.timeZone ?? undefined) : undefined;
 }
 
 /**
@@ -305,9 +344,10 @@ export function mapCalendarOccurrence(
     reminderEventType: canonical.eventType ?? undefined,
     eventType: content.eventType ?? undefined,
     transparency: content.transparency,
+    visibility: content.visibility,
     calendarId,
     sourceCalendarIds: sources.map((candidate) => candidate.calendarId),
-    timeZone: time.kind === 'timed' ? (time.timeZone ?? undefined) : undefined,
+    timeZone: occurrenceTimeZone(time, event.time),
     title: content.title,
     calendar: source,
     visibleCalendars: visibleCalendars.length > 0 ? visibleCalendars : [source],
@@ -320,15 +360,16 @@ export function mapCalendarOccurrence(
 export function mapCalendarEventToFullCalendar(
   event: CalendarEvent
 ): EventInput {
-  const timeEditable = canEditCalendarEventTime(event);
   const allDayRange = event.allDay
     ? undefined
     : multiDayTimedDisplayRange(new Date(event.start), new Date(event.end));
   const isRenderedAllDay = event.allDay || allDayRange !== undefined;
   // FullCalendar reports interactions from the all-day row as true all-day
-  // ranges. Keep projected timed events fixed so their timestamps are not
-  // accidentally replaced with date-only API values.
-  const interactionEditable = timeEditable && allDayRange === undefined;
+  // ranges, so projected timed events stay fixed (`calendarEventTimeLock`):
+  // their timestamps must not be replaced with date-only API values.
+  const interactionEditable =
+    canEditCalendarEventTime(event) &&
+    calendarEventTimeLock(event) === undefined;
   // FullCalendar replaces an equal end with its default one-hour duration.
   // Give an instant a minimal rendering footprint without changing the model.
   // Point events cannot be dragged/resized, so this display end is never saved.

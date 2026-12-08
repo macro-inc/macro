@@ -1,9 +1,9 @@
-import type { EntityData } from '@entity';
+import type { EmailEntity, EntityData } from '@entity';
 import type { UnifiedNotification } from '@notifications';
 import { authKeys } from '@queries/auth/keys';
 import { createGraphqlSoupDoneProjection } from '@queries/soup/graphql/done-projection';
 import { usePendingGraphqlSoupDone } from '@queries/soup/graphql/optimistic-done';
-import type { SoupAstItemsData } from '@queries/soup/items';
+import type { SoupItemsData } from '@queries/soup/items';
 import { QueryClient } from '@tanstack/solid-query';
 import { CombinedError } from '@urql/core';
 import { GraphQLError } from 'graphql';
@@ -84,7 +84,7 @@ function setup(
   targets: string[],
   knownIds: (id: string) => string[] = (id) => [`n-${id}`]
 ) {
-  const source: SoupAstItemsData = {
+  const source: SoupItemsData = {
     entities: [document('a'), document('b')],
     groups: grouped
       ? [
@@ -300,6 +300,69 @@ describe('offline entity notification clears', () => {
     await operation.undo();
     expect(writes.undone).toHaveBeenCalledWith(
       expect.objectContaining({ notificationIds: ['n-a'] })
+    );
+  });
+
+  it('marks an email done offline when it has no notifications to clear', async () => {
+    const email: EmailEntity = {
+      type: 'email',
+      id: 'e',
+      name: 'e',
+      ownerId: 'viewer',
+      isRead: true,
+      isDraft: false,
+      isImportant: true,
+      done: false,
+    };
+    const operation = createRoot((dispose) => {
+      const operation = createGraphqlDoneOperation({
+        entities: [email],
+        emailIds: ['e'],
+        notificationIds: [],
+        notificationIdsByEntity: new Map([[doneEntityKey(email), []]]),
+        notificationEntities: [{ type: 'email', id: 'e' }],
+        scopeChannelThreads: false,
+      });
+      cleanup.push(() => {
+        operation.releaseGraphql();
+        dispose();
+      });
+      return operation;
+    });
+    // The archive is durably queued; the entity-wide clear needs the server.
+    writes.done.mockImplementationOnce(async (args) => {
+      const error = offline();
+      args.onWriteSettled?.({
+        kind: 'email',
+        id: 'e',
+        result: { status: 'fulfilled', value: 'queued' },
+      });
+      args.onWriteSettled?.({
+        kind: 'entity-notifications',
+        result: { status: 'rejected', reason: error },
+      });
+      throw error;
+    });
+
+    await operation.execute();
+
+    // No notification of this thread is known, so nothing is left to clear.
+    expect(writes.done).toHaveBeenCalledOnce();
+    expect(operation.hasFailures()).toBe(false);
+    expect(operation.hasNoopRows()).toBe(false);
+    expect(operation.completedCount()).toBe(1);
+
+    writes.undone.mockImplementationOnce(async (args) => {
+      args.onWriteSettled?.({
+        kind: 'email',
+        id: 'e',
+        result: { status: 'fulfilled', value: 'queued' },
+      });
+      return 'queued';
+    });
+    await operation.undo();
+    expect(writes.undone).toHaveBeenCalledWith(
+      expect.objectContaining({ emailIds: ['e'], notificationIds: [] })
     );
   });
 

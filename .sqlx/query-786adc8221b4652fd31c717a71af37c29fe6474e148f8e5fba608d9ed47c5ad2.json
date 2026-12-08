@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO \"ChannelSharePermission\" (share_permission_id, channel_id, access_level)\n        SELECT $1, channel_id, access_level\n        FROM \"ChannelSharePermission\"\n        WHERE share_permission_id = $2\n        ON CONFLICT DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "786adc8221b4652fd31c717a71af37c29fe6474e148f8e5fba608d9ed47c5ad2"
+}

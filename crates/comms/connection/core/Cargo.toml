@@ -1,0 +1,15 @@
+[package]
+edition = "2024"
+name = "connection_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+entity_access_core = { workspace = true, default-features = false }
+macro_user_id = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }

@@ -1,8 +1,9 @@
 //! `Deploy Production Release` — ships a published GitHub release to prod. The
 //! same order as [`crate::workflows::deploy_on_push`] for dev: cloud storage,
-//! then the sync service and the Cloudflare workers, then the web app, whose
-//! build overlaps the backend deploy. The website deploys alongside, and the
-//! held iOS App Store version is released once the web app is live. Generated
+//! then the sync service, the Cloudflare workers and the call transcription
+//! agent, then the web app, whose build overlaps the backend deploy. The
+//! website deploys alongside, and the held iOS App Store version is released
+//! once the web app is live. Generated
 //! into `release-production.yml`, the name it had when it was hand-written,
 //! which is its identity in GitHub Actions.
 
@@ -14,7 +15,8 @@ use gh_workflow::{
 
 use crate::workflows::actions::{
     CallBuildWebApp, CallDeployAiEditingWorker, CallDeployAllServices, CallDeployMcpChatgptWorker,
-    CallDeploySyncService, CallDeployWebsite, CallIosAppStorePublish, SoftpropsActionGhRelease,
+    CallDeploySyncService, CallDeployTranscriptionAgent, CallDeployWebsite, CallIosAppStorePublish,
+    SoftpropsActionGhRelease,
 };
 use crate::workflows::{build_web_app, deploy_web_app, runners, steps, vars};
 
@@ -51,6 +53,7 @@ pub fn release_production() -> Workflow {
         .add_job(DEPLOY_SYNC_SERVICE, deploy_sync_service())
         .add_job("deploy-ai-editing-worker", deploy_ai_editing_worker())
         .add_job("deploy-mcp-chatgpt-worker", deploy_mcp_chatgpt_worker())
+        .add_job("deploy-transcription-agent", deploy_transcription_agent())
         .add_job("deploy-website", deploy_website())
         .add_job("publish-ios", publish_ios())
         .add_job(BUILD, build())
@@ -104,6 +107,17 @@ fn deploy_mcp_chatgpt_worker() -> CallJob {
         .needs(vec![DEPLOY_CLOUD_STORAGE.to_string()])
 }
 
+/// The call transcription agent posts transcripts to cloud storage at its
+/// prod URL, so it ships behind it. Nothing waits on it.
+fn deploy_transcription_agent() -> CallJob {
+    CallDeployTranscriptionAgent::new(ENVIRONMENT)
+        .secret_aws_access_key(vars::AWS_ACCESS_KEY)
+        .secret_aws_secret_access_key(vars::AWS_SECRET_ACCESS_KEY)
+        .job()
+        .name("Deploy Transcription Agent")
+        .needs(vec![DEPLOY_CLOUD_STORAGE.to_string()])
+}
+
 /// Also owns the macro.com CloudFront distribution in front of the web app.
 fn deploy_website() -> CallJob {
     CallDeployWebsite::new(ENVIRONMENT)
@@ -148,7 +162,11 @@ fn build() -> CallJob {
 fn deploy() -> Job {
     Job::default()
         .name("Deploy Web App")
-        .runs_on(runners::Runner::Mid.with_cache_tag(vars::WEB_CI_CACHE_TAG))
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag(vars::WEB_CI_CACHE_TAG)
+                .with_priority(runners::JobPriority::Production),
+        )
         .needs(vec![
             BUILD.to_string(),
             DEPLOY_CLOUD_STORAGE.to_string(),
@@ -176,7 +194,7 @@ fn deploy() -> Job {
 fn upload() -> Job {
     Job::default()
         .name("Upload Release Artifacts")
-        .runs_on(runners::Runner::TinyNoCache.to_string())
+        .runs_on(runners::Runner::TinyNoCache.with_priority(runners::JobPriority::Production))
         .needs(vec![BUILD.to_string(), DEPLOY.to_string()])
         .add_step(build_web_app::checkout().zizmor_ignore(
             ZizmorRule::Artipacked,

@@ -6,6 +6,7 @@ import {
   type UserItem,
   useQuickAccess,
 } from '@core/context/quickAccess';
+import { deduplicateContactItems } from '@core/context/quickAccess/crm-contacts';
 import { BUCKET_COMBINATIONS } from '@core/context/quickAccess/types';
 import type { IUser } from '@core/user';
 import {
@@ -26,6 +27,9 @@ import type {
   ProjectEntity,
   TaskEntity,
 } from '@entity';
+import { isTaskEntity } from '@entity';
+import { isTaskClosed } from '@entity/utils/task-properties';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { type Accessor, createMemo, untrack } from 'solid-js';
 import { match, P } from 'ts-pattern';
@@ -96,7 +100,8 @@ export function useQuickAccessEntities<T extends EntityType>(
   searchTerm: Accessor<string> = () => '',
   enabled: Accessor<boolean> = () => true,
   excludedPeople?: Accessor<ReadonlySet<string>>,
-  readsCache?: Accessor<boolean>
+  readsCache?: Accessor<boolean>,
+  documentPermissions?: Accessor<boolean>
 ) {
   const quickAccess = useQuickAccess();
 
@@ -131,6 +136,7 @@ export function useQuickAccessEntities<T extends EntityType>(
         peopleMode: 'property',
         excludedPeople,
         readsCache,
+        documentPermissions,
       })
     );
   });
@@ -139,6 +145,9 @@ export function useQuickAccessEntities<T extends EntityType>(
   return {
     items,
     isLoading: () => enabled() && (list()?.isLoading() ?? false),
+    /** The current search has no answer yet; a refresh of one already on
+     * screen is not a search. */
+    isSearching: () => enabled() && (list()?.isSearching?.() ?? false),
     isLoadingMore: () => enabled() && (list()?.isLoadingMore() ?? false),
     hasMore: () => enabled() && (list()?.hasMore() ?? false),
     error: () => (enabled() ? list()?.error() : undefined),
@@ -159,6 +168,35 @@ export function useQuickAccessEntities<T extends EntityType>(
 export type CombinedEntity =
   | { kind: 'entity'; id: string; data: EntityData }
   | { kind: 'user'; id: string; data: IUser };
+
+/** Cached permissions only hide known view-only choices; the server authorizes saves. */
+export function canChooseBlockingTask(
+  entity: CombinedEntity,
+  selected = false
+): boolean {
+  if (selected) return true;
+  if (entity.kind !== 'entity' || entity.data.type !== 'document') return false;
+  if (entity.data.subType?.type !== 'task') return false;
+  const permission =
+    'viewerPermission' in entity.data
+      ? entity.data.viewerPermission
+      : undefined;
+  return !(
+    permission?.__typename === 'GraphqlAccessLevelPermission' &&
+    permission.accessLevel === 'VIEW'
+  );
+}
+
+/** Selected links stay removable; only new closed-task choices are hidden. */
+export function canChooseDependencyTask(
+  entity: CombinedEntity,
+  selected = false,
+  categories?: TaskStatusCategories
+): boolean {
+  if (selected) return true;
+  if (entity.kind !== 'entity' || !isTaskEntity(entity.data)) return true;
+  return !isTaskClosed(entity.data, categories);
+}
 
 /** Converts a QuickAccessItem to CombinedEntity */
 export function quickAccessItemToEntity(item: QuickAccessItem): CombinedEntity {
@@ -362,4 +400,66 @@ export function sortEntitiesWithSelfFirst<T extends CombinedEntity>(
   const [self] = result.splice(selfIndex, 1);
   result.unshift(self);
   return result;
+}
+
+const MAX_VISIBLE_ENTITIES_NO_SEARCH = 50;
+const MAX_SEARCH_RESULTS = 20;
+
+/** Server contact matches join the Quick Access rows, one row per email.
+ * Rows the picker excludes leave first, so they never displace an eligible
+ * record of the same email. */
+export function withServerContacts(
+  items: readonly QuickAccessItem[],
+  server: readonly QuickAccessItem[],
+  excluded: (id: string) => boolean
+): readonly QuickAccessItem[] {
+  if (server.length === 0) return items;
+  const listed = new Set(items.map((item) => item.id));
+  return deduplicateContactItems(
+    [...items, ...server.filter((item) => !listed.has(item.id))].filter(
+      (item) => !excluded(item.id)
+    )
+  );
+}
+
+export function getMaxLocalResults(
+  hasExplicitUserPool: boolean,
+  hasSearchTerm: boolean,
+  availableResultCount: number
+): number {
+  // Query-backed lists already bound each loaded page. Only explicit user
+  // rosters, which have no pagination, retain the local display caps.
+  if (!hasExplicitUserPool) return availableResultCount;
+  return hasSearchTerm ? MAX_SEARCH_RESULTS : MAX_VISIBLE_ENTITIES_NO_SEARCH;
+}
+
+/** The kind a picker lists, in its empty-state message. */
+export function getEntityTypePluralLabel(
+  entityType: EntityType | EntityType[] | null | undefined
+): string {
+  if (!entityType || Array.isArray(entityType)) return 'entities';
+  switch (entityType) {
+    case 'USER':
+      return 'users';
+    case 'DOCUMENT':
+      return 'documents';
+    case 'CHANNEL':
+      return 'channels';
+    case 'PROJECT':
+      return 'projects';
+    case 'CHAT':
+      return 'chats';
+    case 'COMPANY':
+      return 'companies';
+    case 'CONTACT':
+      return 'contacts';
+    case 'THREAD':
+      return 'emails';
+    case 'TASK':
+      return 'tasks';
+    case 'INITIATIVE':
+      return 'projects';
+    default:
+      return 'entities';
+  }
 }

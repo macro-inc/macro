@@ -6,6 +6,8 @@ import {
 } from '@queries/agents/coding-preferences';
 import type { CodingPreferencesBody } from '@service-agent-harness/client';
 import { ToggleSwitch } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Show } from 'solid-js';
 import { DefaultRepository } from '../DefaultRepository';
 import { SettingsCard, SettingsRow, SettingsSection } from '../primitives';
 
@@ -32,20 +34,29 @@ export function CodingPreferencesSetting() {
     description: string;
   }) => (
     <SettingsRow label={props.label} description={props.description}>
-      <ToggleSwitch
-        size="md"
-        label={props.label}
-        labelClass="sr-only"
-        checked={preferences.isSuccess && preferences.data[props.preference]}
-        disabled={!preferences.isSuccess}
-        onChange={(enabled) => {
-          if (!preferences.isSuccess) return;
-          fireAndForget(
-            toggle(preferences.data, props.preference, enabled),
-            'coding-preferences'
-          );
-        }}
-      />
+      <Show
+        when={!preferences.isPending}
+        fallback={
+          <Skeleton.Root label="Loading setting">
+            <Skeleton.Box radius="full" class="h-5 w-9" />
+          </Skeleton.Root>
+        }
+      >
+        <ToggleSwitch
+          size="md"
+          label={props.label}
+          labelClass="sr-only"
+          checked={preferences.isSuccess && preferences.data[props.preference]}
+          disabled={!preferences.isSuccess}
+          onChange={(enabled) => {
+            if (!preferences.isSuccess) return;
+            fireAndForget(
+              toggle(preferences.data, props.preference, enabled),
+              'coding-preferences'
+            );
+          }}
+        />
+      </Show>
     </SettingsRow>
   );
 

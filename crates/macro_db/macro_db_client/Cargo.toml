@@ -1,0 +1,47 @@
+[package]
+edition = "2024"
+name = "macro_db_client"
+publish = false
+version = "0.1.0"
+
+[features]
+account_merge_request = ["dep:rand"]
+default = ["account_merge_request", "team"]
+team = ["dep:team_types"]
+
+[dependencies]
+anyhow = { workspace = true }
+cached = { workspace = true }
+chrono = { workspace = true }
+document_sub_type = { workspace = true, default-features = true }
+entity_access_db_utils = { workspace = true }
+entity_registry_db_utils = { workspace = true }
+futures = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+pg_conflict_retry = { workspace = true }
+shared_types = { workspace = true, default-features = true }
+entity_kind = { workspace = true }
+model_owner = { workspace = true }
+dcs_types = { workspace = true }
+opensearch_types = { workspace = true }
+permissions_types = { workspace = true }
+team_types = { workspace = true, optional = true }
+non_empty = { workspace = true }
+rand = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+single_flight = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+user_quota = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+chat_message = { workspace = true }
+system_properties_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+message_id = { workspace = true }
+messages_core = {workspace = true, features = ["annotations"], default-features = false}
+messages_outbound = {workspace = true, features = ["annotations"], default-features = false}

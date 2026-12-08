@@ -7,43 +7,59 @@
 //! execution was approved for when its credential was minted, which
 //! `ConnectedAppService` settles before calling here.
 
-use agent_code_mode::domain::CodeModeError;
-use agent_code_mode::domain::connected_apps::{
-    CallConnectedTool, ConnectedApp, ConnectedAppKind, ConnectedAppRef, ConnectedAppTools,
-    ConnectedAppUse, ConnectedTool, ConnectedToolResult, SessionAccounts,
+use agent_code_mode_core::CodeModeError;
+use agent_egress_core::error::EgressError;
+use agent_egress_core::service::SessionMcpExchange;
+use agent_harness_outbound::egress::EgressProvisioner;
+use agent_session_core::ports::AgentSessionRepo;
+use {
+    agent_code_mode_core::connected_apps::CallConnectedTool,
+    agent_code_mode_core::connected_apps::ConnectedApp,
+    agent_code_mode_core::connected_apps::ConnectedAppKind,
+    agent_code_mode_core::connected_apps::ConnectedAppRef,
+    agent_code_mode_core::connected_apps::ConnectedAppTools,
+    agent_code_mode_core::connected_apps::ConnectedAppUse,
+    agent_code_mode_core::connected_apps::ConnectedTool,
+    agent_code_mode_core::connected_apps::ConnectedToolResult,
+    agent_code_mode_core::connected_apps::SessionAccounts,
 };
-use agent_egress::domain::error::EgressError;
-use agent_egress::domain::model::{
-    CustomMcpServerKey, McpDestination, McpServerSlug, SessionGrant,
+use {
+    agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpDestination,
+    agent_egress_core::model::McpServerSlug, agent_egress_core::model::SessionGrant,
 };
-use agent_egress::domain::service::SessionMcpExchange;
-use agent_harness::outbound::egress::EgressProvisioner;
-use agent_inmem::domain::tool_gate::{NativeToolGate, NativeToolVerdict};
-use agent_session::domain::model::{AgentSessionId, TurnPrompter};
-use agent_session::domain::ports::AgentSessionRepo;
+use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::NativeToolVerdict};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::TurnPrompter};
+
 use async_trait::async_trait;
+use connectors_core::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
-use mcp_client::domain::ports::McpServerStore;
-use mcp_client::domain::service::{AddServerError, AddedBy};
-use mcp_client::inbound::toolset::{ConnectMcpServer, ConnectMcpServerResponse};
-use pipedream_mcp::domain::ports::{ConnectionStore, ConnectorOverlays};
-use pipedream_mcp::domain::service::discovery::DiscoveryRequest;
-use pipedream_mcp::inbound::toolset::DiscoverConnectorsResponse;
+use rmcp::model::CallToolResult;
 use serde_json::{Value, json};
 use std::sync::Arc;
+use {
+    connectors_inbound::toolset::ConnectMcpServer,
+    connectors_inbound::toolset::ConnectMcpServerResponse,
+    connectors_inbound::toolset::ConnectorToolError,
+    connectors_inbound::toolset::DiscoverConnectors,
+    connectors_inbound::toolset::DiscoverConnectorsResponse,
+    connectors_inbound::toolset::DiscoveryRequest, connectors_inbound::toolset::connect_mcp_server,
+};
 
 /// Most `tools/list` pages read for one app.
-const MAX_TOOL_PAGES: usize = 20;
+pub(super) const MAX_TOOL_PAGES: usize = 20;
 
-pub struct SessionConnectedApps<Egress, Connections, Servers, Sessions> {
+pub struct SessionConnectedApps<Egress, S, Sessions> {
     pub egress: Arc<Egress>,
-    pub provisioner: EgressProvisioner<Connections, Servers>,
+    /// The apps a session's agent was given, over the owner's connections as
+    /// the rules decide them: the listing the session's runtime gets.
+    pub provisioner: EgressProvisioner<S>,
     pub sessions: Sessions,
     /// The gate native tools pass, so discovery and adding a server wait for
     /// the owner exactly as `DiscoverConnectors` and `ConnectMcpServer` do.
     pub gate: Arc<dyn NativeToolGate>,
-    pub connectors: ai_tools::ToolConnectorToolContext,
-    pub mcp_servers: ai_tools::ToolMcpServerToolContext,
+    /// The `DiscoverConnectors` and `ConnectMcpServer` tools a program's
+    /// `discover` and `addServer` run.
+    pub connector_tools: agent_tools::ToolConnectorToolContext,
 }
 
 /// A use settled against the session: its grant, the account it spends and
@@ -54,12 +70,10 @@ struct Settled {
     apps: Vec<ConnectedApp>,
 }
 
-impl<Egress, Connections, Servers, Sessions>
-    SessionConnectedApps<Egress, Connections, Servers, Sessions>
+impl<Egress, S, Sessions> SessionConnectedApps<Egress, S, Sessions>
 where
     Egress: SessionMcpExchange + 'static,
-    Connections: ConnectionStore + ConnectorOverlays,
-    Servers: McpServerStore,
+    S: McpConnectionsService,
     Sessions: AgentSessionRepo,
 {
     async fn settle(&self, usage: &ConnectedAppUse) -> Result<Settled, CodeModeError> {
@@ -142,12 +156,10 @@ where
 }
 
 #[async_trait]
-impl<Egress, Connections, Servers, Sessions> ConnectedAppTools
-    for SessionConnectedApps<Egress, Connections, Servers, Sessions>
+impl<Egress, S, Sessions> ConnectedAppTools for SessionConnectedApps<Egress, S, Sessions>
 where
     Egress: SessionMcpExchange + 'static,
-    Connections: ConnectionStore + ConnectorOverlays + 'static,
-    Servers: McpServerStore + 'static,
+    S: McpConnectionsService,
     Sessions: AgentSessionRepo + 'static,
 {
     async fn accounts(&self, session: AgentSessionId) -> Result<SessionAccounts, CodeModeError> {
@@ -226,14 +238,7 @@ where
             .exchange_as(&settled.grant, &settled.user, &destination, request)
             .await
             .map_err(egress_error)?;
-        Ok(ConnectedToolResult {
-            is_error: result["isError"].as_bool().unwrap_or(false),
-            content: result["content"].as_array().cloned().unwrap_or_default(),
-            structured_content: result
-                .get("structuredContent")
-                .filter(|content| !content.is_null())
-                .cloned(),
-        })
+        called_tool_result(result)
     }
 
     async fn discover(
@@ -243,13 +248,10 @@ where
     ) -> Result<DiscoverConnectorsResponse, CodeModeError> {
         let arguments = json!({ "request": &request });
         self.gate(usage, "DiscoverConnectors", arguments).await?;
-        let result = self
-            .connectors
-            .service
-            .discover(&usage.user, &request)
+        DiscoverConnectors { request }
+            .run(&self.connector_tools, &usage.user)
             .await
-            .map_err(|error| CodeModeError::Invalid(error.to_string()))?;
-        Ok(DiscoverConnectorsResponse::from(result))
+            .map_err(connector_tool_error)
     }
 
     async fn add_server(
@@ -259,34 +261,26 @@ where
     ) -> Result<ConnectMcpServerResponse, CodeModeError> {
         let arguments = json!({ "url": &server.url, "serverName": &server.server_name });
         self.gate(usage, "ConnectMcpServer", arguments).await?;
-        let directory = self
-            .mcp_servers
-            .servers
-            .as_ref()
-            .ok_or(CodeModeError::Unavailable)?;
-        let added = directory
-            .add(
-                usage.user.clone(),
-                &server.url,
-                &server.server_name,
-                AddedBy::Agent,
-            )
+        connect_mcp_server(&server, &self.connector_tools, &usage.user)
             .await
-            .map_err(|error| match error {
-                AddServerError::InvalidUrl(_)
-                | AddServerError::NonPublicDestination(_)
-                | AddServerError::EmptyName => CodeModeError::Invalid(error.to_string()),
-                AddServerError::Store(error) => {
-                    tracing::error!(?error, "could not save an MCP server");
-                    CodeModeError::Unavailable
-                }
-            })?;
-        Ok(ConnectMcpServerResponse::from(added))
+            .map_err(connector_tool_error)
+    }
+}
+
+/// A refused discovery or server is the caller's to fix (400); a host
+/// without the services, or a store or vendor that failed, is ours (503).
+fn connector_tool_error(error: ConnectorToolError) -> CodeModeError {
+    match error {
+        ConnectorToolError::Refused(description) => CodeModeError::Invalid(description),
+        ConnectorToolError::Unavailable { cause, .. } => {
+            tracing::error!(error = ?cause, "a connector tool failed in code mode");
+            CodeModeError::Unavailable
+        }
     }
 }
 
 /// The tools a `tools/list` result names, skipping entries with no name.
-fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
+pub(super) fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
     let Some(tools) = result["tools"].as_array() else {
         return Vec::new();
     };
@@ -305,7 +299,32 @@ fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
         .collect()
 }
 
-fn egress_error(error: EgressError) -> CodeModeError {
+/// Decodes a `tools/call` result. A reply that breaks the MCP result shape,
+/// such as a non-boolean `isError`, fails rather than reading as success.
+pub(super) fn called_tool_result(result: Value) -> Result<ConnectedToolResult, CodeModeError> {
+    let result: CallToolResult = serde_json::from_value(result).map_err(|error| {
+        tracing::warn!(%error, "a connected app answered a malformed tools/call result");
+        CodeModeError::ConnectedAppUnreachable
+    })?;
+    let content = result
+        .content
+        .iter()
+        .map(serde_json::to_value)
+        .collect::<Result<Vec<Value>, _>>()
+        .map_err(|error| {
+            tracing::error!(%error, "a tools/call content block could not be re-encoded");
+            CodeModeError::Unavailable
+        })?;
+    Ok(ConnectedToolResult {
+        is_error: result.is_error.unwrap_or(false),
+        content,
+        structured_content: result
+            .structured_content
+            .filter(|content| !content.is_null()),
+    })
+}
+
+pub(super) fn egress_error(error: EgressError) -> CodeModeError {
     match error {
         EgressError::Unauthenticated(_) | EgressError::SessionClosed => CodeModeError::Forbidden,
         EgressError::UnknownServer(_)

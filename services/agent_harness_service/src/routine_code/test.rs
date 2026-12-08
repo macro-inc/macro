@@ -1,4 +1,4 @@
-use code_execution::domain::{ExecutionFailure, FailureCode};
+use code_execution_core::{ExecutionFailure, FailureCode};
 use serde_json::json;
 
 use super::*;
@@ -168,16 +168,16 @@ struct Programs(std::sync::Mutex<usize>);
 impl ProgramExecutor for Programs {
     async fn check_program(
         &self,
-        _: &code_execution::domain::ExecuteRequest,
-        _: code_execution::domain::ContextShape,
+        _: &code_execution_core::ExecuteRequest,
+        _: code_execution_core::ContextShape,
         _: tokio_util::sync::CancellationToken,
-    ) -> Result<(), code_execution::domain::Outcome> {
+    ) -> Result<(), code_execution_core::Outcome> {
         Ok(())
     }
     async fn execute_program(
         &self,
-        _: code_execution::domain::ExecuteRequest,
-        _: code_execution::domain::RunEnvironment,
+        _: code_execution_core::ExecuteRequest,
+        _: code_execution_core::RunEnvironment,
         _: CancellationToken,
     ) -> Outcome {
         *self.0.lock().unwrap() += 1;
@@ -196,10 +196,10 @@ impl ProgramChecker for NoChecks {
 
     async fn check_files(
         &self,
-        _: &[code_execution::domain::SourceFile],
+        _: &[code_execution_core::SourceFile],
         _: &str,
-        _: code_execution::domain::ProgramImports,
-    ) -> Result<Vec<code_execution::domain::Diagnostic>, code_execution::domain::CheckError> {
+        _: code_execution_core::ProgramImports,
+    ) -> Result<Vec<code_execution_core::Diagnostic>, code_execution_core::CheckError> {
         Ok(Vec::new())
     }
 }
@@ -215,6 +215,7 @@ impl RoutineCredentials for RecordedTokens {
         acts_as: CodeIdentity,
         routine_id: Uuid,
         _: bool,
+        _: Option<ai_usage_core::RoutineUsage>,
     ) -> anyhow::Result<String> {
         self.0.lock().unwrap().push((acts_as, routine_id));
         Ok("fixture-routine-token".into())
@@ -229,8 +230,8 @@ async fn a_step_waits_for_a_free_slot_before_its_credential_and_gives_up_after_f
             Arc::clone(&programs) as Arc<dyn ProgramExecutor>,
             Arc::new(NoChecks),
             RecordedTokens::default(),
-            code_execution::domain::SdkEndpoints::default(),
-            Arc::new(ai_usage::NoOpUsageRecorder),
+            code_execution_core::SdkEndpoints::default(),
+            Arc::new(ai_usage_core::NoOpUsageRecorder),
             None,
             Arc::new(NoTimeZones),
         )
@@ -259,6 +260,7 @@ async fn a_step_waits_for_a_free_slot_before_its_credential_and_gives_up_after_f
                     dry_run: false,
                     acts_as: CodeIdentity::Owner,
                     routine_id,
+                    run: None,
                 },
             )
             .await
@@ -314,6 +316,7 @@ impl RoutineCredentials for SignedTokens {
         acts_as: CodeIdentity,
         routine_id: Uuid,
         dry_run: bool,
+        _: Option<ai_usage_core::RoutineUsage>,
     ) -> anyhow::Result<String> {
         let (agent_id, scope) = routine_claims(acts_as, dry_run);
         macro_auth::macro_api_token::encode_macro_api_token(
@@ -329,7 +332,9 @@ impl RoutineCredentials for SignedTokens {
                 agent_correlation_id: None,
                 agent_session_id: None,
                 routine_id: Some(routine_id),
+                routine_run: None,
                 agent_scope: scope.map(|scope| scope.as_str().to_owned()),
+                artifact_id: None,
             },
         )
     }
@@ -343,16 +348,16 @@ struct RunTokens(std::sync::Mutex<Vec<String>>);
 impl ProgramExecutor for RunTokens {
     async fn check_program(
         &self,
-        _: &code_execution::domain::ExecuteRequest,
-        _: code_execution::domain::ContextShape,
+        _: &code_execution_core::ExecuteRequest,
+        _: code_execution_core::ContextShape,
         _: tokio_util::sync::CancellationToken,
-    ) -> Result<(), code_execution::domain::Outcome> {
+    ) -> Result<(), code_execution_core::Outcome> {
         Ok(())
     }
     async fn execute_program(
         &self,
-        _: code_execution::domain::ExecuteRequest,
-        environment: code_execution::domain::RunEnvironment,
+        _: code_execution_core::ExecuteRequest,
+        environment: code_execution_core::RunEnvironment,
         _: CancellationToken,
     ) -> Outcome {
         self.0.lock().unwrap().push(environment.token);
@@ -372,8 +377,8 @@ async fn a_dry_run_token_is_refused_every_write() {
         Arc::clone(&tokens) as Arc<dyn ProgramExecutor>,
         Arc::new(NoChecks),
         SignedTokens,
-        code_execution::domain::SdkEndpoints::default(),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        code_execution_core::SdkEndpoints::default(),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
         None,
         Arc::new(NoTimeZones),
     );
@@ -401,6 +406,7 @@ async fn a_dry_run_token_is_refused_every_write() {
                     dry_run,
                     acts_as,
                     routine_id: Uuid::from_u128(7),
+                    run: None,
                 },
             )
             .await;
@@ -424,7 +430,7 @@ async fn a_dry_run_token_is_refused_every_write() {
             macro_auth::middleware::decode_jwt::JwtValidationArgs::testing_macro_token(
                 "fixture", PUBLIC,
             ),
-            agent_correlation::inbound::enforce_signed_scope,
+            agent_correlation_inbound::enforce_signed_scope,
         ));
     let status = |token: String, method: &'static str, path: &'static str| {
         let api = api.clone();
@@ -483,8 +489,8 @@ mod real_deno {
 
     use std::path::PathBuf;
 
-    use code_execution::domain::{ExecutionService, Limits};
-    use code_execution::outbound::deno::{DenoRunner, check::DenoChecker};
+    use code_execution_core::{ExecutionService, Limits};
+    use code_execution_outbound::deno::{DenoRunner, check::DenoChecker};
     use routine_program::RoutineProgram;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
@@ -500,6 +506,7 @@ mod real_deno {
             _: CodeIdentity,
             _: Uuid,
             _: bool,
+            _: Option<ai_usage_core::RoutineUsage>,
         ) -> anyhow::Result<String> {
             Ok("fixture-routine-token".into())
         }
@@ -524,7 +531,7 @@ mod real_deno {
         );
         let executor =
             ExecutionService::new(Arc::new(runner), checker.clone(), Limits::default()).unwrap();
-        let endpoints = code_execution::domain::SdkEndpoints {
+        let endpoints = code_execution_core::SdkEndpoints {
             hosts: ["cognition", "email", "storage"]
                 .map(|name| (name.to_owned(), host.to_owned()))
                 .into(),
@@ -535,7 +542,7 @@ mod real_deno {
             checker,
             FixedToken,
             endpoints,
-            Arc::new(ai_usage::NoOpUsageRecorder),
+            Arc::new(ai_usage_core::NoOpUsageRecorder),
             None,
             Arc::new(NoTimeZones),
         );
@@ -664,7 +671,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
         }
         assert_eq!(
             code.sdk().unwrap(),
-            routine_program::code_version(code_execution::domain::sdk_fingerprint())
+            routine_program::code_version(code_execution_core::sdk_fingerprint())
         );
     }
 
@@ -694,6 +701,142 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
         assert_eq!(failing.len(), 1, "{failing:?}");
         assert_eq!((failing[0].index, failing[0].title.as_str()), (1, "Report"));
         assert!(failing[0].problems[0].contains("Property 'total' does not exist"));
+    }
+
+    /// A routine's code spawns its sub-routines typed from their
+    /// definitions, and a definition's own code reads its inputs and knobs;
+    /// a failure inside a definition is named for it.
+    #[tokio::test]
+    #[ignore = "requires pinned Deno runtime"]
+    async fn sub_routines_are_spawned_and_checked_typed_from_their_definitions() {
+        let (_root, code) = code("http://127.0.0.1:9").await;
+        let routine = |spawn: &str, read: &str| {
+            let mut program = RoutineProgram::from_task(&json!({
+                "steps": [{
+                    "type": "code",
+                    "title": "Watch threads",
+                    "source": format!("export async function main({{ subRoutines, run }}: StepContext) {{ {spawn} }}"),
+                }],
+                "sub_routines": [{
+                    "id": "check_replies",
+                    "name": "Check for replies",
+                    "trigger": { "type": "once", "after_minutes": 60 },
+                    "inputs": [
+                        { "name": "threadId", "type": "text" },
+                        { "name": "days", "type": "number", "value": 3 },
+                    ],
+                    "steps": [{
+                        "type": "code",
+                        "title": "Look for replies",
+                        "source": format!("export async function main({{ inputs, knobs, subRoutines }}: StepContext) {{ {read} }}"),
+                        "knobs": [{ "type": "text", "name": "label", "label": "Label", "value": "Waiting" }],
+                    }],
+                }],
+            }))
+            .unwrap();
+            program.assign_step_ids();
+            program
+        };
+        let read_fine = "const id: string = inputs.threadId; const days: number = inputs.days; return { id, days, label: knobs.label, siblings: Object.keys(subRoutines).length };";
+        assert_eq!(
+            code.check_program(&routine(
+                "const child = await subRoutines.check_replies.spawn({ inputs: { threadId: 't1' }, at: run.at, key: 't1' }); return { id: child.id };",
+                read_fine,
+            ))
+            .await
+            .unwrap(),
+            Vec::new()
+        );
+        // An input the definition doesn't declare, or one left out, fails
+        // the routine's own step.
+        for spawn in [
+            "await subRoutines.check_replies.spawn({ inputs: { thread: 't1' } });",
+            "await subRoutines.check_replies.spawn({ inputs: { days: 2 } });",
+            "await subRoutines.nope.spawn({});",
+        ] {
+            let failing = code
+                .check_program(&routine(spawn, read_fine))
+                .await
+                .unwrap();
+            assert_eq!(failing.len(), 1, "{spawn}: {failing:?}");
+            assert_eq!(failing[0].sub_routine, None, "{spawn}");
+        }
+        let failing = code
+            .check_program(&routine(
+                "await subRoutines.check_replies.spawn({ inputs: { threadId: 't1' } });",
+                "return inputs.thread;",
+            ))
+            .await
+            .unwrap();
+        assert_eq!(failing.len(), 1, "{failing:?}");
+        assert_eq!(
+            failing[0].sub_routine.as_ref().map(|id| id.as_str()),
+            Some("check_replies")
+        );
+        assert_eq!(
+            (failing[0].index, failing[0].title.as_str()),
+            (0, "Look for replies")
+        );
+        assert!(
+            failing[0].problems[0].contains("Property 'thread' does not exist"),
+            "{failing:?}"
+        );
+        assert!(
+            failing[0].problems[0].contains("sub_check_replies_0.ts"),
+            "{failing:?}"
+        );
+    }
+
+    /// A channel message is typed, so a field the event doesn't carry fails
+    /// the check; every read the code-step guide has taught still checks,
+    /// so saved routines that make them aren't rewritten when the contract
+    /// changes.
+    #[tokio::test]
+    #[ignore = "requires pinned Deno runtime"]
+    async fn an_event_message_is_typed_and_the_reads_the_guide_taught_still_check() {
+        let (_root, code) = code("http://127.0.0.1:9").await;
+        let step = |body: &str| {
+            program(json!([{
+                "type": "code",
+                "title": "Read the event",
+                "source": format!(
+                    "export async function main({{ trigger }}: StepContext) {{\n  if (trigger.kind !== 'event') return null;\n  {body}\n}}\n"
+                ),
+            }]))
+        };
+        for body in [
+            // What the guide teaches now.
+            "const reply: boolean = trigger.item.message.is_reply; const root: string = trigger.item.message.root_id; return { reply, root, id: trigger.item.message_id ?? null };",
+            "if (trigger.item.message.is_reply) return { skipped: true }; return { text: trigger.item.message.text.toUpperCase() };",
+            "return { parent: trigger.item.thread_parent?.text ?? null, by: trigger.item.thread_parent?.sender ?? null };",
+            // What it taught before: `thread_id`, and the other events' items.
+            "if (trigger.item.message.thread_id !== trigger.item.message_id) return { skipped: true }; return { thread: trigger.item.message.thread_id };",
+            "const message = trigger.item.message; return { from: message.sender.toLowerCase(), text: message.text, channel: trigger.item.channel.name };",
+            "if (!trigger.item.message?.text || trigger.item.message.unavailable) return null; return trigger.item.message.text.length;",
+            "return { name: trigger.item.item.name, status: trigger.item.item.properties?.Status, body: trigger.item.item.content };",
+            "if (!trigger.item.email || trigger.item.email.unavailable) return null; return { subject: trigger.item.email.subject, from: trigger.item.email.from?.email, labels: trigger.item.email.labels };",
+            "return { title: trigger.item.call?.title, people: trigger.item.call?.participants?.length, lines: trigger.item.call?.transcript?.join('\\n') };",
+            "const { message } = trigger.item; return { edited: message.edited, files: message.attachments, at: message.sent_at };",
+        ] {
+            assert_eq!(
+                code.check_program(&step(body)).await.unwrap(),
+                Vec::new(),
+                "{body}"
+            );
+        }
+        for (body, field) in [
+            ("return trigger.item.message.isReply;", "isReply"),
+            ("return trigger.item.message.parent_id;", "parent_id"),
+            ("return trigger.item.message.id;", "id"),
+            ("return trigger.item.thread_parent?.thread;", "thread"),
+        ] {
+            let failing = code.check_program(&step(body)).await.unwrap();
+            assert_eq!(failing.len(), 1, "{body}");
+            assert!(
+                failing[0].problems[0].contains(&format!("Property '{field}' does not exist")),
+                "{failing:?}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -739,6 +882,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: false,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await;
@@ -807,6 +951,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: false,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await;
@@ -876,6 +1021,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: false,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await;
@@ -899,6 +1045,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: false,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await
@@ -1019,6 +1166,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                         dry_run: false,
                         acts_as: CodeIdentity::Agent,
                         routine_id: Uuid::from_u128(1),
+                        run: None,
                     },
                 )
                 .await;
@@ -1063,6 +1211,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
                     dry_run: true,
                     acts_as: CodeIdentity::Agent,
                     routine_id: Uuid::from_u128(1),
+                    run: None,
                 },
             )
             .await;
@@ -1093,18 +1242,19 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
             let problems = code.check_program(&program).await.unwrap();
             assert_eq!(problems, Vec::new(), "catalog routine {}", routine.key);
         }
-        let doc = include_str!("../../../../crates/routines/src/create_routine.md");
+        let doc =
+            include_str!("../../../../crates/ai/routines/routines/inbound/src/create_routine.md");
         let (_, example) = doc.split_once("Its `steps` string holds:\n").unwrap();
         let steps: serde_json::Value = serde_json::from_str(example.trim()).unwrap();
         let problems = code.check_program(&program(steps)).await.unwrap();
         assert_eq!(problems, Vec::new(), "the CreateRoutine example");
         // The Compose Routines skill's example step, as code mode carries it
         // after the routines guide.
-        let routines = agent_code_mode::domain::sdk_documentation()
+        let routines = agent_code_mode_core::sdk_documentation()
             .iter()
             .find(|doc| doc.name == "routines")
             .unwrap();
-        let guide = agent_code_mode::domain::with_attached_skill(routines)
+        let guide = agent_code_mode_core::with_attached_skill(routines)
             .guide
             .unwrap();
         let (_, rest) = guide.split_once("        source: `").unwrap();
@@ -1113,7 +1263,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
             "type": "code",
             "title": "Post the bug",
             "summary": "Posts a message that reports a bug in the triage channel.",
-            "knobs": [{ "type": "text", "name": "channel", "label": "Channel to post bugs in", "value": "bug-triage" }],
+            "knobs": [{ "type": "entity", "name": "channel", "label": "Channel to post bugs in", "entity_types": ["channel"], "value": null }],
             "sentence": "Post the message in {channel}.",
             "source": source,
         }]);
@@ -1187,13 +1337,21 @@ fn an_area_reads_its_index_guidance_and_declarations_without_imports() {
         [
             "src/entities/task-templates/namespace.d.ts",
             "src/entities/tasks/namespace.d.ts",
+            "src/entities/time/namespace.d.ts",
             "src/entities/task-templates/task-template.d.ts",
-            "src/entities/tasks/task.d.ts"
+            "src/entities/tasks/task.d.ts",
+            "src/entities/time/errors.d.ts",
+            "src/entities/time/planned-session.d.ts",
+            "src/entities/time/report.d.ts",
+            "src/entities/time/task-time.d.ts",
+            "src/entities/time/time-entry.d.ts",
+            "src/entities/time/timer.d.ts"
         ]
     );
     assert!(reference.contains("class TaskNamespace "));
     assert!(reference.contains("class TaskTemplateNamespace "));
     assert!(reference.contains("class TaskTemplate "));
+    assert!(reference.contains("class TimeEntry "));
     assert!(!reference.lines().any(|line| line.starts_with("import ")));
     assert!(reference.len() <= ONE_AREA_BYTES + IMPORTED_TYPE_BYTES + 256);
 }

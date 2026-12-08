@@ -21,13 +21,13 @@ use std::time::Duration;
 
 use bot_id::BotId;
 use chrono::{DateTime, TimeDelta, Utc};
-use feature_flags::FeatureFlags;
+use entity_kind::{Entity, EntityType};
+use feature_flags_core::FeatureFlags;
 use futures::StreamExt;
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::{Entity, EntityType};
 use model_notifications::{PingAgent, PingMessage, PingMetadata};
-use notification::domain::models::SendNotificationRequestBuilder;
-use notification::domain::service::NotificationIngress;
+use notification_core::models::SendNotificationRequestBuilder;
+use notification_core::service::NotificationIngress;
 use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -94,7 +94,7 @@ pub(crate) const ACCESS_CHECKED_TYPES: [EntityType; 13] = [
 /// have only ever shown in the inbox; whether a particular recipient's inbox
 /// lists one is [`FeedVisibility`]'s to say.
 pub(crate) fn shown_in_inbox(entity_type: EntityType) -> bool {
-    notification_inbox::domain::policy::CANDIDATE_TYPES.contains(&entity_type)
+    notification_inbox_core::policy::CANDIDATE_TYPES.contains(&entity_type)
 }
 
 /// Who is sending: the acting user, and the agent whose code runs for them.

@@ -18,6 +18,7 @@ import { CallRecordingHeader } from '../views/call-recording-header';
 import { MobileCallRecordingHeader } from '../views/mobile/call-recording-header';
 import { CallRecordingBody } from './CallRecording/CallRecordingBody';
 import { CallRecordingRoot } from './CallRecording/CallRecordingRoot';
+import { CallDetailBlockSkeleton } from './call-detail-skeleton';
 import { CallSidePanelSections } from './sidepanel/CallSidePanelSections';
 
 export function CallBlockAdapter(props: CallBlockProps) {
@@ -126,7 +127,7 @@ export function CallBlockAdapter(props: CallBlockProps) {
   // block). load() primes the record query, so callRecord.data is present
   // whenever the container renders this content.
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<CallDetailBlockSkeleton />}>
       <div class="h-full flex flex-col @container">
         <Show when={callRecord.isPending ? undefined : callRecord.data}>
           {(data) => (

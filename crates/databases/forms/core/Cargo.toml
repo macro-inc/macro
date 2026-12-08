@@ -1,0 +1,43 @@
+[package]
+edition = "2024"
+name = "forms_core"
+publish = false
+version = "0.1.0"
+
+[features]
+entity_mutation = ["dep:entity_mutation_core"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+activity_core = { workspace = true, default-features = false }
+bot_id = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+databases_core = { workspace = true, default-features = false }
+databases_types = {workspace = true, features = ["schema"]}
+entity_access_core = {workspace = true, default-features = false}
+entity_kind = { workspace = true }
+entity_mutation_core = { workspace = true, optional = true }
+forms_types = {workspace = true, features = ["schema"]}
+loro = {workspace = true}
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_event_topics = { workspace = true }
+macro_user_id = { workspace = true }
+nom = { workspace = true }
+permissions_types = { workspace = true }
+rootcause = { workspace = true }
+schemars = {workspace = true}
+serde = { workspace = true }
+serde_json = {workspace = true}
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = {workspace = true}
+uuid = { workspace = true }
+utoipa = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true, features = ["test-utils"] }
+entity_access_core = { workspace = true, default-features = false }
+properties_types = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
+tracing-subscriber = { workspace = true }

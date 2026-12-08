@@ -23,6 +23,7 @@ import UploadIcon from '@icon/system/regular/upload-simple.svg';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { useDragDropContext } from '@thisbeyond/solid-dnd';
 import { Button, cn, Scroll } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { DriveNavigation } from '../components/drive-navigation';
 import { FolderTree } from '../components/folder-tree';
@@ -68,6 +69,19 @@ function DriveDatabases(props: { onNavigate?: () => void }) {
           )}
         </For>
       </ViewSidebar.Nav>
+      <Show when={sidebar.databasesError()}>
+        <div class="p-3 text-sm text-ink-muted">
+          Some databases couldn’t be loaded.
+          <Button
+            variant="ghost"
+            onClick={() =>
+              fireAndForget(sidebar.retryDatabases(), 'drive-view')
+            }
+          >
+            Try again
+          </Button>
+        </div>
+      </Show>
     </Scroll>
   );
 }
@@ -168,7 +182,7 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
           </CollapsibleSection.Content>
         </CollapsibleSection.Root>
       </Show>
-      <Show when={sidebar.databases().length > 0}>
+      <Show when={sidebar.databases().length > 0 || sidebar.databasesError()}>
         <CollapsibleSection.Root
           sectionId="databases"
           sectionLabel="Databases"
@@ -246,12 +260,11 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
               <Show
                 when={!sidebar.foldersLoading()}
                 fallback={
-                  <p
-                    role="status"
-                    class="px-3 py-2 text-sm text-ink-extra-muted"
-                  >
-                    Loading folders…
-                  </p>
+                  <Skeleton.List
+                    label={t('drive.loadingFolders')}
+                    variant="nav"
+                    count={4}
+                  />
                 }
               >
                 <Show

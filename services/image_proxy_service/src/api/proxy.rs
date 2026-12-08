@@ -8,11 +8,10 @@ use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use futures::StreamExt;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
 use macro_middleware::tracking::ClientIp;
-use model::response::ErrorResponse;
 use reqwest::StatusCode;
 use serde::Deserialize;
+use shared_types::response::ErrorResponse;
 use std::error::Error;
 use std::fmt;
 use std::net::IpAddr;
@@ -20,6 +19,10 @@ use std::sync::Arc;
 use tracing::Level;
 use url::Url;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use resolver::PrivateIpFilteringResolver;
 

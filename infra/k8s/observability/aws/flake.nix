@@ -44,7 +44,10 @@
               ./modules/buckets.nix
               ./modules/rds.nix
               ./modules/edge.nix
+              ./modules/private-ingest.nix
               ./modules/alarms.nix
+              ./modules/firehose.nix
+              ./modules/ecs-events.nix
               ./modules/outputs.nix
             ] settings.state.mainKey;
             bootstrap = render [

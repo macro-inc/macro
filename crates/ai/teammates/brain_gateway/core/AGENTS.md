@@ -1,0 +1,13 @@
+# brain_gateway_core
+
+The domain: models, ports and services. No I/O. Family guide: [`brain_gateway`](../AGENTS.md).
+
+## Map
+
+- `metering`: A call's usage, read from the provider's answer with `crates/ai/primitives/agent_loop`'s parser and recorded when the ans…
+- `models`: Providers, the closed model allowlist, and who is calling.
+- `notices`: Where screen notices go in a request, per provider: after everything already in the conversation, as the user'…
+- `ports`: What the gateway needs from its host: who is calling, the agent's screen notices, and a provider to forward to.
+- `rejection`: Why the gateway answered a request itself, without the provider.
+- `request`: What a brain may ask a provider for, per provider: the closed model list and the request fields that would spe…
+- `service`: One brain call: check the agent, hold the request to policy, hand it its screen notices, forward it, and meter…

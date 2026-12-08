@@ -6,6 +6,7 @@ import {
   ThrownResultError,
   throwOnErr,
 } from '@core/util/result';
+import { refreshCatalogSoupLists } from '@queries/soup/graphql/catalog-refresh';
 import { storageServiceClient } from '@service-storage/client';
 import type { FormsError } from '@service-storage/forms';
 import type { CreateForm } from '@service-storage/generated/schemas/createForm';
@@ -158,6 +159,7 @@ export function collaborateOnForm(
 /** After a form's metadata or existence changed, its lists read again. */
 function invalidateFormLists(databaseId?: string) {
   queryClient.invalidateQueries({ queryKey: formsKeys.list.queryKey });
+  refreshCatalogSoupLists('form');
   if (databaseId)
     queryClient.invalidateQueries({
       queryKey: formsKeys.forDatabase(databaseId).queryKey,

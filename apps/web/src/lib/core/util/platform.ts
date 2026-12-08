@@ -38,6 +38,27 @@ export function isDesktopPlatform(): boolean {
   return isPlatform('desktop');
 }
 
+/** Whether this is the desktop (Tauri) app on macOS, which has a Dock. */
+export function isMacDesktopPlatform(): boolean {
+  return isDesktopPlatform() && osType() === 'macos';
+}
+
+/** Whether the macOS desktop app draws its 40px title bar over the page. */
+export function hasOverlayTitleBar(): boolean {
+  return isPlatform('desktop') && osType() === 'macos';
+}
+
+/**
+ * Whether this build can show desktop window tabs; the flag still decides per
+ * user. macOS draws the strip in its overlay title bar, Linux in a row under
+ * the native one (`DesktopTabRow`).
+ */
+export function desktopTabsSupported(): boolean {
+  if (!isPlatform('desktop')) return false;
+  const os = osType();
+  return os === 'macos' || os === 'linux';
+}
+
 export function getNativeMobilePlatform() {
   const platform = getPlatform();
   return isMobilePlatform(platform) ? platform : undefined;

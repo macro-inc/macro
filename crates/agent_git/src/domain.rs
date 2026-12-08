@@ -1,8 +1,0 @@
-//! Domain layer: models, ports, and the service.
-
-mod git_slots;
-pub mod models;
-pub mod ports;
-pub mod service;
-pub mod template;
-pub mod voice;

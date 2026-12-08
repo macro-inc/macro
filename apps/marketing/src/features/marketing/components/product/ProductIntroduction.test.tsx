@@ -12,8 +12,8 @@ it('links a marked product and italicizes a marked word', () => {
   expect(view.container.textContent).not.toMatch(/\[\[|\]\]|\*/);
 });
 
-it('leaves a product’s own name in its introduction as plain text', () => {
-  const view = render(() => <ProductIntroduction product="Tasks" />);
-  expect(view.queryByRole('link')).toBeNull();
-  expect(view.getByText(/^Macro Tasks are auto-created/)).toBeTruthy();
+it('leaves an unmarked product name as plain text', () => {
+  const view = render(() => <ProductIntroduction product="Email" />);
+  expect(view.queryByRole('link', { name: 'Mail' })).toBeNull();
+  expect(view.getByText(/Macro Mail/)).toBeTruthy();
 });

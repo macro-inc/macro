@@ -284,16 +284,11 @@
   display: none;
 }
 
+/* pdf.js adds a "Loading…" image to every page and keeps it on pages it has
+   not drawn, so screen readers heard it forever. It draws nothing here: the
+   PDF's skeleton covers the first load. */
 .pdfViewer .page .loadingIcon {
-  position: absolute;
-  display: block;
-  left: 0;
-  top: 0;
-  right: 0;
-  bottom: 0;
-}
-.pdfViewer .page .loadingIcon.notVisible {
-  background: none;
+  display: none;
 }
 
 .pdfViewer.enablePermissions .textLayer span {

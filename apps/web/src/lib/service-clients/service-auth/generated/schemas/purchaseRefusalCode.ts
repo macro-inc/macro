@@ -6,9 +6,9 @@
  */
 
 /**
- * Why a purchase was refused, as a stable code the buy and add-agent dialogs
-show their own way. One vocabulary for `/team/computers` and
-`/team_agents`.
+ * Why a computer's purchase or release was refused, as a stable code the
+buy, add-agent and remove-agent paths handle their own way. One
+vocabulary for `/team/computers` and `/team_agents`.
  */
 export type PurchaseRefusalCode =
   (typeof PurchaseRefusalCode)[keyof typeof PurchaseRefusalCode];
@@ -16,7 +16,7 @@ export type PurchaseRefusalCode =
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const PurchaseRefusalCode = {
   team_on_trial: 'team_on_trial',
-  payment_declined: 'payment_declined',
   no_room: 'no_room',
   invite_in_progress: 'invite_in_progress',
+  computer_busy: 'computer_busy',
 } as const;

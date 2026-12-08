@@ -24,7 +24,6 @@ export function MonthlyLimit(props: {
           <Show when={props.onInfo}>
             <Button
               aria-label="About monthly usage"
-              tooltip="About monthly usage"
               ref={props.infoButtonRef}
               size="icon-sm"
               variant="ghost"

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { enableWholeDayDates } from '@core/constant/featureFlags';
+import { afterEach, describe, expect, it } from 'vitest';
 import { entityPropertyFromApi, propertyValueToApi } from './converters';
 
 const definition = {
@@ -101,5 +102,113 @@ describe('time-range property values', () => {
     expect(
       propertyValueToApi({ valueType: 'DATE_RANGE', value: null }, false)
     ).toBeNull();
+  });
+});
+
+describe('date property values', () => {
+  const dateDefinition = {
+    ...definition,
+    id: 'review',
+    data_type: 'DATE',
+  } as const;
+  const dateAssignment = {
+    ...assignment,
+    property_definition_id: 'review',
+  } as const;
+
+  it('reads a date with its time of day set as timed, and one without as a whole day', () => {
+    const timed = entityPropertyFromApi({
+      definition: dateDefinition,
+      property: dateAssignment,
+      value: { type: 'Date', value: '2026-03-01T14:30:00Z', has_time: true },
+    });
+    const day = entityPropertyFromApi({
+      definition: dateDefinition,
+      property: dateAssignment,
+      value: { type: 'Date', value: '2026-03-01T00:00:00Z' },
+    });
+
+    expect(timed).toMatchObject({
+      valueType: 'DATE',
+      value: new Date('2026-03-01T14:30:00Z'),
+      hasTime: true,
+    });
+    expect(day.valueType).toBe('DATE');
+    expect('hasTime' in day).toBe(false);
+  });
+
+  it('sends has_time only for a date with its time of day set', () => {
+    const at = new Date('2026-03-01T14:30:00Z');
+
+    expect(
+      propertyValueToApi({ valueType: 'DATE', value: at, hasTime: true }, false)
+    ).toEqual({
+      type: 'date',
+      value: '2026-03-01T14:30:00.000Z',
+      has_time: true,
+    });
+    expect(propertyValueToApi({ valueType: 'DATE', value: at }, false)).toEqual(
+      { type: 'date', value: '2026-03-01T14:30:00.000Z' }
+    );
+  });
+
+  describe('whole days', () => {
+    const systemTimeZone = process.env.TZ;
+    const flagOverride = enableWholeDayDates.override;
+    afterEach(() => {
+      process.env.TZ = systemTimeZone;
+      enableWholeDayDates.override = flagOverride;
+    });
+    const read = (value: string) =>
+      entityPropertyFromApi({
+        definition: dateDefinition,
+        property: dateAssignment,
+        value: { type: 'Date', value },
+      }).value;
+
+    it('keep the stored instant with the flag off', () => {
+      process.env.TZ = 'America/Los_Angeles';
+      enableWholeDayDates.override = false;
+
+      expect(read('2026-12-05T00:00:00Z')).toEqual(
+        new Date('2026-12-05T00:00:00Z')
+      );
+      expect(
+        propertyValueToApi(
+          { valueType: 'DATE', value: new Date(2026, 11, 5, 23, 59, 59, 999) },
+          false
+        )
+      ).toEqual({ type: 'date', value: '2026-12-06T07:59:59.999Z' });
+    });
+
+    it('read and write the same calendar day west of UTC with the flag on', () => {
+      process.env.TZ = 'America/Los_Angeles';
+      enableWholeDayDates.override = true;
+
+      expect(read('2026-12-05T00:00:00Z')).toEqual(new Date(2026, 11, 5));
+      expect(read('2026-12-05T08:00:00Z')).toEqual(
+        new Date('2026-12-05T08:00:00Z')
+      );
+      expect(
+        propertyValueToApi(
+          { valueType: 'DATE', value: new Date(2026, 11, 5, 23, 59, 59, 999) },
+          false
+        )
+      ).toEqual({ type: 'date', value: '2026-12-05T00:00:00.000Z' });
+      expect(
+        propertyValueToApi(
+          {
+            valueType: 'DATE',
+            value: new Date('2026-12-05T23:30:00Z'),
+            hasTime: true,
+          },
+          false
+        )
+      ).toEqual({
+        type: 'date',
+        value: '2026-12-05T23:30:00.000Z',
+        has_time: true,
+      });
+    });
   });
 });

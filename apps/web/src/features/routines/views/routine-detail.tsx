@@ -13,17 +13,11 @@ import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import { Button, cn, Dropdown, ToggleSwitch, Tooltip } from '@ui';
 import type { ComponentProps } from 'solid-js';
-import {
-  type Accessor,
-  createSignal,
-  type JSX,
-  Match,
-  Show,
-  Switch,
-} from 'solid-js';
+import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
 import { CodeReviewNotice } from '../components/routine-code-review';
 import { RoutineEditor } from '../components/routine-editor';
 import { RoutineRunButton } from '../components/routine-run-button';
+import { RoutineDetailSkeleton } from '../components/routine-skeletons';
 import {
   RoutineSubRoutines,
   type SubRoutineItem,
@@ -39,7 +33,10 @@ import {
   getErrorMessage,
   withDraftSteps,
 } from '../core/routine-draft';
-import { describeTrigger } from '../core/routine-triggers';
+import {
+  describeTrigger,
+  summarizeTriggerLabels,
+} from '../core/routine-triggers';
 import { type RunItem, runStartLine } from '../core/run-start';
 import { describeHistoryStep, stepsForRun } from '../core/step-history';
 import {
@@ -111,12 +108,16 @@ function subRoutineItems(
   return children
     .filter((child) => isFinished(child) === finished)
     .toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .map((child) => ({
-      id: child.id,
-      name: child.name,
-      when: (child.draft?.triggers ?? []).map(describeTrigger).join(' · '),
-      state: state(child),
-    }));
+    .map((child) => {
+      const labels = (child.draft?.triggers ?? []).map(describeTrigger);
+      return {
+        id: child.id,
+        name: child.name,
+        when: summarizeTriggerLabels(labels),
+        whenDetails: labels.join('\n'),
+        state: state(child),
+      };
+    });
 }
 
 export function RoutineDetailView(props: {
@@ -188,14 +189,19 @@ export function RoutineDetailView(props: {
     <Show
       when={schedule()}
       fallback={
-        <div class="flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-sm text-ink-muted">
-          <Switch fallback={<>Routine not found.</>}>
-            <Match when={props.source.error() && !schedule()}>
+        <Show
+          when={!props.source.loading() || props.source.error()}
+          fallback={<RoutineDetailSkeleton />}
+        >
+          <div class="flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-sm text-ink-muted">
+            <Show
+              when={props.source.error()}
+              fallback={<>Routine not found.</>}
+            >
               Unable to load routine. Please try again.
-            </Match>
-            <Match when={props.source.loading()}>Loading…</Match>
-          </Switch>
-        </div>
+            </Show>
+          </div>
+        </Show>
       }
     >
       {(routine) => (
@@ -203,6 +209,7 @@ export function RoutineDetailView(props: {
           mobile={isTouchDevice()}
           mobileHeader={props.mobileHeader}
           appearance={routine().appearance}
+          off={!isActive()}
           identityIcon={props.identityIcon}
           {...routineSections({
             draft: state,

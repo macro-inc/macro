@@ -1,11 +1,12 @@
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import type { ReferredFrom } from '@components/app/split-layout/layoutManager';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { TraceContext } from '@macro-inc/observability';
-import { invalidateListChannels } from '@queries/channel/channels';
+import { refreshChannelDirectory } from '@queries/channel/directory';
 import {
   useGetOrCreateDirectMessageMutation,
   useGetOrCreatePrivateChannelMutation,
@@ -34,6 +35,11 @@ type SendContent = {
 type NavigationOptions = {
   navigate: boolean;
   mergeHistory?: boolean;
+  /**
+   * What opens the channel. A composer that just wrote the message passes
+   * `'launcher'`, a creation, so the conversation's composer takes focus.
+   */
+  referredFrom?: ReferredFrom;
 };
 
 type SendToUsersArgs = SendContent & {
@@ -78,7 +84,7 @@ export function useSendMessageToPeople() {
       .catch(() => null);
     if (!messageResponse) return;
 
-    fireAndForget(invalidateListChannels(), 'messages');
+    fireAndForget(refreshChannelDirectory(), 'messages');
     requestContactRefresh();
 
     const navigateToChannel = async () => {
@@ -88,6 +94,7 @@ export function useSendMessageToPeople() {
           id: channelId,
         },
         mergeHistory: navigate?.mergeHistory,
+        referredFrom: navigate?.referredFrom,
       });
       const handle = await orchestrator.getBlockHandle(channelId);
       await handle?.goToLocationFromParams({

@@ -1,0 +1,27 @@
+[package]
+edition = "2024"
+name = "agent_session_realtime_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_session_core = { workspace = true, default-features = false }
+agent_session_realtime_core = { workspace = true, default-features = false }
+chrono = { workspace = true }
+macro_uuid = { workspace = true }
+redis = { workspace = true, features = ["aio", "streams", "tokio-comp"] }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+agent-client-protocol = { workspace = true }
+agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
+chrono = { workspace = true }
+macro_env_var = { workspace = true }
+macro_uuid = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }
+agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}

@@ -43,7 +43,7 @@ export const send = {
     },
     {
       id: 'SC-19',
-      name: 'Draft load states (Loading draft… / Unable to load this draft. Retry)',
+      name: 'Draft load states (the composer frame with a Loading draft skeleton / Unable to load this draft with Retry)',
       opened: 'opening a composer whose local draft read is pending or failed',
       viewports: BOTH_VIEWPORTS,
     },
@@ -313,7 +313,7 @@ export const send = {
       surface: 'SC-19',
       fn: ['F-117', 'F-118'],
       action: 'retry loading a local reply draft',
-      trigger: 'Retry button in Unable to load local draft',
+      trigger: "Retry button in a reply's Unable to load this draft",
       source: ['src/features/email-compose/views/reply-input.tsx'],
     },
     {
@@ -474,7 +474,7 @@ export const send = {
       id: 'STC-001',
       surface: 'SC-19',
       fn: ['F-116', 'F-117', 'F-118'],
-      state: 'Loading draft…',
+      state: 'Loading draft skeleton in the composer frame',
       trigger: 'composer or reply whose local draft is still being read',
       source: [
         'src/features/email-compose/views/email-compose.tsx',
@@ -485,7 +485,7 @@ export const send = {
       id: 'STC-002',
       surface: 'SC-19',
       fn: ['F-116'],
-      state: 'Unable to load this draft. Retry',
+      state: 'Unable to load this draft, with Retry',
       trigger: 'draft load failed',
       source: ['src/features/email-compose/views/email-compose.tsx'],
     },
@@ -493,7 +493,7 @@ export const send = {
       id: 'STC-003',
       surface: 'SC-19',
       fn: ['F-117', 'F-118'],
-      state: 'Unable to load local draft. Retry',
+      state: "a reply's Unable to load this draft, with Retry",
       trigger: 'local reply draft read failed',
       source: ['src/features/email-compose/views/reply-input.tsx'],
     },
@@ -545,7 +545,7 @@ export const send = {
         'src/features/email-compose/primitives/queued-send-notice.ts',
         'src/features/email-compose/compose-adapter.ts',
       ],
-      toasts: ['src/features/email-compose/compose-adapter.ts#message'],
+      toasts: ['src/features/email-compose/compose-toast-feedback.ts#message'],
     },
     {
       id: 'STC-402',
@@ -568,14 +568,14 @@ export const send = {
       surface: 'SC-18',
       fn: ['F-135'],
       state:
-        'persistent toast: Email failed to send — Open its conversation or Drafts and choose Cancel to recover the draft. (dismiss: Maybe later)',
+        'persistent toast: Email failed to send — Open its conversation or Drafts to recover the draft. (dismiss: Maybe later, close or swipe)',
       trigger: 'send attempt failed',
       source: [
         'src/features/email-compose/primitives/queued-send-notice.ts',
-        'src/features/email-compose/compose-adapter.ts',
+        'src/features/email-compose/compose-toast-feedback.ts',
       ],
       toasts: [
-        'src/features/email-compose/compose-adapter.ts#common.maybeLater',
+        'src/features/email-compose/compose-toast-feedback.ts#common.maybeLater',
       ],
     },
     {
@@ -726,9 +726,12 @@ export const send = {
       id: 'STC-039',
       surface: 'SC-18',
       fn: ['F-132'],
-      state: 'toast: Email failed to send. No recipients provided',
+      state: 'under To: Please select at least one recipient',
       trigger: 'reply send with no recipients',
-      source: ['src/features/email-compose/primitives/reply-composer.ts'],
+      source: [
+        'src/features/email-compose/primitives/reply-composer.ts',
+        'src/features/email-compose/views/reply-envelope.tsx',
+      ],
     },
     {
       id: 'STC-040',
@@ -1056,9 +1059,15 @@ export const send = {
       id: 'STC-065',
       surface: 'SC-18',
       fn: ['F-144'],
-      state: 'toast: Schedule cancelled.',
-      trigger: 'Undo of initial schedule',
-      source: ['src/features/email-compose/primitives/email-send-schedule.ts'],
+      state:
+        'the message is an editable draft again, with what was written (no notice)',
+      trigger:
+        'Undo of initial schedule, or Cancel of a held schedule from this composer',
+      source: [
+        'src/features/email-compose/primitives/email-send-schedule.ts',
+        'src/features/email-compose/primitives/email-composer.ts',
+        'src/features/email-compose/primitives/reply-composer.ts',
+      ],
       flag: SCHEDULE_FLAG,
     },
     {
@@ -1105,12 +1114,12 @@ export const send = {
       fn: ['F-144'],
       state: 'toast: Schedule cancelled. This email is editable again.',
       trigger:
-        'cancel confirmed, here or from another tab or device while the composer is open',
+        'schedule cancelled from another tab or device while the composer is open',
       source: [
-        'src/features/email-compose/primitives/email-send-schedule.ts',
         'src/features/email-compose/primitives/email-composer.ts',
         'src/features/email-compose/primitives/reply-composer.ts',
       ],
+      note: 'a cancel from this composer raises no notice: the editor unlocking confirms it (STC-065)',
       flag: SCHEDULE_FLAG,
     },
     {
@@ -1332,7 +1341,6 @@ export const send = {
         'Saved on this device; waiting to sync — Changes stay on this device until draft synchronization resumes. (Retry while unavailable)',
       trigger: 'local draft storage has been restarting for over 15 seconds',
       source: ['src/features/email-compose/primitives/draft-sync-status.ts'],
-      note: 'tested: the notice and its text; its Retry is not asserted',
     },
     {
       id: 'STC-082',
@@ -1516,6 +1524,52 @@ export const send = {
       trigger:
         'the server reports the attempt FAILED (this device: Cancel; another device: Cancel and restore)',
       source: ['src/features/email-compose/queued-send-status.tsx'],
+      providers: ['gmail'],
+      note: 'an Outlook failure carries its reason: STC-984 to STC-987',
+    },
+    {
+      id: 'STC-984',
+      surface: 'SC-17',
+      fn: ['F-136'],
+      state:
+        'Send failed before delivery. This draft changed in your mailbox. Cancel to recover it, then choose which version to keep.',
+      trigger:
+        'the server reports the attempt FAILED because the draft was edited in Outlook',
+      source: ['src/features/email-compose/queued-send-status.tsx'],
+      providers: ['outlook'],
+    },
+    {
+      id: 'STC-985',
+      surface: 'SC-17',
+      fn: ['F-136'],
+      state:
+        'Send failed before delivery. Your mail provider rejected this send. Cancel to recover this draft.',
+      trigger:
+        'the server reports the attempt FAILED because Outlook refused the send',
+      source: ['src/features/email-compose/queued-send-status.tsx'],
+      providers: ['outlook'],
+    },
+    {
+      id: 'STC-986',
+      surface: 'SC-17',
+      fn: ['F-136'],
+      state:
+        'Send failed before delivery. Access to this inbox has changed. Cancel to recover this draft.',
+      trigger:
+        'the server reports the attempt FAILED because Outlook refused Macro access to the draft',
+      source: ['src/features/email-compose/queued-send-status.tsx'],
+      providers: ['outlook'],
+    },
+    {
+      id: 'STC-987',
+      surface: 'SC-17',
+      fn: ['F-136'],
+      state:
+        'Send failed before delivery. Your mail provider could not save this draft. Cancel to recover it and edit the message or attachments.',
+      trigger:
+        'the server reports the attempt FAILED because Outlook refused the draft content',
+      source: ['src/features/email-compose/queued-send-status.tsx'],
+      providers: ['outlook'],
     },
     {
       id: 'STC-428',
@@ -1732,7 +1786,7 @@ export const send = {
       surface: 'SC-09',
       fn: ['F-147'],
       state:
-        'the composer of a scheduled message says: Your mail provider rejected this send. You can retry after correcting the problem in your mailbox. (Retry send)',
+        'the composer of a scheduled message says: This message was not submitted. Try sending again. (Retry send)',
       trigger: 'the provider rejected a scheduled Outlook send when it was due',
       source: ['src/features/email-message/core/message-operation.ts'],
       providers: ['outlook'],

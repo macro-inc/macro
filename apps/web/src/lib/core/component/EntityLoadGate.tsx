@@ -1,9 +1,12 @@
+import { t } from '@app/lib/i18n';
 import { nativeNetworkStatus } from '@core/mobile/native-network-status';
 import { ThrownResultError } from '@core/util/result';
+import { onlineManager } from '@tanstack/solid-query';
 import { EmptyStatePanel } from '@ui';
 import {
   type Accessor,
   createEffect,
+  createSignal,
   type JSX,
   Match,
   on,
@@ -14,7 +17,6 @@ import {
 import Gone from './AccessErrorViews/Gone';
 import NotFound from './AccessErrorViews/NotFound';
 import Unauthorized from './AccessErrorViews/Unauthorized';
-import { LoadingBlock } from './LoadingBlock';
 
 export type EntityLoadErrorCode =
   | 'UNAUTHORIZED'
@@ -48,8 +50,8 @@ type EntityLoadGateProps<Data> = {
   loadErrorTitle?: string;
   /** Entity-specific view for `UNAUTHORIZED` and `FORBIDDEN`, such as a way to ask for access. */
   unauthorized?: JSX.Element;
-  /** Keep an entity's loading geometry consistent across its data boundaries. */
-  loadingFallback?: JSX.Element;
+  /** The entity's content skeleton, used across all of its data boundaries. */
+  loadingFallback: JSX.Element;
   children: JSX.Element;
 };
 
@@ -86,7 +88,9 @@ const RECONNECT_AUTO_RETRY_DELAY_MS = 2_000;
  * a retry is most likely to succeed — instead of waiting for the button. The
  * Retry action is hidden while the device is offline: a manual retry can't
  * succeed, a paused load resumes by itself on reconnect, and a failed one is
- * covered by the automatic retry.
+ * covered by the automatic retry. Only an offline device is told to check its
+ * connection: a failure while online (e.g. a server error) is not
+ * connectivity.
  */
 export function LoadErrorPanel(props: {
   title?: string;
@@ -116,14 +120,22 @@ export function LoadErrorPanel(props: {
   );
   onCleanup(clearRetryTimer);
 
+  // The app's network status: the native path on mobile, the browser's
+  // online/offline events elsewhere.
+  const [online, setOnline] = createSignal(onlineManager.isOnline());
+  onCleanup(onlineManager.subscribe(setOnline));
+  const offline = () => nativeNetworkStatus() === 'offline' || !online();
+
   return (
     <EmptyStatePanel
       centered
-      title={props.title ?? 'Unable to load this view'}
-      description="Check your internet connection and try again."
+      title={props.title ?? t('common.loadErrorTitle')}
+      description={
+        offline() ? t('common.loadErrorOffline') : t('common.loadErrorFailed')
+      }
       primaryAction={
         props.onRetry && nativeNetworkStatus() !== 'offline'
-          ? { label: 'Retry', onClick: props.onRetry }
+          ? { label: t('common.retry'), onClick: props.onRetry }
           : undefined
       }
     />
@@ -136,7 +148,7 @@ export function EntityLoadGate<Data>(props: EntityLoadGateProps<Data>) {
   const hasData = () => props.result.data() !== undefined;
 
   return (
-    <Suspense fallback={props.loadingFallback ?? <LoadingBlock />}>
+    <Suspense fallback={props.loadingFallback}>
       <Switch
         fallback={
           <div class="flex flex-col items-center justify-center h-full text-lg">
@@ -169,9 +181,7 @@ export function EntityLoadGate<Data>(props: EntityLoadGateProps<Data>) {
             onRetry={props.onRetry}
           />
         </Match>
-        <Match when={props.result.isPending()}>
-          {props.loadingFallback ?? <LoadingBlock />}
-        </Match>
+        <Match when={props.result.isPending()}>{props.loadingFallback}</Match>
         <Match when={hasData()}>{props.children}</Match>
       </Switch>
     </Suspense>

@@ -7,7 +7,6 @@
 import type { Page } from '@playwright/test';
 import { composeNew, loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
-import { notice } from './harness/send';
 import type { Provider } from './harness/stack';
 import {
   hold,
@@ -165,9 +164,6 @@ for (const provider of PROVIDERS) {
       await expect(cancel).toBeDisabled();
       saw('STC-058');
       await unschedule.release();
-      await expect(
-        notice(page, 'Schedule cancelled. This email is editable again.')
-      ).toBeVisible();
       await expect(cancel).toHaveCount(0);
       await expect.poll(() => scheduled(mailbox)).toEqual([]);
     });

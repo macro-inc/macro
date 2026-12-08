@@ -15,7 +15,7 @@
 
 import { dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import ts from 'typescript6';
 import { entityDirectories } from '../../code-mode-sdk/scripts/catalog';
 import type {
   Catalog,
@@ -647,6 +647,8 @@ const GROUP_NAMES: Readonly<Record<string, string>> = {
   harnesses: 'agent_hosts',
   messages: 'comments',
   'task-templates': 'tasks',
+  'project-templates': 'projects',
+  time: 'tasks',
 };
 
 /**

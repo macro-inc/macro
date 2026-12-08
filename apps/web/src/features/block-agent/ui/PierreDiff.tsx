@@ -29,6 +29,7 @@ import {
   type ThemeTypes,
 } from '@pierre/diffs';
 import type { WorkerPoolManager } from '@pierre/diffs/worker';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
@@ -200,11 +201,25 @@ export function PierreDiff(props: { diffs: FileDiff[] }): JSX.Element {
       <Show
         when={readyPool()}
         fallback={
-          <DiffNote>
-            {workers().kind === 'failed'
-              ? 'diff could not be rendered'
-              : 'Loading diff…'}
-          </DiffNote>
+          <Show
+            when={workers().kind === 'failed'}
+            fallback={
+              <Skeleton.Root
+                label="Loading diff"
+                class="flex flex-col rounded-md border border-edge-muted py-2"
+              >
+                <For each={[240, 160, 300, 200, 120, 260]}>
+                  {(width) => (
+                    <span class="flex items-center px-3">
+                      <Skeleton.Line size="xs" width={width} />
+                    </span>
+                  )}
+                </For>
+              </Skeleton.Root>
+            }
+          >
+            <DiffNote>diff could not be rendered</DiffNote>
+          </Show>
         }
       >
         {(pool) => (

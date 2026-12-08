@@ -3,9 +3,9 @@ use crate::{
     service::entity_mutation::ThreadChannelShare,
 };
 use axum::{Json, extract::State, http::StatusCode};
-use entity_access::inbound::axum_extractors::ThreadAccessLevelExtractor;
-use entity_mutation::EntityMutationErrorCode;
-use models_permissions::share_permission::access_level::OwnerAccessLevel;
+use entity_access_inbound::axum_extractors::ThreadAccessLevelExtractor;
+use entity_mutation_core::EntityMutationErrorCode;
+use permissions_types::share_permission::access_level::OwnerAccessLevel;
 
 /// List a thread owner's grants to channels they participate in.
 #[utoipa::path(

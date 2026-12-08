@@ -1,0 +1,22 @@
+id: rust-connect-v2-flag-in-policy
+language: rust
+severity: error
+message: Only crates/integrations/connectors/outbound/src/connect_v2_flag.rs names the `connect-v2` flag; ask the connectors services what a user has instead.
+note: |-
+  The `connect-v2` flag decides which sources count for a user's apps, and that
+  decision belongs to the connectors family alone: `connect_v2_flag.rs` reads the
+  flag through one cache (a failed read is off) and the core's `resolve.rs`
+  applies it. A second reader is a second answer to "is this user on the
+  connector service", so chat, routines, discovery and the egress proxy could
+  disagree. Bind to `McpConnectionsService`, `ApiConnectionsService` or
+  `ConnectionManagementService` instead. A test that needs the flag on uses the
+  connectors crate's shared fake, never the key. The rule matches string
+  literals, so comments may still name the rollout.
+ignores:
+  - crates/integrations/connectors/outbound/src/connect_v2_flag.rs
+rule:
+  any:
+    - kind: string_literal
+      regex: connect-v2([^A-Za-z0-9_-]|$)
+    - kind: raw_string_literal
+      regex: connect-v2([^A-Za-z0-9_-]|$)

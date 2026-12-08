@@ -2,10 +2,10 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useDropdownSearch } from '@property/editors/selectors/PropertyOptionSelector';
+import { queryAccountSession } from '@queries/auth/account-scope';
 import { useAddPropertyOptionMutation } from '@queries/properties/options';
 import {
   type CreateTagResult,
-  invalidateTags,
   useEnsureTagSetMutation,
 } from '@queries/properties/tags';
 import { useCurrentTeamQuery } from '@queries/team/teams';
@@ -163,6 +163,9 @@ export function createTagPickerSession(props: {
 
   const persistSelection = async () => {
     if (saved()) return true;
+    // Nothing staged, nothing to write: a picker closed before it showed the
+    // item's tags would otherwise write the empty selection it started with.
+    if (locallyAddedIds.size === 0 && locallyRemovedIds.size === 0) return true;
     setSaved(true);
 
     try {
@@ -304,22 +307,33 @@ export function createTagPickerSession(props: {
       {
         optionId: item.option.id,
         propertyDefinitionId: item.option.propertyDefinitionId,
+        label:
+          item.option.value.type === 'string'
+            ? item.option.value.value
+            : item.option.id,
       },
       { handle: panel?.handle }
     );
   };
 
+  // One add at a time: a second Enter or click while one is on its way would
+  // add the tag twice.
+  let creating = false;
   const createTag = async (scope: TagScope) => {
     const value = createDraftLabel().trim();
-    if (!value) return;
+    if (!value || creating) return;
+    creating = true;
 
+    // The add is dropped if another login takes over before it is sent.
+    const session = queryAccountSession();
     try {
       if (!(await persistSelection())) return;
 
-      const provisioned = await ensureTagSet.mutateAsync({ scope });
+      const provisioned = await ensureTagSet.mutateAsync({ scope, session });
       if (!provisioned.definition) return;
 
       const created = await addOption.mutateAsync({
+        session,
         propertyDefinitionId: provisioned.definition.id,
         body: {
           type: 'select_string',
@@ -330,11 +344,14 @@ export function createTagPickerSession(props: {
           },
         },
       });
-      invalidateTags();
+      // A tag made under the login that left is not applied under the next.
+      if (queryAccountSession() !== session) return;
       await props.docTags.applyTag(scope, created.id);
       props.onClose();
     } catch (error) {
       console.error('Failed to create tag', error);
+    } finally {
+      creating = false;
     }
   };
 

@@ -188,6 +188,22 @@ export function resizeBox(
   return { x: c.x - w / 2, y: c.y - h / 2, w, h, rotation: b.rotation };
 }
 
+/**
+ * A box turned with a group about the group's center `pivot`: its center moves
+ * around the pivot and its own rotation grows by `deg`, as PowerPoint rotates
+ * several shapes together.
+ */
+export function rotateBoxAbout(b: Box, pivot: Point, deg: number): Box {
+  const c = rotateAbout(center(b), pivot, deg);
+  return {
+    x: c.x - b.w / 2,
+    y: c.y - b.h / 2,
+    w: b.w,
+    h: b.h,
+    rotation: (((b.rotation + deg) % 360) + 360) % 360,
+  };
+}
+
 /** The rotation (degrees, 0..360) that points the rotation handle at `p`. */
 export function rotationToward(b: Box, p: Point, snap = 15): number {
   const c = center(b);

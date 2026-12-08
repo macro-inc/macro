@@ -26,6 +26,7 @@ import type {
   EventTimeInput,
   SendEmail,
 } from '@service-cognition/generated/tools/types';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createMemo,
   For,
@@ -94,8 +95,15 @@ export function UserToolCall(props: {
       title={props.common.label}
       status={props.common.status}
       subtitle={draft() && draftSubtitle(draft()!)}
-      muted={props.common.muted || failure() !== undefined}
-      trailing={props.common.trailing ?? outcomeLabel(outcome())}
+      muted={props.common.unsuccessful || failure() !== undefined}
+      trailing={
+        props.common.trailing ??
+        (props.common.unsuccessful ? (
+          <span class="text-failure">Failed</span>
+        ) : (
+          outcomeLabel(outcome())
+        ))
+      }
       hasContent={draft() !== undefined}
     >
       <Show when={draft()}>
@@ -147,7 +155,17 @@ function OutcomeLink(props: { outcome: UserToolOutcome }): JSX.Element {
   return (
     <Show when={threadId()}>
       {(id) => (
-        <Suspense>
+        <Suspense
+          fallback={
+            <Skeleton.Root
+              label="Loading email"
+              class="mt-2 flex flex-col rounded-lg border border-edge-muted p-3"
+            >
+              <Skeleton.Line size="sm" width="1/2" />
+              <Skeleton.Text lines={2} size="xs" />
+            </Skeleton.Root>
+          }
+        >
           <ItemPreview id={id()} type="email" class="mt-2 ring-0" />
         </Suspense>
       )}

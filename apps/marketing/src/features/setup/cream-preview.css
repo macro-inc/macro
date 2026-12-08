@@ -1,27 +1,37 @@
-/* Cream palette for the public website, /start, and the sample workspace.
-   Retained behind WEBSITE_LIGHT_MODE_ENABLED, currently disabled (see sitePalette.ts).
-   Palette sampled from the cream ad set: page #f5f1e8, with brighter, less saturated
-   raised surfaces; body #54524f, labels #72706c, near-black ink.
-   Everything is scoped to html[data-palette=cream]; the dark site is unchanged. */
+/* Cream palette for the public website, /start, and the sample workspace: the
+   site's light theme, applied when the visitor picks it (see sitePalette.ts).
+   Palette sampled from the cream ad set: page #f3efe8, with brighter, less saturated
+   raised surfaces; body #373532, labels #6a6762 (4.5:1 on the page), near-black ink.
+   Everything is scoped to html[data-palette=cream]; the dark site is unchanged.
+   Components draw from tokens; prefer overriding a token here to restyling a
+   component for cream. */
+
+/* ---- One capture per palette -------------------------------------------
+   App captures are in the markup once per palette. Only the one for the
+   palette on <html> is displayed, and a hidden lazy image is never fetched,
+   so prerendered pages serve either palette without a swap after load. */
+html:not([data-palette='cream']) .palette-light-only,
+html[data-palette='cream'] .palette-dark-only { display: none !important; }
 
 html[data-palette='cream'] {
-  --marketing-mention: oklch(.52 .14 250deg);
+  --site-body-ink: #373532;
+  --marketing-mention: oklch(.5 .14 250deg);
   /* Override every surface level: the frozen dark palette defines each one. */
-  --color-surface-0: #f5f1e8;
-  --color-surface-1: #faf8f3;
-  --color-surface-2: #fcfbf8;
-  --color-surface-3: #fdfcfb;
-  --color-surface-4: #fefefd;
+  --color-surface-0: #f3efe8;
+  --color-surface-1: #f8f6f3;
+  --color-surface-2: #faf9f8;
+  --color-surface-3: #fbfafa;
+  --color-surface-4: #fcfcfc;
   --color-content-0: oklch(0.2 0.004 70deg);
-  --color-content-1: #54524f;
-  --color-content-2: #72706c;
+  --color-content-1: var(--site-body-ink);
+  --color-content-2: #6a6762;
   --color-content-3: #8f8c86;
   --color-content-4: #a29f98;
-  --color-chrome: #faf8f3;
-  --color-edge: #d9d4ca;
-  --color-edge-muted: #e6e1d7;
+  --color-chrome: #f8f6f3;
+  --color-edge: #d7d2ca;
+  --color-edge-muted: #e4dfd7;
   --color-accent: oklch(0.2 0.004 70deg);
-  background: #f5f1e8;
+  background: #f3efe8;
   color-scheme: light;
 }
 
@@ -30,48 +40,133 @@ html[data-palette='cream'] {
 html[data-palette='cream'],
 html[data-palette='cream'] :is(.homepage-sections, .feature-page) {
   --a0l: 0.2 !important; --a0c: 0.004 !important; --a0h: 70deg !important;
-  --b0l: 0.959 !important; --b0c: 0.011 !important; --b0h: 85deg !important;
-  --b1l: .981 !important; --b1c: .007 !important; --b1h: 85deg !important;
-  --b2l: .988 !important; --b2c: .004 !important; --b2h: 85deg !important;
-  --b3l: .992 !important; --b3c: .002 !important; --b3h: 85deg !important;
-  --b4l: .997 !important; --b4c: .001 !important; --b4h: 85deg !important;
+  --b0l: 0.953 !important; --b0c: 0.01 !important; --b0h: 82deg !important;
+  --b1l: .974 !important; --b1c: .005 !important; --b1h: 80deg !important;
+  --b2l: .983 !important; --b2c: .002 !important; --b2h: 75deg !important;
+  --b3l: .986 !important; --b3c: .001 !important; --b3h: 75deg !important;
+  --b4l: .991 !important; --b4c: 0 !important; --b4h: 75deg !important;
   --c0l: 0.15 !important;  --c0c: 0.004 !important; --c0h: 70deg !important;
   --c1l: 0.2 !important;   --c1c: 0.004 !important; --c1h: 70deg !important;
   --c2l: 0.36 !important;  --c2c: 0.005 !important; --c2h: 70deg !important;
   --c3l: 0.45 !important;  --c3c: 0.005 !important; --c3h: 70deg !important;
-  --c4l: 0.54 !important;  --c4c: 0.006 !important; --c4h: 75deg !important;
+  --c4l: 0.5 !important;  --c4c: 0.006 !important; --c4h: 75deg !important;
 }
 
-html[data-palette='cream'] body { background: #f5f1e8; color: var(--color-ink); }
+html[data-palette='cream'] body { background: #f3efe8; color: var(--color-ink); }
 
 /* OnboardingShell writes a black palette inline; override it for the hero. */
 html[data-palette='cream'] .onboarding-flow {
-  --color-surface: #f5f1e8 !important;
+  --color-surface: #f3efe8 !important;
   --color-ink: oklch(0.2 0.004 70deg) !important;
-  --color-ink-muted: #54524f !important;
-  --color-ink-extra-muted: #72706c !important;
-  --color-edge: #d9d4ca !important;
-  --color-edge-muted: #e6e1d7 !important;
+  --color-ink-muted: var(--site-body-ink) !important;
+  --color-ink-extra-muted: #6a6762 !important;
+  --color-edge: #d7d2ca !important;
+  --color-edge-muted: #e4dfd7 !important;
+}
+
+/* ---- Glass panels and drawn graphics ---------------------------------
+   demo-glass.css and benefit-page.css draw with these tokens. On cream the
+   glass is a pale fill and every white hairline becomes an ink one. */
+html[data-palette='cream'] :is(.feature-page, .macro-homepage) {
+  --demo-glass-fill: rgb(250 249 248 / 78%);
+  --demo-glass-solid: #f8f6f3;
+  --demo-glass-chip: rgb(250 249 248 / 70%);
+  --demo-glass-chip-solid: #faf9f8;
+  --demo-glass-rim: 29 28 26;
+}
+html[data-palette='cream'] .benefit-graphic {
+  --benefit-ink: var(--color-ink);
+  --benefit-ink-muted: var(--color-ink-muted);
+  --benefit-ink-subtle: var(--color-ink-subtle);
+  --benefit-line: 29 28 26;
+  --benefit-surface: #faf9f8;
+  --benefit-mention: var(--marketing-mention);
+  /* A block-colored mention takes more ink to stay readable on its tint. */
+  --benefit-block-share: 40%;
+}
+
+/* ---- App screens -------------------------------------------------------
+   A product-page screen with a Macro Light frame (`data-light`) shows it on a
+   light stage. A screen without one stays dark; its flat stage is translucent
+   black, which reads as a deliberate mat on the dark page but as grey fog on
+   cream, so make it solid here. */
+html[data-palette='cream'] { --feature-screenshot-stage: #141414; }
+html[data-palette='cream'] .feature-screenshot[data-light] { --feature-screenshot-stage: #e8e3d9; }
+html[data-palette='cream'] .feature-screenshot[data-light] .feature-screenshot-frame {
+  box-shadow: 0 0 0 1px rgb(29 28 26 / 10%);
+}
+html[data-palette='cream'] .feature-screenshot--wallpaper[data-light] .feature-screenshot-frame {
+  box-shadow: 0 12px 32px -12px rgb(29 28 26 / 30%), 0 0 0 1px rgb(29 28 26 / 10%);
+}
+html[data-palette='cream'] .feature-screenshot--wallpaper[data-light] .feature-screenshot-backdrop .tutorial-wallpaper {
+  filter: none;
+}
+html[data-palette='cream'] .feature-screenshot--wallpaper[data-light] .feature-screenshot-backdrop::before {
+  background: radial-gradient(ellipse 90% 75% at 18% 12%, rgb(255 255 255 / 18%), transparent 60%);
+  box-shadow: inset 0 0 0 1px rgb(29 28 26 / 10%);
+}
+/* A light phone screen keeps its bezel but takes the light app's background. */
+html[data-palette='cream'] .feature-phone-screens li[data-light] .feature-phone-screen {
+  background: #fcfcfc;
+  box-shadow: 0 0 0 1px #cfc9be, 0 0 0 7px #ebe6dd, 0 0 0 8px #d6d0c5, 0 26px 40px -26px rgb(29 28 26 / 35%);
+}
+
+/* Frosted product label over the homepage wallpaper. */
+html[data-palette='cream'] .homepage-screen {
+  --screen-label-fill: color-mix(in srgb, var(--color-surface-2) 72%, transparent);
+  --screen-label-ink: var(--color-ink);
+}
+/* Clip the frame as one group. `overflow` clips each layer on its own, so
+   along the rounded corners the wallpaper shows as a hairline around a window
+   that runs off the edge. A dark window hides it; a light one does not. */
+html[data-palette='cream'] .homepage-screen { clip-path: border-box; }
+
+/* ---- Wall of love ----------------------------------------------------- */
+html[data-palette='cream'] .wall-of-love {
+  --love-accent: #a8506b;
+  --love-intro: var(--site-body-ink);
+  --love-quote: #33312e;
+  --love-card-fill: rgb(250 249 248 / 72%);
+  --love-rim: 29 28 26;
+}
+/* The monograms keep white initials, so their tints turn opaque and deeper. */
+html[data-palette='cream'] .love-avatar { --initial-top: #857a80; --initial-bottom: #675f65; }
+html[data-palette='cream'] .love-card { box-shadow: 0 4px 12px -8px #0005; }
+html[data-palette='cream'] .love-card::before { content: none; }
+html[data-palette='cream'] .love-card:nth-child(3n + 2) .love-avatar { --initial-top: #76828d; --initial-bottom: #58636f; }
+html[data-palette='cream'] .love-card:nth-child(3n) .love-avatar { --initial-top: #7f8376; --initial-bottom: #5f6659; }
+
+/* ---- Page aura ---------------------------------------------------------
+   The per-page color wash and the homepage's section ovals are tuned for
+   black, where they read as a glow. On cream the same strength shifts the
+   page toward the module's hue, so keep only a trace of it. */
+html[data-palette='cream'] :is(main.feature-page, .page-aura, .marketing-content) {
+  --page-aura-strength: 0.15;
+}
+html[data-palette='cream'] .macro-homepage .page-aura { --page-aura-strength: 0.06; }
+html[data-palette='cream'] .macro-homepage {
+  --section-oval-tint: 4%;
+  --section-oval-dots: 10%;
 }
 
 /* ---- Page chrome ---------------------------------------------------- */
-html[data-palette='cream'] .homepage-sections { background: #f5f1e8; }
-html[data-palette='cream'] .site-page-vignette::before { background: linear-gradient(to bottom, #f5f1e8 0%, #f5f1e8dd 25%, #f5f1e866 58%, transparent 100%); }
-html[data-palette='cream'] .site-page-vignette::after { background: linear-gradient(to top, #f5f1e8 0%, #f5f1e8dd 22%, #f5f1e866 55%, transparent 100%); }
+html[data-palette='cream'] .homepage-sections { background: #f3efe8; }
+html[data-palette='cream'] .site-page-vignette::before { background: linear-gradient(to bottom, #f3efe8 0%, #f3efe8dd 25%, #f3efe866 58%, transparent 100%); }
+html[data-palette='cream'] .site-page-vignette::after { background: linear-gradient(to top, #f3efe8 0%, #f3efe8dd 22%, #f3efe866 55%, transparent 100%); }
 html[data-palette='cream'] .site-header {
   --nav-ink: #1d1c1a;
-  --nav-muted: #72706c;
-  --nav-surface: rgb(250 248 243 / 85%);
+  --nav-muted: #6a6762;
+  --nav-surface: rgb(248 246 243 / 85%);
   --nav-menu-surface: var(--color-surface-2);
-  --nav-mobile-surface: #f5f1e8;
+  --nav-mobile-surface: #f3efe8;
   --nav-menu-shadow: 0 20px 60px #1d1c1a26, inset 0 1px 0 #ffffff80;
   --nav-edge: rgb(29 28 26 / 10%);
 }
-html[data-palette='cream'] .site-nav-demo { color: #1d1c1a; background: linear-gradient(165deg, #f3f0e9 35%, #ebe7df 100%); }
+html[data-palette='cream'] .site-nav-demo { color: #1d1c1a; background: linear-gradient(165deg, #f1eee9 35%, #e9e5df 100%); }
 html[data-palette='cream'] .site-nav-demo::after { background: linear-gradient(135deg, #ffffff60 0%, #ffffff1c 24%, #00000005 60%, #0000001c 100%); }
 html[data-palette='cream'] .site-menu-panel a:hover { background: #1d1c1a0a; }
 html[data-palette='cream'] .site-header :focus-visible { outline-color: #1d1c1a; }
-html[data-palette='cream'] .site-header[data-menu-open=true]::before { background: #f5f1e8; }
+html[data-palette='cream'] .site-header[data-menu-open=true]::before { background: #f3efe8; }
 /* The primary CTA stays raised; the secondary keeps a quieter cream finish. */
 html[data-palette='cream'] :is(.site-nav-start, .site-nav-demo) { box-shadow: inset 0 1px 0 #fff, inset 0 -2px 2px #0000000f, 0 0 0 1px #1d1c1a14, 0 10px 24px -14px #1d1c1a59; }
 html[data-palette='cream'] .site-nav-demo { box-shadow: inset 0 1px 0 #ffffff40, inset 0 -1px 1px #00000003, 0 0 0 1px #1d1c1a09, 0 3px 10px -6px #1d1c1a0a; }
@@ -82,7 +177,7 @@ html[data-palette='cream'] .homepage-email-surface::after { border-color: #1d1c1
 html[data-palette='cream'] .homepage-email-row { border-bottom-color: #1d1c1a12; }
 html[data-palette='cream'] .homepage-email-row input { color: #1d1c1a; }
 html[data-palette='cream'] .homepage-email-sender { background: #1d1c1a0d; color: #1d1c1a; }
-html[data-palette='cream'] .homepage-email-toolbar button.homepage-email-send { background: #1d1c1a; color: #f5f1e8; }
+html[data-palette='cream'] .homepage-email-toolbar button.homepage-email-send { background: #1d1c1a; color: #f3efe8; }
 html[data-palette='cream'] .homepage-email-toolbar button.homepage-email-send:disabled { background: #1d1c1a0d; color: #a29f98; }
 html[data-palette='cream'] .homepage-email-format button { background: #1d1c1a0a; }
 
@@ -92,11 +187,11 @@ html[data-palette='cream'] .homepage-email-format button { background: #1d1c1a0a
 html[data-palette='cream'] .mds { --a0: var(--marketing-mention); }
 html[data-palette='cream'] .homepage-collaborative-doc .mds-card { background: var(--color-surface-1); box-shadow: 0 10px 40px -12px #1d1c1a26; }
 html[data-palette='cream'] .homepage-collaborative-doc .mds-card::before { background: linear-gradient(135deg, #ffffff80, transparent 45%) border-box; border-color: #1d1c1a0d; }
-html[data-palette='cream'] .homepage-history-caption { background: #f5f1e8; }
+html[data-palette='cream'] .homepage-history-caption { background: #f3efe8; }
 
 /* ---- Spreadsheet ----------------------------------------------------- */
 html[data-palette='cream'] .homepage-spreadsheet { box-shadow: 0 10px 40px -12px #1d1c1a26; }
-html[data-palette='cream'] .homepage-sheet-editor { background: #faf8f3; color: #1d1c1a; }
+html[data-palette='cream'] .homepage-sheet-editor { background: #f8f6f3; color: #1d1c1a; }
 html[data-palette='cream'] :is(.homepage-sheet-toolbar, .homepage-sheet-formula, .homepage-sheet-formula input:first-child) { border-color: #1d1c1a14; }
 html[data-palette='cream'] .homepage-sheet-tool:hover:not(:disabled),
 html[data-palette='cream'] .homepage-sheet-tool[aria-pressed=true] { color: #1d1c1a; background: #1d1c1a0d; }
@@ -106,7 +201,7 @@ html[data-palette='cream'] .homepage-sheet-divider { background: #1d1c1a14; }
 html[data-palette='cream'] .homepage-sheet-font-size { border-color: #1d1c1a14; color: #1d1c1a; }
 html[data-palette='cream'] .homepage-sheet-formula input { color: #1d1c1a; }
 html[data-palette='cream'] .homepage-sheet-formula svg { color: #8f8c86; }
-html[data-palette='cream'] :is(.homepage-sheet-column-row, .homepage-sheet-row > [role=rowheader], .homepage-sheet-footer) { background: var(--color-surface-1); color: #72706c; }
+html[data-palette='cream'] :is(.homepage-sheet-column-row, .homepage-sheet-row > [role=rowheader], .homepage-sheet-footer) { background: var(--color-surface-1); color: #6a6762; }
 html[data-palette='cream'] .homepage-sheet-column-row > div { color: var(--color-ink-muted); }
 html[data-palette='cream'] :is(.homepage-sheet-column-row > div, .homepage-sheet-row > [role=rowheader], .homepage-sheet-cell) { border-color: #1d1c1a12; }
 html[data-palette='cream'] .homepage-sheet-column-row > div.homepage-sheet-column-selected { background: #1d1c1a0a; color: #1d1c1a; }
@@ -118,31 +213,31 @@ html[data-palette='cream'] .homepage-sheet-tab { border-bottom-color: #1d1c1a; b
 html[data-palette='cream'] .homepage-sheet-add-rows { background: #1d1c1a08; border-color: #1d1c1a14; }
 
 /* ---- Embedded workspace --------------------------------------------- */
-html[data-palette='cream'] .homepage-embedded-demo { --demo-page: #f5f1e8; }
-html[data-palette='cream'] .homepage-embedded-window { background: #faf8f3; }
+html[data-palette='cream'] .homepage-embedded-demo { --demo-page: #f3efe8; }
+html[data-palette='cream'] .homepage-embedded-window { background: #f8f6f3; }
 html[data-palette='cream'] .homepage-demo-slide-copy h2 { color: #1d1c1a; }
 
 /* ---- Sample workspace (/demo, embedded on the homepage) ----------------
    Match the HTML bootstrap before RouteDemo's client code runs. */
 html[data-palette='cream'] .dummy-route {
-  --color-surface-0: #f5f1e8;
-  --color-surface-1: #faf8f3;
-  --color-surface-2: #fcfbf8;
-  --color-surface-3: #fdfcfb;
-  --color-surface-4: #fefefd;
+  --color-surface-0: #f3efe8;
+  --color-surface-1: #f8f6f3;
+  --color-surface-2: #faf9f8;
+  --color-surface-3: #fbfafa;
+  --color-surface-4: #fcfcfc;
   --color-content-0: oklch(0.2 0.004 70deg);
-  --color-content-1: #54524f;
-  --color-content-2: #72706c;
+  --color-content-1: var(--site-body-ink);
+  --color-content-2: #6a6762;
   --color-content-3: #8f8c86;
   --color-content-4: #a29f98;
-  --color-chrome: #faf8f3;
-  --color-edge: #d9d4ca;
-  --color-edge-muted: #e6e1d7;
+  --color-chrome: #f8f6f3;
+  --color-edge: #d7d2ca;
+  --color-edge-muted: #e4dfd7;
   --color-accent: oklch(0.2 0.004 70deg);
   --glass-tint: white;
   --glass-shade-color: var(--color-content-0);
   --glass-shadow-alpha: 0.18;
-  background: #f5f1e8;
+  background: #f3efe8;
   color-scheme: light;
 }
 
@@ -153,7 +248,7 @@ html[data-palette='cream'] .homepage-demo-slide-copy h2 { color: var(--color-ink
    stronger fill, while received messages stay close to the page surface. */
 html[data-palette='cream'] [data-user-message-bubble],
 html[data-palette='cream'] .homepage-message [data-user-message-bubble] {
-  background: #e9e3d9;
+  background: #e7e1d9;
   border: 0;
   outline: 1px solid #1d1c1a0a;
   outline-offset: -1px;
@@ -162,7 +257,7 @@ html[data-palette='cream'] .homepage-message [data-user-message-bubble] {
 }
 html[data-palette='cream'] [data-user-message-bubble].glass,
 html[data-palette='cream'] .homepage-message[data-side=peer] [data-user-message-bubble] {
-  background: #faf8f3;
+  background: #f8f6f3;
   outline-color: #1d1c1a08;
 }
 html[data-palette='cream'] [data-user-message-bubble]::before,
@@ -174,51 +269,54 @@ html[data-palette='cream'] [data-user-message-bubble]::after {
    FeaturePage scopes the dark palette onto .feature-page with @scope; this
    selector outranks it. Pages also set OnboardingShell's palette inline on
    hero and heading wrappers, so those need !important. */
-html[data-palette='cream'] .feature-page {
-  --color-surface-0: #f5f1e8;
-  --color-surface-1: #faf8f3;
-  --color-surface-2: #fcfbf8;
-  --color-surface-3: #fdfcfb;
-  --color-surface-4: #fefefd;
+html[data-palette='cream'] :is(.feature-page, .macro-homepage) {
+  --feature-copy-color: var(--site-body-ink);
+  --color-ink-muted: var(--site-body-ink);
+  --color-surface-0: #f3efe8;
+  --color-surface-1: #f8f6f3;
+  --color-surface-2: #faf9f8;
+  --color-surface-3: #fbfafa;
+  --color-surface-4: #fcfcfc;
   --color-content-0: oklch(0.2 0.004 70deg);
-  --color-content-1: #54524f;
-  --color-content-2: #72706c;
+  --color-content-1: var(--site-body-ink);
+  --color-content-2: #6a6762;
   --color-content-3: #8f8c86;
   --color-content-4: #a29f98;
-  --color-chrome: #faf8f3;
-  --color-edge: #d9d4ca;
-  --color-edge-muted: #e6e1d7;
+  --color-chrome: #f8f6f3;
+  --color-edge: #d7d2ca;
+  --color-edge-muted: #e4dfd7;
   --color-accent: oklch(0.2 0.004 70deg);
-  background: #f5f1e8;
+  background: #f3efe8;
   color: #1d1c1a;
 }
 html[data-palette='cream'] .feature-page :is(h1, h2, h3) { color: #1d1c1a; }
 html[data-palette='cream'] .tour-page :is(.tour-hero, .tour-constellation, .tour-heading) {
-  --color-surface: #f5f1e8 !important;
+  --color-surface: #f3efe8 !important;
   --color-ink: oklch(0.2 0.004 70deg) !important;
-  --color-ink-muted: #54524f !important;
-  --color-ink-extra-muted: #72706c !important;
-  --color-edge: #d9d4ca !important;
-  --color-edge-muted: #e6e1d7 !important;
+  --color-ink-muted: var(--site-body-ink) !important;
+  --color-ink-extra-muted: #6a6762 !important;
+  --color-edge: #d7d2ca !important;
+  --color-edge-muted: #e4dfd7 !important;
 }
-html[data-palette='cream'] .sales-calc-check svg { color: #f5f1e8; }
-html[data-palette='cream'] .sales-calc-tools button[aria-pressed=true] .sales-calc-check { color: #f5f1e8; }
+html[data-palette='cream'] .sales-calc-check svg { color: #f3efe8; }
+html[data-palette='cream'] .replacement-app-toggle[aria-pressed=true] .replacement-app-check { color: var(--color-surface-0); }
+html[data-palette='cream'] .sales-calc-tools button[aria-pressed=true] .sales-calc-check { color: #f3efe8; }
 
 /* The main site (App.tsx) runs applyTheme, which writes the b and c color inputs inline
    on <html>; only !important outranks inline declarations. */
 html[data-palette='cream'] {
-  --b0l: 0.959 !important; --b0c: 0.011 !important; --b0h: 85deg !important;
-  --b1l: .981 !important; --b1c: .007 !important; --b1h: 85deg !important;
-  --b2l: .988 !important; --b2c: .004 !important; --b2h: 85deg !important;
-  --b3l: .992 !important; --b3c: .002 !important; --b3h: 85deg !important;
-  --b4l: .997 !important; --b4c: .001 !important; --b4h: 85deg !important;
+  --b0l: 0.953 !important; --b0c: 0.01 !important; --b0h: 82deg !important;
+  --b1l: .974 !important; --b1c: .005 !important; --b1h: 80deg !important;
+  --b2l: .983 !important; --b2c: .002 !important; --b2h: 75deg !important;
+  --b3l: .986 !important; --b3c: .001 !important; --b3h: 75deg !important;
+  --b4l: .991 !important; --b4c: 0 !important; --b4h: 75deg !important;
   --c0l: 0.15 !important;  --c0c: 0.004 !important; --c0h: 70deg !important;
   --c1l: 0.2 !important;   --c1c: 0.004 !important; --c1h: 70deg !important;
   --c2l: 0.36 !important;  --c2c: 0.005 !important; --c2h: 70deg !important;
   --c3l: 0.45 !important;  --c3c: 0.005 !important; --c3h: 70deg !important;
-  --c4l: 0.54 !important;  --c4c: 0.006 !important; --c4h: 75deg !important;
+  --c4l: 0.5 !important;  --c4c: 0.006 !important; --c4h: 75deg !important;
 }
-html[data-palette='cream'] :is(#root, #app-scroll-root) { background: #f5f1e8; }
+html[data-palette='cream'] :is(#root, #app-scroll-root) { background: #f3efe8; }
 html[data-palette='cream'] .site-menu-trigger { color: #1d1c1a; }
 
 /* Shared product walkthroughs and public-page copy use the same light surfaces
@@ -271,9 +369,9 @@ html[data-palette='cream'] :is(
   .email-tag-count
 ) { color: var(--color-ink-muted); }
 html[data-palette='cream'] :is(.chat-shortcut-dock, .email-shortcut-dock) kbd {
-  background: linear-gradient(#fefefd, #faf8f3);
+  background: linear-gradient(#fcfcfc, #f8f6f3);
   color: var(--color-ink);
-  box-shadow: inset 0 1px #fff, inset 0 0 0 1px #1d1c1a14, 0 3px 0 #d9d4ca;
+  box-shadow: inset 0 1px #fff, inset 0 0 0 1px #1d1c1a14, 0 3px 0 #d7d2ca;
 }
 html[data-palette='cream'] :is(.chat-shortcut-dock, .email-shortcut-dock) > button[data-active='true'] kbd {
   background: var(--color-ink);
@@ -291,7 +389,7 @@ html[data-palette='cream'] .email-desktop-demo .email-desktop-titlebar {
 html[data-palette='cream'] .email-desktop-titlebar a { color: var(--color-ink-muted); }
 html[data-palette='cream'] .email-desktop-titlebar a:hover { color: var(--color-ink); }
 html[data-palette='cream'] .email-desktop-demo[data-hero-frame=true] .email-desktop-wallpaper {
-  background: #ebe6dc;
+  background: #e9e4dc;
 }
 html[data-palette='cream'] .email-desktop-demo[data-hero-frame=true] .email-desktop-wallpaper::before {
   background: url('../../assets/desktop/monterey-dark.jpg') center / cover;
@@ -320,7 +418,7 @@ html[data-palette='cream'] :is(.homepage-demo-titlebar h2, .homepage-demo-titleb
   color: var(--color-ink-muted);
 }
 html[data-palette='cream'] .downloads-header p { color: var(--color-ink-muted); }
-html[data-palette='cream'] :is(.downloads-release a, .downloads-page .downloads-version) {
+html[data-palette='cream'] .downloads-release a {
   color: var(--color-ink-subtle);
 }
 html[data-palette='cream'] .downloads-release a:hover { color: var(--color-ink); }
@@ -329,11 +427,12 @@ html[data-palette='cream'] .downloads-release a:hover { color: var(--color-ink);
    at scoped UI roots so their frozen dark tokens cannot shadow the palette. */
 html[data-palette='cream'],
 html[data-palette='cream'] .feature-page,
+html[data-palette='cream'] .macro-homepage,
 html[data-palette='cream'] .workspace-demo,
 html[data-palette='cream'] .dummy-route {
   --color-accent: oklch(0.2 0.004 70deg);
-  --color-content-3: #72706c;
-  --color-content-4: #72706c;
+  --color-content-3: #6a6762;
+  --color-content-4: #6a6762;
   --color-red: oklch(0.5 0.17 25deg);
   --color-orange: oklch(0.5 0.13 48deg);
   --color-amber: oklch(0.48 0.1 70deg);
@@ -349,17 +448,17 @@ html[data-palette='cream'] .dummy-route {
 }
 html[data-palette='cream'] .posts-shell {
   --post-ink: #1d1c1a;
-  --post-muted: #54524f;
-  --post-faint: #72706c;
-  --post-rule: #d9d4ca;
+  --post-muted: var(--site-body-ink);
+  --post-faint: #6a6762;
+  --post-rule: #d7d2ca;
 }
 /* Legacy CTAs set both colors inline; override the pair together. */
 html[data-palette='cream'] .home-hero-cta {
-  background: #faf8f3 !important;
+  background: #f8f6f3 !important;
   color: #1d1c1a !important;
 }
 html[data-palette='cream'] :is(.pricing-savings-note, .partners-terms-link) {
-  color: #54524f;
+  color: var(--site-body-ink);
 }
 html[data-palette='cream'] [data-slot='avatar'] {
   background-color: var(--color-surface-3);
@@ -369,7 +468,7 @@ html[data-palette='cream'] body .feature-page .email-desktop-demo[data-hero-fram
   background: var(--color-surface-1);
 }
 html[data-palette='cream'] body .feature-page .email-desktop-demo[data-hero-frame=true] .email-desktop-wallpaper {
-  background: #ebe6dc;
+  background: #e9e4dc;
 }
 html[data-palette='cream'] body .feature-page .email-desktop-demo[data-hero-frame=true] .email-desktop-wallpaper::before {
   background: url('../../assets/desktop/monterey-dark.jpg') center / cover;
@@ -386,15 +485,15 @@ html[data-palette='cream'] .calls-scene-picker button[aria-pressed=true] {
   color: var(--color-ink);
   border-color: var(--color-ink);
 }
-html[data-palette='cream'] .pricing-savings { --ps-ink-faint: #72706c; }
-html[data-palette='cream'] [class~='text-ink-extra-muted/60'] { color: #72706c; }
+html[data-palette='cream'] .pricing-savings { --ps-ink-faint: #6a6762; }
+html[data-palette='cream'] [class~='text-ink-extra-muted/60'] { color: #6a6762; }
 html[data-palette='cream'] .agents-connections :is(h3, .agents-setup-link, summary) {
   color: var(--color-ink);
 }
 html[data-palette='cream'] :is(.agents-connection-path, .agents-mcp-disclosure) {
   border-color: var(--color-edge);
 }
-html[data-palette='cream'] :is(.link-book-demo, .pdg-arrow) { color: #72706c; }
+html[data-palette='cream'] :is(.link-book-demo, .pdg-arrow) { color: #6a6762; }
 html[data-palette='cream'] .homepage-sheet-toolbar .homepage-sheet-tool {
   color: var(--color-ink-muted);
 }
@@ -428,6 +527,8 @@ html[data-palette='cream'] :is(.ob-welcome-logo, .ob-orbit-tile) {
    skins and important flat-button rules, so override that skin here. */
 html[data-palette='cream'] :is(
   .site-nav-start,
+  .site-header-actions .site-nav-demo,
+  .macro-home-demo,
   .feature-page-cta,
   .home-hero-cta:not([href^='mailto:']),
   .base-header-pill-cta,
@@ -457,6 +558,8 @@ html[data-palette='cream'] :is(
 }
 html[data-palette='cream'] :is(
   .site-nav-start,
+  .site-header-actions .site-nav-demo,
+  .macro-home-demo,
   .feature-page-cta,
   .home-hero-cta:not([href^='mailto:']),
   .base-header-pill-cta,
@@ -514,7 +617,7 @@ html[data-palette='cream'] .homepage-sections .homepage-crm .mds-card::before {
 /* Toolbar label colors must not override the contrast of the send action. */
 html[data-palette='cream'] :is([data-send-button], .homepage-email-toolbar button.homepage-email-send):not(:disabled):not([data-disabled]) {
   background-color: var(--color-ink);
-  color: #f5f1e8;
+  color: #f3efe8;
 }
 
 /* A colorful, warm field for cream, with a soft perimeter and a bright
@@ -551,8 +654,8 @@ html[data-palette='cream'] .feature-flow-texture {
   opacity: .12;
 }
 
-html[data-palette='cream'] :is(.homepage-sidebar-connection-line, .homepage-demo-connection) path {
-  stroke: #72706c80;
+html[data-palette='cream'] .homepage-demo-connection path {
+  stroke: #6a676280;
 }
 
 /* Translucent constellation glass lets the color field show through in cream
@@ -561,11 +664,11 @@ html[data-palette='cream'] :is(.feature-flow-icon, .feature-flow-core) {
   --glass-shade-base: 3%;
   --glass-rim-shade-base: 3%;
   --glass-rim-soft-base: 18%;
-  background: linear-gradient(145deg, #fffdf5a6, #f5f1e833);
+  background: linear-gradient(145deg, #fffdf5a6, #f3efe833);
   backdrop-filter: none;
 }
 html[data-palette='cream'] .feature-flow-core {
-  background: linear-gradient(145deg, #fffdf5c2, #f5f1e859);
+  background: linear-gradient(145deg, #fffdf5c2, #f3efe859);
 }
 html[data-palette='cream'] .feature-flow {
   overflow: visible;
@@ -582,9 +685,9 @@ html[data-palette='cream'] :is(.product-page, .feature-page) :is(
   .mail-app,
   .crm-pipeline-frame
 ) {
-  --color-panel: #faf8f3;
-  --theme-panel: #faf8f3;
-  background-color: #faf8f3;
+  --color-panel: #f8f6f3;
+  --theme-panel: #f8f6f3;
+  background-color: #f8f6f3;
   outline: 1px solid #1d1c1a1a;
   outline-offset: -1px;
   box-shadow: 0 10px 40px -12px #1d1c1a26;
@@ -660,4 +763,101 @@ html[data-theme-light='true'] :is(.feature-page, .product-page) :is(
   .mail-sharing-stage .mail-app
 ) {
   box-shadow: none;
+}
+
+/* ---- Controls that were still dark on the light palette ------------------
+   The homepage tour's tab strip and next button, the hero's Book a demo, the
+   Email hero's provider buttons, the pricing video's play pill and the
+   tutorial video dialog all take the same light glass as the pills over the
+   homepage's app windows: a pale fill, ink text, an ink hairline and a soft
+   shadow. Dark mode is unchanged. */
+html[data-palette='cream'] {
+  --light-control-fill: color-mix(in srgb, var(--color-surface-2) 90%, transparent);
+  --light-control-fill-hover: var(--color-surface-4);
+  --light-control-edge: color-mix(in srgb, var(--color-ink) 12%, transparent);
+  --light-control-edge-hover: color-mix(in srgb, var(--color-ink) 24%, transparent);
+  --light-control-shadow:
+    inset 0 1px 0 var(--color-surface-4),
+    0 1px 2px color-mix(in srgb, var(--color-ink) 12%, transparent),
+    0 8px 24px color-mix(in srgb, var(--color-ink) 22%, transparent);
+}
+
+/* Homepage tour: the strip and the next button over the wallpaper. */
+html[data-palette='cream'] :is(.homepage-tour-tabs, .homepage-tour .homepage-tour-next) {
+  background: var(--light-control-fill);
+  box-shadow: inset 0 0 0 1px var(--light-control-edge), 0 8px 24px color-mix(in srgb, var(--color-ink) 16%, transparent);
+}
+html[data-palette='cream'] .homepage-tour .homepage-tour-tabs button { color: var(--color-ink); }
+html[data-palette='cream'] .homepage-tour .homepage-tour-tabs button:hover { background: color-mix(in srgb, var(--color-ink) 7%, transparent); }
+html[data-palette='cream'] .homepage-tour .homepage-tour-tabs button[aria-selected='true'] {
+  background: var(--color-ink);
+  color: var(--color-surface-2);
+}
+html[data-palette='cream'] .homepage-tour .homepage-tour-next { color: var(--color-ink); }
+html[data-palette='cream'] .homepage-tour .homepage-tour-next:hover { background: var(--light-control-fill-hover); }
+html[data-palette='cream'] .homepage-tour :is(button):focus-visible { outline-color: var(--color-ink); }
+
+/* Header and homepage hero actions share the same black and white finishes. */
+html[data-palette='cream'] .site-header-actions .site-nav-start,
+html[data-palette='cream'] .macro-home-actions .homepage-hero-cta {
+  background: #000 !important;
+  color: #fff !important;
+}
+html[data-palette='cream'] :is(.site-header-actions, .macro-home-actions) > :is(.site-nav-start, .site-nav-demo, .macro-home-demo) {
+  box-shadow: inset 0 .75px 0 rgb(255 255 255 / 59.6%), inset 0 -1.5px 1.5px rgb(0 0 0 / 3.6%),
+    0 0 0 1px rgb(29 28 26 / 3.6%), 0 5.25px 12.6px -7.35px rgb(29 28 26 / 20.9%) !important;
+}
+html[data-palette='cream'] :is(.site-header-actions, .macro-home-actions) > :is(.site-nav-start, .site-nav-demo, .macro-home-demo)::after { opacity: .7; }
+html[data-palette='cream'] .macro-home-actions .macro-home-demo:hover { opacity: 1; }
+
+/* Email hero: Continue with Google / Microsoft. */
+html[data-palette='cream'] .feature-page .email-page-provider-button {
+  background: var(--light-control-fill);
+  color: var(--color-ink);
+  box-shadow: 0 0 0 1px var(--light-control-edge), var(--light-control-shadow);
+}
+html[data-palette='cream'] .feature-page .email-page-provider-button:hover {
+  opacity: 1;
+  background: var(--light-control-fill-hover);
+  box-shadow: 0 0 0 1px var(--light-control-edge-hover), var(--light-control-shadow);
+}
+
+/* Pricing: the play pill over the customer video. */
+html[data-palette='cream'] .pricing-customer .pricing-customer-video button {
+  border-color: var(--light-control-edge);
+  background: var(--light-control-fill);
+  color: var(--color-ink);
+  box-shadow: var(--light-control-shadow);
+}
+html[data-palette='cream'] .pricing-customer .pricing-customer-video button:hover { background: var(--light-control-fill-hover); border-color: var(--light-control-edge-hover); }
+html[data-palette='cream'] .pricing-customer .pricing-customer-video button:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+
+/* Tutorial video dialog: a cream scrim, a light window, and the light play
+   pill over the paused video. The video itself stays as filmed. */
+html[data-palette='cream'] .tutorial-video-overlay { background: color-mix(in srgb, var(--color-surface-0) 78%, transparent); }
+html[data-palette='cream'] .tutorial-video-dialog {
+  border-color: var(--color-edge);
+  background: var(--color-surface-1);
+  color: var(--color-ink);
+  box-shadow: 0 32px 120px color-mix(in srgb, var(--color-ink) 28%, transparent);
+}
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-titlebar h2 { color: var(--color-ink); }
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-close { color: var(--color-ink-muted); }
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-close:hover { color: var(--color-ink); }
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-stage { background: var(--color-surface-3); }
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-scrim { background: color-mix(in srgb, var(--color-surface-0) 30%, transparent); }
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-play {
+  border-color: var(--light-control-edge);
+  background: var(--light-control-fill);
+  color: var(--color-ink);
+  box-shadow: var(--light-control-shadow);
+}
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-divider { background: color-mix(in srgb, var(--color-ink) 14%, transparent); }
+html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-byline > :last-child { color: var(--color-ink-muted); }
+html[data-palette='cream'] .tutorial-video-dialog :is(.tutorial-video-play, .tutorial-video-close, video):focus-visible { outline-color: var(--color-ink); }
+@media (hover: hover) and (pointer: fine) {
+  html[data-palette='cream'] .tutorial-video-dialog .tutorial-video-play:hover {
+    background: var(--light-control-fill-hover);
+    border-color: var(--light-control-edge-hover);
+  }
 }

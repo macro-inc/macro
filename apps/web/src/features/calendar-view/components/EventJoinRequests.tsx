@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { OwnerLabel } from '@entity/owner/owner-display';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
@@ -34,22 +35,24 @@ export function EventJoinRequests(props: {
       if (isAlreadyAnswered(request, decision)) {
         toast.alert(
           request.status === 'accepted'
-            ? `Already answered: ${request.requesterEmail} was invited`
-            : 'Already answered: this request was declined'
+            ? t('calendar.joinRequestAlreadyInvited', {
+                email: request.requesterEmail,
+              })
+            : t('calendar.joinRequestAlreadyDeclined')
         );
         return;
       }
       toast.success(
         request.status === 'accepted'
-          ? `Invited ${request.requesterEmail}`
-          : 'Declined the request'
+          ? t('calendar.joinRequestInvited', { email: request.requesterEmail })
+          : t('calendar.joinRequestDeclined')
       );
     },
     onError: (error) =>
       toast.failure(
         isGuestInviteRefused(error)
-          ? "The organizer doesn't let guests invite others"
-          : 'Failed to answer the request'
+          ? t('calendar.joinRequestRestricted')
+          : t('calendar.joinRequestFailed')
       ),
   });
   const answer = (
@@ -60,20 +63,20 @@ export function EventJoinRequests(props: {
   return (
     <Show when={props.canModify && pending().length > 0}>
       <section
-        aria-label="Requests to join"
+        aria-label={t('calendar.joinRequests')}
         class="border-edge-muted mx-3 mb-3 grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-4 rounded-lg border bg-active p-3 text-sm text-ink-muted sm:mt-2 sm:grid-cols-[1rem_minmax(0,1fr)] sm:gap-x-3 sm:text-xs"
       >
         <span
           aria-hidden="true"
-          class="flex size-5 shrink-0 items-center justify-center rounded bg-ink/10 text-ink-muted sm:size-4"
+          class="flex size-5 shrink-0 items-center justify-center rounded bg-control text-ink-muted sm:size-4"
         >
           <UserPlusIcon class="size-3" />
         </span>
         <div class="flex min-w-0 flex-col gap-3">
           <div role="status" class="font-medium text-ink">
             {pending().length === 1
-              ? 'Someone asked to join'
-              : `${pending().length} people asked to join`}
+              ? t('calendar.joinRequestOne')
+              : t('calendar.joinRequestMany', { count: pending().length })}
           </div>
           <For each={pending()}>
             {(request) => (
@@ -91,7 +94,7 @@ export function EventJoinRequests(props: {
                     disabled={respond.isPending}
                     onClick={() => answer(request, 'decline')}
                   >
-                    Decline
+                    {t('calendar.declineJoinRequest')}
                   </Button>
                   <Button
                     variant="primary"
@@ -99,7 +102,7 @@ export function EventJoinRequests(props: {
                     disabled={respond.isPending}
                     onClick={() => answer(request, 'accept')}
                   >
-                    Add as guest
+                    {t('calendar.addAsGuest')}
                   </Button>
                 </div>
               </div>

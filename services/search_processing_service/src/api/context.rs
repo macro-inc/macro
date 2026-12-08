@@ -1,10 +1,14 @@
 use axum::extract::FromRef;
-use macro_authorization::{
-    MacroAuthorizationServiceImpl, MacroAuthorizationState, NoopMacroAuthJwtValidator,
-};
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
 use std::sync::Arc;
-use tokio_util::task::TaskTracker;
+use {
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::NoopMacroAuthJwtValidator,
+};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 use crate::BackfillServiceImpl;
 use crate::config::Config;
@@ -12,7 +16,10 @@ use crate::domain::jobs::BackfillJobs;
 use crate::outbound::backfill_control::DynamoBackfillControl;
 
 pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<NoopMacroAuthJwtValidator>;
-pub(crate) type SpsEventBroker = MacroEventBrokerService<KafkaEventPublisher, TaskTracker>;
+pub(crate) type SpsEventBroker = MacroEventBrokerService<
+    KafkaEventPublisher,
+    macro_event_broker_outbound::spawner::TrackedSpawner,
+>;
 
 #[derive(Clone, FromRef)]
 pub(crate) struct ApiContext {

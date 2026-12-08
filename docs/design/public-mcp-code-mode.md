@@ -17,9 +17,9 @@ plugin directory refuses generic executors.
 
 ## What exists
 
-- `crates/code_execution`: fresh Deno child per run, prebundled SDK, network
+- `crates/ai/code_mode/code_execution/core` + `code_execution_outbound`: fresh Deno child per run, prebundled SDK, network
   limited to Macro service hosts, 30 s deadline.
-- `crates/agent_code_mode`: `ExecuteCode`, `DescribeCodeTools`, execution
+- `crates/ai/code_mode/agent_code_mode`: `ExecuteCode`, `DescribeCodeTools`, execution
   journal, review stacks. Session-bound throughout: `ExecutionIdentity` needs a
   session, turn and agent; the journal is keyed by session; turn Stop cancels;
   owner approval goes through the session's `NativeToolGate`.
@@ -28,7 +28,7 @@ plugin directory refuses generic executors.
   top 4, 48 KiB budget, falls back to an entity's overview when its full
   reference does not fit, 1 s deadline. The result goes into the system prompt.
 - Public MCP (`services/agent_harness_service/src/public_mcp`): stateless,
-  OAuth user id only, `ai_tools::tools_for(AiHost::Mcp)`.
+  OAuth user id only, `agent_tools::tools_for(AiHost::Mcp)`.
 
 The MCP has no system prompt and never sees the user's message, so per-turn
 docs injection cannot carry over. The agent has to ask for docs itself.
@@ -63,7 +63,7 @@ Choose the surface per client in `initialize`, `list_tools` and `call_tool`
 
 - Off: unchanged.
 - On: `tools/list` is `ExecuteCode`, `DescribeCodeTools` and `ReadCodeDocs` only
-  (`agent_code_mode::inbound::toolset::user_toolset`). Individual Macro tools
+  (`agent_code_mode_inbound::toolset::user_toolset`). Individual Macro tools
   are not advertised. `initialize` (which, unlike `get_info`, sees the
   request) replaces the standard tool-catalog instructions with code-mode
   instructions.

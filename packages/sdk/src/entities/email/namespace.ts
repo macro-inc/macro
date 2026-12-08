@@ -36,7 +36,7 @@ export interface InboxOptions extends IterationOptions {
  *
  * - A user can have more than one inbox: their primary one, others they connected, and inboxes teammates delegated to them. `macro.email.links()` lists them; most users have one.
  * - Searching and listing span every inbox the user can access unless you pass one. When the user means a specific mailbox ("my work inbox", "the shared inbox"), find it in `links()` and pass that link; never guess an address.
- * - Labels are per inbox: a label from one inbox does not apply to a thread in another. Change a thread's labels with labels from the inbox that owns the thread.
+ * - Labels are per inbox: a label from one inbox does not apply to a thread in another. Change a thread's labels with labels from the inbox that owns the thread (`thread.link()`), and create a missing one there with `createLabel(name, inbox)`.
  *
  * ## Sending email
  *
@@ -310,6 +310,16 @@ export class EmailNamespace {
    * matches where that display name appears. Resolve the address first, for
    * example with `macro.users.search(name)`.
    *
+   * The query also takes Gmail's operators, ANDed with its words:
+   * `subject:lunch`, `from:ana@example.com`, `to:` (To, Cc and Bcc), `cc:`,
+   * `bcc:`, `in:sent` and the other Mail views, `in:` or `label:` a tag or
+   * label name, `is:unread`, `is:starred`, `is:shared`, `has:attachment`
+   * (or `has:attachments`; search never reaches Trash or Spam, so `in:trash`
+   * and `in:spam` find nothing),
+   * `after:2025/01/31`, `before:`, `newer_than:3d`, `older_than:1m`, and a
+   * minus to leave matches out (`-in:inbox`, `-lunch`). Dates are read in this
+   * runtime's time zone; for another, use `macro.search` with `timeZone`.
+   *
    * @readonly
    */
   search(query: string, opts?: SearchOpts): AsyncGenerator<EmailThread> {
@@ -359,6 +369,8 @@ export class EmailNamespace {
   /**
    * All labels across the user's inboxes.
    *
+   * Each label's `linkId()` is the id of its inbox in {@link links}.
+   *
    * @readonly
    */
   labels(): Promise<Label[]> {
@@ -366,13 +378,18 @@ export class EmailNamespace {
   }
 
   /**
-   * Create a user label. Returns the created label.
+   * Create a user label. It goes in `inbox`, or the caller's primary inbox
+   * when omitted.
+   *
+   * Labels are per inbox, so a label made in one inbox does not apply to a
+   * thread in another: pass the inbox of the threads it will label, from
+   * {@link links} or `thread.link()`. Returns the created label.
    *
    * @write
    * @openworld
    */
-  createLabel(name: string): Promise<Label> {
-    return Label.create(this.client, name);
+  createLabel(name: string, inbox?: Link): Promise<Label> {
+    return Label.create(this.client, name, inbox);
   }
 
   /**
@@ -394,8 +411,8 @@ export class EmailNamespace {
    * @openworld
    * @idempotent
    */
-  async deleteLabel(label: Label): Promise<void> {
-    unwrap(await this.client.email.deleteLabel({ path: { id: label.id } }));
+  deleteLabel(label: Label): Promise<void> {
+    return label.delete();
   }
 
   /**

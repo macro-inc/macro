@@ -1,5 +1,6 @@
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useUserId } from '@core/context/user';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import { ProjectChip } from './components/project-chip';
 import { openProject } from './open-project';
@@ -13,7 +14,7 @@ export function ProjectAttachment(props: { id: string }) {
   return (
     <Show
       when={!query.isPending}
-      fallback={<span class="text-sm text-ink-muted">Loading project…</span>}
+      fallback={<Skeleton.Chip label="Loading project" />}
     >
       <ProjectChip
         reference={

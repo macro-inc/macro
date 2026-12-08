@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { createSignal, onMount } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CellMentionEditor } from '../../../components/cell-text-editor/CellMentionEditor';
+import { installTimeInputResizeObserver } from '../../../components/date-time-range/test-support';
 import type { DatabaseMention } from '../core/column-inference';
 import type {
   DatabaseCellValue,
@@ -39,6 +40,7 @@ const column: DatabaseViewColumn = {
   writable: true,
 };
 beforeEach(() => {
+  installTimeInputResizeObserver();
   const style = document.createElement('style');
   style.textContent =
     '[role="menu"], [role="dialog"] { animation-name: none; }';
@@ -50,6 +52,7 @@ afterEach(() => {
   cleanup();
   document.head.querySelectorAll('style').forEach((style) => style.remove());
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const mention: DatabaseMention = {
@@ -719,6 +722,40 @@ describe('grid cell', () => {
     expect(onWrite).toHaveBeenCalledExactlyOnceWith(null);
   });
 
+  it('opens a Projects cell on its picker alone, searching the key typed on it', async () => {
+    const onMention = vi.fn(async () => true);
+    render(() => (
+      <GridCell
+        column={{
+          ...column,
+          dataType: 'ENTITY',
+          specificEntityType: 'INITIATIVE',
+        }}
+        value={null}
+        canEdit
+        onWrite={vi.fn(async () => true)}
+        onAddOption={vi.fn(async () => true)}
+        onMention={onMention}
+        renderMentionValue={() => <span>Spring</span>}
+        renderMentionPicker={(props) => <MentionPicker {...props} />}
+      />
+    ));
+    screen.getByRole('button', { name: /^Name/ }).focus();
+    await userEvent.keyboard('s');
+
+    const search = await screen.findByRole('textbox', { name: 'Find an item' });
+    expect((search as HTMLInputElement).value).toBe('s');
+    // The picker's search is the only field: the cell opens no editor beside it.
+    expect(screen.getAllByRole('textbox')).toEqual([search]);
+    await userEvent.keyboard('{Enter}');
+    expect(onMention).toHaveBeenCalledOnce();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: /^Name/ })
+      )
+    );
+  });
+
   it('opens an entity it is given an opener for on click and Enter, and still edits with F2', async () => {
     const onOpenMention = vi.fn();
     const onWrite = vi.fn(async () => true);
@@ -744,10 +781,31 @@ describe('grid cell', () => {
     const button = screen.getByRole('button', { name: 'Company: Acme' });
     expect(button.getAttribute('aria-description')).toBe('Click to open');
     fireEvent.click(button);
-    expect(onOpenMention).toHaveBeenLastCalledWith('company-1', 'COMPANY');
+    expect(onOpenMention).toHaveBeenLastCalledWith(
+      'company-1',
+      'COMPANY',
+      expect.any(MouseEvent)
+    );
     expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(button, { shiftKey: true });
+    expect(onOpenMention).toHaveBeenLastCalledWith(
+      'company-1',
+      'COMPANY',
+      expect.objectContaining({ shiftKey: true })
+    );
     fireEvent.keyDown(button, { key: 'Enter' });
-    expect(onOpenMention).toHaveBeenCalledTimes(2);
+    expect(onOpenMention).toHaveBeenLastCalledWith(
+      'company-1',
+      'COMPANY',
+      expect.objectContaining({ key: 'Enter', shiftKey: false })
+    );
+    fireEvent.keyDown(button, { key: 'Enter', shiftKey: true });
+    expect(onOpenMention).toHaveBeenLastCalledWith(
+      'company-1',
+      'COMPANY',
+      expect.objectContaining({ key: 'Enter', shiftKey: true })
+    );
+    expect(onOpenMention).toHaveBeenCalledTimes(4);
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.keyDown(button, { key: 'F2' });
     await screen.findByRole('textbox', { name: 'Find an item' });
@@ -757,51 +815,109 @@ describe('grid cell', () => {
     setValue(null);
     fireEvent.click(screen.getByRole('button', { name: /Company: Empty/ }));
     await screen.findByRole('textbox', { name: 'Find an item' });
-    expect(onOpenMention).toHaveBeenCalledTimes(2);
+    expect(onOpenMention).toHaveBeenCalledTimes(4);
     expect(onWrite).not.toHaveBeenCalled();
   });
 
-  it.each([true, false])(
-    'right-click changes an openable reference only when editable (%s)',
-    async (canEdit) => {
-      const onOpenMention = vi.fn();
-      const onMention = vi.fn(async () => true);
-      render(() => (
-        <GridCell
-          column={{
-            ...column,
-            name: 'File',
-            dataType: 'ENTITY',
-            specificEntityType: 'DOCUMENT',
-          }}
-          value="project-plan"
-          canEdit={canEdit}
-          onWrite={vi.fn(async () => true)}
-          onAddOption={vi.fn(async () => true)}
-          onOpenMention={onOpenMention}
-          onMention={onMention}
-          renderMentionValue={() => <span>Project plan</span>}
-          renderMentionPicker={(props) => <MentionPicker {...props} />}
-        />
-      ));
-      const button = screen.getByRole('button', { name: 'File: Project plan' });
-      fireEvent.contextMenu(button);
-      expect(onOpenMention).not.toHaveBeenCalled();
-      if (canEdit) {
-        await screen.findByRole('textbox', { name: 'Find an item' });
-        await userEvent.keyboard('{Escape}');
-        await waitFor(() => expect(document.activeElement).toBe(button));
-        expect(onMention).not.toHaveBeenCalled();
-      } else {
-        expect(screen.queryByRole('dialog')).toBeNull();
-        fireEvent.click(button);
-        expect(onOpenMention).toHaveBeenCalledExactlyOnceWith(
-          'project-plan',
-          'DOCUMENT'
-        );
-      }
-    }
-  );
+  it('right-click changes an openable reference when editable', async () => {
+    const onOpenMention = vi.fn();
+    const onMention = vi.fn(async () => true);
+    render(() => (
+      <GridCell
+        column={{
+          ...column,
+          name: 'File',
+          dataType: 'ENTITY',
+          specificEntityType: 'DOCUMENT',
+        }}
+        value="project-plan"
+        canEdit
+        onWrite={vi.fn(async () => true)}
+        onAddOption={vi.fn(async () => true)}
+        onOpenMention={onOpenMention}
+        onMention={onMention}
+        renderMentionValue={() => <span>Project plan</span>}
+        renderMentionPicker={(props) => <MentionPicker {...props} />}
+      />
+    ));
+    const button = screen.getByRole('button', { name: 'File: Project plan' });
+    fireEvent.contextMenu(button);
+    expect(onOpenMention).not.toHaveBeenCalled();
+    await screen.findByRole('textbox', { name: 'Find an item' });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(document.activeElement).toBe(button));
+    expect(onMention).not.toHaveBeenCalled();
+  });
+
+  it('right-click leaves a read-only openable reference alone and click still opens it', () => {
+    const onOpenMention = vi.fn();
+    const onMention = vi.fn(async () => true);
+    render(() => (
+      <GridCell
+        column={{
+          ...column,
+          name: 'File',
+          dataType: 'ENTITY',
+          specificEntityType: 'DOCUMENT',
+        }}
+        value="project-plan"
+        canEdit={false}
+        onWrite={vi.fn(async () => true)}
+        onAddOption={vi.fn(async () => true)}
+        onOpenMention={onOpenMention}
+        onMention={onMention}
+        renderMentionValue={() => <span>Project plan</span>}
+        renderMentionPicker={(props) => <MentionPicker {...props} />}
+      />
+    ));
+    const button = screen.getByRole('button', { name: 'File: Project plan' });
+    fireEvent.contextMenu(button);
+    expect(onOpenMention).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(button);
+    expect(onOpenMention).toHaveBeenCalledExactlyOnceWith(
+      'project-plan',
+      'DOCUMENT',
+      expect.any(MouseEvent)
+    );
+  });
+
+  it('keeps non-CRM mention openers that ignore the optional event working identically', () => {
+    const opened: Array<[string, string]> = [];
+    const openDocument = (id: string, type: string) => {
+      opened.push([id, type]);
+    };
+    render(() => (
+      <GridCell
+        column={{
+          ...column,
+          name: 'Project',
+          dataType: 'ENTITY',
+          specificEntityType: 'INITIATIVE',
+        }}
+        value="proj-1"
+        canEdit
+        onWrite={vi.fn(async () => true)}
+        onAddOption={vi.fn(async () => true)}
+        onOpenMention={openDocument}
+        onMention={vi.fn(async () => true)}
+        renderMentionValue={() => <span>Roadmap</span>}
+        renderMentionPicker={(props) => <MentionPicker {...props} />}
+      />
+    ));
+    const button = screen.getByRole('button', { name: 'Project: Roadmap' });
+    fireEvent.click(button);
+    fireEvent.click(button, { shiftKey: true });
+    fireEvent.keyDown(button, { key: 'Enter' });
+    fireEvent.keyDown(button, { key: 'Enter', shiftKey: true });
+    expect(opened).toEqual([
+      ['proj-1', 'INITIATIVE'],
+      ['proj-1', 'INITIATIVE'],
+      ['proj-1', 'INITIATIVE'],
+      ['proj-1', 'INITIATIVE'],
+    ]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 
   it('keeps the selected label through a delayed write and hands it to the entity renderer when the schema arrives', async () => {
     const [value, setValue] = createSignal<DatabaseCellValue>(null);

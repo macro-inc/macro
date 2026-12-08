@@ -1,6 +1,5 @@
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import UsersIcon from '@icon/system/regular/users-three.svg';
 import XIcon from '@icon/system/regular/x.svg';
@@ -12,17 +11,18 @@ import {
 } from '@property/tags/TagEditorDialog';
 import { useTagTeamSharingFlag } from '@property/tags/use-tag-team-sharing-flag';
 import {
+  parseTagNameConflict,
   useDeletePropertyOptionMutation,
   useMergeTagMutation,
   usePromoteTagMutation,
   useTagsQuery,
 } from '@queries/properties/tags';
 import { useCurrentTeamQuery } from '@queries/team/teams';
-import { parseTagNameConflict } from '@service-properties/client';
 import type { PropertyOptionResponse } from '@service-properties/generated/schemas/propertyOptionResponse';
 import type { TagScope } from '@service-properties/generated/schemas/tagScope';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { Button, Dialog, Panel } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { SettingsCard, SettingsPage, SettingsSection } from './primitives';
 
@@ -129,7 +129,7 @@ function TagListSection(props: {
                                 when={props.sharingOptionId === option.id}
                                 fallback={<UsersIcon class="size-4" />}
                               >
-                                <SpinnerIcon class="size-4 animate-spin" />
+                                <Spinner size="sm" decorative />
                               </Show>
                             </Button>
                           )}
@@ -212,7 +212,7 @@ function ConfirmDialog(props: {
               onClick={props.onConfirm}
             >
               <Show when={props.pending} fallback={props.confirmLabel}>
-                <SpinnerIcon class="size-4 animate-spin" />
+                <Spinner size="sm" decorative />
               </Show>
             </Button>
           </div>
@@ -272,13 +272,16 @@ export function Tags() {
     promoteTag.mutate(
       { optionId: tag.option.id },
       {
-        onSettled: () => setSharingOptionId(undefined),
-        onSuccess: () => setPendingShare(null),
+        // Closes the confirmation however the share ends, a share dropped
+        // at sign-out or a login change included, which reports no error.
+        onSettled: () => {
+          setSharingOptionId(undefined);
+          setPendingShare(null);
+        },
         onError: (error) => {
           // The mutation stays silent on a name collision so it can be turned
           // into a prompt here; every other failure already toasted.
           const detected = parseTagNameConflict(error);
-          setPendingShare(null);
           if (detected) {
             setConflict({
               tag,

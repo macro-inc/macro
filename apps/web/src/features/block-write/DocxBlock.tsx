@@ -1,3 +1,5 @@
+import { t } from '@app/lib/i18n';
+import { createSearchParams } from '@app/lib/split-router';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { toast } from '@core/component/Toast/Toast';
@@ -16,10 +18,24 @@ import {
 import { getDisplayName, tryMacroId } from '@core/user';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazyNamed } from '@core/util/lazyNamed';
 import { useMessageRootsQuery } from '@queries/messages/document-messages';
-import { createMemo, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
+import {
+  createMemo,
+  Match,
+  onCleanup,
+  onMount,
+  Show,
+  Suspense,
+  Switch,
+} from 'solid-js';
+import { PdfSkeleton } from '../block-pdf/component/PdfSkeleton';
+import { DocxSkeleton } from './components/DocxSkeleton';
 import type { DocxBlockData } from './definition';
-import { createDocxDownload } from './primitives/create-docx-download';
+import {
+  createDocxDownload,
+  type DocxDownloadFailure,
+} from './primitives/create-docx-download';
 import {
   buildDocxSeed,
   connectDocxSync,
@@ -32,6 +48,19 @@ import { DocxCommentMargin, DocxDetachedComments } from './views/DocxComments';
 import { DocxEditorView } from './views/DocxEditorView';
 import { DocxHeader } from './views/docx-header';
 import { MobileDocxHeader } from './views/mobile/docx-header';
+import { wordDetailSearch, wordSearchHit } from './word-route';
+
+const DOWNLOAD_FAILURE_SUBTEXT = {
+  unavailable: 'common.previewOriginalUnavailable',
+  processing: 'entityActions.downloadStillProcessing',
+  failed: 'entityActions.downloadFailedTryAgain',
+} as const satisfies Record<DocxDownloadFailure, string>;
+
+// PDF.js and its viewer load only for a file the editor can't read.
+const PdfDetail = lazyNamed(
+  () => import('@app/features/drive-view/views/PdfDetail'),
+  'PdfDetail'
+);
 
 function displayName(userId: string | undefined) {
   return getDisplayName(tryMacroId(userId ?? ''), {
@@ -42,6 +71,17 @@ function displayName(userId: string | undefined) {
 /** Production composition of the collaborative DOCX editor. */
 export default function DocxBlock(props: { share?: string }) {
   const documentId = useBlockId();
+  const [wordSearch] = createSearchParams(wordDetailSearch);
+  const searchHit = createMemo(
+    () => wordSearchHit(wordSearch, documentId),
+    undefined,
+    {
+      equals: (a, b) =>
+        a?.seek === b?.seek &&
+        a?.blockId === b?.blockId &&
+        a?.query === b?.query,
+    }
+  );
   const name = useBlockDocumentName('Document');
   const canEdit = useCanEdit();
   const canComment = useCanComment();
@@ -84,12 +124,16 @@ export default function DocxBlock(props: { share?: string }) {
   const docxDownload = createDocxDownload({
     documentId,
     fileName,
-    onError: reportError,
+    onFailure: (failure) =>
+      toast.failure(t('entityActions.downloadFailed'), {
+        subtext: t(DOWNLOAD_FAILURE_SUBTEXT[failure]),
+      }),
   });
 
   return (
-    <DocumentBlockContainer>
-      <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
+    <DocumentBlockContainer loadingFallback={<DocxSkeleton />}>
+      {/* On touch the header floats over the pane, so every state starts below it. */}
+      <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden touch:pt-(--mobile-content-inset-top)">
         <Show
           when={isTouchDevice()}
           fallback={
@@ -142,6 +186,14 @@ export default function DocxBlock(props: { share?: string }) {
             );
             return (
               <Switch>
+                <Match when={state().t === 'not-word'}>
+                  {/* The pane already clears the header; the PDF viewer would pad for it again. */}
+                  <div class="relative min-h-0 flex-1 touch:[--mobile-content-inset-top:0px]">
+                    <Suspense fallback={<PdfSkeleton />}>
+                      <PdfDetail documentId={documentId} recordsOpen={false} />
+                    </Suspense>
+                  </div>
+                </Match>
                 <Match when={state().t === 'error'}>
                   <div class="p-6 text-sm text-failure">
                     {(() => {
@@ -153,9 +205,7 @@ export default function DocxBlock(props: { share?: string }) {
                   </div>
                 </Match>
                 <Match when={!target()}>
-                  <div class="p-6 text-sm text-ink-muted">
-                    Opening document…
-                  </div>
+                  <DocxSkeleton />
                 </Match>
                 <Match when={target()} keyed>
                   {({ doc, original }) => {
@@ -171,6 +221,7 @@ export default function DocxBlock(props: { share?: string }) {
                         displayName={displayName}
                         author={displayName(userId())}
                         documentId={documentId}
+                        searchHit={searchHit}
                         onSelection={session.setSelection}
                         commentRoots={doc ? rootThreads : undefined}
                         margin={(context) => (

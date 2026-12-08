@@ -6,15 +6,21 @@ import {
   NIL_UUID,
   type Query,
 } from '@app/features/next-soup/filters/filter-store';
-import {
-  enableSupportedSoupForeignEntities,
-  isCalendarSearchUiEnabled,
-  isFeatureEnabled,
-} from '@core/constant/featureFlags';
+import { isCalendarSearchUiEnabled } from '@core/constant/featureFlags';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
-import type { Params } from '@service-storage/generated/schemas/params';
 import { startOfDay, subWeeks } from 'date-fns';
 import { CRM_TAB_PRESETS } from '../../crm/collection-presets';
+
+/** The server sorts a Soup view can ask for. */
+export type SoupViewSortMethod =
+  | 'viewed_at'
+  | 'created_at'
+  | 'updated_at'
+  | 'viewed_updated'
+  | 'touched_by_me'
+  | 'notified_at'
+  | 'property'
+  | 'name';
 
 type SoupFiltersPreset = {
   /** Filter data for server query */
@@ -40,7 +46,7 @@ type SoupFiltersPreset = {
    * rows. Frecency is excluded: it is a different query flavor with its own
    * client handling, not a per-tab ordering.
    */
-  sortMethod?: Exclude<NonNullable<Params['sort_method']>, 'frecency'>;
+  sortMethod?: SoupViewSortMethod;
 };
 
 // Tab preset configuration types
@@ -201,9 +207,7 @@ export const VIEW_TAB_PRESETS: Record<ListView, ViewTabConfig> = {
           include: {
             calendarEventId: [NIL_UUID],
             crmCompanyId: [NIL_UUID],
-            ...(isFeatureEnabled(enableSupportedSoupForeignEntities)
-              ? { foreignEntitySource: ['github_pull_request'] }
-              : {}),
+            foreignEntitySource: ['github_pull_request'],
             foreignEntityIncludesMe: true,
           },
           exclude: {
@@ -212,11 +216,7 @@ export const VIEW_TAB_PRESETS: Record<ListView, ViewTabConfig> = {
             channelId: [NIL_UUID],
             chatId: [NIL_UUID],
             folderId: [NIL_UUID],
-            foreignEntityRecordId: isFeatureEnabled(
-              enableSupportedSoupForeignEntities
-            )
-              ? [NIL_UUID]
-              : [],
+            foreignEntityRecordId: [NIL_UUID],
           },
           emailView: 'all',
         },

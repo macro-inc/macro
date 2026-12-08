@@ -51,6 +51,7 @@ export function createThreadContext(
       isThreadMarkedRead: () => false,
       markThreadUnread: () => false,
       markThreadRead: () => false,
+      markArrivalSeen: () => false,
       canActOnSender: () => false,
       blockSender: () => false,
       markSenderSignal: () => false,

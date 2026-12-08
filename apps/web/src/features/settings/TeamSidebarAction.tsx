@@ -1,5 +1,7 @@
 import { ViewSidebar } from '@app/components/view-shell';
+import { agentCreatorContent } from '@app/features/agent-creator/agent-creator-content';
 import { t } from '@app/lib/i18n';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useUserId } from '@core/context/user';
 import RobotIcon from '@icon/system/regular/robot.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
@@ -14,12 +16,8 @@ import {
   type JSX,
   Show,
 } from 'solid-js';
-import {
-  CreateTeamDialog,
-  type InviteKind,
-  InviteToTeamDialog,
-  useCanInviteAgents,
-} from './Team';
+import { useCanInviteAgents } from './primitives/can-invite-agents';
+import { CreateTeamDialog, InviteToTeamDialog } from './Team';
 import { canInviteToTeam, isTeamAdminOrOwner } from './teamMemberPermissions';
 
 /**
@@ -62,8 +60,8 @@ function CreateTeamAction() {
 function InviteToTeamAction(props: { teamId: string }) {
   const userId = useUserId();
   const teamQuery = useTeamQuery(() => props.teamId);
-  // The flow the dialog opens, while it is open.
-  const [open, setOpen] = createSignal<InviteKind>();
+  const [open, setOpen] = createSignal(false);
+  const layout = useSplitLayout();
   const role = () => {
     const team = teamQuery.isSuccess ? teamQuery.data : undefined;
     return team?.members.find((member) => member.user_id === userId())?.role;
@@ -81,23 +79,21 @@ function InviteToTeamAction(props: { teamId: string }) {
         icon={UserPlusIcon}
         label={t('settingsNav.inviteTeam')}
         gradient
-        onPress={() => setOpen('people')}
+        onPress={() => setOpen(true)}
       />
       <Show when={canInviteAgents()}>
         <ActionItem
           icon={RobotIcon}
           label={t('settingsNav.inviteAgents')}
           gradient
-          onPress={() => setOpen('agent')}
+          onPress={() => layout.replaceOrInsertSplit(agentCreatorContent())}
         />
       </Show>
       <InviteToTeamDialog
         teamId={props.teamId}
         canManageLink={isTeamAdminOrOwner(role())}
-        kind={open()}
-        canInviteAgents={canInviteAgents()}
-        open={!!open()}
-        onClose={() => setOpen(undefined)}
+        open={open()}
+        onClose={() => setOpen(false)}
       />
     </Show>
   );

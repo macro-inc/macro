@@ -13,6 +13,7 @@ import {
   Hotkey,
   Panel,
 } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createMemo,
   createSignal,
@@ -86,8 +87,8 @@ export function AddPipelineRecordDialog(
   }
 ) {
   const company = props.pipeline.recordType === 'company';
-  const createCompany = useCreateCompanyMutation();
-  const createContact = useCreateContactMutation();
+  const createCompany = useCreateCompanyMutation(false);
+  const createContact = useCreateContactMutation(false);
   // A row added from the record's own page has no record to pick or create,
   // so it reads neither list.
   const companies = props.record
@@ -221,6 +222,7 @@ export function AddPipelineRecordDialog(
         name: current.name.trim(),
         domain: domain || undefined,
       });
+      if (!id) throw new Error('The company has no saved ID yet.');
       setChoice({
         kind: 'existing',
         record: { id, name: current.name.trim(), detail: domain },
@@ -237,6 +239,7 @@ export function AddPipelineRecordDialog(
       name: current.name.trim(),
       email,
     });
+    if (!id) throw new Error('The contact has no saved ID yet.');
     setChoice({
       kind: 'existing',
       record: { id, name: current.name.trim(), detail: email },
@@ -509,7 +512,8 @@ export function AddPipelineRecordDialog(
               fireAndForget(submit(), 'crm');
             }}
           >
-            <EntityComposer.Root class="gap-0 p-0">
+            {/* In the dialog's depth-0 Panel: nested layers measure from a split's depth. */}
+            <EntityComposer.Root depth={1} class="gap-0 p-0">
               <EntityComposer.Header class="border-b border-edge-muted/60 px-5 py-3">
                 <Dialog.Title class="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
                   {submitLabel}
@@ -550,12 +554,20 @@ export function AddPipelineRecordDialog(
                   </Key>
                 </div>
                 <Show
-                  when={props.requirementsLoading || props.requirementsError}
+                  when={props.requirementsLoading && !props.requirementsError}
                 >
+                  <Skeleton.Root
+                    label="Loading stage requirements"
+                    class="flex flex-col gap-2"
+                  >
+                    <Skeleton.Line size="xs" width={96} />
+                    <Skeleton.Box radius="full" class="h-8 w-full" />
+                  </Skeleton.Root>
+                </Show>
+                <Show when={props.requirementsError}>
                   <p role="status" class="text-sm text-ink-muted">
-                    {props.requirementsError
-                      ? 'Could not load stage requirements. Reopen this form to retry.'
-                      : 'Loading stage requirements…'}
+                    Could not load stage requirements. Reopen this form to
+                    retry.
                   </p>
                 </Show>
                 <Show when={error()}>

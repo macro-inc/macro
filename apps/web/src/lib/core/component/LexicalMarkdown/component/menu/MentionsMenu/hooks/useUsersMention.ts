@@ -31,9 +31,37 @@ import {
 import type { GroupMentionItem } from '../../../../utils/mentionsUtils';
 import { isBotMentionUser } from '../utils/botMention';
 
+/**
+ * A conversation's people, the only ones its composers mention. Until
+ * `members` loads, People waits for it as it waits for the directory; a
+ * typed name none of them has says that only they can be mentioned
+ * (`noMemberMatches`).
+ */
+export type ConversationPeople = {
+  kind: 'conversation';
+  /** Undefined while they load. */
+  members: readonly IUser[] | undefined;
+  /** Whether reading the members failed; `retry` reads them again. */
+  failed?: boolean;
+  retry?: () => Promise<void>;
+};
+
+/** Who People offers: a closed list, or a conversation's people. */
+export type MentionPeople = readonly IUser[] | ConversationPeople;
+
+/** The people a scope lists itself, without the directory: none while a
+ * conversation's members load. */
+export function mentionPeopleMembers(
+  scope: MentionPeople | undefined
+): readonly IUser[] {
+  if (scope === undefined) return [];
+  if ('kind' in scope) return scope.members ?? [];
+  return scope;
+}
+
 type UseUsersMentionOptions = {
   /** Undefined uses personal search; [] remains a closed, empty scope. */
-  users?: Accessor<IUser[] | undefined>;
+  users?: Accessor<MentionPeople | undefined>;
   transformUsers?: (users: readonly IUser[]) => IUser[];
   searchTerm: Accessor<string>;
   enabled?: Accessor<boolean>;
@@ -66,6 +94,9 @@ type UseUsersMentionResult = {
   peopleFailed: Accessor<boolean>;
   /** Reads the failed directory window again, waiting for it as on opening. */
   retryPeople: () => Promise<void>;
+  /** Whether a conversation's loaded members have no one for the typed
+   * name, so People says who can be mentioned instead of going missing. */
+  noMemberMatches: Accessor<boolean>;
   isLoadingMore: Accessor<boolean>;
   loadMore: () => Promise<void>;
 };
@@ -102,8 +133,25 @@ export function useUsersMention(
 ): UseUsersMentionResult {
   const { users: customUsers, searchTerm, isChannelBlock } = options;
   const quickAccess = useQuickAccess();
-  const usesDirectory = () =>
-    options.enabled?.() !== false && customUsers?.() === undefined;
+  const enabled = () => options.enabled?.() !== false;
+  const conversation = (): ConversationPeople | undefined => {
+    const scope = customUsers?.();
+    return scope && 'kind' in scope ? scope : undefined;
+  };
+  // The closed list People ranks: a conversation's members, none while
+  // they load; undefined for the directory.
+  const scopedUsers = (): readonly IUser[] | undefined => {
+    const scope = customUsers?.();
+    return scope === undefined ? undefined : mentionPeopleMembers(scope);
+  };
+  const usesDirectory = () => enabled() && customUsers?.() === undefined;
+  const membersUnread = () =>
+    enabled() &&
+    conversation() !== undefined &&
+    conversation()?.members === undefined;
+  const membersFailed = () =>
+    membersUnread() && conversation()?.failed === true;
+  const membersPending = () => membersUnread() && !membersFailed();
   const workspace = quickAccess.useList({
     buckets: ['person'],
     searchTerm,
@@ -122,8 +170,8 @@ export function useUsersMention(
   };
 
   const usersList = createLazyMemo((): UserItem[] => {
-    if (options.enabled?.() === false) return [];
-    const scoped = customUsers?.();
+    if (!enabled()) return [];
+    const scoped = scopedUsers();
     if (scoped === undefined && !options.transformUsers)
       return workspaceUsers();
     const window = scoped === undefined ? workspaceUsers() : [];
@@ -244,7 +292,8 @@ export function useUsersMention(
   const failedTwice = () => failedRead() && rereadSpent();
   const [restarting, setRestarting] = createSignal(false);
   const readPending = () =>
-    awaitingDirectory() && !failedTwice() && !restarting();
+    (awaitingDirectory() && !failedTwice() && !restarting()) ||
+    membersPending();
   const waitedTooLong = deferredGate(readPending, UNANSWERED_SEARCH_LIMIT_MS);
   const waitingForPeople = () => readPending() && !waitedTooLong();
   const showsLoading = deferredGate(waitingForPeople, LOADING_ROWS_DELAY_MS);
@@ -253,7 +302,9 @@ export function useUsersMention(
   // wait says so too, since nothing else would until it settles.
   const peopleFailed = () =>
     !listsPeople() &&
-    (failedTwice() || (awaitingDirectory() && !waitingForPeople()));
+    (failedTwice() ||
+      membersFailed() ||
+      ((awaitingDirectory() || membersPending()) && !waitingForPeople()));
 
   // Macro leads, then people come before the other agents and bots, as in
   // assignee menus. The directory's personal window keeps its own order among
@@ -284,6 +335,13 @@ export function useUsersMention(
 
     return { rows: orderedUsers(term, list, results, order), agents: 0 };
   });
+
+  const noMemberMatches = () =>
+    enabled() &&
+    conversation()?.members !== undefined &&
+    searchTerm().trim() !== '' &&
+    groups().length === 0 &&
+    !listing().rows.some((item) => !isBotMentionUser(item));
 
   function orderedUsers(
     term: string,
@@ -385,8 +443,14 @@ export function useUsersMention(
       setRestarting(true);
       setAttempt((value) => value + 1);
       setRestarting(false);
-      await workspace.retry?.();
+      // A conversation's members are read again whether their read failed
+      // or is still unanswered after the wait.
+      const scope = conversation();
+      if (scope) {
+        if (scope.members === undefined) await scope.retry?.();
+      } else await workspace.retry?.();
     },
+    noMemberMatches,
     isLoadingMore: () => usesDirectory() && workspace.isLoadingMore(),
     loadMore: async () => {
       if (usesDirectory()) await workspace.loadMore();

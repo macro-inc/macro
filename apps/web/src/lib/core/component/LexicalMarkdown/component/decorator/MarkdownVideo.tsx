@@ -1,16 +1,18 @@
+import { t } from '@app/lib/i18n';
+import { DialogClosesOnNavigation } from '@components/app/mobile/close-on-navigation';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import VideoIcon from '@icon/system/regular/file-video.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Dialog } from '@kobalte/core/dialog';
 import { mergeRegister } from '@lexical/utils';
 import {
   $isVideoNode,
+  BACKGROUND_UPDATE_TAGS,
   type VideoDecoratorProps,
 } from '@macro-inc/lexical-core';
 import { debounce } from '@solid-primitives/scheduled';
-import { Button, cn } from '@ui';
+import { Button, cn, Skeleton, Spinner } from '@ui';
 import {
   $createNodeSelection,
   $getNodeByKey,
@@ -53,14 +55,6 @@ const VideoErrors = {
   FALLBACK: 'This video could not be found.',
 } as const;
 type VideoError = keyof typeof VideoErrors;
-
-function Spinner() {
-  return (
-    <div class="animate-spin size-5">
-      <LoadingSpinner class="size-5" />
-    </div>
-  );
-}
 
 export function MarkdownVideo(props: VideoDecoratorProps) {
   let videoRef!: HTMLVideoElement;
@@ -123,7 +117,7 @@ export function MarkdownVideo(props: VideoDecoratorProps) {
             () => {
               $upgradeDSSMediaUrl(props.key, url, 'video');
             },
-            { discrete: true, tag: 'historic' }
+            { discrete: true, tag: BACKGROUND_UPDATE_TAGS }
           );
         }
       }),
@@ -243,7 +237,10 @@ export function MarkdownVideo(props: VideoDecoratorProps) {
       if (node && $isVideoNode(node)) node.setScale(value, false);
     });
   }, 60);
-  createEffect(on(scale, persistScale));
+  // Only a resize saves the scale. Saving on mount would write in every
+  // editor showing the picture, including one that lost focus to another
+  // split, and that write moves focus back into the document.
+  createEffect(on(scale, persistScale, { defer: true }));
   createEffect(() => {
     if (!interactable()) {
       persistScale.clear();
@@ -261,6 +258,7 @@ export function MarkdownVideo(props: VideoDecoratorProps) {
 
   return (
     <Dialog open={viewerOpen()} onOpenChange={setViewerOpen}>
+      <DialogClosesOnNavigation />
       <div
         ref={containerRef}
         class={cn(
@@ -349,15 +347,18 @@ export function MarkdownVideo(props: VideoDecoratorProps) {
               />
             }
           >
-            <div class="absolute top-0 left-0 size-full flex flex-col justify-center items-center gap-2 text-ink-extra-muted bg-hover/50">
-              <Spinner />
-            </div>
+            <Skeleton.Root
+              label={t('documentLoading.video')}
+              class="absolute top-0 left-0 size-full"
+            >
+              <Skeleton.Box class="size-full" />
+            </Skeleton.Root>
           </Show>
         </Show>
 
         <Show when={uploading() && state() !== 'error'}>
           <div class="absolute flex gap-2 top-2 left-2 justify-center items-center p-2">
-            <Spinner />
+            <Spinner size="sm" decorative />
             Saving Video...
           </div>
         </Show>

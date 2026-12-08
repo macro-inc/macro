@@ -4,14 +4,14 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { SoupHarness } from './soupHarness';
+import type { SoupDatabaseSoupPropertiesField } from './soupDatabaseSoupPropertiesField';
 import type { SoupItemOneOfTwonineTag } from './soupItemOneOfTwonineTag';
 
 /**
- * Paired runtime, listed only by attention feeds.
+ * Macro database item.
  */
 export type SoupItemOneOfTwonine = {
-  /** Paired runtime, listed only by attention feeds. */
-  data: SoupHarness;
+  /** Macro database item. */
+  data: SoupDatabaseSoupPropertiesField;
   tag: SoupItemOneOfTwonineTag;
 };

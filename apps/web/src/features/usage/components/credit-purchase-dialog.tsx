@@ -141,7 +141,6 @@ export function CreditPurchaseDialog(props: {
         </div>
         <Button
           aria-label="Close credit purchase"
-          tooltip="Close credit purchase"
           class="absolute right-4 top-4"
           size="icon-sm"
           variant="ghost"

@@ -1,3 +1,5 @@
+import { match } from 'ts-pattern';
+
 export type SchedulingMode = 'individual' | 'collective' | 'roundRobin';
 export type TimeWindow = { start: string; end: string };
 export type WeeklyDay = {
@@ -32,6 +34,11 @@ export type EventType = {
   /** Create a Macro call and attach its join link when someone books. */
   macroCall: boolean;
   googleMeet: boolean;
+  /**
+   * Connected inbox whose primary calendar takes this personal link's
+   * bookings and sends their invitations; null books on the primary inbox.
+   */
+  emailLinkId?: string | null;
   enabled: boolean;
   scheduleId: string;
   mode: SchedulingMode;
@@ -53,6 +60,7 @@ export type EventValidationIssue = {
     | 'durationMinutes'
     | 'hosts'
     | 'scheduleId'
+    | 'emailLinkId'
     | 'intervalMinutes'
     | 'horizonDays'
     | 'beforeMinutes'
@@ -210,6 +218,7 @@ export function newEventType(
     location: '',
     macroCall: true,
     googleMeet: false,
+    emailLinkId: null,
     enabled: false,
     scheduleId,
     mode: team ? 'collective' : 'individual',
@@ -236,6 +245,7 @@ export function newDefaultBookingLink(
     location: '',
     macroCall: true,
     googleMeet: false,
+    emailLinkId: null,
     enabled: true,
     scheduleId,
     mode: 'individual',
@@ -252,14 +262,33 @@ export function newDefaultBookingLink(
 }
 
 /** What guests see as the meeting place before a join link exists. */
-export function meetingPlaceLabel(event: {
+type MeetingPlaceSource = {
   macroCall?: boolean;
   googleMeet: boolean;
   location: string;
-}): string {
-  if (event.macroCall) return 'Macro call';
-  if (event.googleMeet) return 'Video meeting';
-  return event.location || 'Meeting';
+};
+
+/** Where a booked meeting happens: the host's own location text, or a kind. */
+export type MeetingPlace =
+  | { kind: 'macro-call' }
+  | { kind: 'video' }
+  | { kind: 'location'; location: string }
+  | { kind: 'unnamed' };
+
+export function meetingPlace(event: MeetingPlaceSource): MeetingPlace {
+  if (event.macroCall) return { kind: 'macro-call' };
+  if (event.googleMeet) return { kind: 'video' };
+  if (event.location) return { kind: 'location', location: event.location };
+  return { kind: 'unnamed' };
+}
+
+export function meetingPlaceLabel(event: MeetingPlaceSource): string {
+  return match(meetingPlace(event))
+    .with({ kind: 'macro-call' }, () => 'Macro call')
+    .with({ kind: 'video' }, () => 'Video meeting')
+    .with({ kind: 'location' }, (place) => place.location)
+    .with({ kind: 'unnamed' }, () => 'Meeting')
+    .exhaustive();
 }
 
 export function slugify(value: string): string {
@@ -324,7 +353,7 @@ export function eventIdentityIssues(
 ): EventValidationIssue[] {
   const issues: EventValidationIssue[] = [];
   if (!event.title.trim())
-    issues.push({ field: 'title', message: 'Give this event a title.' });
+    issues.push({ field: 'title', message: 'Give this booking link a title.' });
   if (event.slug.trim()) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(event.slug))
       issues.push({
@@ -332,7 +361,10 @@ export function eventIdentityIssues(
         message: 'Use lowercase letters, numbers, and hyphens for the link.',
       });
     else if (others.some((e) => e.id !== event.id && e.slug === event.slug))
-      issues.push({ field: 'slug', message: 'Another event uses this link.' });
+      issues.push({
+        field: 'slug',
+        message: 'Another booking link uses this link.',
+      });
   }
   return issues;
 }
@@ -343,14 +375,16 @@ export function eventHostIssues(event: EventType): EventValidationIssue[] {
     : [{ field: 'hosts', message: 'Choose at least one host.' }];
 }
 
+export const EVENT_DURATION_MINUTES = { min: 5, max: 480 } as const;
+
 export function eventDurationIssues(event: EventType): EventValidationIssue[] {
   return !Number.isInteger(event.durationMinutes) ||
-    event.durationMinutes < 5 ||
-    event.durationMinutes > 480
+    event.durationMinutes < EVENT_DURATION_MINUTES.min ||
+    event.durationMinutes > EVENT_DURATION_MINUTES.max
     ? [
         {
           field: 'durationMinutes',
-          message: 'Duration must be between 5 mins and 8 hours.',
+          message: 'Duration must be between 5m and 8h.',
         },
       ]
     : [];

@@ -3,6 +3,10 @@
 
 use std::sync::Arc;
 
+use self::sql_types::AccessLevel;
+
+mod sql_types;
+
 use crate::{
     api::util::count_occurrences,
     service::{
@@ -10,16 +14,32 @@ use crate::{
         entity_mutation::{EntityLifecycleService, LifecycleError, ThreadChannelShare},
     },
 };
-use channels::domain::models::ChannelType;
-use entity_mutation::EntityMutationActor;
-use macro_event_broker::MacroEventBroker;
+use channels_core::models::ChannelType;
+use entity_kind::{Entity, EntityType};
+use entity_mutation_core::EntityMutationActor;
+use macro_event_broker_core::MacroEventBroker;
 use macro_sha_count_client::Redis;
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::{Entity, EntityType};
-use models_permissions::share_permission::{
-    UpdateSharePermissionRequestV2, access_level::AccessLevel,
-};
+use permissions_types::share_permission::UpdateSharePermissionRequestV2;
 use sqlx::PgPool;
+
+struct StoredThreadChannelShare {
+    channel_id: uuid::Uuid,
+    access_level: AccessLevel,
+    channel_name: Option<String>,
+    channel_type: ChannelType,
+}
+
+impl From<StoredThreadChannelShare> for ThreadChannelShare {
+    fn from(row: StoredThreadChannelShare) -> Self {
+        Self {
+            channel_id: row.channel_id,
+            access_level: row.access_level.into(),
+            channel_name: row.channel_name,
+            channel_type: row.channel_type,
+        }
+    }
+}
 
 /// Wrap a legacy client failure as an internal lifecycle error.
 macro_rules! internal {
@@ -70,7 +90,7 @@ impl<B: MacroEventBroker> EntityLifecycleService for DssEntityLifecycleAdapter<B
             .map_err(|error| internal!(error))?;
 
         let shares = sqlx::query_file_as!(
-            ThreadChannelShare,
+            StoredThreadChannelShare,
             "src/outbound/thread_channel_shares.sql",
             thread_id,
             viewer.as_ref(),
@@ -82,7 +102,7 @@ impl<B: MacroEventBroker> EntityLifecycleService for DssEntityLifecycleAdapter<B
             .commit()
             .await
             .map_err(|error| internal!(error))?;
-        Ok(shares)
+        Ok(shares.into_iter().map(Into::into).collect())
     }
 
     async fn update_thread_share_policy(

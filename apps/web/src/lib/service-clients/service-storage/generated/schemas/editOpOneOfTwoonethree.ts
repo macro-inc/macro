@@ -4,19 +4,41 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { EditOpOneOfTwoonethreeAfter } from './editOpOneOfTwoonethreeAfter';
+import type { EditOpOneOfTwoonethreeDuplicate } from './editOpOneOfTwoonethreeDuplicate';
+import type { EditOpOneOfTwoonethreeMaster } from './editOpOneOfTwoonethreeMaster';
+import type { EditOpOneOfTwoonethreeName } from './editOpOneOfTwoonethreeName';
 import type { EditOpOneOfTwoonethreeOp } from './editOpOneOfTwoonethreeOp';
 
 /**
- * Deletes a slide layout no slide uses (give those slides another
-layout with `setSlideLayout` first). A master keeps at least one
-layout. With a master's id, deletes that master and its layouts when
-no slide uses any of them and another master remains.
+ * Adds a slide layout to a slide master (PowerPoint's Slide Master ▸
+Insert Layout): a layout with a title placeholder and the master's
+date, footer, and slide number placeholders, or with `duplicate` a
+copy of that layout. Masters and layouts are listed in the deck
+outline's `masters`. The new layout's id is reported in the result
+(as `slide`); it addresses the layout's shapes like a slide id.
  */
 export type EditOpOneOfTwoonethree = {
   /**
-   * Layout or master id.
+   * Id of the layout to insert it after; a master's id puts it first
+(default: right after `duplicate`, else after the master's last
+layout).
    * @minimum 0
    */
-  layout: number;
+  after?: EditOpOneOfTwoonethreeAfter;
+  /**
+   * Id of a layout to copy, with its shapes and background.
+   * @minimum 0
+   */
+  duplicate?: EditOpOneOfTwoonethreeDuplicate;
+  /**
+   * Id of the master to add it to (default: the master of `after`
+or `duplicate`, else the first master).
+   * @minimum 0
+   */
+  master?: EditOpOneOfTwoonethreeMaster;
+  /** Name (default: "Custom Layout", or for a copy the original's name
+prefixed "1_", numbered further when the master has one already). */
+  name?: EditOpOneOfTwoonethreeName;
   op: EditOpOneOfTwoonethreeOp;
 };

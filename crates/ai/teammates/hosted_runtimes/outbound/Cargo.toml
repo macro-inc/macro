@@ -1,0 +1,82 @@
+[package]
+edition = "2024"
+name = "hosted_runtimes_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+# `fleet` and `release-bucket` are functional adapter features mirroring main's
+# hosted_runtimes split (its `outbound` and `release-bucket`), not layer
+# features: the release workflow's teammates_admin build takes the bucket alone.
+default = ["fleet", "hosted_runtimes_core/default"]
+# Every adapter but the release bucket alone: fleets, Postgres, sign-ins, the
+# rollout allowlist and the release catalog.
+fleet = [
+  "release-bucket",
+  "dep:firecracker_host_api",
+  "dep:futures",
+  "dep:harnesses_core",
+  "dep:harnesses_outbound",
+  "dep:macro_env",
+  "dep:sqlx",
+]
+# The release bucket as the `Teammate runtime release` workflow writes it
+# (`teammates_admin runtime publish`), without the rest of the adapters.
+release-bucket = [
+  "dep:aws-sdk-s3",
+  "dep:macro_aws_config",
+  "dep:ruzstd",
+  "dep:tempfile",
+  "tokio/fs",
+]
+image-upgrade-cli = ["fleet", "tokio/macros", "hosted_runtimes_core/image-upgrade-cli"]
+
+[dependencies]
+genai_telemetry = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+aws-sdk-s3 = { workspace = true, optional = true }
+bot_id = {workspace = true, features = ["schema"]}
+chrono = { workspace = true, features = ["serde"] }
+firecracker_host_api = { workspace = true, optional = true, features = ["client"] }
+futures = { workspace = true, optional = true }
+harness_id = { workspace = true }
+hosted_runtimes_core = {workspace = true, default-features = false, features = ["schema"]}
+macro_aws_config = { workspace = true, optional = true, features = ["s3"] }
+macro_env = { workspace = true, optional = true }
+macro_user_id = { workspace = true }
+nom = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace", "metrics"] }
+serde = { workspace = true }
+ruzstd = { workspace = true, optional = true }
+serde_json = { workspace = true }
+semver = { workspace = true }
+sqlx = { workspace = true, optional = true }
+strum = { workspace = true }
+teammate_guest_protocol = { workspace = true }
+tempfile = { workspace = true, optional = true }
+thiserror = { workspace = true }
+tokio = {workspace = true, features = ["fs", "io-util", "net", "process", "rt", "sync", "time"]}
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+url = { workspace = true, features = ["serde"] }
+uuid = { workspace = true, features = ["serde", "v7"] }
+zeroize = { workspace = true }
+harnesses_core = {workspace = true, default-features = false, optional = true}
+harnesses_outbound = {workspace = true, default-features = false, optional = true}
+
+[dev-dependencies]
+service_urls = { workspace = true }
+hosted_runtimes_core = {workspace = true, default-features = false, features = ["schema", "test-utils"]}
+firecracker_host_api = { workspace = true, features = ["client", "test-support"] }
+futures = { workspace = true }
+macro_db_migrator = { workspace = true }
+opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
+rootcause = { workspace = true }
+tempfile = { workspace = true }
+tokio = {workspace = true, features = ["fs", "macros", "net", "process", "rt-multi-thread", "time"]}
+tokio-tungstenite = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }
+wiremock = { workspace = true }

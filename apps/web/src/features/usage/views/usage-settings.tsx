@@ -1,4 +1,5 @@
 import { Button, cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show } from 'solid-js';
 import {
   SettingsCard,
@@ -78,24 +79,24 @@ export function UsageSettingsView(props: { context: UsageContext }) {
         <Show
           when={props.context.summary()}
           fallback={
-            <SettingsCard>
-              <div class="flex flex-col gap-3 p-6" role="status">
-                <p class="text-sm text-ink-muted">
-                  {props.context.failed()
-                    ? "Couldn't load usage. Please try again."
-                    : 'Loading usage…'}
-                </p>
-                <Show when={props.context.failed()}>
-                  <Button
-                    class="self-start"
-                    variant="secondary"
-                    onClick={props.context.refresh}
-                  >
-                    Try again
-                  </Button>
-                </Show>
-              </div>
-            </SettingsCard>
+            <Show when={props.context.failed()} fallback={<UsageSkeleton />}>
+              <SettingsCard>
+                <div class="flex flex-col gap-3 p-6" role="alert">
+                  <p class="text-sm text-ink-muted">
+                    Couldn't load usage. Please try again.
+                  </p>
+                  <Show when={props.context.failed()}>
+                    <Button
+                      class="self-start"
+                      variant="secondary"
+                      onClick={props.context.refresh}
+                    >
+                      Try again
+                    </Button>
+                  </Show>
+                </div>
+              </SettingsCard>
+            </Show>
           }
         >
           {(summary) => (
@@ -412,5 +413,21 @@ export function UsageSettingsView(props: { context: UsageContext }) {
         />
       </Show>
     </SettingsPage>
+  );
+}
+
+/** The usage card before its summary arrives: the monthly figure, its meter, and rows. */
+export function UsageSkeleton() {
+  return (
+    <Skeleton.Root label="Loading usage" class="flex flex-col gap-6">
+      <span class="flex flex-col gap-3 rounded-xl border border-edge-muted p-6">
+        <Skeleton.Line size="title" width={120} />
+        <Skeleton.Box radius="full" class="h-2 w-full" />
+        <Skeleton.Line size="xs" width="1/3" />
+      </span>
+      <span class="flex flex-col gap-3 rounded-xl border border-edge-muted p-6">
+        <Skeleton.Text lines={3} size="sm" widths={['1/2', '2/5', '1/3']} />
+      </span>
+    </Skeleton.Root>
   );
 }

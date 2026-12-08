@@ -10,13 +10,16 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use connection_gateway_client::ConnectionGatewayClient;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::{
+use shared_types::{
     annotations::{
         AnnotationIncrementalUpdate,
         delete::{DeleteUnthreadedAnchorRequest, DeleteUnthreadedAnchorResponse},
     },
     response::ErrorResponse,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 /// Deletes a highlight and any attached discussion under the annotation policy.
@@ -66,6 +69,6 @@ pub async fn delete_anchor_handler(
             .await;
             Ok((StatusCode::OK, Json(response)).into_response())
         }
-        Err(e) => Err(messages::inbound::axum_router::MessageHttpError::from(e).into_response()),
+        Err(e) => Err(messages_inbound::axum_router::MessageHttpError::from(e).into_response()),
     }
 }

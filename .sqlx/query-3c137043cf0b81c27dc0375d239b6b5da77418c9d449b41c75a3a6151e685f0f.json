@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                   SELECT 1 FROM crm_record_removals WHERE team_id = $1 AND request_key = $2\n               ) AS \"replayed!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "replayed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3c137043cf0b81c27dc0375d239b6b5da77418c9d449b41c75a3a6151e685f0f"
+}

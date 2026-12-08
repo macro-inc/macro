@@ -1,4 +1,5 @@
 import { toast } from '@core/component/Toast/Toast';
+import { ThrownResultError } from '@core/util/result';
 import FileTextIcon from '@icon/system/regular/file-text.svg';
 import type {
   CodeUpgrade,
@@ -42,6 +43,8 @@ vi.mock('@app/lib/split-router', () => ({
 
 const mocks = vi.hoisted(() => ({
   readSchedules: (): ScheduledAction[] => [],
+  /** The error code the routine's own read fails with. */
+  readErrorCode: (): string => 'SERVER_ERROR',
   openChat: vi.fn(async (_input: string) => {}),
   status: (): string => 'success',
   history: (): HistoryRecord[] => [],
@@ -84,6 +87,13 @@ vi.mock('./queries/routines', () => ({
     get isPending() {
       return mocks.status() === 'pending';
     },
+    get error() {
+      return mocks.status() === 'error'
+        ? new ThrownResultError([
+            { code: mocks.readErrorCode(), message: 'Read failed' },
+          ])
+        : null;
+    },
     get data() {
       return mocks.readSchedules()[0];
     },
@@ -93,7 +103,7 @@ vi.mock('./routine-triggers', () => ({
   RoutineTriggers: () => <div>Triggers</div>,
 }));
 vi.mock('./routine-template', () => ({
-  RoutineTemplatePage: (props: { scheduleId: string }) => (
+  RoutineFromTemplate: (props: { scheduleId: string }) => (
     <div>Template for {props.scheduleId}</div>
   ),
   openShareRoutineDialog: vi.fn(),
@@ -378,6 +388,7 @@ beforeEach(() => {
   [mocks.readSchedules, setSchedules] = createSignal([cron]);
   [mocks.activationPending, setActivationPending] = createSignal(false);
   mocks.metadataStatus = () => 'success';
+  mocks.readErrorCode = () => 'SERVER_ERROR';
   mocks.chatMetadata = () => ({ chat: { name: 'Run transcript' } });
   mocks.agentMetadata = () => ({ name: 'Agent transcript' });
   mocks.codeUpgrades = () => [];
@@ -760,9 +771,10 @@ describe('routine history integration', () => {
         screen.getByRole('textbox', { name: 'Instructions' })
       ).toBeTruthy();
       fireEvent.click(screen.getByRole('tab', { name: 'Runs' }));
-      const labels = screen.getAllByText(
-        status === 'pending' ? 'Loading…' : 'Run unavailable'
-      );
+      const labels =
+        status === 'pending'
+          ? screen.getAllByRole('status', { name: 'Loading run' })
+          : screen.getAllByText('Run unavailable');
       expect(labels).toHaveLength(2);
       for (const label of labels) fireEvent.click(label);
       expect(mocks.openWithSplit).not.toHaveBeenCalled();
@@ -1030,7 +1042,9 @@ describe('routine editor triggers', () => {
       throw new Error('Pending data read');
     };
     render(() => <Routine />);
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(
+      screen.getByRole('status', { name: 'Loading routine' })
+    ).toBeTruthy();
   });
 
   it('renders a load error rather than spinning forever', () => {
@@ -1040,6 +1054,38 @@ describe('routine editor triggers', () => {
     expect(
       screen.getByText('Unable to load routine. Please try again.')
     ).toBeTruthy();
+  });
+
+  it.each(['UNAUTHORIZED', 'NOT_FOUND'])(
+    'shows the shared template when the server refuses the routine (%s)',
+    (code) => {
+      mocks.readErrorCode = () => code;
+      setStatus('error');
+      setSchedules([]);
+      render(() => <Routine />);
+      expect(screen.getByText('Template for routine-id')).toBeTruthy();
+      expect(screen.queryByText(/Unable to load routine/)).toBeNull();
+    }
+  );
+
+  it('keeps the template while a refused read refetches', () => {
+    mocks.readErrorCode = () => 'UNAUTHORIZED';
+    setStatus('error');
+    setSchedules([]);
+    render(() => <Routine />);
+    const template = screen.getByText('Template for routine-id');
+    setStatus('pending');
+    expect(screen.getByText('Template for routine-id')).toBe(template);
+    setStatus('error');
+    expect(screen.getByText('Template for routine-id')).toBe(template);
+  });
+
+  it('keeps the owner view for a refused read of a routine the viewer’s list holds', () => {
+    mocks.readErrorCode = () => 'UNAUTHORIZED';
+    setStatus('error');
+    render(() => <Routine />);
+    expect(screen.queryByText('Template for routine-id')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Instructions' })).toBeTruthy();
   });
 
   it('preserves the cron editor and queued save after a background refetch error', async () => {
@@ -1157,10 +1203,11 @@ describe('routine icon', () => {
     return { page, top };
   }
 
-  /** The colour a glyph is drawn in. */
+  /** The colour a glyph is drawn in: its tile's on the page, else its own. */
   function tint(glyph: Element) {
-    return glyph.closest<HTMLElement>('[data-slot="routine-icon"]')?.style
-      .color;
+    const tile = glyph.closest<HTMLElement>('[data-slot="routine-tile"]');
+    const icon = glyph.closest<HTMLElement>('[data-slot="routine-icon"]');
+    return (tile ?? icon)?.style.color;
   }
 
   it('shows its trigger’s icon in the header and the top bar when none is chosen', () => {

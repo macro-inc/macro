@@ -21,11 +21,9 @@ import GitPullRequest from '@icon/system/regular/git-pull-request.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import {
   $isPullRequestMentionNode,
-  HISTORIC_TAG,
+  BACKGROUND_UPDATE_TAGS,
   isGithubPullRequestUrl,
   type PullRequestMentionDecoratorProps,
-  SKIP_DOM_SELECTION_TAG,
-  SKIP_SCROLL_INTO_VIEW_TAG,
 } from '@macro-inc/lexical-core';
 import { useGithubLinkStatusQuery } from '@queries/auth/github-link';
 import { queryReadyGate } from '@queries/gate';
@@ -38,7 +36,7 @@ import type {
   GithubPullRequestCheckRun,
   GithubPullRequestComment,
 } from '@service-storage/generated/schemas';
-import { buttonClasses, CopyButton, cn, Surface } from '@ui';
+import { buttonClasses, CopyButton, cn, Skeleton, Surface } from '@ui';
 import {
   $getNodeByKey,
   COMMAND_PRIORITY_NORMAL,
@@ -288,7 +286,7 @@ async function copyPullRequestUrl(url: string): Promise<boolean> {
     toast.failure(t('entityActions.toastGithubLinkCopyFailed'));
     return false;
   }
-  toast.success(t('entityActions.toastGithubLinkCopied'));
+  // The card's CopyButton confirms success in place.
   return true;
 }
 
@@ -438,9 +436,16 @@ export function PullRequestPreviewCard(props: {
       <Surface depth={3} hideBorder class="menu-surface rounded-xl">
         <Suspense
           fallback={
-            <div class="p-3 flex items-center justify-center text-sm text-ink-muted">
-              Fetching PR...
-            </div>
+            <Skeleton.Root
+              label={t('documentLoading.pullRequests')}
+              class="flex items-start gap-2 p-3"
+            >
+              <Skeleton.Circle size={4} />
+              <span class="flex min-w-0 flex-1 flex-col">
+                <Skeleton.Line size="sm" width="4/5" />
+                <Skeleton.Line size="xs" width="1/2" />
+              </span>
+            </Skeleton.Root>
           }
         >
           <PullRequestPreviewBody
@@ -550,7 +555,7 @@ function PullRequestMentionContent(props: PullRequestMentionDecoratorProps) {
         }
       },
       {
-        tag: [HISTORIC_TAG, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG],
+        tag: BACKGROUND_UPDATE_TAGS,
         discrete: true,
       }
     );
@@ -609,11 +614,12 @@ export function PullRequestMention(props: PullRequestMentionDecoratorProps) {
   const urlEntity = useGithubUrlMentionEntity(props, fetchEnabled);
   const idQuery = usePrMentionQuery(() => props.id, fetchEnabled);
   const entityId = () => props.id || urlEntity()?.id;
+  // The synced pull request this viewer could read, if any.
+  const syncedEntity = () =>
+    props.id ? (idQuery.isSuccess ? idQuery.data : undefined) : urlEntity();
   const githubUrl = () =>
     (props.url && isGithubPullRequestUrl(props.url) ? props.url : undefined) ??
-    pullRequestGithubUrl(
-      props.id ? (idQuery.isSuccess ? idQuery.data : undefined) : urlEntity()
-    );
+    pullRequestGithubUrl(syncedEntity());
 
   // When GitHub is not linked, render as a plain link instead of the fancy mention UI
   const shouldRenderAsPlainLink = () => {
@@ -629,15 +635,18 @@ export function PullRequestMention(props: PullRequestMentionDecoratorProps) {
     );
   };
 
-  // PRs open on GitHub for now; the PR split is kept for a mention whose
-  // GitHub URL is not known yet.
+  // A pull request Macro has synced, and this viewer can read, opens in its
+  // PR view; the hover card keeps Open on GitHub one click away. One Macro
+  // has not synced (or the viewer cannot read) opens on GitHub, as does any
+  // mention shown as a plain GitHub link (Enter included).
   const open = (e: MouseEvent | KeyboardEvent | null) => {
+    const synced = syncedEntity();
     const url = githubUrl();
-    if (url) {
+    if ((!synced || shouldRenderAsPlainLink()) && url) {
       openExternalUrl(url);
       return;
     }
-    const id = entityId();
+    const id = synced?.id ?? entityId();
     if (!id) return;
     openWithSplit(
       { type: 'pr', id },
@@ -722,7 +731,7 @@ export function PullRequestMention(props: PullRequestMentionDecoratorProps) {
  * The mention's face for a pull request already in hand, outside any
  * editor: the status icon and `title #N` pill with the same hover preview,
  * opening the PR on GitHub on click. For surfaces that resolve the entity
- * themselves - a Magic Chip linking the PR its session opened - rather than
+ * themselves - a pull request shared on a channel message - rather than
  * carrying a mention node.
  */
 export function PullRequestEntityLink(props: {

@@ -6,10 +6,10 @@ import { err, type Result } from 'neverthrow';
 import { match, P } from 'ts-pattern';
 import {
   getCompleteTeamComputerSetupUrl,
-  getRestoreTeamComputerUrl,
   getRetryTeamComputerUrl,
 } from './generated/client';
 import type {
+  ComputerOffer,
   ComputerRollout,
   ComputerStatus,
   ComputerUsage,
@@ -17,7 +17,6 @@ import type {
   PurchaseBody,
   Purchased,
   ReleaseBody,
-  SizeOffer,
 } from './generated/schemas';
 import {
   type PurchaseRefusalErrorCode,
@@ -25,30 +24,29 @@ import {
 } from './purchase-refusal';
 
 export type {
-  ComputerSize,
+  ComputerOffer,
   ComputerStatus,
   ComputerStatusKind,
   ComputerUsage,
   PurchaseBody as PurchaseComputerRequest,
-  Quote,
   SetupStep,
-  SizeOffer,
 } from './generated/schemas';
 
 /** The team's subscription is trialing: computers are for paying teams. */
 export const TEAM_ON_TRIAL = 'TEAM_ON_TRIAL';
 type TeamOnTrialErrorCode = typeof TEAM_ON_TRIAL;
 
-/** The team has no paid Macro plan to bill a computer on (422). */
+/** The team has no paid Macro plan, which a computer needs (422). */
 export const NO_PAID_PLAN = 'NO_PAID_PLAN';
 
 /** Computers are not rolled out to this team (a 403 without a code). */
 export const ROLLOUT_DISABLED = 'ROLLOUT_DISABLED';
 
-/** Computers aren't sold here right now: no host is attached (503). */
+/** Computers aren't available here right now: no host is attached (503). */
 export const COMPUTERS_UNAVAILABLE = 'COMPUTERS_UNAVAILABLE';
 
-/** Macro's billing provider failed (502); trying again usually works. */
+/** Reading the team's plan from Macro's billing provider failed (502);
+ *  trying again usually works. */
 export const BILLING_PROVIDER_FAILED = 'BILLING_PROVIDER_FAILED';
 
 /** No answer within {@link REQUEST_TIMEOUT_MS}. */
@@ -62,24 +60,17 @@ type ComputerRequestErrorCode =
   | typeof BILLING_PROVIDER_FAILED
   | typeof TIMED_OUT;
 
-type OffersErrorCode = ComputerRequestErrorCode | typeof COMPUTERS_UNAVAILABLE;
+type OfferErrorCode = ComputerRequestErrorCode | typeof COMPUTERS_UNAVAILABLE;
 
 type PurchaseComputerErrorCode =
   | ComputerRequestErrorCode
   | 'PURCHASE_CONFLICT'
-  | 'PAYMENT_FAILED'
-  | 'NOT_PURCHASABLE'
   | 'SALES_UNAVAILABLE';
 
 type ReleaseComputerErrorCode = 'NAME_MISMATCH' | typeof TIMED_OUT;
 
-type RestoreComputerErrorCode =
-  | ComputerRequestErrorCode
-  | 'PAYMENT_FAILED'
-  | 'NOT_RESTORABLE';
-
 /**
- * How long any computer request may take. The host's billing and fleet calls
+ * How long any computer request may take. The plan check and fleet calls
  * sit behind these, and a request that never answers must not leave the
  * purchase flow waiting.
  */
@@ -168,9 +159,9 @@ async function sharedComputerError(
     .otherwise(() => undefined);
 }
 
-async function offersError(
+async function offerError(
   response: Response
-): Promise<ResultError<BaseFetchErrorCode | OffersErrorCode>> {
+): Promise<ResultError<BaseFetchErrorCode | OfferErrorCode>> {
   if (response.status === 503) {
     return {
       code: COMPUTERS_UNAVAILABLE,
@@ -181,7 +172,7 @@ async function offersError(
 }
 
 /**
- * The shared purchase refusals first (a declined card, no room, a trial);
+ * The shared purchase refusals first (no room, an invite in progress);
  * otherwise 409 is a purchase key that belongs to another purchase.
  */
 async function purchaseError(
@@ -200,41 +191,11 @@ async function purchaseError(
     .with(409, async () => ({
       code: 'PURCHASE_CONFLICT',
       message:
-        'That size just sold out, or an earlier attempt is still being confirmed.',
-    }))
-    .with(402, async () => ({
-      code: 'PAYMENT_FAILED',
-      message: "Your team's payment method was declined.",
-    }))
-    .with(422, async () => ({
-      code: 'NOT_PURCHASABLE',
-      message:
-        "Your team's subscription can't add a computer. Check Billing, or contact support.",
+        'The computer just sold out, or an earlier attempt is still being confirmed.',
     }))
     .with(503, async () => ({
       code: 'SALES_UNAVAILABLE',
       message: "Computers can't be bought right now. Try again later.",
-    }))
-    .otherwise(
-      async () =>
-        (await sharedComputerError(response)) ?? statusError(response.status)
-    );
-}
-
-async function restoreError(
-  response: Response
-): Promise<ResultError<BaseFetchErrorCode | RestoreComputerErrorCode>> {
-  return match(response.status)
-    .returnType<
-      Promise<ResultError<BaseFetchErrorCode | RestoreComputerErrorCode>>
-    >()
-    .with(402, async () => ({
-      code: 'PAYMENT_FAILED',
-      message: "Your team's payment method was declined.",
-    }))
-    .with(409, async () => ({
-      code: 'NOT_RESTORABLE',
-      message: "This computer can't be restored anymore.",
     }))
     .otherwise(
       async () =>
@@ -274,11 +235,12 @@ export const computersClient = {
     withinDeadline((signal) =>
       fetchWithToken<ComputerRollout>(`${base}/rollout`, { signal })
     ),
-  offers: () =>
+  /** The one computer the team may get, with its specs and availability. */
+  offer: () =>
     withinDeadline((signal) =>
-      fetchWithToken<SizeOffer[], OffersErrorCode>(`${base}/offers`, {
+      fetchWithToken<ComputerOffer, OfferErrorCode>(`${base}/offer`, {
         signal,
-        errorResponseHandler: offersError,
+        errorResponseHandler: offerError,
       })
     ),
   purchase: (request: PurchaseBody) =>
@@ -301,20 +263,6 @@ export const computersClient = {
         signal,
       })
     ),
-  cancel: (id: string) =>
-    withinDeadline((signal) =>
-      fetchWithToken<ComputerStatus>(computerUrl(id, 'cancel'), {
-        method: 'POST',
-        signal,
-      })
-    ),
-  undoCancel: (id: string) =>
-    withinDeadline((signal) =>
-      fetchWithToken<ComputerStatus, OffersErrorCode>(
-        computerUrl(id, 'cancel'),
-        { method: 'DELETE', signal, errorResponseHandler: offersError }
-      )
-    ),
   release: (id: string, confirmName: string) =>
     withinDeadline((signal) =>
       fetchWithToken<ComputerStatus, ReleaseComputerErrorCode>(
@@ -327,15 +275,7 @@ export const computersClient = {
         }
       )
     ),
-  /** Bills a released computer again while its disk is still retained. */
-  restore: (id: string) =>
-    withinDeadline((signal) =>
-      fetchWithToken<ComputerStatus, RestoreComputerErrorCode>(
-        `${SERVER_HOSTS['auth-service']}${getRestoreTeamComputerUrl(encodeURIComponent(id))}`,
-        { method: 'POST', signal, errorResponseHandler: restoreError }
-      )
-    ),
-  /** Sets a failed computer up again; billing is untouched. */
+  /** Sets a failed computer up again. */
   retry: (id: string) =>
     withinDeadline((signal) =>
       fetchWithToken<ComputerStatus>(

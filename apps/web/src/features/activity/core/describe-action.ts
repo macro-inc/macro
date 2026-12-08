@@ -1,23 +1,43 @@
+import { formatLength } from '@app/features/time-tracking/core/format-length';
 import { match } from 'ts-pattern';
 import { entryAction, entrySize, type FeedEntry } from './collapse-runs';
 import type { ActivityAction } from './event';
 
+type RecordMergedAction = Extract<ActivityAction, { kind: 'record-merged' }>;
+
+/** "Old Co", "Old Co and Other", "Old Co, Other and 2 more". */
+function mergedNames(action: RecordMergedAction): string {
+  const names = action.merged.map((record) => record.name ?? 'a company');
+  if (names.length === 0) return 'a company';
+  if (names.length === 1) return names[0];
+  if (names.length <= 3)
+    return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+}
+
 /**
  * How a feed entry reads: the action its line carries (a property run
  * collapses to its net change) and, for runs, the count suffix that follows
- * the entity ("5 times", "3 changes"). Singles carry no suffix.
+ * the entity ("5 times", "3 changes") and its short form for a line too
+ * narrow for the words ("×5"). Singles carry no suffix.
  */
 export function describeRun(entry: FeedEntry): {
   action: ActivityAction;
   countLabel: string | undefined;
+  countShort: string | undefined;
 } {
   const action = entryAction(entry);
   const size = entrySize(entry);
-  if (size < 2) return { action, countLabel: undefined };
+  if (size < 2) {
+    return { action, countLabel: undefined, countShort: undefined };
+  }
   return {
     action,
-    countLabel:
-      action.kind === 'property-changed' ? `${size} changes` : `${size} times`,
+    countShort: `×${size}`,
+    countLabel: match(action.kind)
+      .with('property-changed', () => `${size} changes`)
+      .with('time-logged', () => `${size} entries`)
+      .otherwise(() => `${size} times`),
   };
 }
 
@@ -45,6 +65,14 @@ export function describeAction(action: ActivityAction, count = 1): string {
       .with({ kind: 'participant-removed' }, () => 'removed a participant')
       .with({ kind: 'call-started' }, () => 'started a call')
       .with({ kind: 'responded' }, () => 'responded')
+      .with(
+        { kind: 'time-logged' },
+        (logged) => `logged ${formatLength(logged.minutes)}`
+      )
+      .with(
+        { kind: 'record-merged' },
+        (merge) => `merged ${mergedNames(merge)} into this`
+      )
       .with({ kind: 'unknown' }, (unknown) => unknown.tag.replaceAll('_', ' '))
       .exhaustive();
   }
@@ -65,6 +93,11 @@ export function describeAction(action: ActivityAction, count = 1): string {
     )
     .with({ kind: 'call-started' }, () => `started ${count} calls`)
     .with({ kind: 'responded' }, () => `responded ${count} times`)
+    .with(
+      { kind: 'time-logged' },
+      (logged) => `logged ${formatLength(logged.minutes)} in ${count} entries`
+    )
+    .with({ kind: 'record-merged' }, () => `made ${count} merges`)
     .with(
       { kind: 'unknown' },
       (unknown) => `${unknown.tag.replaceAll('_', ' ')} ${count} times`
@@ -124,6 +157,14 @@ export function describeActionForEntity(action: ActivityAction): {
       connector: 'in',
     }))
     .with({ kind: 'responded' }, () => ({ verb: 'responded', connector: 'to' }))
+    .with({ kind: 'time-logged' }, (logged) => ({
+      verb: `logged ${formatLength(logged.minutes)}`,
+      connector: 'on',
+    }))
+    .with({ kind: 'record-merged' }, (merge) => ({
+      verb: `merged ${mergedNames(merge)}`,
+      connector: 'into',
+    }))
     .with({ kind: 'unknown' }, (unknown) => ({
       verb: unknown.tag.replaceAll('_', ' '),
       connector: 'on',

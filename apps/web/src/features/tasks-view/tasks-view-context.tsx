@@ -19,7 +19,10 @@ import {
 import { normalizeFacetSelection } from '@app/features/soup';
 import { createTagFacetContext } from '@app/features/soup/filters/facets/tag-facet';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableGantt } from '@app/lib/core/constant/featureFlags';
+import {
+  enableGantt,
+  enableTaskTree,
+} from '@app/lib/core/constant/featureFlags';
 import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
 import {
@@ -43,7 +46,10 @@ import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
+import { useStartDatesOff } from '@property/hooks/useStartDateEnabled';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
+import { useWholeDayDates } from '@property/utils/whole-day';
 import type { ContextProviderProps } from '@solid-primitives/context';
 import deepEqual from 'fast-deep-equal';
 import {
@@ -66,6 +72,7 @@ import {
 import { TASK_DEFAULT_GROUP_BY } from './constants';
 import { toTaskBoardGrouping } from './core/task-board';
 import type { DateBucketBoundaries } from './core/task-due-date';
+import { displayedTaskLayout } from './core/task-layout';
 import { isProjectTab } from './core/task-navigation';
 import type { TaskFacetContext } from './filters/task-facets';
 import { DEFAULT_TASK_FACET_SELECTION } from './filters/task-facets';
@@ -80,13 +87,20 @@ import {
   type TaskSavedViewDraft,
 } from './primitives/create-task-saved-view-draft';
 import { createTasksViewSearch } from './primitives/create-tasks-view-search';
+import { withStartDateFallback } from './primitives/start-date-fallback';
 import {
   type TasksDataSource,
   type TasksDataSourceItem,
   type UseTasksDataSourceOptions,
   useTasksDataSource,
 } from './queries/use-tasks-query';
-import { tasksTabSearch, tasksTabSearchCodec } from './tasks-tab-search';
+import {
+  type TasksTabSearchParams,
+  taskDateFilterSearch,
+  tasksTabSearch,
+  tasksTabSearchCodec,
+} from './tasks-tab-search';
+import { useTasksTimeView } from './time-view';
 import type {
   TaskCreateOptions,
   TaskDetailTarget,
@@ -115,6 +129,8 @@ export type TasksViewProviderProps = ContextProviderProps & {
   onCreateTask?: (options?: TaskCreateOptions) => void;
   /** Hides each task's project when every task shares the host's project. */
   hideTaskProject?: boolean;
+  /** Hides each task's assignees when every task has the host's assignee. */
+  hideTaskAssignees?: boolean;
   savedViewTeam?: Accessor<{ id: string; name: string } | undefined>;
   /** Main Tasks supplies independent queries; embedded lists leave them out. */
   savedViewsSource?: () => SavedViewsSource;
@@ -137,6 +153,8 @@ export type TasksViewContext = {
   scopeKey?: string;
   state: Store<TasksViewState>;
   calendar: Accessor<DateBucketBoundaries>;
+  /** The zone lists compare whole days in; none while whole days are off. */
+  wholeDayZone: Accessor<string | undefined>;
   savedViews?: TaskSavedViewDraft;
   savedViewsList?: SavedViewsSource;
   savedViewSource?: SavedViewSource;
@@ -160,8 +178,11 @@ export type TasksViewContext = {
   facetContext: Accessor<TaskFacetContext>;
   createTask?: TasksViewProviderProps['onCreateTask'];
   showTaskProject: Accessor<boolean>;
+  showTaskAssignees: Accessor<boolean>;
   showProjectFilter: Accessor<boolean>;
   ganttEnabled: Accessor<boolean>;
+  /** The `enable-task-tree` flag; false while it loads. */
+  treeEnabled: Accessor<boolean>;
   setState: SetStoreFunction<TasksViewState>;
   selectedTask: Accessor<TaskDetailTarget | undefined>;
   source: TasksDataSource;
@@ -177,8 +198,16 @@ export type TasksViewContext = {
   /** Returns false when inline detail is unavailable so the caller opens a split instead. */
   openTask: (
     task: TaskDetailTarget,
-    options?: EntityDetailNavigationOptions
+    options?: EntityDetailNavigationOptions & {
+      /**
+       * A step that follows the keyboard: when another split already shows
+       * the task, this split stays active so its keys keep working.
+       */
+      keepActive?: boolean;
+    }
   ) => boolean;
+  /** Whether another split already shows the task, so it can't open here. */
+  taskShownElsewhere: (taskId: string) => boolean;
   closeTask: () => void;
   setTab: (tab: TasksTab) => void;
   setFacets: (facets: TasksViewState['facets']) => void;
@@ -189,7 +218,8 @@ export type TasksViewContext = {
   filterByTag: (optionId: string) => void;
   /** Filters by one assignee the same way, from an assignee's hover card. */
   filterByAssignee: (userId: string) => void;
-  setPrimarySort: (id: TaskSortId) => void;
+  filterByProject: (projectId: string) => void;
+  setPrimarySort: (id: TaskSortId, reversed?: boolean) => void;
   isSidebarSectionOpen: (id: string) => boolean;
   setSidebarSectionOpen: (id: string, open: boolean) => void;
 };
@@ -206,6 +236,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     projectId?: string;
     projectsTab?: 'projects';
   }>();
+  const timeView = useTasksTimeView();
   const searchNamespace = props.searchNamespace ?? tasksTabSearch.namespace;
   const syncSearch = !props.scopeKey || !!props.searchNamespace;
   const [tabSearch, setTabSearch] = createSearchParams({
@@ -221,7 +252,11 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
   const showTaskProject = () => !props.hideTaskProject;
   const ganttFlag = useFeatureFlag(enableGantt);
   const ganttEnabled = () => ganttFlag().enabled;
+  const treeFlag = useFeatureFlag(enableTaskTree);
+  const treeEnabled = () => treeFlag().enabled;
   const calendar = createDateBucketBoundariesSignal();
+  const wholeDays = useWholeDayDates();
+  const wholeDayZone = () => (wholeDays() ? calendar().timeZone : undefined);
 
   const initial = props.initialState ?? {};
   const initialTab = initial.tab ?? 'my-tasks';
@@ -242,7 +277,9 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
           initial.facets ?? DEFAULT_TASK_FACET_SELECTION
         ),
         dueDate: initial.dueDate,
+        startDate: initial.startDate,
         collapsedGroupIds: [...(initial.collapsedGroupIds ?? [])],
+        collapsedTaskIds: [...(initial.collapsedTaskIds ?? [])],
         collapsedSidebarSectionIds: [
           ...(initial.collapsedSidebarSectionIds ?? []),
         ],
@@ -256,31 +293,31 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
         scopeKey: props.scopeKey,
       })
     );
+  const startDatesOff = useStartDatesOff();
   const [persistedState, setState] = props.scopeKey
     ? withSplitPanelOwner(ownedSlot('view-state'), createState)
     : createState();
+  const viewSettings = withStartDateFallback(persistedState, startDatesOff);
   // Rollout fallbacks must not overwrite saved tab or layout selections.
-  const state = mergeProps(persistedState, {
+  const state = mergeProps(viewSettings, {
     get savedViewActive() {
       return Boolean(
         props.savedViewSource && (newSavedView() || tabSearch.savedView)
       );
     },
     get layout() {
-      if (
-        isTouchDevice() ||
-        (persistedState.layout === 'gantt' && !ganttEnabled())
-      ) {
-        return 'list';
-      }
-      return persistedState.layout;
+      return displayedTaskLayout(persistedState.layout, {
+        touch: isTouchDevice(),
+        gantt: ganttEnabled(),
+        tree: treeEnabled(),
+      });
     },
     get groupBy() {
       if (state.layout !== 'board') {
-        return persistedState.groupBy;
+        return viewSettings.groupBy;
       }
 
-      return toTaskBoardGrouping(persistedState.groupBy);
+      return toTaskBoardGrouping(viewSettings.groupBy);
     },
     get tab(): TasksTab {
       return persistedState.tab;
@@ -304,7 +341,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
       enabled: syncSearch,
       nonListLayoutsEnabled: () => !isTouchDevice(),
     });
-  const currentSearch = () =>
+  const currentSearch = (patch: Partial<TasksTabSearchParams> = {}) =>
     tasksTabSearchCodec.serialize({
       tab: state.tab,
       savedView: tabSearch.savedView,
@@ -313,18 +350,17 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
         isTouchDevice() && !state.savedViewActive
           ? 'list'
           : persistedState.layout,
-      sort: state.sort[0]?.id,
-      sortReversed: state.sort[0]
-        ? state.sort[0].reversed
+      // Layout and rollout fallbacks must not overwrite the selected sort,
+      // grouping or date filters.
+      sort: persistedState.sort[0]?.id,
+      sortReversed: persistedState.sort[0]
+        ? persistedState.sort[0].reversed
           ? 'true'
           : 'false'
         : undefined,
-      // Layout and rollout fallbacks must not overwrite the selected grouping.
       groupBy: persistedState.groupBy,
-      dueDate: state.dueDate?.type ?? 'any',
-      dueStart:
-        state.dueDate?.type === 'range' ? state.dueDate.start : undefined,
-      dueEnd: state.dueDate?.type === 'range' ? state.dueDate.end : undefined,
+      ...taskDateFilterSearch(persistedState),
+      ...patch,
     });
   const isGroupExpanded = (groupId: string) =>
     !state.collapsedGroupIds.includes(groupId);
@@ -365,15 +401,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
         groupBy: persistedState.groupBy,
         sort: persistedState.sort[0]?.id,
         sortReversed: persistedState.sort[0]?.reversed ? 'true' : 'false',
-        dueDate: persistedState.dueDate?.type ?? 'any',
-        dueStart:
-          persistedState.dueDate?.type === 'range'
-            ? persistedState.dueDate.start
-            : undefined,
-        dueEnd:
-          persistedState.dueDate?.type === 'range'
-            ? persistedState.dueDate.end
-            : undefined,
+        ...taskDateFilterSearch(persistedState),
       },
       { history: 'replace' }
     );
@@ -411,6 +439,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
               groupBy: TASK_DEFAULT_GROUP_BY['team-tasks'],
               sort: [{ id: 'updated_at' as const }],
               dueDate: undefined,
+              startDate: undefined,
             };
         applyTaskFacets('team-tasks', restored.facets);
         setState({
@@ -418,6 +447,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
           groupBy: restored.groupBy,
           sort: restored.sort,
           dueDate: restored.dueDate,
+          startDate: restored.startDate,
           search: '',
         });
         setNewSavedView(true);
@@ -443,6 +473,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
         discardNewSavedView();
         applyTaskFacets('my-tasks', DEFAULT_TASK_FACET_SELECTION);
         setState('dueDate', undefined);
+        setState('startDate', undefined);
         navigateSavedView(undefined);
       });
     runViewNavigation(leave);
@@ -455,10 +486,11 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
       creating: () => Boolean(newSavedView()),
       state: persistedState,
       facetContext,
-      apply: ({ facets, layout, groupBy, sort, dueDate }) =>
+      apply: ({ facets, layout, groupBy, sort, dueDate, startDate }) =>
         batch(() => {
           applyTaskFacets('team-tasks', facets);
           setState('dueDate', dueDate);
+          setState('startDate', startDate);
           setState('layout', layout);
           setState('groupBy', groupBy);
           setState(
@@ -471,9 +503,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
               groupBy,
               sort: sort[0]?.id,
               sortReversed: sort[0]?.reversed ? 'true' : 'false',
-              dueDate: dueDate?.type ?? 'any',
-              dueStart: dueDate?.type === 'range' ? dueDate.start : undefined,
-              dueEnd: dueDate?.type === 'range' ? dueDate.end : undefined,
+              ...taskDateFilterSearch({ dueDate, startDate }),
             },
             { history: 'replace' }
           );
@@ -530,6 +560,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
             DEFAULT_TASK_FACET_SELECTION
           );
           setState('dueDate', undefined);
+          setState('startDate', undefined);
         }
       }
     )
@@ -558,7 +589,10 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
         return kind !== 'loading' && kind !== 'unavailable';
       },
       board: () => state.layout === 'board',
+      tree: () => state.layout === 'tree',
+      isTaskCollapsed: (taskId) => state.collapsedTaskIds.includes(taskId),
       calendar,
+      wholeDayZone,
     })
   );
   type ActivationHandler = (
@@ -605,17 +639,17 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
       !(event?.shiftKey || event?.metaKey || event?.ctrlKey || event?.altKey)
     );
   };
-  const closeTask = () => {
+  const closeTask = (tab = state.tab, search = currentSearch()) => {
     if (props.onCloseTask) return props.onCloseTask();
     fireAndForget(
       navigate(
         {
-          route: isProjectTab(state.tab) ? tasksProjectsRoute : tasksSplitRoute,
+          route: isProjectTab(tab) ? tasksProjectsRoute : tasksSplitRoute,
           params: {},
         },
         {
           search: {
-            [searchNamespace]: currentSearch(),
+            [searchNamespace]: search,
           },
         }
       ),
@@ -633,7 +667,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
   };
   const openTask = (
     task: TaskDetailTarget,
-    options?: EntityDetailNavigationOptions
+    options?: EntityDetailNavigationOptions & { keepActive?: boolean }
   ) => {
     if (props.onOpenTask) {
       const opened = props.onOpenTask(task, options);
@@ -641,7 +675,16 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
       return opened;
     }
     if (!opensInline(options)) return false;
-    if (!selectPreview.canSelect(taskSelection(task.id))) return true;
+    if (
+      !selectPreview.canSelect(
+        taskSelection(task.id),
+        undefined,
+        // A click or Enter hands the split already showing the task the
+        // keyboard; a step that follows the keyboard keeps it here.
+        options?.keepActive ? { keepActive: true } : { focus: true }
+      )
+    )
+      return true;
     markTaskSeen(task.id);
     fireAndForget(
       navigate(
@@ -659,8 +702,13 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
 
   createEffect(
     on(selectedTask, (task, previous) => {
-      if (props.scopeKey || routeParams.projectId) return;
-      if (!selectPreview(task ? taskSelection(task.id) : undefined)) {
+      if (props.scopeKey || routeParams.projectId || timeView()) return;
+      // Back and Forward leave focus in the view, as a keyboard step does.
+      if (
+        !selectPreview(task ? taskSelection(task.id) : undefined, undefined, {
+          keepActive: true,
+        })
+      ) {
         if (previous) {
           fireAndForget(
             navigate(
@@ -710,8 +758,20 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     if (leavingSavedView) {
       savedViews?.reset();
       discardNewSavedView();
+      // Navigate without applying built-in filters to the selected saved draft.
+      // Search updates commit asynchronously, so clear the ID in the destination.
+      closeTask(
+        tab,
+        currentSearch({
+          tab,
+          savedView: undefined,
+          groupBy: TASK_DEFAULT_GROUP_BY[tab],
+          ...taskDateFilterSearch({}),
+        })
+      );
+      return;
     }
-    if (persistedState.tab === tab && !leavingSavedView) {
+    if (persistedState.tab === tab) {
       closeTask();
       return;
     }
@@ -721,6 +781,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
         draft.groupBy = TASK_DEFAULT_GROUP_BY[tab];
         draft.facets = normalizeFacetSelection(DEFAULT_TASK_FACET_SELECTION);
         draft.dueDate = undefined;
+        draft.startDate = undefined;
         draft.collapsedGroupIds = [];
       })
     );
@@ -731,6 +792,23 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     closeTask();
     setState('facets', reconcile(normalizeFacetSelection(facets)));
   };
+  // Written in place, without closing the open task: nothing the person did.
+  useDropDeletedTags({
+    selected: () => state.facets.tags ?? [],
+    remove: (deleted) =>
+      setState(
+        'facets',
+        reconcile(
+          normalizeFacetSelection({
+            ...state.facets,
+            tags: (state.facets.tags ?? []).filter(
+              (id) => !deleted.includes(id)
+            ),
+          })
+        )
+      ),
+    enabled: () => !state.savedViewActive,
+  });
 
   // Filters by a single tag without changing tabs. Used by the inline
   // "filter by tag" button on entity rows.
@@ -747,6 +825,14 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     setState(
       'facets',
       reconcile(normalizeFacetSelection({ assignees: [userId] }))
+    );
+  };
+
+  const filterByProject = (projectId: string) => {
+    closeTask();
+    setState(
+      'facets',
+      reconcile(normalizeFacetSelection({ project: [projectId] }))
     );
   };
 
@@ -784,20 +870,26 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     },
     state,
     calendar,
+    wholeDayZone,
     showTaskProject,
+    showTaskAssignees: () => !props.hideTaskAssignees,
     showProjectFilter: () => !props.hideTaskProject,
     ganttEnabled,
+    treeEnabled,
     setState: setStateWithSearch,
     selectedTask,
     source,
     list,
     registerListActivationHandler,
     openTask,
+    taskShownElsewhere: (taskId: string) =>
+      selectPreview.shownElsewhere(taskSelection(taskId)),
     closeTask,
     setTab: (tab: TasksTab) => runViewNavigation(() => setTabNow(tab)),
     setFacets,
     filterByTag,
     filterByAssignee,
+    filterByProject,
     setPrimarySort,
     isSidebarSectionOpen,
     setSidebarSectionOpen,

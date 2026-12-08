@@ -1,0 +1,85 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH requested AS MATERIALIZED (\n    SELECT entity_type, current_id, array_agg(source_id) AS source_ids\n    FROM UNNEST($1::text[], $2::text[], $3::text[]) AS k(entity_type, source_id, current_id)\n    GROUP BY entity_type, current_id\n)\nSELECT k.current_id AS \"current_id!\",\n       a.id AS \"id!\", a.agent_correlation_id, a.agent_verb,\n       a.actor_id AS \"actor_id!\", a.action AS \"action!\", a.action_payload,\n       a.subject_id AS \"subject_id!\", a.entity_type AS \"entity_type!\",\n       a.entity_id AS \"entity_id!\", a.occurred_at AS \"occurred_at!\"\nFROM requested k\nJOIN LATERAL (\n    SELECT page.*\n    FROM UNNEST(k.source_ids) AS source(entity_id)\n    JOIN LATERAL (\n        SELECT e.id, e.agent_correlation_id, e.agent_verb, e.actor_id,\n               e.action, e.action_payload, e.subject_id, e.entity_type,\n               e.entity_id, e.occurred_at\n        FROM activity_events e\n        WHERE e.entity_type = k.entity_type AND e.entity_id = source.entity_id\n        ORDER BY e.occurred_at DESC, e.id DESC\n        LIMIT $4\n    ) page ON TRUE\n    ORDER BY page.occurred_at DESC, page.id DESC\n    LIMIT $4\n) a ON TRUE\nORDER BY a.occurred_at DESC, a.id DESC\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "current_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "agent_correlation_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "agent_verb",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "actor_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "action!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "action_payload",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
+        "name": "subject_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "entity_type!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "entity_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "occurred_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a86929207a68ae2cc608272c62da0c16561ee3323d5cbcd81c88507f4cbc6c5f"
+}

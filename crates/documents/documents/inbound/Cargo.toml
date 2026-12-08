@@ -1,0 +1,82 @@
+[package]
+edition = "2024"
+name = "documents_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["dep:ai_billing_core", "dep:ai_billing_inbound", "dep:ai_toolset", "dep:ai_usage_core", "dep:async-trait", "dep:messages_core", "dep:messages_inbound", "dep:model_file_type", "dep:pptx_engine", "dep:schemars", "document_create_adapters", "documents_core/ai_tools"]
+attachment = ["dep:ai_toolset", "dep:attachment", "dep:model_file_type"]
+default = ["ai_tools", "schema", "document_create_adapters", "service", "documents_core/default"]
+document_create = ["documents_core/document_create"]
+document_create_adapters = ["document_create", "documents_core/document_create_adapters"]
+schema = ["macro_user_id/schema", "pptx_engine?/openapi", "documents_core/schema"]
+service = ["documents_core/service"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+ai_toolset = { workspace = true, optional = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true, optional = true }
+attachment = { workspace = true, optional = true }
+axum = {workspace = true}
+axum-extra = {workspace = true}
+base64 = {workspace = true}
+bot_id = { workspace = true }
+document_sub_type = { workspace = true, default-features = true }
+documents_core = {workspace = true, default-features = false, features = ["document_create_adapters", "schema"]}
+entity_kind = { workspace = true }
+futures = { workspace = true }
+lexical_client = {workspace = true}
+macro_aws_config = { workspace = true, features = ["s3"] }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+model_error_response = {workspace = true}
+model_file_type = { workspace = true, optional = true }
+model_owner = { workspace = true }
+non_empty = { workspace = true }
+permissions_types = { workspace = true }
+pptx_engine = { workspace = true, default-features = true, optional = true, features = ["embedded-fonts", "schema"] }
+reqwest = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+shared_types = { workspace = true, default-features = true }
+sqlx = {workspace = true}
+sync_service_client = { workspace = true }
+system_skills = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = {workspace = true}
+uuid = { workspace = true }
+activity_core = {workspace = true, default-features = false}
+agent_attribution = {workspace = true}
+ai_billing_core = {workspace = true, default-features = false, optional = true}
+ai_billing_inbound = {workspace = true, default-features = false, optional = true}
+ai_usage_core = {workspace = true, default-features = false, optional = true}
+entity_access_core = {workspace = true,  default-features = true}
+entity_access_inbound = {workspace = true,  default-features = true}
+entity_registry_core = {workspace = true, default-features = false}
+entity_registry_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+messages_core = {workspace = true, features = ["schema"], default-features = false, optional = true}
+messages_inbound = {workspace = true, default-features = false, optional = true}
+task_dedup_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+messages_core = { workspace = true, default-features = false, features = ["schema", "test-utils"] }
+documents_core = { workspace = true, default-features = false, features = ["document_create_adapters", "schema", "test-utils"] }
+documents_outbound = { workspace = true, default-features = false, features = ["ai_tools", "schema"] }
+bot_id = { workspace = true, features = ["test-utils"] }
+channel_sender = { workspace = true }
+chrono = { workspace = true }
+http-body-util = { workspace = true }
+macro_sync_service_jwt = { workspace = true }
+model_user = { workspace = true }
+properties_types = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }
+tower = { workspace = true }

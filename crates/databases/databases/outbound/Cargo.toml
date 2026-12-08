@@ -1,0 +1,50 @@
+[package]
+edition = "2024"
+name = "databases_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["dep:anyhow", "databases_types/schema", "databases_core/ai_tools"]
+backfill_binary = ["postgres"]
+entity_mutation = ["databases_core/entity_mutation"]
+gateway = ["dep:anyhow", "dep:connection_gateway_client"]
+view_rows = ["databases_core/view_rows"]
+postgres = ["dep:anyhow", "dep:entity_access_db_utils", "dep:pg_conflict_retry", "dep:properties_core", "dep:properties_outbound", "dep:share_permission_db_utils", "dep:sqlx"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true, optional = true }
+chrono = { workspace = true, features = ["serde"] }
+connection_gateway_client = { workspace = true, optional = true }
+database_sql_engine = { workspace = true }
+databases_core = { workspace = true, default-features = false  }
+databases_types = { workspace = true }
+entity_access_db_utils = { workspace = true, optional = true }
+entity_kind = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+permissions_types = { workspace = true }
+pg_conflict_retry = { workspace = true, optional = true }
+properties_types = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+share_permission_db_utils = { workspace = true, optional = true }
+sqlx = { workspace = true, optional = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+activity_core = {workspace = true, default-features = false}
+activity_outbound = {workspace = true, default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+properties_core = {workspace = true, default-features = false, optional = true}
+properties_outbound = {workspace = true, default-features = false, optional = true}
+
+[dev-dependencies]
+databases_core = { workspace = true, default-features = false, features = ["test-utils"] }
+entity_access_outbound = { workspace = true, default-features = true }
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

@@ -1,0 +1,2082 @@
+diff --git a/crates/agents/scheduled_action/Cargo.toml b/crates/agents/scheduled_action/Cargo.toml
+index b7e58e8e024..111a355d9ab 100644
+--- a/crates/agents/scheduled_action/Cargo.toml
++++ b/crates/agents/scheduled_action/Cargo.toml
+@@ -6,7 +6,7 @@ publish = false
+ 
+ [features]
+ default = []
+-local_auth = ["scheduled_action_core/local_auth", "scheduled_action_inbound/local_auth", "scheduled_action_outbound/local_auth"]
++local_auth = ["scheduled_action_inbound/local_auth", "scheduled_action_outbound/local_auth"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+diff --git a/crates/agents/scheduled_action/core/Cargo.toml b/crates/agents/scheduled_action/core/Cargo.toml
+index 48efa7d0734..d4946f55f20 100644
+--- a/crates/agents/scheduled_action/core/Cargo.toml
++++ b/crates/agents/scheduled_action/core/Cargo.toml
+@@ -5,45 +5,46 @@ edition = "2024"
+ publish = false
+ 
+ [features]
+-local_auth = ["macro_authorization/local_auth"]
++# Test fakes and helpers other crates in the family test with.
++test-utils = ["dep:opentelemetry_sdk", "dep:tracing-subscriber"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-activity = { workspace = true, features = ["outbound"] }
++activity_core = { workspace = true, features = ["outbound"] }
+ agent_runtime_protocol = { workspace = true }
+-agent_session = { workspace = true, features = ["admission"] }
+-ai_billing = { workspace = true }
+-ai_usage = { workspace = true }
++agent_session_core = { workspace = true, features = ["admission"] }
++ai_billing_core = { workspace = true }
++ai_usage_core = { workspace = true }
+ anyhow = { workspace = true }
+ async-trait = { workspace = true }
+-axum = { workspace = true }
+ bot_id = { workspace = true }
+ bots = { workspace = true, default-features = true, features = ["outbound"] }
+-call = { workspace = true, features = ["outbound"] }
+-channels = { workspace = true, default-features = true, features = ["sqlx"] }
++call_core = { workspace = true, features = ["outbound"] }
++channels_core = { workspace = true }
+ chrono = { workspace = true }
+ chrono-tz = { workspace = true }
+ cron = { workspace = true }
+ document_sub_type = { workspace = true, default-features = true }
+-documents = { workspace = true, features = ["outbound", "ports"] }
++documents_core = { workspace = true, features = ["outbound", "ports"] }
+ email = { workspace = true, features = ["outbound"] }
+-entity_access = { workspace = true, features = ["inbound"] }
++entity_access_core = { workspace = true, features = ["inbound", "ports"] }
+ entity_kind = { workspace = true }
+-entity_registry = { workspace = true, features = ["axum"] }
++shared_entity_registry = { workspace = true }
+ feature_flags = { workspace = true }
+ futures = { workspace = true }
+ genai_telemetry = { workspace = true }
+-github = { workspace = true, features = ["installation_claims"] }
++github_core = { workspace = true, features = ["installation_claims"] }
+ glob = { workspace = true }
++http = { workspace = true }
+ jev_classifier = { workspace = true, features = ["outbound"] }
+-macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }
+ macro_tower_layers = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+-messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
++messages_core = { workspace = true, features = ["broker", "outbound"] }
+ model_owner = { workspace = true }
+ opentelemetry = { workspace = true, features = ["trace"] }
+-properties = { workspace = true, features = ["outbound"] }
++opentelemetry_sdk = { workspace = true, optional = true, features = ["trace", "testing"] }
++properties_core = { workspace = true }
+ properties_types = { workspace = true }
+ rootcause = { workspace = true }
+ routine_program = { workspace = true, features = ["schema"] }
+@@ -51,20 +52,20 @@ serde = { workspace = true }
+ serde_json = { workspace = true }
+ shown_text = { workspace = true }
+ strum = { workspace = true }
+-suggestions = { workspace = true }
+-system_properties = { workspace = true }
++suggestions_core = { workspace = true }
++system_properties_core = { workspace = true }
+ task_date_firings = { workspace = true }
+ thiserror = { workspace = true }
+-tokio = { workspace = true, features = ["signal"] }
++tokio = { workspace = true }
+ tokio-util = { workspace = true, features = ["rt"] }
+ tracing = { workspace = true }
+ tracing-opentelemetry = { workspace = true }
++tracing-subscriber = { workspace = true, optional = true }
+ trigger_context = { workspace = true }
+ utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+ 
+ [dev-dependencies]
++messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
+ bot_id = { workspace = true, features = ["test-utils"] }
+-macro_db_migrator = { workspace = true }
+ opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
+-sqlx = { workspace = true }
+ tracing-subscriber = { workspace = true }
+diff --git a/crates/agents/scheduled_action/core/src/appearance.rs b/crates/agents/scheduled_action/core/src/appearance.rs
+index 3344bca0620..a54595ed386 100644
+--- a/crates/agents/scheduled_action/core/src/appearance.rs
++++ b/crates/agents/scheduled_action/core/src/appearance.rs
+@@ -1,7 +1,7 @@
+ //! A routine appearance write and its history policy.
+ 
+ use super::models::ActionPolicyError;
+-use activity::{Activity, AppearanceUpdate, Attribution};
++use activity_core::models::{Activity, AppearanceUpdate, Attribution};
+ use chrono::{DateTime, Utc};
+ use entity_kind::{AppearanceIcon, EntityAppearance, EntityType};
+ use macro_uuid::Uuid;
+diff --git a/crates/agents/scheduled_action/core/src/code_check.rs b/crates/agents/scheduled_action/core/src/code_check.rs
+index 1ab19cdb4c0..3758931340c 100644
+--- a/crates/agents/scheduled_action/core/src/code_check.rs
++++ b/crates/agents/scheduled_action/core/src/code_check.rs
+@@ -10,8 +10,9 @@ use utoipa::ToSchema;
+ 
+ use super::ports::{RoutineCode, StepProblems};
+ 
+-#[cfg(test)]
+-pub(crate) mod test;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub mod test;
+ 
+ /// Problems reported per failing step, so the author gets the first ones
+ /// rather than a wall of cascading errors.
+diff --git a/crates/agents/scheduled_action/core/src/code_check/test.rs b/crates/agents/scheduled_action/core/src/code_check/test.rs
+index 141d6011060..5a1cd3cce38 100644
+--- a/crates/agents/scheduled_action/core/src/code_check/test.rs
++++ b/crates/agents/scheduled_action/core/src/code_check/test.rs
+@@ -1,3 +1,4 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ use std::sync::Mutex;
+ 
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -11,7 +12,7 @@ const VERSION: &str = "0.3.0+current+ctx.0000";
+ /// Reports a problem for every code step whose source contains `bad`, and
+ /// records the programs it checked, as their steps' sources.
+ #[derive(Default)]
+-pub(crate) struct Checker {
++pub struct Checker {
+     pub checked: Mutex<Vec<Vec<String>>>,
+     pub unavailable: bool,
+ }
+diff --git a/crates/agents/scheduled_action/core/src/drafts.rs b/crates/agents/scheduled_action/core/src/drafts.rs
+index ffe859f7d51..1a43c6d2694 100644
+--- a/crates/agents/scheduled_action/core/src/drafts.rs
++++ b/crates/agents/scheduled_action/core/src/drafts.rs
+@@ -25,8 +25,8 @@ use std::sync::Arc;
+ use std::time::Duration;
+ 
+ use agent_runtime_protocol::domain::action::AgentActionId;
+-use agent_session::domain::model::{AgentSessionId, SessionSource, SessionVisibility};
+-use agent_session::domain::routines::{
++use agent_session_core::model::{AgentSessionId, SessionSource, SessionVisibility};
++use agent_session_core::routines::{
+     PrepareRoutineSession, PromptRoutineSession, RoutineActionStatus, RoutineSessionAction,
+     RoutineSessionError, RoutineSessions, ValidateRoutineSession,
+ };
+diff --git a/crates/agents/scheduled_action/core/src/drafts/finding.rs b/crates/agents/scheduled_action/core/src/drafts/finding.rs
+index a2ae050ca5e..6c12ea98295 100644
+--- a/crates/agents/scheduled_action/core/src/drafts/finding.rs
++++ b/crates/agents/scheduled_action/core/src/drafts/finding.rs
+@@ -18,7 +18,7 @@
+ use std::sync::Arc;
+ use std::time::Duration;
+ 
+-use agent_session::domain::routines::RoutineSessions;
++use agent_session_core::routines::RoutineSessions;
+ use chrono::{SecondsFormat, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use routine_program::{CODE_STEPS, STEP_CONTEXT, Step};
+diff --git a/crates/agents/scheduled_action/core/src/drafts/finding/test.rs b/crates/agents/scheduled_action/core/src/drafts/finding/test.rs
+index 133def31889..1ce690e4798 100644
+--- a/crates/agents/scheduled_action/core/src/drafts/finding/test.rs
++++ b/crates/agents/scheduled_action/core/src/drafts/finding/test.rs
+@@ -3,7 +3,7 @@ use std::sync::Mutex;
+ use strum::VariantArray as _;
+ 
+ use crate::ports::RoutineDraftService as _;
+-use ai_billing::AiAdmissionError;
++use ai_billing_core::AiAdmissionError;
+ use serde_json::{Value, json};
+ 
+ use super::super::test::{
+diff --git a/crates/agents/scheduled_action/core/src/drafts/jobs.rs b/crates/agents/scheduled_action/core/src/drafts/jobs.rs
+index 9aebad1f336..a3b2bbbaaf7 100644
+--- a/crates/agents/scheduled_action/core/src/drafts/jobs.rs
++++ b/crates/agents/scheduled_action/core/src/drafts/jobs.rs
+@@ -11,8 +11,8 @@
+ use std::sync::{Arc, Mutex};
+ use std::time::Duration;
+ 
+-use agent_session::domain::model::AgentSessionId;
+-use agent_session::domain::routines::RoutineSessions;
++use agent_session_core::model::AgentSessionId;
++use agent_session_core::routines::RoutineSessions;
+ use anyhow::{Context as _, Result};
+ use bot_id::BotId;
+ use chrono::{DateTime, Utc};
+diff --git a/crates/agents/scheduled_action/core/src/drafts/jobs/test.rs b/crates/agents/scheduled_action/core/src/drafts/jobs/test.rs
+index be9f20dc31f..21d1e2a67ca 100644
+--- a/crates/agents/scheduled_action/core/src/drafts/jobs/test.rs
++++ b/crates/agents/scheduled_action/core/src/drafts/jobs/test.rs
+@@ -1,8 +1,8 @@
+ use std::sync::Mutex;
+ use std::sync::atomic::Ordering::SeqCst;
+ 
+-use agent_session::domain::routines::RoutineSessionError;
+-use ai_billing::AiAdmissionError;
++use agent_session_core::routines::RoutineSessionError;
++use ai_billing_core::AiAdmissionError;
+ use chrono::DateTime;
+ use serde_json::json;
+ 
+diff --git a/crates/agents/scheduled_action/core/src/drafts/test.rs b/crates/agents/scheduled_action/core/src/drafts/test.rs
+index 687464d2f10..74ba33e1d22 100644
+--- a/crates/agents/scheduled_action/core/src/drafts/test.rs
++++ b/crates/agents/scheduled_action/core/src/drafts/test.rs
+@@ -1,10 +1,10 @@
+ use std::collections::HashMap;
+ use std::sync::Mutex;
+ 
+-use agent_session::domain::routines::{
++use agent_session_core::routines::{
+     PreparedRoutineSession, RoutinePendingReason, RoutinePromptAccepted, ValidatedRoutineSession,
+ };
+-use ai_billing::AiAdmissionError;
++use ai_billing_core::AiAdmissionError;
+ use chrono::DateTime;
+ use serde_json::json;
+ 
+@@ -489,7 +489,7 @@ async fn a_draft_runs_in_a_hidden_read_only_session_and_hands_back_its_last_chec
+     assert_eq!(prepared.source, SessionSource::User);
+     assert_eq!(
+         prepared.billing,
+-        agent_session::domain::model::SessionBilling::Billable
++        agent_session_core::model::SessionBilling::Billable
+     );
+     assert_eq!(
+         prepared.origin,
+diff --git a/crates/agents/scheduled_action/core/src/event_runs.rs b/crates/agents/scheduled_action/core/src/event_runs.rs
+index 1decfb2b6d5..97a3e204eb9 100644
+--- a/crates/agents/scheduled_action/core/src/event_runs.rs
++++ b/crates/agents/scheduled_action/core/src/event_runs.rs
+@@ -3,7 +3,7 @@
+ //! domain concerns.
+ 
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EntityAccessReceipt, EntityType, RequiredPermission, ViewAccessLevel, ViewOnly,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -22,8 +22,9 @@ pub mod admission;
+ pub mod condition;
+ pub mod dispatch;
+ 
+-#[cfg(test)]
+-pub(crate) mod test_support;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub mod test_support;
+ 
+ /// Independent of `updated_at`, which execution bookkeeping also changes.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+diff --git a/crates/agents/scheduled_action/core/src/event_runs/admission/test.rs b/crates/agents/scheduled_action/core/src/event_runs/admission/test.rs
+index da28cfbf96c..e6812c65205 100644
+--- a/crates/agents/scheduled_action/core/src/event_runs/admission/test.rs
++++ b/crates/agents/scheduled_action/core/src/event_runs/admission/test.rs
+@@ -294,7 +294,7 @@ fn github_delivery(conclusion: &str, sender_type: &str) -> IncomingEvent {
+         "sender": { "login": "octocat", "type": sender_type },
+         "workflow_run": { "name": "CI", "conclusion": conclusion },
+     });
+-    let delivery = github::domain::models::GithubWebhookReceived::from_delivery(
++    let delivery = github_core::models::GithubWebhookReceived::from_delivery(
+         Some("delivery".to_owned()),
+         "workflow_run".to_owned(),
+         &body,
+@@ -305,7 +305,7 @@ fn github_delivery(conclusion: &str, sender_type: &str) -> IncomingEvent {
+         schema_version: 1,
+         routine_id: None,
+         payload: crate::event_trigger::EventPayload::Github(
+-            github::broker::GithubWebhookTopicEvent::Received(delivery),
++            github_core::broker::GithubWebhookTopicEvent::Received(delivery),
+         ),
+     }
+ }
+@@ -404,7 +404,7 @@ async fn subscribed_github_events_admit_once_and_keep_the_payload_for_the_agent(
+             Arc::new(Delegates::default()),
+             10.try_into().unwrap(),
+         );
+-        let delivery = github::domain::models::GithubWebhookReceived::from_delivery(
++        let delivery = github_core::models::GithubWebhookReceived::from_delivery(
+             Some(format!("delivery-{name}")),
+             name.to_owned(),
+             &json!({
+@@ -419,7 +419,7 @@ async fn subscribed_github_events_admit_once_and_keep_the_payload_for_the_agent(
+             schema_version: 1,
+             routine_id: None,
+             payload: crate::event_trigger::EventPayload::Github(
+-                github::broker::GithubWebhookTopicEvent::Received(delivery),
++                github_core::broker::GithubWebhookTopicEvent::Received(delivery),
+             ),
+         };
+ 
+diff --git a/crates/agents/scheduled_action/core/src/event_runs/condition.rs b/crates/agents/scheduled_action/core/src/event_runs/condition.rs
+index 4926c059832..7ba1b916784 100644
+--- a/crates/agents/scheduled_action/core/src/event_runs/condition.rs
++++ b/crates/agents/scheduled_action/core/src/event_runs/condition.rs
+@@ -4,7 +4,7 @@
+ 
+ use std::sync::Arc;
+ 
+-use ai_usage::{AiFeature, UsageContext};
++use ai_usage_core::{AiFeature, UsageContext};
+ use jev_classifier::domain::{Probability, YesNoClassifier, YesNoQuestion};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use rootcause::Report;
+diff --git a/crates/agents/scheduled_action/core/src/event_runs/condition/test.rs b/crates/agents/scheduled_action/core/src/event_runs/condition/test.rs
+index 80154ca6d73..833ddb88b03 100644
+--- a/crates/agents/scheduled_action/core/src/event_runs/condition/test.rs
++++ b/crates/agents/scheduled_action/core/src/event_runs/condition/test.rs
+@@ -1,6 +1,6 @@
+ use std::sync::Mutex;
+ 
+-use ai_usage::UsageContext;
++use ai_usage_core::UsageContext;
+ use jev_classifier::domain::JevError;
+ use serde_json::json;
+ 
+diff --git a/crates/agents/scheduled_action/core/src/event_runs/dispatch/test.rs b/crates/agents/scheduled_action/core/src/event_runs/dispatch/test.rs
+index a546f52ad98..52fd5f3d98e 100644
+--- a/crates/agents/scheduled_action/core/src/event_runs/dispatch/test.rs
++++ b/crates/agents/scheduled_action/core/src/event_runs/dispatch/test.rs
+@@ -1,6 +1,6 @@
+ use super::super::test_support::*;
+ use super::*;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, BotReceiptAuth, BotReceiptScope, Entity, EntityAccessAuth, EntityPermission,
+ };
+ use serde_json::json;
+@@ -284,7 +284,7 @@ fn preparation_binds_receipt_to_authenticated_owner_entity_and_kind() {
+             MacroUserIdStr::parse_from_str("macro|other@macro.com").unwrap(),
+         ),
+         EntityAccessAuth::Bot(BotReceiptAuth::new(
+-            entity_access::domain::models::BotIdStr::parse_from_str(
++            entity_access_core::models::BotIdStr::parse_from_str(
+                 "bot|01900000-0000-7000-8000-000000000004",
+             )
+             .unwrap(),
+diff --git a/crates/agents/scheduled_action/core/src/event_runs/test_support.rs b/crates/agents/scheduled_action/core/src/event_runs/test_support.rs
+index f9309245e5e..560ddeb026c 100644
+--- a/crates/agents/scheduled_action/core/src/event_runs/test_support.rs
++++ b/crates/agents/scheduled_action/core/src/event_runs/test_support.rs
+@@ -1,13 +1,15 @@
+ //! In-memory ports for domain policy tests. PostgreSQL locking/fencing has its
+ //! own integration coverage in the repository adapter.
+ 
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
++
+ use super::condition::{ConditionError, ConditionVerdict, EventConditionCheck};
+ use super::*;
+ use crate::{
+     event_trigger::{ActionTrigger, EventPayload},
+     models::{ActionKind, RunVisibility, ScheduledAction},
+ };
+-use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
++use entity_access_core::models::{AccessLevel, Entity, EntityPermission};
+ use serde_json::json;
+ use std::collections::VecDeque;
+ use std::sync::{Arc, Mutex};
+diff --git a/crates/agents/scheduled_action/core/src/event_trigger.rs b/crates/agents/scheduled_action/core/src/event_trigger.rs
+index 3fd9166c666..e7cef90f6fa 100644
+--- a/crates/agents/scheduled_action/core/src/event_trigger.rs
++++ b/crates/agents/scheduled_action/core/src/event_trigger.rs
+@@ -6,32 +6,32 @@
+ //! [`EventReference`]s. GitHub deliveries can also be filtered on exact payload
+ //! values.
+ 
+-use activity::Actor;
+-use call::domain::events::CallTopicEvent;
+-use channels::domain::broker_events::ChannelTopicEvent;
++use activity_core::models::Actor;
++use call_core::events::CallTopicEvent;
++use channels_core::broker_events::ChannelTopicEvent;
+ use chrono::{DateTime, SubsecRound, Utc};
+ use chrono_tz::Tz;
+ use document_sub_type::DocumentSubType;
+-use documents::domain::events::DocumentTopicEvent;
++use documents_core::events::DocumentTopicEvent;
+ use email::domain::events::EmailTopicEvent;
+-use github::broker::GithubWebhookTopicEvent;
+-use github::domain::models::GithubWebhookReceived;
++use github_core::broker::GithubWebhookTopicEvent;
++use github_core::models::GithubWebhookReceived;
+ use jev_classifier::domain::YesNoQuestion;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+-use messages::domain::{
++use messages_core::{
+     events::{
+         MessageAttachmentCreatedMetadata, MessageMentionedMetadata, MessagePatchedMetadata,
+         MessagePostedMetadata,
+     },
+     models::MessageParent,
+ };
+-use properties::domain::events::PropertyTopicEvent;
++use properties_core::events::PropertyTopicEvent;
+ use properties_types::EntityType as PropertyEntityType;
+ use properties_types::service::property_change_source::PropertyChangeSource;
+ use serde::{Deserialize, Serialize};
+ use serde_json::Value;
+-use system_properties::SystemPropertyKey;
++use system_properties_core::model::SystemPropertyKey;
+ use task_date_firings::domain::models::TaskDateKind;
+ use utoipa::ToSchema;
+ 
+diff --git a/crates/agents/scheduled_action/core/src/event_trigger/describe.rs b/crates/agents/scheduled_action/core/src/event_trigger/describe.rs
+index e60a98bec6a..25ae029400c 100644
+--- a/crates/agents/scheduled_action/core/src/event_trigger/describe.rs
++++ b/crates/agents/scheduled_action/core/src/event_trigger/describe.rs
+@@ -5,7 +5,7 @@
+ use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, NaiveTime, Utc};
+ use chrono_tz::Tz;
+ use cron::TimeUnitSpec;
+-use system_properties::SystemPropertyKey;
++use system_properties_core::model::SystemPropertyKey;
+ 
+ use super::{ActionTrigger, EventFilter, EventName, RoutineTrigger};
+ use crate::models::Schedule;
+diff --git a/crates/agents/scheduled_action/core/src/event_trigger/github_selector.rs b/crates/agents/scheduled_action/core/src/event_trigger/github_selector.rs
+index 729b00fed47..c10bd46daa7 100644
+--- a/crates/agents/scheduled_action/core/src/event_trigger/github_selector.rs
++++ b/crates/agents/scheduled_action/core/src/event_trigger/github_selector.rs
+@@ -1,6 +1,6 @@
+ //! Which deliveries from Macro's GitHub App a routine watches.
+ 
+-use github::domain::models::GithubWebhookReceived;
++use github_core::models::GithubWebhookReceived;
+ use serde::{Deserialize, Serialize};
+ use utoipa::ToSchema;
+ 
+diff --git a/crates/agents/scheduled_action/core/src/event_trigger/github_selector/test.rs b/crates/agents/scheduled_action/core/src/event_trigger/github_selector/test.rs
+index 8d13233e4f2..0282a5e6c7b 100644
+--- a/crates/agents/scheduled_action/core/src/event_trigger/github_selector/test.rs
++++ b/crates/agents/scheduled_action/core/src/event_trigger/github_selector/test.rs
+@@ -1,4 +1,4 @@
+-use github::domain::models::{GithubWebhookRepository, GithubWebhookSender};
++use github_core::models::{GithubWebhookRepository, GithubWebhookSender};
+ use serde_json::{Value, json};
+ 
+ use super::*;
+diff --git a/crates/agents/scheduled_action/core/src/event_trigger/test.rs b/crates/agents/scheduled_action/core/src/event_trigger/test.rs
+index 2e229e5bb01..19f26bb03b6 100644
+--- a/crates/agents/scheduled_action/core/src/event_trigger/test.rs
++++ b/crates/agents/scheduled_action/core/src/event_trigger/test.rs
+@@ -815,7 +815,7 @@ fn github_deliveries_normalize_with_their_payload_and_reject_odd_names() {
+         event_id: macro_uuid::generate_uuid_v7(),
+         schema_version: 1,
+         routine_id: None,
+-        payload: EventPayload::Github(github::broker::GithubWebhookTopicEvent::Received(
++        payload: EventPayload::Github(github_core::broker::GithubWebhookTopicEvent::Received(
+             serde_json::from_value(json!({
+                 "event": event,
+                 "installation_id": 5,
+diff --git a/crates/agents/scheduled_action/core/src/execution.rs b/crates/agents/scheduled_action/core/src/execution.rs
+index 1c552c849f7..74ec63d8552 100644
+--- a/crates/agents/scheduled_action/core/src/execution.rs
++++ b/crates/agents/scheduled_action/core/src/execution.rs
+@@ -3,8 +3,8 @@ mod test;
+ 
+ use std::{sync::Arc, time::Duration};
+ 
+-use ai_billing::{AiAdmissionError, AiAdmissionService, DisabledAiAdmissionService};
+-use ai_usage::AiFeature;
++use ai_billing_core::{AiAdmissionError, AiAdmissionService, DisabledAiAdmissionService};
++use ai_usage_core::AiFeature;
+ use anyhow::{Context, Result};
+ use bot_id::BotId;
+ use chrono::{DateTime, Utc};
+diff --git a/crates/agents/scheduled_action/core/src/execution/test.rs b/crates/agents/scheduled_action/core/src/execution/test.rs
+index f9a36bf12e8..874648c40a2 100644
+--- a/crates/agents/scheduled_action/core/src/execution/test.rs
++++ b/crates/agents/scheduled_action/core/src/execution/test.rs
+@@ -2,7 +2,7 @@ use super::*;
+ use crate::event_runs::{AuthorizedEventRun, ClaimToken, ConfigurationRevision, PendingEventRun};
+ use crate::event_trigger::{EventName, EventReference};
+ use crate::models::{ActionKind, ExecutionResourceType, RunVisibility};
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use entity_kind::EntityType;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::{Uuid, generate_uuid_v7};
+@@ -25,7 +25,7 @@ impl AiAdmissionService for Admission {
+         &'a self,
+         user: &'a MacroUserIdStr<'_>,
+         feature: AiFeature,
+-    ) -> ai_billing::AdmissionFuture<'a> {
++    ) -> ai_billing_core::AdmissionFuture<'a> {
+         self.calls.lock().unwrap().push((user.to_string(), feature));
+         Box::pin(async { self.result })
+     }
+@@ -45,7 +45,7 @@ impl AiAdmissionService for StalledAdmission {
+         &'a self,
+         _: &'a MacroUserIdStr<'_>,
+         _: AiFeature,
+-    ) -> ai_billing::AdmissionFuture<'a> {
++    ) -> ai_billing_core::AdmissionFuture<'a> {
+         Box::pin(std::future::pending())
+     }
+ }
+@@ -69,7 +69,7 @@ async fn shutdown_during_admission_releases_claim_without_contacting_runner() {
+ 
+ fn admission_failures() -> [AiAdmissionError; 2] {
+     [
+-        AiAdmissionError::Denied(ai_billing::DenyReason::AllowanceExhausted),
++        AiAdmissionError::Denied(ai_billing_core::DenyReason::AllowanceExhausted),
+         AiAdmissionError::Unavailable,
+     ]
+ }
+diff --git a/crates/agents/scheduled_action/core/src/lib.rs b/crates/agents/scheduled_action/core/src/lib.rs
+index 9ca4fc9f635..bd4b2f76e36 100644
+--- a/crates/agents/scheduled_action/core/src/lib.rs
++++ b/crates/agents/scheduled_action/core/src/lib.rs
+@@ -23,4 +23,4 @@ pub mod target_runner;
+ pub mod target_validation;
+ pub mod templates;
+ 
+-mod trace_context;
++pub mod trace_context;
+diff --git a/crates/agents/scheduled_action/core/src/models.rs b/crates/agents/scheduled_action/core/src/models.rs
+index fafa8dbcc1b..a7fc44ce371 100644
+--- a/crates/agents/scheduled_action/core/src/models.rs
++++ b/crates/agents/scheduled_action/core/src/models.rs
+@@ -12,7 +12,7 @@ use serde_json::Value;
+ use std::str::FromStr;
+ use utoipa::ToSchema;
+ 
+-use agent_session::domain::model::SessionVisibility;
++use agent_session_core::model::SessionVisibility;
+ use bots::domain::models::AgentMcpServer;
+ use routine_program::{AgentStep, StepRecord};
+ 
+diff --git a/crates/agents/scheduled_action/core/src/ports.rs b/crates/agents/scheduled_action/core/src/ports.rs
+index 12b9bef8fde..33ed4c90598 100644
+--- a/crates/agents/scheduled_action/core/src/ports.rs
++++ b/crates/agents/scheduled_action/core/src/ports.rs
+@@ -9,19 +9,19 @@ use super::models::{
+ };
+ use super::routine_limit::RoutineLimit;
+ use super::templates::{RoutineTemplate, ShareRoutineTemplate, TemplateSnapshot};
+-use ai_billing::PlanTier;
++use ai_billing_core::PlanTier;
+ use anyhow::Result;
+ use bots::domain::models::AgentMcpServer;
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
+ };
+ use entity_kind::EntityAppearance;
+-use entity_registry::OwnedPurgeOutcome;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use model_owner::{CreationPrincipal, Owner};
+ use rootcause::Report;
++use shared_entity_registry::OwnedPurgeOutcome;
+ use std::collections::HashMap;
+ use tokio::sync::mpsc::{Receiver, Sender};
+ use trigger_context::{RoutineEvent, TriggerContext};
+@@ -562,7 +562,7 @@ pub trait DraftModel: Send + Sync + 'static {
+     async fn admit(
+         &self,
+         owner: &MacroUserIdStr<'static>,
+-    ) -> Result<(), ai_billing::AiAdmissionError>;
++    ) -> Result<(), ai_billing_core::AiAdmissionError>;
+ 
+     /// One call's answer, as text.
+     async fn complete(
+diff --git a/crates/agents/scheduled_action/core/src/program_runner/test.rs b/crates/agents/scheduled_action/core/src/program_runner/test.rs
+index 2faeb040e9b..bd1811c7352 100644
+--- a/crates/agents/scheduled_action/core/src/program_runner/test.rs
++++ b/crates/agents/scheduled_action/core/src/program_runner/test.rs
+@@ -3,7 +3,7 @@ use std::sync::Mutex;
+ 
+ use bots::domain::models::AgentMcpServer;
+ use chrono::{TimeZone, Utc};
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use entity_kind::EntityType;
+ use macro_uuid::{Uuid, generate_uuid_v7};
+ use model_owner::Owner;
+diff --git a/crates/agents/scheduled_action/core/src/read_service.rs b/crates/agents/scheduled_action/core/src/read_service.rs
+index 41c2e46b4ea..e5b0518edd4 100644
+--- a/crates/agents/scheduled_action/core/src/read_service.rs
++++ b/crates/agents/scheduled_action/core/src/read_service.rs
+@@ -1,6 +1,6 @@
+ use std::sync::Arc;
+ 
+-use entity_access::domain::ports::ScheduledActionGrants;
++use entity_access_core::ports::ScheduledActionGrants;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use rootcause::Report;
+ 
+diff --git a/crates/agents/scheduled_action/core/src/routine_limit.rs b/crates/agents/scheduled_action/core/src/routine_limit.rs
+index 38debb7bdde..3b37784a41a 100644
+--- a/crates/agents/scheduled_action/core/src/routine_limit.rs
++++ b/crates/agents/scheduled_action/core/src/routine_limit.rs
+@@ -3,7 +3,7 @@
+ //! The limit bounds runaway growth, such as a routine whose runs create more
+ //! routines, without stopping routines from creating routines.
+ 
+-use ai_billing::PlanTier;
++use ai_billing_core::PlanTier;
+ 
+ use super::models::ScheduledAction;
+ 
+diff --git a/crates/agents/scheduled_action/core/src/service.rs b/crates/agents/scheduled_action/core/src/service.rs
+index 8ff7fcd0c91..ec3320e81aa 100644
+--- a/crates/agents/scheduled_action/core/src/service.rs
++++ b/crates/agents/scheduled_action/core/src/service.rs
+@@ -1,11 +1,11 @@
+ use std::collections::BTreeSet;
+ use std::sync::Arc;
+ 
+-use ai_billing::PlanTier;
++use ai_billing_core::PlanTier;
+ use anyhow::{Result, bail};
+ use bots::domain::models::AgentMcpServer;
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{
+         EditAccessLevel, EntityAccessReceipt, EntityType, OwnerAccessLevel, RequiredPermission,
+         ViewAccessLevel,
+@@ -13,12 +13,12 @@ use entity_access::domain::{
+     ports::ScheduledActionGrants,
+ };
+ use entity_kind::EntityAppearance;
+-use entity_registry::OwnedPurgeOutcome;
+-use github::domain::{models::GithubError, ports::GithubInstallationClaims};
++use github_core::{models::GithubError, ports::GithubInstallationClaims};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use model_owner::{CreationPrincipal, Owner};
+ use routine_program::{CodeIdentity, RoutineProgram};
++use shared_entity_registry::OwnedPurgeOutcome;
+ use tokio::sync::mpsc::Sender;
+ 
+ use super::appearance::{AppearanceChooser, AppearanceSet, ChangeAppearance, check_pick};
+@@ -44,8 +44,9 @@ mod sub_routines;
+ use super::run_stops::RunStops;
+ use super::target_validation::{ModelOnlyTargets, require_explicit_selection};
+ 
+-#[cfg(test)]
+-pub(crate) mod test;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub mod test;
+ 
+ pub struct ScheduledActionServiceImpl<
+     Rpo,
+@@ -775,7 +776,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
+         &self,
+         action: &ScheduledAction,
+         pick: EntityAppearance,
+-        attribution: activity::Attribution,
++        attribution: activity_core::models::Attribution,
+     ) -> Result<EntityAppearance> {
+         let id = action.id.ok_or(ActionPolicyError::NotFound)?;
+         let span = tracing::Span::current();
+@@ -980,15 +981,15 @@ pub(crate) async fn granted_action<R: ScheduledActionRepo, T: RequiredPermission
+ /// Who an appearance write is attributed to: the person, or the bot and the
+ /// person it acts for. Nobody for an internal or anonymous request.
+ fn attribution(
+-    auth: &entity_access::domain::models::EntityAccessAuth,
+-) -> Option<activity::Attribution> {
+-    use entity_access::domain::models::EntityAccessAuth;
++    auth: &entity_access_core::models::EntityAccessAuth,
++) -> Option<activity_core::models::Attribution> {
++    use entity_access_core::models::EntityAccessAuth;
+     match auth {
+-        EntityAccessAuth::Authenticated(user) => Some(activity::Attribution::direct(
+-            activity::Actor::new_from_user(user.clone()),
++        EntityAccessAuth::Authenticated(user) => Some(activity_core::models::Attribution::direct(
++            activity_core::models::Actor::new_from_user(user.clone()),
+         )),
+-        EntityAccessAuth::Bot(bot) => Some(activity::Attribution::new(
+-            activity::Actor::new_from_bot(bot.bot_id()),
++        EntityAccessAuth::Bot(bot) => Some(activity_core::models::Attribution::new(
++            activity_core::models::Actor::new_from_bot(bot.bot_id()),
+             bot.scope().acting_user_id().cloned(),
+         )),
+         EntityAccessAuth::Internal | EntityAccessAuth::Unauthenticated => None,
+@@ -1051,7 +1052,7 @@ pub(crate) fn missing_apps(
+ /// other error is the check's own failure.
+ fn check_problem(error: anyhow::Error) -> Result<String> {
+     use super::target_validation::TargetValidationError;
+-    use agent_session::domain::routines::RoutineSessionError;
++    use agent_session_core::routines::RoutineSessionError;
+     let theirs = match error.downcast_ref::<ActionPolicyError>() {
+         Some(ActionPolicyError::NotFound | ActionPolicyError::UpdateConflict) => false,
+         Some(_) => true,
+diff --git a/crates/agents/scheduled_action/core/src/service/test.rs b/crates/agents/scheduled_action/core/src/service/test.rs
+index a4185753745..381d0ea47a9 100644
+--- a/crates/agents/scheduled_action/core/src/service/test.rs
++++ b/crates/agents/scheduled_action/core/src/service/test.rs
+@@ -1,11 +1,21 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
++#[cfg(test)]
+ mod admission;
++#[cfg(test)]
+ mod appearance;
++#[cfg(test)]
+ mod check;
++#[cfg(test)]
+ mod inboxes;
++#[cfg(test)]
+ mod owned_purge;
++#[cfg(test)]
+ mod routine_limit;
++#[cfg(test)]
+ mod stop;
++#[cfg(test)]
+ mod sub_routines;
++#[cfg(test)]
+ mod user_cleanup;
+ 
+ use super::*;
+@@ -26,8 +36,8 @@ use crate::{
+         test::{Sessions, agent_task},
+     },
+ };
+-use agent_session::domain::routines::RoutineSessionError;
+-use entity_access::domain::{
++use agent_session_core::routines::RoutineSessionError;
++use entity_access_core::{
+     models::{
+         AccessError, EditAccessLevel, EntityAccessReceipt, EntityType, OwnerAccessLevel,
+         ViewAccessLevel,
+@@ -40,13 +50,13 @@ use model_owner::{CreationPrincipal, Owner};
+ use serde_json::json;
+ use std::sync::Mutex;
+ 
+-pub(crate) const USER: &str = "macro|routine-owner@macro.com";
++pub const USER: &str = "macro|routine-owner@macro.com";
+ const FOREIGN_USER: &str = "macro|other@macro.com";
+ 
+ #[derive(Default)]
+-pub(crate) struct FakeRepo {
++pub struct FakeRepo {
+     actions: Mutex<Vec<ScheduledAction>>,
+-    activities: Mutex<Vec<activity::Activity>>,
++    activities: Mutex<Vec<activity_core::models::Activity>>,
+     /// Routines whose owner chose their appearance.
+     owner_chosen: Mutex<Vec<Uuid>>,
+     /// An owner's choice that commits while the next agent's pick waits
+@@ -329,12 +339,12 @@ impl ScheduledActionRepo for FakeRepo {
+ }
+ 
+ #[derive(Default)]
+-pub(crate) struct FakeExecutor {
++pub struct FakeExecutor {
+     calls: Mutex<Vec<ScheduledAction>>,
+-    admission_error: Mutex<Option<ai_billing::AiAdmissionError>>,
++    admission_error: Mutex<Option<ai_billing_core::AiAdmissionError>>,
+ }
+ 
+-pub(crate) fn set_admission_error(service: &TestService, error: ai_billing::AiAdmissionError) {
++pub fn set_admission_error(service: &TestService, error: ai_billing_core::AiAdmissionError) {
+     *service.executor.admission_error.lock().unwrap() = Some(error);
+ }
+ 
+@@ -356,14 +366,14 @@ impl ScheduledActionExecutor for FakeExecutor {
+     }
+ }
+ 
+-pub(crate) struct FakeGrants {
++pub struct FakeGrants {
+     repo: Arc<FakeRepo>,
+     only: Mutex<Option<Vec<Uuid>>>,
+     granted: Mutex<std::collections::HashMap<String, Vec<Uuid>>>,
+ }
+ 
+ impl FakeGrants {
+-    pub(crate) fn all(repo: Arc<FakeRepo>) -> Self {
++    pub fn all(repo: Arc<FakeRepo>) -> Self {
+         Self {
+             repo,
+             only: Mutex::new(None),
+@@ -400,7 +410,7 @@ impl ScheduledActionGrants for FakeGrants {
+     }
+ }
+ 
+-pub(crate) fn set_stored_owner(service: &TestService, id: Uuid, owner: Owner) {
++pub fn set_stored_owner(service: &TestService, id: Uuid, owner: Owner) {
+     let mut actions = service.repo.actions.lock().unwrap();
+     let action = actions
+         .iter_mut()
+@@ -409,7 +419,7 @@ pub(crate) fn set_stored_owner(service: &TestService, id: Uuid, owner: Owner) {
+     action.owner = owner;
+ }
+ 
+-pub(crate) fn stored_owner(service: &TestService, id: Uuid) -> Option<Owner> {
++pub fn stored_owner(service: &TestService, id: Uuid) -> Option<Owner> {
+     let actions = service.repo.actions.lock().unwrap();
+     actions
+         .iter()
+@@ -417,12 +427,12 @@ pub(crate) fn stored_owner(service: &TestService, id: Uuid) -> Option<Owner> {
+         .map(|action| action.owner.clone())
+ }
+ 
+-pub(crate) fn stored_actions(service: &TestService) -> Vec<ScheduledAction> {
++pub fn stored_actions(service: &TestService) -> Vec<ScheduledAction> {
+     service.repo.actions.lock().unwrap().clone()
+ }
+ 
+ /// The same store behind a dispatcher that has stopped.
+-pub(crate) fn with_stopped_dispatcher(service: &TestService) -> Arc<TestService> {
++pub fn with_stopped_dispatcher(service: &TestService) -> Arc<TestService> {
+     let (tx, _) = tokio::sync::mpsc::channel(1);
+     Arc::new(
+         ScheduledActionServiceImpl::new(
+@@ -435,7 +445,7 @@ pub(crate) fn with_stopped_dispatcher(service: &TestService) -> Arc<TestService>
+     )
+ }
+ 
+-pub(crate) fn grant_to(service: &TestService, user_id: &str, id: Uuid) {
++pub fn grant_to(service: &TestService, user_id: &str, id: Uuid) {
+     service
+         .grants
+         .granted
+@@ -446,7 +456,7 @@ pub(crate) fn grant_to(service: &TestService, user_id: &str, id: Uuid) {
+         .push(id);
+ }
+ 
+-pub(crate) type TestService = ScheduledActionServiceImpl<
++pub type TestService = ScheduledActionServiceImpl<
+     FakeRepo,
+     FakeExecutor,
+     FakeGrants,
+@@ -457,11 +467,11 @@ pub(crate) type TestService = ScheduledActionServiceImpl<
+     Rollout,
+ >;
+ 
+-fn grants(repo: &Arc<FakeRepo>) -> Arc<FakeGrants> {
++pub fn grants(repo: &Arc<FakeRepo>) -> Arc<FakeGrants> {
+     Arc::new(FakeGrants::all(Arc::clone(repo)))
+ }
+ 
+-pub(crate) fn service(enabled: bool) -> Arc<TestService> {
++pub fn service(enabled: bool) -> Arc<TestService> {
+     let repo = Arc::new(FakeRepo::default());
+     let (tx, mut rx) = tokio::sync::mpsc::channel(32);
+     tokio::spawn(async move { while rx.recv().await.is_some() {} });
+@@ -477,7 +487,7 @@ pub(crate) fn service(enabled: bool) -> Arc<TestService> {
+ }
+ 
+ /// A service with event routines on that checks inbox filters against `inboxes`.
+-pub(crate) fn inbox_service(inboxes: Arc<dyn crate::ports::OwnerInboxes>) -> Arc<TestService> {
++pub fn inbox_service(inboxes: Arc<dyn crate::ports::OwnerInboxes>) -> Arc<TestService> {
+     let repo = Arc::new(FakeRepo::default());
+     let (tx, mut rx) = tokio::sync::mpsc::channel(32);
+     tokio::spawn(async move { while rx.recv().await.is_some() {} });
+@@ -493,7 +503,7 @@ pub(crate) fn inbox_service(inboxes: Arc<dyn crate::ports::OwnerInboxes>) -> Arc
+     )
+ }
+ 
+-fn user_principal() -> CreationPrincipal {
++pub fn user_principal() -> CreationPrincipal {
+     CreationPrincipal::User(user())
+ }
+ 
+@@ -521,11 +531,11 @@ fn view_receipt(id: Uuid) -> EntityAccessReceipt<ViewAccessLevel> {
+     )
+ }
+ 
+-pub(crate) fn user() -> MacroUserIdStr<'static> {
++pub fn user() -> MacroUserIdStr<'static> {
+     MacroUserIdStr::try_from(USER.to_owned()).unwrap()
+ }
+ 
+-pub(crate) fn configuration(events: bool) -> ActionConfiguration {
++pub fn configuration(events: bool) -> ActionConfiguration {
+     let trigger = if events {
+         json!({"type": "events", "filters": [{"events": ["document.created"]}]})
+     } else {
+@@ -1748,7 +1758,7 @@ fn conditions_are_trimmed_bounded_and_round_trip() {
+     );
+ }
+ 
+-fn program_configuration(
++pub fn program_configuration(
+     trigger: serde_json::Value,
+     steps: serde_json::Value,
+ ) -> ActionConfiguration {
+@@ -1761,11 +1771,11 @@ fn program_configuration(
+ 
+ /// Whether the owner has linked GitHub.
+ struct Linked(bool);
+-impl github::domain::ports::GithubInstallationClaims for Linked {
++impl github_core::ports::GithubInstallationClaims for Linked {
+     async fn is_linked(
+         &self,
+         _: &MacroUserIdStr<'_>,
+-    ) -> Result<bool, github::domain::models::GithubError> {
++    ) -> Result<bool, github_core::models::GithubError> {
+         Ok(self.0)
+     }
+ 
+@@ -1773,7 +1783,7 @@ impl github::domain::ports::GithubInstallationClaims for Linked {
+         &self,
+         _: &MacroUserIdStr<'_>,
+         _: u64,
+-    ) -> Result<bool, github::domain::models::GithubError> {
++    ) -> Result<bool, github_core::models::GithubError> {
+         Ok(self.0)
+     }
+ }
+diff --git a/crates/agents/scheduled_action/core/src/service/test/admission.rs b/crates/agents/scheduled_action/core/src/service/test/admission.rs
+index d4cf5e91aad..1b758972e6b 100644
+--- a/crates/agents/scheduled_action/core/src/service/test/admission.rs
++++ b/crates/agents/scheduled_action/core/src/service/test/admission.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use crate::models::ListScope;
+-use ai_billing::{AiAdmissionError, DenyReason};
++use ai_billing_core::{AiAdmissionError, DenyReason};
+ 
+ #[tokio::test]
+ async fn manual_admission_keeps_error_type_and_uses_stored_owner_without_gating_management() {
+diff --git a/crates/agents/scheduled_action/core/src/service/test/appearance.rs b/crates/agents/scheduled_action/core/src/service/test/appearance.rs
+index a48d2e02112..ee5d9679e62 100644
+--- a/crates/agents/scheduled_action/core/src/service/test/appearance.rs
++++ b/crates/agents/scheduled_action/core/src/service/test/appearance.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use activity::Action;
++use activity_core::models::Action;
+ use entity_kind::{AppearanceColor, AppearanceIcon, macro_icon_names};
+ 
+ #[tokio::test]
+@@ -76,7 +76,7 @@ async fn invalid_or_foreign_appearance_writes_do_not_mutate_the_routine() {
+ 
+ #[tokio::test]
+ async fn bot_appearance_changes_retain_actor_and_require_the_owner_scope() {
+-    use entity_access::domain::models::BotReceiptScope;
++    use entity_access_core::models::BotReceiptScope;
+ 
+     let service = service(false);
+     let created = service
+@@ -126,7 +126,10 @@ async fn bot_appearance_changes_retain_actor_and_require_the_owner_scope() {
+     assert_eq!(stored_actions(&service)[0].appearance, appearance);
+     let history = service.repo.activities.lock().unwrap();
+     assert_eq!(history.len(), 1);
+-    assert_eq!(history[0].actor, activity::Actor::new_from_bot(bot));
++    assert_eq!(
++        history[0].actor,
++        activity_core::models::Actor::new_from_bot(bot)
++    );
+     assert_eq!(history[0].subject_id, USER);
+ }
+ 
+diff --git a/crates/agents/scheduled_action/core/src/service/test/check.rs b/crates/agents/scheduled_action/core/src/service/test/check.rs
+index c62fc1d8225..f91ce12db33 100644
+--- a/crates/agents/scheduled_action/core/src/service/test/check.rs
++++ b/crates/agents/scheduled_action/core/src/service/test/check.rs
+@@ -1,20 +1,9 @@
+ use std::collections::HashMap;
+ 
+-use agent_session::domain::model::AgentSessionId;
+-use agent_session::domain::routines::{
+-    PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
+-    RoutinePromptAccepted, RoutineSessionAction, RoutineSessions, ValidateRoutineSession,
+-    ValidatedRoutineSession,
+-};
+-use macro_db_migrator::MACRO_DB_MIGRATIONS;
+-use sqlx::PgPool;
+-
+ use super::*;
+ use crate::code_check::test::Checker;
+ use crate::code_upgrade::NoCodeUpgrades;
+-use crate::drafts::{Draft, DraftAgent, DraftContext, DraftRequest, RoutineDrafts};
+-use crate::ports::{DraftHandBacks, RequestSessions, RoutineDraftService};
+-use scheduled_action_outbound::pg_draft_hand_backs::PgDraftHandBacks;
++use crate::ports::{DraftHandBacks, RequestSessions};
+ 
+ /// A replica's scheduler: its own service over its own adapters.
+ fn checking_service(
+@@ -145,201 +134,6 @@ impl DraftHandBacks for PanickingHandBacks {
+     }
+ }
+ 
+-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+-async fn only_a_draft_sessions_own_check_is_kept_as_its_answer(pool: PgPool) {
+-    let hand_backs = Arc::new(PgDraftHandBacks::new(pool));
+-    let invocations = Arc::new(Invocations::default());
+-    let svc = checking_service(hand_backs.clone(), invocations.clone());
+-    let (session, correlation) = (generate_uuid_v7(), generate_uuid_v7());
+-    hand_backs
+-        .begin(session, &user(), bot_id::MACRO_NEW_BOT_ID)
+-        .await
+-        .unwrap();
+-    invocations.0.lock().unwrap().insert(correlation, session);
+-    let config = program_configuration(
+-        json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
+-        steps(&["good"]),
+-    );
+-
+-    // Someone else's program can't answer this draft...
+-    let stranger = CreationPrincipal::User(
+-        MacroUserIdStr::try_from("macro|stranger@macro.com".to_owned()).unwrap(),
+-    );
+-    svc.check_action(
+-        &stranger,
+-        config.clone(),
+-        Vec::new(),
+-        Vec::new(),
+-        Some(correlation),
+-    )
+-    .await
+-    .unwrap();
+-    // ...nor can a check that isn't from a session.
+-    svc.check_action(
+-        &user_principal(),
+-        config.clone(),
+-        Vec::new(),
+-        Vec::new(),
+-        None,
+-    )
+-    .await
+-    .unwrap();
+-    assert_eq!(hand_backs.handed_back(session).await.unwrap().checks, 0);
+-
+-    svc.check_action(
+-        &user_principal(),
+-        config,
+-        Vec::new(),
+-        Vec::new(),
+-        Some(correlation),
+-    )
+-    .await
+-    .unwrap();
+-    let handed_back = hand_backs.handed_back(session).await.unwrap();
+-    assert_eq!(handed_back.checks, 1);
+-    assert!(handed_back.check.unwrap().ok);
+-}
+-
+-/// A draft's session, whose turn checks its routine on another replica.
+-struct SessionOnAnotherReplica<Check> {
+-    replica: Check,
+-    invocations: Arc<Invocations>,
+-    deleted: Mutex<Vec<AgentSessionId>>,
+-}
+-
+-impl<Check: ScheduledActionService> RoutineSessions for SessionOnAnotherReplica<Check> {
+-    async fn validate(
+-        &self,
+-        _: ValidateRoutineSession,
+-    ) -> Result<ValidatedRoutineSession, RoutineSessionError> {
+-        unreachable!()
+-    }
+-
+-    async fn prepare(
+-        &self,
+-        command: PrepareRoutineSession,
+-    ) -> Result<PreparedRoutineSession, RoutineSessionError> {
+-        Ok(PreparedRoutineSession {
+-            session_id: command.session_id,
+-        })
+-    }
+-
+-    async fn prompt(
+-        &self,
+-        command: PromptRoutineSession,
+-    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+-        // The program's credential names an invocation of this session.
+-        let correlation = generate_uuid_v7();
+-        self.invocations
+-            .0
+-            .lock()
+-            .unwrap()
+-            .insert(correlation, command.action.session_id.as_uuid());
+-        let config = program_configuration(
+-            json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
+-            steps(&["good"]),
+-        );
+-        self.replica
+-            .check_action(
+-                &CreationPrincipal::User(command.action.owner.clone()),
+-                ActionConfiguration {
+-                    name: "Bug tasks".into(),
+-                    ..config
+-                },
+-                vec![crate::models::CreatedItem {
+-                    entity_type: entity_kind::EntityType::Database,
+-                    entity_id: "bug-log".into(),
+-                }],
+-                Vec::new(),
+-                Some(correlation),
+-            )
+-            .await
+-            .unwrap();
+-        Ok(RoutinePromptAccepted {
+-            action_id: command.action.action_id,
+-            queued: false,
+-        })
+-    }
+-
+-    async fn status(
+-        &self,
+-        _: RoutineSessionAction,
+-    ) -> Result<RoutineActionStatus, RoutineSessionError> {
+-        Ok(RoutineActionStatus::Succeeded)
+-    }
+-
+-    async fn cancel(&self, _: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+-        Ok(())
+-    }
+-
+-    async fn delete(&self, command: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+-        self.deleted.lock().unwrap().push(command.session_id);
+-        Ok(())
+-    }
+-}
+-
+-/// The drafter and the session's check run in different processes: each
+-/// replica has its own service and its own store over one database, and
+-/// nothing in memory passes between them.
+-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+-async fn a_check_made_on_one_replica_answers_a_draft_waiting_on_another(pool: PgPool) {
+-    let invocations = Arc::new(Invocations::default());
+-    // Replica B serves the check route the session's program calls.
+-    let replica_b = checking_service(
+-        Arc::new(PgDraftHandBacks::new(pool.clone())),
+-        invocations.clone(),
+-    );
+-    // Replica A serves the draft request and waits.
+-    let sessions = Arc::new(SessionOnAnotherReplica {
+-        replica: replica_b,
+-        invocations,
+-        deleted: Mutex::new(Vec::new()),
+-    });
+-    let replica_a = RoutineDrafts::new(
+-        Arc::new(Checker::default()),
+-        Arc::clone(&sessions),
+-        Arc::new(PgDraftHandBacks::new(pool.clone())) as Arc<dyn DraftHandBacks>,
+-        DraftAgent {
+-            bot: bot_id::MACRO_NEW_BOT_ID,
+-            guide: "",
+-        },
+-    );
+-
+-    let draft = replica_a
+-        .draft(
+-            user(),
+-            DraftRequest::Routine {
+-                description: "every morning make a task".into(),
+-            },
+-            DraftContext {
+-                timezone: "UTC".into(),
+-                agent_model: "anthropic/claude-sonnet-5-5".into(),
+-                code: true,
+-                conditions: false,
+-                ignored_workspace: serde::de::IgnoredAny,
+-            },
+-        )
+-        .await
+-        .unwrap();
+-
+-    let Draft::Routine(routine) = draft else {
+-        panic!("{draft:?}");
+-    };
+-    assert_eq!(routine.name, "Bug tasks");
+-    assert_eq!(routine.steps[0]["id"], "make_a_task");
+-    assert_eq!(
+-        routine.created.len(),
+-        1,
+-        "what the session made crosses too"
+-    );
+-    assert_eq!(sessions.deleted.lock().unwrap().len(), 1);
+-    let left = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM scheduled_action_draft"#)
+-        .fetch_one(&pool)
+-        .await
+-        .unwrap();
+-    assert_eq!(left, 0, "the draft's row is gone");
+-}
+-
+ fn app(slug: &str, name: &str) -> AgentMcpServer {
+     AgentMcpServer {
+         app_slug: slug.into(),
+@@ -347,52 +141,6 @@ fn app(slug: &str, name: &str) -> AgentMcpServer {
+     }
+ }
+ 
+-/// A draft's session names the apps its routine needs that its owner hasn't
+-/// connected. The check keeps each one once, as an app, never one the
+-/// routine already requires, and the draft's row keeps them with the check.
+-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+-async fn a_drafts_check_keeps_the_apps_it_needs_that_arent_connected(pool: PgPool) {
+-    let hand_backs = Arc::new(PgDraftHandBacks::new(pool));
+-    let invocations = Arc::new(Invocations::default());
+-    let svc = checking_service(hand_backs.clone(), invocations.clone());
+-    let (session, correlation) = (generate_uuid_v7(), generate_uuid_v7());
+-    hand_backs
+-        .begin(session, &user(), bot_id::MACRO_NEW_BOT_ID)
+-        .await
+-        .unwrap();
+-    invocations.0.lock().unwrap().insert(correlation, session);
+-    let mut config = program_configuration(
+-        json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
+-        json!([{ "type": "agent", "model": "m", "instructions": "File the bugs." }]),
+-    );
+-    config.task["mcp_servers"] = json!([{ "app_slug": "linear", "server_name": "Linear" }]);
+-
+-    let check = svc
+-        .check_action(
+-            &user_principal(),
+-            config,
+-            Vec::new(),
+-            vec![
+-                app(" github ", " GitHub "),
+-                app("github", "GitHub again"),
+-                // Required already.
+-                app("linear", "Linear"),
+-                app("not a slug", "Spaces"),
+-                app("notion", ""),
+-                app(&"a".repeat(101), "Long"),
+-                app("notion", "Notion"),
+-            ],
+-            Some(correlation),
+-        )
+-        .await
+-        .unwrap();
+-
+-    let kept = [app("github", "GitHub"), app("notion", "Notion")];
+-    assert_eq!(check.missing_apps, kept);
+-    let handed_back = hand_backs.handed_back(session).await.unwrap();
+-    assert_eq!(handed_back.check.unwrap().missing_apps, kept);
+-}
+-
+ #[tokio::test]
+ async fn a_check_keeps_at_most_ten_missing_apps() {
+     let svc = checking_service(
+diff --git a/crates/agents/scheduled_action/core/src/service/test/user_cleanup.rs b/crates/agents/scheduled_action/core/src/service/test/user_cleanup.rs
+index be0e4a7b836..38efea79ca1 100644
+--- a/crates/agents/scheduled_action/core/src/service/test/user_cleanup.rs
++++ b/crates/agents/scheduled_action/core/src/service/test/user_cleanup.rs
+@@ -2,7 +2,7 @@ use super::super::*;
+ use super::{configuration, user};
+ use crate::event_runs::ClaimToken;
+ use crate::models::ActionExecutionRecord;
+-use entity_access::domain::{models::AccessError, ports::ScheduledActionGrants};
++use entity_access_core::{models::AccessError, ports::ScheduledActionGrants};
+ use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
+ use macro_uuid::Uuid;
+ use model_owner::Owner;
+diff --git a/crates/agents/scheduled_action/core/src/suggestions.rs b/crates/agents/scheduled_action/core/src/suggestions.rs
+index 4b8b8a8ffbe..0882b8a03a5 100644
+--- a/crates/agents/scheduled_action/core/src/suggestions.rs
++++ b/crates/agents/scheduled_action/core/src/suggestions.rs
+@@ -47,8 +47,8 @@ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use model_owner::CreationPrincipal;
+ use routine_program::{CATALOG, Surface};
+-use suggestions::domain::model::{GenerationSession, GenerationTrigger, RoutineText, SessionKind};
+-use suggestions::domain::ports::GenerationSessions;
++use suggestions_core::model::{GenerationSession, GenerationTrigger, RoutineText, SessionKind};
++use suggestions_core::ports::GenerationSessions;
+ use tracing::Instrument as _;
+ 
+ use self::model::{
+@@ -56,7 +56,7 @@ use self::model::{
+     RoutineSuggestion, RoutineSuggestions, StoredPick, StoredSuggestion, SuggestOutcome,
+     SuggestRequest, SuggestedPick, SuggestionFrom, SuggestionReview,
+ };
+-use suggestions::domain::service::{NEW_PER_GENERATION, OPEN_LIMIT};
++use suggestions_core::service::{NEW_PER_GENERATION, OPEN_LIMIT};
+ 
+ use self::ports::{
+     BriefPart, GenerationStatuses, Kept, SuggestionRepo, SuggestionSources, WorkModel,
+diff --git a/crates/agents/scheduled_action/core/src/suggestions/decode.rs b/crates/agents/scheduled_action/core/src/suggestions/decode.rs
+index 969323e7dab..f6f14b549f9 100644
+--- a/crates/agents/scheduled_action/core/src/suggestions/decode.rs
++++ b/crates/agents/scheduled_action/core/src/suggestions/decode.rs
+@@ -82,19 +82,19 @@ pub fn drafted_pick(
+     allowed: &[Surface],
+ ) -> Result<CheckedSuggestion, Vec<String>> {
+     let mut problems = Vec::new();
+-    let title = suggestions::domain::check::text(
++    let title = suggestions_core::check::text(
+         &card.title,
+         "`card.title`",
+-        suggestions::domain::check::MAX_TITLE_CHARS,
++        suggestions_core::check::MAX_TITLE_CHARS,
+         &mut problems,
+     );
+-    let importance = suggestions::domain::check::importance(card.importance, &mut problems);
++    let importance = suggestions_core::check::importance(card.importance, &mut problems);
+     let card = title
+         .zip(importance)
+         .map(|(title, importance)| CheckedRoutineSuggestionCard {
+             title,
+             importance,
+-            categories: suggestions::domain::check::categories(card.categories),
++            categories: suggestions_core::check::categories(card.categories),
+         });
+     if let Some(detail) = drafted_texts(&routine)
+         .into_iter()
+diff --git a/crates/agents/scheduled_action/core/src/suggestions/model.rs b/crates/agents/scheduled_action/core/src/suggestions/model.rs
+index 085e122518c..1636e049647 100644
+--- a/crates/agents/scheduled_action/core/src/suggestions/model.rs
++++ b/crates/agents/scheduled_action/core/src/suggestions/model.rs
+@@ -150,7 +150,7 @@ pub struct RoutineSuggestionCard {
+     pub importance: u8,
+     /// The feed's filters it shows under.
+     #[serde(default)]
+-    pub categories: Vec<suggestions::domain::model::Category>,
++    pub categories: Vec<suggestions_core::model::Category>,
+ }
+ 
+ impl SuggestRequest {
+@@ -205,7 +205,7 @@ pub struct CheckedSuggestion {
+ pub struct CheckedRoutineSuggestionCard {
+     pub title: String,
+     pub importance: u8,
+-    pub categories: Vec<suggestions::domain::model::Category>,
++    pub categories: Vec<suggestions_core::model::Category>,
+ }
+ 
+ /// A stored suggestion AI made.
+diff --git a/crates/agents/scheduled_action/core/src/suggestions/ports.rs b/crates/agents/scheduled_action/core/src/suggestions/ports.rs
+index ecc96881b93..bd02c1786e5 100644
+--- a/crates/agents/scheduled_action/core/src/suggestions/ports.rs
++++ b/crates/agents/scheduled_action/core/src/suggestions/ports.rs
+@@ -10,7 +10,7 @@ use macro_uuid::Uuid;
+ use routine_program::Surface;
+ use serde::Serialize;
+ 
+-use suggestions::domain::model::{GenerationTrigger, RoutineText};
++use suggestions_core::model::{GenerationTrigger, RoutineText};
+ 
+ use super::model::{
+     CheckedSuggestion, GenerationStatus, RetireSuggestion, RoutineGenerationReport,
+diff --git a/crates/agents/scheduled_action/core/src/suggestions/prompt.rs b/crates/agents/scheduled_action/core/src/suggestions/prompt.rs
+index f8ded1b125e..a921fecee31 100644
+--- a/crates/agents/scheduled_action/core/src/suggestions/prompt.rs
++++ b/crates/agents/scheduled_action/core/src/suggestions/prompt.rs
+@@ -5,7 +5,7 @@ use chrono::{SecondsFormat, Utc};
+ use routine_program::{CATALOG, CODE_STEPS, CatalogRoutine, STEP_CONTEXT, Surface};
+ use serde_json::{Value, json};
+ 
+-use suggestions::domain::model::GenerationTrigger;
++use suggestions_core::model::GenerationTrigger;
+ 
+ use super::decode::line;
+ use super::ports::{BriefPart, InboxMessage};
+diff --git a/crates/agents/scheduled_action/core/src/suggestions/state.rs b/crates/agents/scheduled_action/core/src/suggestions/state.rs
+index da4764de01b..a68ca3283a5 100644
+--- a/crates/agents/scheduled_action/core/src/suggestions/state.rs
++++ b/crates/agents/scheduled_action/core/src/suggestions/state.rs
+@@ -8,7 +8,7 @@
+ //! read in.
+ 
+ use serde::Serialize;
+-use suggestions::domain::model::SuggestionState;
++use suggestions_core::model::SuggestionState;
+ use utoipa::ToSchema;
+ 
+ #[cfg(test)]
+diff --git a/crates/agents/scheduled_action/core/src/suggestions/state/test.rs b/crates/agents/scheduled_action/core/src/suggestions/state/test.rs
+index 5f818f2a874..b6822d5cb5b 100644
+--- a/crates/agents/scheduled_action/core/src/suggestions/state/test.rs
++++ b/crates/agents/scheduled_action/core/src/suggestions/state/test.rs
+@@ -2,7 +2,7 @@ use std::collections::HashSet;
+ use std::str::FromStr;
+ 
+ use strum::VariantArray;
+-use suggestions::domain::model::SuggestionState;
++use suggestions_core::model::SuggestionState;
+ 
+ use super::RoutineSuggestionEvent::{Dismiss, Retire, Save};
+ use super::RoutineSuggestionState::{Dismissed, Open, Retired, Saved};
+diff --git a/crates/agents/scheduled_action/core/src/suggestions/text.rs b/crates/agents/scheduled_action/core/src/suggestions/text.rs
+index 2eef17a020a..e954410b5e7 100644
+--- a/crates/agents/scheduled_action/core/src/suggestions/text.rs
++++ b/crates/agents/scheduled_action/core/src/suggestions/text.rs
+@@ -4,7 +4,7 @@
+ use chrono::{DateTime, Utc};
+ use chrono_tz::Tz;
+ use routine_program::{RoutineProgram, sentence_runs};
+-use suggestions::domain::model::{RoutineSentencePart, RoutineText};
++use suggestions_core::model::{RoutineSentencePart, RoutineText};
+ 
+ use crate::models::ActionConfiguration;
+ 
+diff --git a/crates/agents/scheduled_action/core/src/suggestions/text/test.rs b/crates/agents/scheduled_action/core/src/suggestions/text/test.rs
+index 442f93ff787..ea695b7814e 100644
+--- a/crates/agents/scheduled_action/core/src/suggestions/text/test.rs
++++ b/crates/agents/scheduled_action/core/src/suggestions/text/test.rs
+@@ -1,6 +1,6 @@
+ use chrono::{DateTime, Utc};
+ use serde_json::{Value, json};
+-use suggestions::domain::model::{RoutineSentencePart, RoutineText};
++use suggestions_core::model::{RoutineSentencePart, RoutineText};
+ 
+ use super::routine_text;
+ use crate::models::{ActionConfiguration, ActionKind};
+diff --git a/crates/agents/scheduled_action/core/src/target_runner.rs b/crates/agents/scheduled_action/core/src/target_runner.rs
+index 3f1e4c1d866..3dd3458dcf7 100644
+--- a/crates/agents/scheduled_action/core/src/target_runner.rs
++++ b/crates/agents/scheduled_action/core/src/target_runner.rs
+@@ -3,7 +3,7 @@
+ use std::{sync::Arc, time::Duration};
+ 
+ use agent_runtime_protocol::domain::action::AgentActionId;
+-use agent_session::domain::{
++use agent_session_core::{
+     model::{AgentSessionId, SessionSource},
+     routines::{
+         PrepareRoutineSession, PromptRoutineSession, RoutineActionStatus, RoutineSessionAction,
+diff --git a/crates/agents/scheduled_action/core/src/target_runner/test.rs b/crates/agents/scheduled_action/core/src/target_runner/test.rs
+index a99f57d34bc..a1b53a3d1a1 100644
+--- a/crates/agents/scheduled_action/core/src/target_runner/test.rs
++++ b/crates/agents/scheduled_action/core/src/target_runner/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+-use agent_session::domain::model::SessionVisibility;
+-use agent_session::domain::routines::{
++use agent_session_core::model::SessionVisibility;
++use agent_session_core::routines::{
+     PreparedRoutineSession, RoutineFailureReason, RoutinePendingReason, RoutinePromptAccepted,
+     ValidatedRoutineSession,
+ };
+@@ -26,7 +26,7 @@ use crate::{
+     ports::{ScheduledActionLiveUpdate, ScheduledActionRepo, ScheduledAgentRunner},
+     program_runner::{ProgramRunner, test as program},
+ };
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use entity_kind::EntityType;
+ use macro_uuid::Uuid;
+ use routine_program::RoutineProgram;
+@@ -36,19 +36,19 @@ const USER: &str = "macro|routine@macro.com";
+ 
+ struct NoModelAdmission;
+ 
+-impl ai_billing::AiAdmissionService for NoModelAdmission {
++impl ai_billing_core::AiAdmissionService for NoModelAdmission {
+     fn admit<'a>(
+         &'a self,
+         _: &'a MacroUserIdStr<'_>,
+-        _: ai_usage::AiFeature,
+-    ) -> ai_billing::AdmissionFuture<'a> {
++        _: ai_usage_core::AiFeature,
++    ) -> ai_billing_core::AdmissionFuture<'a> {
+         panic!("agent funding must be decided by the session/harness service")
+     }
+ }
+ 
+ #[tokio::test]
+ async fn agent_targets_delegate_admission_and_never_apply_the_model_gate() {
+-    use ai_billing::{AiAdmissionError, DenyReason};
++    use ai_billing_core::{AiAdmissionError, DenyReason};
+ 
+     for admission_error in [
+         None,
+@@ -99,7 +99,7 @@ async fn agent_targets_delegate_admission_and_never_apply_the_model_gate() {
+ 
+ #[tokio::test]
+ async fn agent_preparation_preserves_typed_admission_failures() {
+-    use ai_billing::{AiAdmissionError, DenyReason};
++    use ai_billing_core::{AiAdmissionError, DenyReason};
+     for error in [
+         AiAdmissionError::Denied(DenyReason::AllowanceExhausted),
+         AiAdmissionError::Unavailable,
+@@ -843,7 +843,7 @@ async fn executor_failed_model_prompt_keeps_session_history_and_stops_once() {
+ 
+ #[tokio::test]
+ async fn executor_failed_prompt_finalizes_agent_history_and_stops_once() {
+-    use ai_billing::{AiAdmissionError, DenyReason};
++    use ai_billing_core::{AiAdmissionError, DenyReason};
+     for error in [
+         RoutineSessionError::PromptDeliveryUnknown,
+         RoutineSessionError::Admission(AiAdmissionError::Denied(DenyReason::AllowanceExhausted)),
+diff --git a/crates/agents/scheduled_action/core/src/target_validation.rs b/crates/agents/scheduled_action/core/src/target_validation.rs
+index 1946a41bf8d..bf3223ff2be 100644
+--- a/crates/agents/scheduled_action/core/src/target_validation.rs
++++ b/crates/agents/scheduled_action/core/src/target_validation.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::sync::Arc;
+ 
+-use agent_session::domain::routines::{RoutineSessions, ValidateRoutineSession};
++use agent_session_core::routines::{RoutineSessions, ValidateRoutineSession};
+ use anyhow::Result;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use routine_program::{ProgramError, RoutineProgram};
+@@ -208,5 +208,6 @@ pub(super) fn require_explicit_selection(previous: &Value, incoming: &Value) ->
+     Ok(())
+ }
+ 
+-#[cfg(test)]
+-pub(crate) mod test;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub mod test;
+diff --git a/crates/agents/scheduled_action/core/src/target_validation/test.rs b/crates/agents/scheduled_action/core/src/target_validation/test.rs
+index 592c848d893..f180072b629 100644
+--- a/crates/agents/scheduled_action/core/src/target_validation/test.rs
++++ b/crates/agents/scheduled_action/core/src/target_validation/test.rs
+@@ -1,19 +1,20 @@
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
+ use super::*;
+-use agent_session::domain::routines::{
++use agent_session_core::routines::{
+     PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
+     RoutinePromptAccepted, RoutineSessionAction, RoutineSessionError, ValidatedRoutineSession,
+ };
+ use serde_json::json;
+ use std::sync::Mutex;
+ 
+-pub(crate) const BOT: &str = "01960000-0000-7000-8000-000000000001";
+-pub(crate) const OWNER: &str = "macro|routine-owner@macro.com";
++pub const BOT: &str = "01960000-0000-7000-8000-000000000001";
++pub const OWNER: &str = "macro|routine-owner@macro.com";
+ 
+ #[derive(Default)]
+-pub(crate) struct Sessions {
+-    pub(crate) validations: Mutex<Vec<ValidateRoutineSession>>,
+-    pub(crate) preparations: Mutex<Vec<PrepareRoutineSession>>,
+-    pub(crate) error: Mutex<Option<RoutineSessionError>>,
++pub struct Sessions {
++    pub validations: Mutex<Vec<ValidateRoutineSession>>,
++    pub preparations: Mutex<Vec<PrepareRoutineSession>>,
++    pub error: Mutex<Option<RoutineSessionError>>,
+ }
+ 
+ impl RoutineSessions for Sessions {
+@@ -63,7 +64,7 @@ impl RoutineSessions for Sessions {
+     }
+ }
+ 
+-pub(crate) fn agent_task() -> Value {
++pub fn agent_task() -> Value {
+     json!({"agent":{"bot_id":BOT}, "prompt":"instructions", "user_prompt":"task"})
+ }
+ 
+diff --git a/crates/agents/scheduled_action/core/src/templates.rs b/crates/agents/scheduled_action/core/src/templates.rs
+index 6669adee0c0..4594dddf709 100644
+--- a/crates/agents/scheduled_action/core/src/templates.rs
++++ b/crates/agents/scheduled_action/core/src/templates.rs
+@@ -9,7 +9,7 @@ use std::sync::Arc;
+ use anyhow::Result;
+ use chrono::{DateTime, Utc};
+ use chrono_tz::Tz;
+-use entity_access::domain::models::{EntityAccessReceipt, OwnerAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, OwnerAccessLevel};
+ use entity_kind::EntityAppearance;
+ use feature_flags::FeatureFlags;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/agents/scheduled_action/core/src/templates/test.rs b/crates/agents/scheduled_action/core/src/templates/test.rs
+index 83aea24dea6..e22e1e04068 100644
+--- a/crates/agents/scheduled_action/core/src/templates/test.rs
++++ b/crates/agents/scheduled_action/core/src/templates/test.rs
+@@ -2,7 +2,7 @@ use super::*;
+ use crate::service::test::{
+     TestService, USER, configuration, inbox_service, service, stored_actions, user,
+ };
+-use entity_access::domain::models::EntityType;
++use entity_access_core::models::EntityType;
+ use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::collections::HashMap;
+diff --git a/crates/agents/scheduled_action/core/src/trace_context.rs b/crates/agents/scheduled_action/core/src/trace_context.rs
+index de6dbd1b8da..a29cda2594e 100644
+--- a/crates/agents/scheduled_action/core/src/trace_context.rs
++++ b/crates/agents/scheduled_action/core/src/trace_context.rs
+@@ -7,8 +7,9 @@ use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+ 
+ #[cfg(test)]
+ mod test;
+-#[cfg(test)]
+-pub(crate) mod testing;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub mod testing;
+ 
+ const TRACEPARENT: &str = "traceparent";
+ 
+@@ -25,8 +26,8 @@ impl Extractor for Single<'_> {
+ }
+ 
+ /// The current span's `traceparent`, when it is in a trace.
+-pub(crate) fn current() -> Option<String> {
+-    let mut headers = axum::http::HeaderMap::new();
++pub fn current() -> Option<String> {
++    let mut headers = http::HeaderMap::new();
+     macro_tower_layers::inject_trace_headers(&mut headers);
+     headers
+         .get(TRACEPARENT)
+@@ -36,7 +37,7 @@ pub(crate) fn current() -> Option<String> {
+ 
+ /// Make `span`, not yet entered, a child of the span `traceparent` names.
+ /// Missing or malformed context leaves it where it is.
+-pub(crate) fn adopt(span: &tracing::Span, traceparent: Option<&str>) {
++pub fn adopt(span: &tracing::Span, traceparent: Option<&str>) {
+     let Some(traceparent) = traceparent else {
+         return;
+     };
+diff --git a/crates/agents/scheduled_action/core/src/trace_context/testing.rs b/crates/agents/scheduled_action/core/src/trace_context/testing.rs
+index 64f7c68ccce..5058b78ca6f 100644
+--- a/crates/agents/scheduled_action/core/src/trace_context/testing.rs
++++ b/crates/agents/scheduled_action/core/src/trace_context/testing.rs
+@@ -1,5 +1,7 @@
+ //! An OpenTelemetry pipeline for tests that read the spans a flow finished.
+ 
++#![cfg_attr(not(test), allow(dead_code, unused_imports))]
++
+ use opentelemetry::trace::{SpanContext, TraceContextExt as _, TracerProvider as _};
+ use opentelemetry_sdk::propagation::TraceContextPropagator;
+ use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider, SpanData};
+@@ -8,14 +10,14 @@ use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+ use tracing_subscriber::layer::SubscriberExt as _;
+ 
+ /// Spans recorded on this thread until dropped.
+-pub(crate) struct Recorded {
++pub struct Recorded {
+     provider: SdkTracerProvider,
+     exporter: InMemorySpanExporter,
+     _guard: DefaultGuard,
+ }
+ 
+ impl Recorded {
+-    pub(crate) fn start() -> Self {
++    pub fn start() -> Self {
+         opentelemetry::global::set_text_map_propagator(TraceContextPropagator::new());
+         let exporter = InMemorySpanExporter::default();
+         let provider = SdkTracerProvider::builder()
+@@ -34,7 +36,7 @@ impl Recorded {
+     }
+ 
+     /// The finished span named `name`.
+-    pub(crate) fn finished(&self, name: &str) -> SpanData {
++    pub fn finished(&self, name: &str) -> SpanData {
+         self.provider.force_flush().unwrap();
+         self.exporter
+             .get_finished_spans()
+@@ -45,6 +47,6 @@ impl Recorded {
+     }
+ }
+ 
+-pub(crate) fn context_of(span: &tracing::Span) -> SpanContext {
++pub fn context_of(span: &tracing::Span) -> SpanContext {
+     span.context().span().span_context().clone()
+ }
+diff --git a/crates/agents/scheduled_action/inbound/Cargo.toml b/crates/agents/scheduled_action/inbound/Cargo.toml
+index 2194fd47670..81fc812915f 100644
+--- a/crates/agents/scheduled_action/inbound/Cargo.toml
++++ b/crates/agents/scheduled_action/inbound/Cargo.toml
+@@ -5,7 +5,7 @@ edition = "2024"
+ publish = false
+ 
+ [features]
+-local_auth = ["macro_authorization/local_auth", "scheduled_action_core/local_auth"]
++local_auth = ["macro_authorization/local_auth"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+@@ -46,6 +46,7 @@ tracing = { workspace = true }
+ utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+ 
+ [dev-dependencies]
++scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ bot_id = { workspace = true, features = ["test-utils"] }
+ chrono = { workspace = true }
+ serde_json = { workspace = true }
+diff --git a/crates/agents/scheduled_action/inbound/src/event_run_worker/test.rs b/crates/agents/scheduled_action/inbound/src/event_run_worker/test.rs
+index 2e886472106..2ff92c422a5 100644
+--- a/crates/agents/scheduled_action/inbound/src/event_run_worker/test.rs
++++ b/crates/agents/scheduled_action/inbound/src/event_run_worker/test.rs
+@@ -227,7 +227,19 @@ struct Requeueing {
+     finish: tokio::sync::Notify,
+     done: std::sync::atomic::AtomicBool,
+ }
+-impl EventRunDispatch for Arc<Requeueing> {
++/// The queue the worker polls, shared with the test that steers it.
++#[derive(Clone)]
++struct SharedQueue(Arc<Requeueing>);
++
++impl std::ops::Deref for SharedQueue {
++    type Target = Requeueing;
++
++    fn deref(&self) -> &Requeueing {
++        &self.0
++    }
++}
++
++impl EventRunDispatch for SharedQueue {
+     async fn pending(&self, _: PageSize) -> Result<Vec<PendingEventRun>, Report> {
+         Ok(if self.done.load(Ordering::SeqCst) {
+             Vec::new()
+@@ -261,7 +273,7 @@ async fn a_run_still_pending_during_dispatch_is_not_dispatched_again() {
+     let shutdown = CancellationToken::new();
+     let executions = TaskTracker::new();
+     let worker = tokio::spawn(run(
+-        Arc::clone(&queue),
++        SharedQueue(Arc::clone(&queue)),
+         shutdown.clone(),
+         executions.clone(),
+         page_size(),
+diff --git a/crates/agents/scheduled_action/outbound/Cargo.toml b/crates/agents/scheduled_action/outbound/Cargo.toml
+index c2a4e7fbe17..0993d09d75b 100644
+--- a/crates/agents/scheduled_action/outbound/Cargo.toml
++++ b/crates/agents/scheduled_action/outbound/Cargo.toml
+@@ -5,7 +5,7 @@ edition = "2024"
+ publish = false
+ 
+ [features]
+-local_auth = ["macro_authorization/local_auth", "scheduled_action_core/local_auth"]
++local_auth = ["macro_authorization/local_auth"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+@@ -60,6 +60,7 @@ tracing = { workspace = true }
+ trigger_context = { workspace = true }
+ 
+ [dev-dependencies]
++scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ agent_runtime_protocol = { workspace = true }
+ bot_id = { workspace = true, features = ["test-utils"] }
+ bots = { workspace = true, default-features = true, features = ["outbound"] }
+diff --git a/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs.rs b/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs.rs
+index f4f995ebcb9..3c827458d17 100644
+--- a/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs.rs
++++ b/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs.rs
+@@ -18,6 +18,8 @@ use scheduled_action_core::drafts::progress::DraftJobProgress;
+ use scheduled_action_core::models::{CreatedItem, RoutineCheck};
+ use scheduled_action_core::ports::{DraftHandBacks, DraftJobStore, HandedBack, StaleDraft};
+ 
++#[cfg(test)]
++mod check_test;
+ #[cfg(test)]
+ mod test;
+ 
+diff --git a/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs/check_test.rs b/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs/check_test.rs
+new file mode 100644
+index 00000000000..a184482fcd1
+--- /dev/null
++++ b/crates/agents/scheduled_action/outbound/src/pg_draft_hand_backs/check_test.rs
+@@ -0,0 +1,321 @@
++//! The service's routine check against the Postgres draft store: a draft's
++//! session hands its check back through the rows, across replicas.
++
++use std::collections::HashMap;
++use std::sync::{Arc, Mutex};
++
++use agent_session::domain::model::AgentSessionId;
++use agent_session::domain::routines::{
++    PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
++    RoutinePromptAccepted, RoutineSessionAction, RoutineSessionError, RoutineSessions,
++    ValidateRoutineSession, ValidatedRoutineSession,
++};
++use anyhow::Result;
++use bots::domain::models::AgentMcpServer;
++use macro_db_migrator::MACRO_DB_MIGRATIONS;
++use macro_user_id::user_id::MacroUserIdStr;
++use macro_uuid::{Uuid, generate_uuid_v7};
++use model_owner::CreationPrincipal;
++use serde_json::json;
++use sqlx::PgPool;
++
++use super::PgDraftHandBacks;
++use scheduled_action_core::code_check::test::Checker;
++use scheduled_action_core::code_upgrade::NoCodeUpgrades;
++use scheduled_action_core::drafts::{Draft, DraftAgent, DraftContext, DraftRequest, RoutineDrafts};
++use scheduled_action_core::event_runs::test_support::Rollout;
++use scheduled_action_core::models::{ActionConfiguration, CreatedItem};
++use scheduled_action_core::ports::{
++    DraftHandBacks, RequestSessions, RoutineDraftService, ScheduledActionService,
++};
++use scheduled_action_core::service::ScheduledActionServiceImpl;
++use scheduled_action_core::service::test::{
++    FakeExecutor, FakeRepo, grants, program_configuration, user, user_principal,
++};
++
++/// A replica's scheduler: its own service over its own adapters.
++fn checking_service(
++    hand_backs: Arc<dyn DraftHandBacks>,
++    sessions: Arc<dyn RequestSessions>,
++) -> impl ScheduledActionService {
++    let repo = Arc::new(FakeRepo::default());
++    let (tx, mut rx) = tokio::sync::mpsc::channel(32);
++    tokio::spawn(async move { while rx.recv().await.is_some() {} });
++    ScheduledActionServiceImpl::new(
++        Arc::clone(&repo),
++        Arc::new(FakeExecutor::default()),
++        tx,
++        grants(&repo),
++    )
++    .with_event_routines(Rollout(Some(true)))
++    .with_code(Arc::new(Checker::default()), Arc::new(NoCodeUpgrades))
++    .with_draft_hand_backs(hand_backs, sessions)
++}
++
++/// Code-mode invocations by session, as their credentials name them.
++#[derive(Default)]
++struct Invocations(Mutex<HashMap<Uuid, Uuid>>);
++
++#[async_trait::async_trait]
++impl RequestSessions for Invocations {
++    async fn session_of(&self, correlation: Uuid) -> Result<Option<Uuid>> {
++        Ok(self.0.lock().unwrap().get(&correlation).copied())
++    }
++}
++
++fn steps(sources: &[&str]) -> serde_json::Value {
++    json!(
++        sources
++            .iter()
++            .map(|source| json!({ "type": "code", "title": "Make a task", "source": source }))
++            .collect::<Vec<_>>()
++    )
++}
++
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn only_a_draft_sessions_own_check_is_kept_as_its_answer(pool: PgPool) {
++    let hand_backs = Arc::new(PgDraftHandBacks::new(pool));
++    let invocations = Arc::new(Invocations::default());
++    let svc = checking_service(hand_backs.clone(), invocations.clone());
++    let (session, correlation) = (generate_uuid_v7(), generate_uuid_v7());
++    hand_backs
++        .begin(session, &user(), bot_id::MACRO_NEW_BOT_ID)
++        .await
++        .unwrap();
++    invocations.0.lock().unwrap().insert(correlation, session);
++    let config = program_configuration(
++        json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
++        steps(&["good"]),
++    );
++
++    // Someone else's program can't answer this draft...
++    let stranger = CreationPrincipal::User(
++        MacroUserIdStr::try_from("macro|stranger@macro.com".to_owned()).unwrap(),
++    );
++    svc.check_action(
++        &stranger,
++        config.clone(),
++        Vec::new(),
++        Vec::new(),
++        Some(correlation),
++    )
++    .await
++    .unwrap();
++    // ...nor can a check that isn't from a session.
++    svc.check_action(
++        &user_principal(),
++        config.clone(),
++        Vec::new(),
++        Vec::new(),
++        None,
++    )
++    .await
++    .unwrap();
++    assert_eq!(hand_backs.handed_back(session).await.unwrap().checks, 0);
++
++    svc.check_action(
++        &user_principal(),
++        config,
++        Vec::new(),
++        Vec::new(),
++        Some(correlation),
++    )
++    .await
++    .unwrap();
++    let handed_back = hand_backs.handed_back(session).await.unwrap();
++    assert_eq!(handed_back.checks, 1);
++    assert!(handed_back.check.unwrap().ok);
++}
++
++/// A draft's session, whose turn checks its routine on another replica.
++struct SessionOnAnotherReplica<Check> {
++    replica: Check,
++    invocations: Arc<Invocations>,
++    deleted: Mutex<Vec<AgentSessionId>>,
++}
++
++impl<Check: ScheduledActionService> RoutineSessions for SessionOnAnotherReplica<Check> {
++    async fn validate(
++        &self,
++        _: ValidateRoutineSession,
++    ) -> Result<ValidatedRoutineSession, RoutineSessionError> {
++        unreachable!()
++    }
++
++    async fn prepare(
++        &self,
++        command: PrepareRoutineSession,
++    ) -> Result<PreparedRoutineSession, RoutineSessionError> {
++        Ok(PreparedRoutineSession {
++            session_id: command.session_id,
++        })
++    }
++
++    async fn prompt(
++        &self,
++        command: PromptRoutineSession,
++    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
++        // The program's credential names an invocation of this session.
++        let correlation = generate_uuid_v7();
++        self.invocations
++            .0
++            .lock()
++            .unwrap()
++            .insert(correlation, command.action.session_id.as_uuid());
++        let config = program_configuration(
++            json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
++            steps(&["good"]),
++        );
++        self.replica
++            .check_action(
++                &CreationPrincipal::User(command.action.owner.clone()),
++                ActionConfiguration {
++                    name: "Bug tasks".into(),
++                    ..config
++                },
++                vec![CreatedItem {
++                    entity_type: entity_kind::EntityType::Database,
++                    entity_id: "bug-log".into(),
++                }],
++                Vec::new(),
++                Some(correlation),
++            )
++            .await
++            .unwrap();
++        Ok(RoutinePromptAccepted {
++            action_id: command.action.action_id,
++            queued: false,
++        })
++    }
++
++    async fn status(
++        &self,
++        _: RoutineSessionAction,
++    ) -> Result<RoutineActionStatus, RoutineSessionError> {
++        Ok(RoutineActionStatus::Succeeded)
++    }
++
++    async fn cancel(&self, _: RoutineSessionAction) -> Result<(), RoutineSessionError> {
++        Ok(())
++    }
++
++    async fn delete(&self, command: RoutineSessionAction) -> Result<(), RoutineSessionError> {
++        self.deleted.lock().unwrap().push(command.session_id);
++        Ok(())
++    }
++}
++
++/// The drafter and the session's check run in different processes: each
++/// replica has its own service and its own store over one database, and
++/// nothing in memory passes between them.
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn a_check_made_on_one_replica_answers_a_draft_waiting_on_another(pool: PgPool) {
++    let invocations = Arc::new(Invocations::default());
++    // Replica B serves the check route the session's program calls.
++    let replica_b = checking_service(
++        Arc::new(PgDraftHandBacks::new(pool.clone())),
++        invocations.clone(),
++    );
++    // Replica A serves the draft request and waits.
++    let sessions = Arc::new(SessionOnAnotherReplica {
++        replica: replica_b,
++        invocations,
++        deleted: Mutex::new(Vec::new()),
++    });
++    let replica_a = RoutineDrafts::new(
++        Arc::new(Checker::default()),
++        Arc::clone(&sessions),
++        Arc::new(PgDraftHandBacks::new(pool.clone())) as Arc<dyn DraftHandBacks>,
++        DraftAgent {
++            bot: bot_id::MACRO_NEW_BOT_ID,
++            guide: "",
++        },
++    );
++
++    let draft = replica_a
++        .draft(
++            user(),
++            DraftRequest::Routine {
++                description: "every morning make a task".into(),
++            },
++            DraftContext {
++                timezone: "UTC".into(),
++                agent_model: "anthropic/claude-sonnet-5-5".into(),
++                code: true,
++                conditions: false,
++                ignored_workspace: serde::de::IgnoredAny,
++            },
++        )
++        .await
++        .unwrap();
++
++    let Draft::Routine(routine) = draft else {
++        panic!("{draft:?}");
++    };
++    assert_eq!(routine.name, "Bug tasks");
++    assert_eq!(routine.steps[0]["id"], "make_a_task");
++    assert_eq!(
++        routine.created.len(),
++        1,
++        "what the session made crosses too"
++    );
++    assert_eq!(sessions.deleted.lock().unwrap().len(), 1);
++    let left = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM scheduled_action_draft"#)
++        .fetch_one(&pool)
++        .await
++        .unwrap();
++    assert_eq!(left, 0, "the draft's row is gone");
++}
++
++fn app(slug: &str, name: &str) -> AgentMcpServer {
++    AgentMcpServer {
++        app_slug: slug.into(),
++        server_name: name.into(),
++    }
++}
++
++/// A draft's session names the apps its routine needs that its owner hasn't
++/// connected. The check keeps each one once, as an app, never one the
++/// routine already requires, and the draft's row keeps them with the check.
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn a_drafts_check_keeps_the_apps_it_needs_that_arent_connected(pool: PgPool) {
++    let hand_backs = Arc::new(PgDraftHandBacks::new(pool));
++    let invocations = Arc::new(Invocations::default());
++    let svc = checking_service(hand_backs.clone(), invocations.clone());
++    let (session, correlation) = (generate_uuid_v7(), generate_uuid_v7());
++    hand_backs
++        .begin(session, &user(), bot_id::MACRO_NEW_BOT_ID)
++        .await
++        .unwrap();
++    invocations.0.lock().unwrap().insert(correlation, session);
++    let mut config = program_configuration(
++        json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" }),
++        json!([{ "type": "agent", "model": "m", "instructions": "File the bugs." }]),
++    );
++    config.task["mcp_servers"] = json!([{ "app_slug": "linear", "server_name": "Linear" }]);
++
++    let check = svc
++        .check_action(
++            &user_principal(),
++            config,
++            Vec::new(),
++            vec![
++                app(" github ", " GitHub "),
++                app("github", "GitHub again"),
++                // Required already.
++                app("linear", "Linear"),
++                app("not a slug", "Spaces"),
++                app("notion", ""),
++                app(&"a".repeat(101), "Long"),
++                app("notion", "Notion"),
++            ],
++            Some(correlation),
++        )
++        .await
++        .unwrap();
++
++    let kept = [app("github", "GitHub"), app("notion", "Notion")];
++    assert_eq!(check.missing_apps, kept);
++    let handed_back = hand_backs.handed_back(session).await.unwrap();
++    assert_eq!(handed_back.check.unwrap().missing_apps, kept);
++}

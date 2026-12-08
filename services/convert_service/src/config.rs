@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use anyhow::Context;
-use database_env_vars::DatabaseUrl;
+use datastore_env_vars::DatabaseUrl;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::env_vars;
@@ -38,7 +38,8 @@ env_vars! {
 #[derive(macro_config::MacroConfig)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Config {
-    /// The queue max messages per poll
+    /// How many messages the worker converts at once. A poll asks for the
+    /// slots that are free, so this is also its most per poll: 1 to 10.
     #[macro_config_default(5)]
     pub queue_max_messages: i32,
     /// The queue wait time seconds

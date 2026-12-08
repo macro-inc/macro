@@ -1,0 +1,47 @@
+# Calendar
+
+Route: `../calendar-view/`; legacy: `../block-calendar/`.
+
+## Start here
+
+- `context/calendar-navigation-context.tsx` + `core/page-range.ts`: ranges and
+  navigation; `hooks/use-calendar-occurrence-data.ts`: occurrence reads.
+- `primitives/create-calendar-composer.ts` + `components/composer/rows/`: composer.
+- `components/call/` + `core/calendar-call.ts`: call rows.
+
+## Gotchas
+
+- Gate desktop task drops with `useCalendarSessionsFlag`; `core/task-drop-question.ts` cancels, `createTaskDropQueue` orders cross-mount reads/saves, and due drops need no session read.
+- Reuse `lib/queries/calendar` as the event cache.
+- Agenda stays on the navigation contract and phone Month on `MonthGrid`, never
+  a (hidden) FullCalendar view.
+- Carry event ID + occurrence key (a series ID is not one). Provider ends are
+  exclusive, all-day form ends inclusive. Read clock times and custom repeat
+  ends in `clockTimeZone` (never device zone); reject nonexistent DST times,
+  keep RRULE fields across zone edits, and keep unknown availability unknown.
+- The server stores the time zone on the event, not its occurrences:
+  `mapCalendarOccurrence` gives an occurrence the series' zone. Details name it
+  (Original time) only when it differs from the reader's and isn't UTC.
+- Key what the open details mount on `selectedEventKey`, never the occurrence
+  id: a move or a create's landing replaces the id, and a remount closes them.
+- FullCalendar has no registered locale: pass its strings via `t` options. Read
+  chip render props inside JSX, never in `EventContent`'s body, or every chip
+  rebuilds on any event change.
+- Pass `onPointerDownOutside={closeMenuWithoutCreatingEvent}` on every popover
+  over the grid, so dismissing a menu never creates an event.
+- Keep composers/details at depth 3; use `MenuLayer` for raw menus. Preserve
+  FullCalendar's layerless base and Month surface-3 override.
+- Share one cache startup read across ranges (`CACHE_READ_DEADLINE_MS`) and
+  reread cache updates from cache alone (`waitForCache`); never show another
+  range's retained events during an initial load.
+- Task due flags and `task-session:`/`task-logged:` blocks stay out of event
+  selection, colors and chips; blocks write only via `createPlannedSessionWrites`.
+- Banners go before the grid on every device (`CalendarGridColumn`): the phone
+  bottom bar floats over the column's end.
+- Seed async defaults only into untouched drafts. Calendar/Settings use interface
+  language (`utils/time-format.ts`); `inEnglishWhen`/`InEnglish`, `formatDuration`
+  with `english`, and `formatClockTime` without locale (incl. `time-options.ts`) stay English.
+
+## Checks (from `apps/web`)
+
+- `bun run test src/features/calendar src/features/calendar-view src/components/date-time-range`

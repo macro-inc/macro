@@ -77,12 +77,17 @@ function compareThreads(a: ThreadPosition, b: ThreadPosition) {
   );
 }
 
-/** Count only offscreen threads; keep newest-first navigation among those left. */
+/**
+ * Count only offscreen threads; keep newest-first navigation among those left.
+ * `atLatest`: scrolled to the end with nothing newer to load, so nothing is
+ * below; a reminder there would only cover the conversation's last lines.
+ */
 export function unreadNotificationChip(
   threads: readonly UnreadThreadGroup[],
   positions: ReadonlyMap<string, ThreadPosition>,
   visible: VisibleThreadRange | undefined,
-  destinations: ReadonlyMap<string, UnreadDestinationPosition> = new Map()
+  destinations: ReadonlyMap<string, UnreadDestinationPosition> = new Map(),
+  atLatest = false
 ): UnreadNotificationChip | undefined {
   if (!visible) return;
   let target: UnreadThread | undefined;
@@ -105,6 +110,7 @@ export function unreadNotificationChip(
       // A mounted thread with no destination yet is waiting for layout/data.
       // Never guess that a hidden reply in a visible row is below the viewport.
       if (direction === 'visible' || (!direction && root)) continue;
+      if (direction === 'below' && atLatest) continue;
       // An unloaded root is offscreen, but its position must resolve before
       // showing an arrow. It still contributes to the offscreen thread count.
       count += 1;

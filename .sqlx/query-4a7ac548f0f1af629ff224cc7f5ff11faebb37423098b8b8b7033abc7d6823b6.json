@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"Document\"\n            SET \"uploaded\" = TRUE,\n                \"contentState\" = $2,\n                \"contentLocation\" = $3,\n                \"contentFailure\" = $5,\n                \"updatedAt\" = $4\n            WHERE id = $1 AND NOT \"uploaded\"\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Timestamp",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4a7ac548f0f1af629ff224cc7f5ff11faebb37423098b8b8b7033abc7d6823b6"
+}

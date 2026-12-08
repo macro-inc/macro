@@ -118,7 +118,7 @@ async fn empty_toolset_lists_no_tools() {
 /// newly added tool can't quietly regress the submission.
 #[test]
 fn tools_hidden_from_chatgpt_still_exist() {
-    let tools = ai_tools::tools_for(ai_tools::AiHost::Mcp);
+    let tools = agent_tools::tools_for(agent_tools::AiHost::Mcp);
     for name in HIDDEN_FROM_CHATGPT {
         assert!(tools.toolset.tools.contains_key(name), "{name} was renamed");
     }
@@ -126,7 +126,7 @@ fn tools_hidden_from_chatgpt_still_exist() {
 
 #[test]
 fn every_exposed_tool_meets_directory_requirements() {
-    let tools = ai_tools::tools_for(ai_tools::AiHost::Mcp);
+    let tools = agent_tools::tools_for(agent_tools::AiHost::Mcp);
     assert!(
         !tools.toolset.tools.is_empty(),
         "the MCP toolset should not be empty"
@@ -276,22 +276,27 @@ fn a_call_without_a_caller_is_refused() {
 
 mod code_mode {
     use super::*;
-    use agent_code_mode::domain::{
-        CodeModeError, ExecutionStatus, UserCodeMode, UserExecutionReceipt,
-    };
+    use agent_code_mode_core::ExecutionId;
+    use agent_code_mode_core::Program;
+    use agent_code_mode_core::ProgramRequest;
     use ai_toolset::{ToolAnnotated, ToolAnnotations};
     use axum::{
         body::{Body, to_bytes},
         http::Request,
     };
-    use code_execution::domain::ExecuteRequest;
+    use rmcp::model::ProtocolVersion;
     use rmcp::transport::streamable_http_server::{
         StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
     };
     use serde::Deserialize;
+    use std::collections::BTreeSet;
     use std::sync::Mutex;
     use tokio_util::sync::CancellationToken;
     use tower::ServiceExt;
+    use {
+        agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionStatus,
+        agent_code_mode_core::UserCodeMode, agent_code_mode_core::UserExecutionReceipt,
+    };
 
     const USER: &str = "user@example.com";
 
@@ -309,20 +314,24 @@ mod code_mode {
             user: &MacroUserIdStr<'static>,
             caller: &ToolCaller,
             session: Option<uuid::Uuid>,
-            request: ExecuteRequest,
+            request: ProgramRequest,
             _: CancellationToken,
         ) -> Result<UserExecutionReceipt, CodeModeError> {
+            let Program::Source(source) = request.program else {
+                return Err(CodeModeError::Invalid("this fake runs only sources".into()));
+            };
             self.1.lock().unwrap().push(caller.clone());
             self.2.lock().unwrap().push(session);
             self.0
                 .lock()
                 .unwrap()
-                .push((user.to_string(), request.source.clone()));
+                .push((user.to_string(), source.clone()));
             Ok(UserExecutionReceipt {
+                execution_id: ExecutionId::mint(),
                 status: ExecutionStatus::Succeeded,
                 activity: vec![],
                 activity_truncated: false,
-                result: Some(serde_json::json!({"data": request.source.len()})),
+                result: Some(serde_json::json!({"data": source.len()})),
                 error: None,
             })
         }
@@ -456,7 +465,7 @@ mod code_mode {
 
     fn app(runs: Arc<dyn UserCodeMode>) -> axum::Router {
         let surface = Arc::new(CodeModeSurface {
-            tools: Arc::new(agent_code_mode::inbound::toolset::user_toolset()),
+            tools: Arc::new(agent_code_mode_inbound::toolset::user_toolset()),
             service: runs,
             cognition: None,
         });
@@ -501,9 +510,26 @@ mod code_mode {
         method: &str,
         params: serde_json::Value,
     ) -> serde_json::Value {
+        rpc_with(app, user, caller, method, params, None).await
+    }
+
+    /// [`rpc_as`], declaring `protocol_version` in `mcp-protocol-version`.
+    async fn rpc_with(
+        app: axum::Router,
+        user: &str,
+        caller: Option<ToolCaller>,
+        method: &str,
+        params: serde_json::Value,
+        protocol_version: Option<String>,
+    ) -> serde_json::Value {
         let mut request = Request::builder();
         if let Some(caller) = caller {
             request = request.extension(caller);
+        }
+        if let Some(version) = protocol_version {
+            request = request
+                .header("mcp-protocol-version", version)
+                .header("mcp-method", method);
         }
         let response = app
             .oneshot(
@@ -639,6 +665,140 @@ mod code_mode {
             .collect();
         names.sort();
         names
+    }
+
+    /// The handshake a client opens `version` with, as (method, params,
+    /// `mcp-protocol-version` header).
+    fn handshake(version: &ProtocolVersion) -> (&'static str, serde_json::Value, Option<String>) {
+        let client_info = serde_json::json!({"name": "test", "version": "1"});
+        if version.has_initialize() {
+            return (
+                "initialize",
+                serde_json::json!({
+                    "protocolVersion": version,
+                    "capabilities": {},
+                    "clientInfo": client_info,
+                }),
+                None,
+            );
+        }
+        assert_eq!(
+            version,
+            &ProtocolVersion::V_2026_07_28,
+            "protocol {version} is supported but this test doesn't know its handshake: add it, \
+             and make the server answer it with `instructions` for the caller's mode"
+        );
+        (
+            "server/discover",
+            serde_json::json!({"_meta": {
+                "io.modelcontextprotocol/protocolVersion": version,
+                "io.modelcontextprotocol/clientInfo": client_info,
+                "io.modelcontextprotocol/clientCapabilities": {},
+            }}),
+            Some(version.to_string()),
+        )
+    }
+
+    /// The tool names `instructions` mentions, out of every tool the server
+    /// has in any mode.
+    fn named_tools(instructions: &str) -> BTreeSet<String> {
+        let words: BTreeSet<&str> = instructions
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .collect();
+        agent_tools::tools_for(agent_tools::AiHost::Mcp)
+            .toolset
+            .tools
+            .keys()
+            .chain(
+                agent_code_mode_inbound::toolset::user_toolset()
+                    .tools
+                    .keys(),
+            )
+            .filter(|name| words.contains(name.as_str()))
+            .cloned()
+            .collect()
+    }
+
+    /// Every handshake at every protocol version the server supports, for
+    /// every kind of caller, describes the tools that caller is listed, and
+    /// no others. A handshake that falls back to rmcp's default (`get_info`)
+    /// describes the direct tools to a code-mode client, which then calls
+    /// tools it doesn't have.
+    ///
+    /// Checked on the surface paragraph, before the shared guidance
+    /// (`mcp_instructions`) every mode appends: that guidance is written for
+    /// both modes and names a direct tool beside its SDK form.
+    #[tokio::test]
+    async fn every_handshake_describes_the_listed_tools() {
+        let app = app(Arc::new(Runs::default()));
+        let service = catalog_service();
+        let versions = service.supported_protocol_versions();
+        assert!(
+            versions.iter().any(|version| !version.has_initialize()),
+            "the discover handshake must stay covered"
+        );
+        // What production lists in standard mode (`list_tools`' ChatGPT
+        // filter): the HTTP test catalog only stands in for it, so a new
+        // filter there must be mirrored here.
+        let direct_tools: BTreeSet<String> = agent_tools::tools_for(agent_tools::AiHost::Mcp)
+            .toolset
+            .tools
+            .keys()
+            .filter(|name| !HIDDEN_FROM_CHATGPT.contains(&name.as_str()))
+            .cloned()
+            .collect();
+        let callers = [
+            ("api key", Some(ToolCaller::ApiKey)),
+            ("agent", Some(ToolCaller::Agent(BotId::TEST_A))),
+            ("mcp client", mcp_client("Claude Code")),
+            ("chatgpt", mcp_client("ChatGPT")),
+            (
+                "nameless client",
+                Some(ToolCaller::McpClient { name: None }),
+            ),
+        ];
+        for (label, caller) in callers {
+            let listed = rpc_as(
+                app.clone(),
+                USER,
+                caller.clone(),
+                "tools/list",
+                serde_json::json!({}),
+            )
+            .await;
+            let listed: BTreeSet<String> = tool_names(&listed).into_iter().collect();
+            let code_mode = listed.contains("ExecuteCode");
+            for version in versions.iter() {
+                let (method, params, header) = handshake(version);
+                let response =
+                    rpc_with(app.clone(), USER, caller.clone(), method, params, header).await;
+                let instructions = response["result"]["instructions"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{label} {method} {version}: {response}"));
+                let surface = instructions
+                    .strip_suffix(&mcp_instructions("https://macro.com"))
+                    .unwrap_or_else(|| {
+                        panic!("{label} {method} {version}: shared guidance missing")
+                    });
+                let named = named_tools(surface);
+                if code_mode {
+                    assert_eq!(
+                        named, listed,
+                        "{label} {method} {version}: instructions name other tools than it lists"
+                    );
+                } else {
+                    let unlisted: Vec<_> = named.difference(&direct_tools).collect();
+                    assert!(
+                        unlisted.is_empty(),
+                        "{label} {method} {version}: instructions name unlisted tools {unlisted:?}"
+                    );
+                    assert!(
+                        named.contains("ReadContent"),
+                        "{label} {method} {version}: direct-tool instructions expected"
+                    );
+                }
+            }
+        }
     }
 
     #[tokio::test]
@@ -921,7 +1081,7 @@ mod code_mode {
 
     #[test]
     fn code_mode_tools_meet_directory_requirements() {
-        for (name, tool) in agent_code_mode::inbound::toolset::user_toolset()
+        for (name, tool) in agent_code_mode_inbound::toolset::user_toolset()
             .tools
             .iter()
         {
@@ -934,14 +1094,46 @@ mod code_mode {
 
     struct NoCredentials;
     #[async_trait::async_trait]
-    impl agent_code_mode::domain::UserExecutionCredentials for NoCredentials {
+    impl agent_code_mode_core::UserExecutionCredentials for NoCredentials {
         async fn issue(
             &self,
             _: &MacroUserIdStr<'static>,
             _: &ToolCaller,
             _: Option<uuid::Uuid>,
-        ) -> Result<code_execution::domain::RunEnvironment, CodeModeError> {
-            Ok(code_execution::domain::RunEnvironment::default())
+        ) -> Result<code_execution_core::RunEnvironment, CodeModeError> {
+            Ok(code_execution_core::RunEnvironment::default())
+        }
+    }
+
+    /// Modules kept in memory, by user and execution.
+    #[derive(Default)]
+    struct Programs(Mutex<Vec<(String, ExecutionId, String)>>);
+    #[async_trait::async_trait]
+    impl agent_code_mode_core::UserPrograms for Programs {
+        async fn save(
+            &self,
+            user: &MacroUserIdStr<'static>,
+            execution: ExecutionId,
+            module: &str,
+        ) -> Result<(), CodeModeError> {
+            self.0
+                .lock()
+                .unwrap()
+                .push((user.to_string(), execution, module.to_owned()));
+            Ok(())
+        }
+        async fn get(
+            &self,
+            user: &MacroUserIdStr<'static>,
+            execution: ExecutionId,
+        ) -> Result<Option<String>, CodeModeError> {
+            Ok(self
+                .0
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(owner, id, _)| owner == user.as_ref() && *id == execution)
+                .map(|(_, _, module)| module.clone()))
         }
     }
 
@@ -956,14 +1148,14 @@ mod code_mode {
             .unwrap();
         assert!(path.status.success(), "Deno 2.9.6 must be on PATH");
         let binary: std::path::PathBuf = String::from_utf8(path.stdout).unwrap().trim().into();
-        let deno = code_execution::outbound::deno::DenoRunner::new(
+        let deno = code_execution_outbound::deno::DenoRunner::new(
             binary.clone(),
             scratch.path().join("runs"),
             128,
         )
         .await
         .unwrap();
-        let checker = code_execution::outbound::deno::check::DenoChecker::new(
+        let checker = code_execution_outbound::deno::check::DenoChecker::new(
             binary,
             scratch.path().join("checks"),
             1,
@@ -972,15 +1164,16 @@ mod code_mode {
         )
         .await
         .unwrap();
-        let runner = code_execution::domain::ExecutionService::new(
+        let runner = code_execution_core::ExecutionService::new(
             Arc::new(deno),
             Arc::new(checker),
-            code_execution::domain::Limits::default(),
+            code_execution_core::Limits::default(),
         )
         .unwrap();
-        let app = app(Arc::new(agent_code_mode::domain::UserCodeModeService::new(
+        let app = app(Arc::new(agent_code_mode_core::UserCodeModeService::new(
             Arc::new(runner),
             Arc::new(NoCredentials),
+            Arc::new(Programs::default()),
         )));
 
         let succeeded = rpc(
@@ -1001,7 +1194,7 @@ mod code_mode {
         );
 
         let failed = rpc(
-            app,
+            app.clone(),
             USER,
             "tools/call",
             serde_json::json!({
@@ -1020,5 +1213,23 @@ mod code_mode {
             "{failed}"
         );
         assert!(error.contains("at main.ts:1:"), "{failed}");
+
+        // The fix sends only the changed text against the failed run's id.
+        let revised = rpc(
+            app,
+            USER,
+            "tools/call",
+            serde_json::json!({
+                "name": "ExecuteCode",
+                "arguments": {"revise": {
+                    "execution_id": receipt["executionId"],
+                    "edits": [{"old_text": "macro.noSuchEntity.list()", "new_text": "Promise.resolve(7)"}],
+                }},
+            }),
+        )
+        .await;
+        let receipt = &revised["result"]["structuredContent"];
+        assert_eq!(receipt["status"], "succeeded", "{revised}");
+        assert_eq!(receipt["result"], serde_json::json!({"data": 7}));
     }
 }

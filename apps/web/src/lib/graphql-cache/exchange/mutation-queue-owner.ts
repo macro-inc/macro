@@ -24,9 +24,23 @@
 
 import { fireAndForget } from '@core/util/fireAndForget';
 
-const LIVE_OWNER_PREFIX = 'exchange-live:';
-const PLAIN_OWNER_PREFIX = 'exchange:';
-const OWNER_LOCK_PREFIX = 'graphql-cache-mutation-owner:';
+/** Prefixes of a queue's owners and their locks; no two queues share them. */
+export type OwnerNames = { live: string; plain: string; lock: string };
+
+const MUTATION_QUEUE_OWNER_NAMES: OwnerNames = {
+  live: 'exchange-live:',
+  plain: 'exchange:',
+  lock: 'graphql-cache-mutation-owner:',
+};
+
+/** The Web Locks calls an owner makes: `navigator.locks` in the app. */
+export type OwnerLocks = {
+  request(
+    name: string,
+    callback: (lock: Lock | null) => unknown
+  ): Promise<unknown>;
+  query?: () => Promise<LockManagerSnapshot>;
+};
 
 export type MutationQueueOwner = {
   /** Owner for a claim made now: the live owner while this page holds its lock. */
@@ -42,17 +56,17 @@ export type MutationQueueOwner = {
    * cannot be known: this page's own owners, and owners that held no lock.
    */
   departed: (owner: string) => Promise<void> | undefined;
+  /** Checks a foreign live owner without waiting for its page to leave. */
+  hasDeparted?: (owner: string) => Promise<boolean>;
+  /** Lets the live owner go for good, as its page does when it closes. */
+  dispose: () => void;
 };
 
 /** Where `pagehide` and `pageshow` arrive; the window in the app. */
 export type PageLifecycle = Pick<EventTarget, 'addEventListener'>;
 
-function ownerLockName(owner: string): string {
-  return `${OWNER_LOCK_PREFIX}${owner}`;
-}
-
 /** Settles once whoever holds `name` has released it. */
-async function untilReleased(locks: LockManager, name: string): Promise<void> {
+async function untilReleased(locks: OwnerLocks, name: string): Promise<void> {
   await locks.request(name, () => undefined);
 }
 
@@ -62,21 +76,26 @@ function restoredFromCache(event: Event): boolean {
 
 export function createMutationQueueOwner(
   clientId: string,
-  locks: LockManager | undefined,
+  locks: OwnerLocks | undefined,
   page: PageLifecycle | undefined = typeof addEventListener === 'function'
     ? globalThis
-    : undefined
+    : undefined,
+  names: OwnerNames = MUTATION_QUEUE_OWNER_NAMES
 ): MutationQueueOwner {
-  const plainOwner = `${PLAIN_OWNER_PREFIX}${clientId}`;
-  const ownLivePrefix = `${LIVE_OWNER_PREFIX}${clientId}:`;
+  const plainOwner = `${names.plain}${clientId}`;
+  const ownLivePrefix = `${names.live}${clientId}:`;
+  const ownerLockName = (owner: string) => `${names.lock}${owner}`;
   let incarnation = 0;
   /** The live owner while this page holds its lock. */
   let live: string | undefined;
   /** Lets the current lock go, or gives it back as soon as it is granted. */
   let letGo: (() => void) | undefined;
   const departures = new Map<string, Promise<void>>();
+  const listening = new AbortController();
+  const foreignLiveOwner = (owner: string) =>
+    owner.startsWith(names.live) && !owner.startsWith(ownLivePrefix);
 
-  function hold(lockManager: LockManager): void {
+  function hold(lockManager: OwnerLocks): void {
     const name = `${ownLivePrefix}${incarnation}`;
     incarnation += 1;
     let hidden = false;
@@ -99,18 +118,25 @@ export function createMutationQueueOwner(
     );
   }
 
-  if (locks) {
-    hold(locks);
-    page?.addEventListener('pagehide', () => {
-      letGo?.();
-      letGo = undefined;
-    });
-    page?.addEventListener('pageshow', (event) => {
-      if (restoredFromCache(event) && !letGo) hold(locks);
-    });
+  function letGoOfLive(): void {
+    letGo?.();
+    letGo = undefined;
   }
 
-  async function watch(lockManager: LockManager, owner: string): Promise<void> {
+  if (locks) {
+    hold(locks);
+    const { signal } = listening;
+    page?.addEventListener('pagehide', letGoOfLive, { signal });
+    page?.addEventListener(
+      'pageshow',
+      (event) => {
+        if (restoredFromCache(event) && !letGo) hold(locks);
+      },
+      { signal }
+    );
+  }
+
+  async function watch(lockManager: OwnerLocks, owner: string): Promise<void> {
     try {
       await untilReleased(lockManager, ownerLockName(owner));
     } catch (error) {
@@ -123,20 +149,27 @@ export function createMutationQueueOwner(
   return {
     claimOwner: () => live ?? plainOwner,
     holds: (claimedAs) =>
-      !claimedAs.startsWith(LIVE_OWNER_PREFIX) || claimedAs === live,
+      !claimedAs.startsWith(names.live) || claimedAs === live,
     departed(owner) {
-      if (
-        !locks ||
-        !owner.startsWith(LIVE_OWNER_PREFIX) ||
-        owner.startsWith(ownLivePrefix)
-      )
-        return undefined;
+      if (!locks || !foreignLiveOwner(owner)) return undefined;
       let departure = departures.get(owner);
       if (!departure) {
         departure = watch(locks, owner);
         departures.set(owner, departure);
       }
       return departure;
+    },
+    async hasDeparted(owner) {
+      if (!locks?.query || !foreignLiveOwner(owner)) return false;
+      const { held } = await locks.query();
+      return (
+        held !== undefined &&
+        !held.some((lock) => lock.name === ownerLockName(owner))
+      );
+    },
+    dispose() {
+      listening.abort();
+      letGoOfLive();
     },
   };
 }

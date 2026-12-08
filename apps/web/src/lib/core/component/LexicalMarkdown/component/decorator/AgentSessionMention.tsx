@@ -23,7 +23,7 @@ import { createSignal, onMount, Show, Suspense, useContext } from 'solid-js';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import { autoRegister } from '../../plugins';
 import { AgentSessionMentionLabel } from './AgentSessionMentionLabel';
-import { MagicChip } from './MagicChip';
+import { MagicChip, MagicChipSkeleton } from './MagicChip';
 
 export function AgentSessionMention(props: AgentSessionMentionDecoratorProps) {
   const wrapper = useContext(LexicalWrapperContext);
@@ -160,7 +160,7 @@ export function AgentSessionMention(props: AgentSessionMentionDecoratorProps) {
               </span>
             }
             content={
-              <Suspense>
+              <Suspense fallback={null}>
                 <PopupPreview
                   mouseEnter={() => {}}
                   mouseLeave={() => {}}
@@ -173,7 +173,7 @@ export function AgentSessionMention(props: AgentSessionMentionDecoratorProps) {
       }
     >
       <div class="block w-full" data-agent-session-expanded="true">
-        <Suspense>
+        <Suspense fallback={<MagicChipSkeleton />}>
           <MagicChip
             key={props.key}
             agentSessionId={props.id}

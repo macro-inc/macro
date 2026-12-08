@@ -43,6 +43,10 @@ export default {
   serviceUnavailable:
     'Passwords is temporarily unavailable. Try again in a minute.',
   vaultNotProvisioned: "This team's vault isn't set up yet.",
+  vaultSettingUp:
+    "This team's vault is still being set up. Your changes haven't been saved; try again in a moment.",
+  vaultFailed:
+    "This team's vault can't be used right now. Contact support; your changes haven't been saved.",
   retry: 'Retry',
   name: 'Name',
   kind: 'Type',
@@ -211,6 +215,13 @@ export default {
   agentRevokeGrant: 'Remove access',
   agentStale: 'This request changed. Showing the latest.',
   agentActionFailed: 'That did not go through. Try again.',
+  credentialUse: 'Agent use',
+  credentialUseHosts: 'Agents may send this to: {{hosts}} ({{scheme}})',
+  credentialSchemeBearer: 'Bearer',
+  credentialUseClear: 'Clear',
+  credentialUseClearLabel: 'Clear agent hosts',
+  credentialUseClearHint:
+    'Stop agents sending this to these hosts. The next agent to use it pins new hosts.',
   import: 'Import…',
   importTitle: 'Import passwords',
   importIntro:

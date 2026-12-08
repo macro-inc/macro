@@ -1,0 +1,11 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d8bc1b1d3a3e50dbcd436c193ae40841904e20fbc3891e2b436e2de7af4d9478 # shrinks to steps = [ToggleSpam]
+cc 94c1a3f60cde760c43919b013fc46399c86d830fdc5aaa56c77caeb23500c749 # shrinks to steps = [ToggleAllMail, Pass, ToggleWork, ToggleAllMail, ToggleAllMail, Pass, ToggleWork, ToggleAllMail, ToggleAllMail, ToggleAllMail, Pass]
+cc e1aea08e08b5e3272046d412121c0eaa8e0809fddbf9d0c2ad9e3d485bcfbfc9 # shrinks to steps = [ToggleAllMail, ToggleAllMail, ToggleAllMail, ToggleWork]
+cc 2368c39364db028b8ecdbbb4ce5e3cd9cfd597b829ed934908f4e4029cb9663f # shrinks to steps = [ToggleAllMail, ToggleAllMail, ToggleAllMail, Pass, ToggleAllMail, Pass, ToggleAllMail, ToggleWork, ToggleAllMail]
+cc 290f000cfd3132fec3d50489754e33dda9bf682bf753ad3af20a9593aaa3f949 # shrinks to steps = [ToggleAllMail, Settle, ToggleWork, ToggleAllMail, Settle, ToggleAllMail, Pass]

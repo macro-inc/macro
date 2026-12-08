@@ -6,13 +6,60 @@ export type { SimpleMention };
 export interface MentionPart {
   /** The `<m-*>` tag written into the message content. */
   tag: string;
-  /** The parallel entry the backend uses for notifications and permissions. */
-  mention: SimpleMention;
+  /**
+   * The parallel entry the backend uses for notifications and permissions.
+   * None for an item a message must never share, such as an email thread
+   * (posting one would grant the channel access to it), or one with no
+   * Macro entity, such as a pull request.
+   */
+  mention?: SimpleMention;
 }
 
 /** Anything that can be dropped into a {@link msg} template as a mention. */
 export interface Mentionable {
   toMention(): MentionPart;
+}
+
+/** Anything that renders as a card in a message: see {@link card}. */
+export interface Cardable {
+  toCard(): MentionPart;
+}
+
+/** The `<m-document-card>` wire form, routed by `blockName` in the app. */
+export interface DocumentCardData {
+  documentId: string;
+  documentName: string;
+  blockName: string;
+  blockParams?: Record<string, unknown>;
+}
+
+/** A card part: the `<m-document-card>` tag, and the mention it carries, if any. */
+export function documentCard(
+  data: DocumentCardData,
+  mention?: SimpleMention,
+): MentionPart {
+  return {
+    tag: wrapXml('m-document-card', data),
+    ...(mention === undefined ? {} : { mention }),
+  };
+}
+
+/**
+ * An item as a card in a {@link msg} template, instead of an inline chip: an
+ * email thread, a calendar event, a task, an agent session or a pull request.
+ * A card is a block of its own, so it is written on its own lines: text
+ * around it stays a paragraph before or after it.
+ *
+ * @example
+ * chat.send(msg`Found it:${card(thread)}Want a reply drafted?`);
+ */
+export function card(item: Cardable): Mentionable {
+  return {
+    toMention: () => {
+      const part = item.toCard();
+      return { ...part, tag: `\n\n${part.tag}\n\n` };
+    },
+  };
 }
 
 /** What may be interpolated into a {@link msg} template: a mention, or plain text. */
@@ -52,6 +99,20 @@ function isMentionable(value: Interpolation): value is Mentionable {
   );
 }
 
+/**
+ * A date or time chip. For a whole day pass the local calendar date
+ * (`2025-12-01`), never midnight UTC; for a moment, a full ISO 8601
+ * timestamp with the reader's UTC offset. `label` is what it shows, such
+ * as "Mon, Dec 1" or "3:00 PM".
+ */
+export function dateChip(date: string, label: string): Mentionable {
+  return {
+    toMention: () => ({
+      tag: wrapXml('m-date-mention', { date, displayFormat: label }),
+    }),
+  };
+}
+
 /** The `@here` group mention. */
 export const here: Mentionable = {
   toMention: () => ({
@@ -85,7 +146,7 @@ export function msg(
     if (isMentionable(value)) {
       const part = value.toMention();
       content += part.tag;
-      mentions.push(part.mention);
+      if (part.mention !== undefined) mentions.push(part.mention);
     } else {
       content += String(value);
     }

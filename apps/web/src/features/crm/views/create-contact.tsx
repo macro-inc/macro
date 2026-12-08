@@ -1,3 +1,4 @@
+import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { ThrownResultError } from '@core/util/result';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
@@ -126,7 +127,8 @@ export function CreateContactModal(props: {
         email: contactEmail() || undefined,
       });
       resetAndClose();
-      props.onCreated(id);
+      if (id) props.onCreated(id);
+      else toast.success('Contact queued for creation');
     } catch (cause) {
       console.error('Failed to create contact', cause);
       setError(contactCreationError(cause));
@@ -160,7 +162,8 @@ export function CreateContactModal(props: {
               }
             }}
           >
-            <EntityComposer.Root>
+            {/* In the dialog's depth-0 Panel: nested layers measure from a split's depth. */}
+            <EntityComposer.Root depth={1}>
               <EntityComposer.Header>
                 <Dialog.Title class="sr-only">New contact</Dialog.Title>
                 <EntityComposer.Title class="mb-0 min-w-0 flex-1 self-center">

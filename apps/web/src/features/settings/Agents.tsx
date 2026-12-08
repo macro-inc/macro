@@ -2,13 +2,18 @@ import { useOpenAgentDm } from '@app/features/agent-dms/open-agent-dm';
 import {
   type AgentKind,
   isCoderHarness,
+  isMacroHarness,
 } from '@app/features/agents-view/core/agent-kind';
 import { AGENTS_TOUR } from '@app/features/agents-view/tour';
 import { t } from '@app/lib/i18n';
 import { useSplitBackInterceptor } from '@components/app/split-layout/back-interceptor';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { ModelCatalogPicker } from '@core/component/AI/component/input/ModelCatalogPicker';
-import { MODEL_PRETTYNAME, Model } from '@core/component/AI/constant/model';
+import {
+  currentModelId,
+  MODEL_PRETTYNAME,
+  Model,
+} from '@core/component/AI/constant/model';
 import {
   catalogModelLabel,
   modelLabel,
@@ -20,7 +25,7 @@ import {
   MACRO_HARNESS_NAME,
 } from '@core/constant/macroAgent';
 import { MACRO_NEW_BOT_ID } from '@core/constant/macroNew';
-import { useChannelsContext } from '@core/context/channels';
+import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -54,8 +59,8 @@ import {
   useAgentModelsQueries,
 } from '@queries/agents/models';
 import { useCursorApiKeyStatusQuery } from '@queries/auth/cursor-api-key';
+import { useConnectors } from '@queries/connectors';
 import { useRunnableHarnessesQuery } from '@queries/harnesses/harnesses';
-import { usePipedreamConnectedSlugs } from '@queries/pipedream-connectors';
 import {
   useCurrentTeamQuery,
   useIsTeamAdmin,
@@ -86,12 +91,18 @@ import {
   agentSettingsRequest,
   consumeAgentSettingsRequest,
 } from './agentSettingsState';
+import { ConnectorAppPicker } from './ConnectorAppPicker';
 import { CursorConnectPage } from './CursorConnectPage';
 import { AgentSetupStrips } from './components/agent-setup-strips';
 import { AutoArchiveSetting } from './components/auto-archive-setting';
 import { CodingPreferencesSetting } from './components/coding-preferences-setting';
+import { ConversationDefaultsSetting } from './components/conversation-defaults-setting';
 import { AgentInstructionsEditor } from './components/instructions-editor';
 import { SettingsSelect } from './components/settings-select';
+import {
+  SettingsRowsSkeleton,
+  SettingsSelectSkeleton,
+} from './components/settings-skeletons';
 import { WhereItRunsOption } from './components/where-it-runs-option';
 import {
   ComputerWhereItRuns,
@@ -102,7 +113,6 @@ import {
   apiKeyProviderName,
   apiKeyProviderOf,
 } from './core/agent-api-key';
-import { PipedreamAppPicker } from './PipedreamAppPicker';
 import {
   ChoiceRow,
   SettingsCard,
@@ -154,16 +164,25 @@ const IN_MEMORY_HARNESS: ConnectedHarness = {
   target: { harness: 'in-memory' },
 };
 
-const MACRO_AGENT: AgentSummary = {
-  id: MACRO_AGENT_BOT_ID,
-  name: 'Macro',
-  tag: 'macro',
-  instructions: '',
-  whereItRuns: 'In Macro',
-  defaultModel: MODEL_PRETTYNAME[Model.sonnet55],
-  channelSummary: 'All channels',
-  share: 'Team',
-};
+/** Macro's own row, its labels in the interface language. */
+function macroAgentSummary(): AgentSummary {
+  return {
+    id: MACRO_AGENT_BOT_ID,
+    name: 'Macro',
+    tag: 'macro',
+    instructions: '',
+    whereItRuns: t('settingsAgents.inMacro'),
+    defaultModel: MODEL_PRETTYNAME[Model.sonnet55],
+    channelSummary: t('settingsAgents.allChannels'),
+    share: 'Team',
+  };
+}
+
+function shareLabel(share: AgentShare): string {
+  return share === 'Team'
+    ? t('settingsAgents.shareTeam')
+    : t('settingsAgents.sharePrivate');
+}
 
 /** Settings page for viewing and creating persistent agents. */
 export function Agents(props: {
@@ -201,7 +220,7 @@ export function Agents(props: {
   };
   const [editingAgent, setEditingAgent] = createSignal<AgentWithHarnessId>();
   const [deletingAgent, setDeletingAgent] = createSignal<AgentWithHarnessId>();
-  const channelsContext = useChannelsContext();
+  const channelDirectory = useChannelDirectory();
   const currentUserId = useUserId();
   const agentsQuery = useAgentsQuery();
   const createAgentMutation = useCreateAgentMutation();
@@ -255,8 +274,12 @@ export function Agents(props: {
           // that is turned off is normal, and the label says what to expect.
           name: [
             harness?.name ?? 'macrod',
-            harness?.shared_team_ids.length ? 'Team machine' : undefined,
-            harness && !harness.connected ? 'Offline' : undefined,
+            harness?.shared_team_ids.length
+              ? t('settingsAgents.teamMachine')
+              : undefined,
+            harness && !harness.connected
+              ? t('settingsAgents.offline')
+              : undefined,
           ]
             .filter(Boolean)
             .join(' · '),
@@ -269,7 +292,7 @@ export function Agents(props: {
     );
   };
   const channelOptions = createMemo(() =>
-    botAssignableChannelOptions(channelsContext.channels())
+    botAssignableChannelOptions(channelDirectory.channels())
   );
   const currentTeamId = () =>
     currentTeamQuery.isSuccess ? currentTeamQuery.data?.team.id : undefined;
@@ -319,7 +342,7 @@ export function Agents(props: {
     )
   );
   const teamAgents = createMemo(() => [
-    MACRO_AGENT,
+    macroAgentSummary(),
     ...agents().filter((agent) => agent.share === 'Team'),
   ]);
   const privateAgents = createMemo(() =>
@@ -355,10 +378,9 @@ export function Agents(props: {
   const createAgent = async (agent: CreateAgentParams) => {
     try {
       const created = await createAgentMutation.mutateAsync(agent);
-      toast.success('Agent created');
       return created.bot.id;
     } catch {
-      toast.failure('Failed to create agent');
+      toast.failure(t('settingsAgents.createFailed'));
       return undefined;
     }
   };
@@ -375,10 +397,9 @@ export function Agents(props: {
           ? { description: current.bot.description }
           : {}),
       });
-      toast.success('Agent updated');
       return current.bot.id;
     } catch {
-      toast.failure('Failed to update agent');
+      toast.failure(t('settingsAgents.updateFailed'));
       return undefined;
     }
   };
@@ -394,9 +415,9 @@ export function Agents(props: {
       });
       setDeletingAgent(undefined);
       if (editingAgent()?.bot.id === current.bot.id) setEditingAgent(undefined);
-      toast.success('Agent deleted');
+      toast.success(t('settingsAgents.deleted'));
     } catch {
-      toast.failure('Failed to delete agent');
+      toast.failure(t('settingsAgents.deleteFailed'));
     }
   };
 
@@ -411,21 +432,31 @@ export function Agents(props: {
         }
       >
         <SettingsPage
-          title="Agents"
-          description="Custom assistants with their own name, instructions, model, and place to run."
+          title={t('settingsAgents.title')}
+          description={t('settingsAgents.description')}
         >
+          <ConversationDefaultsSetting
+            onConnect={(agent) =>
+              agent.harness === 'cursor'
+                ? props.onCursor()
+                : props.onManageRuntimes()
+            }
+            onCreate={() => setCreating(true)}
+          />
           <AgentSetupStrips
             onCursor={props.onCursor}
             onSetUpRuntime={props.onSetUpRuntime}
             onManageRuntimes={props.onManageRuntimes}
           />
-          <section ref={agentList} aria-label="Your agents">
+          <section ref={agentList} aria-label={t('settingsAgents.yourAgents')}>
             <SettingsSurface class="flex flex-col gap-2 p-5 touch:p-4">
               <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="flex min-w-0 flex-col gap-0.5">
-                  <h2 class="text-base font-medium text-ink">Your agents</h2>
+                  <h2 class="text-base font-medium text-ink">
+                    {t('settingsAgents.yourAgents')}
+                  </h2>
                   <p class="text-sm leading-relaxed text-ink/60">
-                    Shared with your team or private to you.
+                    {t('settingsAgents.yourAgentsDescription')}
                   </p>
                 </div>
                 <Button
@@ -434,7 +465,7 @@ export function Agents(props: {
                   onClick={() => setCreating(true)}
                 >
                   <PlusIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-                  Add agent
+                  {t('settingsAgents.addAgent')}
                 </Button>
               </div>
               <SettingsCard>
@@ -468,13 +499,16 @@ export function Agents(props: {
                 </For>
                 <RunOnComputerRow />
                 <Show when={agentsQuery.isPending}>
-                  <p class="px-6 py-4 text-sm text-ink-muted">
-                    Loading agents…
-                  </p>
+                  <SettingsRowsSkeleton
+                    label={t('settingsAgents.loadingAgents')}
+                    count={2}
+                    leading="avatar"
+                    control="none"
+                  />
                 </Show>
                 <Show when={agentsQuery.isError}>
                   <p class="px-6 py-4 text-xs text-negative">
-                    Could not load your agents. Try refreshing this page.
+                    {t('settingsAgents.loadAgentsFailed')}
                   </p>
                 </Show>
               </SettingsCard>
@@ -543,10 +577,12 @@ function summarizeAgent(
     .map((channel) => `#${channel.name}`);
   const channelSummary =
     agent.channel_scope === 'all'
-      ? 'All channels'
+      ? t('settingsAgents.allChannels')
       : selectedChannelNames.length > 0
         ? selectedChannelNames.join(', ')
-        : `${agent.channel_ids.length} selected ${agent.channel_ids.length === 1 ? 'channel' : 'channels'}`;
+        : t('settingsAgents.selectedChannels', {
+            count: agent.channel_ids.length,
+          });
 
   return {
     id: agent.bot.id,
@@ -558,8 +594,8 @@ function summarizeAgent(
     defaultModel:
       agent.default_model === DEFAULT_HARNESS_MODEL
         ? catalogModelLabel(agent.default_model, catalogFor(harnessKey))
-        : (MODEL_PRETTYNAME[agent.default_model as Model] ??
-          agent.default_model),
+        : (MODEL_PRETTYNAME[savedModelId(agent) as Model] ??
+          savedModelId(agent)),
     channelSummary,
     share: agent.bot.owner?.type === 'team' ? 'Team' : 'Private',
     persistedAgent: agent,
@@ -567,14 +603,25 @@ function summarizeAgent(
   };
 }
 
+/** An agent's saved model. A Macro agent saved on a retired model runs on its
+ * replacement, so it is shown and edited as that replacement. */
+function savedModelId(agent: AgentWithHarnessId): string {
+  const harness = agent.harness_id ?? agent.harness;
+  return isMacroHarness(harness)
+    ? currentModelId(agent.default_model)
+    : agent.default_model;
+}
+
 function whereItRunsLabel(id: string, harness?: ConnectedHarness): string {
-  if (id === 'in-memory') return 'In Macro';
-  if (id === 'cursor') return 'In Cursor';
+  if (id === 'in-memory') return t('settingsAgents.inMacro');
+  if (id === 'cursor') return t('settingsAgents.inCursor');
   // Any other id is a registered macrod harness uuid; if it is not in the
   // connected list any more, the harness has been removed.
   if (harness?.computer)
     return `${t('computers.onComputer')} · ${harness.name}`;
-  return harness ? `On your machine · ${harness.name}` : 'Disconnected machine';
+  return harness
+    ? t('settingsAgents.onYourMachineNamed', { machine: harness.name })
+    : t('settingsAgents.disconnectedMachine');
 }
 
 function AgentRow(props: {
@@ -596,7 +643,7 @@ function AgentRow(props: {
             @{props.agent.tag}
           </span>
           <span class="shrink-0 rounded-full border border-edge-muted px-2 py-0.5 text-xxs font-medium uppercase text-ink-extra-muted">
-            {props.agent.share}
+            {shareLabel(props.agent.share)}
           </span>
         </div>
         <p class="mt-0.5 text-xs text-ink-extra-muted">
@@ -612,11 +659,13 @@ function AgentRow(props: {
               variant="ghost"
               size="sm"
               disabled={props.messagePending}
-              aria-label={`Message ${props.agent.name}`}
+              aria-label={t('settingsAgents.messageAgent', {
+                name: props.agent.name,
+              })}
               onClick={onMessage()}
             >
               <ChatIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-              Message
+              {t('settingsAgents.message')}
             </Button>
           )}
         </Show>
@@ -626,7 +675,9 @@ function AgentRow(props: {
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={`Edit ${props.agent.name}`}
+              aria-label={t('settingsAgents.editAgentNamed', {
+                name: props.agent.name,
+              })}
               onClick={onEdit()}
             >
               <PencilIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
@@ -640,7 +691,9 @@ function AgentRow(props: {
               variant="ghost"
               size="icon-sm"
               class="text-negative"
-              aria-label={`Delete ${props.agent.name}`}
+              aria-label={t('settingsAgents.deleteAgentNamed', {
+                name: props.agent.name,
+              })}
               onClick={onDelete()}
             >
               <TrashIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
@@ -669,7 +722,10 @@ function AgentAvatar(props: { agent: AgentSummary }) {
         }
       >
         {(avatarUrl) => (
-          <Avatar.Image src={avatarUrl()} alt={`${props.agent.name} avatar`} />
+          <Avatar.Image
+            src={avatarUrl()}
+            alt={t('settingsAgents.avatarOf', { name: props.agent.name })}
+          />
         )}
       </Show>
     </Avatar>
@@ -693,13 +749,12 @@ function AgentDeleteDialog(props: {
       <Panel depth={2} class="rounded-xl text-ink">
         <Panel.Header class="px-5 py-3">
           <Dialog.Title class="text-sm font-semibold">
-            Delete {props.agentName}?
+            {t('settingsAgents.deleteTitle', { name: props.agentName })}
           </Dialog.Title>
         </Panel.Header>
         <Panel.Body class="p-5">
           <Dialog.Description class="text-sm leading-5 text-ink-muted">
-            This removes the agent from every channel and permanently deletes
-            its configuration. This action cannot be undone.
+            {t('settingsAgents.deleteDescription')}
           </Dialog.Description>
         </Panel.Body>
         <Panel.Footer class="justify-end gap-2 px-5 py-3">
@@ -710,7 +765,7 @@ function AgentDeleteDialog(props: {
             disabled={props.pending}
             onClick={props.onClose}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button
             type="button"
@@ -720,7 +775,9 @@ function AgentDeleteDialog(props: {
             onClick={props.onConfirm}
           >
             <TrashIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-            {props.pending ? 'Deleting…' : 'Delete agent'}
+            {props.pending
+              ? t('settingsAgents.deleting')
+              : t('settingsAgents.deleteAgent')}
           </Button>
         </Panel.Footer>
       </Panel>
@@ -797,7 +854,7 @@ function AgentEditorPage(props: {
     return data.models[0]?.id ?? '';
   };
   const [defaultModelId, setDefaultModelId] = createSignal(
-    props.agent?.default_model ?? ''
+    props.agent ? savedModelId(props.agent) : ''
   );
   const selectedDefaultModelId = () =>
     defaultModelId() || preferredModelId(harnessId());
@@ -808,9 +865,11 @@ function AgentEditorPage(props: {
     if (data?.status !== 'available') return [];
 
     const selected = selectedDefaultModelId();
+    const saved = props.agent;
     const savedModel =
-      props.agent?.default_model === selected &&
-      (props.agent.harness_id ?? props.agent.harness) === harnessId();
+      saved !== undefined &&
+      savedModelId(saved) === selected &&
+      (saved.harness_id ?? saved.harness) === harnessId();
     if (
       selected.length === 0 ||
       data.models.some((model) => model.id === selected)
@@ -821,7 +880,9 @@ function AgentEditorPage(props: {
       ...data.models,
       {
         id: selected,
-        name: `${selected} (${savedModel ? 'saved, ' : ''}unavailable)`,
+        name: savedModel
+          ? t('settingsAgents.savedModelUnavailable', { model: selected })
+          : t('settingsAgents.modelUnavailable', { model: selected }),
         description: undefined,
         group: undefined,
       },
@@ -849,7 +910,7 @@ function AgentEditorPage(props: {
   const [share, setShare] = createSignal<AgentShare>(
     props.agent?.bot.owner?.type === 'team' ? 'Team' : 'Private'
   );
-  const connections = usePipedreamConnectedSlugs();
+  const connections = useConnectors();
   const [mcp, setMcp] = createSignal<AgentMcpServers>(
     props.agent?.mcp ?? { scope: 'owner_connections' }
   );
@@ -919,22 +980,42 @@ function AgentEditorPage(props: {
   };
   const advancedSummary = () =>
     [
-      isCoding() ? 'Coding agent' : 'Chat agent',
+      isCoding()
+        ? t('settingsAgents.codingAgent')
+        : t('settingsAgents.chatAgent'),
       channelMode() === 'all'
-        ? 'All channels'
-        : `${selectedChannelIds().length} ${selectedChannelIds().length === 1 ? 'channel' : 'channels'}`,
+        ? t('settingsAgents.allChannels')
+        : t('settingsAgents.channelCount', {
+            count: selectedChannelIds().length,
+          }),
       mcp().scope === 'owner_connections'
-        ? 'Your connected apps'
-        : `${selectedMcpServers().length} selected apps`,
+        ? t('settingsAgents.yourConnectedApps')
+        : t('settingsAgents.selectedApps', {
+            count: selectedMcpServers().length,
+          }),
     ].join(' · ');
+  const modelsFailedText = () => {
+    const machine = selectedHarness()?.name;
+    return machine
+      ? t('settingsAgents.loadModelsFailed', { machine })
+      : t('settingsAgents.loadModelsFailedThisMachine');
+  };
+  const retryModelsLabel = () => {
+    const machine = selectedHarness()?.name;
+    return machine
+      ? t('settingsAgents.retryModels', { machine })
+      : t('settingsAgents.retryModelsThisMachine');
+  };
   const modelPicker = () => (
     <div class="flex min-w-0 flex-col gap-1.5">
-      <span class="text-xs font-medium text-ink-muted">Model</span>
+      <span class="text-xs font-medium text-ink-muted">
+        {t('settingsAgents.model')}
+      </span>
       <Show
         when={selectedModelQuery()}
         fallback={
           <p class="settings-input text-ink-muted">
-            Model discovery unavailable
+            {t('settingsAgents.modelDiscoveryUnavailable')}
           </p>
         }
         keyed
@@ -943,14 +1024,8 @@ function AgentEditorPage(props: {
           <Show
             when={!query.isPending}
             fallback={
-              <ModelCatalogPicker
-                value={null}
-                options={[]}
-                placeholder="Loading models…"
-                onSelect={setDefaultModelId}
-                ariaLabel="Default model"
-                triggerClass="w-full justify-between"
-                pending
+              <SettingsSelectSkeleton
+                label={t('settingsAgents.loadingModels')}
               />
             }
           >
@@ -973,19 +1048,18 @@ function AgentEditorPage(props: {
                 >
                   <div class="flex items-center gap-2">
                     <p class="min-w-0 flex-1 text-xs text-negative">
-                      Could not load models for{' '}
-                      {selectedHarness()?.name ?? 'this machine'}.
+                      {modelsFailedText()}
                     </p>
                     <Button
                       type="button"
                       variant="secondary"
                       size="sm"
-                      aria-label={`Retry models for ${selectedHarness()?.name ?? 'this machine'}`}
+                      aria-label={retryModelsLabel()}
                       onClick={() =>
                         fireAndForget(query.refetch(), 'agent-settings')
                       }
                     >
-                      Retry
+                      {t('common.retry')}
                     </Button>
                   </div>
                 </Show>
@@ -995,7 +1069,7 @@ function AgentEditorPage(props: {
                 when={selectedModelData()?.status === 'available'}
                 fallback={
                   <p class="settings-input text-ink-muted">
-                    Model selection is unsupported by this machine.
+                    {t('settingsAgents.modelSelectionUnsupported')}
                   </p>
                 }
               >
@@ -1003,7 +1077,7 @@ function AgentEditorPage(props: {
                   when={selectedModelOptions().length > 0}
                   fallback={
                     <p class="settings-input text-ink-muted">
-                      This machine did not return any models.
+                      {t('settingsAgents.noModels')}
                     </p>
                   }
                 >
@@ -1011,7 +1085,7 @@ function AgentEditorPage(props: {
                     value={selectedDefaultModelId()}
                     options={selectedCatalogOptions()}
                     onSelect={setDefaultModelId}
-                    ariaLabel="Default model"
+                    ariaLabel={t('settingsAgents.defaultModel')}
                     triggerClass="w-full justify-between"
                     contentClass="overflow-hidden"
                     placement="bottom-start"
@@ -1046,11 +1120,13 @@ function AgentEditorPage(props: {
     const saved = savedApiKey();
     if (apiKeyLocked())
       return saved
-        ? 'Agent API keys are part of the Premium and Max plans. This agent runs on Macro usage until you upgrade.'
-        : 'Agent API keys are part of the Premium and Max plans.';
+        ? t('settingsAgents.apiKeyPlanLockedSaved')
+        : t('settingsAgents.apiKeyPlanLocked');
     if (saved && saved.provider !== provider.id)
-      return `The saved ${apiKeyProviderName(saved.provider)} key isn’t used with this model.`;
-    return `Bills this agent’s usage to your ${provider.name} account instead of Macro. Leave it empty to run on Macro.`;
+      return t('settingsAgents.apiKeyOtherProvider', {
+        provider: apiKeyProviderName(saved.provider),
+      });
+    return t('settingsAgents.apiKeyBills', { provider: provider.name });
   };
   // Optional, so it stays a one-line offer until asked for or already set.
   const [apiKeyOpen, setApiKeyOpen] = createSignal(false);
@@ -1065,15 +1141,17 @@ function AgentEditorPage(props: {
             <div class="flex max-w-[420px] items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-xs font-medium text-ink-muted">
-                  {provider().name} API key{' '}
+                  {t('settingsAgents.apiKeyLabel', {
+                    provider: provider().name,
+                  })}{' '}
                   <span class="whitespace-nowrap font-normal text-ink-extra-muted">
-                    · Optional
+                    {t('settingsAgents.optional')}
                   </span>
                 </div>
                 <p class="mt-0.5 text-xs text-ink-extra-muted">
                   {apiKeyLocked()
                     ? apiKeyHelp(provider())
-                    : 'Runs on Macro usage unless you add one.'}
+                    : t('settingsAgents.apiKeyOffer')}
                 </p>
               </div>
               <Show when={!apiKeyLocked()}>
@@ -1085,7 +1163,7 @@ function AgentEditorPage(props: {
                   disabled={busy()}
                   onClick={() => setApiKeyOpen(true)}
                 >
-                  Add key
+                  {t('settingsAgents.addKey')}
                 </Button>
               </Show>
             </div>
@@ -1093,14 +1171,16 @@ function AgentEditorPage(props: {
         >
           <div class="flex max-w-[420px] flex-col gap-1.5">
             <span class="text-xs font-medium text-ink-muted">
-              {provider().name} API key{' '}
+              {t('settingsAgents.apiKeyLabel', { provider: provider().name })}{' '}
               <span class="whitespace-nowrap font-normal text-ink-extra-muted">
-                · Optional
+                {t('settingsAgents.optional')}
               </span>
             </span>
             <div class="flex min-w-0 items-center gap-2">
               <ApiKeyInput
-                aria-label={`${provider().name} API key`}
+                aria-label={t('settingsAgents.apiKeyLabel', {
+                  provider: provider().name,
+                })}
                 class="flex-1"
                 prefix={provider().prefix}
                 saved={savedApiKey()?.provider === provider().id}
@@ -1115,14 +1195,14 @@ function AgentEditorPage(props: {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label="Cancel API key"
+                    aria-label={t('settingsAgents.cancelApiKey')}
                     disabled={busy()}
                     onClick={() => {
                       setApiKeyDraft('');
                       setApiKeyOpen(false);
                     }}
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </Button>
                 }
               >
@@ -1137,7 +1217,7 @@ function AgentEditorPage(props: {
                     setRemovingApiKey(true);
                   }}
                 >
-                  Remove
+                  {t('settingsAgents.remove')}
                 </Button>
               </Show>
             </div>
@@ -1158,11 +1238,9 @@ function AgentEditorPage(props: {
       }
     } catch (error) {
       toast.failure(
-        `The agent was saved, but not its API key: ${
-          error instanceof Error && error.message
-            ? error.message
-            : 'something went wrong'
-        }`
+        error instanceof Error && error.message
+          ? t('settingsAgents.apiKeyNotSaved', { reason: error.message })
+          : t('settingsAgents.apiKeyNotSavedUnknown')
       );
     }
   };
@@ -1190,7 +1268,9 @@ function AgentEditorPage(props: {
       setAvatarUrl(await uploadAvatar.mutateAsync(file));
     } catch (error) {
       toast.failure(
-        error instanceof Error ? error.message : 'Failed to upload avatar'
+        error instanceof Error
+          ? error.message
+          : t('settingsAgents.uploadAvatarFailed')
       );
     } finally {
       setUploadingAvatar(false);
@@ -1244,6 +1324,18 @@ function AgentEditorPage(props: {
     close();
   };
 
+  const submitLabel = () => {
+    if (props.pending)
+      return props.agent
+        ? t('settingsAgents.saving')
+        : t('settingsAgents.creating');
+    return props.agent
+      ? t('settingsAgents.saveChanges')
+      : t('settingsAgents.createAgent');
+  };
+  const editorTitle = () =>
+    props.agent ? t('settingsAgents.editAgent') : t('settingsAgents.newAgent');
+
   const panel = useSplitPanel();
   if (isTouchDevice()) {
     useSplitBackInterceptor(() => {
@@ -1264,18 +1356,18 @@ function AgentEditorPage(props: {
       </Match>
       <Match when={!setup()}>
         <SettingsPage
-          title={props.agent ? 'Edit agent' : 'New agent'}
+          title={editorTitle()}
           showTitleInSheet
-          description="Name it, tell it what to do, and pick where it runs."
+          description={t('settingsAgents.editorDescription')}
           actions={
             <Button variant="ghost" size="sm" onClick={close} disabled={busy()}>
               <ArrowLeftIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />{' '}
-              Back
+              {t('common.back')}
             </Button>
           }
         >
           <section
-            aria-label={props.agent ? 'Edit agent' : 'New agent'}
+            aria-label={editorTitle()}
             class="@container"
             ref={pageContentRef}
           >
@@ -1288,13 +1380,13 @@ function AgentEditorPage(props: {
               }}
             >
               <AgentFormSection
-                title="Profile"
-                description="How this agent appears in channels and mentions."
+                title={t('settingsAgents.profile')}
+                description={t('settingsAgents.profileDescription')}
               >
                 <div class="flex items-center gap-3 border-b border-edge-muted pb-4">
                   <button
                     type="button"
-                    aria-label="Upload avatar"
+                    aria-label={t('settingsAgents.uploadAvatar')}
                     disabled={busy()}
                     class="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     onClick={() => avatarInputRef?.click()}
@@ -1302,7 +1394,7 @@ function AgentEditorPage(props: {
                     <AgentAvatar
                       agent={{
                         id: 'draft',
-                        name: name() || 'Agent',
+                        name: name() || t('settingsAgents.draftName'),
                         tag: tag(),
                         avatarUrl: avatarUrl(),
                         instructions: '',
@@ -1314,9 +1406,11 @@ function AgentEditorPage(props: {
                     />
                   </button>
                   <div class="min-w-0 flex-1">
-                    <div class="text-sm font-medium text-ink">Avatar</div>
+                    <div class="text-sm font-medium text-ink">
+                      {t('settingsAgents.avatar')}
+                    </div>
                     <div class="mt-0.5 text-xs text-ink-muted">
-                      Optional · square images work best
+                      {t('settingsAgents.avatarHint')}
                     </div>
                   </div>
                   <input
@@ -1340,17 +1434,21 @@ function AgentEditorPage(props: {
                     onClick={() => avatarInputRef?.click()}
                   >
                     <UploadIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-                    {uploadingAvatar() ? 'Uploading…' : 'Upload'}
+                    {uploadingAvatar()
+                      ? t('settingsAgents.uploading')
+                      : t('settingsAgents.upload')}
                   </Button>
                 </div>
 
                 <div class="mt-4 grid grid-cols-1 gap-3 @min-[440px]:grid-cols-2">
                   <label class="flex flex-col gap-1.5">
-                    <span class="text-xs font-medium text-ink">Name</span>
+                    <span class="text-xs font-medium text-ink">
+                      {t('settingsAgents.name')}
+                    </span>
                     <input
                       autofocus
                       class="settings-input w-full"
-                      placeholder="Bug fixer"
+                      placeholder={t('settingsAgents.namePlaceholder')}
                       value={name()}
                       onInput={(event) =>
                         handleNameInput(event.currentTarget.value)
@@ -1358,14 +1456,16 @@ function AgentEditorPage(props: {
                     />
                   </label>
                   <label for="agent-tag" class="flex flex-col gap-1.5">
-                    <span class="text-xs font-medium text-ink">@tag</span>
+                    <span class="text-xs font-medium text-ink">
+                      {t('settingsAgents.tag')}
+                    </span>
                     <div class="flex items-center rounded-lg border border-edge-muted px-2 focus-within:border-accent">
                       <span class="text-sm text-ink-extra-muted">@</span>
                       <input
                         id="agent-tag"
-                        aria-label="@tag"
+                        aria-label={t('settingsAgents.tag')}
                         class="min-w-0 flex-1 bg-transparent px-1.5 py-2 text-sm text-ink outline-none"
-                        placeholder="bug-fixer"
+                        placeholder={t('settingsAgents.tagPlaceholder')}
                         value={tag()}
                         onInput={(event) => {
                           setTagEdited(true);
@@ -1378,29 +1478,31 @@ function AgentEditorPage(props: {
               </AgentFormSection>
 
               <AgentFormSection
-                title="Instructions"
-                description="Instructions the agent receives at the start of every conversation."
+                title={t('settingsAgents.instructions')}
+                description={t('settingsAgents.instructionsDescription')}
               >
                 <AgentInstructionsEditor
                   markdown={instructions()}
                   onChange={setInstructions}
                   disabled={props.pending}
                   class="rounded-lg border border-edge-muted bg-input px-3 py-2.5 focus-within:border-accent"
-                  placeholder="Describe your agent’s role, how it should work, and what a good result looks like…"
+                  placeholder={t('settingsAgents.instructionsPlaceholder')}
                 />
               </AgentFormSection>
 
               <AgentFormSection
-                title="Where it runs"
-                description="Pick where this agent does its work."
+                title={t('settingsAgents.whereItRuns')}
+                description={t('settingsAgents.whereItRunsDescription')}
               >
                 {/* A fieldset is min-content wide by default; a long option would widen the phone form. */}
                 <fieldset class="flex min-w-0 flex-col gap-2">
-                  <legend class="sr-only">Where it runs</legend>
+                  <legend class="sr-only">
+                    {t('settingsAgents.whereItRuns')}
+                  </legend>
                   <WhereItRunsOption
                     value="in-memory"
-                    title="In Macro"
-                    description="Fast and built in. Uses Macro tools and your connected apps."
+                    title={t('settingsAgents.inMacro')}
+                    description={t('settingsAgents.inMacroDescription')}
                     icon={<MacroLogo />}
                     checked={harnessId() === IN_MEMORY_HARNESS.id}
                     onSelect={() => handleHarnessChange(IN_MEMORY_HARNESS.id)}
@@ -1412,11 +1514,11 @@ function AgentEditorPage(props: {
                   </WhereItRunsOption>
                   <WhereItRunsOption
                     value="cursor"
-                    title="In Cursor"
+                    title={t('settingsAgents.inCursor')}
                     description={
                       cursorHarness()
-                        ? 'Runs as a Cursor Cloud agent on your Cursor plan.'
-                        : 'Connect Cursor first. Runs as a Cursor Cloud agent on your Cursor plan.'
+                        ? t('settingsAgents.inCursorDescription')
+                        : t('settingsAgents.inCursorConnectFirst')
                     }
                     icon={<CursorIcon />}
                     checked={harnessId() === 'cursor'}
@@ -1428,11 +1530,11 @@ function AgentEditorPage(props: {
                           variant="ghost"
                           size="sm"
                           class="text-ink"
-                          aria-label="Connect Cursor"
+                          aria-label={t('settingsAgents.connectCursor')}
                           disabled={busy()}
                           onClick={() => setSetup('cursor')}
                         >
-                          Connect
+                          {t('settingsAgents.connect')}
                         </Button>
                       </Show>
                     }
@@ -1442,8 +1544,8 @@ function AgentEditorPage(props: {
                   </WhereItRunsOption>
                   <WhereItRunsOption
                     value="harness"
-                    title="On your machine"
-                    description="Your own agent on your own machine. Local Claude Code, Codex, or other harness, via Macrod."
+                    title={t('settingsAgents.onYourMachine')}
+                    description={t('settingsAgents.onYourMachineDescription')}
                     icon={<TerminalIcon />}
                     checked={macrodHarnesses().some(
                       (harness) => harness.id === harnessId()
@@ -1456,11 +1558,11 @@ function AgentEditorPage(props: {
                           variant="ghost"
                           size="sm"
                           class="text-ink"
-                          aria-label="Set up your own machine"
+                          aria-label={t('settingsAgents.setUpYourMachine')}
                           disabled={busy()}
                           onClick={() => setSetup('pairing')}
                         >
-                          Set up
+                          {t('settingsAgents.setUp')}
                         </Button>
                       </Show>
                     }
@@ -1472,10 +1574,10 @@ function AgentEditorPage(props: {
                     <div class="grid grid-cols-1 gap-3 @min-[440px]:grid-cols-[repeat(2,minmax(0,280px))]">
                       <div class="flex min-w-0 flex-col gap-1.5">
                         <span class="text-xs font-medium text-ink-muted">
-                          Machine
+                          {t('settingsAgents.machine')}
                         </span>
                         <SettingsSelect
-                          label="Machine"
+                          label={t('settingsAgents.machine')}
                           options={macrodHarnesses()}
                           value={harnessId()}
                           onChange={handleHarnessChange}
@@ -1499,9 +1601,9 @@ function AgentEditorPage(props: {
                   {(saved) => (
                     <div class="mt-3 flex items-center justify-between gap-3 text-xs text-ink-muted">
                       <span>
-                        This agent has a saved{' '}
-                        {apiKeyProviderName(saved().provider)} API key it
-                        doesn’t use here.
+                        {t('settingsAgents.unusedSavedKey', {
+                          provider: apiKeyProviderName(saved().provider),
+                        })}
                       </span>
                       <Button
                         type="button"
@@ -1510,7 +1612,7 @@ function AgentEditorPage(props: {
                         disabled={busy()}
                         onClick={() => setRemovingApiKey(true)}
                       >
-                        Remove key
+                        {t('settingsAgents.removeKey')}
                       </Button>
                     </div>
                   )}
@@ -1518,20 +1620,20 @@ function AgentEditorPage(props: {
               </AgentFormSection>
 
               <AgentFormSection
-                title="Who can use it"
-                description="Private agents are yours. Team agents work in shared channels."
+                title={t('settingsAgents.whoCanUseIt')}
+                description={t('settingsAgents.whoCanUseItDescription')}
               >
                 <fieldset class="grid grid-cols-1 gap-2 @min-[440px]:grid-cols-2">
-                  <legend class="sr-only">Share</legend>
+                  <legend class="sr-only">{t('settingsAgents.share')}</legend>
                   <ChoiceRow
                     name="agent-share"
                     value="private"
                     checked={share() === 'Private'}
-                    title="Private"
+                    title={t('settingsAgents.sharePrivate')}
                     description={
                       props.canMakePrivate
-                        ? 'Only you can use and manage this agent.'
-                        : 'Only the agent creator can make it private.'
+                        ? t('settingsAgents.privateDescription')
+                        : t('settingsAgents.privateCreatorOnly')
                     }
                     disabled={!props.canMakePrivate}
                     onChange={() => setShare('Private')}
@@ -1540,11 +1642,11 @@ function AgentEditorPage(props: {
                     name="agent-share"
                     value="team"
                     checked={share() === 'Team'}
-                    title="Team"
+                    title={t('settingsAgents.shareTeam')}
                     description={
                       props.canShareWithTeam
-                        ? 'Your team can use this agent in shared channels.'
-                        : 'Create or join a team before sharing agents.'
+                        ? t('settingsAgents.teamDescription')
+                        : t('settingsAgents.teamNeedsTeam')
                     }
                     disabled={!props.canShareWithTeam}
                     onChange={() => setShare('Team')}
@@ -1552,14 +1654,13 @@ function AgentEditorPage(props: {
                 </fieldset>
                 <Show when={!props.canShareWithTeam}>
                   <p class="mt-3 border-t border-edge-muted pt-3 text-xs text-ink-extra-muted">
-                    Team agents need a team owner. Create or join a team in Team
-                    settings to enable this option.
+                    {t('settingsAgents.teamNeedsOwner')}
                   </p>
                 </Show>
               </AgentFormSection>
 
               <AgentFormSection
-                title="Advanced"
+                title={t('settingsAgents.advanced')}
                 description={advancedSummary()}
                 expanded={advancedOpen()}
                 actions={
@@ -1571,7 +1672,9 @@ function AgentEditorPage(props: {
                     aria-controls="agent-advanced"
                     onClick={() => setAdvancedOpen((open) => !open)}
                   >
-                    {advancedOpen() ? 'Hide' : 'Show'}
+                    {advancedOpen()
+                      ? t('settingsAgents.hide')
+                      : t('settingsAgents.show')}
                   </Button>
                 }
               >
@@ -1579,21 +1682,21 @@ function AgentEditorPage(props: {
                   <div id="agent-advanced" class="flex flex-col">
                     <fieldset class="grid gap-2">
                       <legend class="text-xs font-medium text-ink">
-                        Answering a mention
+                        {t('settingsAgents.answeringAMention')}
                       </legend>
                       <ChoiceRow
                         name="agent-coding"
                         value="coding"
-                        title="Coding agent"
-                        description="Posts a magic chip you can open into the live session and watch it work in a repository."
+                        title={t('settingsAgents.codingAgent')}
+                        description={t('settingsAgents.codingAgentDescription')}
                         checked={isCoding()}
                         onChange={() => setCodingChoice(true)}
                       />
                       <ChoiceRow
                         name="agent-coding"
                         value="chat"
-                        title="Chat agent"
-                        description="Replies in the thread the way a person would, like @macro."
+                        title={t('settingsAgents.chatAgent')}
+                        description={t('settingsAgents.chatAgentDescription')}
                         checked={!isCoding()}
                         onChange={() => setCodingChoice(false)}
                       />
@@ -1601,13 +1704,15 @@ function AgentEditorPage(props: {
                     <Show when={selectedHarness()?.kind === 'macrod'}>
                       <fieldset class="mt-4 grid gap-2 border-t border-ink/[0.06] pt-4">
                         <legend class="text-xs font-medium text-ink">
-                          Permission requests
+                          {t('settingsAgents.permissionRequests')}
                         </legend>
                         <ChoiceRow
                           name="agent-permission-policy"
                           value="prompt"
-                          title="Always prompt"
-                          description="Session editors approve or reject each permission request."
+                          title={t('settingsAgents.alwaysPrompt')}
+                          description={t(
+                            'settingsAgents.alwaysPromptDescription'
+                          )}
                           checked={!autoAcceptPermissions()}
                           onChange={() => setAutoAcceptChoice(false)}
                         />
@@ -1615,18 +1720,18 @@ function AgentEditorPage(props: {
                           when={allowPermissionBypass()}
                           fallback={
                             <p class="text-xs text-ink-muted">
-                              This machine requires permission prompts. Turn on
-                              Don't ask before acting in its Options in Machines
-                              settings.
+                              {t('settingsAgents.machineRequiresPrompts')}
                             </p>
                           }
                         >
                           <ChoiceRow
                             name="agent-permission-policy"
                             value="bypass"
-                            title="Always bypass"
+                            title={t('settingsAgents.alwaysBypass')}
                             suggested
-                            description="Approve tool calls without asking."
+                            description={t(
+                              'settingsAgents.alwaysBypassDescription'
+                            )}
                             checked={autoAcceptPermissions()}
                             onChange={() => setAutoAcceptChoice(true)}
                           />
@@ -1635,35 +1740,41 @@ function AgentEditorPage(props: {
                     </Show>
 
                     <AdvancedGroup
-                      title="Connections"
-                      description="Which connected apps (MCP tools) this agent can use."
+                      title={t('settingsAgents.connections')}
+                      description={t('settingsAgents.connectionsDescription')}
                     >
                       <fieldset class="flex flex-col gap-2">
-                        <legend class="sr-only">Connections</legend>
+                        <legend class="sr-only">
+                          {t('settingsAgents.connections')}
+                        </legend>
                         <ChoiceRow
                           name="agent-mcp-mode"
                           value="owner_connections"
                           checked={mcp().scope === 'owner_connections'}
-                          title="Use my connected apps"
-                          description="The agent uses whatever apps the person running it has connected."
+                          title={t('settingsAgents.useMyConnectedApps')}
+                          description={t(
+                            'settingsAgents.useMyConnectedAppsDescription'
+                          )}
                           onChange={() => setMcpScope('owner_connections')}
                         />
                         <ChoiceRow
                           name="agent-mcp-mode"
                           value="selected"
                           checked={mcp().scope === 'selected'}
-                          title="Specific apps"
-                          description="Pick apps from the catalog. Each person connects their own account."
+                          title={t('settingsAgents.specificApps')}
+                          description={t(
+                            'settingsAgents.specificAppsDescription'
+                          )}
                           onChange={() => setMcpScope('selected')}
                         />
                       </fieldset>
 
                       <Show when={mcp().scope === 'selected'}>
                         <div class="mt-3 border-t border-edge-muted pt-3">
-                          <PipedreamAppPicker
+                          <ConnectorAppPicker
                             selected={selectedMcpServers()}
                             onChange={setSelectedMcpServers}
-                            connectedSlugs={connections.slugs}
+                            connectedSlugs={connections.connectedApps}
                             connectionsReady={connections.ready}
                             connectContainer={() => pageContentRef}
                           />
@@ -1672,33 +1783,37 @@ function AgentEditorPage(props: {
 
                       <Show when={share() === 'Team'}>
                         <p class="mt-3 border-t border-edge-muted pt-3 text-xs text-ink-extra-muted">
-                          Connections are personal. Teammates who use this agent
-                          connect these apps under Agents → Connections; the
-                          indicators here show only your own.
+                          {t('settingsAgents.connectionsArePersonal')}
                         </p>
                       </Show>
                     </AdvancedGroup>
 
                     <AdvancedGroup
-                      title="Channels"
-                      description="Choose whether this agent is global or channel-specific."
+                      title={t('settingsAgents.channels')}
+                      description={t('settingsAgents.channelsDescription')}
                     >
                       <fieldset class="flex flex-col gap-2">
-                        <legend class="sr-only">Channels</legend>
+                        <legend class="sr-only">
+                          {t('settingsAgents.channels')}
+                        </legend>
                         <ChoiceRow
                           name="agent-channel-mode"
                           value="all"
                           checked={channelMode() === 'all'}
-                          title="All channels"
-                          description="The agent can be mentioned in every channel, like @macro."
+                          title={t('settingsAgents.allChannels')}
+                          description={t(
+                            'settingsAgents.allChannelsDescription'
+                          )}
                           onChange={() => setChannelMode('all')}
                         />
                         <ChoiceRow
                           name="agent-channel-mode"
                           value="selected"
                           checked={channelMode() === 'selected'}
-                          title="Specific channels"
-                          description="Only members of selected channels can use this agent."
+                          title={t('settingsAgents.specificChannels')}
+                          description={t(
+                            'settingsAgents.specificChannelsDescription'
+                          )}
                           onChange={() => setChannelMode('selected')}
                         />
                       </fieldset>
@@ -1728,7 +1843,7 @@ function AgentEditorPage(props: {
                     onClick={onDelete()}
                   >
                     <TrashIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />{' '}
-                    Delete agent
+                    {t('settingsAgents.deleteAgent')}
                   </Button>
                 )}
               </Show>
@@ -1740,7 +1855,7 @@ function AgentEditorPage(props: {
                   onClick={close}
                   disabled={busy()}
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   type="submit"
@@ -1749,13 +1864,7 @@ function AgentEditorPage(props: {
                   size="sm"
                   disabled={!canCreate()}
                 >
-                  {props.pending
-                    ? props.agent
-                      ? 'Saving…'
-                      : 'Creating…'
-                    : props.agent
-                      ? 'Save changes'
-                      : 'Create agent'}
+                  {submitLabel()}
                 </Button>
               </div>
             </div>

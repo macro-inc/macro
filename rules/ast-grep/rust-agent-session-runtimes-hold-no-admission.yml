@@ -1,0 +1,29 @@
+id: rust-agent-session-runtimes-hold-no-admission
+language: rust
+severity: error
+message: The harness's domain and the in-memory runtime admit session work only through SessionFunding; don't hold an AiAdmissionService there.
+note: |-
+  `SessionFunding` (`crates/ai/teammates/agent_api_keys/core/src/funding.rs`) is the only
+  admission for agent session work: it asks the agent's key first and the
+  owner's allowance only without one. A raw `AiAdmissionService` beside it
+  in these files is a way to admit session work that skips the key, so the
+  two would drift. Hosts pass billing admission into `SessionFunding::new`.
+  `mode_choice.rs` and `repository_choice.rs` admit their own features
+  (`AgentModeChoice`, `AgentRepositoryChoice`), not session work. Tests are
+  exempt.
+files:
+  - crates/ai/sessions/agent_harness/core/src/**
+  - crates/ai/sessions/agent_inmem/core/src/**
+  - crates/ai/sessions/agent_inmem/inbound/src/**
+  - crates/ai/sessions/agent_inmem/outbound/src/**
+ignores:
+  - crates/ai/sessions/agent_harness/core/src/mode_choice.rs
+  - crates/ai/sessions/agent_harness/core/src/repository_choice.rs
+  - crates/ai/sessions/agent_inmem/core/src/testing.rs
+  - '**/test.rs'
+  - '**/tests.rs'
+  - '**/test/**'
+  - '**/tests/**'
+rule:
+  kind: type_identifier
+  regex: ^AiAdmissionService$

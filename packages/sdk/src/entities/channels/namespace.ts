@@ -1,6 +1,6 @@
 import type {
   ApiChannelWithLatest,
-  ChannelType,
+  CreateChannelType,
 } from '../../../generated/storage/types.gen';
 import {
   type IterationOptions,
@@ -19,6 +19,12 @@ import { ChannelLabelsNamespace } from './labels';
 
 /** The largest page `GET /comms/channels` serves. */
 const CHANNEL_PAGE_SIZE = 100;
+
+/**
+ * How far before a post's own time its channel's `updated_at` may read: the
+ * server stamps it after the post, from another clock.
+ */
+const UPDATED_AT_SKEW_MS = 60_000;
 
 /**
  * @routing Use when reading or sending channel and direct messages, posting a poll, reacting or managing members; not email, or WhatsApp and other external chats (`macro.externalChats`).
@@ -83,12 +89,14 @@ export class ChannelNamespace {
   }
 
   /**
-   * Create a channel. The caller becomes the owner.
+   * Create a private, team or direct message channel; the caller becomes the
+   * owner. Public channels can't be created.
    *
    * @write
    */
   async create(opts: {
-    type: ChannelType;
+    /** `private`, `team` (with `team`) or `direct_message`. */
+    type: CreateChannelType;
     name?: string;
     /** Participants to add, excluding the owner. */
     participants?: User[];
@@ -112,7 +120,8 @@ export class ChannelNamespace {
    * The channels the authenticated user is a member of whose latest message
    * or reply is at or after `after`: the ones worth reading after a gap,
    * the most recently active first; `maxItems` caps how many. Pages through
-   * every channel before yielding; reads no messages.
+   * the channels updated since then, newest first, before yielding; reads no
+   * messages.
    *
    * @readonly
    */
@@ -134,6 +143,10 @@ export class ChannelNamespace {
       readonly record: ApiChannelWithLatest;
     }[] = [];
     for await (const record of this.records(CHANNEL_PAGE_SIZE)) {
+      // The listing is newest `updated_at` first, and a post moves its
+      // channel's `updated_at` to at least the post's time, so no later
+      // channel can be active. The skew allows for the two clocks.
+      if (Date.parse(record.updated_at) < since - UPDATED_AT_SKEW_MS) break;
       const latest = record.latest_message?.created_at;
       if (latest !== undefined && Date.parse(latest) >= since)
         active.push({ latest: Date.parse(latest), record });
@@ -152,9 +165,10 @@ export class ChannelNamespace {
   /**
    * Search the user's channels by name (the default) or by content; `maxItems`
    * caps the total. A name search matches, case-insensitively, channels whose
-   * name or other members' names contain every word of `query`; the server runs
-   * it, one request per page of matches, newest first. A blank query lists
-   * every channel.
+   * name or other members' names contain every word of `query`, and a word
+   * holding `@` also matches another member's email address (`ana@example.com`,
+   * `ana@`, `@example.com`); the server runs it, one request per page of
+   * matches, newest first. A blank query lists every channel.
    *
    * @readonly
    */

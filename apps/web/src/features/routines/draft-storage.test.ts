@@ -3,6 +3,7 @@ import type { ScheduleDraft } from './core/draft';
 import {
   clearRoutineComposerDraft,
   loadRoutineComposerDraft,
+  loadTemplateComposerDraft,
   saveRoutineComposerDraft,
 } from './draft-storage';
 
@@ -44,6 +45,66 @@ describe('routine composer storage', () => {
     ];
     saveRoutineComposerDraft({ ...draft, created });
     expect(loadRoutineComposerDraft()?.created).toEqual(created);
+  });
+
+  it('keeps a template’s draft apart from a new routine’s', () => {
+    const template = {
+      id: 'template-1',
+      author: 'macro|eric@macro.com',
+      updatedAt: '2026-09-20T10:00:00Z',
+      references: [
+        {
+          at: {
+            part: 'trigger_property' as const,
+            filter: 1,
+            trigger: 'property',
+          },
+          kind: 'property',
+          label: 'Task property',
+          state: 'needs_pick' as const,
+        },
+        {
+          at: { part: 'knob' as const, step: 'post', knob: 'channel' },
+          kind: 'channel',
+          label: 'Channel',
+          state: 'needs_pick' as const,
+          group: 'channel#1',
+        },
+      ],
+    };
+    saveRoutineComposerDraft(draft);
+    saveRoutineComposerDraft({ ...draft, name: 'From a template', template });
+
+    expect(loadRoutineComposerDraft('template-1')).toMatchObject({
+      name: 'From a template',
+      template,
+    });
+    expect(loadRoutineComposerDraft()).toEqual({ ...draft, apps: [] });
+    expect(loadRoutineComposerDraft('template-2')).toBeNull();
+
+    // The template shared again since: its draft starts over.
+    const reshared = {
+      ...draft,
+      name: 'Shared again',
+      template: { ...template, updatedAt: '2026-09-27T10:00:00Z' },
+    };
+    expect(loadTemplateComposerDraft(reshared)).toBe(reshared);
+    expect(loadTemplateComposerDraft({ ...reshared, template })).toMatchObject({
+      name: 'From a template',
+    });
+  });
+
+  it('keeps an agent still to pick in a routine from a template', () => {
+    const steps = [
+      {
+        id: 'ask',
+        kind: 'agent' as const,
+        target: { kind: 'agent' as const, agentId: '' },
+        instructions: 'Reply in the thread.',
+      },
+    ];
+    saveRoutineComposerDraft({ ...draft, steps });
+    expect(loadRoutineComposerDraft()?.steps).toEqual(steps);
   });
 
   it('keeps the look AI picked for a drafted routine', () => {

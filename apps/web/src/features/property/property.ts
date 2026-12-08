@@ -3,66 +3,8 @@
 // Mirrors @entity: small extractors compose under <Property.Root> to render
 // property values in any layout, replacing the duplicated PropertyValue /
 // CondensedPropertyValue / InlinePropertyValue / ListPropertyValue trees.
+//
+// A module namespace holds live bindings, so a module importing this one in
+// the middle of the editors' import cycle reads no editor before it exists.
 
-import { Layout } from './core/Layout';
-import { Root } from './core/Root';
-import { Slot } from './core/Slot';
-import {
-  InlineBooleanEditor,
-  InlineEditor,
-  InlineLinkEditor,
-  InlineNumberEditor,
-  InlineTextEditor,
-  PopoverEditor,
-  PropertyEditor,
-  SheetEditor,
-} from './editors';
-import { EditorPopover } from './editors/popover/EditorPopover';
-import {
-  PropertyCaret,
-  PropertyChips,
-  PropertyEditTrigger,
-  PropertyEmpty,
-  PropertyIcon,
-  PropertyLabel,
-  PropertyPill,
-  PropertyText,
-  PropertyTooltip,
-  PropertyUserStack,
-} from './extractors';
-
-export const Property = {
-  Root,
-  Layout,
-  Slot,
-
-  // Display extractors — take property as a prop, render no behavior.
-  Icon: PropertyIcon,
-  Label: PropertyLabel,
-  Text: PropertyText,
-  Chips: PropertyChips,
-  UserStack: PropertyUserStack,
-  Empty: PropertyEmpty,
-  Tooltip: PropertyTooltip,
-
-  // Behavior extractors — read from <Property.Root> context.
-  Caret: PropertyCaret,
-  EditTrigger: PropertyEditTrigger,
-  Pill: PropertyPill,
-
-  // Editors — auto-dispatch by valueType. Use Property.Editor for "do the
-  // right thing", or compose with InlineEditor / PopoverEditor when you need
-  // finer control over where the editor sits in the tree.
-  Editor: PropertyEditor,
-  InlineEditor,
-  PopoverEditor,
-  // PopoverEditor for pills inside a touch sheet: entity pickers in a sheet.
-  SheetEditor,
-  EditorPopover,
-
-  // Per-type editor leaves (rare — prefer the dispatchers above).
-  InlineText: InlineTextEditor,
-  InlineNumber: InlineNumberEditor,
-  InlineBoolean: InlineBooleanEditor,
-  InlineLink: InlineLinkEditor,
-};
+export * as Property from './property-components';

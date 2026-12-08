@@ -25,8 +25,6 @@ export type TeamCrmSavedView = {
 
 export type TeamCrmConfig = {
   permissions?: CrmPermissions;
-  /** System stage option id to team stage option id for seeded stages. */
-  legacyStageIds?: Record<string, string>;
   teamViews?: TeamCrmSavedView[];
   /** Team view applied by default when a member opens the Customers view. */
   defaultTeamViewId?: string;

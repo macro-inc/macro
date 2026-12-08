@@ -1,5 +1,9 @@
+import {
+  PropertyCatalogDefinitionsWithOptionsDocument,
+  type PropertyCatalogDefinitionsWithOptionsQuery,
+} from '@service-storage/graphql/generated/graphql';
 import { createClient, gql, type Operation } from '@urql/core';
-import { createRoot, createSignal } from 'solid-js';
+import { createMemo, createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 import { map, pipe } from 'wonka';
 import {
@@ -152,3 +156,118 @@ it('does not replay a network result or its persistence acknowledgement on a cac
     state.dispose();
   }
 });
+
+it.each([100, 200])(
+  'bounds template catalog cache reads and updates at %i definitions',
+  async (count) => {
+    const records: PropertyCatalogDefinitionsWithOptionsQuery['user']['propertyDefinitions'] =
+      Array.from({ length: count }, (_, index) => ({
+        __typename: 'GraphqlPropertyDefinition',
+        id: `definition-${index}`,
+        displayName: `Field ${index}`,
+        dataType: 'STRING',
+        isMultiSelect: false,
+        isMetadata: false,
+        isSystem: false,
+        specificEntityType: null,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+        owner: { scope: 'USER', principalId: 'viewer' },
+        options: [],
+      }));
+    let affected: (keys: number[]) => void = () => {};
+    let key = 0;
+    const watchQuery = vi.fn().mockImplementation(async (args) => {
+      key = args.opKey;
+      return args.since === undefined
+        ? {
+            kind: 'hit',
+            revision: parseCacheRevision('1'),
+            data: { user: { propertyDefinitions: records } },
+          }
+        : {
+            kind: 'patch',
+            revision: parseCacheRevision('2'),
+            patches: [
+              {
+                path: ['user', 'propertyDefinitions', 0, 'displayName'],
+                value: 'Updated',
+              },
+            ],
+          };
+    });
+    const client = createClient({
+      url: '/graphql',
+      exchanges: [
+        normalizedCacheExchange({
+          ...createNoopCacheHost(),
+          disabled: false,
+          watchQuery,
+          onOpsAffected: (callback) => {
+            affected = callback;
+            return () => {};
+          },
+        }),
+        () => (operations) =>
+          pipe(
+            operations,
+            map((operation) => ({
+              operation,
+              data: {},
+              stale: false,
+              hasNext: false,
+            }))
+          ),
+      ],
+    });
+    const started = performance.now();
+    let firstMs: number | undefined;
+    const state = createRoot((dispose) => {
+      const query = createLiveQuery(
+        PropertyCatalogDefinitionsWithOptionsDocument,
+        () => ({ scope: 'ALL' as const, forEntityType: null }),
+        () => ({ client, requestPolicy: 'cache-only' })
+      );
+      const rows = createMemo(() => {
+        const values =
+          query.data?.user.propertyDefinitions.map(
+            (record) => record.displayName
+          ) ?? [];
+        if (values.length && firstMs === undefined)
+          firstMs = performance.now() - started;
+        return values;
+      });
+      return { rows, dispose };
+    });
+    try {
+      await vi.waitFor(() => expect(state.rows()).toHaveLength(count));
+      expect(firstMs).toBeDefined();
+      expect(watchQuery).toHaveBeenCalledTimes(1);
+      expect(watchQuery.mock.calls[0][0].variables).toEqual({
+        scope: 'ALL',
+        forEntityType: null,
+      });
+      affected([]);
+      await Promise.resolve();
+      expect(watchQuery).toHaveBeenCalledTimes(1);
+      affected([key]);
+      await vi.waitFor(() => expect(state.rows()[0]).toBe('Updated'));
+      expect(watchQuery).toHaveBeenCalledTimes(2);
+      if (process.env.CACHE_QUERY_REVIEW)
+        process.stdout.write(
+          JSON.stringify({
+            query: 'template-property-catalog',
+            count,
+            returned: count,
+            rendered: state.rows().length,
+            initialReads: 1,
+            unrelatedWriteReads: 0,
+            oneRowUpdateReads: 1,
+            firstMs,
+          }) + '\n'
+        );
+    } finally {
+      state.dispose();
+    }
+  }
+);

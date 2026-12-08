@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn inventory_only_changes_run_live_config_validation() {
-    let with = serde_json::to_value(&paths_filter().value.with).unwrap();
+    let with = serde_json::to_value(&paths_filter("").step().value.with).unwrap();
     let filters = with["filters"].as_str().unwrap().to_owned();
     let doppler_filter = filters
         .split("doppler_candidates:")
@@ -16,34 +16,68 @@ fn inventory_only_changes_run_live_config_validation() {
         condition.contains("doppler_candidates == 'true'"),
         "{condition}"
     );
+    assert!(
+        condition.contains("github.event.pull_request.head.repo.full_name == github.repository"),
+        "fork pull requests get no DOPPLER_TOKEN: {condition}"
+    );
 }
 
 /// Every trigger `xtask doppler-bins` checks must open the gate, or a config
 /// change could skip live validation.
 #[test]
 fn doppler_gate_covers_the_bin_triggers() {
-    let filters = serde_json::to_string(&paths_filter().value.with).unwrap();
+    let filters = serde_json::to_string(&paths_filter("").step().value.with).unwrap();
     for glob in [
         "**/src/config.rs",
+        "**/src/**/config.rs",
         "**/src/doppler_config.rs",
         "**/Cargo.toml",
+        "Cargo.lock",
+        "infra/stacks/internal-pki/**",
     ] {
         assert!(filters.contains(glob), "missing {glob}: {filters}");
     }
 }
 
-/// path-check stays compile-free on a warm cache: the Doppler bins moved to
-/// their own job, and validation no longer rides on clippy.
+/// path-check stays compile-free on a warm cache: the live Doppler bins moved
+/// to their own job, and live Doppler validation no longer rides on clippy.
+/// The offline `--check-rpc-ownership` gate runs in `check` without secrets so
+/// fork PRs and `services/**/src/**`-only edits cannot bypass ownership checks.
 #[test]
 fn doppler_work_is_off_path_check_and_check() {
-    for job in [path_check(), check()] {
-        let job = serde_json::to_string(&job).unwrap();
-        assert!(!job.contains("doppler-bins"), "{job}");
-        assert!(!job.contains("validate Doppler configs"), "{job}");
-    }
+    let path_check_job = serde_json::to_string(&path_check()).unwrap();
+    assert!(!path_check_job.contains("doppler-bins"), "{path_check_job}");
+    assert!(
+        !path_check_job.contains("validate Doppler configs"),
+        "{path_check_job}"
+    );
+
+    let check_job = serde_json::to_string(&check()).unwrap();
+    assert!(
+        !check_job.contains("validate Doppler configs"),
+        "{check_job}"
+    );
+    assert!(!check_job.contains("DOPPLER_TOKEN"), "{check_job}");
+    assert!(
+        check_job.contains("doppler-bins --check-rpc-ownership"),
+        "{check_job}"
+    );
+
     let job = serde_json::to_string(&doppler_config()).unwrap();
     assert!(job.contains("doppler-bins") && job.contains("validate Doppler configs"));
     assert!(job.contains("steps.doppler-bins.outputs.doppler_config_bins"));
+}
+
+#[test]
+fn rpc_validation_runs_even_without_a_service_config_bin() {
+    let step = serde_json::to_value(validate_doppler_configs()).unwrap();
+    assert!(step.get("if").is_none());
+    let script = step["run"].as_str().unwrap();
+    let rpc_check = script.find("--validate-rpc").unwrap();
+    let no_bins = script
+        .find("No Doppler config binaries to validate")
+        .unwrap();
+    assert!(rpc_check < no_bins);
 }
 
 /// The shared binary cache is only mounted for same-repo PRs.
@@ -89,14 +123,12 @@ fn tests_continue_to_exclude_sync_service() {
     );
 }
 
-/// --all-features hides soup helpers that only the service or the Postgres
-/// repository call; most dependents build soup without `outbound`.
+/// Check that the Soup core compiles with its optional behavior disabled.
 #[test]
-fn clippy_lints_soup_without_outbound_whenever_soup_is_linted() {
+fn clippy_lints_soup_core_with_default_features_disabled() {
     let script = include_str!("../scripts/cargo_clippy.sh");
-    assert!(script.contains("cargo clippy -p soup --no-default-features\n"));
-    assert!(script.contains("cargo clippy -p soup --no-default-features --features ports"));
-    let calls = script.matches("\n  clippy_soup_without_outbound\n").count();
+    assert!(script.contains("cargo clippy -p soup_core --no-default-features\n"));
+    let calls = script.matches("\n  clippy_soup_core\n").count();
     assert_eq!(
         calls, 2,
         "both the full run and a targeted soup run lint it: {script}"
@@ -145,7 +177,7 @@ fn every_exit_goes_through_emit() {
 
 #[test]
 fn test_job_honors_skip_tests() {
-    let yaml = code_check_cloud_storage()
+    let yaml = crate::workflows::cloud_storage_tests::cloud_storage_tests()
         .to_string()
         .expect("workflow yaml");
     assert!(
@@ -247,7 +279,7 @@ fn test_job_keeps_one_sccache_server_for_the_whole_run() {
 /// A schema change runs the compatibility check against the base branch tip.
 #[test]
 fn schema_changes_run_the_compatibility_check() {
-    let filters = serde_json::to_value(&paths_filter().value.with).unwrap()["filters"]
+    let filters = serde_json::to_value(&paths_filter("").step().value.with).unwrap()["filters"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -303,6 +335,27 @@ fn deno_tests_reuse_the_test_run_build() {
     assert_eq!(deno_step["env"]["NEXTEST_RUN_DENO_TESTS"], "true");
 }
 
+/// The documented code-mode examples type-check under Deno from
+/// backend_integration_tests, so a change selecting only that package must
+/// still set up the runtime and run the Deno step.
+#[test]
+fn deno_runs_when_only_the_integration_tests_are_selected() {
+    let condition = serde_json::to_value(setup_execution_runtime()).unwrap()["if"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        condition.contains("backend_integration_tests"),
+        "{condition}"
+    );
+    // The Deno run follows its setup whenever the setup succeeded.
+    let run = serde_json::to_value(test_execution_runtime()).unwrap();
+    assert_eq!(
+        run["if"].as_str().unwrap(),
+        "!cancelled() && steps.deno_setup.outcome == 'success'"
+    );
+}
+
 /// Per-test database creation is the bulk of the test run's time, and the
 /// settings `configure_postgres` applies only survive its restart on a bind mount.
 #[test]
@@ -316,35 +369,20 @@ fn test_postgres_keeps_its_data_in_shared_memory_across_a_restart() {
     assert!(!options.contains("--tmpfs"), "{options}");
 }
 
-/// The gate may run the job with nothing to build, but it must never hide a
-/// service the script builds, or a real-build failure in it passes the PR.
-#[test]
-fn service_bins_gate_covers_every_service_the_script_builds() {
-    let script = include_str!("../scripts/build_service_bins.sh");
-    let services = script
-        .split("for service in ")
-        .nth(1)
-        .and_then(|rest| rest.split("; do").next())
-        .expect("service list");
-
-    for service in services.split_whitespace() {
-        assert!(
-            build_service_bins_condition()
-                .to_string()
-                .contains(&format!("'{service}'")),
-            "{service} is built by the script but missing from the job's gate"
-        );
-    }
-}
-
 /// The jobs that compile the workspace date the checkout for the `target` they
 /// keep, and rebuild everything when the pull request changes query data:
 /// `CARGO_TARGET_REBUILD_ALL` reads path-check's output, which reads the
 /// filter that lists `.sqlx` paths.
 #[test]
 fn compiling_jobs_rebuild_everything_when_query_data_changes() {
-    let workflow = serde_json::to_value(code_check_cloud_storage()).unwrap();
-    for id in ["check", "test", "build-service-bins", "doppler-config"] {
+    let checks = serde_json::to_value(code_check_cloud_storage()).unwrap();
+    let tests =
+        serde_json::to_value(crate::workflows::cloud_storage_tests::cloud_storage_tests()).unwrap();
+    for (workflow, id) in [
+        (&checks, "check"),
+        (&tests, "test"),
+        (&checks, "doppler-config"),
+    ] {
         let job = &workflow["jobs"][id];
         let reason = job["env"]["CARGO_TARGET_REBUILD_ALL"]
             .as_str()
@@ -366,10 +404,10 @@ fn compiling_jobs_rebuild_everything_when_query_data_changes() {
     }
 
     assert_eq!(
-        workflow["jobs"]["path-check"]["outputs"]["query_data"].as_str(),
+        checks["jobs"]["path-check"]["outputs"]["query_data"].as_str(),
         Some("${{ steps.filter.outputs.query_data }}")
     );
-    let with = serde_json::to_value(&paths_filter().value.with).unwrap();
+    let with = serde_json::to_value(&paths_filter("").step().value.with).unwrap();
     let filters: serde_yaml::Value =
         serde_yaml::from_str(with["filters"].as_str().unwrap()).unwrap();
     assert_eq!(

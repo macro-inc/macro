@@ -1,5 +1,3 @@
-import type { JSX } from 'solid-js';
-
 /** How long after an input event we still consider the user to be interacting.
  *  300 ms gives async virtualizer scrolls (e.g. from hotkey-driven `scrollToId`)
  *  enough time to fire, even on slower devices or busy main threads. */
@@ -29,14 +27,19 @@ type ScrollIntentTracker = {
 };
 
 type ScrollIntentHandlers = {
-  onPointerDown: JSX.EventHandlerUnion<HTMLElement, PointerEvent>;
-  onPointerUp: JSX.EventHandlerUnion<HTMLElement, PointerEvent>;
-  onPointerCancel: JSX.EventHandlerUnion<HTMLElement, PointerEvent>;
-  onTouchMove: JSX.EventHandlerUnion<HTMLElement, TouchEvent>;
-  onTouchEnd: JSX.EventHandlerUnion<HTMLElement, TouchEvent>;
-  onTouchCancel: JSX.EventHandlerUnion<HTMLElement, TouchEvent>;
-  onWheel: JSX.EventHandlerUnion<HTMLElement, WheelEvent>;
-  onKeyDown: JSX.EventHandlerUnion<HTMLElement, KeyboardEvent>;
+  onPointerDown: (
+    event: Pick<
+      PointerEvent,
+      'pointerType' | 'clientY' | 'target' | 'currentTarget'
+    >
+  ) => void;
+  onPointerUp: (event?: Event) => void;
+  onPointerCancel: (event: Pick<PointerEvent, 'pointerType'>) => void;
+  onTouchMove: (event: Pick<TouchEvent, 'touches'>) => void;
+  onTouchEnd: (event?: Event) => void;
+  onTouchCancel: (event?: Event) => void;
+  onWheel: (event: Pick<WheelEvent, 'deltaY'>) => void;
+  onKeyDown: (event: Pick<KeyboardEvent, 'key' | 'target'>) => void;
 };
 
 const SCROLL_UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home']);

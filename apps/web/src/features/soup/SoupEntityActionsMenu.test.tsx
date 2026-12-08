@@ -1,294 +1,134 @@
-import type {
-  EntityActionListState,
-  EntityActionViewContext,
-} from '@app/features/next-soup/actions';
-import type { MarkDoneDelegate } from '@app/features/next-soup/actions/mark-done-delegate';
-import { DropdownMenu } from '@kobalte/core/dropdown-menu';
-import { NotificationMuteMenu } from '@notifications/components/NotificationMuteMenu';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { type Component, createSignal, type JSX, Show } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SoupEntityActionDrawer } from './SoupEntityActionDrawer';
-import { SoupEntityActionsMenu } from './SoupEntityActionsMenu';
+// The mute choices are drawn by `@notifications/components/NotificationMuteMenu`
+// and tested here, in the row menu and the phone page that host them: the
+// notifications test project builds without the SVG plugin the menu's icons
+// need.
+import {
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from '@core/component/ContextMenu';
+import { ContextMenu } from '@kobalte/core/context-menu';
+import {
+  type NotificationMuteMenuProps,
+  NotificationMuteOptions,
+} from '@notifications/components/NotificationMuteMenu';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
+import { afterEach, expect, it, vi } from 'vitest';
+import { SoupEntityActionMenuItems } from './SoupEntityActionsMenu';
 
-type TestGroup = {
-  id: string;
-  items: {
-    id: string;
-    label: string;
-    onClick: () => void;
-    menuItem?: Component;
-  }[];
-};
+afterEach(cleanup);
 
-const actions = vi.hoisted(() => ({
-  groups: [] as TestGroup[],
-  getGroups: undefined as (() => TestGroup[]) | undefined,
-  context: undefined as
-    | { viewedProjectId?: string; createActionNavigationHandler?: unknown }
-    | undefined,
-  options: undefined as
-    | { markDoneDelegate?: () => MarkDoneDelegate | undefined }
-    | undefined,
-}));
+function muteChoice(id: string) {
+  return document.querySelector<HTMLElement>(`[data-mute-option="${id}"]`);
+}
 
-vi.mock('@components/app/split-layout/layoutUtils', () => ({
-  useSplitPanelOrThrow: () => ({
-    handle: { content: () => ({ type: 'channels', id: 'chat' }) },
-  }),
-}));
-vi.mock('./createSoupEntityActions', () => ({
-  createSoupEntityActions: (options?: typeof actions.options) => {
-    actions.options = options;
-    return {
-      buildActionGroups: (
-        _list: unknown,
-        _entities: unknown,
-        context: typeof actions.context
-      ) => {
-        actions.context = context;
-        return actions.getGroups?.() ?? actions.groups;
-      },
-    };
-  },
-  viewedProjectIdFromContent: () => undefined,
-}));
-vi.mock('@core/component/ContextMenu', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@core/component/ContextMenu')>()),
-  MenuItem: (props: { text: string; onClick?: () => void }) => (
-    <button type="button" onClick={props.onClick}>
-      {props.text}
-    </button>
-  ),
-  MenuSeparator: () => <hr />,
-}));
-
-const group = (...labels: string[]): TestGroup => ({
-  id: labels[0],
-  items: labels.map((label) => ({ id: label, label, onClick: () => {} })),
-});
-
-const viewContext: EntityActionViewContext = {
-  supportsMarkDone: false,
-  supportsOpenInNewSplit: true,
-  senderBucket: undefined,
-};
-
-const renderMenu = (extraItems?: () => JSX.Element) =>
+/** A row's menu with its Mute submenu, whose props the host can replace. */
+async function openMuteChoices(first: NotificationMuteMenuProps) {
+  const [mute, setMute] = createSignal(first);
   render(() => (
-    <SoupEntityActionsMenu
-      entities={[]}
-      list={{} as EntityActionListState}
-      viewContext={viewContext}
-      extraItems={extraItems?.()}
-    />
-  ));
-
-beforeEach(() => {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-  );
-  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-  actions.groups = [group('Favorite'), group('Delete')];
-  actions.options = undefined;
-  actions.getGroups = undefined;
-});
-
-it('retains picker state when an optimistic update rebuilds menu actions', () => {
-  const [revision, setRevision] = createSignal(0);
-  const mount = vi.fn();
-  const Picker = () => {
-    mount();
-    const [search, setSearch] = createSignal('');
-    return (
-      <input
-        aria-label="Picker search"
-        value={search()}
-        onInput={(event) => setSearch(event.currentTarget.value)}
-      />
-    );
-  };
-  actions.getGroups = () => {
-    revision();
-    return [
-      {
-        id: 'edit',
-        items: [
-          {
-            id: 'appearance',
-            label: 'Change icon',
-            menuItem: Picker,
-            onClick() {},
-          },
-        ],
-      },
-    ];
-  };
-  renderMenu();
-  const search = screen.getByRole('textbox', { name: 'Picker search' });
-  fireEvent.input(search, { target: { value: 'star' } });
-  setRevision(1);
-  expect(screen.getByRole('textbox', { name: 'Picker search' })).toBe(search);
-  expect(search).toHaveProperty('value', 'star');
-  expect(mount).toHaveBeenCalledOnce();
-});
-
-describe('SoupEntityActionsMenu mark done', () => {
-  it('completes rows through the list that owns them', () => {
-    const delegate = {
-      canComplete: () => true,
-      prepare: () => undefined,
-    } satisfies MarkDoneDelegate;
-    render(() => (
-      <SoupEntityActionsMenu
-        entities={[]}
-        list={{} as EntityActionListState}
-        viewContext={viewContext}
-        markDoneDelegate={() => delegate}
-      />
-    ));
-
-    expect(actions.options?.markDoneDelegate?.()).toBe(delegate);
-  });
-});
-describe('SoupEntityActionsMenu view context', () => {
-  it("uses the host's folder when the split content doesn't name one", () => {
-    const navigate = () => undefined;
-    render(() => (
-      <SoupEntityActionsMenu
-        entities={[]}
-        list={{} as EntityActionListState}
-        viewContext={viewContext}
-        viewedProjectId="folder-1"
-        createActionNavigationHandler={navigate}
-      />
-    ));
-
-    expect(actions.context?.viewedProjectId).toBe('folder-1');
-    expect(actions.context?.createActionNavigationHandler).toBe(navigate);
-  });
-});
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
-describe('SoupEntityActionsMenu separators', () => {
-  it('separates action groups without trailing the last one', () => {
-    const view = renderMenu();
-
-    expect(view.container.querySelectorAll('hr')).toHaveLength(1);
-  });
-
-  it('omits the separator when a host\u2019s extra items render nothing', () => {
-    const view = renderMenu(() => (
-      <Show when={false}>
-        <button type="button">Move to label</button>
-      </Show>
-    ));
-
-    expect(view.container.querySelectorAll('hr')).toHaveLength(1);
-    expect(view.container.textContent).toBe('FavoriteDelete');
-  });
-
-  it('separates extra items that do render', () => {
-    const view = renderMenu(() => (
-      <Show when={true}>
-        <button type="button">Move to label</button>
-      </Show>
-    ));
-
-    expect(view.container.querySelectorAll('hr')).toHaveLength(2);
-    expect(view.container.textContent).toBe('FavoriteDeleteMove to label');
-  });
-
-  it('leads with extra items alone when the entity has no actions', () => {
-    actions.groups = [];
-    const view = renderMenu(() => <button type="button">Move to label</button>);
-
-    expect(view.container.querySelectorAll('hr')).toHaveLength(0);
-    expect(view.container.textContent).toBe('Move to label');
-  });
-});
-
-describe('shared notification mute choices', () => {
-  it('opens the preset submenu in a dropdown and forwards its deadline', () => {
-    const snooze = vi.fn();
-    const mute = vi.fn();
-    const view = render(() => (
-      <DropdownMenu>
-        <DropdownMenu.Trigger>Open actions</DropdownMenu.Trigger>
-        <DropdownMenu.Content>
-          <NotificationMuteMenu
-            label="Mute notifications"
-            unmuteLabel="Unmute notifications"
-            muted={false}
-            onMute={mute}
-            onSnooze={snooze}
-          />
-        </DropdownMenu.Content>
-      </DropdownMenu>
-    ));
-    fireEvent.keyDown(view.getByText('Open actions'), { key: 'Enter' });
-    fireEvent.keyDown(
-      view.getByRole('menuitem', { name: 'Mute notifications' }),
-      { key: 'ArrowRight' }
-    );
-    fireEvent.keyDown(
-      screen.getByRole('menuitem', { name: /For 30 minutes/ }),
-      { key: 'Enter' }
-    );
-    expect(snooze).toHaveBeenCalledOnce();
-    const deadline: Date = snooze.mock.calls[0][0];
-    expect(
-      Math.abs(deadline.getTime() - Date.now() - 30 * 60_000)
-    ).toBeLessThan(1000);
-    expect(mute).not.toHaveBeenCalled();
-  });
-
-  it('drills into presets on mobile and returns without muting until a choice is made', () => {
-    const snooze = vi.fn();
-    const mute = vi.fn();
-    const close = vi.fn();
-    render(() => (
-      <SoupEntityActionDrawer
-        entity={undefined}
-        open
-        onOpenChange={close}
-        groups={[
-          {
-            items: [
+    <ContextMenu>
+      <ContextMenuTrigger>
+        <span>Row</span>
+      </ContextMenuTrigger>
+      <ContextMenu.Portal>
+        <ContextMenuContent>
+          <SoupEntityActionMenuItems
+            groups={[
               {
-                id: 'mute',
-                label: 'Mute notifications',
-                onClick: () => {},
-                muteMenu: {
-                  label: 'Mute notifications',
-                  unmuteLabel: 'Unmute notifications',
-                  muted: false,
-                  onMute: mute,
-                  onSnooze: snooze,
-                },
+                id: 'notifications',
+                items: [
+                  {
+                    id: 'mute',
+                    label: mute().label,
+                    onClick: () => {},
+                    muteMenu: mute(),
+                  },
+                ],
               },
-            ],
-          },
-        ]}
-      />
-    ));
-    fireEvent.click(screen.getByText('Mute notifications'));
-    expect(close).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText('Back'));
-    expect(mute).not.toHaveBeenCalled();
-    expect(snooze).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText('Mute notifications'));
-    fireEvent.click(screen.getByText('For 30 minutes'));
-    expect(snooze).toHaveBeenCalledOnce();
-    expect(close).toHaveBeenCalledExactlyOnceWith(false);
+            ]}
+          />
+        </ContextMenuContent>
+      </ContextMenu.Portal>
+    </ContextMenu>
+  ));
+  fireEvent.contextMenu(screen.getByText('Row'));
+  const trigger = await screen.findByRole('menuitem', { name: 'Mute' });
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: 'ArrowRight' });
+  const choice = await waitFor(() => {
+    const element = muteChoice('mute');
+    expect(element).not.toBeNull();
+    return element as HTMLElement;
   });
+  choice.focus();
+  return { choice, setMute };
+}
+
+function muteMenu(
+  onMute: (muted: boolean) => void,
+  extra: Partial<NotificationMuteMenuProps> = {}
+): NotificationMuteMenuProps {
+  return {
+    label: 'Mute',
+    unmuteLabel: 'Unmute',
+    muted: false,
+    onMute,
+    onSnooze: () => {},
+    ...extra,
+  };
+}
+
+// If this fails, a refresh of the row while its menu is open takes the
+// keyboard from the choice a person is on, and Enter on it does nothing.
+it('keeps the focused mute choice when the host passes its props again', async () => {
+  const before = vi.fn();
+  const after = vi.fn();
+  const { choice, setMute } = await openMuteChoices(muteMenu(before));
+
+  setMute(muteMenu(after));
+
+  expect(muteChoice('mute')).toBe(choice);
+  expect(document.activeElement).toBe(choice);
+  fireEvent.keyDown(choice, { key: 'Enter' });
+  expect(after).toHaveBeenCalledWith(true);
+  expect(before).not.toHaveBeenCalled();
+});
+
+// If this fails, a choice offered or withdrawn above the focused one makes
+// Enter run its neighbour.
+it('runs the focused choice when Only @mentions comes in above it', async () => {
+  const onMute = vi.fn();
+  const onChange = vi.fn();
+  const { choice, setMute } = await openMuteChoices(muteMenu(onMute));
+
+  setMute(muteMenu(onMute, { mentionsOnly: { active: false, onChange } }));
+
+  expect(muteChoice('mentions-only')).not.toBeNull();
+  expect(document.activeElement).toBe(choice);
+  fireEvent.keyDown(choice, { key: 'Enter' });
+  expect(onMute).toHaveBeenCalledWith(true);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+// If this fails, a refresh during a tap on the phone page replaces the
+// button under the finger, and the tap lands on nothing.
+it('keeps the phone page choice under a tap when its props change', () => {
+  const before = vi.fn();
+  const after = vi.fn();
+  const [mute, setMute] = createSignal(muteMenu(before));
+  render(() => <NotificationMuteOptions {...mute()} />);
+  const choice = muteChoice('mute');
+
+  setMute(muteMenu(after));
+
+  expect(muteChoice('mute')).toBe(choice);
+  choice?.click();
+  expect(after).toHaveBeenCalledWith(true);
+  expect(before).not.toHaveBeenCalled();
 });

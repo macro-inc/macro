@@ -15,12 +15,15 @@ approval, with the steps under [First apply](#first-apply).
 | --- | --- |
 | `bootstrap/state.nix` | The state bucket `macro-observability-k8s-tofu-state`: versioned, encrypted, private, TLS only. Holds the state of both configs. |
 | `modules/network.nix` | Private subnets in us-east-2b (`10.88.16.0/20`) and 2c (`10.88.32.0/20`), on the stack's private route table (its single NAT and S3 gateway endpoint). |
-| `modules/eks.nix` | EKS cluster `observability` (API access entries only, public endpoint limited to given CIDRs, control-plane logs 30 days, standard support only), a managed node group of 3 × m7g.large on AL2023 across 2a/2b/2c, add-ons VPC CNI (network policy on), kube-proxy, Pod Identity agent, CoreDNS, EBS CSI, and one cluster-admin access entry, for the role `observability-eks-admin` ("Cluster access"). |
+| `modules/eks.nix` | EKS cluster `observability` (API access entries only, public endpoint limited to given CIDRs, control-plane logs 30 days, standard support only), managed node groups (`settings.cluster.nodeGroups`, today 6 × m7g.xlarge, two per zone) on AL2023 across 2a/2b/2c, add-ons VPC CNI (network policy on), kube-proxy, Pod Identity agent, CoreDNS, EBS CSI, and one cluster-admin access entry, for the role `observability-eks-admin` ("Cluster access"). |
 | `modules/pod-identity.nix` | One role per service account (below), bound with Pod Identity. |
 | `modules/buckets.nix` | Buckets `macro-observability-k8s-{loki,tempo,mimir}`, configured as the host's buckets. Loki and Tempo use theirs while the cluster is tested and move to the host's at the switch; Mimir keeps its own. |
-| `modules/rds.nix` | Grafana's Postgres 17, db.t4g.micro, Multi-AZ, 20 GiB gp3, reachable only from the cluster security group; its RDS-managed password rotates once a year (first Sunday of January, 05:00–06:00 UTC) instead of every 7 days. |
-| `modules/edge.nix` | IP target groups `obs-k8s-grafana` and `obs-k8s-otlp` and the security group rules ALB → pods on port 8080. At the switch (`settings.switched`), listener rules for `grafana.` and `otlp.macro-internal.com` (priorities 10 and 11). |
+| `modules/rds.nix` | Grafana's Postgres 17, db.t4g.small, Multi-AZ, 20 GiB gp3, reachable only from the cluster security group; its RDS-managed password rotates once a year (first Sunday of January, 05:00–06:00 UTC) instead of every 7 days. |
+| `modules/edge.nix` | IP target groups `obs-k8s-grafana`, `obs-k8s-otlp` and `obs-k8s-argocd` and the security group rules ALB → pods on port 8080. At the switch (`settings.switched`), listener rules for `grafana.`, `otlp.` and `argo.macro-internal.com` (priorities 10, 11 and 12). `argo.` is new, not the stack's (`own`), so this layer also makes its alias record and a DNS-validated certificate added to the stack's listener by SNI. |
+| `modules/private-ingest.nix` | The private path into OTLP ingest for other AWS accounts (`settings.privateIngest`): two /27 subnets of its own in us-east-2a and 2b, an internal Network Load Balancer there with a security group, a TLS listener on 443 with the stack's certificate (it names `otlp.macro-internal.com`), the IP target group `obs-k8s-otlp-private` (edge pods, port 8080, health check `/healthz`), the security group rules NLB → pods, a PrivateLink endpoint service (acceptance required, only `allowedPrincipals`, also offered in `supportedRegions`) and a no-healthy-target alarm. See "Private ingest". |
 | `modules/alarms.nix` | At the switch (`settings.switched`), per target group: no healthy target, and target 5xx, to the stack's alarm topic. |
+| `modules/firehose.nix` | In us-east-1 (production's region, provider `aws.production`): the Amazon Data Firehose stream `observability-cloudwatch-logs`, which posts CloudWatch Logs subscription data to `https://otlp.macro-internal.com/awsfirehose/api/v1/push` (gzip, at least every 60 s, retried 5 minutes), its access key secret `observability/firehose-access-key` (value set by hand, "Secrets"), the failed-records bucket `macro-observability-k8s-firehose-failed` (14 days) and its error log group; the delivery role, and the role CloudWatch Logs passes in a subscription filter (`observability-k8s-cloudwatch-logs`). |
+| `modules/ecs-events.nix` | In us-east-1 (provider `aws.production`): an EventBridge rule for every ECS task that stops (`ECS Task State Change`, `lastStatus` `STOPPED`), the log group `/aws/events/ecs-task-stopped` (14 days) it writes to with the resource policy that lets it, and that group's subscription filter to the Firehose stream, so stop codes, stopped reasons and container exit codes reach Loki (`service_name="aws-events-ecs-task-stopped"`). |
 | `modules/outputs.nix` | Names and ARNs the cluster layer needs; `nix run .#tofu -- main output`. |
 
 `settings.nix` holds every value; change it there, not in the modules.
@@ -37,7 +40,9 @@ stack's tagged buckets) and, for the Mimir backfill, the host's instance role
 OpenTofu only adds resources next to them: route table associations, one
 egress rule on the ALB's security group, which, like the stack's own
 `observability-alb-to-host` rule, Pulumi does not manage inline, and at the
-switch two listener rules (priorities 10 and 11; Pulumi has 1 and 2), plus,
+switch the listener rules (priorities 10 to 12; Pulumi has 1 and 2) and, for
+`argo.macro-internal.com`, a DNS record, its certificate's validation record
+and a listener certificate, plus,
 while `mimirBackfill.enable` is on, a statement in Mimir's bucket policy for
 the host's role. Before the switch nothing in this layer changes how the
 host is served. The Loki and Tempo roles may read and write the host's
@@ -48,15 +53,21 @@ removed first.
 
 ## Contract with the cluster layer
 
-- Pod Identity service accounts: `observability/{loki,tempo,mimir,grafana}`,
+- Pod Identity service accounts: `observability/{loki,tempo,mimir,grafana,cloudwatch-metrics}`,
   `external-secrets/external-secrets`, `kube-system/aws-load-balancer-controller`,
   `kube-system/ebs-csi-controller-sa` (bound by the EBS CSI add-on). Each role
   trusts only its own namespace and service account in this cluster.
+- Grafana may read CloudWatch metrics in us-east-1 and us-east-2, run
+  CloudWatch Logs Insights queries (read-only) on the log groups in
+  `settings.grafanaLogGroups` (us-east-1), and publish to the alarm topic. A
+  rule on another log group adds it there first.
+- cloudwatch-metrics (an Alloy copying CloudWatch metrics into Mimir) may read
+  CloudWatch metrics and resource tags in us-east-1, nothing else.
 - External Secrets may read `observability/prod`, the RDS-managed Grafana
   database secret (`grafana_db_secret_arn` output) and any secret under
   `observability/k8s/` (for cluster-only secrets such as Argo CD's deploy key).
 - The load balancer controller may only describe and register/deregister
-  targets in the two target groups: TargetGroupBinding only, no load balancers
+  targets in this layer's target groups (the ALB's and `obs-k8s-otlp-private`): TargetGroupBinding only, no load balancers
   or security group management. Give it `--aws-vpc-id` and `--aws-region`:
   pods can't reach the node's instance metadata (hop limit 1). The same holds
   for every AWS client in the cluster: give Loki, Tempo, Mimir and External
@@ -74,12 +85,20 @@ removed first.
   zones, spread across both. NetworkPolicies must allow port 8080 from the
   ALB's subnets `10.88.0.0/24` and `10.88.1.0/24` (`alb_source_cidrs`): the
   VPC CNI's policies match addresses, not security groups.
+- The private ingest NLB's target group is the edge's too
+  (`private_ingest_target_group_arn`, binding `otlp-private`), in the same
+  zones; NetworkPolicies must allow port 8080 from its subnets
+  (`private_ingest_source_cidrs`, `10.88.48.0/27` and `10.88.48.32/27`).
 - Grafana's database: `grafana_db_address`, port 5432, database and user
   `grafana`, password from the RDS-managed secret. Connect with TLS
   (`ssl_mode = require`, or `verify-full` with the RDS CA bundle): Postgres 17
   on RDS refuses unencrypted connections. RDS rotates that password
   once a year (`settings.grafanaDb.passwordRotation`, not the 7-day default),
   so Grafana must pick up a changed Secret (refresh it often, restart on change).
+- CloudWatch Logs: a log group in us-east-1 sends to Loki with a subscription
+  filter to `firehose_stream_arn` with role `cloudwatch_logs_role_arn`. The
+  stream posts to the edge's `/awsfirehose/api/v1/push`, which Alloy ingest
+  serves on `macro.ingest.firehosePort` and checks against the OTLP token.
 
 ## Secrets
 
@@ -89,6 +108,28 @@ host stack. RDS generates Grafana's database password into a secret it manages
 keeps its certificate's private key. `nix flake check` fails on any resource
 type or argument that would carry a secret value (`aws_secretsmanager_secret_version`,
 `password`, `secret_string`, ...).
+
+One value is set by hand: Firehose's access key. This layer creates the secret
+`observability/firehose-access-key` in us-east-1 without a value; it holds the
+OTLP token (Doppler `observability/prd` `OTLP_TOKEN`, the cluster's
+`otlp_token`) as `{"api_key": "<token>"}`. Create the secret first, set it, then
+apply the rest:
+
+```sh
+nix run .#tofu -- main apply -target=aws_secretsmanager_secret.firehose_access_key
+doppler secrets get OTLP_TOKEN --project observability --config prd --plain |
+  jq -Rc '{api_key: .}' |
+  aws secretsmanager put-secret-value --region us-east-1 \
+    --secret-id observability/firehose-access-key --secret-string file:///dev/stdin
+nix run .#tofu -- main apply
+```
+
+Alloy accepts one token at a time, and Firehose rereads this secret only now
+and then. When the OTLP token changes, put the new one here first, wait several
+minutes, then change the cluster's `otlp_token`. Posts in between are refused
+(401) and retried for `retrySeconds`; those still refused after that land in
+the failed-records bucket, which keeps them `failedDays` for inspection. There
+is no replay: those events reach only Datadog.
 
 ## Working on it
 
@@ -105,7 +146,8 @@ into `.tofu/<config>/` (gitignored) and runs the flake's OpenTofu there, with th
 AWS provider pinned by the flake. `tofu plan` needs credentials that can read
 the Pulumi stack's resources in us-east-2 (EC2, ELB, Route 53, SNS, Secrets
 Manager describe, EKS add-on versions, `tag:GetResources` for the host's
-buckets, IAM `GetInstanceProfile` for the backfill) and the state bucket. `ReadOnlyAccess` covers all of them.
+buckets, IAM `GetInstanceProfile` for the backfill), this layer's resources in
+us-east-1 (`modules/firehose.nix`) and the state bucket. `ReadOnlyAccess` covers all of them.
 
 ## Preview
 
@@ -156,7 +198,7 @@ Multi-AZ database up to 20.
    and set up as "Cluster access" says:
    ```sh
    # kubeconfig as "Cluster access" says (people: --profile; automation: --role-arn)
-   kubectl get nodes -L topology.kubernetes.io/zone   # 3 Ready, one per zone
+   kubectl get nodes -L topology.kubernetes.io/zone   # 6 Ready, two per zone
    kubectl get pods -n kube-system                     # aws-node, kube-proxy, coredns, ebs-csi, pod identity agent Running
    nix run .#tofu -- main output
    ```
@@ -167,6 +209,34 @@ Later applies are steps 3 to 5. To upgrade Kubernetes, raise
 `settings.cluster.version` by one minor version: one apply upgrades the
 control plane, then the add-ons to that version's defaults and the nodes, one
 at a time.
+
+## Private ingest
+
+Senders in other AWS accounts reach OTLP ingest without the internet through
+`modules/private-ingest.nix`. The sender makes an interface endpoint to the
+endpoint service (output `private_ingest_service_name`; from us-east-1 with
+`service_region = "us-east-2"`) and a private hosted zone in its VPC that
+answers `otlp.macro-internal.com` with that endpoint, so TLS still matches the
+certificate. It authenticates as every sender does, with the OTLP bearer
+token, and the edge serves it the same routes as through the ALB. Only
+`settings.privateIngest.allowedPrincipals` may ask, and each connection waits
+for acceptance:
+
+```sh
+id=$(nix run .#tofu -- main output -raw private_ingest_service_id)
+aws ec2 describe-vpc-endpoint-connections --region us-east-2 \
+  --filters Name=service-id,Values="$id" \
+  --query 'VpcEndpointConnections[].[VpcEndpointId,VpcEndpointOwner,VpcEndpointState]' --output text
+aws ec2 accept-vpc-endpoint-connections --region us-east-2 \
+  --service-id "$id" --vpc-endpoint-ids <vpce-id from the allowed account>
+```
+
+Apply this module before the cluster renders the edge's binding
+`otlp-private`: the load balancer controller's readiness gate holds every
+new edge pod unready while its target group is missing. The cluster renders
+it only with `macro.edge.privateIngest.enable` (`../cluster/env/prod.nix`,
+off), so the cluster side can merge first; flip it in a change of its own
+after this apply.
 
 ## Cluster access
 

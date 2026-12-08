@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE teammate_credit_pause\n            SET paused_plan = $2, paused_period_start = $3\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "teammate_payer_plan",
+            "kind": {
+              "Enum": [
+                "free",
+                "premium",
+                "business",
+                "max"
+              ]
+            }
+          }
+        },
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "103be1ef18cd3d60221ed97188930d32c2ce680bccb8d17cbce0745c387d54b6"
+}

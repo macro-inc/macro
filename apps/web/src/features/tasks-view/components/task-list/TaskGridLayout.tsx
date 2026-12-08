@@ -3,6 +3,8 @@ import {
   createPriorityCollapseController,
   PriorityCollapseOverflowSensor,
 } from '@app/components/priority-collapse/PriorityCollapseOverflowSensor';
+import { TaskTimerCount } from '@app/features/time-tracking/task-timer-count';
+import { t } from '@app/lib/i18n';
 import {
   Entity,
   isProjectContainedEntity,
@@ -15,18 +17,28 @@ import {
 import { SharedBadgeSmall } from '@entity/components/Badges';
 import { NarrowLayout } from '@entity/composed/list-entity/narrow-layout';
 import type { LayoutProps } from '@entity/composed/list-entity/shared';
-import { soupPropertyToProperty } from '@entity/extractors-property';
+import {
+  buildStartDateDefaultProperty,
+  soupPropertyToProperty,
+} from '@entity/extractors-property';
 import { EntityReferenceProperties } from '@entity/extractors-property/entity-reference-properties';
 import { TaskPropertyControl } from '@entity/extractors-property/task-property-control';
 import { getTaskDueDate, isTaskClosed } from '@entity/utils/task-properties';
+import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import { ListPropertyValue } from '@property/component/ListPropertyValue';
 import { Modals } from '@property/component/modal';
 import {
   PropertiesProvider,
   type PropertySaveHandler,
 } from '@property/context/PropertiesContext';
+import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
+import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
+import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { EntityRowTags } from '@property/tags';
 import type { Property, PropertyApiValues } from '@property/types';
+import { isDateProperty } from '@property/utils';
+import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
@@ -82,10 +94,62 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   entity: TaskEntityWithProperties;
   onFilterByTag?: (optionId: string) => void;
   onFilterByAssignee?: (userId: string) => void;
+  onFilterByProject?: (projectId: string) => void;
   compact?: boolean;
   calendar: Accessor<DateBucketBoundaries>;
   referencePropertyIds?: readonly string[];
+  dependencyLoad?: TaskDependencyLoad;
+  showAssignees?: boolean;
+  /** The row's depth in the tree layout, 0 at the top; none in other layouts. */
+  treeDepth?: number;
+  /** Whether the row's subtasks show; none for a row without subtasks. */
+  treeExpanded?: boolean;
+  onTreeToggle?: () => void;
 };
+
+/**
+ * The tree layout's start of a row: the indent for its depth, then the caret
+ * that shows or hides its subtasks. A row without subtasks keeps the caret's
+ * width, so titles at one depth line up.
+ */
+function TaskTreeLead(props: {
+  depth: number;
+  expanded?: boolean;
+  taskName: string;
+  onToggle?: () => void;
+}) {
+  return (
+    <span
+      class="task-tree-lead box-content flex w-4 shrink-0 items-center"
+      style={{ '--task-tree-depth': props.depth }}
+    >
+      <Show when={props.expanded !== undefined}>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-expanded={props.expanded}
+          aria-label={t('viewMenus.subtasksOf', {
+            name: props.taskName || t('entityActions.taskUntitled'),
+          })}
+          class="relative flex size-4 items-center justify-center rounded-xs text-ink-muted after:absolute after:-inset-1 hover:bg-ink/5 hover:text-ink"
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            // The row's own click opens the task.
+            event.stopPropagation();
+            props.onToggle?.();
+          }}
+        >
+          <CaretRightIcon
+            class={cn(
+              'size-4 transition-transform',
+              props.expanded && 'rotate-90'
+            )}
+          />
+        </button>
+      </Show>
+    </span>
+  );
+}
 
 export function TaskGridLayout(props: TaskGridLayoutProps) {
   const entity = () => props.entity;
@@ -109,7 +173,8 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
     TASK_LIST_COLUMNS.filter(
       (column) =>
         (column !== 'indicator' || !props.hideCheckbox) &&
-        (column !== 'initiative' || props.showProject === true)
+        (column !== 'initiative' || props.showProject === true) &&
+        (column !== 'assignees' || props.showAssignees !== false)
     );
   const propertyColumns = () =>
     columns().flatMap((id) =>
@@ -117,6 +182,11 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
         (column) => column.id === id
       )
     );
+
+  const propertyFilter = (id: TaskGridColumn['id']) => {
+    if (id === 'assignees') return props.onFilterByAssignee;
+    if (id === 'initiative') return props.onFilterByProject;
+  };
 
   const saveMutation = useBulkSaveEntityPropertiesMutation();
 
@@ -138,11 +208,37 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
       saveOne(property, { valueType: 'DATE', value: date }),
   };
 
+  // With start dates the due date cell reads as the range and opens the Due
+  // date's own picker.
+  const startDateEnabled = useStartDateEnabled();
+  const startProperty = () => {
+    const property =
+      propertyMap().get(SYSTEM_PROPERTY_IDS.START_DATE) ??
+      buildStartDateDefaultProperty();
+    return isDateProperty(property) ? property : undefined;
+  };
+  const dueDatesText = () => {
+    if (!startDateEnabled()) return undefined;
+    return formatStartDueCompact(
+      startDueOf(startProperty(), propertyMap().get(TASK_DUE_DATE_COLUMN.defId))
+    );
+  };
+  const dueDatesEditor = startDueEditorFor({
+    field: 'due',
+    enabled: startDateEnabled,
+    other: startProperty,
+    saveOther: (property, value) => saveOne(property, value),
+  });
+
   const dueDateClass = () => {
+    const due = propertyMap().get(TASK_DUE_DATE_COLUMN.defId);
     const urgency = taskDueDateUrgency(
       getTaskDueDate(props.entity),
       isTaskClosed(props.entity),
-      props.calendar()
+      props.calendar(),
+      startDateEnabled() && due && isDateProperty(due) && due.hasTime
+        ? { now: Date.now() }
+        : undefined
     );
     return cn({
       'text-failure': urgency === 'danger',
@@ -166,6 +262,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
       <Switch>
         <Match when={props.compact}>
           <NarrowLayout {...props}>
+            <TaskTimerCount taskId={props.entity.id} compact />
             <div class="w-8 min-w-0">
               <ListPropertyValue
                 entityId={props.entity.id}
@@ -174,6 +271,8 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                   buildStubProperty(TASK_DUE_DATE_COLUMN)
                 }
                 class={dueDateClass()}
+                valueText={dueDatesText()}
+                editor={dueDatesEditor}
               />
             </div>
           </NarrowLayout>
@@ -182,6 +281,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
           <Entity.Layout
             class={cn(
               'task-grid-row task-grid-icon-creator w-full min-h-[inherit] items-center text-sm px-2',
+              startDateEnabled() && 'task-grid-dates',
               'gap-2 grid grid-rows-[1fr]'
             )}
             style={taskGridTemplate(columns())}
@@ -224,6 +324,14 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                 class="w-full min-w-0 overflow-hidden"
                 contentClass="flex min-w-full items-center gap-2"
               >
+                <Show when={props.treeDepth !== undefined}>
+                  <TaskTreeLead
+                    depth={props.treeDepth ?? 0}
+                    expanded={props.treeExpanded}
+                    taskName={props.entity.name}
+                    onToggle={props.onTreeToggle}
+                  />
+                </Show>
                 <TaskPropertyControl
                   entity={props.entity}
                   property="priority"
@@ -238,6 +346,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                   <span class="min-w-0 truncate">
                     <Entity.Title entity={props.entity} />
                   </span>
+                  <TaskTimerCount taskId={props.entity.id} />
                   <Show when={props.isShared}>
                     <span class="task-shared-badge hidden shrink-0">
                       <SharedBadgeSmall ownerId={props.entity.ownerId} />
@@ -269,6 +378,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                     <EntityReferenceProperties
                       entity={props.entity}
                       propertyIds={ids()}
+                      dependencyLoad={props.dependencyLoad}
                       compact={false}
                     />
                   )}
@@ -293,14 +403,14 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                   <ListPropertyValue
                     entityId={props.entity.id}
                     class={col.id === 'dueDate' ? dueDateClass() : undefined}
+                    valueText={
+                      col.id === 'dueDate' ? dueDatesText() : undefined
+                    }
+                    editor={col.id === 'dueDate' ? dueDatesEditor : undefined}
                     property={
                       propertyMap().get(col.defId) ?? buildStubProperty(col)
                     }
-                    onFilterByUser={
-                      col.id === 'assignees'
-                        ? props.onFilterByAssignee
-                        : undefined
-                    }
+                    onFilterByEntity={propertyFilter(col.id)}
                   />
                 </Entity.Slot>
               )}
@@ -329,7 +439,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
           </Entity.Layout>
         </Match>
       </Switch>
-      <Suspense>
+      <Suspense fallback={null}>
         <Modals />
       </Suspense>
     </PropertiesProvider>

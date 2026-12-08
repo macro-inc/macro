@@ -55,10 +55,15 @@ export type ComposerFocusRequest = { channelId: string; id: number };
 
 export type SelectChannelOptions = {
   /**
-   * A click or Enter on a row: an already open conversation focuses its
-   * composer again. A newly shown one decides from how it arrived.
+   * Enter on a row: an already open conversation focuses its composer
+   * again. A newly shown one decides from how it arrived.
    */
   focusComposer?: boolean;
+  /**
+   * A preview following the keyboard: when another split already shows the
+   * conversation, this split stays active so the rail keeps its keys.
+   */
+  keepActive?: boolean;
 };
 
 export type ChannelsViewContext = {
@@ -244,7 +249,13 @@ export const [ChannelsViewProvider, useChannelsView] =
           );
           return true;
         }
-        if (mobileLayout() || !selectPreview.canSelect(channel)) return false;
+        if (
+          mobileLayout() ||
+          !selectPreview.canSelect(channel, undefined, {
+            keepActive: options.keepActive,
+          })
+        )
+          return false;
         setComposerFocusRequest(
           options.focusComposer
             ? {
@@ -259,7 +270,8 @@ export const [ChannelsViewProvider, useChannelsView] =
 
       createEffect(
         on(selectedChannel, (channel, previous) => {
-          if (!selectPreview(channel)) {
+          // Back and Forward leave focus in the rail, as a keyboard move does.
+          if (!selectPreview(channel, undefined, { keepActive: true })) {
             if (previous) navigateToChannel(previous, true);
             else
               fireAndForget(

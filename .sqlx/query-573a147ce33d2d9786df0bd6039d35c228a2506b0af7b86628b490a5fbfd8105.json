@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO imap_folder_state (link_id, folder_id, uid_validity, uid_next, messages,\n                highest_modseq, last_full_sync_at, full_sync_due_at)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n            ON CONFLICT (link_id, folder_id) DO UPDATE SET\n                uid_validity = EXCLUDED.uid_validity,\n                uid_next = EXCLUDED.uid_next,\n                messages = EXCLUDED.messages,\n                highest_modseq = EXCLUDED.highest_modseq,\n                last_full_sync_at = EXCLUDED.last_full_sync_at,\n                full_sync_due_at = EXCLUDED.full_sync_due_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "573a147ce33d2d9786df0bd6039d35c228a2506b0af7b86628b490a5fbfd8105"
+}

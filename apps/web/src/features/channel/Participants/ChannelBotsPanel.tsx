@@ -1,8 +1,6 @@
 import { channelWebhookUrl } from '@channel/Bots/webhook';
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import RobotIcon from '@icon/system/regular/robot.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
@@ -10,7 +8,7 @@ import {
   useChannelBotsQuery,
   useRemoveBotFromChannelMutation,
 } from '@queries/channel/channel-bots';
-import { Button, Panel } from '@ui';
+import { Button, Panel, Skeleton } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { BotInviteSelect } from '../Bots/BotInviteSelect';
 import { ChannelBotRow } from './ChannelBotRow';
@@ -59,19 +57,17 @@ export function ChannelBotsPanel(props: {
   const copyWebhook = async () => {
     try {
       await navigator.clipboard.writeText(channelWebhookUrl(props.channelId));
-      toast.success('Webhook URL copied');
+      return true;
     } catch {
       toast.failure('Failed to copy webhook URL');
+      return false;
     }
   };
 
-  const removeBot = (botId: string, name: string) => {
+  const removeBot = (botId: string) => {
     removeBotMutation.mutate(
       { channelId: props.channelId, botId },
-      {
-        onSuccess: () => toast.success(`${name} removed from channel`),
-        onError: () => toast.failure('Failed to remove bot'),
-      }
+      { onError: () => toast.failure('Failed to remove bot') }
     );
   };
 
@@ -79,9 +75,12 @@ export function ChannelBotsPanel(props: {
     <Show
       when={!botsQuery.isLoading}
       fallback={
-        <div class="flex min-h-0 flex-1 items-center justify-center">
-          <LoadingSpinner class="size-9 p-2" />
-        </div>
+        <Skeleton.List
+          label="Loading bots"
+          variant="entity"
+          count={4}
+          class="min-h-0 flex-1"
+        />
       }
     >
       <Show
@@ -110,10 +109,8 @@ export function ChannelBotsPanel(props: {
                 editable={props.editable}
                 removing={removeBotMutation.isPending}
                 onOpen={() => props.onOpenBot(bot.id)}
-                onCopyWebhook={() =>
-                  fireAndForget(copyWebhook(), 'channel-bots')
-                }
-                onRemove={() => removeBot(bot.id, bot.name)}
+                onCopyWebhook={copyWebhook}
+                onRemove={() => removeBot(bot.id)}
               />
             )}
           </For>

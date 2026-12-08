@@ -1,11 +1,22 @@
+import { Result } from 'neverthrow';
+
 /** CRM contact values, independent of the transport schema. */
+export type CrmPhone = { phone: string; formatted: string };
+
 export type CrmContact = {
+  /** Omitted by older servers that do not support phone editing. */
+  phones?: CrmPhone[];
   id: string;
   /** Absent for a contact without a company. */
   companyId?: string | null;
   name?: string | null;
   /** The primary address; absent for a contact added by name alone. */
   email?: string | null;
+  /**
+   * The LinkedIn profile, `https://www.linkedin.com/in/<slug>`; null when
+   * unset. Older servers omit it, and the link can't be set there.
+   */
+  linkedinUrl?: string | null;
   /** Every address, primary first; absent until the contact detail is loaded. */
   emails?: string[];
   /** Server classification; absent until the contact detail is loaded. */
@@ -54,13 +65,80 @@ export function contactCompanySummary(
   return company;
 }
 
+/** Whether the contact is archived, by itself or with its company. */
+export function contactArchived(
+  contact: Pick<CrmContact, 'hidden' | 'companyId' | 'company'>
+): boolean {
+  return contact.hidden || !!contactCompanySummary(contact)?.hidden;
+}
+
 /** What an email edit does with the address it names. */
 export type ContactEmailChange = 'add' | 'remove' | 'primary';
+
+/**
+ * Returns `values` with `primary` first, preserving the relative order of the
+ * rest. Returns the same array when `primary` is already first or absent.
+ */
+export function orderPrimaryFirst(
+  values: string[],
+  primary: string | null | undefined
+): string[] {
+  if (!primary || values.length <= 1) return values;
+  const index = values.indexOf(primary);
+  if (index <= 0) return values;
+  return [values[index], ...values.slice(0, index), ...values.slice(index + 1)];
+}
 
 /** Every address of a contact, primary first, whichever source loaded it. */
 export function contactEmails(
   contact: Pick<CrmContact, 'email' | 'emails'>
 ): string[] {
-  if (contact.emails) return contact.emails;
+  if (contact.emails) return orderPrimaryFirst(contact.emails, contact.email);
   return contact.email ? [contact.email] : [];
+}
+
+/**
+ * Who an email to a company's team goes to: each person's primary address
+ * once, trimmed, skipping people without one.
+ */
+export function teamEmailRecipients(
+  people: readonly Pick<CrmContact, 'email'>[]
+): string[] {
+  const addresses = people
+    .map((person) => person.email?.trim() ?? '')
+    .filter((email) => email.length > 0);
+  return [...new Set(addresses)];
+}
+
+const decodeSlug = Result.fromThrowable(decodeURIComponent);
+
+/** How a LinkedIn profile link reads on screen: `linkedin.com/in/<slug>`. */
+export function linkedinLinkLabel(url: string): string {
+  const label = url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+  return decodeSlug(label).unwrapOr(label);
+}
+
+export type ContactCardDestination =
+  | { kind: 'contact'; id: string }
+  | { kind: 'linkedin'; url: string }
+  | { kind: 'phone'; url: string; formatted: string };
+
+/** Loaded contact data must stop exposing destinations as soon as CRM access is revoked. */
+export function contactCardDestinations(
+  contact: Pick<CrmContact, 'id' | 'linkedinUrl' | 'phones'> | null | undefined,
+  allowed: boolean
+): ContactCardDestination[] {
+  if (!allowed || !contact) return [];
+  const destinations: ContactCardDestination[] = [
+    { kind: 'contact', id: contact.id },
+  ];
+  if (contact.linkedinUrl)
+    destinations.push({ kind: 'linkedin', url: contact.linkedinUrl });
+  for (const phone of contact.phones ?? [])
+    destinations.push({
+      kind: 'phone',
+      url: `tel:${phone.phone}`,
+      formatted: phone.formatted,
+    });
+  return destinations;
 }

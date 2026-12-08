@@ -12,10 +12,14 @@ mod transaction;
 
 use crate::outbound::email_api::GmailApi;
 use crate::outbound::persistence_error::InboxPersistenceError;
-use email::domain::backfill_jobs::worker::*;
-use email_api_client::domain::models::{EmailApiError, MessageWithCalendarParts};
+use email_api_client_core::models::{EmailApiError, MessageWithCalendarParts};
+use email_core::backfill_jobs::worker::*;
+use email_core::mailbox::inbox_sync::ThreadReindexQueue;
+use email_types::service::backfill::{
+    BackfillPubsubMessage, PopulateCrmContactPayload, PopulateCrmPolicyPayload,
+};
 use futures::future::BoxFuture;
-use models_email::service::backfill::BackfillPubsubMessage;
+use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 pub(crate) type Backfill = BackfillService<
@@ -30,7 +34,11 @@ pub(crate) struct PgBackfillWorker {
     pub jobs: super::PgBackfillJobs,
 }
 pub(crate) struct GmailBackfill(pub GmailApi);
-pub(crate) struct BackfillSqs(pub sqs_client::SQS);
+/// Backfill's queue, and the CRM population requests its stored mail makes.
+pub(crate) struct BackfillSqs(
+    pub sqs_client::SQS,
+    pub crate::outbound::crm_population::CrmPopulation,
+);
 pub(crate) struct BackfillWorkerEffects {
     pub invitation_extractor: crate::composition::workers::EmailInvitationExtractor,
     pub db: sqlx::PgPool,
@@ -42,8 +50,8 @@ pub(crate) struct BackfillWorkerEffects {
     pub connection_gateway_client: connection_gateway_client::client::ConnectionGatewayClient,
     pub dss_client: document_storage_service_client::DocumentStorageServiceClient,
     pub system_properties_service: std::sync::Arc<
-        system_properties::SystemPropertiesServiceImpl<
-            system_properties::PgSystemPropertiesRepository,
+        system_properties_core::service::SystemPropertiesServiceImpl<
+            system_properties_outbound::pgpool::PgSystemPropertiesRepository,
         >,
     >,
     pub macro_event_broker: crate::composition::workers::PubSubEventBroker,
@@ -54,7 +62,7 @@ impl BackfillGmail for GmailBackfill {
     fn labels(
         &self,
         link: Uuid,
-    ) -> BoxFuture<'_, Result<Vec<models_email::service::label::Label>, EmailApiError>> {
+    ) -> BoxFuture<'_, Result<Vec<email_types::service::label::Label>, EmailApiError>> {
         Box::pin(self.0.list_labels(link))
     }
     fn thread_count(&self, link: Uuid) -> BoxFuture<'_, Result<u64, EmailApiError>> {
@@ -67,8 +75,7 @@ impl BackfillGmail for GmailBackfill {
         limit: u32,
         next: Option<&'a str>,
         labels: &'a [&'a str],
-    ) -> BoxFuture<'a, Result<email_api_client::domain::models::ThreadListPage, EmailApiError>>
-    {
+    ) -> BoxFuture<'a, Result<email_api_client_core::models::ThreadListPage, EmailApiError>> {
         Box::pin(self.0.list_threads(link, limit, next, labels))
     }
     fn list_messages<'a>(
@@ -95,6 +102,20 @@ impl BackfillGmail for GmailBackfill {
     }
 }
 
+impl ThreadReindexQueue for BackfillSqs {
+    type ReindexError = InboxPersistenceError;
+
+    async fn enqueue_thread_reindex(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        threads: Vec<Uuid>,
+    ) -> Result<(), Self::ReindexError> {
+        crate::outbound::thread_reindex::enqueue(&self.0, owner, threads)
+            .await
+            .map_err(Into::into)
+    }
+}
+
 impl BackfillQueue for BackfillSqs {
     type Err = InboxPersistenceError;
     async fn enqueue(&self, data: BackfillPubsubMessage) -> Result<(), Self::Err> {
@@ -111,6 +132,31 @@ impl BackfillQueue for BackfillSqs {
     ) -> Result<(), Self::Err> {
         self.0
             .defer_email_backfill_message(data, seconds, deferrals)
+            .await
+            .map_err(Into::into)
+    }
+    async fn request_crm_population(
+        &self,
+        link_id: Uuid,
+        contacts: Vec<PopulateCrmContactPayload>,
+    ) -> Result<(), Self::Err> {
+        self.1.request(link_id, contacts).await.map_err(Into::into)
+    }
+    async fn enqueue_crm_policy_page(
+        &self,
+        page: PopulateCrmPolicyPayload,
+    ) -> Result<(), Self::Err> {
+        email_core::crm_population::queue_policy_page(&self.1.queue, page)
+            .await
+            .map_err(Into::into)
+    }
+
+    async fn enqueue_crm_contacts(
+        &self,
+        link_id: Uuid,
+        contacts: Vec<PopulateCrmContactPayload>,
+    ) -> Result<(), Self::Err> {
+        email_core::crm_population::queue_contacts(&self.1.queue, link_id, contacts)
             .await
             .map_err(Into::into)
     }
