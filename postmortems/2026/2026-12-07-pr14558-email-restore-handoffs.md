@@ -15,10 +15,6 @@ paths:
   - "apps/web/src/lib/queries/soup/graphql/create-soup-live-query.ts"
   - "apps/web/src/lib/queries/soup/graphql/email-restore-rows.ts"
   - "apps/web/src/lib/queries/soup/graphql/items.test.ts"
-  - "apps/web/src/lib/urql-solid/create-urql-infinite-query.test.tsx"
-  - "apps/web/src/lib/urql-solid/index.ts"
-  - "apps/web/src/lib/urql-solid/infinite-query-observer.ts"
-  - "apps/web/src/lib/urql-solid/types.ts"
   - "apps/web/tests/functional/mail-cache/fixtures.ts"
   - "apps/web/tests/functional/mail-cache/harness.tsx"
   - "apps/web/tests/functional/mail-cache/index.html"
@@ -55,7 +51,7 @@ Fixture-only browser rechecks recorded row membership, scroll position, server r
 
 ## Prevention
 
-List-query regressions in `items.test.ts` cover both handoff directions across blocked evaluation and hold release, verify unrelated removals, ordering, and later coherent exclusions, keep mixed/retained rows ineligible as cache restore snapshots, bound N/2N reads to the visible window, and separate non-blocking background catch-up failures from explicit continuation and first-page errors. The CI-wired functional browser suite (`optimistic-mutations.spec.ts`) runs the real cache worker with shared Vite config and checks observed row membership snapshots, final ordering, and cache errors through completed local settlement.
+List-query regressions in `items.test.ts` cover both handoff directions across blocked evaluation and hold release, verify unrelated removals, ordering, and later coherent exclusions, keep mixed/retained rows ineligible as cache restore snapshots, bound N/2N reads to the visible window, and keep background catch-up failures non-blocking while surfacing explicit continuation failures and pre-existing first-page refresh errors. The CI-wired functional browser suite (`optimistic-mutations.spec.ts`) runs the real cache worker with shared Vite config and checks observed row membership snapshots, final ordering, and cache errors through completed local settlement.
 
 ## Prior art
 

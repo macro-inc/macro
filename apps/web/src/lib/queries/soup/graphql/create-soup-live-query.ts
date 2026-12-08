@@ -61,10 +61,7 @@ import {
 } from '../../../urql-solid/paged-network-revalidation';
 import { lastSendOrder } from '../../../urql-solid/send-order';
 import { TRACE_PARENT_CONTEXT_KEY } from '../../../urql-solid/trace-parent-exchange';
-import type {
-  UrqlInfiniteData,
-  UrqlInfiniteQueryPageError,
-} from '../../../urql-solid/types';
+import type { UrqlInfiniteData } from '../../../urql-solid/types';
 import { cacheReadSummary, type NextPageSkip } from '../../cache-read';
 import {
   pendingEmailTrashKeys,
@@ -517,6 +514,8 @@ export function createSoupLiveQuery(
   // The server page fetched only to keep the server pages as deep as a local
   // Mail list (fetchNextPage). It never takes over from that list.
   let inStepPageIndex: number | undefined;
+  let explicitServerNextPageInFlight = 0;
+  let backgroundServerNextPageInFlight = 0;
   let staleFallbackStartedAt: number | undefined;
 
   const recordAuthority = (
@@ -896,17 +895,66 @@ export function createSoupLiveQuery(
       }
     )
   );
+  const backgroundOnlyNextPage = () =>
+    explicitServerNextPageInFlight === 0 &&
+    backgroundServerNextPageInFlight > 0;
+  // Classify server continuation failures as background catch-up vs explicit
+  // Load More. Background ownership stays sticky across live re-executions and
+  // first-page refreshes while the failed continuation persists, keeps its
+  // stale error hidden while a subsequent retry is in flight, and never claims
+  // an error that already existed before catch-up started.
+  const backgroundNextPageFailure = createMemo<{
+    owned: boolean;
+    staleError?: CombinedError;
+    unownedError?: CombinedError;
+  }>(
+    (previous) => {
+      const nextError = query.error;
+      const fetchingNext = query.isFetchingNextPage;
 
-  const activePageErrors = (): readonly UrqlInfiniteQueryPageError[] => {
+      if (!nextError)
+        return { owned: fetchingNext && backgroundOnlyNextPage() };
+
+      if (query.isFetchNextPageError) {
+        if (explicitServerNextPageInFlight > 0) {
+          return { owned: false, unownedError: nextError };
+        }
+        if (!previous.owned && previous.unownedError === nextError) {
+          return previous;
+        }
+        if (backgroundServerNextPageInFlight > 0 || previous.owned) {
+          return { owned: true, staleError: nextError };
+        }
+        return { owned: false, unownedError: nextError };
+      }
+
+      if (fetchingNext) {
+        if (previous.owned && previous.staleError === nextError) {
+          return previous;
+        }
+        if (previous.owned && backgroundOnlyNextPage()) {
+          return { owned: true, staleError: nextError };
+        }
+      }
+
+      return { owned: false, unownedError: nextError };
+    },
+    { owned: false },
+    {
+      equals: (prev, next) =>
+        prev.owned === next.owned &&
+        prev.staleError === next.staleError &&
+        prev.unownedError === next.unownedError,
+    }
+  );
+
+  const activeQueryError = (): CombinedError | undefined => {
     const chain = readChain();
-    if (!query.error || !chain || errorInputKey() !== inputKey()) return [];
+    if (!query.error || !chain || errorInputKey() !== inputKey()) return;
     // A direct read that fails waits for the cache: its error isn't the list's.
-    if (chain.direct && !landedDirect()) return [];
-    return query.pageErrors;
+    if (chain.direct && !landedDirect()) return;
+    return query.error;
   };
-
-  const activeQueryError = (): CombinedError | undefined =>
-    activePageErrors()[0]?.error;
 
   const isEnabled = () =>
     cacheFirstEntities()
@@ -1713,7 +1761,14 @@ export function createSoupLiveQuery(
       });
       return false;
     }
-    await query.fetchNextPage({ background: origin === 'background' });
+    if (origin === 'explicit') explicitServerNextPageInFlight += 1;
+    else backgroundServerNextPageInFlight += 1;
+    try {
+      await query.fetchNextPage();
+    } finally {
+      if (origin === 'explicit') explicitServerNextPageInFlight -= 1;
+      else backgroundServerNextPageInFlight -= 1;
+    }
     return true;
   };
 
@@ -1774,31 +1829,21 @@ export function createSoupLiveQuery(
       localMailPagination()
   );
   const error = (): CombinedError | undefined => {
-    const errors = activePageErrors();
-    // An explicit continuation failure surfaces its own error even when page 0
-    // retains an older error or an orphaned page has a background failure.
-    const explicit = errors.findLast(
-      (entry) => entry.source === 'continuation'
-    );
-    if (explicit) return explicit.error;
-
-    // Background catch-up pages kept in step behind a local Mail list are
-    // retried on the next Load More and must never replace or block the list.
-    const visible = errors.find(
-      (entry) => entry.source !== 'background-continuation'
-    );
-    if (!visible) return undefined;
-
+    const error = activeQueryError();
+    // A local Mail list pages from the cache; the server page kept in step
+    // behind it is retried on the next scroll and must not replace the list.
+    if (error && localMailPagination() && backgroundNextPageFailure().owned)
+      return undefined;
     // A background transport failure must not replace usable current-query
     // cache results (including an empty result) with the full-screen error state.
     // A normalized page is usable before local reconciliation finishes. Keep
     // server responses, uncached queries and failed continuation reads visible;
     // previous-filter or previous-generation pages are not fallback evidence.
     if (
-      (visible.source === 'first-page' || visible.source === 'chain') &&
-      isResponseFreeNetworkError(visible.error) &&
+      isResponseFreeNetworkError(error) &&
       options().enabled !== false &&
       isSupported() &&
+      !query.isFetchNextPageError &&
       (displayLocalProjection() ||
         (query.data !== undefined &&
           baselineCurrent() &&
@@ -1806,7 +1851,7 @@ export function createSoupLiveQuery(
     ) {
       return undefined;
     }
-    return visible.error;
+    return error ?? undefined;
   };
   createComputed(
     on(error, (queryError) => {
