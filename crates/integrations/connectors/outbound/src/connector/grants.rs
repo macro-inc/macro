@@ -58,6 +58,11 @@ pub(crate) struct StoredGrant {
     pub(crate) provider_id: String,
     /// Its status.
     pub(crate) status: GrantStatus,
+    /// Whether a call was refused for a missing scope since the last
+    /// connect: the next connect is a step-up merged into this grant.
+    pub(crate) wants_step_up: bool,
+    /// The scopes those refusals named, asked for in that step-up.
+    pub(crate) wanted_scopes: Vec<String>,
 }
 
 /// `connector_grants`, sealing refresh tokens with KMS.
@@ -138,6 +143,8 @@ impl GrantsRepo {
                 kms_key_id = EXCLUDED.kms_key_id,
                 encryption_version = EXCLUDED.encryption_version,
                 status = 'active',
+                wanted_scopes = '{}',
+                wants_step_up = FALSE,
                 updated_at = NOW()
             WHERE connector_grants.user_id = EXCLUDED.user_id
             "#,
@@ -166,7 +173,7 @@ impl GrantsRepo {
     ) -> Result<Vec<StoredGrant>, Report> {
         let rows = sqlx::query!(
             r#"
-            SELECT grant_id, provider_id, status
+            SELECT grant_id, provider_id, status, wanted_scopes, wants_step_up
             FROM connector_grants
             WHERE user_id = $1 AND grant_id = ANY($2)
             "#,
@@ -182,9 +189,38 @@ impl GrantsRepo {
                     grant_id: GrantId::parse(row.grant_id).ok()?,
                     provider_id: row.provider_id,
                     status: GrantStatus::parse(&row.status),
+                    wants_step_up: row.wants_step_up,
+                    wanted_scopes: row.wanted_scopes,
                 })
             })
             .collect())
+    }
+
+    /// Record that a call through the grant was refused for missing scopes
+    /// (`needed`, possibly none named): the next connect steps it up.
+    #[tracing::instrument(skip_all, fields(grant_id = %grant_id, needed = needed.len()), err)]
+    pub(crate) async fn want_scopes(
+        &self,
+        grant_id: &GrantId,
+        needed: &[String],
+    ) -> Result<(), Report> {
+        sqlx::query!(
+            r#"
+            UPDATE connector_grants
+            SET wanted_scopes = ARRAY(
+                    SELECT DISTINCT scope FROM unnest(wanted_scopes || $2::TEXT[]) AS scope
+                    ORDER BY scope
+                ),
+                wants_step_up = TRUE,
+                updated_at = NOW()
+            WHERE grant_id = $1
+            "#,
+            grant_id.as_str(),
+            needed,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     /// The refresh token of the user's grant, when it is theirs.

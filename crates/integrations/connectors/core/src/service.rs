@@ -663,7 +663,10 @@ fn refusal_error(report: rootcause::Report) -> ConnectorsError {
         | SourceRefusal::Unsupported(key @ ConnectorKey::Server(_)) => {
             ConnectorsError::NotFound(key)
         }
-        SourceRefusal::NeedsReauth(key) => ConnectorsError::NeedsReauth(key),
+        // Both are answered the same way: connect the app again.
+        SourceRefusal::NeedsReauth(key) | SourceRefusal::NeedsScope(key) => {
+            ConnectorsError::NeedsReauth(key)
+        }
         SourceRefusal::Unsupported(ConnectorKey::App(app)) => ConnectorsError::UnknownApp(app),
         SourceRefusal::NonPublic(url) => ConnectorsError::NonPublicServer(url),
         SourceRefusal::EmptyName => ConnectorsError::EmptyName,
@@ -708,16 +711,21 @@ impl<Runtime: McpRuntime> McpConnectionsService for Connectors<Runtime> {
         let dials = connections.iter().map(|handle| async move {
             handle
                 .connection()
-                .dial()
+                .dial_servers()
                 .await
                 .inspect_err(|error| {
                     tracing::warn!(connector = %handle.key(), error = ?error, "could not dial a connection; leaving its tools out");
                 })
-                .ok()
-                .map(|client| DialedServer {
-                    name: handle.name().to_owned(),
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(server, client)| DialedServer {
+                    name: match server {
+                        Some(server) => format!("{} {server}", handle.name()),
+                        None => handle.name().to_owned(),
+                    },
                     client,
                 })
+                .collect::<Vec<_>>()
         });
         let servers: Vec<DialedServer<Runtime::Server>> = futures::future::join_all(dials)
             .await

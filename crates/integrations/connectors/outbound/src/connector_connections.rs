@@ -45,7 +45,7 @@ pub(crate) struct ConnectionRow {
     /// The user holding it.
     pub(crate) user: MacroUserIdStr<'static>,
     /// The slug it is stored under, e.g. `slack_v2`.
-    pub(crate) app_slug: String,
+    pub(crate) provider_id: String,
     /// The display name.
     pub(crate) server_name: String,
     /// Where the provider keeps the grant.
@@ -79,10 +79,10 @@ impl ConnectionsRepo {
             .map_err(Report::new)?;
         let rows = sqlx::query!(
             r#"
-            SELECT user_id, app_slug, server_name, grant_id, enabled
+            SELECT user_id, provider_id, server_name, grant_id, enabled
             FROM connector_connections
             WHERE user_id = $1
-            ORDER BY app_slug
+            ORDER BY provider_id
             "#,
             user.as_ref(),
         )
@@ -96,7 +96,7 @@ impl ConnectionsRepo {
             .map(|row| {
                 Ok(ConnectionRow {
                     user: parse_user(&row.user_id)?,
-                    app_slug: row.app_slug,
+                    provider_id: row.provider_id,
                     server_name: row.server_name,
                     grant_id: row.grant_id,
                     enabled: row.enabled,
@@ -127,7 +127,7 @@ impl ConnectionsRepo {
             r#"
             SELECT DISTINCT user_id
             FROM connector_connections
-            WHERE app_slug = ANY($1) AND enabled
+            WHERE provider_id = ANY($1) AND enabled
             ORDER BY user_id
             "#,
             &slugs,
@@ -153,17 +153,17 @@ impl ConnectionsRepo {
 
     /// Store the app's current grant, preserving its display name and enabling it.
     /// Replacing this pointer never revokes the previous grant.
-    #[tracing::instrument(skip_all, fields(app = %row.app_slug), err)]
+    #[tracing::instrument(skip_all, fields(app = %row.provider_id), err)]
     pub(crate) async fn put(&self, row: &ConnectionRow) -> Result<(), Report> {
         sqlx::query!(
             r#"
-            INSERT INTO connector_connections (user_id, app_slug, server_name, grant_id, enabled)
+            INSERT INTO connector_connections (user_id, provider_id, server_name, grant_id, enabled)
             VALUES ($1, $2, $3, $4, TRUE)
-            ON CONFLICT (user_id, app_slug) DO UPDATE
+            ON CONFLICT (user_id, provider_id) DO UPDATE
             SET grant_id = EXCLUDED.grant_id, enabled = TRUE, updated_at = NOW()
             "#,
             row.user.as_ref(),
-            row.app_slug,
+            row.provider_id,
             row.server_name,
             row.grant_id,
         )
@@ -187,7 +187,7 @@ impl ConnectionsRepo {
             r#"
             UPDATE connector_connections
             SET enabled = $3, updated_at = NOW()
-            WHERE user_id = $1 AND app_slug = ANY($2)
+            WHERE user_id = $1 AND provider_id = ANY($2)
             "#,
             user.as_ref(),
             &slugs,
@@ -213,7 +213,7 @@ impl ConnectionsRepo {
             r#"
             UPDATE connector_connections
             SET server_name = $3, updated_at = NOW()
-            WHERE user_id = $1 AND app_slug = ANY($2)
+            WHERE user_id = $1 AND provider_id = ANY($2)
             "#,
             user.as_ref(),
             &slugs,
@@ -237,7 +237,7 @@ impl ConnectionsRepo {
         sqlx::query!(
             r#"
             DELETE FROM connector_connections
-            WHERE user_id = $1 AND app_slug = ANY($2)
+            WHERE user_id = $1 AND provider_id = ANY($2)
             "#,
             user.as_ref(),
             &slugs,

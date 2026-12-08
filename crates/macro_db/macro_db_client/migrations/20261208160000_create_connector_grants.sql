@@ -13,6 +13,12 @@ CREATE TABLE connector_grants (
     encryption_version SMALLINT NOT NULL,
     status TEXT NOT NULL DEFAULT 'active'
         CONSTRAINT connector_grants_status_check CHECK (status IN ('active', 'needs_reauth')),
+    -- Scopes a call needed that the grant lacks (the connector's
+    -- missing_scope answer); the next connect asks for them, merged into this
+    -- grant (step-up), and clears them.
+    wanted_scopes TEXT[] NOT NULL DEFAULT '{}',
+    -- Whether a call was refused for a missing scope since the last connect.
+    wants_step_up BOOLEAN NOT NULL DEFAULT FALSE,
     -- The last event sequence applied (the connector's per-grant `seq`).
     event_seq BIGINT NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

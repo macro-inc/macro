@@ -2,7 +2,7 @@
 //! and status live in `connector_grants`.
 
 use super::access::ConnectorAccess;
-use super::apps::{app_of, connect_provider, mcp_server, surfaces, surfaces_of};
+use super::apps::{app_of, connect_provider, mcp_servers, surfaces, surfaces_of};
 use super::connection::{ConnectorApp, GrantConnection};
 use super::flows::{Flow, Flows};
 use super::grants::{GrantStatus, StoredGrant};
@@ -80,10 +80,12 @@ impl ConnectorSource {
         grant: Option<&StoredGrant>,
         catalog: &[ConnectorProvider],
     ) -> Result<SourceConnection<McpServer>, Report> {
-        let app = ConnectorId::parse(&row.app_slug).map_err(Report::new)?;
+        let app = ConnectorId::parse(&row.provider_id).map_err(Report::new)?;
         let key = ConnectorKey::App(app);
         // A surviving row with no grant needs reconnecting.
-        let mcp_server = grant.and_then(|grant| mcp_server(&grant.provider_id, catalog));
+        let mcp_servers = grant
+            .map(|grant| mcp_servers(&grant.provider_id, catalog))
+            .unwrap_or_default();
         let provider = grant
             .map(|grant| grant.provider_id.clone())
             .unwrap_or_default();
@@ -104,12 +106,12 @@ impl ConnectorSource {
             grant_id,
             key.clone(),
             provider,
-            mcp_server,
+            mcp_servers,
         ))));
         Ok(SourceConnection {
             source: SourceKind::ConnectV2,
             key,
-            source_id: row.app_slug,
+            source_id: row.provider_id,
             name: row.server_name,
             enabled: row.enabled,
             grant: grant_state,
@@ -118,34 +120,50 @@ impl ConnectorSource {
         })
     }
 
-    /// The grant a connect to `app` through `provider` reconnects: the
-    /// user's grant for it that needs reauthorizing, if any.
+    /// The grant a connect to `app` through `provider` acts on, and how:
+    /// the user's grant that needs reauthorizing is replaced (a reconnect);
+    /// a working grant gets the scopes calls were refused for merged in (a
+    /// step-up), so the provider stays one connection and one grant.
     async fn grant_to_reconnect(
         &self,
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
         provider: &str,
-    ) -> Result<Option<GrantId>, Report> {
+    ) -> Result<Option<(GrantId, GrantAction, Vec<String>)>, Report> {
         let slugs = catalog::slugs_of(app);
         let ids: Vec<String> = self
             .repo
             .list(user)
             .await?
             .into_iter()
-            .filter(|row| slugs.contains(&row.app_slug.as_str()))
+            .filter(|row| slugs.contains(&row.provider_id.as_str()))
             .map(|row| row.grant_id)
             .collect();
         if ids.is_empty() {
             return Ok(None);
         }
-        Ok(self
+        let grants: Vec<StoredGrant> = self
             .access
             .grants()
             .of_user(user, &ids)
             .await?
             .into_iter()
-            .find(|grant| grant.provider_id == provider && grant.status == GrantStatus::NeedsReauth)
-            .map(|grant| grant.grant_id))
+            .filter(|grant| grant.provider_id == provider)
+            .collect();
+        if let Some(dead) = grants
+            .iter()
+            .find(|grant| grant.status == GrantStatus::NeedsReauth)
+        {
+            return Ok(Some((
+                dead.grant_id.clone(),
+                GrantAction::Replace,
+                Vec::new(),
+            )));
+        }
+        Ok(grants
+            .into_iter()
+            .next()
+            .map(|grant| (grant.grant_id, GrantAction::Merge, grant.wanted_scopes)))
     }
 
     async fn remove_revoking(
@@ -162,7 +180,7 @@ impl ConnectorSource {
             .list(user)
             .await?
             .iter()
-            .filter(|row| slugs.contains(&row.app_slug.as_str()))
+            .filter(|row| slugs.contains(&row.provider_id.as_str()))
         {
             // Best effort, a grant the connector couldn't delete counts as
             // failed at the vendor and the row goes; required, it keeps the
@@ -231,7 +249,7 @@ impl Source<McpServer> for ConnectorSource {
 
     /// Push the authorization request (PAR, PKCE), keep the flow under its
     /// `state`, and send the browser to the connector's authorize page.
-    #[tracing::instrument(name = "connector.start_connect", skip(self, user), fields(key = %key, provider = tracing::field::Empty, reconnect = tracing::field::Empty), err)]
+    #[tracing::instrument(name = "connector.start_connect", skip(self, user), fields(key = %key, provider = tracing::field::Empty, reconnect = tracing::field::Empty, action = tracing::field::Empty), err)]
     async fn start_connect(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -246,11 +264,17 @@ impl Source<McpServer> for ConnectorSource {
         let client = self.access.client().await?;
         let state = random_state();
         let pkce = Pkce::generate();
-        // Reconnecting a connection whose grant needs reauthorizing replaces
-        // that grant, so the connector keeps its id. Any other connect asks
-        // for a fresh grant.
+        // Reconnecting a grant that needs reauthorizing replaces it, and
+        // connecting again over a working grant steps it up (the scopes
+        // calls were refused for, merged in): either way the connector keeps
+        // the grant's id. A first connect asks for a fresh grant.
         let held = self.grant_to_reconnect(user, app, &provider.id).await?;
-        let details = [ConnectionDetail::provider(provider.id.clone())];
+        let mut detail = ConnectionDetail::provider(provider.id.clone());
+        if let Some((_, GrantAction::Merge, wanted)) = &held {
+            detail.scopes = wanted.clone();
+        }
+        let details = [detail];
+        let fresh_details = [ConnectionDetail::provider(provider.id.clone())];
         fn request<'a>(
             redirect_uri: &'a url::Url,
             state: &'a Secret,
@@ -269,14 +293,15 @@ impl Source<McpServer> for ConnectorSource {
         let redirect_uri = &self.access.config().redirect_uri;
         let mut replacing = None;
         let mut pushed = None;
-        if let Some(grant_id) = &held {
+        if let Some((grant_id, action, _)) = &held {
+            tracing::Span::current().record("action", action.as_str());
             match client
                 .push_authorization_request(&request(
                     redirect_uri,
                     &state,
                     &pkce.challenge,
                     &details,
-                    Some((grant_id, GrantAction::Replace)),
+                    Some((grant_id, *action)),
                 ))
                 .await
             {
@@ -301,7 +326,7 @@ impl Source<McpServer> for ConnectorSource {
                     redirect_uri,
                     &state,
                     &pkce.challenge,
-                    &details,
+                    &fresh_details,
                     None,
                 ))
                 .await
@@ -413,7 +438,7 @@ impl Source<McpServer> for ConnectorSource {
             .map_or_else(|| app.as_str().to_owned(), |provider| provider.name.clone());
         let row = ConnectionRow {
             user: user.clone(),
-            app_slug: app.as_str().to_owned(),
+            provider_id: app.as_str().to_owned(),
             server_name: name,
             grant_id: grant_id.as_str().to_owned(),
             enabled: true,
@@ -511,7 +536,8 @@ impl Source<McpServer> for ConnectorSource {
     }
 }
 
-/// The apps the connector serves, for the catalog of a user on ConnectV2.
+/// The apps the connector serves, for the catalog of a user on ConnectV2:
+/// one per provider, whatever products its client covers.
 pub(crate) struct ConnectorCatalog(pub(crate) Arc<ConnectorAccess>);
 
 #[async_trait::async_trait]
@@ -523,10 +549,6 @@ impl ConnectorAppCatalog for ConnectorCatalog {
             let Some(app) = app_of(&provider.id) else {
                 continue;
             };
-            // One entry per app, named by the provider a connect goes through.
-            if connect_provider(&app, &providers).is_none_or(|chosen| chosen.id != provider.id) {
-                continue;
-            }
             apps.push(ConnectorCatalogApp {
                 ids: vec![app],
                 name: provider.name.clone(),

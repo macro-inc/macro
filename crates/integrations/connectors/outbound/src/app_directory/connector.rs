@@ -1,6 +1,6 @@
-//! The catalog for a user on the ConnectV2 rollout (`connect-v2`): the apps
-//! the connector service serves, and GitHub, Macro's own (the account link).
-//! No Pipedream directory and no native overlays.
+//! The catalog for a user on the ConnectV2 rollout (`connect-v2`): one entry
+//! per connector provider (one OAuth client, one grant), and GitHub, Macro's
+//! own (the account link). No Pipedream directory and no native overlays.
 //!
 //! [`FlaggedAppDirectory`] picks per user: the flag off (or unreadable, or a
 //! process without the connector) answers exactly as the catalog did before
@@ -74,7 +74,7 @@ impl ConnectorAppDirectory {
                 if *id == github {
                     continue;
                 }
-                let shipped = self.shipped.get(id);
+                let shipped = shipped_match(&self.shipped, id);
                 let categories = shipped
                     .map(|shipped| shipped.categories.clone())
                     .unwrap_or_default();
@@ -109,6 +109,19 @@ impl ConnectorAppDirectory {
         });
         Ok(apps)
     }
+}
+
+/// Macro's shipped metadata for a provider, where one entry clearly is it:
+/// its id, read as a slug (`-` as `_`), with or without an `-mcp` suffix.
+/// Anything else keeps the provider's own name and icon only.
+fn shipped_match<'a>(shipped: &'a ShippedMetadata, id: &ConnectorId) -> Option<&'a CatalogApp> {
+    let slug = id.as_str();
+    let plain = slug.strip_suffix("-mcp").unwrap_or(slug).replace('-', "_");
+    shipped.get(id).or_else(|| {
+        ConnectorId::parse(&plain)
+            .ok()
+            .and_then(|plain| shipped.get(&plain))
+    })
 }
 
 #[async_trait::async_trait]

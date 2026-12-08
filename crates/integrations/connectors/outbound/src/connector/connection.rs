@@ -36,9 +36,9 @@ pub(crate) struct GrantConnection {
     key: ConnectorKey,
     /// The grant's provider: the `<provider>` of its proxy paths.
     provider: String,
-    /// The MCP server the grant is dialed at, by name; `None` when the
-    /// catalog lists none for its provider.
-    mcp_server: Option<String>,
+    /// The MCP servers the grant reaches, by name, as the catalog lists
+    /// them for its provider.
+    mcp_servers: Vec<String>,
 }
 
 impl GrantConnection {
@@ -48,7 +48,7 @@ impl GrantConnection {
         grant_id: GrantId,
         key: ConnectorKey,
         provider: String,
-        mcp_server: Option<String>,
+        mcp_servers: Vec<String>,
     ) -> Self {
         Self {
             access,
@@ -56,21 +56,45 @@ impl GrantConnection {
             grant_id,
             key,
             provider,
-            mcp_server,
+            mcp_servers,
         }
     }
 
-    /// Where the grant's MCP server is reached through the proxy:
+    /// Where the grant's MCP server `server` is reached through the proxy:
     /// `/proxy/<provider>/mcp/<server>`.
-    async fn mcp_endpoint(&self) -> Result<Url, Report> {
-        let server = self.mcp_server.as_deref().ok_or_else(|| {
-            rootcause::report!("the connector lists no MCP server for this grant's provider")
-        })?;
+    async fn mcp_endpoint(&self, server: &str) -> Result<Url, Report> {
         self.access
             .client()
             .await?
             .mcp_url(&self.provider, server)
             .map_err(|error| Report::new(error).into_dynamic())
+    }
+
+    /// The first MCP server the catalog lists for the grant's provider: the
+    /// one a single address (the egress proxy's) reaches.
+    fn first_server(&self) -> Result<&str, Report> {
+        self.mcp_servers.first().map(String::as_str).ok_or_else(|| {
+            rootcause::report!("the connector lists no MCP server for this grant's provider")
+        })
+    }
+
+    /// Open an MCP session on `server`.
+    async fn open(self: &Arc<Self>, server: &str) -> Result<McpServer, Report> {
+        let url = self.mcp_endpoint(server).await?;
+        let http = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(Report::new)?;
+        let client = SignedHttpClient::new(http, self.clone() as Arc<dyn RequestSigner>);
+        let config = StreamableHttpClientTransportConfig::with_uri(url.as_str());
+        let transport = StreamableHttpClientTransport::with_client(client, config);
+        match tokio::time::timeout(HANDSHAKE_TIMEOUT, client_info().serve(transport)).await {
+            Ok(Ok(server)) => Ok(server),
+            Ok(Err(error)) => Err(Report::new(error).into_dynamic()),
+            Err(_) => Err(rootcause::report!(
+                "the MCP session did not open within {HANDSHAKE_TIMEOUT:?}"
+            )),
+        }
     }
 
     /// The grant's access token, a refused refresh as the source's refusal.
@@ -86,6 +110,20 @@ impl GrantConnection {
                     None => error,
                 },
             )
+    }
+
+    /// Record that a call was refused for missing scopes (`needed`): the
+    /// next connect to this provider is a step-up merged into this grant.
+    async fn want_scopes(&self, needed: &[String]) {
+        let _ = self
+            .access
+            .grants()
+            .want_scopes(&self.grant_id, needed)
+            .await
+            .inspect_err(
+                |error| tracing::warn!(error = ?error, "could not record the scopes a call needed"),
+            );
+        tracing::info!(grant_id = %self.grant_id, needed = needed.len(), "the connector says the grant lacks a scope; the next connect steps it up");
     }
 
     /// Mark the grant as needing reauthorization and stop using its token.
@@ -131,12 +169,16 @@ impl RequestSigner for GrantConnection {
     /// `connector-error: needs_reauth` answer) marks it so, so the user is
     /// asked to reconnect instead of meeting a failure each call.
     async fn answered(&self, _status: http::StatusCode, headers: &HeaderMap) {
-        let needs_reauth = headers
+        let kind = headers
             .get(connector_client::wire::ERROR_HEADER)
             .and_then(|value| value.to_str().ok())
-            .is_some_and(|kind| kind.eq_ignore_ascii_case("needs_reauth"));
-        if needs_reauth {
-            self.mark_needs_reauth().await;
+            .map(str::to_ascii_lowercase);
+        match kind.as_deref() {
+            Some("needs_reauth") => self.mark_needs_reauth().await,
+            // The body naming the scopes isn't read here: the step-up asks
+            // for what the next refusal it can read names, or the defaults.
+            Some("missing_scope") => self.want_scopes(&[]).await,
+            _ => {}
         }
     }
 
@@ -181,28 +223,46 @@ pub(crate) struct ConnectorApp(pub(crate) Arc<GrantConnection>);
 impl McpConnection<McpServer> for ConnectorApp {
     #[tracing::instrument(name = "connector.dial", skip_all, fields(grant_id = %self.0.grant_id), err)]
     async fn dial(&self) -> Result<McpServer, Report> {
-        let url = self.0.mcp_endpoint().await?;
         // A dead grant is refused here, not as a failed handshake.
         self.0.token().await?;
-        let http = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(Report::new)?;
-        let client = SignedHttpClient::new(http, self.0.clone() as Arc<dyn RequestSigner>);
-        let config = StreamableHttpClientTransportConfig::with_uri(url.as_str());
-        let transport = StreamableHttpClientTransport::with_client(client, config);
-        match tokio::time::timeout(HANDSHAKE_TIMEOUT, client_info().serve(transport)).await {
-            Ok(Ok(server)) => Ok(server),
-            Ok(Err(error)) => Err(Report::new(error).into_dynamic()),
-            Err(_) => Err(rootcause::report!(
-                "the MCP session did not open within {HANDSHAKE_TIMEOUT:?}"
-            )),
+        self.0.open(self.0.first_server()?).await
+    }
+
+    /// Every MCP server the provider lists, each its own session; one that
+    /// fails to open is left out, and only all failing is an error.
+    #[tracing::instrument(name = "connector.dial_servers", skip_all, fields(grant_id = %self.0.grant_id, servers = self.0.mcp_servers.len()), err)]
+    async fn dial_servers(&self) -> Result<Vec<(Option<String>, McpServer)>, Report> {
+        self.0.token().await?;
+        if self.0.mcp_servers.len() <= 1 {
+            return Ok(vec![(None, self.dial().await?)]);
+        }
+        let opened = futures::future::join_all(
+            self.0
+                .mcp_servers
+                .iter()
+                .map(|server| async move { (server.clone(), self.0.open(server).await) }),
+        )
+        .await;
+        let mut servers = Vec::new();
+        let mut failure = None;
+        for (name, opened) in opened {
+            match opened {
+                Ok(session) => servers.push((Some(name), session)),
+                Err(error) => {
+                    tracing::warn!(server = %name, error = ?error, "could not open one of the provider's MCP servers; leaving it out");
+                    failure = Some(error);
+                }
+            }
+        }
+        match (servers.is_empty(), failure) {
+            (true, Some(error)) => Err(error),
+            _ => Ok(servers),
         }
     }
 
     async fn upstream(&self) -> Result<Upstream, Report> {
         self.0.token().await?;
-        let url = self.0.mcp_endpoint().await?;
+        let url = self.0.mcp_endpoint(self.0.first_server()?).await?;
         Ok(Upstream::signed(
             url,
             self.0.clone() as Arc<dyn RequestSigner>,
@@ -224,39 +284,44 @@ impl ApiConnection for ConnectorApp {
             None => Bytes::new(),
         };
         let mut retried = false;
-        let response = loop {
-            let mut outgoing = http::Request::builder()
-                .method(request.method.clone())
-                .uri(request.url.as_str());
-            if let Some(headers) = outgoing.headers_mut() {
-                headers.extend(request.headers.clone());
-                if request.body.is_some() {
-                    headers.insert(
-                        header::CONTENT_TYPE,
-                        HeaderValue::from_static("application/json"),
-                    );
+        let response =
+            loop {
+                let mut outgoing = http::Request::builder()
+                    .method(request.method.clone())
+                    .uri(request.url.as_str());
+                if let Some(headers) = outgoing.headers_mut() {
+                    headers.extend(request.headers.clone());
+                    if request.body.is_some() {
+                        headers.insert(
+                            header::CONTENT_TYPE,
+                            HeaderValue::from_static("application/json"),
+                        );
+                    }
                 }
-            }
-            let outgoing = outgoing.body(body.clone()).map_err(Report::new)?;
-            let token = self.0.token().await?;
-            match client
-                .proxy(&token, &Actor::default(), &self.0.provider, outgoing)
-                .await
-            {
-                Err(ClientError::InvalidToken) if !retried => {
-                    self.0.access.drop_token(&self.0.grant_id);
-                    retried = true;
+                let outgoing = outgoing.body(body.clone()).map_err(Report::new)?;
+                let token = self.0.token().await?;
+                match client
+                    .proxy(&token, &Actor::default(), &self.0.provider, outgoing)
+                    .await
+                {
+                    Err(ClientError::InvalidToken) if !retried => {
+                        self.0.access.drop_token(&self.0.grant_id);
+                        retried = true;
+                    }
+                    Err(ClientError::MissingScope { needed }) => {
+                        self.0.want_scopes(&needed).await;
+                        return Err(Report::new(SourceRefusal::NeedsScope(self.0.key.clone()))
+                            .into_dynamic());
+                    }
+                    Err(ClientError::NeedsReauth) => {
+                        self.0.mark_needs_reauth().await;
+                        return Err(Report::new(SourceRefusal::NeedsReauth(self.0.key.clone()))
+                            .into_dynamic());
+                    }
+                    Err(error) => return Err(Report::new(error).into_dynamic()),
+                    Ok(response) => break response,
                 }
-                Err(ClientError::NeedsReauth) => {
-                    self.0.mark_needs_reauth().await;
-                    return Err(
-                        Report::new(SourceRefusal::NeedsReauth(self.0.key.clone())).into_dynamic()
-                    );
-                }
-                Err(error) => return Err(Report::new(error).into_dynamic()),
-                Ok(response) => break response,
-            }
-        };
+            };
         let (parts, body) = response.into_parts();
         tracing::Span::current().record("status", parts.status.as_u16());
         let bytes = read_body(body).await?;

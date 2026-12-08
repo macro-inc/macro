@@ -216,3 +216,26 @@ async fn flag_on_api_comes_from_the_connector() {
 
     assert!(api.is_some());
 }
+
+/// A provider whose client covers several products reaches each as its own
+/// MCP server: one connection, every server's tools, named by server.
+#[tokio::test]
+async fn a_provider_with_several_mcp_servers_gives_every_servers_tools() {
+    let mut acme = row(SourceKind::ConnectV2, app_key("linear"));
+    acme.name = "Acme".to_owned();
+    acme.tools = vec!["search".to_owned()];
+    acme.servers = vec!["files".to_owned(), "docs".to_owned()];
+    let world = World::new().holding(acme).flagged(&user());
+    let connectors = world.connectors();
+
+    let connections = connectors.connections(&user()).await.unwrap();
+    assert_eq!(connections.handles().count(), 1);
+    let handles: Vec<McpHandle<McpServer>> = connections.handles().cloned().collect();
+    let tools = connectors.toolset(&handles).await;
+
+    let mut names: Vec<String> = tools.catalog().into_iter().map(|tool| tool.name).collect();
+    names.sort();
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert!(names.iter().any(|name| name.contains("files")), "{names:?}");
+    assert!(names.iter().any(|name| name.contains("docs")), "{names:?}");
+}

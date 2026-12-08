@@ -143,7 +143,7 @@ fn source(pool: &PgPool, server: &MockServer) -> (ConnectorSource, Arc<MemoryFlo
 }
 
 fn notion() -> ConnectorId {
-    ConnectorId::parse("notion").unwrap()
+    ConnectorId::parse("notion-mcp").unwrap()
 }
 
 /// Start a connect and answer the `state` it pushed.
@@ -293,7 +293,7 @@ async fn a_redirect_is_refused_unless_it_checks_out(pool: PgPool) {
 )]
 async fn a_connection_with_a_missing_grant_needs_reauthorizing(pool: PgPool) {
     sqlx::query!(
-        "INSERT INTO connector_connections (user_id, app_slug, server_name, grant_id) VALUES ($1, 'notion', 'Notion', 'notion')",
+        "INSERT INTO connector_connections (user_id, provider_id, server_name, grant_id) VALUES ($1, 'notion-mcp', 'Notion', 'notion')",
         USER,
     )
     .execute(&pool)
@@ -321,7 +321,7 @@ async fn rest_grant_upstream(
     provider: &str,
 ) -> (MockServer, connectors_core::models::Upstream) {
     sqlx::query!(
-        "INSERT INTO connector_connections (user_id, app_slug, server_name, grant_id) VALUES ($1, $2, $2, 'g-rest')",
+        "INSERT INTO connector_connections (user_id, provider_id, server_name, grant_id) VALUES ($1, $2, $2, 'g-rest')",
         USER,
         app,
     )
@@ -531,8 +531,18 @@ async fn connect_again(
     server: &MockServer,
     status: super::super::grants::GrantStatus,
 ) -> (ConnectorSource, Arc<MemoryFlows>, String) {
+    connect_again_wanting(pool, server, status, None).await
+}
+
+/// [`connect_again`], after a call was refused for `wanted` scopes.
+async fn connect_again_wanting(
+    pool: &PgPool,
+    server: &MockServer,
+    status: super::super::grants::GrantStatus,
+    wanted: Option<&[String]>,
+) -> (ConnectorSource, Arc<MemoryFlows>, String) {
     sqlx::query!(
-        "INSERT INTO connector_connections (user_id, app_slug, server_name, grant_id) VALUES ($1, 'notion', 'Notion', 'g-old')",
+        "INSERT INTO connector_connections (user_id, provider_id, server_name, grant_id) VALUES ($1, 'notion-mcp', 'Notion', 'g-old')",
         USER,
     )
     .execute(pool)
@@ -552,6 +562,14 @@ async fn connect_again(
         .set_status(&old, status, None)
         .await
         .unwrap();
+    if let Some(wanted) = wanted {
+        source
+            .access
+            .grants()
+            .want_scopes(&old, wanted)
+            .await
+            .unwrap();
+    }
     let state = start(&source, &flows, server).await;
     (source, flows, state)
 }
@@ -621,25 +639,109 @@ async fn a_reconnect_keeps_the_grant_id(pool: PgPool) {
     assert!(!deleted_any(&server).await);
 }
 
-/// Connecting again while the grant works (a second account, say) asks for
-/// a fresh grant and leaves the first one alone.
+/// Connecting again while the grant works is a step-up: the PAR merges the
+/// scopes calls were refused for into the same grant
+/// (`grant_management_action=merge`), so the provider stays one connection
+/// and one grant, and the wanted scopes are cleared once it is done.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("users"))
 )]
-async fn a_second_account_keeps_the_first(pool: PgPool) {
+async fn connecting_again_over_a_working_grant_steps_it_up(pool: PgPool) {
     use super::super::grants::GrantStatus;
-    let server = connector().await;
-    let (source, _, state) = connect_again(&pool, &server, GrantStatus::Active).await;
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=authorization_code"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "grant-token", "token_type": "DPoP", "expires_in": 300,
+            "refresh_token": "refresh-merged", "grant_id": "g-old",
+        })))
+        .mount(&server)
+        .await;
+    mount_connector(&server).await;
+    let wanted = vec!["pages:write".to_owned()];
+    let (source, _, state) =
+        connect_again_wanting(&pool, &server, GrantStatus::Active, Some(&wanted)).await;
+    let sent = pars(&server.received_requests().await.unwrap());
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].contains("grant_id=g-old"), "{}", sent[0]);
+    assert!(
+        sent[0].contains("grant_management_action=merge"),
+        "{}",
+        sent[0]
+    );
+    let details: Vec<(String, String)> = serde_urlencoded::from_str(&sent[0]).expect("a form");
+    let details = details
+        .iter()
+        .find(|(name, _)| name == "authorization_details")
+        .map(|(_, value)| value.clone())
+        .expect("authorization_details");
+    let details: serde_json::Value = serde_json::from_str(&details).unwrap();
+    assert_eq!(details[0]["provider"], "notion-mcp");
+    assert_eq!(details[0]["scopes"], json!(["pages:write"]));
+
     source
         .finish_redirect(&user(USER), &redirect(&state, &server.uri()))
         .await
         .unwrap();
-    let sent = pars(&server.received_requests().await.unwrap());
-    assert_eq!(sent.len(), 1);
-    assert!(!sent[0].contains("grant_id="), "{}", sent[0]);
-    assert!(!deleted_any(&server).await);
     assert_eq!(status_of(&pool, "g-old").await.as_deref(), Some("active"));
+    let grants = source
+        .access
+        .grants()
+        .of_user(&user(USER), &["g-old".to_owned()])
+        .await
+        .unwrap();
+    assert!(grants[0].wanted_scopes.is_empty());
+    assert!(!grants[0].wants_step_up);
+    assert_eq!(source.repo.list(&user(USER)).await.unwrap().len(), 1);
+    assert!(!deleted_any(&server).await);
+}
+
+/// An API call the connector refuses for a missing scope is answered as
+/// needing a connect, records the scopes for the step-up, and leaves the
+/// grant working for everything else.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn an_api_call_refused_for_a_missing_scope_asks_for_a_step_up(pool: PgPool) {
+    let (server, _) = rest_grant_upstream(&pool, "linear", "linear").await;
+    Mock::given(method("POST"))
+        .and(path("/proxy/linear/api/graphql"))
+        .respond_with(
+            ResponseTemplate::new(403)
+                .insert_header("connector-error", "missing_scope")
+                .set_body_json(json!({"MissingScope": {"needed": ["write"]}})),
+        )
+        .mount(&server)
+        .await;
+    let (source, _) = source(&pool, &server);
+    let connection = source.connections(&user(USER)).await.unwrap().remove(0);
+    let refused = connection
+        .api
+        .unwrap()
+        .call(connectors_core::models::ApiRequest {
+            method: http::Method::POST,
+            url: "https://api.linear.app/graphql".to_owned(),
+            headers: http::HeaderMap::new(),
+            body: Some(json!({"query": "mutation { x }"})),
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        refused.downcast_current_context::<SourceRefusal>(),
+        Some(SourceRefusal::NeedsScope(_))
+    ));
+    assert_eq!(linear_grant_state(&source).await, GrantState::Working);
+    let grants = source
+        .access
+        .grants()
+        .of_user(&user(USER), &["g-rest".to_owned()])
+        .await
+        .unwrap();
+    assert!(grants[0].wants_step_up);
+    assert_eq!(grants[0].wanted_scopes, ["write"]);
 }
 
 /// Reconnecting as another vendor account than the grant's: refused, and

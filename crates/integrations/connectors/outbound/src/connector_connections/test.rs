@@ -12,7 +12,7 @@ async fn connection_updates_stay_with_the_user_and_preserve_the_name(pool: PgPoo
     for user in [&owner, &other] {
         repo.put(&ConnectionRow {
             user: user.clone(),
-            app_slug: "notion".into(),
+            provider_id: "notion".into(),
             server_name: "Notion".into(),
             grant_id: "g1".into(),
             enabled: true,
@@ -28,7 +28,7 @@ async fn connection_updates_stay_with_the_user_and_preserve_the_name(pool: PgPoo
     );
     repo.put(&ConnectionRow {
         user: owner.clone(),
-        app_slug: "notion".into(),
+        provider_id: "notion".into(),
         server_name: "Notion".into(),
         grant_id: "g2".into(),
         enabled: true,

@@ -169,3 +169,40 @@ async fn the_flag_picks_the_catalog() {
     // Without the connector's client config nobody is on it.
     assert_eq!(answered_by(Ok(true), false).await, "today");
 }
+
+/// A provider takes Macro's shipped icon and categories only where an entry
+/// clearly is it; otherwise its own name and icon stand alone.
+#[tokio::test]
+async fn shipped_metadata_applies_only_where_it_clearly_matches() {
+    let directory = connector_directory(vec![
+        entry("sentry-mcp", "Sentry", None),
+        entry(
+            "acme-suite",
+            "Acme Suite",
+            Some("https://connector.example/acme.svg"),
+        ),
+    ]);
+
+    let sentry = directory
+        .retrieve(&user(), &app("sentry-mcp"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        sentry.icon_url.as_deref(),
+        Some("https://sentry.example/icon.png")
+    );
+    assert_eq!(sentry.categories, ["Developer Tools"]);
+
+    let acme = directory
+        .retrieve(&user(), &app("acme-suite"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(acme.name, "Acme Suite");
+    assert_eq!(
+        acme.icon_url.as_deref(),
+        Some("https://connector.example/acme.svg")
+    );
+    assert!(acme.categories.is_empty());
+}

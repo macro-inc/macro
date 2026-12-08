@@ -131,6 +131,10 @@ pub enum SourceRefusal {
     /// A server's display name is empty.
     #[error("the name is empty")]
     EmptyName,
+    /// The grant lacks a scope the call needs: connecting again steps it up
+    /// (the grant keeps working for everything else).
+    #[error("{0} needs more access: connect it again to grant it")]
+    NeedsScope(ConnectorKey),
     /// A connect redirect names no flow this source started for the user.
     #[error("no such connect flow")]
     UnknownConnect,
@@ -296,6 +300,16 @@ pub trait McpConnection<Server>: Send + Sync {
     /// Credentials refreshed while connecting are persisted by the source.
     /// A grant that no longer works fails with [`SourceRefusal::NeedsReauth`].
     async fn dial(&self) -> Result<Server, rootcause::Report>;
+
+    /// Every MCP session the connection serves, each named by its server
+    /// when there are several (a connector provider whose client covers
+    /// several MCP servers); a connection with one server is [`dial`](Self::dial).
+    async fn dial_servers(&self) -> Result<Vec<(Option<String>, Server)>, rootcause::Report>
+    where
+        Server: Send,
+    {
+        Ok(vec![(None, self.dial().await?)])
+    }
 
     /// The address and credential the egress proxy stamps onto a sandbox's
     /// request, refreshed if it was about to expire. A grant that no longer

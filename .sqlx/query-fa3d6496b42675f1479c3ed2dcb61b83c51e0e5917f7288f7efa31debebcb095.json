@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT grant_id, provider_id, status\n            FROM connector_grants\n            WHERE user_id = $1 AND grant_id = ANY($2)\n            ",
+  "query": "\n            SELECT grant_id, provider_id, status, wanted_scopes, wants_step_up\n            FROM connector_grants\n            WHERE user_id = $1 AND grant_id = ANY($2)\n            ",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,16 @@
         "ordinal": 2,
         "name": "status",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "wanted_scopes",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 4,
+        "name": "wants_step_up",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -28,8 +38,10 @@
     "nullable": [
       false,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "476d4f01cf3e22b84b35ce750b663072bb0fdb47432f685ddd9802db51a67134"
+  "hash": "fa3d6496b42675f1479c3ed2dcb61b83c51e0e5917f7288f7efa31debebcb095"
 }

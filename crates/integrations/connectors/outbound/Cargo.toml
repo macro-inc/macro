@@ -51,6 +51,7 @@ feature_flags_core = {workspace = true, default-features = false}
 feature_flags_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+serde_urlencoded = { workspace = true }
 macro_kms = { workspace = true, features = ["fake"] }
 axum = { workspace = true }
 macro_db_migrator = { workspace = true }
