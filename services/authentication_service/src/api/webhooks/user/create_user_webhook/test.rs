@@ -123,6 +123,25 @@ fn denied_signup_maps_to_generic_forbidden_status() {
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
 
+#[test]
+fn upstream_fusionauth_failure_maps_to_gateway_status() {
+    use upstream_error::{UpstreamError, UpstreamFailure};
+
+    let unavailable =
+        user_create_webhook_error_response(UserCreateWebhookError::Upstream(UpstreamError {
+            service: fusionauth::error::SERVICE_NAME,
+            failure: UpstreamFailure::Unavailable,
+        }));
+    assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    let bad_gateway =
+        user_create_webhook_error_response(UserCreateWebhookError::Upstream(UpstreamError {
+            service: fusionauth::error::SERVICE_NAME,
+            failure: UpstreamFailure::InvalidResponse,
+        }));
+    assert_eq!(bad_gateway.status(), StatusCode::BAD_GATEWAY);
+}
+
 #[tokio::test]
 async fn allow_all_environment_policy_invokes_onboarding() {
     let policy = SignupPolicy::allow_all();
@@ -378,13 +397,8 @@ mod recovery_integration {
 
         let auth_client = fusionauth_client(server.uri());
         let deletion = DbOnlyDeletionGateway::new(pool.clone());
-        let adapter = SignupRecoveryAdapter {
-            db: &pool,
-            auth_client: &auth_client,
-            agent_invites: &NoAgentInvites,
-            user_deletion: &deletion,
-            sqs_client: None,
-        };
+        let adapter =
+            SignupRecoveryAdapter::new(&pool, &auth_client, &NoAgentInvites, &deletion, None);
         let incoming = IncomingSignup {
             fusionauth_user_id: &new_id,
             email,
@@ -452,13 +466,8 @@ mod recovery_integration {
 
         let auth_client = fusionauth_client(server.uri());
         let deletion = DbOnlyDeletionGateway::new(pool.clone());
-        let adapter = SignupRecoveryAdapter {
-            db: &pool,
-            auth_client: &auth_client,
-            agent_invites: &NoAgentInvites,
-            user_deletion: &deletion,
-            sqs_client: None,
-        };
+        let adapter =
+            SignupRecoveryAdapter::new(&pool, &auth_client, &NoAgentInvites, &deletion, None);
         let incoming = IncomingSignup {
             fusionauth_user_id: &new_id,
             email,
@@ -519,13 +528,8 @@ mod recovery_integration {
 
         let auth_client = fusionauth_client(server.uri());
         let deletion = DbOnlyDeletionGateway::new(pool.clone());
-        let adapter = SignupRecoveryAdapter {
-            db: &pool,
-            auth_client: &auth_client,
-            agent_invites: &NoAgentInvites,
-            user_deletion: &deletion,
-            sqs_client: None,
-        };
+        let adapter =
+            SignupRecoveryAdapter::new(&pool, &auth_client, &NoAgentInvites, &deletion, None);
         let incoming = IncomingSignup {
             fusionauth_user_id: &new_id,
             email,
@@ -538,7 +542,10 @@ mod recovery_integration {
             .await
             .expect_err("FusionAuth 503 must fail closed");
 
-        assert!(matches!(err, SignupRecoveryError::Infrastructure(_)));
+        assert!(matches!(err, SignupRecoveryError::FusionAuthUnavailable(_)));
+        let response =
+            super::user_create_webhook_error_response(super::UserCreateWebhookError::from(err));
+        assert_eq!(response.status(), super::StatusCode::SERVICE_UNAVAILABLE);
         let still_old =
             macro_db_client::user::get::get_user_profile_by_fusionauth_user_id_and_email(
                 &pool,
@@ -586,13 +593,8 @@ mod recovery_integration {
 
         let auth_client = fusionauth_client(server.uri());
         let deletion = DbOnlyDeletionGateway::new(pool.clone());
-        let adapter = SignupRecoveryAdapter {
-            db: &pool,
-            auth_client: &auth_client,
-            agent_invites: &NoAgentInvites,
-            user_deletion: &deletion,
-            sqs_client: None,
-        };
+        let adapter =
+            SignupRecoveryAdapter::new(&pool, &auth_client, &NoAgentInvites, &deletion, None);
         let incoming = IncomingSignup {
             fusionauth_user_id: &new_id,
             email,
@@ -675,13 +677,8 @@ mod recovery_integration {
 
         let auth_client = fusionauth_client(server.uri());
         let deletion = DbOnlyDeletionGateway::new(pool.clone());
-        let adapter = SignupRecoveryAdapter {
-            db: &pool,
-            auth_client: &auth_client,
-            agent_invites: &NoAgentInvites,
-            user_deletion: &deletion,
-            sqs_client: None,
-        };
+        let adapter =
+            SignupRecoveryAdapter::new(&pool, &auth_client, &NoAgentInvites, &deletion, None);
 
         let same_id_resolution = resolve_existing_signup_account(
             &adapter,
@@ -743,10 +740,9 @@ mod recovery_integration {
             .unwrap();
 
         let held_lock =
-            macro_db_client::user::signup_recovery::OrphanCleanupLock::try_acquire(&pool, old_id)
+            crate::outbound::signup_recovery::AccountDeletionGuard::try_acquire(&pool, old_id)
                 .await
-                .unwrap()
-                .expect("test acquires orphan cleanup lock first");
+                .expect("test acquires shared account deletion guard first");
 
         let server = MockServer::start().await;
         Mock::given(method("GET"))
@@ -758,13 +754,8 @@ mod recovery_integration {
 
         let auth_client = fusionauth_client(server.uri());
         let deletion = DbOnlyDeletionGateway::new(pool.clone());
-        let adapter = SignupRecoveryAdapter {
-            db: &pool,
-            auth_client: &auth_client,
-            agent_invites: &NoAgentInvites,
-            user_deletion: &deletion,
-            sqs_client: None,
-        };
+        let adapter =
+            SignupRecoveryAdapter::new(&pool, &auth_client, &NoAgentInvites, &deletion, None);
         let incoming = IncomingSignup {
             fusionauth_user_id: &new_id,
             email,

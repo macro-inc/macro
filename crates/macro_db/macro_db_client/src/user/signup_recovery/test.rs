@@ -582,6 +582,22 @@ async fn orphan_cleanup_lock_serializes_concurrent_callers_and_releases_on_drop(
     // releases the session advisory lock instead of returning it locked to the pool.
     drop(third);
 
+    // Wait deterministically for PostgreSQL to process the closed socket via a
+    // bounded blocking advisory lock on a separate connection before re-acquiring.
+    let mut observer_tx = pool.begin().await.unwrap();
+    sqlx::query!("SET LOCAL lock_timeout = '5s'")
+        .execute(&mut *observer_tx)
+        .await
+        .unwrap();
+    sqlx::query!(
+        r#"SELECT pg_advisory_xact_lock(hashtextextended('orphan-signup-cleanup:' || $1::uuid::text, 0))"#,
+        account_id,
+    )
+    .execute(&mut *observer_tx)
+    .await
+    .expect("PostgreSQL should release session advisory lock after connection drop");
+    observer_tx.commit().await.unwrap();
+
     let fourth = super::OrphanCleanupLock::try_acquire(&pool, account_id)
         .await
         .unwrap()

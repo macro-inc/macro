@@ -2,7 +2,7 @@
 mod test;
 
 use analytics_client::MetaActionSource;
-use std::{collections::HashSet, future::Future};
+use std::{collections::HashSet, future::Future, time::Duration};
 
 use crate::service::signup_policy::SignupPolicy;
 use anyhow::Context;
@@ -25,7 +25,7 @@ use crate::service::user::signup_meta::{
     SignupClickIds, registration_user_data, sends_complete_registration, signup_event_id,
 };
 use crate::service::user::signup_recovery::{
-    ExistingAccountResolution, IncomingSignup, resolve_existing_signup_account,
+    ExistingAccountResolution, IncomingSignup, SignupRecoveryError, resolve_existing_signup_account,
 };
 use crate::service::user::support_channel_welcome::{
     AuthorizedSupportChannelMessages, post_support_channel_welcome,
@@ -53,6 +53,7 @@ use shared_types::authentication::webhooks::{
 };
 use teams_core::team_repo::TeamService;
 use tracing::Instrument;
+use upstream_error::UpstreamError;
 
 /// Macro team members added to every new user's support channel.
 const MACRO_SUPPORT_EMAILS: [&str; 15] = [
@@ -174,15 +175,36 @@ pub async fn handler(
     Ok(StatusCode::OK.into_response())
 }
 
+#[derive(Debug, thiserror::Error)]
 enum UserCreateWebhookError {
+    #[error("signup denied by policy")]
     Forbidden,
-    Onboarding(anyhow::Error),
+    #[error(transparent)]
+    Upstream(UpstreamError),
+    #[error(transparent)]
+    Onboarding(#[from] anyhow::Error),
+}
+
+impl From<SignupRecoveryError> for UserCreateWebhookError {
+    fn from(error: SignupRecoveryError) -> Self {
+        match error {
+            SignupRecoveryError::FusionAuthUnavailable(upstream) => Self::Upstream(upstream),
+            other => Self::Onboarding(other.into()),
+        }
+    }
 }
 
 fn user_create_webhook_error_response(error: UserCreateWebhookError) -> Response {
     match error {
         // Already logged where the policy was evaluated.
         UserCreateWebhookError::Forbidden => signup_forbidden_response(),
+        UserCreateWebhookError::Upstream(upstream) => {
+            tracing::error!(
+                error = %upstream,
+                "upstream failure during user.create; FusionAuth user creation will be aborted"
+            );
+            upstream.into_response()
+        }
         UserCreateWebhookError::Onboarding(e) => {
             tracing::error!(error=?e, "unable to handle user.create; FusionAuth user creation will be aborted");
             (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
@@ -197,7 +219,7 @@ async fn dispatch_user_create_webhook<F, Fut>(
 ) -> Result<(), UserCreateWebhookError>
 where
     F: FnOnce(FusionAuthUserWebhook) -> Fut,
-    Fut: Future<Output = anyhow::Result<()>>,
+    Fut: Future<Output = Result<(), UserCreateWebhookError>>,
 {
     signup_policy
         .authorize_public_email(&req.event.user.email)
@@ -207,9 +229,7 @@ where
             UserCreateWebhookError::Forbidden
         })?;
 
-    onboard_user(req)
-        .await
-        .map_err(UserCreateWebhookError::Onboarding)
+    onboard_user(req).await
 }
 
 #[tracing::instrument(
@@ -294,7 +314,10 @@ async fn create_user_webhook_complete(
     ),
     err
 )]
-async fn create_user_webhook(ctx: &ApiContext, req: FusionAuthUserWebhook) -> anyhow::Result<()> {
+async fn create_user_webhook(
+    ctx: &ApiContext,
+    req: FusionAuthUserWebhook,
+) -> Result<(), UserCreateWebhookError> {
     let ip_address = req.event.info.ip_address;
     let email = req.event.user.email.to_lowercase();
     let requested_agent = signup_requested_agent(&req.event.user);
@@ -313,7 +336,7 @@ async fn create_user_webhook(ctx: &ApiContext, req: FusionAuthUserWebhook) -> an
     // single quotes). The user.create event is transactional (AbsoluteMajority), so
     // returning an error here aborts the FusionAuth user creation entirely.
     if let Err(e) = Email::parse_from_str(&email) {
-        anyhow::bail!("email is not a valid macro email: {e}");
+        return Err(anyhow::anyhow!("email is not a valid macro email: {e}").into());
     }
 
     // rate limit check for user creation
@@ -330,16 +353,16 @@ async fn create_user_webhook(ctx: &ApiContext, req: FusionAuthUserWebhook) -> an
             limit = RATE_LIMIT_CONFIG.create_user_hourly.0,
             "create user hourly rate limit exceeded for ip address"
         );
-        anyhow::bail!("rate limit exceeded")
+        return Err(anyhow::anyhow!("rate limit exceeded").into());
     }
 
-    let recovery_adapter = SignupRecoveryAdapter {
-        db: &ctx.db,
-        auth_client: &ctx.auth_client,
-        agent_invites: ctx.teams_service.as_ref(),
-        user_deletion: ctx.user_deletion.as_ref(),
-        sqs_client: Some(&ctx.sqs_client),
-    };
+    let recovery_adapter = SignupRecoveryAdapter::new(
+        &ctx.db,
+        &ctx.auth_client,
+        ctx.teams_service.as_ref(),
+        ctx.user_deletion.as_ref(),
+        Some(&ctx.sqs_client),
+    );
     let incoming = IncomingSignup {
         fusionauth_user_id: &fusionauth_user_uuid,
         email: &email,
@@ -367,7 +390,7 @@ async fn create_user_webhook(ctx: &ApiContext, req: FusionAuthUserWebhook) -> an
             span.record("is_agent", adopted.is_agent);
             span.record("recovery", "adopted_aborted_signup");
 
-            spawn_post_signup_cache_updates(ctx, &email, &ip_address);
+            await_post_signup_cache_updates(ctx, &email, &ip_address).await;
 
             if first_name.is_some() || last_name.is_some() {
                 spawn_update_idp_name(&ctx.db, &fusionauth_user_id, first_name, last_name);
@@ -417,10 +440,11 @@ async fn create_user_webhook(ctx: &ApiContext, req: FusionAuthUserWebhook) -> an
         "created user; dispatching signup follow-ups"
     );
 
-    // Best-effort post-commit cache writes stay off the transactional webhook's
-    // critical path so slow Redis cannot trigger a FusionAuth read timeout
-    // after MacroDB has already committed.
-    spawn_post_signup_cache_updates(ctx, &email, &ip_address);
+    // Best-effort post-commit cache writes run concurrently under a short
+    // timeout before returning so healthy Redis stays ordered ahead of the
+    // OAuth callback and next rate-limit check, while a Redis stall cannot
+    // trigger a FusionAuth read timeout.
+    await_post_signup_cache_updates(ctx, &email, &ip_address).await;
 
     // Authoritative signup analytics: fired here so every creation path
     // (SSO, passwordless, iOS) counts exactly once, even if the user never
@@ -573,36 +597,43 @@ async fn create_user_webhook(ctx: &ApiContext, req: FusionAuthUserWebhook) -> an
     Ok(())
 }
 
-/// Best-effort post-commit cache writes: mark the account as freshly created
-/// for browser signup attribution and increment the per-IP creation counter.
-fn spawn_post_signup_cache_updates(ctx: &ApiContext, email: &str, ip_address: &str) {
-    tokio::spawn({
-        let macro_cache_client = ctx.macro_cache_client.clone();
-        let email = email.to_owned();
-        async move {
-            let _ = macro_cache_client
-                .mark_user_just_signed_up(&email)
-                .await
-                .inspect_err(
-                    |e| tracing::error!(error=?e, "unable to mark user as just signed up"),
-                );
-        }
-        .in_current_span()
-    });
+/// Upper bound on best-effort post-commit Redis writes (`mark_user_just_signed_up`
+/// and hourly rate-limit increment) so normal Redis (~2–5 ms) completes before
+/// the webhook returns while a Redis stall cannot trip FusionAuth's read timeout.
+const POST_SIGNUP_CACHE_TIMEOUT: Duration = Duration::from_millis(250);
 
-    tokio::spawn({
-        let macro_cache_client = ctx.macro_cache_client.clone();
-        let ip_address = ip_address.to_owned();
-        async move {
-            let _ = macro_cache_client
-                .increment_create_user_hourly_rate_limit(&ip_address)
-                .await
-                .inspect_err(
-                    |e| tracing::error!(error=?e, "unable to increment create user rate limit"),
-                );
-        }
-        .in_current_span()
-    });
+/// Best-effort post-commit cache writes: mark the account as freshly created
+/// for browser signup attribution and increment the per-IP creation counter,
+/// awaited concurrently under [`POST_SIGNUP_CACHE_TIMEOUT`].
+async fn await_post_signup_cache_updates(ctx: &ApiContext, email: &str, ip_address: &str) {
+    let mark_signup = async {
+        let _ = ctx
+            .macro_cache_client
+            .mark_user_just_signed_up(email)
+            .await
+            .inspect_err(|e| tracing::error!(error=?e, "unable to mark user as just signed up"));
+    };
+    let increment_rate_limit = async {
+        let _ = ctx
+            .macro_cache_client
+            .increment_create_user_hourly_rate_limit(ip_address)
+            .await
+            .inspect_err(
+                |e| tracing::error!(error=?e, "unable to increment create user rate limit"),
+            );
+    };
+
+    if tokio::time::timeout(POST_SIGNUP_CACHE_TIMEOUT, async {
+        tokio::join!(mark_signup, increment_rate_limit)
+    })
+    .await
+    .is_err()
+    {
+        tracing::warn!(
+            timeout_ms = POST_SIGNUP_CACHE_TIMEOUT.as_millis() as u64,
+            "timed out waiting for post-signup cache updates; continuing webhook response"
+        );
+    }
 }
 
 /// Seeds the user's name from identity-provider claims in the background.

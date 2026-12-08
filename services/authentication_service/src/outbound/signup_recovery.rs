@@ -4,7 +4,10 @@
 use std::{future::Future, time::Duration};
 
 use email_types::email::service::pubsub::LinkManagerSender;
-use fusionauth::{FusionAuthClient, error::FusionAuthClientError};
+use fusionauth::{
+    FusionAuthClient,
+    error::{FusionAuthClientError, SERVICE_NAME as FUSIONAUTH_SERVICE_NAME},
+};
 use macro_db_client::user::signup_recovery::{
     ExistingSignupAccount, OrphanCleanupLock, find_existing_signup_account,
     rekey_unconfirmed_signup,
@@ -13,21 +16,91 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use sqs_client::email::LinkManagerMessage;
 use teams_core::team_repo::TeamService;
+use tokio::{
+    sync::{Semaphore, SemaphorePermit},
+    time::Instant,
+};
 use tracing::Instrument;
+use upstream_error::{UpstreamError, UpstreamFailure};
 use uuid::Uuid;
 
 use crate::service::user::{
     delete_user::{UserDeletionGateway, delete_user_data},
-    signup_recovery::{FusionAuthUserPresence, IncomingSignup, SignupRecoveryPort},
+    signup_recovery::{
+        FusionAuthUserPresence, IncomingSignup, SignupRecoveryError, SignupRecoveryPort,
+    },
 };
 
-/// Upper bound on verifying whether an existing `macro_user.id` still exists in
-/// FusionAuth, so a stalled FusionAuth admin call fails closed quickly.
-const FUSIONAUTH_USER_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
+/// Single request-wide budget for the full signup recovery path (FusionAuth
+/// verification + lock acquisition + orphan cleanup + lock release), reserving
+/// at least 6 s of FusionAuth's 15 s read timeout for fresh onboarding.
+const SIGNUP_RECOVERY_DEADLINE: Duration = Duration::from_secs(9);
 
-/// Upper bound on synchronous fail-closed orphan cleanup during `user.create`,
-/// staying below FusionAuth's 15 s webhook read timeout so retries do not pile up.
-const ORPHAN_CLEANUP_TIMEOUT: Duration = Duration::from_secs(10);
+/// Per-call ceiling for verifying whether an existing `macro_user.id` still
+/// exists in FusionAuth (also bounded by the remaining request-wide budget).
+const FUSIONAUTH_USER_CHECK_MAX_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Cap on concurrent account-deletion advisory-lock connections per replica
+/// (out of a 25-connection production pool) so retained lock sessions cannot
+/// exhaust the shared `PgPool` needed by deletion queries and normal traffic.
+const MAX_CONCURRENT_ACCOUNT_DELETION_LOCKS: usize = 4;
+
+static ACCOUNT_DELETION_LOCK_PERMITS: Semaphore =
+    Semaphore::const_new(MAX_CONCURRENT_ACCOUNT_DELETION_LOCKS);
+
+/// Why acquiring the per-account deletion guard did not proceed.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum AccountDeletionLockError {
+    /// Another `user.delete.complete` webhook or orphan signup cleanup already
+    /// holds the advisory lock for this account.
+    #[error("account deletion already in progress")]
+    AlreadyInProgress,
+    /// This replica already holds the maximum number of concurrent lock
+    /// sessions allowed against the shared pool.
+    #[error("too many concurrent account cleanups in progress")]
+    ConcurrencyLimitReached,
+    /// Database error while acquiring the advisory lock.
+    #[error(transparent)]
+    Database(#[from] sqlx::Error),
+}
+
+/// Shared exclusion guard acquired by both `user.delete.complete` and orphan
+/// signup recovery before reading profile IDs or running `delete_user_data`.
+///
+/// Holds a bounded concurrency permit alongside the Postgres session advisory
+/// lock so concurrent deletions cannot race on shared `macro|<email>` profile
+/// IDs and retained lock sessions cannot starve the shared `PgPool`.
+pub(crate) struct AccountDeletionGuard {
+    lock: OrphanCleanupLock,
+    _permit: SemaphorePermit<'static>,
+}
+
+impl AccountDeletionGuard {
+    /// Tries to acquire both a replica concurrency permit and the Postgres
+    /// advisory lock for `account_id` without blocking.
+    pub(crate) async fn try_acquire(
+        db: &PgPool,
+        account_id: Uuid,
+    ) -> Result<Self, AccountDeletionLockError> {
+        let permit = ACCOUNT_DELETION_LOCK_PERMITS
+            .try_acquire()
+            .map_err(|_| AccountDeletionLockError::ConcurrencyLimitReached)?;
+
+        let Some(lock) = OrphanCleanupLock::try_acquire(db, account_id).await? else {
+            return Err(AccountDeletionLockError::AlreadyInProgress);
+        };
+
+        Ok(Self {
+            lock,
+            _permit: permit,
+        })
+    }
+
+    /// Explicitly unlocks the Postgres advisory lock and releases the permit.
+    pub(crate) async fn release(self) {
+        self.lock.release().await;
+    }
+}
 
 /// Looks up whether a signup email has a pending team invite requesting an
 /// agent account. Narrow trait so integration tests can supply a stub without
@@ -58,6 +131,32 @@ pub(crate) struct SignupRecoveryAdapter<'a, A, G> {
     pub agent_invites: &'a A,
     pub user_deletion: &'a G,
     pub sqs_client: Option<&'a sqs_client::SQS>,
+    recovery_deadline: Instant,
+}
+
+impl<'a, A, G> SignupRecoveryAdapter<'a, A, G> {
+    /// Creates an adapter bounded by one request-wide recovery deadline.
+    pub(crate) fn new(
+        db: &'a PgPool,
+        auth_client: &'a FusionAuthClient,
+        agent_invites: &'a A,
+        user_deletion: &'a G,
+        sqs_client: Option<&'a sqs_client::SQS>,
+    ) -> Self {
+        Self {
+            db,
+            auth_client,
+            agent_invites,
+            user_deletion,
+            sqs_client,
+            recovery_deadline: Instant::now() + SIGNUP_RECOVERY_DEADLINE,
+        }
+    }
+
+    fn remaining_budget(&self) -> Option<Duration> {
+        self.recovery_deadline
+            .checked_duration_since(Instant::now())
+    }
 }
 
 impl<A, G> SignupRecoveryPort for SignupRecoveryAdapter<'_, A, G>
@@ -88,14 +187,22 @@ where
     async fn check_fusionauth_user(
         &self,
         fusionauth_user_id: &Uuid,
-    ) -> anyhow::Result<FusionAuthUserPresence> {
+    ) -> Result<FusionAuthUserPresence, SignupRecoveryError> {
+        let fusionauth_timeout = UpstreamError {
+            service: FUSIONAUTH_SERVICE_NAME,
+            failure: UpstreamFailure::Unavailable,
+        };
+        let Some(budget) = self.remaining_budget() else {
+            return Err(SignupRecoveryError::FusionAuthUnavailable(
+                fusionauth_timeout,
+            ));
+        };
+        let timeout = budget.min(FUSIONAUTH_USER_CHECK_MAX_TIMEOUT);
+
         let user_id = fusionauth_user_id.to_string();
-        let outcome = tokio::time::timeout(
-            FUSIONAUTH_USER_CHECK_TIMEOUT,
-            self.auth_client.get_user_active(&user_id),
-        )
-        .await
-        .map_err(|_| anyhow::anyhow!("timed out verifying existing FusionAuth user"))?;
+        let outcome = tokio::time::timeout(timeout, self.auth_client.get_user_active(&user_id))
+            .await
+            .map_err(|_| SignupRecoveryError::FusionAuthUnavailable(fusionauth_timeout))?;
 
         let span = tracing::Span::current();
         match outcome {
@@ -114,7 +221,10 @@ where
                 span.record("presence", "absent");
                 Ok(FusionAuthUserPresence::Absent)
             }
-            Err(error) => Err(error.into()),
+            Err(error) => match error.upstream() {
+                Some(upstream) => Err(SignupRecoveryError::FusionAuthUnavailable(upstream)),
+                None => Err(SignupRecoveryError::Infrastructure(error.into())),
+            },
         }
     }
 
@@ -145,34 +255,60 @@ where
         err
     )]
     async fn cleanup_orphaned_account(&self, account_id: &Uuid) -> anyhow::Result<()> {
-        let Some(lock) = OrphanCleanupLock::try_acquire(self.db, *account_id).await? else {
-            anyhow::bail!("orphaned account cleanup already in progress");
+        let Some(lock_budget) = self.remaining_budget() else {
+            anyhow::bail!("signup recovery deadline exceeded before orphan cleanup");
         };
 
-        let cleanup_result = tokio::time::timeout(ORPHAN_CLEANUP_TIMEOUT, async {
-            let user_ids = macro_db_client::user::get::get_user_profiles_by_fusionauth_user_id(
-                self.db,
-                &account_id.to_string(),
-            )
-            .await?;
-            tracing::Span::current().record("profile_count", user_ids.len());
+        let guard = tokio::time::timeout(
+            lock_budget,
+            AccountDeletionGuard::try_acquire(self.db, *account_id),
+        )
+        .await
+        .map_err(|_| anyhow::anyhow!("timed out acquiring orphan cleanup lock"))??;
 
-            let users = user_ids
-                .into_iter()
-                .map(MacroUserIdStr::try_from)
-                .collect::<Result<Vec<_>, _>>()?;
+        let cleanup_result: anyhow::Result<()> = match self.remaining_budget() {
+            Some(cleanup_budget) => {
+                match tokio::time::timeout(cleanup_budget, async {
+                    // Re-read profiles strictly inside the exclusion guard so an
+                    // in-flight `user.delete.complete` cannot race on shared
+                    // `macro|<email>` profile IDs.
+                    let user_ids =
+                        macro_db_client::user::get::get_user_profiles_by_fusionauth_user_id(
+                            self.db,
+                            &account_id.to_string(),
+                        )
+                        .await?;
+                    tracing::Span::current().record("profile_count", user_ids.len());
 
-            delete_user_data(self.user_deletion, account_id, &users)
+                    let users = user_ids
+                        .into_iter()
+                        .map(MacroUserIdStr::try_from)
+                        .collect::<Result<Vec<_>, _>>()?;
+
+                    delete_user_data(self.user_deletion, account_id, &users)
+                        .await
+                        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+
+                    Ok::<(), anyhow::Error>(())
+                })
                 .await
-                .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+                {
+                    Ok(inner) => inner,
+                    Err(_) => Err(anyhow::anyhow!("timed out cleaning up orphaned account")),
+                }
+            }
+            None => Err(anyhow::anyhow!("timed out cleaning up orphaned account")),
+        };
 
-            Ok::<(), anyhow::Error>(())
-        })
-        .await;
+        // Bound unlock to the remaining recovery budget (or drop the guard to
+        // detach and close the session immediately if the deadline is spent).
+        if let Some(release_budget) = self.remaining_budget() {
+            let _ = tokio::time::timeout(release_budget, guard.release()).await;
+        } else {
+            drop(guard);
+        }
 
-        lock.release().await;
-
-        cleanup_result.map_err(|_| anyhow::anyhow!("timed out cleaning up orphaned account"))??;
+        cleanup_result?;
 
         // Keyed by the old FusionAuth uuid, so enqueueing after durable cleanup
         // cannot race with the replacement account.

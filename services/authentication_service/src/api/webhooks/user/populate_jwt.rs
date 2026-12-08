@@ -21,7 +21,7 @@ use {
 async fn populate_jwt_for_email(
     db: &PgPool,
     email: &str,
-) -> Result<PopulateJwtWebhookResponse, sqlx::Error> {
+) -> anyhow::Result<PopulateJwtWebhookResponse> {
     let JwtUserInfo {
         id: user_id,
         organization_id,
@@ -32,18 +32,19 @@ async fn populate_jwt_for_email(
 
     // Belt-and-suspenders confirmation when `user.create.complete` was dropped
     // or not yet subscribed: minting a JWT proves FusionAuth holds this user,
-    // so it must never be treated as an unconfirmed aborted signup.
+    // so fail the JWT populate rather than minting claims while leaving
+    // `signup_confirmed = false`. A zero-row update (Ok(false)) means another
+    // request confirmed it first and succeeds cleanly.
     if !signup_confirmed {
-        let _ =
-            macro_db_client::macro_user::confirm_macro_user_signup(db, &macro_user_id.to_string())
-                .await
-                .inspect_err(|e| {
-                    tracing::error!(
-                        macro_user_id = %macro_user_id,
-                        error = ?e,
-                        "unable to confirm macro user signup during JWT populate"
-                    );
-                });
+        macro_db_client::macro_user::confirm_macro_user_signup(db, &macro_user_id.to_string())
+            .await
+            .inspect_err(|e| {
+                tracing::error!(
+                    macro_user_id = %macro_user_id,
+                    error = ?e,
+                    "unable to confirm macro user signup during JWT populate"
+                );
+            })?;
     }
 
     Ok(PopulateJwtWebhookResponse {

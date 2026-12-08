@@ -22,10 +22,12 @@ paths:
   - "infra/stacks/fusionauth-instance/update-theme-message.ts"
   - "services/authentication_service/src/api/webhooks/user/create_user_webhook.rs"
   - "services/authentication_service/src/api/webhooks/user/create_user_webhook/test.rs"
+  - "services/authentication_service/src/api/webhooks/user/delete_user_webhook.rs"
   - "services/authentication_service/src/api/webhooks/user/populate_jwt.rs"
   - "services/authentication_service/src/api/webhooks/user/populate_jwt/test.rs"
   - "services/authentication_service/src/outbound.rs"
   - "services/authentication_service/src/outbound/signup_recovery.rs"
+  - "services/authentication_service/src/service/user/create_user.rs"
   - "services/authentication_service/src/service/user/mod.rs"
   - "services/authentication_service/src/service/user/signup_recovery.rs"
   - "services/authentication_service/src/service/user/signup_recovery/test.rs"
@@ -49,7 +51,7 @@ FusionAuth called `/webhooks/user` (`user.create`) transactionally with a 2 s re
 
 ## Fix
 
-Added `macro_user.signup_confirmed` (`BOOLEAN NOT NULL DEFAULT TRUE`, inserted `FALSE` by `create_user`, confirmed on `user.create.complete` and as a fallback in `populate_jwt` on first login) and a concurrent index on `in_progress_email_link(macro_user_id)`. On email conflict in `create_user_webhook`, protected/non-FusionAuth/merging accounts are rejected immediately; all other conflicts query FusionAuth `GET /api/user/{existing_id}` (5 s timeout, failing closed on any non-404 error). On confirmed 404, unconfirmed single-profile sign-ups with no non-cascading FusionAuth-id references are atomically re-keyed in place, while confirmed or profile-less leftovers run serialized, 10 s bounded fail-closed `delete_user_data` before onboarding fresh. Moved post-commit best-effort Redis writes into spawned tasks, raised `create-user-webhook` (5 s / 15 s) and `delete-user-webhook` (5 s / 30 s) timeouts in Pulumi and local kickstart, and neutralized `[IdentityProviderValidationException]` copy in `update-theme-message.ts`.
+Added `macro_user.signup_confirmed` (`BOOLEAN NOT NULL DEFAULT TRUE`, inserted `FALSE` by `create_user`, confirmed on `user.create.complete` and fail-closed in `populate_jwt` on first login) and a concurrent index on `in_progress_email_link(macro_user_id)`. On email conflict in `create_user_webhook`, protected/non-FusionAuth/merging accounts and secondary linked emails are rejected immediately; all other conflicts query FusionAuth `GET /api/user/{existing_id}` under a single 9 s request-wide recovery deadline (3 s lookup cap, returning 502/503 via `UpstreamErrorResponse` on upstream failures). On confirmed 404, unconfirmed single-profile sign-ups with no non-cascading FusionAuth-id references are atomically re-keyed in place, while confirmed or profile-less leftovers acquire a shared semaphore-bounded Postgres advisory lock (also taken by `delete_user_webhook`) and run fail-closed `delete_user_data` within the remaining recovery deadline before onboarding fresh. Made post-commit `delete_organization_invitation` best-effort, bounded concurrent post-commit Redis writes to 250 ms, raised `create-user-webhook` (5 s / 15 s) and `delete-user-webhook` (5 s / 30 s) timeouts in Pulumi and local kickstart, and neutralized `[IdentityProviderValidationException]` copy in `update-theme-message.ts`.
 
 ## How it was found
 

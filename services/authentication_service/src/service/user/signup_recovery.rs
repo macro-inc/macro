@@ -24,6 +24,7 @@ mod test;
 use std::future::Future;
 
 use macro_db_client::user::signup_recovery::ExistingSignupAccount;
+use upstream_error::UpstreamError;
 use uuid::Uuid;
 
 /// Legacy `macro_user.stripe_customer_id` prefixes reserved for non-human
@@ -92,8 +93,13 @@ pub(crate) enum SignupRecoveryError {
     /// re-key ran.
     #[error("aborted signup was already claimed or confirmed by another request")]
     ConcurrentClaim,
-    /// A database, FusionAuth, or fail-closed cleanup failure. Always aborts
-    /// the webhook rather than assuming the existing user is absent.
+    /// FusionAuth could not be reached or answered with an upstream failure
+    /// while verifying the existing account. Answered 502/503 and always fails
+    /// closed without modifying the account.
+    #[error(transparent)]
+    FusionAuthUnavailable(UpstreamError),
+    /// A database or fail-closed cleanup failure. Always aborts the webhook
+    /// rather than assuming the existing user is absent.
     #[error(transparent)]
     Infrastructure(#[from] anyhow::Error),
 }
@@ -115,11 +121,12 @@ pub(crate) trait SignupRecoveryPort: Send + Sync {
     ) -> impl Future<Output = anyhow::Result<bool>> + Send;
 
     /// Ask FusionAuth whether `fusionauth_user_id` still exists. Outages and
-    /// timeouts MUST return `Err`, never `Absent`.
+    /// timeouts MUST return `Err(SignupRecoveryError::FusionAuthUnavailable(_))`
+    /// (or `Infrastructure`), never `Absent`.
     fn check_fusionauth_user(
         &self,
         fusionauth_user_id: &Uuid,
-    ) -> impl Future<Output = anyhow::Result<FusionAuthUserPresence>> + Send;
+    ) -> impl Future<Output = Result<FusionAuthUserPresence, SignupRecoveryError>> + Send;
 
     /// Atomically re-key an unconfirmed `macro_user` from `old_id` to
     /// `incoming.fusionauth_user_id`. Returns `Ok(true)` if this call updated
@@ -223,6 +230,15 @@ pub(crate) async fn resolve_existing_signup_account<P: SignupRecoveryPort>(
             existing_macro_user_id = %existing.macro_user_id,
             has_merge_request = existing.has_merge_request,
             "email belongs to a protected account; rejecting signup"
+        );
+        return Err(SignupRecoveryError::SecondaryAccountConflict);
+    }
+
+    if !existing.account_email.eq_ignore_ascii_case(incoming.email) {
+        span.record("outcome", "rejected_secondary_email_link");
+        tracing::warn!(
+            existing_macro_user_id = %existing.macro_user_id,
+            "email matches a secondary profile on another account; rejecting signup"
         );
         return Err(SignupRecoveryError::SecondaryAccountConflict);
     }

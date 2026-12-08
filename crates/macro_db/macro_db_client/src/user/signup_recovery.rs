@@ -312,48 +312,67 @@ pub struct OrphanCleanupLock {
 impl OrphanCleanupLock {
     /// Tries to acquire a non-blocking advisory lock for `account_id`.
     /// Returns `Ok(None)` if another cleanup for the same account is already in progress.
+    ///
+    /// Wraps the pooled connection in `Self` before sending the lock query so
+    /// cancelling the future mid-await detaches and closes the connection rather
+    /// than returning a session that may already hold the advisory lock to `PgPool`.
     #[tracing::instrument(skip_all, fields(existing_macro_user_id = %account_id), err)]
     pub async fn try_acquire(db: &PgPool, account_id: Uuid) -> Result<Option<Self>, sqlx::Error> {
-        let mut conn = db.acquire().await?;
-        let locked = sqlx::query_scalar!(
-            r#"SELECT pg_try_advisory_lock(hashtextextended('orphan-signup-cleanup:' || $1::uuid::text, 0)) AS "locked!""#,
+        let conn = db.acquire().await?;
+        let mut guard = Self {
             account_id,
-        )
-        .fetch_one(&mut *conn)
-        .await?;
+            conn: Some(conn),
+        };
+        let locked = match guard.conn.as_mut() {
+            Some(conn) => {
+                sqlx::query_scalar!(
+                    r#"SELECT pg_try_advisory_lock(hashtextextended('orphan-signup-cleanup:' || $1::uuid::text, 0)) AS "locked!""#,
+                    account_id,
+                )
+                .fetch_one(&mut **conn)
+                .await?
+            }
+            None => return Ok(None),
+        };
 
         if locked {
-            Ok(Some(Self {
-                account_id,
-                conn: Some(conn),
-            }))
+            Ok(Some(guard))
         } else {
+            // Acquisition definitively returned false, so this session does not
+            // hold the lock and can return cleanly to `PgPool`.
+            let _ = guard.conn.take();
             Ok(None)
         }
     }
 
     /// Explicitly unlocks the session advisory lock and returns the clean
-    /// connection to the pool. If unlocking fails, the connection is detached
-    /// and closed so the pool never receives a session still holding the lock.
+    /// connection to the pool. Keeps `Self` owning the connection across the
+    /// unlock await so cancellation or unlock failure detaches and closes it.
     pub async fn release(mut self) {
-        let Some(mut conn) = self.conn.take() else {
-            return;
+        let unlocked = {
+            let Some(conn) = self.conn.as_mut() else {
+                return;
+            };
+            sqlx::query_scalar!(
+                r#"SELECT pg_advisory_unlock(hashtextextended('orphan-signup-cleanup:' || $1::uuid::text, 0)) AS "unlocked!""#,
+                self.account_id,
+            )
+            .fetch_one(&mut **conn)
+            .await
         };
 
-        let unlocked = sqlx::query_scalar!(
-            r#"SELECT pg_advisory_unlock(hashtextextended('orphan-signup-cleanup:' || $1::uuid::text, 0)) AS "unlocked!""#,
-            self.account_id,
-        )
-        .fetch_one(&mut *conn)
-        .await;
-
         match unlocked {
-            Ok(true) => {}
+            Ok(true) => {
+                // Unlock succeeded; take the connection out so `Drop` does not
+                // detach it and `PoolConnection::drop` returns it cleanly to `PgPool`.
+                let _ = self.conn.take();
+            }
             Ok(false) => {
                 tracing::warn!(
                     existing_macro_user_id = %self.account_id,
                     "orphan signup cleanup advisory lock was not held on release"
                 );
+                let _ = self.conn.take();
             }
             Err(error) => {
                 tracing::warn!(
@@ -361,7 +380,7 @@ impl OrphanCleanupLock {
                     error = ?error,
                     "failed to unlock orphan signup cleanup advisory lock; closing connection"
                 );
-                let _ = conn.detach();
+                // Leaving `self.conn` populated lets `Drop` detach and close it.
             }
         }
     }

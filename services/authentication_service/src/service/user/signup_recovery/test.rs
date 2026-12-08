@@ -1,13 +1,14 @@
 use std::sync::Mutex;
 
 use macro_db_client::user::signup_recovery::{ExistingSignupAccount, ExistingSignupProfile};
+use upstream_error::{UpstreamError, UpstreamFailure};
 use uuid::Uuid;
 
 use super::*;
 
 struct FakePort {
     existing: Option<ExistingSignupAccount>,
-    fusionauth_result: Option<Result<FusionAuthUserPresence, &'static str>>,
+    fusionauth_result: Option<Result<FusionAuthUserPresence, UpstreamError>>,
     is_agent: bool,
     rekey_wins: bool,
     cleanup_error: Option<&'static str>,
@@ -54,11 +55,11 @@ impl SignupRecoveryPort for FakePort {
     async fn check_fusionauth_user(
         &self,
         fusionauth_user_id: &Uuid,
-    ) -> anyhow::Result<FusionAuthUserPresence> {
+    ) -> Result<FusionAuthUserPresence, SignupRecoveryError> {
         self.record(format!("fusionauth:{fusionauth_user_id}"));
         match self.fusionauth_result {
             Some(Ok(presence)) => Ok(presence),
-            Some(Err(msg)) => Err(anyhow::anyhow!(msg)),
+            Some(Err(upstream)) => Err(SignupRecoveryError::FusionAuthUnavailable(upstream)),
             None => panic!("FusionAuth should not have been queried"),
         }
     }
@@ -259,7 +260,10 @@ async fn fusionauth_outage_fails_closed_without_modifying_account() {
     let new_id = Uuid::now_v7();
     let port = FakePort {
         existing: Some(aborted_account(old_id, "outage@example.com")),
-        fusionauth_result: Some(Err("fusionauth 503")),
+        fusionauth_result: Some(Err(UpstreamError {
+            service: "The sign-in service",
+            failure: UpstreamFailure::Unavailable,
+        })),
         ..Default::default()
     };
     let incoming = IncomingSignup {
@@ -274,7 +278,7 @@ async fn fusionauth_outage_fails_closed_without_modifying_account() {
         .await
         .unwrap_err();
 
-    assert!(matches!(err, SignupRecoveryError::Infrastructure(_)));
+    assert!(matches!(err, SignupRecoveryError::FusionAuthUnavailable(_)));
     assert_eq!(
         port.calls(),
         vec![
@@ -523,4 +527,34 @@ async fn unconfirmed_account_with_non_cascading_refs_is_cleaned_up_never_adopted
             format!("cleanup:{old_id}"),
         ]
     );
+}
+
+#[tokio::test]
+async fn secondary_email_match_is_rejected_without_touching_fusionauth_or_cleanup() {
+    let primary_id = Uuid::now_v7();
+    let new_id = Uuid::now_v7();
+    let mut existing = aborted_account(primary_id, "primary@example.com");
+    existing.signup_confirmed = true;
+    existing.profile_count = 2;
+    existing.profile.as_mut().unwrap().user_id = "macro|secondary@example.com".to_string();
+
+    let port = FakePort {
+        existing: Some(existing),
+        fusionauth_result: None,
+        ..Default::default()
+    };
+    let incoming = IncomingSignup {
+        fusionauth_user_id: &new_id,
+        email: "secondary@example.com",
+        username: "secondary@example.com",
+        is_verified: true,
+        requested_agent: false,
+    };
+
+    let err = resolve_existing_signup_account(&port, &incoming)
+        .await
+        .unwrap_err();
+
+    assert!(matches!(err, SignupRecoveryError::SecondaryAccountConflict));
+    assert_eq!(port.calls(), vec!["find:secondary@example.com".to_string()]);
 }
