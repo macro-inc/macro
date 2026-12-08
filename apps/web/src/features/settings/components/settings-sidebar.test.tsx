@@ -58,58 +58,60 @@ function mountSettingsShell(shellWidth: number) {
     };
 
     return (
-      <ViewShell.Root
-        asidePreferenceKey="settings"
-        resizable
-        aside={{ preserveDuringResize: false }}
-        main={{ preferredWidth: 960 }}
-      >
-        <ViewShell.Aside>
-          <SettingsSidebar
-            groups={GROUPS}
-            results={results()}
-            selectedResultId={
-              searchSelection()?.tab === activeTab()
-                ? searchSelection()?.id
-                : undefined
-            }
-            onSelectResult={(result) => {
-              selectTab(result.tab);
-              setSearchSelection({ ...result });
-            }}
-            searchable
-            searchQuery={searchQuery()}
-            onSearchQueryChange={setSearchQuery}
-            isItemActive={(tab) => activeTab() === tab}
-            onSelect={selectTab}
-          />
-        </ViewShell.Aside>
-        <ViewShell.Main class="relative">
-          <SettingsNavigationBar />
-          <SettingsSearchTarget
-            result={
-              searchSelection()?.tab === activeTab()
-                ? searchSelection()
-                : undefined
-            }
-          >
-            <Show when={activeTab() === 'CRM'}>
-              <SettingsPage title="CRM">
-                <SettingsSection title="Blocked domains">
-                  <p>Excluded domains</p>
-                </SettingsSection>
-              </SettingsPage>
-            </Show>
-            <Show when={activeTab() !== 'CRM'}>
-              <SettingsPage title={activeTab()}>
-                <SettingsSection title="General">
-                  <p>Settings section</p>
-                </SettingsSection>
-              </SettingsPage>
-            </Show>
-          </SettingsSearchTarget>
-        </ViewShell.Main>
-      </ViewShell.Root>
+      <div tabIndex={0} data-settings-panel>
+        <ViewShell.Root
+          asidePreferenceKey="settings"
+          resizable
+          aside={{ preserveDuringResize: false }}
+          main={{ preferredWidth: 960 }}
+        >
+          <ViewShell.Aside>
+            <SettingsSidebar
+              groups={GROUPS}
+              results={results()}
+              selectedResultId={
+                searchSelection()?.tab === activeTab()
+                  ? searchSelection()?.id
+                  : undefined
+              }
+              onSelectResult={(result) => {
+                selectTab(result.tab);
+                setSearchSelection({ ...result });
+              }}
+              searchable
+              searchQuery={searchQuery()}
+              onSearchQueryChange={setSearchQuery}
+              isItemActive={(tab) => activeTab() === tab}
+              onSelect={selectTab}
+            />
+          </ViewShell.Aside>
+          <ViewShell.Main class="relative">
+            <SettingsNavigationBar />
+            <SettingsSearchTarget
+              result={
+                searchSelection()?.tab === activeTab()
+                  ? searchSelection()
+                  : undefined
+              }
+            >
+              <Show when={activeTab() === 'CRM'}>
+                <SettingsPage title="CRM">
+                  <SettingsSection title="Blocked domains">
+                    <p>Excluded domains</p>
+                  </SettingsSection>
+                </SettingsPage>
+              </Show>
+              <Show when={activeTab() !== 'CRM'}>
+                <SettingsPage title={activeTab()}>
+                  <SettingsSection title="General">
+                    <p>Settings section</p>
+                  </SettingsSection>
+                </SettingsPage>
+              </Show>
+            </SettingsSearchTarget>
+          </ViewShell.Main>
+        </ViewShell.Root>
+      </div>
     );
   }
 
@@ -157,7 +159,7 @@ afterEach(() => {
 });
 
 describe('SettingsSidebar overlay navigation', () => {
-  it('closes the narrow navigation overlay and focuses the target when picking a search result', () => {
+  it('closes the narrow navigation overlay and focuses the target when picking a search result', async () => {
     const { activeTab } = mountSettingsShell(390);
 
     fireEvent.click(screen.getByRole('button', { name: 'Show navigation' }));
@@ -169,6 +171,7 @@ describe('SettingsSidebar overlay navigation', () => {
       target: { value: 'blocked' },
     });
     fireEvent.click(screen.getByRole('button', { name: /^Blocked domains/ }));
+    await Promise.resolve();
 
     expect(activeTab()).toBe('CRM');
     expect(
@@ -181,22 +184,45 @@ describe('SettingsSidebar overlay navigation', () => {
     expect(document.activeElement).toBe(target);
   });
 
-  it('closes the narrow navigation overlay when picking a section', () => {
+  it('closes the narrow navigation overlay on release and returns focus to the panel when picking a section', async () => {
     const { activeTab } = mountSettingsShell(390);
 
     fireEvent.click(screen.getByRole('button', { name: 'Show navigation' }));
+    const crmItem = screen.getByRole('button', { name: 'CRM' });
+    crmItem.focus();
+
+    fireEvent.mouseDown(crmItem, { button: 0 });
+    expect(activeTab()).toBe('CRM');
     expect(
       screen.getByRole('button', { name: 'Close navigation backdrop' })
     ).toBeTruthy();
 
-    fireEvent.mouseDown(screen.getByRole('button', { name: 'CRM' }), {
-      button: 0,
-    });
+    fireEvent.click(crmItem, { button: 0, detail: 1 });
+    await Promise.resolve();
+
+    expect(
+      screen.queryByRole('button', { name: 'Close navigation backdrop' })
+    ).toBeNull();
+    const panel = document.querySelector<HTMLElement>('[data-settings-panel]');
+    expect(document.activeElement).toBe(panel);
+  });
+
+  it('closes the narrow navigation overlay on keyboard section selection', async () => {
+    const { activeTab } = mountSettingsShell(390);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show navigation' }));
+    const crmItem = screen.getByRole('button', { name: 'CRM' });
+    crmItem.focus();
+
+    fireEvent.click(crmItem, { button: 0, detail: 0 });
+    await Promise.resolve();
 
     expect(activeTab()).toBe('CRM');
     expect(
       screen.queryByRole('button', { name: 'Close navigation backdrop' })
     ).toBeNull();
+    const panel = document.querySelector<HTMLElement>('[data-settings-panel]');
+    expect(document.activeElement).toBe(panel);
   });
 
   it('keeps docked navigation open on wide viewports when picking a search result or section', () => {

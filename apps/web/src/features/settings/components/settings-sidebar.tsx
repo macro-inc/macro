@@ -32,11 +32,22 @@ export function SettingsSidebar(props: {
   action?: JSX.Element;
 }) {
   const shell = useViewShell();
+  let root: HTMLDivElement | undefined;
   const closeOverlay = () => {
-    if (shell.aside.isOverlay()) shell.aside.collapse();
+    if (!shell.aside.isOverlay()) return;
+    const panel = root?.closest<HTMLElement>('[data-settings-panel]');
+    shell.aside.collapse();
+    // Unmounting or making the overlay inert drops focus to document.body;
+    // return focus to the settings panel unless selection focused a target.
+    queueMicrotask(() => {
+      if (!panel?.isConnected) return;
+      const active = document.activeElement;
+      if (!active || active === document.body || !panel.contains(active)) {
+        panel.focus({ preventScroll: true });
+      }
+    });
   };
   const action = children(() => props.action);
-  let root: HTMLDivElement | undefined;
   return (
     <ViewSidebar.Root
       reorderId="settings"
@@ -122,24 +133,32 @@ export function SettingsSidebar(props: {
                   </ViewSidebar.SectionHeader>
                   <ViewSidebar.Nav aria-label={group.label}>
                     <For each={group.items}>
-                      {(item) => (
-                        <ViewSidebar.Item
-                          active={props.isItemActive(item.tab)}
-                          class="text-ink"
-                          {...pressHandlers(() => {
-                            closeOverlay();
-                            props.onSelect(item.tab);
-                          })}
-                        >
-                          <ViewSidebar.Icon>
-                            <Dynamic component={item.icon} class="size-4" />
-                          </ViewSidebar.Icon>
-                          <span class="truncate">{item.label}</span>
-                          <Show when={item.tab === 'Harness'}>
-                            <MachinesRequestBadge />
-                          </Show>
-                        </ViewSidebar.Item>
-                      )}
+                      {(item) => {
+                        const press = pressHandlers(() =>
+                          props.onSelect(item.tab)
+                        );
+                        return (
+                          <ViewSidebar.Item
+                            active={props.isItemActive(item.tab)}
+                            class="text-ink"
+                            onMouseDown={press.onMouseDown}
+                            onClick={(event) => {
+                              press.onClick(event);
+                              // Close after release so mousedown does not
+                              // unmount the overlay and let click land behind it.
+                              closeOverlay();
+                            }}
+                          >
+                            <ViewSidebar.Icon>
+                              <Dynamic component={item.icon} class="size-4" />
+                            </ViewSidebar.Icon>
+                            <span class="truncate">{item.label}</span>
+                            <Show when={item.tab === 'Harness'}>
+                              <MachinesRequestBadge />
+                            </Show>
+                          </ViewSidebar.Item>
+                        );
+                      }}
                     </For>
                   </ViewSidebar.Nav>
                 </ViewSidebar.Section>
