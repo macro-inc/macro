@@ -1,0 +1,19 @@
+infra/k8s/observability/aws/README.md
+  s_7acb3af38f7647::t_87bfa9b8d819e7 23,168-169,187-190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b017de4e7f8a02506e0a74efe86fb09fb28f69b8",
+  "prompts": {},
+  "sessions": {
+    "s_7acb3af38f7647": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6653e20c-79e2-4f29-86f0-154d0e0e449e",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
