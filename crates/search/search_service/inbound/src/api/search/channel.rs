@@ -17,8 +17,10 @@ use axum::{
     routing::post,
 };
 use channels_core::channel_names::ChannelNames;
+use channels_core::channel_search::ChannelSearchReads as _;
 use channels_core::models::ChannelHistoryInfo;
 use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
+use messages_core::channel_message_search::ChannelMessageSearch as _;
 use opensearch_client::search::channels::{ChannelSearchArgs, ChannelSortMode};
 use opensearch_client::search::model::SearchGotoContent;
 use search_cursor_types::{SearchCursorOption, SearchMethodCursor};
@@ -61,22 +63,20 @@ async fn fetch_channel_enrichment<Adapters: SearchAdapters>(
         })
         .collect();
 
+    let channels = ctx.adapters.channels();
+    let channel_messages = ctx.adapters.channel_messages();
     tokio::try_join!(
         async {
-            comms_db_client::activity::get_activity::get_channel_history_info(
-                &ctx.db,
-                user_id,
-                &channel_ids,
-            )
-            .await
-            .map_err(anyhow::Error::from)
+            channels
+                .channel_history_info(user_id, &channel_ids)
+                .await
+                .map_err(anyhow::Error::from)
         },
         async {
-            comms_db_client::messages::get_deleted_ats::get_message_deletion_states(
-                &ctx.db,
-                &message_ids,
-            )
-            .await
+            channel_messages
+                .message_deletion_states(&message_ids)
+                .await
+                .map_err(anyhow::Error::from)
         },
     )
     .map_err(SearchError::InternalError)

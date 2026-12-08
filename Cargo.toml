@@ -1138,7 +1138,6 @@ cognition_outbound = { path = "crates/ai/primitives/cognition/outbound", default
 collab_surface_core = { path = "crates/documents/collab_surface/core", default-features = false }
 collab_surface_inbound = { path = "crates/documents/collab_surface/inbound", default-features = false }
 collab_surface_outbound = { path = "crates/documents/collab_surface/outbound", default-features = false }
-comms_db_client = { path = "crates/comms/comms_db_client" }
 complete_graph = { path = "crates/graphql/complete_graph" }
 computer_id = { path = "crates/types/ids/computer_id" }
 computer_screen_core = { path = "crates/ai/teammates/computer_screen/core", default-features = false }

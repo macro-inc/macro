@@ -10,7 +10,6 @@ aws-sdk-s3 = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }
-comms_db_client = { workspace = true }
 email_db_client = { workspace = true }
 email_utils = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
@@ -48,6 +47,10 @@ url = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 channels_core = {workspace = true, default-features = false}
+channels_outbound = { workspace = true }
+messages_core = { workspace = true, default-features = false }
+messages_outbound = { workspace = true }
+rootcause = { workspace = true }
 email_core = {workspace = true, features = ["mailbox"], default-features = false}
 email_outbound = {workspace = true, features = ["mailbox"], default-features = false}
 entity_access_core = {workspace = true, default-features = false}

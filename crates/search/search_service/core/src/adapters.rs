@@ -2,9 +2,11 @@
 
 use std::{collections::HashMap, future::Future};
 
+use channels_core::channel_search::ChannelSearchReads;
 use crm_core::search_service::CrmSearchService;
 use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_user_id::user_id::MacroUserIdStr;
+use messages_core::channel_message_search::ChannelMessageSearch;
 use properties_types::EntityReference;
 use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use uuid::Uuid;
@@ -33,6 +35,10 @@ pub trait SearchAdapters: Clone + Send + Sync + 'static {
     type OperatorNames: OperatorNameSource;
     /// Reads the agent sessions the caller may search.
     type AgentSessions: AgentSessionSearchSource + Send + Sync;
+    /// Reads the channels a search reaches and the caller's history with them.
+    type Channels: ChannelSearchReads;
+    /// Reads the deletion states of the channel messages a search hit.
+    type ChannelMessages: ChannelMessageSearch;
     /// Why a content index query failed.
     type IndexError: Send;
     /// The content index.
@@ -59,6 +65,12 @@ pub trait SearchAdapters: Clone + Send + Sync + 'static {
 
     /// The agent session reads for one request.
     fn agent_sessions(&self) -> Self::AgentSessions;
+
+    /// The channel reads for one request.
+    fn channels(&self) -> Self::Channels;
+
+    /// The channel message reads for one request.
+    fn channel_messages(&self) -> Self::ChannelMessages;
 
     /// The content index for one request.
     fn content(&self) -> Self::Content<'_>;

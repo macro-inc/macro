@@ -10,6 +10,7 @@ delivery adapters. Most modules are feature-gated (`ai_tools`, `annotations`,
 ## Checks
 
 - `cargo test -p messages_core -p messages_inbound -p messages_outbound --all-features` (`SQLX_OFFLINE` unset).
+  SQL fixtures live in `fixtures/`.
 
 ## Gotchas
 

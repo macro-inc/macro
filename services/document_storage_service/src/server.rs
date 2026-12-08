@@ -2264,12 +2264,14 @@ async fn run_server() -> anyhow::Result<()> {
         )
         .with_entity_access((*entity_access_service).clone());
 
+    let entity_mentions: Arc<dyn messages_core::entity_mentions::EntityMentions> =
+        Arc::new(messages_outbound::pg_entity_mentions::PgEntityMentions::new(db.clone()));
     let document_creator = documents_core::create::DocumentCreator::new(
         document_service.clone(),
         markdown_initializer,
         documents_outbound::document_bytes_upload::ReqwestDocumentBytesUploader::default(),
         documents_outbound::mention_tracker::LexicalCommsMentionTracker::new(
-            db.clone(),
+            entity_mentions.clone(),
             lexical_client.clone(),
         ),
     );
@@ -3076,7 +3078,10 @@ async fn run_server() -> anyhow::Result<()> {
     let redis_sha_client = Arc::new(Redis::new(redis_client));
 
     let document_purger = Arc::new(documents_core::purge::DocumentPurger::new(
-        documents_outbound::document_purge::LegacyDocumentPurgeRepository::new(db.clone()),
+        documents_outbound::document_purge::LegacyDocumentPurgeRepository::new(
+            db.clone(),
+            entity_mentions.clone(),
+        ),
         documents_outbound::document_purge::SqsDocumentPurgeQueue::new(sqs_client.clone()),
         documents_outbound::document_purge::RedisDocxPartReferences::new(redis_sha_client.clone()),
         macro_event_broker.clone(),

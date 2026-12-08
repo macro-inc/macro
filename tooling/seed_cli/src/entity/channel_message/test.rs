@@ -1,7 +1,7 @@
 use std::io::Write;
 
 use clap::Parser;
-use comms_db_client::model::SimpleMention;
+use messages_core::models::SimpleMention;
 use tempfile::NamedTempFile;
 use uuid::Uuid;
 
@@ -181,10 +181,11 @@ async fn create_message_success() {
 
     let mut mock_db = Db::default();
     mock_db
-        .expect_create_message()
+        .expect_seed_message()
         .times(1)
         .withf(move |opts| {
-            opts.channel_id == channel_id
+            opts.message_id.is_none()
+                && opts.channel_id == channel_id
                 && opts.sender_id == "macro|alice@example.com"
                 && opts.content == "Hello, world!"
                 && opts.thread_id.is_none()
@@ -211,10 +212,11 @@ async fn create_message_with_thread_id() {
 
     let mut mock_db = Db::default();
     mock_db
-        .expect_create_message()
+        .expect_seed_message()
         .times(1)
         .withf(move |opts| {
-            opts.channel_id == channel_id
+            opts.message_id.is_none()
+                && opts.channel_id == channel_id
                 && opts.sender_id == "macro|alice@example.com"
                 && opts.content == "This is a reply"
                 && opts.thread_id == Some(thread_id)
@@ -238,7 +240,7 @@ async fn create_message_with_thread_id() {
 async fn create_message_db_failure_propagates_error() {
     let mut mock_db = Db::default();
     mock_db
-        .expect_create_message()
+        .expect_seed_message()
         .times(1)
         .returning(|_| Err(anyhow::anyhow!("db connection failed")));
 
@@ -284,7 +286,7 @@ async fn seed_creates_all_messages() {
     mock_db
         .expect_seed_message()
         .times(2)
-        .returning(|opts| Ok(opts.message_id));
+        .returning(|opts| Ok(opts.message_id.expect("seeded with an id")));
 
     let result = seed_from_file(mock_ctx(mock_db), file.path()).await;
     assert!(result.is_ok());
@@ -309,8 +311,8 @@ async fn seed_uses_provided_message_id() {
     mock_db
         .expect_seed_message()
         .times(1)
-        .withf(move |opts| opts.message_id == msg_id && opts.channel_id == channel_id)
-        .returning(|opts| Ok(opts.message_id));
+        .withf(move |opts| opts.message_id == Some(msg_id) && opts.channel_id == channel_id)
+        .returning(|opts| Ok(opts.message_id.expect("seeded with an id")));
 
     let result = seed_from_file(mock_ctx(mock_db), file.path()).await;
     assert!(result.is_ok());
@@ -338,7 +340,7 @@ async fn seed_with_thread_id() {
         .expect_seed_message()
         .times(1)
         .withf(move |opts| opts.thread_id == Some(thread_id))
-        .returning(|opts| Ok(opts.message_id));
+        .returning(|opts| Ok(opts.message_id.expect("seeded with an id")));
 
     let result = seed_from_file(mock_ctx(mock_db), file.path()).await;
     assert!(result.is_ok());
@@ -390,7 +392,7 @@ async fn seed_continues_on_failure() {
         if opts.sender_id == "macro|bad@example.com" {
             Err(anyhow::anyhow!("db error"))
         } else {
-            Ok(opts.message_id)
+            Ok(opts.message_id.expect("seeded with an id"))
         }
     });
 
@@ -423,7 +425,7 @@ async fn seed_with_mentions_calls_create_message_mentions() {
     mock_db
         .expect_seed_message()
         .times(1)
-        .returning(|opts| Ok(opts.message_id));
+        .returning(|opts| Ok(opts.message_id.expect("seeded with an id")));
     mock_db
         .expect_create_message_mentions()
         .times(1)
@@ -473,7 +475,7 @@ async fn seed_without_mentions_does_not_call_mention_methods() {
     mock_db
         .expect_seed_message()
         .times(1)
-        .returning(|opts| Ok(opts.message_id));
+        .returning(|opts| Ok(opts.message_id.expect("seeded with an id")));
     mock_db
         .expect_create_message_mentions()
         .never()
@@ -516,7 +518,7 @@ async fn seed_mention_failure_does_not_prevent_message_creation() {
     mock_db
         .expect_seed_message()
         .times(2)
-        .returning(|opts| Ok(opts.message_id));
+        .returning(|opts| Ok(opts.message_id.expect("seeded with an id")));
     mock_db
         .expect_create_message_mentions()
         .times(1)

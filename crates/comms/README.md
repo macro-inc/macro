@@ -2,7 +2,7 @@
 
 ## What it is
 
-Messaging: channels and their messages, labels and bots, AI chat (`ai_chat`), calls, contacts, the connection gateway port, Slack integration and external chats, WhatsApp linked devices (`whatsapp/`), mention parsing, and their shared store (`comms_db_client`).
+Messaging: channels and their messages, labels and bots, AI chat (`ai_chat`), calls, contacts, the connection gateway port, Slack integration and external chats, WhatsApp linked devices (`whatsapp/`), and mention parsing.
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.
@@ -31,7 +31,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`channels/core`](channels/core/AGENTS.md) (package `channels_core`) | Part of `channels`: the domain: models, ports and services. No I/O. |
 | [`channels/inbound`](channels/inbound/AGENTS.md) (package `channels_inbound`) | Part of `channels`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`channels/outbound`](channels/outbound/AGENTS.md) (package `channels_outbound`) | Part of `channels`: the outbound adapters behind the core's ports: storage, queues and external clients. |
-| [`comms_db_client`](comms_db_client/) | Part of Chat's shared infrastructure: the query layer for channel messages, participants, mentions, and activity — the shared tables behind channel/document … |
 | [`connection`](connection/) | Part of shared infrastructure: a domain port over the connection gateway, sending realtime invalidation events and arbitrary channel messages to users, independent of … |
 | [`connection/core`](connection/core/) (package `connection_core`) | Part of `connection`: the domain: models, ports and services. No direct adapter I/O. |
 | [`connection/outbound`](connection/outbound/) (package `connection_outbound`) | Part of `connection`: the outbound adapters behind the core's ports: storage, queues and external clients. |

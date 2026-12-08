@@ -3,15 +3,10 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use comms_db_client::{
-    channels::get_channels::get_org_channels,
-    participants::remove_participant::{RemoveParticipantOptions, remove_participant},
-};
 use macro_user_id::user_id::MacroUserIdStr;
 use notification_core::ports::NotificationRepository;
 use notification_outbound::repository::DbNotificationRepository;
 use shared_types::{authentication::webhooks::FusionAuthUserWebhook, user::UserInfo};
-use sqlx::{Pool, Postgres};
 use tracing::Instrument;
 use {
     macro_authorization_inbound::InternalOnly,
@@ -229,34 +224,6 @@ async fn delete_user(
         .in_current_span(),
     );
 
-    // Remove user from organization channels
-    tokio::spawn(
-        {
-            let db = ctx.db.clone();
-            let user_infos = user_infos.clone();
-            async move {
-                for user_info in user_infos {
-                    let user_id = user_info.id.clone();
-                    // TODO: create delete user endpoint in comms service and handle removing this user and
-                    // deleting all of their channels. Keep the messages for now.
-                    let Some(org_id) = user_info.organization_id else {
-                        tracing::info!(user_id, "user has no organization; no organization channels to leave");
-                        continue;
-                    };
-                    match remove_user_from_org_channels(&db, &user_id, org_id as i64).await {
-                        Ok(channel_count) => {
-                            tracing::info!(user_id, organization_id = org_id, channel_count, "removed user from organization channels");
-                        }
-                        Err(err) => {
-                            tracing::error!(error=?err, user_id, organization_id = org_id, "unable to remove user from org channels");
-                        }
-                    }
-                }
-            }
-        }
-        .in_current_span(),
-    );
-
     // Delete user notifications directly from the database
     // TODO: technically we should be calling into the notification service here
     // but since the service method would just be a straight passthrough to the repo, this is simpler than plumbing the entire service down
@@ -308,28 +275,4 @@ async fn delete_user(
     );
 
     Ok(())
-}
-
-/// Removes a user from all organization channels.
-///
-/// Returns the number of organization channels the user was removed from.
-async fn remove_user_from_org_channels(
-    db: &Pool<Postgres>,
-    user_id: &str,
-    org_id: i64,
-) -> anyhow::Result<usize> {
-    let org_channels = get_org_channels(db, &org_id).await?;
-
-    for channel in org_channels.iter() {
-        remove_participant(
-            db,
-            RemoveParticipantOptions {
-                channel_id: &channel.id,
-                user_id,
-            },
-        )
-        .await?;
-    }
-
-    Ok(org_channels.len())
 }

@@ -4,12 +4,14 @@ use std::{collections::HashMap, marker::PhantomData, sync::Arc};
 
 use agent_session_core::search::AgentSessionSearchMetadataService;
 use calendar_events_core::ports::CalendarEventLabelReader;
+use channels_outbound::pg_channel_search::PgChannelSearch;
 use crm_core::search_service::CrmSearchService;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use favorites_outbound::pg_favorites_repo::PgFavoritesRepo;
 use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_user_id::user_id::MacroUserIdStr;
+use messages_outbound::pg_channel_message_search::PgChannelMessageSearch;
 use opensearch_client::OpensearchClient;
 use properties_outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered;
 use properties_types::EntityReference;
@@ -56,6 +58,8 @@ where
     type Emails = EmailSearchPgSource;
     type OperatorNames = OperatorNamesPgSource;
     type AgentSessions = AgentSessionSearchMetadataSource;
+    type Channels = PgChannelSearch;
+    type ChannelMessages = PgChannelMessageSearch;
     type IndexError = opensearch_client::error::OpensearchClientError;
     type Content<'a> = OpensearchContentIndex<'a>;
 
@@ -98,6 +102,14 @@ where
             db: self.db.clone(),
             service: self.agent_session_search_metadata.clone(),
         }
+    }
+
+    fn channels(&self) -> PgChannelSearch {
+        PgChannelSearch::new((*self.db).clone())
+    }
+
+    fn channel_messages(&self) -> PgChannelMessageSearch {
+        PgChannelMessageSearch::new((*self.db).clone())
     }
 
     fn content(&self) -> OpensearchContentIndex<'_> {

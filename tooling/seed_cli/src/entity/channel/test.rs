@@ -212,10 +212,11 @@ fn write_temp_json(content: &str) -> NamedTempFile {
 async fn create_channel_success() {
     let mut mock_db = Db::default();
     mock_db
-        .expect_create_channel()
+        .expect_seed_channel()
         .times(1)
         .withf(|opts| {
-            opts.name.as_deref() == Some("general")
+            opts.channel_id.is_none()
+                && opts.name.as_deref() == Some("general")
                 && opts.owner_id == "macro|alice@example.com"
                 && opts.channel_type == ChannelType::Public
         })
@@ -238,9 +239,13 @@ async fn create_channel_success() {
 async fn create_channel_without_name() {
     let mut mock_db = Db::default();
     mock_db
-        .expect_create_channel()
+        .expect_seed_channel()
         .times(1)
-        .withf(|opts| opts.name.is_none() && opts.channel_type == ChannelType::DirectMessage)
+        .withf(|opts| {
+            opts.channel_id.is_none()
+                && opts.name.is_none()
+                && opts.channel_type == ChannelType::DirectMessage
+        })
         .returning(|_| Ok(uuid::Uuid::nil()));
 
     let args = ChannelArgs {
@@ -260,7 +265,7 @@ async fn create_channel_without_name() {
 async fn create_channel_db_failure_propagates_error() {
     let mut mock_db = Db::default();
     mock_db
-        .expect_create_channel()
+        .expect_seed_channel()
         .times(1)
         .returning(|_| Err(anyhow::anyhow!("db connection failed")));
 
@@ -304,7 +309,7 @@ async fn seed_creates_all_channels() {
     mock_db
         .expect_seed_channel()
         .times(2)
-        .returning(|opts| Ok(opts.channel_id));
+        .returning(|opts| Ok(opts.channel_id.expect("seeded with an id")));
 
     let args = SeedArgs {
         user_id: "macro|alice@example.com".to_string(),
@@ -342,7 +347,7 @@ async fn seed_sets_user_id_as_owner_and_appends_to_participants() {
                     .participants
                     .contains(&"macro|bob@example.com".to_string())
         })
-        .returning(|opts| Ok(opts.channel_id));
+        .returning(|opts| Ok(opts.channel_id.expect("seeded with an id")));
 
     let args = SeedArgs {
         user_id: "macro|alice@example.com".to_string(),
@@ -378,7 +383,7 @@ async fn seed_does_not_duplicate_user_in_participants() {
                 .count()
                 == 1
         })
-        .returning(|opts| Ok(opts.channel_id));
+        .returning(|opts| Ok(opts.channel_id.expect("seeded with an id")));
 
     let args = SeedArgs {
         user_id: "macro|alice@example.com".to_string(),
@@ -436,7 +441,7 @@ async fn seed_continues_on_failure() {
         if opts.name.as_deref() == Some("bad") {
             Err(anyhow::anyhow!("db error"))
         } else {
-            Ok(opts.channel_id)
+            Ok(opts.channel_id.expect("seeded with an id"))
         }
     });
 

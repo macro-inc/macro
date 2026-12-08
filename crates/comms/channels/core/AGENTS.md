@@ -10,6 +10,7 @@ The domain: models, ports and services. No I/O. Family guide: [`channels`](../AG
 - `broker_events`: Kafka event models for the `macro.channels` topic.
 - `channel_agents`: Agent personas that converse in a channel.
 - `channel_names`: The viewer-aware channel name port.
+- `channel_search`: Channel existence, membership and history reads for search.
 - `dm`: Direct-message identity and batch commands.
 - `entity_mutation`: Unified entity-mutation capability impls.
 - `events`: Domain events emitted by channel workflows.

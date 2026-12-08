@@ -31,6 +31,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 channels_core = {workspace = true, default-features = false}
 channels_outbound = {workspace = true, default-features = false}
+messages_outbound = {workspace = true, default-features = false}
 favorites_core = {workspace = true,  default-features = false}
 favorites_outbound = {workspace = true, features = ["postgres"], default-features = false}
 feature_flags_core = {workspace = true, default-features = false}

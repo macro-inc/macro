@@ -1,6 +1,9 @@
 use anyhow::Context;
-use comms_db_client::messages::get_channel_message::ChannelMessageForSearch;
+use channels_core::channel_search::ChannelSearchReads as _;
+use channels_outbound::pg_channel_search::PgChannelSearch;
 use mention_utils::parse::{ParsedXmlText, PlainTextFormatter, XmlFormatter};
+use messages_core::channel_message_search::{ChannelMessageForSearch, ChannelMessageSearch as _};
+use messages_outbound::pg_channel_message_search::PgChannelMessageSearch;
 use opensearch_client::{
     OpensearchClient, date_format::EpochMillis, upsert::channel_message::UpsertChannelMessageArgs,
 };
@@ -26,31 +29,24 @@ pub(crate) async fn process_channel_message_update(
     message_id: Uuid,
     index_override: Option<&str>,
 ) -> anyhow::Result<ChannelMessageUpdate> {
-    let channel_message_info =
-        match comms_db_client::messages::get_channel_message::get_channel_message_by_id(
-            db,
-            &channel_id,
-            &message_id,
-        )
+    let channel_message_info = PgChannelMessageSearch::new(db.clone())
+        .channel_message(channel_id, message_id)
         .await
+        .context("unable to get channel message")?;
+    let Some(channel_message_info) = channel_message_info else {
+        // A missing message in a channel that still exists may be a write not
+        // yet visible, so it stays an error the caller retries.
+        if !PgChannelSearch::new(db.clone())
+            .channel_exists(channel_id)
+            .await
+            .context("unable to check the channel of a missing message")?
         {
-            Ok(info) => info,
-            Err(error) => {
-                // A missing message in a channel that still exists may be a
-                // write not yet visible, so it stays an error the caller retries.
-                if matches!(
-                    error.downcast_ref::<sqlx::Error>(),
-                    Some(sqlx::Error::RowNotFound)
-                ) && !comms_db_client::channels::channel_exists::channel_exists(db, &channel_id)
-                    .await
-                    .context("unable to check the channel of a missing message")?
-                {
-                    tracing::info!(%channel_id, %message_id, "channel is gone; nothing to index for its message");
-                    return Ok(ChannelMessageUpdate::ChannelGone);
-                }
-                return Err(error).context("unable to get channel message");
-            }
-        };
+            tracing::info!(%channel_id, %message_id, "channel is gone; nothing to index for its message");
+            return Ok(ChannelMessageUpdate::ChannelGone);
+        }
+        return Err(anyhow::Error::from(sqlx::Error::RowNotFound))
+            .context("unable to get channel message");
+    };
 
     if channel_message_info.message.deleted_at.is_some() {
         tracing::trace!("channel message is deleted, removing from search index");

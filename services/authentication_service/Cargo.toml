@@ -51,7 +51,6 @@ base64 = { workspace = true }
 bot_id = { workspace = true }
 channels_outbound = { workspace = true, default-features = true }
 chrono = { workspace = true }
-comms_db_client = { workspace = true }
 connection_gateway_client = { workspace = true }
 cookie = { workspace = true }
 decode_jwt = { workspace = true }

@@ -86,7 +86,6 @@ channels_outbound = { workspace = true, default-features = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 cloudfront_sign = { workspace = true }
-comms_db_client = { workspace = true }
 complete_graph = { workspace = true }
 connection_gateway_client = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }

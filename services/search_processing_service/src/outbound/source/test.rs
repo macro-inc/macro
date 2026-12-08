@@ -89,21 +89,22 @@ async fn empty_channel_scope_never_reads_or_publishes() {
 #[sqlx::test(
     migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(
-        path = "../../../../../crates/comms/comms_db_client/fixtures",
+        path = "../../../../../crates/comms/messages/fixtures",
         scripts("channels")
     )
 )]
 async fn scoped_backfill_publishes_only_primary_channel_history_and_can_replay(pool: PgPool) {
-    use comms_db_client::messages::create_message::{CreateMessageOptions, create_message};
+    use messages_outbound::seed::{SeedMessageOptions, seed_message};
     let channel = uuid::Uuid::from_u128(0x11111111_1111_1111_1111_111111111111);
     let other = uuid::Uuid::from_u128(0x33333333_3333_3333_3333_333333333333);
     let mut expected = Vec::new();
     for channel_id in [channel, other, channel] {
-        let message = create_message(
+        let message = seed_message(
             &pool,
-            CreateMessageOptions {
+            SeedMessageOptions {
+                message_id: None,
                 channel_id,
-                sender_id: "macro|user1@test.com".into(),
+                sender_id: "macro|user1@example.com".into(),
                 content: "history".into(),
                 thread_id: None,
             },

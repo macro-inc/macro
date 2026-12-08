@@ -1,6 +1,7 @@
 use anyhow::Context;
 use documents_core::ports::editing::EditingWorkerService;
 use entity_access_core::models::EntityType;
+use messages_core::entity_mentions::EntityMentions as _;
 use model_owner::Owner;
 use {properties_core::EditReceipt, properties_core::PropertiesService as _};
 
@@ -79,14 +80,12 @@ async fn complete_deletion(
     }
 
     // delete entity mentions where this doc is the source
-    let _ = comms_db_client::entity_mentions::delete_entity_mentions_by_source(
-        &ctx.db,
-        vec![document_id.to_string()],
-    )
-    .await
-    .inspect_err(|e| {
-        tracing::warn!(error=?e, "could not delete entity mentions for document");
-    });
+    let _ = messages_outbound::pg_entity_mentions::PgEntityMentions::new(ctx.db.clone())
+        .delete_mentions_by_source(&[document_id.to_string()])
+        .await
+        .inspect_err(|e| {
+            tracing::warn!(error=?e, "could not delete entity mentions for document");
+        });
 
     let owner = owner.context("owner should be some")?;
 

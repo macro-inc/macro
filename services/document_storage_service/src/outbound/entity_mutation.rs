@@ -20,6 +20,7 @@ use entity_mutation_core::EntityMutationActor;
 use macro_event_broker_core::MacroEventBroker;
 use macro_sha_count_client::Redis;
 use macro_user_id::user_id::MacroUserIdStr;
+use messages_core::entity_mentions::EntityMentions as _;
 use permissions_types::share_permission::UpdateSharePermissionRequestV2;
 use sqlx::PgPool;
 
@@ -183,13 +184,13 @@ impl<B: MacroEventBroker> EntityLifecycleService for DssEntityLifecycleAdapter<B
         macro_db_client::document::delete_document(&self.db, &entity.entity_id)
             .await
             .map_err(|error| internal!(error))?;
-        comms_db_client::entity_mentions::delete_entity_mentions_by_source(
-            &self.db,
-            vec![entity.entity_id.to_string()],
-        )
-        .await
-        .inspect_err(|error| tracing::error!(error = ?error, "unable to delete entity mentions"))
-        .ok();
+        messages_outbound::pg_entity_mentions::PgEntityMentions::new(self.db.clone())
+            .delete_mentions_by_source(&[entity.entity_id.to_string()])
+            .await
+            .inspect_err(
+                |error| tracing::error!(error = ?error, "unable to delete entity mentions"),
+            )
+            .ok();
         let owner = document.owner.principal_id();
         self.sqs
             .enqueue_document_delete(&owner, &entity.entity_id)

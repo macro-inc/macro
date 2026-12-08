@@ -9,9 +9,12 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `entity_access_audience`: Current audience capabilities from the entity access service.
 - `notification_sender`: Contextual notification transport.
 - `pg_annotation_repo`: Postgres persistence for PDF annotation geometry.
+- `pg_channel_message_search`: Postgres channel message reads for search.
 - `pg_discussion_context`: Parent and thread audience facts.
+- `pg_entity_mentions`: Postgres `comms_entity_mentions` writes for mentions embedded in content.
 - `pg_message_repo`: Postgres persistence for the shared message store.
 - `record_merge`: Discussions and mentions that follow a merged CRM record.
+- `seed`: Raw message and mention inserts for seed tooling and tests; production writes go through the service.
 - `static_media_sizes`: Displayed sizes of uploaded images and videos, read from their files.
 
 ## Boundaries

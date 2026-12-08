@@ -7,9 +7,8 @@ use std::path::Path;
 
 use anyhow::Context;
 use channels_core::models::ChannelType;
+use channels_outbound::seed::SeedChannelOptions;
 use clap::{Args, Subcommand, ValueEnum};
-use comms_db_client::channels::create_channel::CreateChannelOptions;
-use comms_db_client::channels::seed_channel::SeedChannelOptions;
 use serde::Deserialize;
 use uuid::Uuid;
 
@@ -109,7 +108,8 @@ impl ChannelArgs {
 async fn create(args: CreateArgs, ctx: SeedCliContext) -> anyhow::Result<()> {
     tracing::info!("creating channel");
 
-    let options = CreateChannelOptions {
+    let options = SeedChannelOptions {
+        channel_id: None,
         name: args.channel_name,
         owner_id: args.channel_owner,
         channel_type: args.channel_type.into(),
@@ -118,7 +118,7 @@ async fn create(args: CreateArgs, ctx: SeedCliContext) -> anyhow::Result<()> {
         team_id: None,
     };
 
-    let channel_id = ctx.db.create_channel(options).await?;
+    let channel_id = ctx.db.seed_channel(options).await?;
     println!("Created channel with id {channel_id}");
 
     Ok(())
@@ -174,7 +174,7 @@ pub(crate) async fn seed_from_file_ref(
         }
 
         let options = SeedChannelOptions {
-            channel_id: row.channel_id,
+            channel_id: Some(row.channel_id),
             name: row.channel_name,
             owner_id: args.user_id.clone(),
             channel_type: row.channel_type,

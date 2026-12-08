@@ -1,6 +1,10 @@
 use std::collections::HashMap;
 use std::str::FromStr;
 
+use messages_core::channel_message_search::{
+    ChannelMessageBackfillPage, ChannelMessageSearch as _,
+};
+use messages_outbound::pg_channel_message_search::PgChannelMessageSearch;
 use properties_types::EntityType;
 use shared_types::document::FileType;
 use sqlx::PgPool;
@@ -207,16 +211,15 @@ impl BackfillSource for PgBackfillSource {
             &self.db
         };
         let db_cursor = cursor.map(|c| (c.created_at, c.message_id));
-        let batch =
-            comms_db_client::messages::get_messages::get_channel_messages_for_search_backfill(
-                db,
-                self.page_sizes.channels as i64,
-                db_cursor,
-                req.channel_ids.as_deref(),
-                req.deletion_filter.as_only_deleted(),
-            )
+        let batch = PgChannelMessageSearch::new(db.clone())
+            .channel_messages_for_backfill(ChannelMessageBackfillPage {
+                limit: self.page_sizes.channels as i64,
+                after: db_cursor,
+                channel_ids: req.channel_ids.as_deref(),
+                only_deleted: req.deletion_filter.as_only_deleted(),
+            })
             .await
-            .map_err(BackfillError::Source)?;
+            .map_err(|e| BackfillError::Source(e.into()))?;
 
         let next_cursor = batch.last().map(|row| ChannelBackfillCursor {
             created_at: row.created_at,

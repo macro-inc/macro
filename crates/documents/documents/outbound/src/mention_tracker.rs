@@ -2,22 +2,23 @@
 
 use lexical_client::LexicalClient;
 use macro_user_id::user_id::MacroUserIdStr;
-use sqlx::PgPool;
+use messages_core::entity_mentions::{EntityMentions, NewEntityMention};
+use rootcause::compat::anyhow1::IntoAnyhow;
 use std::sync::Arc;
 
 use documents_core::ports::mentions::DocumentMentionTrackingPort;
 
-/// Mention tracker backed by lexical-service and MacroDB.
+/// Mention tracker backed by lexical-service and the entity mention store.
 #[derive(Clone)]
 pub struct LexicalCommsMentionTracker {
-    db: PgPool,
+    mentions: Arc<dyn EntityMentions>,
     lexical: Arc<LexicalClient>,
 }
 
 impl LexicalCommsMentionTracker {
-    /// Construct a tracker writing to `db` and parsing through `lexical`.
-    pub fn new(db: PgPool, lexical: Arc<LexicalClient>) -> Self {
-        Self { db, lexical }
+    /// Construct a tracker recording to `mentions` and parsing through `lexical`.
+    pub fn new(mentions: Arc<dyn EntityMentions>, lexical: Arc<LexicalClient>) -> Self {
+        Self { mentions, lexical }
     }
 }
 
@@ -40,22 +41,22 @@ impl DocumentMentionTrackingPort for LexicalCommsMentionTracker {
 
         let mentions: Vec<_> = mentions
             .into_iter()
-            .map(
-                |mention| comms_db_client::entity_mentions::NewEntityMention {
-                    entity_type: mention.entity_type,
-                    entity_id: mention.entity_id,
-                },
-            )
+            .map(|mention| NewEntityMention {
+                entity_type: mention.entity_type,
+                entity_id: mention.entity_id,
+            })
             .collect();
 
-        let inserted = comms_db_client::entity_mentions::create_entity_mentions(
-            &self.db,
-            "document",
-            document_id,
-            user_id.map(|user| user.as_ref()),
-            &mentions,
-        )
-        .await?;
+        let inserted = self
+            .mentions
+            .record_mentions(
+                "document",
+                document_id,
+                user_id.map(|user| user.as_ref()),
+                &mentions,
+            )
+            .await
+            .map_err(IntoAnyhow::into_anyhow)?;
         tracing::debug!(mention_count = inserted, "recorded document mentions");
 
         Ok(())

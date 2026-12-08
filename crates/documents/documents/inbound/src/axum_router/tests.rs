@@ -1114,6 +1114,29 @@ fn user_context(user_id: &str) -> UserContext {
     }
 }
 
+/// Records nothing: these routes never reach mention tracking.
+struct NoEntityMentions;
+
+#[async_trait]
+impl messages_core::entity_mentions::EntityMentions for NoEntityMentions {
+    async fn record_mentions(
+        &self,
+        _source_entity_type: &str,
+        _source_entity_id: &str,
+        _user_id: Option<&str>,
+        mentions: &[messages_core::entity_mentions::NewEntityMention],
+    ) -> Result<u64, rootcause::Report> {
+        Ok(mentions.len() as u64)
+    }
+
+    async fn delete_mentions_by_source(
+        &self,
+        _source_entity_ids: &[String],
+    ) -> Result<u64, rootcause::Report> {
+        Ok(0)
+    }
+}
+
 struct UnexpectedTaskDedup;
 
 #[async_trait]
@@ -1249,7 +1272,7 @@ fn test_state(
             )),
         ),
         ReqwestDocumentBytesUploader::default(),
-        LexicalCommsMentionTracker::new(pool.clone(), lexical_client.clone()),
+        LexicalCommsMentionTracker::new(Arc::new(NoEntityMentions), lexical_client.clone()),
     );
     let state = DocumentRouterState {
         service: document_service.clone(),

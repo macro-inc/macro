@@ -61,6 +61,10 @@ struct Fixture {
     >,
 }
 
+fn mentions(pool: &PgPool) -> Arc<dyn messages_core::entity_mentions::EntityMentions> {
+    Arc::new(messages_outbound::pg_entity_mentions::PgEntityMentions::new(pool.clone()))
+}
+
 fn fixture(pool: &PgPool) -> Fixture {
     let queue = CapturingQueue {
         pool: pool.clone(),
@@ -71,7 +75,7 @@ fn fixture(pool: &PgPool) -> Fixture {
         released: Arc::default(),
     };
     let purger = DocumentPurger::new(
-        LegacyDocumentPurgeRepository::new(pool.clone()),
+        LegacyDocumentPurgeRepository::new(pool.clone(), mentions(pool)),
         queue.clone(),
         part_references.clone(),
         NoopMacroEventBroker,
@@ -117,7 +121,7 @@ async fn queues_the_stored_owner_before_deleting_the_document(pool: PgPool) {
         *fixture.queue.documents.lock().unwrap(),
         expected.map(|(id, owner)| (id.to_owned(), Owner::from_principal_str(owner).unwrap()))
     );
-    let repository = LegacyDocumentPurgeRepository::new(pool);
+    let repository = LegacyDocumentPurgeRepository::new(pool.clone(), mentions(&pool));
     for (id, _) in expected {
         assert_eq!(repository.find(id).await.unwrap(), None);
     }

@@ -220,7 +220,8 @@
         "crates/search/search_types/**",
         "crates/types/models/opensearch_types/**",
         "crates/clients/vendors/opensearch_client/**",
-        "crates/comms/comms_db_client/**"
+        "crates/comms/channels/**",
+        "crates/comms/messages/**"
       ],
       "stack_path": "infra/stacks/search-processing-service/**",
       "deploy_binaries": [

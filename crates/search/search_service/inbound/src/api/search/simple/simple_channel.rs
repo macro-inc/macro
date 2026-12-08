@@ -1,5 +1,6 @@
 use crate::api::search::simple::SearchError;
 use channels_core::channel_names::ChannelNames;
+use channels_core::channel_search::ChannelSearchReads as _;
 use channels_core::models::ChannelType;
 use item_filters::ChannelFilters;
 use macro_user_id::user_id::MacroUserId;
@@ -109,17 +110,16 @@ pub(in crate::api::search) async fn search_names<'a>(
 pub(in crate::api::search) async fn filter_channels<Adapters: SearchAdapters>(
     ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
-    organization_id: Option<i32>,
+    // Channel membership alone decides which channels a user may search.
+    _organization_id: Option<i32>,
     filters: &ChannelFilters,
 ) -> Result<FilterChannelResponse, SearchError> {
-    // Get all channel ids for the user directly from DB
-    let channel_ids = comms_db_client::channels::get_channels::get_user_channel_ids(
-        &ctx.db,
-        user_id,
-        organization_id.map(|id| id as i64),
-    )
-    .await
-    .map_err(|e| SearchError::InternalError(e.into()))?;
+    let channel_ids = ctx
+        .adapters
+        .channels()
+        .user_channel_ids(user_id)
+        .await
+        .map_err(|e| SearchError::InternalError(e.into()))?;
 
     // If the user has no channels, return an empty response
     if channel_ids.is_empty() {
