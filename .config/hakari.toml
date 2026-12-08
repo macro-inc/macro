@@ -201,7 +201,7 @@ workspace-members = [
 # union of their features, so every service still builds each one the same way.
 [final-excludes]
 third-party = [
-    { name = "rig-core" },
+    { name = "rig-core", path = "vendor/rig-core" },
     { name = "rig-agent" },
     { name = "async-openai" },
     { name = "rmcp" },

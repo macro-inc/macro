@@ -1616,6 +1616,8 @@ chrono-tz = { path = "vendor/chrono-tz" }
 # A begin dropped mid-flight no longer strands its connection inside a
 # transaction; see vendor/sqlx-postgres/README-MACRO.md.
 sqlx-postgres = { path = "vendor/sqlx-postgres" }
+# Gemini parse failures log no response content; see vendor/rig-core/README-MACRO.md.
+rig-core = { path = "vendor/rig-core" }
 
 # cache-turso's storage tests load thousands of rows into the embedded SQL engine
 # to assert VM step budgets. Unoptimized, the engine made them the slowest tests

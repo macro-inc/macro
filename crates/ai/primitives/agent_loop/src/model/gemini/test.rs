@@ -466,3 +466,115 @@ async fn gemini_4_blocks_the_sdk_request_dump_when_trace_is_enabled() {
     assert!(matches!(result, Err(error) if error.to_string().contains("provider request tracing")));
     assert!(transport.0.lock().unwrap().is_empty());
 }
+
+/// Answers every request with a successful response carrying `body`.
+#[derive(Clone)]
+struct ReplyTransport(&'static [u8]);
+
+impl HttpClientExt for ReplyTransport {
+    fn send<T, U>(
+        &self,
+        _: Request<T>,
+    ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+    where
+        T: Into<Bytes> + Send,
+        U: From<Bytes> + Send + 'static,
+    {
+        let bytes = Bytes::from_static(self.0);
+        let body: LazyBody<U> = Box::pin(async move { Ok(U::from(bytes)) });
+        std::future::ready(Ok(Response::builder().body(body).unwrap()))
+    }
+
+    fn send_multipart<U>(
+        &self,
+        _: Request<MultipartForm>,
+    ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+    where
+        U: From<Bytes> + Send + 'static,
+    {
+        std::future::ready(Err(http_client::Error::StreamEnded))
+    }
+
+    async fn send_streaming<T>(&self, _: Request<T>) -> http_client::Result<StreamingResponse>
+    where
+        T: Into<Bytes> + Send,
+    {
+        let event = [b"data: ".as_slice(), self.0, b"\n\n"].concat();
+        let stream = futures::stream::iter([Ok(Bytes::from(event))]);
+        Ok(Response::builder()
+            .header("content-type", "text/event-stream")
+            .body(Box::pin(stream) as http_client::sse::BoxedStream)
+            .unwrap())
+    }
+}
+
+/// Everything the process logs, as text.
+#[derive(Clone, Default)]
+struct LogBuffer(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for LogBuffer {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A 200 that fails to parse is logged by where and how parsing failed, never by
+/// the body or serde's message, both of which quote the model's answer.
+#[tokio::test]
+async fn an_unparseable_gemini_answer_is_logged_without_its_content() {
+    use tracing::instrument::WithSubscriber;
+
+    // serde's message for this body is `invalid type: string "private model
+    // answer", expected a sequence`.
+    let client = gemini::Client::builder()
+        .api_key("fixture-key")
+        .http_client(ReplyTransport(br#"{"candidates":"private model answer"}"#))
+        .build()
+        .unwrap();
+    let model = GeminiModel::new(
+        Model::try_from("google/gemini-4-hydrogen").unwrap(),
+        Arc::new(client),
+    );
+    for streaming in [false, true] {
+        let logs = LogBuffer::default();
+        let writer = logs.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .finish();
+        let failed = async {
+            let request = model.completion().completion_request("prompt");
+            if streaming {
+                match request.stream().await {
+                    Ok(mut stream) => {
+                        let mut failed = false;
+                        while let Some(item) = stream.next().await {
+                            failed |= item.is_err();
+                        }
+                        failed
+                    }
+                    Err(_) => true,
+                }
+            } else {
+                request.send().await.is_err()
+            }
+        }
+        .with_subscriber(subscriber)
+        .await;
+        assert!(failed, "the answer must not parse (streaming: {streaming})");
+        let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+        assert!(
+            logs.contains("Failed to deserialize Gemini") && logs.contains("error_kind=Data"),
+            "the failure is still logged (streaming: {streaming}): {logs}"
+        );
+        assert!(
+            !logs.contains("private"),
+            "the log quotes the answer (streaming: {streaming}): {logs}"
+        );
+    }
+}

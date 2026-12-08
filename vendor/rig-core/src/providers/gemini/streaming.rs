@@ -155,7 +155,12 @@ where
                         let data = match serde_json::from_str::<StreamGenerateContentResponse>(&message.data) {
                             Ok(d) => d,
                             Err(error) => {
-                                tracing::error!(?error, message = message.data, "Failed to parse SSE message");
+                                super::log_unparseable_response(
+                                    "stream message",
+                                    None,
+                                    &error,
+                                    message.data.len(),
+                                );
                                 stream_failed = true;
                                 yield Err(CompletionError::JsonError(error));
                                 break;

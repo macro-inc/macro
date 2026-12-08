@@ -128,19 +128,19 @@ where
             let response = self.client.send::<_, Vec<u8>>(request).await?;
 
             if response.status().is_success() {
+                let status = response.status().as_u16();
                 let response_body = response
                     .into_body()
                     .await
                     .map_err(CompletionError::HttpError)?;
 
-                let response_text = String::from_utf8_lossy(&response_body).to_string();
-
                 let response: GenerateContentResponse = serde_json::from_slice(&response_body)
                     .map_err(|err| {
-                        tracing::error!(
-                            error = %err,
-                            body = %response_text,
-                            "Failed to deserialize Gemini completion response"
+                        super::log_unparseable_response(
+                            "completion response",
+                            Some(status),
+                            &err,
+                            response_body.len(),
                         );
                         CompletionError::JsonError(err)
                     })?;

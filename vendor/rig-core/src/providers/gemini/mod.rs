@@ -23,6 +23,25 @@ pub mod model_listing;
 pub mod streaming;
 pub mod transcription;
 
+/// Logs a Gemini response that failed to parse, without its content. The body and
+/// serde's message can both quote model output, so only the status, the body's
+/// length and where and how parsing failed are recorded. (Macro patch.)
+pub(crate) fn log_unparseable_response(
+    what: &'static str,
+    status: Option<u16>,
+    error: &serde_json::Error,
+    body_bytes: usize,
+) {
+    tracing::error!(
+        status,
+        error_kind = ?error.classify(),
+        line = error.line(),
+        column = error.column(),
+        body_bytes,
+        "Failed to deserialize Gemini {what}"
+    );
+}
+
 pub use client::{Client, InteractionsClient};
 pub use completion::CompletionModel;
 pub use embedding::{EMBEDDING_001, EMBEDDING_004, EmbeddingModel};
