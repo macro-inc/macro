@@ -4,12 +4,14 @@
 mod test;
 
 use std::borrow::Cow;
-use std::path::Path;
+use std::path::PathBuf;
 
 use anyhow::Context;
 use clap::{Args, Subcommand};
+use macro_user_id::email::EmailStr;
 
 use crate::config::SeedCliContext;
+use crate::inbound::parse_email;
 
 /// Arguments for the `user` entity subcommand.
 #[derive(Debug, Args)]
@@ -32,8 +34,8 @@ pub enum UserCommand {
 #[derive(Debug, Args)]
 pub struct CreateArgs {
     /// The email of the user to create
-    #[arg(long)]
-    pub email: String,
+    #[arg(long, value_parser = parse_email)]
+    pub email: EmailStr<'static>,
 }
 
 /// Arguments for bulk creating users.
@@ -41,10 +43,25 @@ pub struct CreateArgs {
 pub struct BulkCreateArgs {
     /// Path to the csv containing users to create
     #[arg(long)]
-    pub file_path: String,
+    pub file_path: PathBuf,
 }
 
 impl UserArgs {
+    /// Human description of this mutation for interactive confirmation prompts.
+    pub fn mutation_action(&self) -> String {
+        match &self.command {
+            UserCommand::Create(args) => {
+                format!("create FusionAuth user {}", args.email.0.as_ref())
+            }
+            UserCommand::BulkCreate(args) => {
+                format!(
+                    "bulk-create FusionAuth users from {}",
+                    args.file_path.display()
+                )
+            }
+        }
+    }
+
     /// Execute the user command.
     pub async fn execute(self, ctx: SeedCliContext) -> anyhow::Result<()> {
         match self.command {
@@ -57,12 +74,13 @@ impl UserArgs {
 #[tracing::instrument(skip(ctx), err)]
 async fn create(args: CreateArgs, ctx: SeedCliContext) -> anyhow::Result<()> {
     tracing::info!("creating user");
+    let email = args.email.0.as_ref();
     let user_id = ctx
         .fusionauth_client
         .create_user(fusionauth::user::create::User {
             data: None,
-            email: Cow::Borrowed(&args.email),
-            username: Some(Cow::Borrowed(&args.email)),
+            email: Cow::Borrowed(email),
+            username: Some(Cow::Borrowed(email)),
             // TODO: do we want to bother with random generated passwords?
             password: "hardcodeLocalPassword123!".into(),
         })
@@ -77,8 +95,8 @@ async fn create(args: CreateArgs, ctx: SeedCliContext) -> anyhow::Result<()> {
 async fn bulk_create(args: BulkCreateArgs, ctx: SeedCliContext) -> anyhow::Result<()> {
     tracing::info!("bulk creating users");
 
-    let content = std::fs::read_to_string(Path::new(&args.file_path))
-        .with_context(|| format!("failed to read csv file: {}", args.file_path))?;
+    let content = std::fs::read_to_string(&args.file_path)
+        .with_context(|| format!("failed to read csv file: {}", args.file_path.display()))?;
 
     let emails: Vec<&str> = content
         .lines()
@@ -112,7 +130,7 @@ async fn bulk_create(args: BulkCreateArgs, ctx: SeedCliContext) -> anyhow::Resul
             }
             Err(e) => {
                 tracing::error!(error=?e, email, "failed to create user");
-                println!("Failed to create user {email}: {e}");
+                eprintln!("Failed to create user {email}: {e}");
                 failed += 1;
             }
         }
