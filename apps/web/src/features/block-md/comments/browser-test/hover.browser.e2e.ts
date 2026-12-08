@@ -1,4 +1,4 @@
-import { expect, type Locator, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 test.beforeEach(async ({ page, baseURL, hasTouch }) => {
   test.skip(hasTouch, 'Comment hover uses a desktop pointer');
@@ -80,30 +80,20 @@ async function visibleBox(locator: Locator) {
   return box;
 }
 
-test('narrow comment message actions fit beside the sender and timestamp', async ({
-  page,
-}) => {
+async function hoverHeader(page: Page, id: string) {
   await page.clock.setFixedTime(new Date('2026-06-01T12:00:00Z'));
   await page.goto(
     '/src/features/block-md/comments/browser-test/hover-toolbar.html'
   );
-  const message = page.locator('[data-message]');
+  const message = page.locator(`[data-message-id="${id}"]`);
   const header = message.locator('[data-message-slot="header"]');
-  const sender = header.getByText('An author with a very long display name', {
-    exact: true,
-  });
-  const timestamp = header.locator('time');
-  const toolbar = page.getByRole('toolbar', { name: 'Message actions' });
-
+  const toolbar = message.getByRole('toolbar', { name: 'Message actions' });
   await message.hover();
   await expect(toolbar).toBeVisible();
-  const [toolbarBox, headerBox, senderBox, timestampBox] = await Promise.all([
+  const [toolbarBox, headerBox] = await Promise.all([
     visibleBox(toolbar),
     visibleBox(header),
-    visibleBox(sender),
-    visibleBox(timestamp),
   ]);
-
   expect(toolbarBox.x).toBeGreaterThanOrEqual(headerBox.x);
   expect(toolbarBox.y).toBeGreaterThanOrEqual(headerBox.y);
   expect(toolbarBox.x + toolbarBox.width).toBeLessThanOrEqual(
@@ -112,19 +102,86 @@ test('narrow comment message actions fit beside the sender and timestamp', async
   expect(toolbarBox.y + toolbarBox.height).toBeLessThanOrEqual(
     headerBox.y + headerBox.height
   );
+  return { message, header, toolbar, toolbarBox };
+}
+
+test('narrow comment header keeps the sender name beside its actions', async ({
+  page,
+}) => {
+  const { header, toolbar, toolbarBox } = await hoverHeader(
+    page,
+    'typical-name'
+  );
+  const sender = header.getByText('Morgan Ellison', { exact: true });
+  const senderBox = await visibleBox(sender);
+
+  // Only the reaction picker, Reply and the menu of the rest sit inline.
+  await expect(toolbar.getByRole('button')).toHaveCount(3);
+  await expect(
+    toolbar.getByRole('button', { name: 'More reactions' })
+  ).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: 'Reply' })).toBeVisible();
+  await expect(
+    toolbar.getByRole('button', { name: 'More actions' })
+  ).toBeVisible();
+  for (const button of await toolbar.getByRole('button').all()) {
+    expect((await visibleBox(button)).height).toBe(24);
+  }
+
+  expect(senderBox.x + senderBox.width).toBeLessThanOrEqual(toolbarBox.x);
+  expect(await sender.evaluate((element) => element.scrollWidth)).toBe(
+    await sender.evaluate((element) => element.clientWidth)
+  );
+  const timestampBox = await visibleBox(header.locator('time'));
+  expect(timestampBox.x + timestampBox.width).toBeLessThanOrEqual(toolbarBox.x);
+});
+
+test('a narrow header gives way to the actions without overlapping them', async ({
+  page,
+}) => {
+  const { header, toolbarBox } = await hoverHeader(page, 'long-name');
+  const sender = header.getByText('An author with a very long display name', {
+    exact: true,
+  });
+  const senderBox = await visibleBox(sender);
+
   expect(senderBox.x + senderBox.width).toBeLessThanOrEqual(toolbarBox.x);
   expect(
     await sender.evaluate((element) => element.scrollWidth)
   ).toBeGreaterThan(senderBox.width);
+});
 
-  const buttons = toolbar.getByRole('button');
+test('the more actions menu holds the rest and keeps the toolbar open', async ({
+  page,
+}) => {
+  const { message, toolbar } = await hoverHeader(page, 'typical-name');
+
+  await toolbar.getByRole('button', { name: 'More actions' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toHaveText([
+    'Copy Link',
+    'Copy Text',
+    'Edit',
+    'Delete',
+  ]);
+
+  // The open menu hides the page from assistive tech, so find the toolbar by
+  // its attribute rather than its role.
+  await page.mouse.move(1, 1);
+  await expect(message.locator('[data-message-hover-actions]')).toBeVisible();
+  await expect(menu).toBeVisible();
+
+  await menu.getByRole('menuitem', { name: 'Edit' }).click();
+  await expect(menu).toBeHidden();
+  expect(await page.evaluate(() => (window as any).ranMessageActions)).toEqual([
+    'edit:typical-name',
+  ]);
+
+  await message.hover();
+  await toolbar.getByRole('button', { name: 'More actions' }).click();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
   await expect(
-    toolbar.getByRole('button', { name: 'More reactions' })
-  ).toBeVisible();
-  await expect(buttons).toHaveCount(5);
-  for (const button of await buttons.all()) {
-    expect((await visibleBox(button)).height).toBe(24);
-  }
-
-  expect(timestampBox.x + timestampBox.width).toBeLessThanOrEqual(toolbarBox.x);
+    toolbar.getByRole('button', { name: 'More actions' })
+  ).toBeFocused();
 });

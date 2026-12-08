@@ -196,10 +196,10 @@ function ActionMenuContent(props: ActionMenuProps) {
 
   // A copy action returns its handler's result so the button can show
   // whether the copy worked; the rest run and forget.
+  const runCopyAction = (action: ActionItem, event?: MessageActionEvent) =>
+    action.onClick?.({ message: message(), event });
+
   const runAction = (action: ActionItem, event?: MessageActionEvent) => {
-    if (isCopyAction(action)) {
-      return action.onClick?.({ message: message(), event });
-    }
     const target =
       event?.currentTarget instanceof HTMLElement
         ? event.currentTarget
@@ -248,7 +248,11 @@ function ActionMenuContent(props: ActionMenuProps) {
       action={action}
       size={props.inline ? 'icon-xs' : undefined}
       onPointerDown={(event) => captureReplyText(action, event)}
-      onClick={(event) => runAction(action, event)}
+      onClick={(event) =>
+        isCopyAction(action)
+          ? runCopyAction(action, event)
+          : runAction(action, event)
+      }
     />
   );
 
@@ -377,7 +381,7 @@ function ActionMenuContent(props: ActionMenuProps) {
                       <Dropdown.CopyItem
                         icon={icon}
                         data-message-action={action.id}
-                        onCopy={() => runAction(action)}
+                        onCopy={() => runCopyAction(action)}
                       >
                         <span class="flex-1">{action.label}</span>
                       </Dropdown.CopyItem>

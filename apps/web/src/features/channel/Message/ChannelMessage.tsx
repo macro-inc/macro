@@ -153,14 +153,16 @@ function RegularMessageLayout(props: {
           <div class="flex items-baseline gap-1 min-w-0">
             {/* Beside the inline actions the time and edited mark give way
                 first (the time's tooltip keeps the full date); the name
-                truncates only once they are gone. */}
-            <Message.SenderName class={narrow ? 'min-w-0' : undefined} />
+                truncates only once it alone is wider than the row. */}
+            <Message.SenderName
+              class={narrow ? 'shrink-0 max-w-full' : undefined}
+            />
             <Message.AgentBadge />
             <Message.Timestamp
-              class={narrow ? 'min-w-0 truncate shrink-100' : 'shrink-0'}
+              class={narrow ? 'min-w-0 truncate' : 'shrink-0'}
             />
             <Message.EditedIndicator
-              class={narrow ? 'min-w-0 truncate shrink-100' : 'shrink-0'}
+              class={narrow ? 'min-w-0 truncate' : 'shrink-0'}
             />
           </div>
           <Message.AgentSessionLink class="ml-auto" />
