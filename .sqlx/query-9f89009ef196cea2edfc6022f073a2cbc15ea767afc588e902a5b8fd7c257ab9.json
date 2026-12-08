@@ -1,0 +1,102 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- Distinct effective labels for the requested threads, visible to the reader.\n--\n-- Mirrors `email_effective_message_labels` while bounding every lookup by its\n-- index key: each lateral subquery is fenced with `OFFSET 0` so Postgres cannot\n-- flatten it into a hash join and sequentially scan `email_message_labels` on\n-- wide thread lists, huge threads, or stale statistics. Probing\n-- `email_pending_mailbox_state` once per message and resolving `email_labels`\n-- and `email_mailbox_settings_work` after deduplicating `(thread_id, label_id)`\n-- keeps per-message work minimal and preserves the `OFFSET 0` fence before the\n-- reader's inbox check.\n--\n-- Any change to `email_effective_message_labels` must be mirrored here;\n-- `test_labels_by_thread_ids_matches_effective_message_labels_view` pins\n-- equivalence against the view.\nSELECT\n    l.id AS \"id!\",\n    tl.thread_id AS \"thread_id!\",\n    l.link_id AS \"link_id!\",\n    l.provider_label_id AS \"provider_label_id!\",\n    l.name AS \"name!\",\n    l.created_at AS \"created_at!\",\n    l.message_list_visibility AS \"message_list_visibility!: _\",\n    l.label_list_visibility AS \"label_list_visibility!: _\",\n    l.type AS \"type_!: _\"\nFROM (\n    SELECT DISTINCT m.thread_id, eff.label_id\n    FROM (SELECT DISTINCT thread_id FROM UNNEST($1::uuid[]) AS ids(thread_id)) t\n    CROSS JOIN LATERAL (\n        SELECT m.id, m.thread_id, m.link_id\n        FROM email_messages m\n        WHERE m.thread_id = t.thread_id\n        OFFSET 0\n    ) m\n    CROSS JOIN LATERAL (\n        SELECT\n            array_agg(p.attribute) FILTER (WHERE p.desired = 'true'::jsonb) AS added_attrs,\n            array_agg(p.attribute) FILTER (WHERE p.desired IS DISTINCT FROM 'true'::jsonb) AS removed_attrs\n        FROM email_pending_mailbox_state p\n        WHERE p.message_id = m.id\n          AND left(p.attribute, 4) = 'tag:'\n        OFFSET 0\n    ) pending\n    CROSS JOIN LATERAL (\n        SELECT ml.label_id\n        FROM email_message_labels ml\n        WHERE ml.message_id = m.id\n          AND (\n              pending.removed_attrs IS NULL\n              OR NOT EXISTS (\n                  SELECT 1\n                  FROM email_labels l_obs\n                  WHERE l_obs.id = ml.label_id\n                    AND ('tag:' || l_obs.provider_label_id) = ANY(pending.removed_attrs)\n              )\n          )\n        UNION ALL\n        SELECT l_pend.id AS label_id\n        FROM unnest(pending.added_attrs) AS added(attr)\n        CROSS JOIN LATERAL (\n            SELECT l_p.id\n            FROM email_labels l_p\n            WHERE l_p.link_id = m.link_id\n              AND l_p.provider_label_id = substr(added.attr, 5)\n            OFFSET 0\n        ) l_pend\n        OFFSET 0\n    ) eff\n    OFFSET 0\n) tl\nCROSS JOIN LATERAL (\n    SELECT\n        l.id,\n        l.link_id,\n        l.provider_label_id,\n        l.name,\n        l.created_at,\n        l.message_list_visibility,\n        l.label_list_visibility,\n        l.type\n    FROM email_labels l\n    WHERE l.id = tl.label_id\n    OFFSET 0\n) l\nLEFT JOIN LATERAL (\n    SELECT 1 AS queued_delete\n    FROM email_mailbox_settings_work w\n    WHERE w.link_id = l.link_id\n      AND w.kind = 'delete_label'\n      AND w.resource_key = l.provider_label_id\n      AND w.completed_revision < w.revision\n    LIMIT 1\n) del ON true\nWHERE del.queued_delete IS NULL\n  AND (\n      l.type = 'System'\n      OR (\n          $2::text IS NOT NULL\n          AND l.link_id = ANY(ARRAY(\n              SELECT el.id FROM email_links el WHERE el.macro_id = $2::text\n              UNION ALL\n              SELECT mul.link_id FROM macro_user_links mul WHERE mul.primary_macro_id = $2::text\n          ))\n      )\n  )\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "thread_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "link_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "provider_label_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "name!",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "message_list_visibility!: _",
+        "type_info": {
+          "Custom": {
+            "name": "email_message_list_visibility_enum",
+            "kind": {
+              "Enum": [
+                "Show",
+                "Hide"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "label_list_visibility!: _",
+        "type_info": {
+          "Custom": {
+            "name": "email_label_list_visibility_enum",
+            "kind": {
+              "Enum": [
+                "LabelShow",
+                "LabelShowIfUnread",
+                "LabelHide"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "type_!: _",
+        "type_info": {
+          "Custom": {
+            "name": "email_label_type_enum",
+            "kind": {
+              "Enum": [
+                "System",
+                "User"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9f89009ef196cea2edfc6022f073a2cbc15ea767afc588e902a5b8fd7c257ab9"
+}

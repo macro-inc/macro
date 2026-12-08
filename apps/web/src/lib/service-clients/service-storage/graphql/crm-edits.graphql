@@ -1,3 +1,10 @@
+mutation SetCrmCompanyLogo($input: SetCrmCompanyLogoInput!) {
+  setCrmCompanyLogo(input: $input) {
+    companyId
+    result { ...EntityMutationResultFields }
+  }
+}
+
 mutation RenameCrmCompany($input: RenameCrmCompanyInput!) {
   renameCrmCompany(input: $input) {
     companyId

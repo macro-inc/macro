@@ -15,9 +15,7 @@ use connectors_core::discovery::Catalog;
 use connectors_core::models::{
     ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
 };
-use connectors_core::ports::{
-    GrantState, MacroConnectEnabledFlagReader, OverlayCatalog, Source, SourceKind,
-};
+use connectors_core::ports::{ConnectV2FlagReader, GrantState, OverlayCatalog, Source, SourceKind};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
@@ -54,6 +52,8 @@ pub struct FakeConnection {
     in_turn: Vec<ApiBytesResponse>,
     responder: Option<Responder>,
     account: String,
+    names_account: bool,
+    downloads_bytes: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -64,8 +64,7 @@ enum FakeKey {
 
 impl FakeConnection {
     /// A connection to the catalog app `slug`, held in whichever source the
-    /// rules count for its user: Connect for a flagged user when Connect
-    /// serves it, the account link for GitHub, the native server for an
+    /// rules count: the account link for GitHub, the native server for an
     /// overlaid app, and Pipedream (with API access) for any other.
     pub fn app(slug: &str) -> Self {
         Self::new(FakeKey::App(slug.to_owned()))
@@ -87,6 +86,8 @@ impl FakeConnection {
             in_turn: Vec::new(),
             responder: None,
             account: source::DEFAULT_ACCOUNT.to_owned(),
+            names_account: true,
+            downloads_bytes: true,
         }
     }
 
@@ -105,6 +106,13 @@ impl FakeConnection {
     /// Its grant no longer works.
     pub fn needs_reauth(mut self) -> Self {
         self.grant = GrantState::Dead;
+        self
+    }
+
+    /// Its grant works but a call was refused for a scope it lacks:
+    /// connecting again steps it up.
+    pub fn needing_more_access(mut self) -> Self {
+        self.grant = GrantState::NeedsScope;
         self
     }
 
@@ -136,6 +144,20 @@ impl FakeConnection {
     /// `ApiHandle::uses_same_credential` compares.
     pub fn with_account(mut self, account: &str) -> Self {
         self.account = account.to_owned();
+        self
+    }
+
+    /// Its API credential names no vendor account (`credential_identity` is
+    /// `None`), so a caller cannot tell whether the account changed.
+    pub fn naming_no_account(mut self) -> Self {
+        self.names_account = false;
+        self
+    }
+
+    /// Its API cannot carry raw response bodies, so file contents cannot be
+    /// downloaded through it.
+    pub fn downloading_no_bytes(mut self) -> Self {
+        self.downloads_bytes = false;
         self
     }
 
@@ -185,7 +207,7 @@ impl FakeAccounts {
 pub struct FakeConnectors {
     store: SharedStore,
     pipedream_apps: HashSet<ConnectorId>,
-    connect_apps: HashMap<ConnectorId, Surfaces>,
+    connector_apps: HashMap<ConnectorId, Surfaces>,
     overlays: Vec<(ConnectorId, ServerUrl)>,
     flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
     held: Vec<(MacroUserIdStr<'static>, FakeConnection)>,
@@ -204,32 +226,30 @@ impl FakeConnectors {
         self
     }
 
-    /// Macro Connect serves `slug`, with API access when `api`.
-    pub fn with_connect_app(mut self, slug: &str, api: bool) -> Self {
-        self.connect_apps
+    /// The connector service (ConnectV2) serves `slug`, with API access
+    /// when `api`.
+    pub fn with_connector_app(mut self, slug: &str, api: bool) -> Self {
+        self.connector_apps
             .insert(app(slug), Surfaces::new(true, api));
+        self
+    }
+
+    /// The `connect-v2` rollout is on for `user`.
+    pub fn with_connect_v2_enabled(mut self, user: &MacroUserIdStr<'static>) -> Self {
+        self.flags.insert(user.clone(), Ok(true));
+        self
+    }
+
+    /// Reading the `connect-v2` flag for `user` fails.
+    pub fn with_connect_v2_flag_failing(mut self, user: &MacroUserIdStr<'static>) -> Self {
+        self.flags
+            .insert(user.clone(), Err("the flag service is down".to_owned()));
         self
     }
 
     /// `slug` is overlaid: served by the vendor's own MCP server at `url`.
     pub fn with_overlay(mut self, slug: &str, url: &str) -> Self {
         self.overlays.push((app(slug), server_url(url)));
-        self
-    }
-
-    /// The Macro Connect rollout is on for `user`.
-    pub fn with_macro_connect_enabled(mut self, user: &MacroUserIdStr<'static>) -> Self {
-        self.flags.insert(user.clone(), Ok(true));
-        self
-    }
-
-    /// Reading the rollout flag for `user` fails.
-    pub fn with_macro_connect_enabled_flag_failing(
-        mut self,
-        user: &MacroUserIdStr<'static>,
-    ) -> Self {
-        self.flags
-            .insert(user.clone(), Err("the flag service is down".to_owned()));
         self
     }
 
@@ -292,14 +312,14 @@ impl FakeConnectors {
             Arc::new(source(SourceKind::Native, HashMap::new())),
             Arc::new(source(SourceKind::GithubLink, github_supported)),
             Arc::new(source(SourceKind::Pipedream, pipedream_supported)),
-            Arc::new(source(SourceKind::Connect, self.connect_apps.clone())),
+            Arc::new(source(SourceKind::ConnectV2, self.connector_apps.clone())),
         ];
         let servers = Arc::new(source(SourceKind::Native, HashMap::new()));
 
         Connectors::new(
             sources,
             Some(servers),
-            FakeMacroConnectEnabledFlag(self.flags.clone()),
+            FakeConnectV2Flag(self.flags.clone()),
             FakeOverlays(overlays),
         )
     }
@@ -325,7 +345,7 @@ impl FakeConnectors {
     }
 
     /// The row `connection` is stored as for `user`, in the source that
-    /// counts for them.
+    /// counts for it.
     fn row(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -342,20 +362,20 @@ impl FakeConnectors {
             FakeKey::App(slug) => {
                 let app = app(slug);
                 let overlay = self.overlays.iter().find(|(overlaid, _)| *overlaid == app);
-                match (
-                    flagged.then(|| self.connect_apps.get(&app)).flatten(),
-                    overlay,
-                ) {
-                    (Some(surfaces), _) => {
-                        (SourceKind::Connect, ConnectorKey::App(app), surfaces.api())
-                    }
-                    (None, _) if app == ConnectorId::github() => {
+                let served = flagged.then(|| self.connector_apps.get(&app)).flatten();
+                match overlay {
+                    _ if app == ConnectorId::github() => {
                         (SourceKind::GithubLink, ConnectorKey::App(app), false)
                     }
-                    (None, Some((_, url))) => {
+                    _ if served.is_some() => (
+                        SourceKind::ConnectV2,
+                        ConnectorKey::App(app),
+                        served.is_some_and(|surfaces| surfaces.api()),
+                    ),
+                    Some((_, url)) => {
                         (SourceKind::Native, ConnectorKey::Server(url.clone()), false)
                     }
-                    (None, None) => {
+                    None => {
                         pipedream_apps.insert(app.clone());
                         (SourceKind::Pipedream, ConnectorKey::App(app), true)
                     }
@@ -376,6 +396,8 @@ impl FakeConnectors {
         ));
         row.responder = connection.responder.clone();
         row.account = connection.account.clone();
+        row.names_account = connection.names_account;
+        row.downloads_bytes = connection.downloads_bytes;
 
         row
     }
@@ -389,12 +411,12 @@ fn server_url(url: &str) -> ServerUrl {
     ServerUrl::parse(url).unwrap_or_else(|error| panic!("fake set-up: {error}"))
 }
 
-/// The flag as set up; unset users are off.
-pub(crate) struct FakeMacroConnectEnabledFlag(
+/// The `connect-v2` flag as set up; unset users are off.
+pub(crate) struct FakeConnectV2Flag(
     pub(crate) HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
 );
 
-impl MacroConnectEnabledFlagReader for FakeMacroConnectEnabledFlag {
+impl ConnectV2FlagReader for FakeConnectV2Flag {
     async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
         match self.0.get(user) {
             Some(Ok(on)) => Ok(*on),

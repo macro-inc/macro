@@ -91,9 +91,24 @@ pub async fn create_user(
 
     tracing::info!(user_id, "created macro user and user profile in macrodb");
 
+    // Best-effort cleanup after `macro_user` and `"User"` have committed: a
+    // failure here must not abort onboarding and skip signup follow-ups.
     if organization_id.is_some() {
-        macro_db_client::organization::delete_organization_invitation(db.clone(), email).await?;
-        tracing::info!(organization_id=?organization_id, "deleted pending organization invitation");
+        let _ = macro_db_client::organization::delete_organization_invitation(db.clone(), email)
+            .await
+            .inspect(|_| {
+                tracing::info!(
+                    organization_id = ?organization_id,
+                    "deleted pending organization invitation"
+                );
+            })
+            .inspect_err(|e| {
+                tracing::error!(
+                    organization_id = ?organization_id,
+                    error = ?e,
+                    "unable to delete pending organization invitation after user commit"
+                );
+            });
     }
 
     Ok((user_id, organization_id))

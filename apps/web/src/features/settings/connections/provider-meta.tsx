@@ -28,6 +28,19 @@ export const CATALOG_HIDDEN_SLUGS: ReadonlySet<string> = new Set([
   'google_sheets',
 ]);
 
+/**
+ * With `connect-v2` on, the featured apps (Linear, Notion, Slack, Granola)
+ * come from the connector's catalog like any other app, so only GitHub (the
+ * account link) and the apps Macro serves natively stay out of it.
+ */
+export const CONNECT_V2_CATALOG_HIDDEN_SLUGS: ReadonlySet<string> = new Set([
+  'github',
+  'cursor',
+  'gmail',
+  'google_calendar',
+  'google_sheets',
+]);
+
 export function providerIcon(id: ProviderId): JSX.Element {
   return match(id)
     .with('github', () => <GithubIcon />)

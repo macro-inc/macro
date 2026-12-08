@@ -8297,6 +8297,10 @@ export const createCrmCompanyResponse = zod
     createdAt: zod.iso
       .datetime({})
       .describe('Earliest known interaction with this company.'),
+    customLogoFileId: zod
+      .uuid()
+      .nullish()
+      .describe('Custom static image id, absent for an automatic logo.'),
     description: zod
       .string()
       .nullish()
@@ -8335,6 +8339,7 @@ export const createCrmCompanyResponse = zod
       .describe(
         'Whether the company is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint 404s for them); admin\/owner callers see\nhidden companies so they can render the right toggle state.'
       ),
+    iconUrl: zod.string().nullish().describe('Effective company logo URL.'),
     id: zod.uuid().describe('The id of the company.'),
     name: zod
       .string()
@@ -8479,6 +8484,12 @@ export const getCompanyByDomainResponse = zod
             createdAt: zod.iso
               .datetime({})
               .describe('Earliest known interaction with this company.'),
+            customLogoFileId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                'Custom static image id, absent for an automatic logo.'
+              ),
             description: zod
               .string()
               .nullish()
@@ -8519,6 +8530,10 @@ export const getCompanyByDomainResponse = zod
               .describe(
                 'Whether the company is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint 404s for them); admin\/owner callers see\nhidden companies so they can render the right toggle state.'
               ),
+            iconUrl: zod
+              .string()
+              .nullish()
+              .describe('Effective company logo URL.'),
             id: zod.uuid().describe('The id of the company.'),
             name: zod
               .string()
@@ -8814,6 +8829,10 @@ export const getCompanyResponse = zod
     createdAt: zod.iso
       .datetime({})
       .describe('Earliest known interaction with this company.'),
+    customLogoFileId: zod
+      .uuid()
+      .nullish()
+      .describe('Custom static image id, absent for an automatic logo.'),
     description: zod
       .string()
       .nullish()
@@ -8852,6 +8871,7 @@ export const getCompanyResponse = zod
       .describe(
         'Whether the company is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint 404s for them); admin\/owner callers see\nhidden companies so they can render the right toggle state.'
       ),
+    iconUrl: zod.string().nullish().describe('Effective company logo URL.'),
     id: zod.uuid().describe('The id of the company.'),
     name: zod
       .string()
@@ -9347,6 +9367,10 @@ export const addCrmCompanyDomainResponse = zod
     createdAt: zod.iso
       .datetime({})
       .describe('Earliest known interaction with this company.'),
+    customLogoFileId: zod
+      .uuid()
+      .nullish()
+      .describe('Custom static image id, absent for an automatic logo.'),
     description: zod
       .string()
       .nullish()
@@ -9385,6 +9409,7 @@ export const addCrmCompanyDomainResponse = zod
       .describe(
         'Whether the company is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint 404s for them); admin\/owner callers see\nhidden companies so they can render the right toggle state.'
       ),
+    iconUrl: zod.string().nullish().describe('Effective company logo URL.'),
     id: zod.uuid().describe('The id of the company.'),
     name: zod
       .string()
@@ -9527,6 +9552,10 @@ export const removeCrmCompanyDomainResponse = zod
     createdAt: zod.iso
       .datetime({})
       .describe('Earliest known interaction with this company.'),
+    customLogoFileId: zod
+      .uuid()
+      .nullish()
+      .describe('Custom static image id, absent for an automatic logo.'),
     description: zod
       .string()
       .nullish()
@@ -9565,6 +9594,7 @@ export const removeCrmCompanyDomainResponse = zod
       .describe(
         'Whether the company is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint 404s for them); admin\/owner callers see\nhidden companies so they can render the right toggle state.'
       ),
+    iconUrl: zod.string().nullish().describe('Effective company logo URL.'),
     id: zod.uuid().describe('The id of the company.'),
     name: zod
       .string()
@@ -9623,6 +9653,31 @@ export const setCompanyHiddenBody = zod
       ),
   })
   .describe('Request body for `PUT \/companies\/{company_id}\/hidden`.');
+
+/**
+ * @summary Set or reset a company logo using the same checked access as company rename.
+ */
+export const setCrmCompanyLogoParams = zod.object({
+  company_id: zod.uuid().describe('The CRM company whose logo changes'),
+});
+
+export const setCrmCompanyLogoBody = zod.union([
+  zod.object({
+    fileId: zod.uuid(),
+    source: zod.enum(['file']),
+  }),
+  zod.object({
+    source: zod.enum(['public_url']),
+    url: zod
+      .string()
+      .describe(
+        'Public HTTP(S) PNG, JPEG, GIF or WebP image, at most 2 MiB. Copied into static storage.'
+      ),
+  }),
+  zod.object({
+    source: zod.enum(['automatic']),
+  }),
+]);
 
 /**
  * @summary Rename a CRM company. Access is enforced by
@@ -59002,6 +59057,12 @@ export const getItemsSoupResponse = zod
                     createdAt: zod.iso
                       .datetime({})
                       .describe('When the company was created.'),
+                    customLogoFileId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Custom static image id, absent for an automatic logo.'
+                      ),
                     description: zod
                       .string()
                       .nullish()
@@ -59050,7 +59111,7 @@ export const getItemsSoupResponse = zod
                       .string()
                       .nullish()
                       .describe(
-                        'Logo URL resolved from the primary domain directory entry.'
+                        'Effective logo URL: custom static image, otherwise the primary domain logo.'
                       ),
                     id: zod.uuid().describe('The id of the company.'),
                     name: zod
@@ -65249,6 +65310,12 @@ export const postItemsSoupResponse = zod
                     createdAt: zod.iso
                       .datetime({})
                       .describe('When the company was created.'),
+                    customLogoFileId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Custom static image id, absent for an automatic logo.'
+                      ),
                     description: zod
                       .string()
                       .nullish()
@@ -65297,7 +65364,7 @@ export const postItemsSoupResponse = zod
                       .string()
                       .nullish()
                       .describe(
-                        'Logo URL resolved from the primary domain directory entry.'
+                        'Effective logo URL: custom static image, otherwise the primary domain logo.'
                       ),
                     id: zod.uuid().describe('The id of the company.'),
                     name: zod
@@ -70824,6 +70891,12 @@ export const postItemsSoupAstResponse = zod
                     createdAt: zod.iso
                       .datetime({})
                       .describe('When the company was created.'),
+                    customLogoFileId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Custom static image id, absent for an automatic logo.'
+                      ),
                     description: zod
                       .string()
                       .nullish()
@@ -70872,7 +70945,7 @@ export const postItemsSoupAstResponse = zod
                       .string()
                       .nullish()
                       .describe(
-                        'Logo URL resolved from the primary domain directory entry.'
+                        'Effective logo URL: custom static image, otherwise the primary domain logo.'
                       ),
                     id: zod.uuid().describe('The id of the company.'),
                     name: zod
@@ -76963,6 +77036,12 @@ export const postItemsSoupAstGroupedResponse = zod
                           createdAt: zod.iso
                             .datetime({})
                             .describe('When the company was created.'),
+                          customLogoFileId: zod
+                            .uuid()
+                            .nullish()
+                            .describe(
+                              'Custom static image id, absent for an automatic logo.'
+                            ),
                           description: zod
                             .string()
                             .nullish()
@@ -77013,7 +77092,7 @@ export const postItemsSoupAstGroupedResponse = zod
                             .string()
                             .nullish()
                             .describe(
-                              'Logo URL resolved from the primary domain directory entry.'
+                              'Effective logo URL: custom static image, otherwise the primary domain logo.'
                             ),
                           id: zod.uuid().describe('The id of the company.'),
                           name: zod
@@ -82524,6 +82603,12 @@ export const postItemsSoupAstGroupedResponse = zod
                           createdAt: zod.iso
                             .datetime({})
                             .describe('When the company was created.'),
+                          customLogoFileId: zod
+                            .uuid()
+                            .nullish()
+                            .describe(
+                              'Custom static image id, absent for an automatic logo.'
+                            ),
                           description: zod
                             .string()
                             .nullish()
@@ -82574,7 +82659,7 @@ export const postItemsSoupAstGroupedResponse = zod
                             .string()
                             .nullish()
                             .describe(
-                              'Logo URL resolved from the primary domain directory entry.'
+                              'Effective logo URL: custom static image, otherwise the primary domain logo.'
                             ),
                           id: zod.uuid().describe('The id of the company.'),
                           name: zod

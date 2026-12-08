@@ -15,6 +15,7 @@ import {
   isBlockAlias,
   itemToBlockName,
 } from '@core/constant/allBlocks';
+import { staticFileIdEndpoint } from '@core/constant/servers';
 import type {
   ChannelEntity,
   DocumentEntity,
@@ -579,6 +580,8 @@ function validateEntity(entity: string): EntityWithValidIcon {
 export type EntityIconProps = {
   /** Resolved company logo, supplied by the authorized entity projection. */
   iconUrl?: string | null;
+  /** Custom image from the authorized company projection. */
+  customLogoFileId?: string | null;
   /** Shared per-entity presentation overrides; category icons omit this. */
   appearance?: EntityAppearance | null;
   /**
@@ -630,6 +633,9 @@ export function EntityIcon(props: EntityIconProps) {
   const sizeClass = () => ICON_SIZE_CLASSES[props.size ?? 'xs'];
   const isMonochrome = () => props.theme === 'monochrome';
   const companyLogo = () => {
+    if (props.targetType === 'crm_company' && props.customLogoFileId) {
+      return staticFileIdEndpoint(props.customLogoFileId);
+    }
     const url = props.iconUrl;
     if (props.targetType !== 'crm_company' || !url) return;
     if (!url.startsWith('https://') && !url.startsWith('http://')) return;

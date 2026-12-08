@@ -5,6 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
+logo_images = ["dep:image", "dep:tokio","dep:bytes", "dep:reqwest", "dep:static_file_service_client", "dep:macro_tower_layers", "dep:upstream_error"]
 test-utils = ["dep:tokio"]
 ai_tools = ["crm_inbound/ai_tools"]
 merge = ["dep:activity_core", "dep:activity_outbound", "dep:macro_event_broker_core", "dep:favorites_outbound", "dep:entity_kind", "dep:model_notifications", "dep:notification_core", "dep:notification_outbound", "dep:saved_views_outbound", "favorites_outbound/postgres", "notification_outbound/default"]
@@ -15,6 +16,13 @@ search = ["crm_core/search"]
 # The CRM Trash's expiry, for the deleted-item poller. Pulls only sqlx.
 
 [dependencies]
+image = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
+static_file_service_client = { workspace = true, optional = true }
+macro_tower_layers = { workspace = true, optional = true }
+upstream_error = { workspace = true, default-features = false, features = ["reqwest"], optional = true }
+service_urls = { workspace = true }
 phone_number = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
@@ -63,6 +71,7 @@ databases_core = {workspace = true,  default-features = false}
 databases_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+wiremock = { workspace = true }
 databases_outbound = { workspace = true, features = ["postgres", "gateway"] }
 feature_flags_core = { workspace = true, features = ["test-utils"] }
 ai_toolset = { workspace = true }

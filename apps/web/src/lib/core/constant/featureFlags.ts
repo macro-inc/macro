@@ -1239,3 +1239,16 @@ export const pipedreamOutageBanner = defineFlag({
   key: 'pipedream-outage-banner',
   env: 'PIPEDREAM_OUTAGE_BANNER',
 });
+
+/**
+ * ConnectV2: a user's third-party apps come from the connector service and
+ * Macro's own integrations only (no Pipedream catalog, no native overlays).
+ * The server applies it to what a user has and what the catalog lists; the
+ * web reads it only through `useConnectV2Enabled` in lib/queries/connectors
+ * to lay out Settings → Integrations. Off by default; PostHog turns it on.
+ * Override locally with VITE_CONNECT_V2=true.
+ */
+export const connectV2 = defineFlag({
+  key: 'connect-v2',
+  env: 'CONNECT_V2',
+});
