@@ -1,6 +1,6 @@
 ---
 pr: 14652
-title: "fix(tasks): read a task's dependencies once and batch them per sync page"
+title: "fix(tasks): read task dependencies once and batch them per sync page"
 date: 2026-12-07
 area: "tasks"
 crates:
