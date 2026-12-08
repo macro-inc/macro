@@ -110,6 +110,19 @@ export function emailLinksQueryOptions(
       signal.throwIfAborted();
       assertQueryAccount(account);
       announceFinishedRemovals(account, links);
+      const listed = new Set(links.links.map((link) => link.id));
+      const removalFinished = queryClient
+        .getQueryData<ListLinksResponse>(queryKey)
+        ?.links.some(
+          (link) =>
+            link.removing &&
+            link.macro_id === account.userId &&
+            !listed.has(link.id)
+        );
+      // A recovery read also settles Mail's separate account list. Refresh
+      // only on completion, not on every interval while deletion continues.
+      if (removalFinished)
+        fireAndForget(refreshSenderCatalog(), 'email-link-removal-complete');
       return withInboxRemovals(queryClient, account, links);
     },
     enabled: !!account && enabled,

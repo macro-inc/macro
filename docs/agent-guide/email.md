@@ -164,6 +164,7 @@ removal shows the completion toast, once; other tabs update their lists silently
 While an owned inbox is removing, the open links query also checks every 30
 seconds so a missed completion event does not leave the row stuck. Recovery
 checks stop when no owned removal remains; shared removals do not start them.
+When a read confirms completion, it refreshes Mail's account catalog once too.
 Reloading that tab or changing sign-in drops the pending notice. Removing a
 delegated inbox still drops its row and shows its immediate confirmation.
 In the initiating session, a successful owned removal stays disabled even if

@@ -392,6 +392,7 @@ it('recovers a missed removal event only while an owned inbox is removing', asyn
     // A usable owned inbox and a removing shared inbox need no recovery timer.
     await vi.advanceTimersByTimeAsync(60_000);
     expect(api.links).not.toHaveBeenCalled();
+    expect(api.refresh).not.toHaveBeenCalled();
 
     const pending = { ...own, removing: true };
     client.setQueryData(options.queryKey, { links: [pending, shared] });
@@ -403,6 +404,7 @@ it('recovers a missed removal event only while an owned inbox is removing', asyn
     expect(
       observer.getCurrentResult().data?.links.map((link) => link.id)
     ).toEqual(['own', 'shared']);
+    expect(api.refresh).not.toHaveBeenCalled();
 
     // No gateway event or window focus: the next read learns the purge finished.
     api.links.mockResolvedValue(ok({ links: [shared] }));
@@ -411,8 +413,10 @@ it('recovers a missed removal event only while an owned inbox is removing', asyn
       observer.getCurrentResult().data?.links.map((link) => link.id)
     ).toEqual(['shared']);
     expect(api.links).toHaveBeenCalledTimes(2);
+    expect(api.refresh).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(180_000);
     expect(api.links).toHaveBeenCalledTimes(2);
+    expect(api.refresh).toHaveBeenCalledOnce();
   } finally {
     unsubscribe();
     vi.useRealTimers();
