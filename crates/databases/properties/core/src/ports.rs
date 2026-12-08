@@ -54,15 +54,9 @@ pub enum TaskDependencyLinkOutcome {
 pub trait PropertiesRepo: Send + Sync + 'static {
     type Err;
 
-    /// Company values whose current snapshot is recorded by the additive deal copy.
-    /// Other entity types never participate in company-field retirement.
-    fn copied_company_deal_properties(
-        &self,
-        companies: &[Uuid],
-    ) -> impl Future<Output = Result<Vec<(Uuid, Uuid)>, Self::Err>> + Send;
-
-    /// Recorded retired definition identities for company definition listings.
-    /// Names alone do not establish retirement; other entity catalogs keep them.
+    /// Recorded retired definition identities for company property and
+    /// definition reads. Names alone do not establish retirement; other entity
+    /// kinds keep them.
     fn retired_company_deal_definitions(
         &self,
         definitions: &[Uuid],

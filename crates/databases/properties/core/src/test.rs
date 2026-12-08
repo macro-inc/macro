@@ -180,8 +180,6 @@ fn service_with_event_broker<B: MacroEventBroker>(
     mut repo: MockPropertiesRepo,
     event_broker: B,
 ) -> PropertiesServiceImpl<MockPropertiesRepo, MockPermissionService, MockNotificationService, B> {
-    repo.expect_copied_company_deal_properties()
-        .returning(|_| Box::pin(async { Ok(Vec::new()) }));
     repo.expect_retired_company_deal_definitions()
         .returning(|_| Box::pin(async { Ok(Vec::new()) }));
     PropertiesServiceImpl::new(

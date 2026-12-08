@@ -193,13 +193,8 @@ and they open their item like the list rows do; its loading rows take the same
 shape. The References empty and error states are muted lines at the same edge,
 like the Lists section's. Companies and contacts list only the team's custom
 properties (a job title); a company's deal stage, owner and revenue live on
-its pipeline entries. Any uncopied legacy company deal value still returned on a
-company renders in a separated read-only block at the foot of Properties with
-plain values (including full Owner display name), no edit, remove, tooltip, or
-focus affordances, and a short note pointing to pipeline entries; a company
-`Deal Stage` whose ownership is still unresolved after a failed catalog read
-also stays read-only until confirmed. Both use the shared
-`EntityPropertiesSection` and the same edit rule.
+its pipeline entries and are never shown under a company's Properties. Both
+use the shared `EntityPropertiesSection` and the same edit rule.
 
 Contact headers and Record details share `ContactEmailField` and
 `ContactCompanyField`, drawn like task properties. In the header the email

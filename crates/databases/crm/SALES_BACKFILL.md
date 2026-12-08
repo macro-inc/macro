@@ -54,15 +54,16 @@ Outcome is Won/Lost for Closed won/lost, otherwise Open; currency is USD.
 
 Archived values are **not** put into a team-shared pipeline while archived:
 pipeline access hides the Company reference from members, not the other cells.
-Uncopied values stay readable on the company under its existing archive access
-rules. Restore takes the copy lock before the company row lock and, in the same
-transaction as visibility, contact restore and email eligibility, copies the
-legacy deal. A failed copy rolls restore back. The existing team domain exclusions
-and consent-aware email history behavior remain in effect. Restores without
-legacy values also take the global copy lock. A long-running copy can make one
-time out (15 seconds when the caller has no statement timeout); the transaction
-rolls back and can be retried. Skipping this lock needs a second source check and
-transaction restart to handle late writers without reversing lock order.
+Stored values remain in place on the company without surfacing in company
+property reads. Restore takes the copy lock before the company row lock and, in
+the same transaction as visibility, contact restore and email eligibility,
+copies the legacy deal. A failed copy rolls restore back. The existing team
+domain exclusions and consent-aware email history behavior remain in effect.
+Restores without legacy values also take the global copy lock. A long-running
+copy can make one time out (15 seconds when the caller has no statement
+timeout); the transaction rolls back and can be retried. Skipping this lock
+needs a second source check and transaction restart to handle late writers
+without reversing lock order.
 
 The second-pass procedure `crm_retry_company_deal_copies()` runs only as a
 top-level CALL, outside a transaction. It pages by company id, calls the same
@@ -76,21 +77,16 @@ rerun the CALL after the competing copy finishes. Earlier pages stay committed.
 Restore uses
 the strict form, so contention or validation failure cannot commit half a restore.
 
-Property reads hide a company value only when the ledger proves its current value
-was copied. Stage resolution follows the copy: the company's direct team Stage
-wins, then its legacy mapping, then a case-insensitive match among the team's
-options; only a team without customized stages uses the system label directly.
-When a direct Stage supersedes the system value, that direct value must also
-match its ledger snapshot. The resolved label must still match the recorded
-label (ignoring case/outer whitespace): a rename is not proved by an unchanged
-option id. A null recorded label never proves Stage was copied, even when the
-same ledger records copied Owner or Revenue. These read checks do not relax
-cleanup's stricter deletion proof below.
-Other entity types are never hidden by company retirement. Company definition
-listings use the ids recorded in `crm_retired_company_deal_definitions`, not a
-property's display name. A same-name custom field absent from that record stays
-visible, and contact/task catalogs keep their definitions even when companies
-also used them. Value writes to the legacy fields remain frozen.
+Company property reads and company definition listings unconditionally omit the
+system company deal fields (Stage, Owner, Revenue) and the ids recorded in
+`crm_retired_company_deal_definitions`, regardless of whether the ledger proves
+the copy. Stored values are not deleted, so restoring an archived company still
+copies its deal and cleanup's stricter deletion proof below stays unchanged.
+Other entity types are never hidden by company retirement. Company reads and
+definition listings never match a property's display name alone: an unretired
+same-name custom field stays visible, and contact/task/document/database-row
+reads and catalogs keep their definitions even when companies also used them.
+Value writes to the legacy fields remain frozen.
 
 ### Cleanup
 

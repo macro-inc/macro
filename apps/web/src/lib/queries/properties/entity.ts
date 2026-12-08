@@ -168,10 +168,7 @@ export function useEntityPropertiesQuery(
   // definition owner, whereas REST carries both. Take options and owners from
   // every definition the viewer can see (the list item actions keep loaded),
   // held back until its first answer so neither option IDs nor wrong ownership
-  // show meanwhile. If the catalog read fails with nothing cached, non-system
-  // properties keep GraphQL's placeholder `{ scope: 'system' }` owner so
-  // ownership stays unresolved (and company Deal Stage stays read-only) until
-  // the catalog confirms team or user ownership.
+  // show meanwhile. A failed list read shows the values as they are.
   const needsOptions = createMemo(() =>
     (graphqlQuery.result.data ?? []).some(needsDefinitionOptions)
   );

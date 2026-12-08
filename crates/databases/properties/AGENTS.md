@@ -29,11 +29,10 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
   merging domain's transaction, locking rows in key order.
 - CRM uses `entity_access` CRM rules. Legacy deal writes stay frozen only on
   Company (`reject_company_deal_field`, internal too); same-name task/contact
-  selects stay writable. Hide Company values only when matching
-  `crm_company_deal_copies`; Stage follows copy precedence (direct, mapping,
-  label) with winning-source snapshot and non-null label matches (keep
-  unresolved, renamed, uncopied/archived, non-company). Company listings use
-  recorded retired ids, never "Deal Stage" alone.
+  selects stay writable. Company property reads and definition listings
+  unconditionally omit system deal fields and `crm_retired_company_deal_definitions`
+  ids (never "Deal Stage" by name alone; non-company reads keep them). Stored
+  values remain intact for restore-time copy and cleanup.
 - User/team definitions can't take a built-in name: `ReservedName` (409)
   mirrors `check_property_name_not_system` (which would 500).
 - Time logged is written only by `crates/projects/time_tracking`; every value mutator,
