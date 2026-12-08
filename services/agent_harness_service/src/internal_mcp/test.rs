@@ -133,6 +133,9 @@ use {
     agent_session_core::model::AgentSessionId, agent_session_core::model::SessionStatus,
     agent_session_core::ports::AgentSessionLogRepo, agent_session_core::ports::AgentSessionRepo,
     agent_session_core::pull_request::SessionPullRequestService,
+    agent_session_core::session_project::LinkedProject,
+    agent_session_core::session_project::SessionProjectError,
+    agent_session_core::session_project::SessionProjects,
     agent_session_core::session_task::LinkedTask,
     agent_session_core::session_task::PullRequestState,
     agent_session_core::session_task::SessionTaskError,
@@ -145,6 +148,35 @@ use {
 };
 
 type BoxFuture<'a, T> = std::pin::Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// Answers the project tool with a fixed project and records which session linked what.
+#[derive(Clone, Default)]
+struct FixedProjects {
+    linked: Arc<std::sync::Mutex<Vec<(AgentSessionId, String)>>>,
+}
+
+impl SessionProjects for FixedProjects {
+    fn link_project<'a>(
+        &'a self,
+        session: AgentSessionId,
+        _owner: &'a macro_user_id::user_id::MacroUserIdStr<'static>,
+        project: &'a str,
+    ) -> BoxFuture<'a, Result<LinkedProject, SessionProjectError>> {
+        self.linked
+            .lock()
+            .unwrap()
+            .push((session, project.to_owned()));
+        Box::pin(async move {
+            Ok(LinkedProject {
+                project_id: uuid::Uuid::nil(),
+                name: "Launch".into(),
+                url: "https://macro.com/app/initiative/00000000-0000-0000-0000-000000000000"
+                    .into(),
+                mention: "<m-document-mention></m-document-mention>".into(),
+            })
+        })
+    }
+}
 
 /// Answers task tools with fixed values and records which session linked what.
 #[derive(Clone, Default)]
@@ -266,6 +298,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
             .await
             .unwrap();
         let tasks = FixedTasks::default();
+        let projects = FixedProjects::default();
         let app = router(
             Arc::new(repo.clone()),
             configured_hosts(&[
@@ -281,6 +314,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
                     Arc::new(tasks.clone()),
                 )),
                 tasks: Arc::new(tasks.clone()),
+                projects: Arc::new(projects.clone()),
                 code_mode: None,
                 cognition: None,
                 reviews: Arc::new(OnceLock::new()),
@@ -357,6 +391,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
                 "DecideReview",
                 "GetReview",
                 "PresentReview",
+                "link_project",
                 "link_task",
                 "set_pull_request",
                 "task_pull_requests"
@@ -425,6 +460,24 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
         assert_eq!(
             *tasks.linked.lock().unwrap(),
             [(session.id, "MACRO-abc".to_owned())]
+        );
+        let (_, linked_project) = rpc(
+            app.clone(),
+            Some("secret"),
+            "tools/call",
+            serde_json::json!({
+                "name": "link_project",
+                "arguments": {"project": "https://macro.com/app/initiative/launch"},
+            }),
+        )
+        .await;
+        assert_ne!(linked_project["result"]["isError"], true, "{linked_project}");
+        assert_eq!(
+            *projects.linked.lock().unwrap(),
+            [(
+                session.id,
+                "https://macro.com/app/initiative/launch".to_owned()
+            )]
         );
         let (_, pull_requests) = rpc(
             app.clone(),

@@ -38,6 +38,8 @@ mod sandbox_size;
 pub mod search;
 pub mod service;
 pub mod session;
+/// The project a session works on.
+pub mod session_project;
 /// The task a session works on, and linking its pull request to it.
 pub mod session_task;
 /// Session link, channel, and team sharing.

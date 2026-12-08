@@ -12,6 +12,7 @@ import { BlockLiveIndicators } from '@core/component/LiveIndicators';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import type { AgentSessionResponse } from '@service-agent-harness/generated/schemas';
 import { Show } from 'solid-js';
+import { AgentProjectChip } from '../component/AgentProjectChip';
 import { AgentPullRequestChip } from '../component/AgentPullRequestChip';
 import { AgentTaskChip } from '../component/AgentTaskChip';
 import type { AgentSessionHeaderState } from '../component/agent-session-header';
@@ -52,6 +53,9 @@ export function AgentSessionHeader(props: {
         <div class="order-[900] flex items-center gap-2">
           <Show when={props.session?.taskId}>
             {(taskId) => <AgentTaskChip taskId={taskId()} />}
+          </Show>
+          <Show when={props.session?.projectId}>
+            {(projectId) => <AgentProjectChip projectId={projectId()} />}
           </Show>
           <Show when={props.session?.pullRequestUrl}>
             {(url) => <AgentPullRequestChip url={url()} />}

@@ -30,6 +30,7 @@ import { shownSessionModel } from '../../state/session-model';
 import { sessionStatus } from '../../state/session-status';
 import { activityCounts, latestPlan } from '../../state/session-summary';
 import { CountSummary, SessionStatusPill, TodoList } from '../../ui';
+import { AgentProjectChip } from '../AgentProjectChip';
 import { AgentPullRequestChip } from '../AgentPullRequestChip';
 import { AgentTaskChip } from '../AgentTaskChip';
 import {
@@ -121,6 +122,13 @@ export function AgentSidePanelSections() {
             {(taskId) => (
               <SidePanel.Row label="Task">
                 <AgentTaskChip taskId={taskId()} />
+              </SidePanel.Row>
+            )}
+          </Show>
+          <Show when={session()?.projectId}>
+            {(projectId) => (
+              <SidePanel.Row label="Project">
+                <AgentProjectChip projectId={projectId()} />
               </SidePanel.Row>
             )}
           </Show>

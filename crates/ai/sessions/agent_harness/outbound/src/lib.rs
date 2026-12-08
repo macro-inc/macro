@@ -26,6 +26,7 @@ pub mod notifications;
 pub(crate) mod provision;
 pub mod routing;
 pub use agent_harness_core::runtime_registry;
+pub mod session_projects;
 pub mod session_tasks;
 pub mod sidecar;
 pub mod tool_approvals;

@@ -1074,6 +1074,24 @@ pub async fn run() -> anyhow::Result<()> {
             session_metadata_realtime.clone(),
             service_urls::AppServiceUrl::new()?.as_ref(),
         ));
+    let session_projects: Arc<dyn agent_session_core::session_project::SessionProjects> =
+        Arc::new(
+            agent_session_core::session_project::SessionProjectService::new(
+                session_repo.clone(),
+                session_repo.clone(),
+                agent_harness_outbound::session_projects::InitiativeProjectDirectory::new(
+                    Arc::new(project_core::lookup::InitiativeLookup::new(
+                        project_outbound::PgInitiativeRepo::new(pool.clone()),
+                    )),
+                    tool_context
+                        .document_tool_context
+                        .entity_access_service
+                        .clone(),
+                ),
+                session_metadata_realtime.clone(),
+                service_urls::AppServiceUrl::new()?.as_ref(),
+            ),
+        );
     let session_pull_requests: Arc<dyn agent_session_core::pull_request::SessionPullRequests> =
         Arc::new(
             agent_session_core::pull_request::SessionPullRequestService::new(
@@ -1096,6 +1114,7 @@ pub async fn run() -> anyhow::Result<()> {
         internal_mcp::InternalTools {
             service: session_pull_requests.clone(),
             tasks: session_tasks.clone(),
+            projects: session_projects.clone(),
             code_mode: code_mode_enabled.then(|| code_mode.clone()),
             cognition: tool_context.cognition_tool_context.service.clone(),
             reviews: reviews_cell.clone(),
@@ -2586,6 +2605,14 @@ pub async fn run() -> anyhow::Result<()> {
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
+    let session_project_links =
+        agent_session_inbound::axum_router::project::agent_session_project_router(
+            AgentSessionRouterState::new(
+                session_projects,
+                entity_access.clone(),
+                MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+            ),
+        );
     let updates = agent_session_inbound::axum_router::updates::agent_session_updates_router(
         AgentSessionRouterState::new(
             session_repo.clone(),
@@ -2798,6 +2825,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_mode_choice(mode_choice)
             .with_pull_requests(pull_requests)
             .with_session_tasks(session_task_links)
+            .with_session_projects(session_project_links)
             .with_updates(updates)
             .with_auto_archive(auto_archive)
             .with_tool_approvals(tool_approval_answers)

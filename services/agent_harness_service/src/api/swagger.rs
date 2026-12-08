@@ -109,6 +109,10 @@ use {
     agent_session_inbound::axum_router::pull_requests::SessionPullRequestsResponse,
 };
 use {
+    agent_session_inbound::axum_router::project::LinkProjectRequest,
+    agent_session_inbound::axum_router::project::LinkedProjectResponse,
+};
+use {
     agent_session_inbound::axum_router::task::LinkTaskRequest,
     agent_session_inbound::axum_router::task::LinkedTaskResponse,
 };
@@ -214,6 +218,7 @@ impl Modify for StableTags {
         axum_router::pull_requests::sessions_for_pull_request,
         axum_router::pull_requests::sessions_for_pull_requests,
         axum_router::task::link_agent_session_task,
+        axum_router::project::link_agent_session_project,
         axum_router::updates::list_agent_session_updates,
         axum_router::get_agent_session_log_handler,
         axum_router::get_agent_session_folded_log_handler,
@@ -310,6 +315,8 @@ impl Modify for StableTags {
         PullRequestsSessionsResponse,
         LinkTaskRequest,
         LinkedTaskResponse,
+        LinkProjectRequest,
+        LinkedProjectResponse,
         AgentUpdates,
         AgentUpdate,
         AgentUpdateKind,

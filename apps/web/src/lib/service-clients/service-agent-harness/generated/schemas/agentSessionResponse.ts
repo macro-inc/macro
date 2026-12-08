@@ -10,6 +10,7 @@ import type { AgentSessionResponseArchivedBy } from './agentSessionResponseArchi
 import type { AgentSessionResponseExternal } from './agentSessionResponseExternal';
 import type { AgentSessionResponseInstructions } from './agentSessionResponseInstructions';
 import type { AgentSessionResponseOriginatingMessageId } from './agentSessionResponseOriginatingMessageId';
+import type { AgentSessionResponseProjectId } from './agentSessionResponseProjectId';
 import type { AgentSessionResponsePullRequestUrl } from './agentSessionResponsePullRequestUrl';
 import type { AgentSessionResponseRepoUrl } from './agentSessionResponseRepoUrl';
 import type { AgentSessionResponseTaskId } from './agentSessionResponseTaskId';
@@ -60,6 +61,8 @@ at creation. Absent otherwise, so existing payloads are unchanged. */
   originatingMessageId?: AgentSessionResponseOriginatingMessageId;
   /** The user who created and owns the session. */
   ownerId: string;
+  /** The Macro project the session was linked to. */
+  projectId?: AgentSessionResponseProjectId;
   /** The session's linked pull request. */
   pullRequestUrl?: AgentSessionResponsePullRequestUrl;
   /** The repository the session works with, when one was stated. */

@@ -552,6 +552,7 @@ export type {
   ArchiveCause,
   AutoArchiveOverrides,
   FoldedAgentSessionLog,
+  LinkedProject,
   LinkedTask,
   PendingToolApproval,
   SessionAutoArchive,

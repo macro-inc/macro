@@ -1,5 +1,6 @@
 use super::*;
 use agent_session_core::pull_request::SessionPullRequestRepo;
+use agent_session_core::session_project::{ProjectId, SessionProjectRepo};
 use agent_session_core::session_task::{SessionTaskRepo, SessionTaskWrite, TaskDocumentId};
 
 async fn insert_task(pool: &PgPool, id: &str) {
@@ -80,4 +81,75 @@ async fn stores_one_task_per_session_and_returns_the_pull_request(pool: PgPool) 
             .task_id,
         None
     );
+}
+
+async fn insert_project(pool: &PgPool, id: Uuid) {
+    sqlx::query!(
+        r#"INSERT INTO "SharePermission" (id, "createdAt", "updatedAt") VALUES ($1, NOW(), NOW())"#,
+        id.to_string()
+    )
+    .execute(pool)
+    .await
+    .expect("insert share permission");
+    sqlx::query!(
+        r#"INSERT INTO initiative (id, name, owner_user_id, share_permission_id)
+        VALUES ($1, 'Project', $2, $3)"#,
+        id,
+        OWNER,
+        id.to_string(),
+    )
+    .execute(pool)
+    .await
+    .expect("insert project");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stores_one_project_per_session_beside_its_task(pool: PgPool) {
+    let repo = test_repo(&pool);
+    let bot = create_test_bot(&pool).await;
+    let session = create_session(&repo, new_session(bot, None, None)).await;
+    let owner = session.owner_user().unwrap();
+    let task = TaskDocumentId::parse("0199c0a8-7d3e-7c1a-9b5e-3f2a1c4d5e6f").unwrap();
+    insert_task(&pool, task.as_str()).await;
+    repo.set_task(session.id, owner, &task).await.unwrap();
+    let first = Uuid::parse_str("0199c0a8-7d3e-7c1a-9b5e-3f2a1c4d5e80").unwrap();
+    let second = Uuid::parse_str("0199c0a8-7d3e-7c1a-9b5e-3f2a1c4d5e81").unwrap();
+    insert_project(&pool, first).await;
+    insert_project(&pool, second).await;
+
+    assert!(
+        repo.set_project(session.id, owner, ProjectId::from_uuid(first))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !repo
+            .set_project(session.id, owner, ProjectId::from_uuid(first))
+            .await
+            .unwrap()
+    );
+    assert!(
+        repo.set_project(session.id, owner, ProjectId::from_uuid(second))
+            .await
+            .unwrap()
+    );
+    let stored = AgentSessionRepo::get(&repo, session.id).await.unwrap();
+    assert_eq!(stored.project_id, Some(second));
+    assert_eq!(stored.task_id.as_deref(), Some(task.as_str()));
+
+    let other = user_id("macro|someone-else@example.com");
+    assert!(matches!(
+        repo.set_project(session.id, &other, ProjectId::from_uuid(first))
+            .await,
+        Err(AgentSessionError::Forbidden)
+    ));
+
+    // Deleting the project unlinks it and keeps the session and its task.
+    sqlx::query!("DELETE FROM initiative WHERE id = $1", second)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let stored = AgentSessionRepo::get(&repo, session.id).await.unwrap();
+    assert_eq!(stored.project_id, None);
+    assert_eq!(stored.task_id.as_deref(), Some(task.as_str()));
 }

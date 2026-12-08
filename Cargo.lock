@@ -1117,6 +1117,7 @@ dependencies = [
  "model_owner",
  "notification_core",
  "opentelemetry",
+ "project_core",
  "redis",
  "reqwest 0.13.4",
  "rootcause",

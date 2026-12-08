@@ -2,6 +2,7 @@
 
 mod coding_agents;
 mod context;
+mod link_project;
 mod link_task;
 mod read_agent_session;
 mod set_pull_request;
@@ -12,6 +13,7 @@ pub use coding_agents::{
     coding_agent_toolset,
 };
 pub use context::SessionToolContext;
+pub use link_project::LinkProject;
 pub use link_task::LinkTask;
 pub use read_agent_session::{ReadAgentSession, ReadAgentSessionContext};
 pub use set_pull_request::{SetPullRequest, SetPullRequestOutput};

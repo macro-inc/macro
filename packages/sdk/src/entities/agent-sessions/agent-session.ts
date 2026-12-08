@@ -23,6 +23,7 @@ import type { Agent } from '../agents/agent';
 import type { Channel } from '../channels/channel';
 import { shareWithChannel } from '../channels/share';
 import { FavoritableEntity } from '../entity';
+import { Initiative } from '../initiatives/initiative';
 import { EntityAccess } from '../sharing/access';
 import {
   type SharePermissionOptions,
@@ -167,6 +168,14 @@ export type LinkedTask = {
   reference: string;
   /** The session's pull request, now linked to the task, if it has one. */
   pullRequestUrl?: string;
+};
+
+/** The project a session is linked to. */
+export type LinkedProject = {
+  /** The project. */
+  project: Initiative;
+  /** The project's name. */
+  name: string;
 };
 
 /** A GitHub repository the caller can point a managed session at. */
@@ -526,6 +535,26 @@ export class AgentSession extends FavoritableEntity<AgentSessionResponse> {
       task: Task.byId(this.client, linked.taskId),
       reference: linked.reference,
       pullRequestUrl: linked.pullRequestUrl ?? undefined,
+    };
+  }
+
+  /**
+   * Link this session to the project it works on, replacing any earlier
+   * project link; its task link is unchanged. Only the session's owner can
+   * link it, to a project they can view.
+   *
+   * @write
+   */
+  async linkProject(project: Initiative): Promise<LinkedProject> {
+    const linked = unwrap(
+      await this.client.agentHarness.linkAgentSessionProject({
+        path: { session_id: this.id },
+        body: { projectId: project.id },
+      }),
+    );
+    return {
+      project: Initiative.byId(this.client, linked.projectId),
+      name: linked.name,
     };
   }
 

@@ -776,6 +776,31 @@ describe('AgentSession', () => {
     expect(linked.pullRequestUrl).toBe('https://github.com/acme/web/pull/7');
   });
 
+  test('links a session to its project', async () => {
+    const projectId = '0198a4cc-e138-7670-a308-a6b7666027ab';
+    let request: Request | undefined;
+    globalThis.fetch = (async (input) => {
+      request = input instanceof Request ? input : new Request(input);
+      return Response.json({ projectId, name: 'Launch' });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { 'agent-harness': 'https://agent.example.test' },
+    });
+
+    const linked = await macro.agentSessions
+      .byId(sessionId)
+      .linkProject(macro.initiatives.byId(projectId));
+
+    expect(request?.method).toBe('PUT');
+    expect(request?.url).toBe(
+      `https://agent.example.test/agent-sessions/${sessionId}/project`,
+    );
+    expect(await request?.json()).toEqual({ projectId });
+    expect(linked.project.id).toBe(projectId);
+    expect(linked.name).toBe('Launch');
+  });
+
   test('lists the queue and edits, steers, or removes an entry through its handle', async () => {
     const actionId = '0198a4cc-e138-7670-a308-a6b766602704';
     const requests: Request[] = [];

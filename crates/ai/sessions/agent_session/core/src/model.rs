@@ -470,6 +470,8 @@ pub struct AgentSession {
     pub pull_request_url: Option<String>,
     /// The Macro task the session was explicitly linked to.
     pub task_id: Option<String>,
+    /// The Macro project (initiative) the session was explicitly linked to.
+    pub project_id: Option<Uuid>,
     /// Who started the session.
     pub source: SessionSource,
     /// What opened the session. `Unknown` when nothing recorded it.

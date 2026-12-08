@@ -2715,6 +2715,97 @@
         }
       }
     },
+    "/agent-sessions/{session_id}/project": {
+      "put": {
+        "tags": ["agent-sessions"],
+        "summary": "Link a session the caller owns to a project they can view, replacing any earlier\nproject. The session's task is unchanged.",
+        "operationId": "link_agent_session_project",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "description": "ID of the agent session",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkProjectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedProjectResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/agent-sessions/{session_id}/pull-requests": {
       "get": {
         "tags": ["agent-sessions"],
@@ -6026,6 +6117,11 @@
             "type": "string",
             "description": "The user who created and owns the session."
           },
+          "projectId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The Macro project the session was linked to."
+          },
           "pullRequestUrl": {
             "type": ["string", "null"],
             "description": "The session's linked pull request."
@@ -8302,6 +8398,18 @@
         ],
         "description": "Where an acting agent's work came from."
       },
+      "LinkProjectRequest": {
+        "type": "object",
+        "description": "The project to link a session to.",
+        "required": ["projectId"],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The project's id."
+          }
+        }
+      },
       "LinkShare": {
         "type": "string",
         "description": "Defines who can access an item through its share link.",
@@ -8316,6 +8424,22 @@
             "type": "string",
             "format": "uuid",
             "description": "The task document's id."
+          }
+        }
+      },
+      "LinkedProjectResponse": {
+        "type": "object",
+        "description": "The project a session is now linked to.",
+        "required": ["projectId", "name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The project's name."
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The project's id."
           }
         }
       },

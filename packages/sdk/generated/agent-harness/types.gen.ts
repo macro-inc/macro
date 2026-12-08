@@ -719,6 +719,10 @@ export type AgentSessionResponse = {
      */
     ownerId: string;
     /**
+     * The Macro project the session was linked to.
+     */
+    projectId?: string | null;
+    /**
      * The session's linked pull request.
      */
     pullRequestUrl?: string | null;
@@ -2420,6 +2424,16 @@ export type Lineage = {
 };
 
 /**
+ * The project to link a session to.
+ */
+export type LinkProjectRequest = {
+    /**
+     * The project's id.
+     */
+    projectId: string;
+};
+
+/**
  * Defines who can access an item through its share link.
  */
 export type LinkShare = 'PUBLIC' | 'TEAM';
@@ -2432,6 +2446,20 @@ export type LinkTaskRequest = {
      * The task document's id.
      */
     taskId: string;
+};
+
+/**
+ * The project a session is now linked to.
+ */
+export type LinkedProjectResponse = {
+    /**
+     * The project's name.
+     */
+    name: string;
+    /**
+     * The project's id.
+     */
+    projectId: string;
 };
 
 /**
@@ -5110,6 +5138,34 @@ export type UpdateAgentSessionPermissionsResponses = {
 };
 
 export type UpdateAgentSessionPermissionsResponse = UpdateAgentSessionPermissionsResponses[keyof UpdateAgentSessionPermissionsResponses];
+
+export type LinkAgentSessionProjectData = {
+    body: LinkProjectRequest;
+    path: {
+        /**
+         * ID of the agent session
+         */
+        session_id: string;
+    };
+    query?: never;
+    url: '/agent-sessions/{session_id}/project';
+};
+
+export type LinkAgentSessionProjectErrors = {
+    400: string;
+    401: string;
+    403: string;
+    404: string;
+    500: string;
+};
+
+export type LinkAgentSessionProjectError = LinkAgentSessionProjectErrors[keyof LinkAgentSessionProjectErrors];
+
+export type LinkAgentSessionProjectResponses = {
+    200: LinkedProjectResponse;
+};
+
+export type LinkAgentSessionProjectResponse = LinkAgentSessionProjectResponses[keyof LinkAgentSessionProjectResponses];
 
 export type UnlinkAgentSessionPullRequestData = {
     body?: never;

@@ -60,7 +60,9 @@ import type {
   ExtractInputRequest,
   ExtractInputResponse,
   GetAgentSessionActivityParams,
+  LinkedProjectResponse,
   LinkedTaskResponse,
+  LinkProjectRequest,
   LinkTaskRequest,
   ListAgentRepositoryBranchesParams,
   ListTeamAgentBrowserNetworkEventsParams,
@@ -3258,6 +3260,86 @@ export const updateAgentSessionPermissions = async (
     status: res.status,
     headers: res.headers,
   } as updateAgentSessionPermissionsResponse;
+};
+
+/**
+ * @summary Link a session the caller owns to a project they can view, replacing any earlier
+project. The session's task is unchanged.
+ */
+export type linkAgentSessionProjectResponse200 = {
+  data: LinkedProjectResponse;
+  status: 200;
+};
+
+export type linkAgentSessionProjectResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type linkAgentSessionProjectResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type linkAgentSessionProjectResponse403 = {
+  data: string;
+  status: 403;
+};
+
+export type linkAgentSessionProjectResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type linkAgentSessionProjectResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type linkAgentSessionProjectResponseSuccess =
+  linkAgentSessionProjectResponse200 & {
+    headers: Headers;
+  };
+export type linkAgentSessionProjectResponseError = (
+  | linkAgentSessionProjectResponse400
+  | linkAgentSessionProjectResponse401
+  | linkAgentSessionProjectResponse403
+  | linkAgentSessionProjectResponse404
+  | linkAgentSessionProjectResponse500
+) & {
+  headers: Headers;
+};
+
+export type linkAgentSessionProjectResponse =
+  | linkAgentSessionProjectResponseSuccess
+  | linkAgentSessionProjectResponseError;
+
+export const getLinkAgentSessionProjectUrl = (sessionId: string) => {
+  return `/agent-sessions/${sessionId}/project`;
+};
+
+export const linkAgentSessionProject = async (
+  sessionId: string,
+  linkProjectRequest: LinkProjectRequest,
+  options?: RequestInit
+): Promise<linkAgentSessionProjectResponse> => {
+  const res = await fetch(getLinkAgentSessionProjectUrl(sessionId), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(linkProjectRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: linkAgentSessionProjectResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as linkAgentSessionProjectResponse;
 };
 
 /**

@@ -98,6 +98,9 @@ pub mod auto_archive;
 /// Linking a session to the Macro task it works on.
 pub mod task;
 
+/// Linking a session to the Macro project it works on.
+pub mod project;
+
 /// The caller's coding sessions waiting for them or stalled.
 pub mod updates;
 
@@ -678,6 +681,8 @@ pub struct AgentSessionResponse {
     pub pull_request_url: Option<String>,
     /// The Macro task the session was linked to.
     pub task_id: Option<String>,
+    /// The Macro project the session was linked to.
+    pub project_id: Option<Uuid>,
     /// The directory the session's harness runs in on its runtime.
     pub workspace: String,
     /// Compute tier of the managed sandbox.
@@ -766,6 +771,7 @@ impl AgentSessionResponse {
             repo_url: session.repo_url,
             pull_request_url: session.pull_request_url,
             task_id: session.task_id,
+            project_id: session.project_id,
             workspace: session.workspace,
             sandbox_size: session.sandbox_size,
             instructions: session.instructions,

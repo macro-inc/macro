@@ -31,7 +31,9 @@ use rmcp::{
 };
 use {
     agent_session_core::pull_request::SessionPullRequests,
-    agent_session_core::session_task::SessionTasks, agent_session_inbound::toolset::LinkTask,
+    agent_session_core::session_project::SessionProjects,
+    agent_session_core::session_task::SessionTasks, agent_session_inbound::toolset::LinkProject,
+    agent_session_inbound::toolset::LinkTask,
     agent_session_inbound::toolset::SessionToolContext,
     agent_session_inbound::toolset::SetPullRequest,
     agent_session_inbound::toolset::TaskPullRequestsTool,
@@ -47,6 +49,7 @@ fn toolset() -> AsyncToolCollection<SessionToolContext> {
     AsyncToolCollection::new()
         .add_tool::<SetPullRequest, SessionToolContext>()
         .add_tool::<LinkTask, SessionToolContext>()
+        .add_tool::<LinkProject, SessionToolContext>()
         .add_tool::<TaskPullRequestsTool, SessionToolContext>()
 }
 
@@ -99,6 +102,7 @@ async fn authenticate(session: AuthenticatedSession, mut request: Request, next:
 pub(super) struct InternalTools {
     pub(super) service: Arc<dyn SessionPullRequests>,
     pub(super) tasks: Arc<dyn SessionTasks>,
+    pub(super) projects: Arc<dyn SessionProjects>,
     pub(super) code_mode: Option<Arc<dyn SessionCodeMode>>,
     pub(super) cognition: Option<Arc<dyn Cognition>>,
     pub(super) reviews: Arc<OnceLock<ReviewService>>,
@@ -337,6 +341,7 @@ impl InternalTools {
                 SessionToolContext {
                     service: self.service.clone(),
                     tasks: self.tasks.clone(),
+                    projects: self.projects.clone(),
                     session: grant.id,
                     session_url: format!(
                         "{}/app/agent/{}",

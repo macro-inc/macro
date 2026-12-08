@@ -114,6 +114,7 @@ fn session(id: AgentSessionId, bot_id: BotId) -> AgentSession {
         repo_branch: None,
         pull_request_url: None,
         task_id: None,
+        project_id: None,
         id,
         name: agent_session_core::model::DEFAULT_AGENT_SESSION_NAME.to_owned(),
         archived: None,

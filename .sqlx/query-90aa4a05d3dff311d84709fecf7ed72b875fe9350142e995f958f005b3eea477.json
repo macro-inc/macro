@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_session AS session SET initiative_id = $3\n            FROM (\n                SELECT id, initiative_id FROM agent_session\n                WHERE id = $1 AND owner_id = $2 FOR UPDATE\n            ) AS previous\n            WHERE session.id = previous.id\n            RETURNING previous.initiative_id IS DISTINCT FROM $3 AS \"changed!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "changed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "90aa4a05d3dff311d84709fecf7ed72b875fe9350142e995f958f005b3eea477"
+}

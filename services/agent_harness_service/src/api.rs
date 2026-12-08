@@ -112,6 +112,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     conversations: Router,
     pull_requests: Router,
     session_tasks: Router,
+    session_projects: Router,
     updates: Router,
     auto_archive: Router,
     tool_approvals: Router,
@@ -180,6 +181,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             conversations: Router::new(),
             pull_requests: Router::new(),
             session_tasks: Router::new(),
+            session_projects: Router::new(),
             updates: Router::new(),
             auto_archive: Router::new(),
             tool_approvals: Router::new(),
@@ -337,6 +339,12 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach the route linking a session to the Macro task it works on.
     pub fn with_session_tasks(mut self, router: Router) -> Self {
         self.session_tasks = router;
+        self
+    }
+
+    /// Attach the route linking a session to the Macro project it works on.
+    pub fn with_session_projects(mut self, router: Router) -> Self {
+        self.session_projects = router;
         self
     }
 
@@ -508,6 +516,7 @@ where
         .merge(states.sharing)
         .merge(states.pull_requests)
         .merge(states.session_tasks)
+        .merge(states.session_projects)
         .merge(states.updates)
         .merge(states.tool_approvals)
         .merge(states.app_connections)

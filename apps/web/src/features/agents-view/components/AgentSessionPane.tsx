@@ -4,6 +4,7 @@ import { AgentComposer } from '@app/features/block-agent/component/AgentComposer
 import { AgentComposerRegion } from '@app/features/block-agent/component/AgentComposerRegion';
 import { AgentConnections } from '@app/features/block-agent/component/AgentConnections';
 import { AgentPreviewBanner } from '@app/features/block-agent/component/AgentPreviewBanner';
+import { AgentProjectChip } from '@app/features/block-agent/component/AgentProjectChip';
 import { AgentPullRequestChip } from '@app/features/block-agent/component/AgentPullRequestChip';
 import { AgentSessionReadMarker } from '@app/features/block-agent/component/AgentSessionReadMarker';
 import { AgentTaskChip } from '@app/features/block-agent/component/AgentTaskChip';
@@ -305,6 +306,9 @@ function SessionContent(props: {
               >
                 <Show when={session()?.taskId}>
                   {(taskId) => <AgentTaskChip taskId={taskId()} />}
+                </Show>
+                <Show when={session()?.projectId}>
+                  {(projectId) => <AgentProjectChip projectId={projectId()} />}
                 </Show>
                 <Show when={session()?.pullRequestUrl}>
                   {(url) => <AgentPullRequestChip url={url()} />}

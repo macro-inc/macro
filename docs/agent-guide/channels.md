@@ -1112,6 +1112,12 @@ When the agent names that task in a reply — after creating or linking it, or
 later — the reply includes an `<m-document-mention>` task chip, not a URL or
 `MACRO-` id.
 
+A session can also be linked to one project with `macro_internal.link_project`
+(or `PUT /agent-sessions/{id}/project`, the SDK's `session.linkProject`),
+independently of its task. The header then shows a project chip after the task
+chip, and the side panel a **Project** row: the project's name, or `Project`
+while loading or without access. Clicking it opens the project in Tasks.
+
 When the agent stops to ask a question the question takes the area in the passage's
 place, cropped and expandable the same way: the prompt, then what is asked - a form's
 fields (choice rows with an accent box, an `Other` row when the agent allows a free-text

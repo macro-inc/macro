@@ -81,6 +81,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     linked: `
       linkAgentSessionPullRequest
       linkAgentSessionTask
+      linkAgentSessionProject
     `,
     unlinked: 'unlinkAgentSessionPullRequest',
     added: 'addConnectedMcpServer',
