@@ -16411,7 +16411,6 @@ dependencies = [
 name = "import_notion_outbound"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "chrono",
  "connectors_core",
  "connectors_outbound",
