@@ -311,6 +311,48 @@ it.each(['add', 'remove'] as const)(
   }
 );
 
+it.each([
+  ['add', false],
+  ['remove', false],
+  ['add', true],
+  ['remove', true],
+] as const)(
+  'refreshes blocked status after domain %s (replayed: %s)',
+  async (change, replayed) => {
+    const key = crmKeys.company('company-1').queryKey;
+    const before = {
+      id: 'company-1',
+      name: 'Acme',
+      domains: [],
+      emailBlocked: change === 'remove',
+    };
+    const after = { ...before, emailBlocked: change === 'add' };
+    client.setQueryData(key, before);
+    const observer = new QueryObserver(client, {
+      queryKey: key,
+      queryFn: async () => after,
+      staleTime: Infinity,
+    });
+    const stop = observer.subscribe(() => undefined);
+    edits.domain.mockResolvedValue({
+      ...confirmed('company-1'),
+      payload: replayed ? undefined : { companyId: 'company-1', domains: [] },
+      cacheRevalidates: replayed,
+    });
+
+    try {
+      await mount().domain.mutateAsync({
+        companyId: 'company-1',
+        domain: 'mail.example.com',
+        change,
+      });
+      expect(client.getQueryData(key)).toEqual(after);
+    } finally {
+      stop();
+    }
+  }
+);
+
 it('reports nothing when creation fails', async () => {
   creates.company.mockRejectedValue(new Error('Taken'));
   creates.contact.mockRejectedValue(new Error('Taken'));

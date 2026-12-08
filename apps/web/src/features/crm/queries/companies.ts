@@ -312,7 +312,8 @@ export function useSetCompanyNameMutation(deps: CrmCreateDependencies) {
 /**
  * Adds or removes a company domain and applies the returned Soup row. The server never changes the company's name
  * or primary domain, so the answer replaces only the domain list of the
- * cached company. Which of the company's contacts are on its domains changes
+ * cached company, then refreshes its server-computed email blocking status.
+ * Which of the company's contacts are on its domains changes
  * with it, so their details and the company's Team list refresh, and soup
  * refreshes the domains Customers listings show. Failures worth surfacing:
  * 409 when another company has the domain (its name in the error message),
@@ -373,13 +374,12 @@ async function editCompanyDomain(
         queryKey,
         (current) => current && { ...current, domains }
       );
-    } else {
-      // Replay publishes the Soup row. Mark the legacy detail stale so its
-      // next ordinary read can pick up the full domain records.
-      await deps.client.invalidateQueries({ queryKey, refetchType: 'none' });
     }
+    // Both direct and replayed writes have committed by here. Domain changes
+    // can change email blocking, which only the full company detail returns.
     await span.span('crm.company_domain_edit.refresh', () =>
       Promise.all([
+        deps.client.invalidateQueries({ queryKey }),
         refreshContactDetailsOfCompany(deps.client, companyId),
         deps.client.invalidateQueries({
           queryKey: crmKeys.companyContacts(companyId).queryKey,

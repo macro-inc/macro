@@ -42,3 +42,5 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   Marked archive retries preserve their bit. Explicit writers clear
   `archive_company_id`; restore removes only sourced rows. Populate archive provenance only after compatible
   services deploy. Keep sync bits/union readers for contact-address vetoes.
+  Mailbox cleanup retains archives regardless of their sync bit; only an
+  admin-authorized removal may take archived records.

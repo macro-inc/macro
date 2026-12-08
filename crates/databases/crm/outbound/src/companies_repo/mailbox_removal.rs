@@ -68,6 +68,13 @@ impl CompaniesRepositoryImpl {
         archived_companies: bool,
         contact: Option<Uuid>,
     ) -> Result<QualifiedRecords, sqlx::Error> {
+        // Teardown also uses this query, without the removal endpoint's timeout.
+        // Bound that path while preserving any timeout its caller already set.
+        sqlx::query!(
+            "SELECT set_config('statement_timeout', CASE WHEN current_setting('statement_timeout') = '0' THEN '60s' ELSE current_setting('statement_timeout') END, true)"
+        )
+        .fetch_one(&mut *conn)
+        .await?;
         let rows = sqlx::query_file!(
             "src/companies_repo/mailbox_removal/qualify.sql",
             team_id,
