@@ -151,7 +151,11 @@ impl UsageTracking for Tracking {
         Box::pin(async { Ok(WriteDisposition::Inserted) })
     }
 
-    fn finalize(&self, evidence: FinalizeInvocation) -> FinancialFuture<'_, WriteDisposition> {
+    fn finalize(
+        &self,
+        evidence: FinalizeInvocation,
+        _: ai_usage_core::CallDiagnostics,
+    ) -> FinancialFuture<'_, WriteDisposition> {
         self.finals.send(evidence).unwrap();
         Box::pin(async { Ok(WriteDisposition::Inserted) })
     }
