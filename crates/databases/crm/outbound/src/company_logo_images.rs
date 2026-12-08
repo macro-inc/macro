@@ -5,7 +5,52 @@ use crm_core::{
     model::CrmError,
 };
 use static_file_service_client::StaticFileServiceClient;
+use upstream_error::{UpstreamError, UpstreamFailure};
 use uuid::Uuid;
+
+const MAX_LOGO_BYTES: usize = 2 * 1024 * 1024;
+const LOGO_IMAGE_HOST: &str = "The logo image host";
+
+async fn validate_logo_image_bytes(
+    bytes: bytes::Bytes,
+    expected_type: &str,
+) -> Result<(), CrmError> {
+    if bytes.is_empty() {
+        return Err(CrmError::InvalidRequest("logo image is empty".into()));
+    }
+    if bytes.len() > MAX_LOGO_BYTES {
+        return Err(CrmError::InvalidRequest(
+            "logo images must be at most 2 MiB".into(),
+        ));
+    }
+    let expected_type = expected_type.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let format = image::guess_format(&bytes)
+            .map_err(|_| CrmError::InvalidRequest("invalid logo image".into()))?;
+        if !matches!(
+            format,
+            image::ImageFormat::Png
+                | image::ImageFormat::Jpeg
+                | image::ImageFormat::Gif
+                | image::ImageFormat::WebP
+        ) || format.to_mime_type() != expected_type
+        {
+            return Err(CrmError::InvalidRequest("invalid logo image type".into()));
+        }
+        let mut reader = image::ImageReader::with_format(std::io::Cursor::new(bytes), format);
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(8192);
+        limits.max_image_height = Some(8192);
+        limits.max_alloc = Some(64 * 1024 * 1024);
+        reader.limits(limits);
+        reader
+            .decode()
+            .map_err(|_| CrmError::InvalidRequest("invalid or oversized logo image".into()))?;
+        Ok::<_, CrmError>(())
+    })
+    .await
+    .map_err(|error| CrmError::StorageLayerError(error.into()))?
+}
 
 /// Static image storage, with public images fetched only through the unfurl service.
 pub struct StaticCompanyLogoImages {
@@ -50,6 +95,36 @@ impl CompanyLogoImages for StaticCompanyLogoImages {
             }))
     }
 
+    #[tracing::instrument(name = "crm.logo.validate_upload", skip_all, fields(file_id = %id), err)]
+    async fn validate_uploaded_image(&self, id: Uuid, content_type: &str) -> Result<(), CrmError> {
+        let normalized_type = content_type
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        if !company_logo_content_type(&normalized_type) {
+            return Err(CrmError::InvalidRequest(
+                "use a PNG, JPEG, GIF or WebP logo".into(),
+            ));
+        }
+        let bytes = self
+            .files
+            .read_file_bounded(&id.to_string(), MAX_LOGO_BYTES)
+            .await
+            .map_err(|error| {
+                let message = error.to_string();
+                if message.contains("file is larger than") {
+                    CrmError::InvalidRequest("logo images must be at most 2 MiB".into())
+                } else if message.contains("File not found:") {
+                    CrmError::InvalidRequest("logo image is unavailable".into())
+                } else {
+                    CrmError::StorageLayerError(error)
+                }
+            })?;
+        validate_logo_image_bytes(bytes, &normalized_type).await
+    }
+
     #[tracing::instrument(name = "crm.logo.import", skip_all, err)]
     async fn copy_public_image(&self, owner: &str, url: &str) -> Result<Uuid, CrmError> {
         // The unfurl service guards DNS, redirects, private addresses and size.
@@ -63,14 +138,17 @@ impl CompanyLogoImages for StaticCompanyLogoImages {
             .headers(headers)
             .send()
             .await
-            .map_err(reqwest::Error::without_url)
-            .map_err(|error| CrmError::StorageLayerError(error.into()))?;
-        if response.status().is_server_error()
-            || response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS
-        {
-            return Err(CrmError::StorageLayerError(anyhow::anyhow!(
-                "logo image fetch is temporarily unavailable"
-            )));
+            .map_err(|error| {
+                CrmError::Upstream(UpstreamError {
+                    service: LOGO_IMAGE_HOST,
+                    failure: UpstreamFailure::from_transport(&error),
+                })
+            })?;
+        if let Some(failure) = UpstreamFailure::from_status(response.status(), response.headers()) {
+            return Err(CrmError::Upstream(UpstreamError {
+                service: LOGO_IMAGE_HOST,
+                failure,
+            }));
         }
         if !response.status().is_success() {
             return Err(CrmError::InvalidRequest(
@@ -90,62 +168,30 @@ impl CompanyLogoImages for StaticCompanyLogoImages {
                 "use a PNG, JPEG, GIF or WebP logo".into(),
             ));
         }
-        const MAX_BYTES: usize = 2 * 1024 * 1024;
         if response
             .content_length()
-            .is_some_and(|size| size > MAX_BYTES as u64)
+            .is_some_and(|size| size > MAX_LOGO_BYTES as u64)
         {
             return Err(CrmError::InvalidRequest(
                 "logo images must be at most 2 MiB".into(),
             ));
         }
         let mut bytes = bytes::BytesMut::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(reqwest::Error::without_url)
-            .map_err(|error| CrmError::StorageLayerError(error.into()))?
-        {
-            if bytes.len() + chunk.len() > MAX_BYTES {
+        while let Some(chunk) = response.chunk().await.map_err(|error| {
+            CrmError::Upstream(UpstreamError {
+                service: LOGO_IMAGE_HOST,
+                failure: UpstreamFailure::from_transport(&error),
+            })
+        })? {
+            if bytes.len() + chunk.len() > MAX_LOGO_BYTES {
                 return Err(CrmError::InvalidRequest(
                     "logo images must be at most 2 MiB".into(),
                 ));
             }
             bytes.extend_from_slice(&chunk);
         }
-        if bytes.is_empty() {
-            return Err(CrmError::InvalidRequest("logo image is empty".into()));
-        }
         let bytes = bytes.freeze();
-        let image_bytes = bytes.clone();
-        let expected_type = content_type.clone();
-        tokio::task::spawn_blocking(move || {
-            let format = image::guess_format(&image_bytes)
-                .map_err(|_| CrmError::InvalidRequest("invalid logo image".into()))?;
-            if !matches!(
-                format,
-                image::ImageFormat::Png
-                    | image::ImageFormat::Jpeg
-                    | image::ImageFormat::Gif
-                    | image::ImageFormat::WebP
-            ) || format.to_mime_type() != expected_type
-            {
-                return Err(CrmError::InvalidRequest("invalid logo image type".into()));
-            }
-            let mut reader =
-                image::ImageReader::with_format(std::io::Cursor::new(image_bytes), format);
-            let mut limits = image::Limits::default();
-            limits.max_image_width = Some(8192);
-            limits.max_image_height = Some(8192);
-            limits.max_alloc = Some(64 * 1024 * 1024);
-            reader.limits(limits);
-            reader
-                .decode()
-                .map_err(|_| CrmError::InvalidRequest("invalid or oversized logo image".into()))?;
-            Ok::<_, CrmError>(())
-        })
-        .await
-        .map_err(|error| CrmError::StorageLayerError(error.into()))??;
+        validate_logo_image_bytes(bytes.clone(), &content_type).await?;
         let stored = self
             .files
             .put_named_bytes_for_user(owner, "company-logo", bytes, &content_type)

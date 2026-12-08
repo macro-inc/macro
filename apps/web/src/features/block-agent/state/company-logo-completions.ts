@@ -53,6 +53,10 @@ export function createCompanyLogoCompletions(
   };
   const baselines = new Set<string>();
   return {
+    /** Establish an empty historical boundary before a new session's first snapshot loads. */
+    beginLive(sessionId: string) {
+      baselines.add(sessionId);
+    },
     message: observe,
     snapshot(
       sessionId: string,

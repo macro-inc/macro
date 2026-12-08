@@ -258,6 +258,7 @@ pub(crate) fn crm_error_description(err: &CrmError) -> String {
             "editing deal stages requires the {} team role",
             role.as_db_str()
         ),
+        CrmError::Upstream(error) => error.to_string(),
         _ => "CRM request failed".to_string(),
     }
 }

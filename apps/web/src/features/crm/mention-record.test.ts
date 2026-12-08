@@ -5,6 +5,8 @@ import {
   crmMentionRecord,
   findCrmMentionRecordByAddress,
 } from './mention-record';
+import { crmKeys } from './queries/keys';
+import { companyMentionQueryOptions } from './queries/mention-lookup';
 
 const id = '01a239bd-1c42-7baf-8000-000000000001';
 
@@ -96,5 +98,50 @@ describe('contact chip records', () => {
       lookup
     );
     expect(found._unsafeUnwrapErr()).toBe('offline');
+  });
+
+  it('configures legacy company mention query options without adapter wiring', async () => {
+    const options = companyMentionQueryOptions({
+      account: 'macro|user@example.com',
+      domain: 'acme.example',
+      enabled: true,
+      isAllowed: () => true,
+      lookup: () => okAsync({ type: 'company', id }),
+    });
+    expect(options.queryKey).toEqual(
+      crmKeys.companyByDomain('macro|user@example.com', 'acme.example').queryKey
+    );
+    expect(options.enabled).toBe(true);
+    expect(options.retry).toBe(false);
+    const controller = new AbortController();
+    expect(typeof options.queryFn).toBe('function');
+    if (typeof options.queryFn !== 'function')
+      throw new Error('expected queryFn');
+    const resolved = await options.queryFn({
+      queryKey: options.queryKey,
+      signal: controller.signal,
+      meta: undefined,
+      client: {} as never,
+    });
+    expect(resolved).toBe(id);
+
+    const denied = companyMentionQueryOptions({
+      account: 'macro|user@example.com',
+      domain: 'acme.example',
+      enabled: true,
+      isAllowed: () => false,
+      lookup: () => okAsync({ type: 'company', id }),
+    });
+    expect(typeof denied.queryFn).toBe('function');
+    if (typeof denied.queryFn !== 'function')
+      throw new Error('expected queryFn');
+    expect(
+      await denied.queryFn({
+        queryKey: denied.queryKey,
+        signal: controller.signal,
+        meta: undefined,
+        client: {} as never,
+      })
+    ).toBeNull();
   });
 });

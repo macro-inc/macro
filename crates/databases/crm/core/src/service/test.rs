@@ -1596,6 +1596,7 @@ struct LogoImages {
     owner: &'static str,
     content_type: &'static str,
     uploaded: bool,
+    valid_bytes: bool,
     revoke_on_copy: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
@@ -1610,6 +1611,14 @@ impl crate::company_logo::CompanyLogoImages for LogoImages {
             content_type: self.content_type.to_owned(),
             uploaded: self.uploaded,
         }))
+    }
+
+    async fn validate_uploaded_image(&self, _: uuid::Uuid, _: &str) -> Result<(), CrmError> {
+        if self.valid_bytes {
+            Ok(())
+        } else {
+            Err(CrmError::InvalidRequest("invalid logo image".into()))
+        }
     }
 
     async fn copy_public_image(&self, _: &str, _: &str) -> Result<uuid::Uuid, CrmError> {
@@ -1641,16 +1650,18 @@ async fn company_logo_requires_owned_completed_raster_image_and_can_reset() {
         TeamRole::Member,
     );
     let repo = StubRepo::default();
-    for (owner, content_type, uploaded) in [
-        ("macro|other@example.com", "image/png", true),
-        ("macro|user@example.com", "image/svg+xml", true),
-        ("macro|user@example.com", "image/png", false),
+    for (owner, content_type, uploaded, valid_bytes) in [
+        ("macro|other@example.com", "image/png", true, true),
+        ("macro|user@example.com", "image/svg+xml", true, true),
+        ("macro|user@example.com", "image/png", false, true),
+        ("macro|user@example.com", "image/png", true, false),
     ] {
         let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver)
             .with_company_logo_images(Arc::new(LogoImages {
                 owner,
                 content_type,
                 uploaded,
+                valid_bytes,
                 revoke_on_copy: None,
             }));
         assert!(matches!(
@@ -1665,6 +1676,7 @@ async fn company_logo_requires_owned_completed_raster_image_and_can_reset() {
             owner: "macro|user@example.com",
             content_type: "image/png",
             uploaded: true,
+            valid_bytes: true,
             revoke_on_copy: None,
         }));
     svc.set_company_logo(&access, CompanyLogoUpdate::File(uuid::Uuid::from_u128(3)))
@@ -1723,6 +1735,7 @@ async fn company_logo_rechecks_access_after_public_image_import() {
             owner: "macro|user@example.com",
             content_type: "image/png",
             uploaded: true,
+            valid_bytes: true,
             revoke_on_copy: Some(repo.logo_access_denied.clone()),
         }));
     assert!(matches!(

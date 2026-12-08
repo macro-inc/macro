@@ -37,6 +37,9 @@ pub trait CompanyLogoImages: std::fmt::Debug + Send + Sync {
     /// Look up an uploaded file without disclosing its metadata to the caller.
     async fn file(&self, id: Uuid) -> Result<Option<CompanyLogoFile>, CrmError>;
 
+    /// Verify that a caller-uploaded static file decodes as the declared raster logo format.
+    async fn validate_uploaded_image(&self, id: Uuid, content_type: &str) -> Result<(), CrmError>;
+
     /// Fetch an allowed image and store its bytes under a new caller-owned id.
     async fn copy_public_image(&self, owner: &str, url: &str) -> Result<Uuid, CrmError>;
 }
@@ -78,7 +81,8 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> CrmServiceImpl<CR, R> 
         let file_id = match update {
             CompanyLogoUpdate::Automatic => None,
             CompanyLogoUpdate::File(id) => {
-                let file = images()?
+                let logo_images = images()?;
+                let file = logo_images
                     .file(id)
                     .await?
                     .ok_or_else(|| CrmError::InvalidRequest("logo image is unavailable".into()))?;
@@ -90,6 +94,9 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> CrmServiceImpl<CR, R> 
                         "use a PNG, JPEG, GIF or WebP logo".into(),
                     ));
                 }
+                logo_images
+                    .validate_uploaded_image(id, &file.content_type)
+                    .await?;
                 Some(id)
             }
             CompanyLogoUpdate::PublicUrl(url) => {

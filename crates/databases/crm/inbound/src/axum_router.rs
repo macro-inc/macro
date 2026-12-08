@@ -484,6 +484,9 @@ impl IntoResponse for CrmHttpError {
                     message: "crm records are busy; retry later".into(),
                 }),
             ),
+            CrmError::Upstream(error) => {
+                return <upstream_error::UpstreamError as IntoResponse>::into_response(error);
+            }
             CrmError::InvalidTeamId | CrmError::StorageLayerError(_) => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(ErrorResponse {

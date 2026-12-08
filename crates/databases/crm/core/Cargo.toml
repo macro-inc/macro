@@ -37,6 +37,7 @@ strum = { workspace = true }
 system_properties_core = { workspace = true, default-features = false }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+upstream_error = { workspace = true, default-features = false }
 url = { workspace = true }
 utoipa = {workspace = true}
 uuid = { workspace = true }

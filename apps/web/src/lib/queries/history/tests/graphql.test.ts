@@ -825,6 +825,15 @@ describe('cached history views', () => {
       expect(readRecordsByKeys).toHaveBeenLastCalledWith(
         expect.objectContaining({ keys: [`${typename}:record`] })
       );
+      if (itemType === 'crm_company') {
+        expect(readRecordsByKeys).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            fragmentName: 'GraphqlCrmCompanyCachedIdentity',
+          })
+        );
+        const call = readRecordsByKeys.mock.calls.at(-1)?.[0];
+        expect(call?.document).not.toMatch(/customLogoFileId|iconUrl/);
+      }
       expect(writeQuery).toHaveBeenLastCalledWith(
         expect.objectContaining({
           operationName: 'HistoryViewedAtCacheWrite',

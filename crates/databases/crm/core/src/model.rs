@@ -539,6 +539,9 @@ pub enum CrmError {
     /// Storage layer error
     #[error("Storage layer error {0}")]
     StorageLayerError(#[from] anyhow::Error),
+    /// A third-party upstream failed, timed out, or rate-limited our request.
+    #[error(transparent)]
+    Upstream(#[from] upstream_error::UpstreamError),
     /// Company id is not owned by the requesting team.
     #[error("crm company not found for team")]
     CompanyNotFoundForTeam,
@@ -632,6 +635,7 @@ impl CrmError {
             CrmError::ImportTeamChanged => "team_changed",
             CrmError::ImportRequestAlreadyMade => "already_made",
             CrmError::StorageLayerError(_) => "storage",
+            CrmError::Upstream(_) => "upstream",
             CrmError::InvalidRequest(_) => "invalid",
             CrmError::AccessDenied | CrmError::AdminRoleRequired | CrmError::CompanyHidden => {
                 "forbidden"

@@ -178,9 +178,14 @@ async fn company_logo_import_rejects_failed_empty_active_or_oversized_images_bef
     }
     for status in [429, 500, 503] {
         let proxy = MockServer::start().await;
+        let response = if status == 429 {
+            ResponseTemplate::new(status).insert_header("retry-after", "12")
+        } else {
+            ResponseTemplate::new(status)
+        };
         Mock::given(method("GET"))
             .and(path("/proxy"))
-            .respond_with(ResponseTemplate::new(status))
+            .respond_with(response)
             .mount(&proxy)
             .await;
         let images = StaticCompanyLogoImages::new(
@@ -188,12 +193,112 @@ async fn company_logo_import_rejects_failed_empty_active_or_oversized_images_bef
             &proxy.uri(),
         )
         .unwrap();
+        let error = images
+            .copy_public_image("macro|user@example.com", "https://example.com/logo.png")
+            .await
+            .unwrap_err();
+        if status == 429 {
+            assert!(matches!(
+                error,
+                crm_core::model::CrmError::Upstream(upstream_error::UpstreamError {
+                    failure: upstream_error::UpstreamFailure::RateLimited {
+                        retry_after: Some(delay)
+                    },
+                    ..
+                }) if delay == std::time::Duration::from_secs(12)
+            ));
+        } else {
+            assert!(matches!(
+                error,
+                crm_core::model::CrmError::Upstream(upstream_error::UpstreamError {
+                    failure: upstream_error::UpstreamFailure::Unavailable,
+                    ..
+                })
+            ));
+        }
+    }
+    let closed_port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let unreachable = StaticCompanyLogoImages::new(
+        StaticFileServiceClient::new("test-key".into(), storage.uri()),
+        &format!("http://127.0.0.1:{closed_port}"),
+    )
+    .unwrap();
+    assert!(matches!(
+        unreachable
+            .copy_public_image("macro|user@example.com", "https://example.com/logo.png")
+            .await,
+        Err(crm_core::model::CrmError::Upstream(
+            upstream_error::UpstreamError {
+                failure: upstream_error::UpstreamFailure::Unavailable,
+                ..
+            }
+        ))
+    ));
+    assert!(storage.received_requests().await.unwrap().is_empty());
+}
+
+#[cfg(feature = "logo_images")]
+#[tokio::test]
+async fn uploaded_company_logo_validation_checks_stored_raster_bytes() {
+    use crate::company_logo_images::StaticCompanyLogoImages;
+    use crm_core::company_logo::CompanyLogoImages;
+    use static_file_service_client::StaticFileServiceClient;
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{method, path},
+    };
+
+    let mut encoded = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(2, 2)
+        .write_to(&mut encoded, image::ImageFormat::Png)
+        .unwrap();
+    let png = encoded.into_inner();
+    let file_id = uuid::Uuid::from_u128(0x88);
+    let file_path = format!("/file/{file_id}");
+
+    let storage = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(file_path.as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(png))
+        .expect(1)
+        .mount(&storage)
+        .await;
+    let images = StaticCompanyLogoImages::new(
+        StaticFileServiceClient::new("test-key".into(), storage.uri()),
+        "http://127.0.0.1:9",
+    )
+    .unwrap();
+    images
+        .validate_uploaded_image(file_id, "image/png")
+        .await
+        .unwrap();
+
+    for body in [
+        b"<html>not an image</html>".to_vec(),
+        b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec(),
+        b"\x89PNG\r\n\x1a\n".to_vec(),
+        Vec::new(),
+        vec![0; 2 * 1024 * 1024 + 1],
+    ] {
+        let storage = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(file_path.as_str()))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body))
+            .expect(1)
+            .mount(&storage)
+            .await;
+        let images = StaticCompanyLogoImages::new(
+            StaticFileServiceClient::new("test-key".into(), storage.uri()),
+            "http://127.0.0.1:9",
+        )
+        .unwrap();
         assert!(matches!(
-            images
-                .copy_public_image("macro|user@example.com", "https://example.com/logo.png")
-                .await,
-            Err(crm_core::model::CrmError::StorageLayerError(_))
+            images.validate_uploaded_image(file_id, "image/png").await,
+            Err(crm_core::model::CrmError::InvalidRequest(_))
         ));
     }
-    assert!(storage.received_requests().await.unwrap().is_empty());
 }

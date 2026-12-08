@@ -636,4 +636,8 @@ it('refreshes successful live logo changes once across replay, while ignoring hi
   observer.snapshot('session-6', [{ ...message, agentSessionId: 'session-6' }]);
   observer.snapshot('session-6', [{ ...message, agentSessionId: 'session-6' }]);
   expect(companies).toEqual(['company-1', 'company-1']);
+  observer.beginLive('session-7');
+  observer.snapshot('session-7', [{ ...message, agentSessionId: 'session-7' }]);
+  observer.message({ ...message, agentSessionId: 'session-7' });
+  expect(companies).toEqual(['company-1', 'company-1', 'company-1']);
 });

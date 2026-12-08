@@ -16,6 +16,7 @@ import {
   type AgentSessionRecord,
   type IssueResult,
 } from '@core/agent-session/AgentSession';
+import { createdRecently } from '@core/agent-session/recently-created';
 import {
   forgetRecentlyViewed,
   isRecentlyViewed,
@@ -236,6 +237,7 @@ export function createAgentSession(
   const live = createMemo(() => {
     const id = sessionId();
     if (!id) return undefined;
+    if (createdRecently(id)) observeCompanyLogos.beginLive(id);
     const session = loadSpan.run(() => AgentSession.acquire(id));
     const unsubscribe = session.subscribe(applyEvents);
     onCleanup(() => {

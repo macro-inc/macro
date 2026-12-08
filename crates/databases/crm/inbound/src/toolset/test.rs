@@ -127,3 +127,42 @@ fn company_logo_request_schema_and_parser_reject_extra_fields() {
         assert!(serde_json::from_value::<SetCompanyLogoRequest>(invalid).is_err());
     }
 }
+
+#[test]
+fn upstream_errors_map_to_gateway_status_and_preserve_retry_after() {
+    use axum::{http::StatusCode, response::IntoResponse};
+    use upstream_error::{UpstreamError, UpstreamFailure};
+
+    let unavailable = crate::axum_router::CrmHttpError::from(CrmError::Upstream(UpstreamError {
+        service: "The logo image host",
+        failure: UpstreamFailure::Unavailable,
+    }))
+    .into_response();
+    assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    let throttled = crate::axum_router::CrmHttpError::from(CrmError::Upstream(UpstreamError {
+        service: "The logo image host",
+        failure: UpstreamFailure::RateLimited {
+            retry_after: Some(std::time::Duration::from_secs(12)),
+        },
+    }))
+    .into_response();
+    assert_eq!(throttled.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        throttled.headers().get(axum::http::header::RETRY_AFTER),
+        Some(&axum::http::HeaderValue::from_static("12"))
+    );
+
+    let invalid = crate::axum_router::CrmHttpError::from(CrmError::Upstream(UpstreamError {
+        service: "The logo image host",
+        failure: UpstreamFailure::InvalidResponse,
+    }))
+    .into_response();
+    assert_eq!(invalid.status(), StatusCode::BAD_GATEWAY);
+
+    let tool_err = crm_error(CrmError::Upstream(UpstreamError {
+        service: "The logo image host",
+        failure: UpstreamFailure::Unavailable,
+    }));
+    assert!(tool_err.description.contains("unavailable"));
+}

@@ -1,6 +1,5 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
-import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
 import { toast } from '@core/component/Toast/Toast';
 import { disableCrmContactSearch } from '@core/constant/featureFlags';
 import { useDmActivityByUserId } from '@core/context/channels';
@@ -19,7 +18,7 @@ import {
   crmAccessAllowed,
   crmAccessAuthority,
 } from '@service-storage/crm-access-authority';
-import { queryOptions, useQuery, useQueryClient } from '@tanstack/solid-query';
+import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { errAsync, type ResultAsync } from 'neverthrow';
 import { type Accessor, createMemo } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -36,8 +35,10 @@ import { useSetCompanyHiddenMutation as createHiddenMutation } from './queries/c
 import { useCrmContactsQuery } from './queries/contact-suggestions';
 import { useCrmContactByEmailQuery as createContactByEmailQuery } from './queries/contacts';
 import { toCrmContactEntity } from './queries/graphql';
-import { crmKeys } from './queries/keys';
-import { crmMentionLookup } from './queries/mention-lookup';
+import {
+  companyMentionQueryOptions,
+  crmMentionLookup,
+} from './queries/mention-lookup';
 
 /** CRM record capabilities used by app-wide entity actions and user cards. */
 export function useSetCompanyHiddenMutation() {
@@ -59,34 +60,6 @@ export function useCrmContactByEmailQuery(
   );
 }
 
-function companyMentionQueryOptions(
-  account: string | undefined,
-  domain: string,
-  enabled: boolean
-) {
-  return queryOptions({
-    queryKey: crmKeys.companyByDomain(account, domain).queryKey,
-    enabled,
-    staleTime: 60_000,
-    retry: false,
-    queryFn: async ({ signal }) => {
-      const authorized = captureQueryAuthorization();
-      const result = await findContactMentionRecord(
-        { contactId: '', emailOrDomain: domain, isCompany: true },
-        signal
-      );
-      if (
-        !authorized() ||
-        !crmAccessAllowed() ||
-        signal.aborted ||
-        result.isErr()
-      )
-        return null;
-      return result.value?.id ?? null;
-    },
-  });
-}
-
 /** Resolve legacy company chips silently; the logo still uses the shared GraphQL preview. */
 export function useCompanyMentionRecordId(
   mention: Accessor<CrmContactMention>
@@ -94,19 +67,24 @@ export function useCompanyMentionRecordId(
   const address = () =>
     crmMentionAddress(mention())?.replace(/^@/, '').toLowerCase() ?? '';
   const query = useQuery(() =>
-    companyMentionQueryOptions(
-      crmAccessAuthority.account(),
-      address(),
-      crmAccessAllowed() &&
+    companyMentionQueryOptions({
+      account: crmAccessAuthority.account(),
+      domain: address(),
+      enabled:
+        crmAccessAllowed() &&
         mention().isCompany &&
         !crmMentionRecord(mention()) &&
-        !!address()
-    )
+        !!address(),
+      isAllowed: crmAccessAllowed,
+      lookup: findContactMentionRecord,
+    })
   );
-  return () =>
-    crmAccessAllowed()
-      ? (crmMentionRecord(mention())?.id ?? query.data ?? undefined)
-      : undefined;
+  return () => {
+    if (!crmAccessAllowed()) return undefined;
+    const attached = crmMentionRecord(mention())?.id;
+    if (attached) return attached;
+    return queryReadyGate(query) ? (query.data ?? undefined) : undefined;
+  };
 }
 
 const CRM_MENTION_LOOKUP_TIMEOUT_MS = 8_000;
