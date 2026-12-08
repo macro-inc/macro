@@ -81,6 +81,7 @@ function renderToolbar(options: {
   onRenameView?: DatabaseToolbarProps['onRenameView'];
   onShowViewAs?: DatabaseToolbarProps['onShowViewAs'];
   onViewFailure?: (failure: DatabaseOpFailure) => void;
+  restoreSelectionOnDeleteFailure?: boolean;
 }) {
   const [views, setViews] = createSignal<DatabaseView[]>(
     options.initialViews ?? [makeView()]
@@ -112,9 +113,8 @@ function renderToolbar(options: {
       onRenameView={onRenameView}
       onDeleteView={onDeleteView}
       onShowViewAs={onShowViewAs}
-      {...(options.onViewFailure
-        ? { onViewFailure: options.onViewFailure }
-        : {})}
+      onViewFailure={options.onViewFailure}
+      restoreSelectionOnDeleteFailure={options.restoreSelectionOnDeleteFailure}
     />
   ));
 
@@ -143,6 +143,7 @@ it('reports a busy view delete through the single failure handler without render
     initialSelectedViewId: viewA.id,
     onDeleteView: () => errAsync(contended),
     onViewFailure: (failure) => failures.push(failure),
+    restoreSelectionOnDeleteFailure: true,
   });
 
   await deleteViewViaContextMenu('View A');
@@ -150,6 +151,26 @@ it('reports a busy view delete through the single failure handler without render
   await waitFor(() => expect(failures).toEqual([contended]));
   expect(screen.queryByRole('alert')).toBeNull();
   expect(selectedViewId()).toBe(viewA.id);
+});
+
+it('keeps the existing inline error and caller-owned selection behavior when opt-in props are omitted', async () => {
+  const viewA = makeView({ id: 'view-a', name: 'View A', position: 'a0' });
+  let clearSelection: (() => void) | undefined;
+  const { selectedViewId, setSelectedViewId } = renderToolbar({
+    initialViews: [viewA],
+    initialSelectedViewId: viewA.id,
+    onDeleteView: () => {
+      clearSelection?.();
+      return errAsync(contended);
+    },
+  });
+  clearSelection = () => setSelectedViewId(undefined);
+
+  await deleteViewViaContextMenu('View A');
+
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toBe('This view is busy. Try again in a moment.');
+  expect(selectedViewId()).toBeUndefined();
 });
 
 it('keeps a view switch made while a failed view delete was in flight', async () => {
@@ -165,6 +186,7 @@ it('keeps a view switch made while a failed view delete was in flight', async ()
         errAsync(contended)
       ),
     onViewFailure: (failure) => failures.push(failure),
+    restoreSelectionOnDeleteFailure: true,
   });
 
   await deleteViewViaContextMenu('View A');
@@ -192,6 +214,7 @@ it('keeps an explicit click on All records made while a failed view delete was i
         errAsync(contended)
       ),
     onViewFailure: (failure) => failures.push(failure),
+    restoreSelectionOnDeleteFailure: true,
   });
 
   await deleteViewViaContextMenu('View A');
@@ -217,6 +240,7 @@ it('does not re-select a view whose delete failed because the view is already go
     initialSelectedViewId: viewA.id,
     onDeleteView: () => errAsync(notFound),
     onViewFailure: (failure) => failures.push(failure),
+    restoreSelectionOnDeleteFailure: true,
   });
 
   await deleteViewViaContextMenu('View A');

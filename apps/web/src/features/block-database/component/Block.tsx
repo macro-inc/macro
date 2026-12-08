@@ -57,10 +57,7 @@ import {
   boardLayout,
   timelineLayout,
 } from '../../database/core/views';
-import {
-  createViewFailureNotifier,
-  databaseOpMessage,
-} from '../../database/core/write-failure';
+import { databaseOpMessage } from '../../database/core/write-failure';
 import { createDatabaseSearch } from '../../database/primitives/database-search';
 import { createDatabaseUndo } from '../../database/primitives/undo-controller';
 import { createViewCreation } from '../../database/primitives/view-creation';
@@ -366,16 +363,15 @@ const Block: Component = () => {
       return { ...current, views };
     });
   }
-  const reportViewFailure = createViewFailureNotifier((message, options) =>
-    toast.failure(message, options)
-  );
   function changeView(change: ViewChange) {
     if (activeCreation()) return;
     const current = view();
     if (!current) return;
     const stored = selectedView();
     if (stored) {
-      void updateDatabaseView(stored, change).mapErr(reportViewFailure);
+      void updateDatabaseView(stored, change).mapErr((failure) =>
+        toast.failure(databaseOpMessage(failure, 'this view'))
+      );
       return;
     }
     setAllRecords((views) => ({
@@ -614,7 +610,6 @@ const Block: Component = () => {
                                   }
                                   onSelectView={selectView}
                                   onChangeView={changeView}
-                                  onViewFailure={reportViewFailure}
                                   onCreateView={(created) =>
                                     createView(shown().view, created)
                                   }
@@ -624,16 +619,23 @@ const Block: Component = () => {
                                     )
                                   }
                                   onShowViewAs={showViewAs}
-                                  onDeleteView={(target) =>
-                                    deleteDatabaseView(target)
-                                  }
+                                  onDeleteView={(target) => {
+                                    if (selectedView()?.id === target.id)
+                                      selectView();
+                                    return deleteDatabaseView(target);
+                                  }}
                                   onReorderViews={(order) => {
                                     reorderDatabaseViews(
                                       databaseId,
                                       table().table.id,
                                       order
                                     ).mapErr((failure) =>
-                                      reportViewFailure(failure, 'these views')
+                                      toast.failure(
+                                        databaseOpMessage(
+                                          failure,
+                                          'these views'
+                                        )
+                                      )
                                     );
                                   }}
                                   onCreateRecord={

@@ -6,7 +6,6 @@ area: "crm"
 crates:
   - "web"
 paths:
-  - "apps/web/src/features/block-database/component/Block.tsx"
   - "apps/web/src/features/crm/pipeline-adapter.tsx"
   - "apps/web/src/features/database/components/database-toolbar.test.tsx"
   - "apps/web/src/features/database/components/database-toolbar.tsx"
@@ -35,19 +34,20 @@ of returning to the restored view.
 `onShowViewAs`, `onDeleteView`) into `viewRename`'s inline error slot under the
 tabs, while `onChangeView` (sort, filter, layout) reported failures in a toast,
 so consecutive busy view actions rendered the same message on two surfaces at
-once. In parallel, `PipelineToolbar` and `Block` optimistically cleared
-`selectedViewId` to `undefined` before calling `remove` without restoring
-selection when the delete failed and cache rollback brought the view back.
+once. In parallel, `PipelineToolbar` optimistically cleared `selectedViewId` to
+`undefined` before calling `remove` without restoring selection when the delete
+failed and cache rollback brought the view back.
 
 ## Fix
 
-Added `createViewFailureNotifier` in `write-failure.ts` so non-inline view
-failures share one deduplicated toast slot (`replace`), matching `onChangeView`,
-`TableTabs.onDelete`, and `option-editor`. Kept inline `role="alert"` strictly
-for open inline view renames. Moved optimistic selection clearing for
-`Delete view` into `createViewControls` with a selection-epoch, table, and
-not-found guard so failed deletes return selection (and focus) to the restored
-view without overriding later user navigation.
+Added `createViewFailureNotifier` in `write-failure.ts` and opt-in
+`onViewFailure` / `restoreSelectionOnDeleteFailure` props on `DatabaseToolbar`,
+enabled only by `PipelineToolbar` (`pipeline-adapter.tsx`) so document databases
+behave identically to `main`. On CRM pipelines, non-inline view failures now
+share one deduplicated toast slot (`replace`), inline `role="alert"` remains
+strictly for open inline view renames, and failed view deletes return selection
+(and focus) to the restored view unless the user switched views or the view is
+already gone (`NOT_FOUND` / `GONE`).
 
 ## How it was found
 
@@ -57,11 +57,11 @@ saves with `503` and attempting to sort and then delete a named view.
 ## Prevention
 
 Added unmocked regressions in `database-toolbar.test.tsx` covering single-surface
-failure reporting with no inline alert, selection restoration on busy delete,
-preserving mid-flight switches to another view or All records, skipping
-re-selection on `NOT_FOUND`, inline rename error retention, and toast
-replacement across consecutive busy failures. Four of the new assertions failed
-before the fix and all six pass after it.
+failure reporting with no inline alert, unchanged default toolbar behavior when
+opt-in props are omitted, selection restoration on busy delete, preserving
+mid-flight switches to another view or All records, skipping re-selection on
+`NOT_FOUND`, inline rename error retention, and toast replacement across
+consecutive busy failures.
 
 ## Prior art
 

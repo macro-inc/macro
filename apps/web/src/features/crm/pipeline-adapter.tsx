@@ -318,6 +318,7 @@ function PipelineToolbar(props: {
       onSelectView={props.onSelectView}
       onChangeView={props.onChangeView}
       onViewFailure={props.onViewFailure}
+      restoreSelectionOnDeleteFailure
       onCreateView={(created) =>
         props.views.create(props.view, created, columns()).map((view) => {
           props.onSelectView(view.id);
