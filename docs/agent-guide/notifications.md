@@ -34,7 +34,8 @@ Each list row is one row of the server's notification inbox
 (`user.notificationInbox`): an email thread, a channel's top-level messages, one
 top-level message with everything about it (its replies, mentions and reactions,
 once there is more than one thing), an entity's comments, a task assignment, a
-pull request, a calendar event, an access request or grant, or an agent session.
+pull request, a calendar event, an access request or grant, an agent session,
+or the new members of one team. Expand a team row to see the individual joins.
 A top-level message that mentions you has its own row, with its thread; an
 entity's comments stay on one row even when one mentions you. The server decides
 all of this (`crates/notifications/notification_inbox/core/src/rows.rs`), so live updates and
@@ -503,6 +504,14 @@ default root size. Supporting `text-sm` text is 14px and `text-xs` is 12px.
 Desktop and mobile share this scale, with accessibility text scaling preserved.
 
 Desktop channel and AI composers use an `Attach files` paperclip that opens the file picker directly, without a plus menu. Comment composers open the image picker directly. Channels and DMs always open in message mode; create tasks through the task creation dialog. Shift+Enter, including an empty new line, expands channel and AI inputs so text starts above the toolbar at the left inset. Sent AI message bubbles use the ink fill with a contrasting foreground in each theme.
+
+### New team members
+
+Team owners and admins receive a notification when someone joins their team.
+The row names the member and team and shows how they joined. Multiple joins
+for the same team stack together. Open the row to go to that team's
+**Settings → Team → Members**. Turn off **Settings → Notifications → Team →
+Member joins** to stop future alerts.
 
 ### Macro computer agent sign-ins
 

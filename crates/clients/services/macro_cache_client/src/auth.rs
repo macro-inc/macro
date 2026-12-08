@@ -33,6 +33,46 @@ redis.call('DEL', KEYS[1])
 return {refresh_token, remaining_ms}
 ";
 
+/// Wrong guesses a passwordless login code takes before it is deleted.
+pub static MACRO_PASSWORDLESS_LOGIN_CODE_MAX_WRONG_GUESSES: u64 = 5;
+
+/// Compares a guess with the stored code. A wrong guess counts against the
+/// code (the count lives no longer than a code does) and the last allowed one
+/// deletes the code. Returns 0 when there is no code, 1 on a match, 2 when
+/// wrong.
+const CHECK_PASSWORDLESS_LOGIN_CODE: &str = r"
+local stored = redis.call('GET', KEYS[1])
+if not stored then
+  return 0
+end
+if stored == ARGV[1] then
+  return 1
+end
+local wrong = redis.call('INCR', KEYS[2])
+if redis.call('TTL', KEYS[2]) < 0 then
+  redis.call('EXPIRE', KEYS[2], ARGV[3])
+end
+if wrong >= tonumber(ARGV[2]) then
+  redis.call('DEL', KEYS[1])
+end
+return 2
+";
+
+/// What checking a guess against a stored passwordless login code found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasswordlessCodeCheck {
+    /// The email has no live code: never sent, expired, or guessed too often.
+    NoCode,
+    /// The guess is the code.
+    Matches,
+    /// The guess is not the code; it counts against it.
+    Wrong,
+}
+
+fn passwordless_login_code_failures_key(email: &str) -> String {
+    format!("pw_login_code_wrong:{email}")
+}
+
 fn mobile_login_session_key(session_code: &str) -> String {
     format!("{MACRO_MOBILE_LOGIN_SESSION_PREFIX}{session_code}")
 }
@@ -178,23 +218,58 @@ impl MacroCache {
         Ok(restored.is_some())
     }
 
-    /// Sets the passwordless login code for a given email
+    /// Sets the passwordless login code for a given email. A new code starts
+    /// with no wrong guesses against it.
     pub async fn set_passwordless_login_code(&self, email: &str, code: &str) -> anyhow::Result<()> {
-        let key = macro_passwordless_login_code!(email.to_lowercase());
-
-        macro_redis::set::set_with_expiry(
-            &self.inner,
-            &key,
-            code,
-            MACRO_PASSWORDLESS_LOGIN_CODE_EXPIRY_SECONDS,
-        )
-        .await
+        let email = email.to_lowercase();
+        let mut connection = self
+            .inner
+            .get_multiplexed_async_connection()
+            .await
+            .context("unable to connect to redis")?;
+        redis::pipe()
+            .atomic()
+            .set_ex(
+                macro_passwordless_login_code!(email),
+                code,
+                MACRO_PASSWORDLESS_LOGIN_CODE_EXPIRY_SECONDS,
+            )
+            .del(passwordless_login_code_failures_key(&email))
+            .exec_async(&mut connection)
+            .await
+            .context("unable to set passwordless login code")
     }
 
-    /// Gets the passwordless login code for a given email
-    pub async fn get_passwordless_login_code(&self, email: &str) -> anyhow::Result<String> {
-        let key = macro_passwordless_login_code!(email.to_lowercase());
-        macro_redis::get::get::<String>(&self.inner, &key).await
+    /// Checks a guess against the email's stored passwordless login code. A
+    /// wrong guess counts against the code, and the
+    /// [`MACRO_PASSWORDLESS_LOGIN_CODE_MAX_WRONG_GUESSES`]th deletes it, so
+    /// no code takes more guesses than that however they are spread out.
+    pub async fn check_passwordless_login_code(
+        &self,
+        email: &str,
+        guess: &str,
+    ) -> anyhow::Result<PasswordlessCodeCheck> {
+        let email = email.to_lowercase();
+        let mut connection = self
+            .inner
+            .get_multiplexed_async_connection()
+            .await
+            .context("unable to connect to redis")?;
+        let outcome: i64 = redis::Script::new(CHECK_PASSWORDLESS_LOGIN_CODE)
+            .key(macro_passwordless_login_code!(email))
+            .key(passwordless_login_code_failures_key(&email))
+            .arg(guess)
+            .arg(MACRO_PASSWORDLESS_LOGIN_CODE_MAX_WRONG_GUESSES)
+            .arg(MACRO_PASSWORDLESS_LOGIN_CODE_EXPIRY_SECONDS)
+            .invoke_async(&mut connection)
+            .await
+            .context("unable to check passwordless login code")?;
+        match outcome {
+            0 => Ok(PasswordlessCodeCheck::NoCode),
+            1 => Ok(PasswordlessCodeCheck::Matches),
+            2 => Ok(PasswordlessCodeCheck::Wrong),
+            other => anyhow::bail!("unexpected passwordless code check outcome {other}"),
+        }
     }
 
     /// Marks an account as just created so the auth callback that completes the

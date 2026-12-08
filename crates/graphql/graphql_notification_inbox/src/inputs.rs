@@ -61,6 +61,8 @@ pub enum GraphqlNotificationInboxRowType {
     /// The viewer's CRM email sharing rules changed through a teammate's
     /// action, such as a merge of companies they named.
     CrmEmailSharingChanged,
+    /// A new member joined the viewer's team.
+    TeamMemberJoined,
 }
 
 impl From<GraphqlNotificationInboxRowType> for InboxRowType {
@@ -84,6 +86,7 @@ impl From<GraphqlNotificationInboxRowType> for InboxRowType {
             G::AccessGranted => Self::AccessGranted,
             G::AccessRemoved => Self::AccessRemoved,
             G::CrmEmailSharingChanged => Self::CrmEmailSharingChanged,
+            G::TeamMemberJoined => Self::TeamMemberJoined,
         }
     }
 }
@@ -109,6 +112,7 @@ impl From<InboxRowType> for GraphqlNotificationInboxRowType {
             D::AccessGranted => Self::AccessGranted,
             D::AccessRemoved => Self::AccessRemoved,
             D::CrmEmailSharingChanged => Self::CrmEmailSharingChanged,
+            D::TeamMemberJoined => Self::TeamMemberJoined,
         }
     }
 }

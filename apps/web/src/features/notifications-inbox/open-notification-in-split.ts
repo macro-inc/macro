@@ -4,6 +4,7 @@ import type { SplitHandle } from '@components/app/split-layout/layoutManager';
 import { openInNewTab } from '@components/app/tab-layout/open-in-new-tab';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openNotification } from '@notifications';
+import { joinedTeamId } from '@notifications/team-member-joined';
 import type { UnifiedNotification } from '@notifications/types';
 import type { NotificationInboxRow } from './context/notifications-inbox-context';
 import { agentTurnParams } from './primitives/notification-location';
@@ -62,7 +63,7 @@ const isEmailSharingRow = (row: NotificationInboxRow) =>
 
 /**
  * Team groups only present requests for the currently available vault, and
- * notices about the viewer's own CRM email sharing. Server ACLs remain
+ * notices about membership or the viewer's own CRM email sharing. Server ACLs remain
  * authoritative.
  */
 export function isVisibleInboxRow(
@@ -71,6 +72,14 @@ export function isVisibleInboxRow(
 ) {
   if (row.content.entity.type !== 'team') return true;
   if (isEmailSharingRow(row)) return true;
+  if (row.type === 'team_member_joined') {
+    return (
+      row.content.notifications.length > 0 &&
+      row.content.notifications.every(
+        (notification) => joinedTeamId(notification) === row.content.entity.id
+      )
+    );
+  }
   if (!passwords?.enabled()) return false;
   const teamId = passwords.teamId();
   if (!teamId || row.content.entity.id !== teamId) return false;
@@ -138,7 +147,8 @@ export function openNotificationInSplit(
     row.content.entity.type === 'team' &&
     options.notification &&
     ((!isPasswordRequest(options.notification, row.content.entity.id) &&
-      !isEmailSharingNotice(options.notification, row.content.entity.id)) ||
+      !isEmailSharingNotice(options.notification, row.content.entity.id) &&
+      joinedTeamId(options.notification) !== row.content.entity.id) ||
       !row.content.notifications.some(
         (notification) => notification.id === options.notification?.id
       ))
