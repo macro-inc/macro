@@ -449,8 +449,36 @@ impl AgentState {
         parts: Vec<AssistantMessagePart>,
         gemini_replay: Option<agent_loop::GeminiReplay>,
         rounds: Option<agent_loop::AssistantRounds>,
+        expected_generation: Option<u64>,
     ) {
         if let Some(mut state) = self.store.get_mut(&self.session_id) {
+            // Fence pre-compaction rounds when background compaction advanced
+            // the session's prefix generation mid-turn; visible parts still commit.
+            let rounds = rounds.filter(|_| {
+                expected_generation.is_none_or(|expected| state.history_generation == expected)
+            });
+            match &rounds {
+                Some(current) => {
+                    // Drop prior rounds written by a different model so per-turn
+                    // Auto routing (A -> B -> A) never replays pre-switch rounds.
+                    state.history.retain(|entry| {
+                        !matches!(
+                            entry,
+                            HistoryEntry::Rounds(prev) if !prev.is_for_model(current.model())
+                        )
+                    });
+                }
+                None if !parts.is_empty() => {
+                    // A turn answered without rounds (e.g. Auto routing to
+                    // Gemini, /ask, or a failed/cancelled turn with partial
+                    // output) clears prior rounds so a later return to an
+                    // earlier model never replays across it.
+                    state
+                        .history
+                        .retain(|entry| !matches!(entry, HistoryEntry::Rounds(_)));
+                }
+                None => {}
+            }
             state
                 .history
                 .push(HistoryEntry::User { prompt, request_id });
@@ -1364,7 +1392,14 @@ async fn run_turn(
     let ended = matches!(result, Ok(StopReason::EndTurn));
     let replay = replay.filter(|_| ended);
     let rounds = rounds.filter(|_| ended);
-    state.push_turn(request_id, prompt, turn_parts, replay, rounds);
+    state.push_turn(
+        request_id,
+        prompt,
+        turn_parts,
+        replay,
+        rounds,
+        Some(history_generation),
+    );
     result
 }
 
@@ -1570,6 +1605,7 @@ async fn run_ask(
             vec![AssistantMessagePart::Text { text }],
             None,
             None,
+            None,
         );
         return StopReason::EndTurn;
     }
@@ -1593,6 +1629,7 @@ async fn run_ask(
         request_id,
         prompt,
         vec![AssistantMessagePart::Text { text }],
+        None,
         None,
         None,
     );
