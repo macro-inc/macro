@@ -56,6 +56,8 @@ mod content;
 /// Concrete worker adapters, wired by the scheduled worker's composition root.
 pub struct ScheduledDeliveryAdapter {
     pub db: sqlx::PgPool,
+    /// Signs the `X-Macro-Cascade` header on routine runs' mail.
+    pub cascade_header: Option<email_core::cascade_header::CascadeHeaderKey>,
     pub forwarded_attachments: email_core::forwarded_attachments::ForwardedAttachmentService<
         crate::outbound::forwarded_attachments::PgForwardedAttachmentRepo,
     >,
@@ -554,6 +556,13 @@ impl ScheduledDeliveryAdapter {
         tracing::Span::current().record("phase", "mime_and_credentials");
         let started = Instant::now();
         let request = SendRequest {
+            // A routine run's mail carries its cascade, signed, so it stays in
+            // the run's chain if it lands in another Macro inbox.
+            cascade_header: claim
+                .delivery
+                .cascade
+                .zip(self.cascade_header)
+                .and_then(|(cascade, key)| key.sign(&cascade)),
             message: outgoing,
             from: sender_contact,
             parent_message_id,

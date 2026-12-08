@@ -16,6 +16,7 @@ fn contact(email: &str, name: &str) -> ContactInfo {
 #[test]
 fn mime_contains_recipients_threading_bodies_and_attachments() {
     let request = SendRequest {
+        cascade_header: None,
         message_id: Some("stable-send@example.com".to_string()),
         message: MessageToSend {
             db_id: None,
@@ -119,6 +120,7 @@ fn stable_message_id_rejects_header_or_query_injection() {
 
 fn message(attachments: Vec<AttachmentToSend>) -> SendRequest {
     SendRequest {
+        cascade_header: None,
         message_id: Some("stable-send@example.com".to_string()),
         message: MessageToSend {
             db_id: None,
@@ -339,4 +341,19 @@ fn a_from_name_cannot_inject_a_header() {
         photo_url: None,
     };
     assert!(request.build_mime().is_err());
+}
+
+/// A routine run's mail carries its signed cascade as one header; other
+/// mail carries none.
+#[test]
+fn a_routine_runs_mail_carries_its_cascade_header() {
+    let plain = String::from_utf8(message(Vec::new()).build_mime().unwrap()).unwrap();
+    assert!(!plain.contains("X-Macro-Cascade"));
+    let request = SendRequest {
+        cascade_header: Some("v1.eyJpZCI6IngifQ.c2ln".to_string()),
+        ..message(Vec::new())
+    };
+    let mime = String::from_utf8(request.build_mime().unwrap()).unwrap();
+    assert_eq!(mime.matches("X-Macro-Cascade:").count(), 1);
+    assert!(mime.contains("X-Macro-Cascade: v1.eyJpZCI6IngifQ.c2ln\r\n"));
 }

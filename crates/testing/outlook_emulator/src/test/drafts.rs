@@ -42,6 +42,7 @@ fn request(subject: &str, html: &str) -> DraftRequest {
         correlation: Uuid::now_v7(),
         revision: 1,
         content: SendRequest {
+            cascade_header: None,
             message_id: None,
             message: serde_json::from_value(message).unwrap(),
             from: ContactInfo {

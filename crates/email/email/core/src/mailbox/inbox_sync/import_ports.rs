@@ -39,6 +39,9 @@ pub struct InboxSyncFeatures {
     pub contacts_sync: bool,
     /// Publish new-message notifications.
     pub notifications_enabled: bool,
+    /// Checks the `X-Macro-Cascade` header on received mail, so mail a
+    /// routine run sent keeps the run's chain. Without it, none is read.
+    pub cascade_header: Option<crate::cascade_header::CascadeHeaderKey>,
 }
 
 /// Existing HistoryFacts capabilities for inbox imports.

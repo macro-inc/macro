@@ -261,6 +261,11 @@ async fn main() -> anyhow::Result<()> {
         })
         .collect::<Vec<_>>();
 
+    // Signs and checks the X-Macro-Cascade header on routine runs' mail; the
+    // key is derived from a secret every email worker already holds.
+    let cascade_header = email_core::cascade_header::CascadeHeaderKey::derive(
+        config.authentication_service_secret_key.as_ref().as_bytes(),
+    );
     let auth_service_client = authentication_service_client::AuthServiceClient::new(
         config
             .authentication_service_secret_key
@@ -732,6 +737,7 @@ async fn main() -> anyhow::Result<()> {
                 macro_event_broker_inbox_sync,
                 config.notifications_enabled,
                 false,
+                cascade_header,
                 cancellation_token,
             )
             .await;
@@ -774,6 +780,7 @@ async fn main() -> anyhow::Result<()> {
                 macro_event_broker_inbox_sync,
                 config.notifications_enabled,
                 true,
+                cascade_header,
                 cancellation_token,
             )
             .await;
@@ -959,6 +966,7 @@ async fn main() -> anyhow::Result<()> {
                 macro_event_broker_scheduled,
                 read_receipts,
                 sqs_client_scheduled,
+                cascade_header,
             ),
             cancellation_token,
         )

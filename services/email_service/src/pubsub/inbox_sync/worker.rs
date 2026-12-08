@@ -45,6 +45,7 @@ pub async fn run_worker(
     macro_event_broker: PubSubEventBroker,
     notifications_enabled: bool,
     retry_worker: bool,
+    cascade_header: Option<email_core::cascade_header::CascadeHeaderKey>,
 ) {
     run_worker_with_cancellation(
         db,
@@ -62,6 +63,7 @@ pub async fn run_worker(
         macro_event_broker,
         notifications_enabled,
         retry_worker,
+        cascade_header,
         CancellationToken::new(),
     )
     .await;
@@ -88,6 +90,7 @@ pub(crate) fn context(
     macro_event_broker: PubSubEventBroker,
     notifications_enabled: bool,
     retry_worker: bool,
+    cascade_header: Option<email_core::cascade_header::CascadeHeaderKey>,
 ) -> InboxSyncContext {
     let effects = InboxSyncEffects {
         gmail_history: email_core::mailbox::gmail_history::GmailHistoryService(
@@ -122,6 +125,7 @@ pub(crate) fn context(
             attachment_upload: cfg!(feature = "attachment_upload"),
             contacts_sync: cfg!(feature = "contacts_sync"),
             notifications_enabled,
+            cascade_header,
         },
     });
     InboxSyncContext {
@@ -150,6 +154,7 @@ pub async fn run_worker_with_cancellation(
     macro_event_broker: PubSubEventBroker,
     notifications_enabled: bool,
     retry_worker: bool,
+    cascade_header: Option<email_core::cascade_header::CascadeHeaderKey>,
     cancellation_token: CancellationToken,
 ) {
     let ctx = context(
@@ -168,6 +173,7 @@ pub async fn run_worker_with_cancellation(
         macro_event_broker,
         notifications_enabled,
         retry_worker,
+        cascade_header,
     );
 
     loop {

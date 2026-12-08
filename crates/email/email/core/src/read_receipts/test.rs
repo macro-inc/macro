@@ -298,6 +298,7 @@ mod outlook {
             Ok(PreparedDraft {
                 reply_to: None,
                 request: SendRequest {
+                    cascade_header: None,
                     message_id: None,
                     message: serde_json::from_value(serde_json::json!({
                         "db_id": lease.message_id,

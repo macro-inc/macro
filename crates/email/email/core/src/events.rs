@@ -703,6 +703,15 @@ impl EmailMacroEvent {
         self.event.event_id = id;
         self
     }
+
+    /// Stamp the routine run's cascade a received message's verified
+    /// `X-Macro-Cascade` header carries; none leaves the envelope as built.
+    pub fn with_cascade(mut self, cascade: Option<agent_attribution::Cascade>) -> Self {
+        if cascade.is_some() {
+            self.event.cascade = cascade;
+        }
+        self
+    }
     /// Build a link-connected event keyed by the link id.
     pub fn link_connected(metadata: LinkConnectedMetadata) -> Self {
         Self::new(

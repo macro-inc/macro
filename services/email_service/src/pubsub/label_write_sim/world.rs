@@ -308,6 +308,7 @@ impl World {
                 broker.clone(),
                 false,
                 retry_worker,
+                None,
             )
         };
         let email = EmailServiceImpl::new(

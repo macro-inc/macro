@@ -9,6 +9,7 @@ extern crate test_visibility;
 pub mod activity;
 #[cfg(feature = "calendar_invitations")]
 pub mod calendar_invitation_parser;
+pub mod cascade_header;
 /// Mail's Draft reply: Macro's reply drafts, written on a click or ahead of time.
 pub mod draft_reply;
 #[cfg(feature = "calendar_invitations")]
