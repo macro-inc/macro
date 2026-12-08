@@ -261,7 +261,7 @@ impl<H> MeteredHttpClient<H> {
             .map_err(http_error)?;
         let endpoint = DiagnosticEndpoint::from_request(&self.provider, self.protocol, &request);
         let credential = CredentialScope::of(self.client_scope, request.headers());
-        let cache = CacheProbe::start(
+        let mut cache = CacheProbe::start(
             &self.provider,
             self.protocol,
             &model_name,
@@ -329,25 +329,52 @@ fn is_pre_execution_rejection_status(status: u16) -> bool {
     matches!(status, 400 | 422)
 }
 
-fn body_reports_usage(protocol: WireProtocol, bytes: &[u8]) -> bool {
-    let mut facts = Facts::new(protocol, false, None);
-    facts.response(bytes);
-    facts.usage.is_some()
+/// Positive-evidence predicate for a pre-execution provider rejection of the
+/// injected diagnostics field: the error body must parse as a JSON object with
+/// no non-null `usage` field and an `error` object whose `param` or `message`
+/// explicitly names the injected field for `endpoint`. Missing, unreadable,
+/// non-JSON, usage-bearing, or unrelated errors return `false`.
+fn is_diagnostics_rejection_body(endpoint: DiagnosticEndpoint, bytes: &[u8]) -> bool {
+    let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
+        return false;
+    };
+    let Some(root) = value.as_object() else {
+        return false;
+    };
+    if root.get("usage").is_some_and(|usage| !usage.is_null())
+        || value
+            .pointer("/response/usage")
+            .is_some_and(|usage| !usage.is_null())
+        || value
+            .pointer("/message/usage")
+            .is_some_and(|usage| !usage.is_null())
+    {
+        return false;
+    }
+    let Some(Value::Object(error)) = root.get("error") else {
+        return false;
+    };
+    let tokens: &[&str] = match endpoint {
+        DiagnosticEndpoint::OpenAiResponses => &["prompt_cache_options", "comparison_response_id"],
+        DiagnosticEndpoint::AnthropicMessages => &["diagnostics", "previous_message_id"],
+    };
+    ["param", "message"].into_iter().any(|field| {
+        error
+            .get(field)
+            .and_then(Value::as_str)
+            .is_some_and(|text| tokens.iter().any(|token| text.contains(token)))
+    })
 }
 
 fn diagnostics_rejection_from_error(
     error: &http_client::Error,
-    protocol: WireProtocol,
+    endpoint: Option<DiagnosticEndpoint>,
 ) -> Option<u16> {
+    let endpoint = endpoint?;
     match error {
-        http_client::Error::InvalidStatusCode(status)
-            if is_pre_execution_rejection_status(status.as_u16()) =>
-        {
-            Some(status.as_u16())
-        }
         http_client::Error::InvalidStatusCodeWithMessage(status, body)
             if is_pre_execution_rejection_status(status.as_u16())
-                && !body_reports_usage(protocol, body.as_bytes()) =>
+                && is_diagnostics_rejection_body(endpoint, body.as_bytes()) =>
         {
             Some(status.as_u16())
         }
@@ -427,12 +454,14 @@ impl<H: HttpClientExt + Clone + 'static> HttpClientExt for MeteredHttpClient<H> 
                             let rejection = match &first {
                                 Ok((parts, bytes))
                                     if is_pre_execution_rejection_status(parts.status.as_u16())
-                                        && !body_reports_usage(attempt.protocol, bytes) =>
+                                        && cache.endpoint().is_some_and(|endpoint| {
+                                            is_diagnostics_rejection_body(endpoint, bytes)
+                                        }) =>
                                 {
                                     Some(parts.status.as_u16())
                                 }
                                 Err(error) => {
-                                    diagnostics_rejection_from_error(error, attempt.protocol)
+                                    diagnostics_rejection_from_error(error, cache.endpoint())
                                 }
                                 _ => None,
                             };
@@ -597,13 +626,8 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
                 async {
                     let first = inner.send_streaming(request).await;
                     let rejection = match &first {
-                        Ok(response)
-                            if is_pre_execution_rejection_status(response.status().as_u16()) =>
-                        {
-                            Some(response.status().as_u16())
-                        }
-                        Err(error) => diagnostics_rejection_from_error(error, attempt.protocol),
-                        _ => None,
+                        Err(error) => diagnostics_rejection_from_error(error, cache.endpoint()),
+                        Ok(_) => None,
                     };
                     if let (Some(fallback_req), Some(status)) = (fallback, rejection) {
                         cache.mark_diagnostics_rejected();

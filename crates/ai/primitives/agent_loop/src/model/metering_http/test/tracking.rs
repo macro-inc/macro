@@ -1352,3 +1352,445 @@ async fn chat_completions_omitting_prompt_tokens_details_suppresses_false_miss()
     assert_eq!(diagnostics[0].prompt_cache, None);
     assert_eq!(diagnostics[1].prompt_cache, None);
 }
+
+#[tokio::test]
+async fn non_diagnostic_unreadable_status_only_and_usage_bearing_400s_never_retry() {
+    #[derive(Clone)]
+    struct ScriptedTransport {
+        bodies: Arc<Mutex<Vec<Value>>>,
+        send_outcomes: Arc<Mutex<std::collections::VecDeque<http_client::Result<Bytes>>>>,
+        stream_outcomes: Arc<Mutex<std::collections::VecDeque<reqwest::StatusCode>>>,
+    }
+
+    impl HttpClientExt for ScriptedTransport {
+        fn send<T, U>(
+            &self,
+            request: Request<T>,
+        ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+        where
+            T: Into<Bytes> + Send,
+            U: From<Bytes> + Send + 'static,
+        {
+            self.bodies
+                .lock()
+                .unwrap()
+                .push(serde_json::from_slice(&request.into_body().into()).unwrap());
+            let outcome = self.send_outcomes.lock().unwrap().pop_front().unwrap();
+            async move {
+                let bytes = outcome?;
+                let body: LazyBody<U> = Box::pin(async move { Ok(U::from(bytes)) });
+                Ok(Response::builder().body(body).unwrap())
+            }
+        }
+
+        fn send_multipart<U>(
+            &self,
+            _: Request<MultipartForm>,
+        ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+        where
+            U: From<Bytes> + Send + 'static,
+        {
+            std::future::ready(Err(http_client::Error::StreamEnded))
+        }
+
+        async fn send_streaming<T>(
+            &self,
+            request: Request<T>,
+        ) -> http_client::Result<StreamingResponse>
+        where
+            T: Into<Bytes> + Send,
+        {
+            self.bodies
+                .lock()
+                .unwrap()
+                .push(serde_json::from_slice(&request.into_body().into()).unwrap());
+            let status = self.stream_outcomes.lock().unwrap().pop_front().unwrap();
+            let stream = futures::stream::iter([Ok(Bytes::from_static(b"error"))]);
+            Ok(Response::builder()
+                .status(status)
+                .body(Box::pin(stream) as http_client::sse::BoxedStream)
+                .unwrap())
+        }
+    }
+
+    let seed = Bytes::from_static(
+        br#"{"id":"resp_seed","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+    );
+    let body = json!({"model":"gpt-6-astra","max_output_tokens":50,"input":"hi"});
+    let req = || {
+        Request::builder()
+            .uri("https://api.openai.com/v1/responses")
+            .body(Bytes::from(serde_json::to_vec(&body).unwrap()))
+            .unwrap()
+    };
+
+    for (label, error) in [
+        (
+            "unrelated_400",
+            http_client::Error::InvalidStatusCodeWithMessage(
+                reqwest::StatusCode::BAD_REQUEST,
+                r#"{"error":{"type":"invalid_request_error","param":"input","message":"context_length_exceeded"}}"#
+                    .to_owned(),
+            ),
+        ),
+        (
+            "non_json_unreadable_400",
+            http_client::Error::InvalidStatusCodeWithMessage(
+                reqwest::StatusCode::BAD_REQUEST,
+                "Failed to read response body".to_owned(),
+            ),
+        ),
+        (
+            "status_only_400",
+            http_client::Error::InvalidStatusCode(reqwest::StatusCode::BAD_REQUEST),
+        ),
+        (
+            "usage_bearing_400",
+            http_client::Error::InvalidStatusCodeWithMessage(
+                reqwest::StatusCode::BAD_REQUEST,
+                r#"{"error":{"message":"invalid comparison_response_id"},"usage":{"input_tokens":0,"output_tokens":0}}"#
+                    .to_owned(),
+            ),
+        ),
+    ] {
+        let transport = ScriptedTransport {
+            bodies: Arc::default(),
+            send_outcomes: Arc::new(Mutex::new(std::collections::VecDeque::from([
+                Ok(seed.clone()),
+                Err(error),
+            ]))),
+            stream_outcomes: Arc::default(),
+        };
+        let journal = Arc::new(Observations::default());
+        let client = MeteredHttpClient::new(transport.clone(), "openai", WireProtocol::Responses);
+        let context =
+            MeteringContext::tracking_only(journal.clone(), UsageContext::system(AiFeature::Chat));
+        context
+            .scope(async {
+                client
+                    .send::<_, Bytes>(req())
+                    .await
+                    .unwrap()
+                    .into_body()
+                    .await
+                    .unwrap();
+                assert!(
+                    client.send::<_, Bytes>(req()).await.is_err(),
+                    "{label} must surface original error"
+                );
+            })
+            .await;
+
+        let bodies = transport.bodies.lock().unwrap();
+        // Exactly 2 sends (seed + rejected call), never a retry.
+        assert_eq!(bodies.len(), 2, "{label} must not retry");
+        assert_eq!(
+            bodies[1]["prompt_cache_options"],
+            json!({"comparison_response_id": "resp_seed"}),
+            "{label}"
+        );
+    }
+
+    // Streaming Ok(Response) with HTTP 400 (uninspected body) must never blindly retry.
+    let transport = ScriptedTransport {
+        bodies: Arc::default(),
+        send_outcomes: Arc::new(Mutex::new(std::collections::VecDeque::from([Ok(seed)]))),
+        stream_outcomes: Arc::new(Mutex::new(std::collections::VecDeque::from([
+            reqwest::StatusCode::BAD_REQUEST,
+        ]))),
+    };
+    let journal = Arc::new(Observations::default());
+    let client = MeteredHttpClient::new(transport.clone(), "openai", WireProtocol::Responses);
+    let context =
+        MeteringContext::tracking_only(journal.clone(), UsageContext::system(AiFeature::Chat));
+    context
+        .scope(async {
+            client
+                .send::<_, Bytes>(req())
+                .await
+                .unwrap()
+                .into_body()
+                .await
+                .unwrap();
+            let response = client.send_streaming(req()).await.unwrap();
+            assert_eq!(response.status(), reqwest::StatusCode::BAD_REQUEST);
+        })
+        .await;
+    assert_eq!(transport.bodies.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn http_422_diagnostics_rejection_falls_back_once_via_error_param() {
+    #[derive(Clone)]
+    struct Reject422Transport {
+        bodies: Arc<Mutex<Vec<Value>>>,
+        outcomes: Arc<Mutex<std::collections::VecDeque<http_client::Result<Bytes>>>>,
+    }
+
+    impl HttpClientExt for Reject422Transport {
+        fn send<T, U>(
+            &self,
+            request: Request<T>,
+        ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+        where
+            T: Into<Bytes> + Send,
+            U: From<Bytes> + Send + 'static,
+        {
+            self.bodies
+                .lock()
+                .unwrap()
+                .push(serde_json::from_slice(&request.into_body().into()).unwrap());
+            let outcome = self.outcomes.lock().unwrap().pop_front().unwrap();
+            async move {
+                let bytes = outcome?;
+                let body: LazyBody<U> = Box::pin(async move { Ok(U::from(bytes)) });
+                Ok(Response::builder().body(body).unwrap())
+            }
+        }
+
+        fn send_multipart<U>(
+            &self,
+            _: Request<MultipartForm>,
+        ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+        where
+            U: From<Bytes> + Send + 'static,
+        {
+            std::future::ready(Err(http_client::Error::StreamEnded))
+        }
+
+        async fn send_streaming<T>(&self, _: Request<T>) -> http_client::Result<StreamingResponse>
+        where
+            T: Into<Bytes> + Send,
+        {
+            Err(http_client::Error::StreamEnded)
+        }
+    }
+
+    let transport = Reject422Transport {
+        bodies: Arc::default(),
+        outcomes: Arc::new(Mutex::new(std::collections::VecDeque::from([
+            Ok(Bytes::from_static(
+                br#"{"id":"resp_422seed","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+            )),
+            Err(http_client::Error::InvalidStatusCodeWithMessage(
+                reqwest::StatusCode::UNPROCESSABLE_ENTITY,
+                r#"{"error":{"type":"invalid_request_error","param":"prompt_cache_options.comparison_response_id","message":"unprocessable field"}}"#
+                    .to_owned(),
+            )),
+            Ok(Bytes::from_static(
+                br#"{"id":"resp_after422","usage":{"input_tokens":2100,"output_tokens":5,"input_tokens_details":{"cached_tokens":2000}}}"#,
+            )),
+        ]))),
+    };
+    let journal = Arc::new(Observations::default());
+    let client = MeteredHttpClient::new(transport.clone(), "openai", WireProtocol::Responses);
+    let body = json!({"model":"gpt-6-astra","max_output_tokens":50,"input":"hi"});
+    tracked_send(
+        &journal,
+        &client,
+        "https://api.openai.com/v1/responses",
+        vec![body.clone(), body.clone()],
+    )
+    .await;
+
+    let bodies = transport.bodies.lock().unwrap();
+    assert_eq!(bodies.len(), 3);
+    assert_eq!(
+        bodies[1]["prompt_cache_options"],
+        json!({"comparison_response_id": "resp_422seed"})
+    );
+    assert_eq!(bodies[2], body);
+    assert_eq!(journal.begins.lock().unwrap().len(), 2);
+    assert_eq!(journal.finals.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn late_rejection_of_older_comparison_id_preserves_newer_stored_id() {
+    #[derive(Clone)]
+    struct ConcurrentRejectTransport {
+        bodies: Arc<Mutex<Vec<Value>>>,
+        call_a_started: Arc<tokio::sync::Notify>,
+        release_call_a: Arc<Mutex<Option<tokio::sync::oneshot::Receiver<()>>>>,
+        call_index: Arc<AtomicUsize>,
+    }
+
+    impl HttpClientExt for ConcurrentRejectTransport {
+        fn send<T, U>(
+            &self,
+            request: Request<T>,
+        ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+        where
+            T: Into<Bytes> + Send,
+            U: From<Bytes> + Send + 'static,
+        {
+            let idx = self.call_index.fetch_add(1, Ordering::SeqCst);
+            self.bodies
+                .lock()
+                .unwrap()
+                .push(serde_json::from_slice(&request.into_body().into()).unwrap());
+            let call_a_started = self.call_a_started.clone();
+            let gate = if idx == 1 {
+                self.release_call_a.lock().unwrap().take()
+            } else {
+                None
+            };
+            async move {
+                match idx {
+                    // Call 0: seeds R1 (resp_r1).
+                    0 => {
+                        let bytes = Bytes::from_static(
+                            br#"{"id":"resp_r1","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+                        );
+                        Ok(Response::builder()
+                            .body(Box::pin(async move { Ok(U::from(bytes)) }) as LazyBody<U>)
+                            .unwrap())
+                    }
+                    // Call A (first send): stalls while Call B completes, then rejects R1 with 400.
+                    1 => {
+                        call_a_started.notify_one();
+                        if let Some(gate) = gate {
+                            let _ = gate.await;
+                        }
+                        Err(http_client::Error::InvalidStatusCodeWithMessage(
+                            reqwest::StatusCode::BAD_REQUEST,
+                            r#"{"error":{"param":"prompt_cache_options.comparison_response_id","message":"comparison_response_id rejected"}}"#
+                                .to_owned(),
+                        ))
+                    }
+                    // Call B: succeeds and stores newer R2 (resp_r2).
+                    2 => {
+                        let bytes = Bytes::from_static(
+                            br#"{"id":"resp_r2","usage":{"input_tokens":2100,"output_tokens":5,"input_tokens_details":{"cached_tokens":2000}}}"#,
+                        );
+                        Ok(Response::builder()
+                            .body(Box::pin(async move { Ok(U::from(bytes)) }) as LazyBody<U>)
+                            .unwrap())
+                    }
+                    // Call A (fallback retry) and Call C: succeed.
+                    _ => {
+                        let bytes = Bytes::from_static(
+                            br#"{"id":"resp_later","usage":{"input_tokens":2200,"output_tokens":5,"input_tokens_details":{"cached_tokens":2000}}}"#,
+                        );
+                        Ok(Response::builder()
+                            .body(Box::pin(async move { Ok(U::from(bytes)) }) as LazyBody<U>)
+                            .unwrap())
+                    }
+                }
+            }
+        }
+
+        fn send_multipart<U>(
+            &self,
+            _: Request<MultipartForm>,
+        ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+        where
+            U: From<Bytes> + Send + 'static,
+        {
+            std::future::ready(Err(http_client::Error::StreamEnded))
+        }
+
+        async fn send_streaming<T>(&self, _: Request<T>) -> http_client::Result<StreamingResponse>
+        where
+            T: Into<Bytes> + Send,
+        {
+            Err(http_client::Error::StreamEnded)
+        }
+    }
+
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let call_a_started = Arc::new(tokio::sync::Notify::new());
+    let transport = ConcurrentRejectTransport {
+        bodies: Arc::default(),
+        call_a_started: call_a_started.clone(),
+        release_call_a: Arc::new(Mutex::new(Some(rx))),
+        call_index: Arc::default(),
+    };
+    let journal = Arc::new(Observations::default());
+    let client = MeteredHttpClient::new(transport.clone(), "openai", WireProtocol::Responses);
+    let context =
+        MeteringContext::tracking_only(journal.clone(), UsageContext::system(AiFeature::Chat));
+    let body = json!({"model":"gpt-6-astra","max_output_tokens":50,"input":"hi"});
+    let req = || {
+        Request::builder()
+            .uri("https://api.openai.com/v1/responses")
+            .body(Bytes::from(serde_json::to_vec(&body).unwrap()))
+            .unwrap()
+    };
+
+    // Call 0 seeds R1.
+    context
+        .scope(async {
+            client
+                .send::<_, Bytes>(req())
+                .await
+                .unwrap()
+                .into_body()
+                .await
+                .unwrap();
+        })
+        .await;
+
+    // Call A reads R1 and stalls in flight.
+    let req_a = req();
+    let call_a = {
+        let client = client.clone();
+        let context = context.clone();
+        tokio::spawn(async move {
+            context
+                .scope(async {
+                    client
+                        .send::<_, Bytes>(req_a)
+                        .await
+                        .unwrap()
+                        .into_body()
+                        .await
+                        .unwrap()
+                })
+                .await
+        })
+    };
+    call_a_started.notified().await;
+
+    // Call B reads R1, succeeds, and stores R2.
+    context
+        .scope(async {
+            client
+                .send::<_, Bytes>(req())
+                .await
+                .unwrap()
+                .into_body()
+                .await
+                .unwrap();
+        })
+        .await;
+
+    // Release Call A so it receives 400 rejecting R1 and retries without diagnostics.
+    tx.send(()).unwrap();
+    call_a.await.unwrap();
+
+    // Call C must still see R2 (resp_r2), not None.
+    context
+        .scope(async {
+            client
+                .send::<_, Bytes>(req())
+                .await
+                .unwrap()
+                .into_body()
+                .await
+                .unwrap();
+        })
+        .await;
+
+    let bodies = transport.bodies.lock().unwrap();
+    // 0: Call 0, 1: Call A (R1), 2: Call B (R1), 3: Call A fallback (unmutated), 4: Call C (R2).
+    assert_eq!(bodies.len(), 5);
+    assert_eq!(
+        bodies[1]["prompt_cache_options"],
+        json!({"comparison_response_id": "resp_r1"})
+    );
+    assert_eq!(bodies[3], body);
+    assert_eq!(
+        bodies[4]["prompt_cache_options"],
+        json!({"comparison_response_id": "resp_r2"})
+    );
+}

@@ -404,8 +404,13 @@ pub(super) struct CacheProbe {
     credential: CredentialScope,
     shape: RequestShape,
     previous: Option<PreviousCall>,
-    /// Set when the provider rejected the diagnostics-injected request with
-    /// HTTP 400/422 and we retried with the original unmutated body.
+    /// The exact comparison reference attached to the outgoing request, when
+    /// one was sent (`None` for Anthropic's null-id opt-in or when no
+    /// diagnostics field was added).
+    sent_comparison: Option<ComparisonReference>,
+    /// Set when the provider rejected the diagnostics-injected request with a
+    /// confirmed pre-execution HTTP 400/422 and we retried with the original
+    /// unmutated body.
     diagnostics_rejected: bool,
 }
 
@@ -449,8 +454,14 @@ impl CacheProbe {
             credential,
             shape,
             previous,
+            sent_comparison: None,
             diagnostics_rejected: false,
         }
+    }
+
+    /// Official endpoint targeted by this request, if any.
+    pub(super) fn endpoint(&self) -> Option<DiagnosticEndpoint> {
+        self.endpoint
     }
 
     /// Official endpoint eligible for response-side diagnostic parsing; `None`
@@ -463,12 +474,17 @@ impl CacheProbe {
         }
     }
 
-    /// Clear the lineage's stored comparison id after a pre-execution 400/422
-    /// rejection so a stale or unsupported id is not resent.
+    /// Invalidate the lineage's stored comparison reference after a confirmed
+    /// pre-execution diagnostics rejection, only if a non-null reference was
+    /// sent and the lineage still holds that exact rejected reference.
     pub(super) fn mark_diagnostics_rejected(&mut self) {
         self.diagnostics_rejected = true;
+        let Some(rejected) = &self.sent_comparison else {
+            return;
+        };
         if let Ok(mut calls) = PREVIOUS_CALLS.lock()
             && let Some(entry) = calls.peek_mut(&self.lineage)
+            && entry.comparison.as_ref() == Some(rejected)
         {
             entry.comparison = None;
         }
@@ -477,12 +493,12 @@ impl CacheProbe {
     /// Ask the provider to diagnose a miss against the previous response of
     /// the same lineage, official endpoint, credential scope, and model.
     /// Returns whether `body` changed.
-    pub(super) fn request_diagnostics(&self, body: &mut Value) -> bool {
+    pub(super) fn request_diagnostics(&mut self, body: &mut Value) -> bool {
         let Some(endpoint) = self.endpoint else {
             return false;
         };
         let now = Instant::now();
-        let previous_response = self
+        let matched = self
             .previous
             .as_ref()
             .and_then(|previous| previous.comparison.as_ref())
@@ -493,7 +509,7 @@ impl CacheProbe {
                     && reference.is_fresh(now)
                     && valid_response_id(endpoint, &reference.response_id)
             })
-            .map(|reference| reference.response_id.clone());
+            .cloned();
         let Some(object) = body.as_object_mut() else {
             return false;
         };
@@ -504,14 +520,18 @@ impl CacheProbe {
                 if object.contains_key("diagnostics") {
                     return false;
                 }
+                let previous_id = matched
+                    .as_ref()
+                    .map(|reference| reference.response_id.as_str());
                 object.insert(
                     "diagnostics".to_owned(),
-                    json!({ "previous_message_id": previous_response }),
+                    json!({ "previous_message_id": previous_id }),
                 );
+                self.sent_comparison = matched;
                 true
             }
             DiagnosticEndpoint::OpenAiResponses => {
-                let Some(previous_response) = previous_response else {
+                let Some(reference) = matched else {
                     return false;
                 };
                 let options = object
@@ -525,8 +545,9 @@ impl CacheProbe {
                 }
                 options.insert(
                     "comparison_response_id".to_owned(),
-                    Value::from(previous_response),
+                    Value::from(reference.response_id.clone()),
                 );
+                self.sent_comparison = Some(reference);
                 true
             }
         }
