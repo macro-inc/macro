@@ -1,0 +1,28 @@
+packages/loro-mirror/src/core/mirror.ts
+  s_c6497c2eed73cd::t_8879592217eab0 184-188,283-293,624-652,691,718,1025,1041-1042
+apps/web/src/lib/core/component/LexicalMarkdown/collaboration/CollabProvider.tsx
+  s_c6497c2eed73cd::t_e49bdf890dd702 2-4,224-227
+  s_c6497c2eed73cd::t_4ac89d43d4d939 1,228
+packages/loro-mirror/tests/core/mirror-notifications.test.ts
+  s_c6497c2eed73cd::t_e20c2002f677aa 62-121
+packages/collaboration/src/collab/manager.ts
+  s_c6497c2eed73cd::t_09fd82c5b7f610 143,207,256
+  s_c6497c2eed73cd::t_27727e67a49810 195-196,199-206,208
+  s_c6497c2eed73cd::t_78f2919cb09a28 209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1bd75888323a389680c5e4f92182d8db8a1b0205",
+  "prompts": {},
+  "sessions": {
+    "s_c6497c2eed73cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f29fbe23-e97a-462c-8f5a-e8d3e11f9012",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

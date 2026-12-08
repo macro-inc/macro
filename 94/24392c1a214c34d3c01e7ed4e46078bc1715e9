@@ -1,0 +1,42 @@
+apps/web/src/components/app/tab-layout/DesktopTabsController.tsx
+  s_c6497c2eed73cd::t_e9c7720841e843 6-9,142
+  s_c6497c2eed73cd::t_76770b1203248f 147
+apps/web/src/components/app/tab-layout/tab-manager.ts
+  s_c6497c2eed73cd::t_76770b1203248f 99-103,117,297,438
+  s_c6497c2eed73cd::t_ccabc8c876f01b 66-75,149-154,201,275-276,279-286,288-296,298-306,309,324,327,330-334,353,355-361,390-392,439-445,533-534
+apps/web/src/components/app/split-layout/pane-activity.ts
+  s_c6497c2eed73cd::t_cf0b4315706fea 1-69,71-109
+  s_c6497c2eed73cd::t_840a6445a9fcb5 70
+apps/web/src/components/app/tab-layout/tests/tab-manager.test.ts
+  s_c6497c2eed73cd::t_418f1884ae13ef 14,21,36-37,53,322-360
+  s_c6497c2eed73cd::t_a38937e3dc288a 361
+apps/web/src/components/app/split-layout/SplitLayout.tsx
+  s_c6497c2eed73cd::t_f7d58a6c58c945 23,47,138-140,142-146,173,175,214
+  s_c6497c2eed73cd::t_76770b1203248f 141
+apps/web/src/components/app/split-layout/layers.ts
+  s_c6497c2eed73cd::t_f7d58a6c58c945 19-23
+  s_c6497c2eed73cd::t_76770b1203248f 24-25
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_c6497c2eed73cd::t_f7d58a6c58c945 161-170
+  s_c6497c2eed73cd::t_7d8e86d39d906c 160
+apps/web/src/components/app/split-layout/tests/pane-activity.test.ts
+  s_c6497c2eed73cd::t_af6a08ee975fab 1-100
+apps/web/src/components/app/tab-layout/tests/tab-layers.test.tsx
+  s_c6497c2eed73cd::t_418f1884ae13ef 53-69,86,121,187-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9424392c1a214c34d3c01e7ed4e46078bc1715e9",
+  "prompts": {},
+  "sessions": {
+    "s_c6497c2eed73cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f29fbe23-e97a-462c-8f5a-e8d3e11f9012",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

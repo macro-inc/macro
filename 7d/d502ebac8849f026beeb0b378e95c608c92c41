@@ -1,0 +1,23 @@
+apps/web/src/lib/core/agent-session/render-telemetry.ts
+  s_c6497c2eed73cd::t_4c102471c0fafe 24-36,41,97-98,113
+apps/web/src/features/notifications/primitives/create-message-read-visibility.ts
+  s_c6497c2eed73cd::t_4c102471c0fafe 2,33-36
+apps/web/src/lib/core/agent-session/render-telemetry.test.ts
+  s_c6497c2eed73cd::t_848a5f7b65f6bf 185-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7dd502ebac8849f026beeb0b378e95c608c92c41",
+  "prompts": {},
+  "sessions": {
+    "s_c6497c2eed73cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f29fbe23-e97a-462c-8f5a-e8d3e11f9012",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
