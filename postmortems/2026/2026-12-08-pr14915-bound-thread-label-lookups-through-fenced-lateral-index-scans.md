@@ -6,8 +6,8 @@ area: "email"
 crates:
   - "email_outbound"
 paths:
-  - ".sqlx/query-3951f47f44ac50e09540cbb88a4f304b55cb7e9ff79acf40af48572a28054a9c.json"
   - ".sqlx/query-4fe1556d8ff81b45edd5b601b067f127844e51933d24c2c69d40339fee0dac08.json"
+  - ".sqlx/query-9f89009ef196cea2edfc6022f073a2cbc15ea767afc588e902a5b8fd7c257ab9.json"
   - "crates/email/email/outbound/src/email_pg_repo/preview.rs"
   - "crates/email/email/outbound/src/email_pg_repo/preview/labels_by_thread_ids.sql"
   - "crates/email/email/outbound/src/email_pg_repo/test/labels.rs"
@@ -37,7 +37,7 @@ Observed during query plan reviews under stale statistics and synthetic large-th
 
 ## Prevention
 
-Updated `test_labels_by_thread_ids_reads_labels_by_message_index` in `crates/email/email/outbound/src/email_pg_repo/test/labels.rs` to `EXPLAIN` the exact `.sql` file on both custom and generic plans against a 450-thread batch plus a 5,000-message thread, asserting index conditions on `email_messages`, `email_message_labels`, and `email_pending_mailbox_state`. Added a multi-inbox visibility, duplicate-thread, and partial-message pending-removal regression test.
+Updated `test_labels_by_thread_ids_reads_labels_by_message_index` in `crates/email/email/outbound/src/email_pg_repo/test/labels.rs` to `EXPLAIN` the exact `.sql` file on both custom and generic plans against a 450-thread batch plus a 5,000-message thread, asserting index conditions on `email_messages`, `email_message_labels`, and `email_pending_mailbox_state`. Added a multi-inbox visibility, duplicate-thread, and partial-message pending-removal regression test, plus `test_labels_by_thread_ids_matches_effective_message_labels_view` pinning equivalence with `email_effective_message_labels`.
 
 ## Prior art
 

@@ -8,6 +8,10 @@
 -- and `email_mailbox_settings_work` after deduplicating `(thread_id, label_id)`
 -- keeps per-message work minimal and preserves the `OFFSET 0` fence before the
 -- reader's inbox check.
+--
+-- Any change to `email_effective_message_labels` must be mirrored here;
+-- `test_labels_by_thread_ids_matches_effective_message_labels_view` pins
+-- equivalence against the view.
 SELECT
     l.id AS "id!",
     tl.thread_id AS "thread_id!",
