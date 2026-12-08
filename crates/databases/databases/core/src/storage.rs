@@ -54,6 +54,17 @@ pub struct StorageTableRows {
     pub columns: Vec<ColumnDetail>,
     /// The rows, in the table's row order.
     pub rows: Vec<StorageRow>,
+    pub(crate) schema: crate::catalog::StorageTable,
+}
+
+impl StorageTableRows {
+    /// Apply authorized host values and refresh formulas that depend on them in memory.
+    pub async fn project<P: StorageRowProjection>(
+        &mut self,
+        projection: &P,
+    ) -> Result<(), DatabaseError> {
+        project_rows(&self.schema, projection, &mut self.rows).await
+    }
 }
 
 /// A query over one authorized storage table.
@@ -67,6 +78,94 @@ pub struct StorageRowsQuery {
     pub query: databases_types::views::ViewQuery,
     /// Read these retained rows regardless of the active filter.
     pub row_ids: Option<Vec<RowId>>,
+}
+
+/// A trusted host's computed cells. Values must already obey its viewer's access.
+/// Applied before filtering/ordering when the query uses these cells, otherwise
+/// only to the returned page.
+pub trait StorageRowProjection: Sync {
+    /// The placements this projection owns; other stored cells remain untouched.
+    fn columns(&self) -> &[ColumnId];
+    /// Refuse further work when the host's request-wide projection budget is exhausted.
+    fn check_budget(&self) -> Result<(), DatabaseError>;
+    /// Replace computed cells; remove denied values rather than preserving stored ones.
+    fn project(
+        &self,
+        columns: &[ColumnId],
+        rows: &mut [StorageRow],
+    ) -> impl Future<Output = Result<(), DatabaseError>> + Send;
+}
+
+/// Project before evaluating derived cells; viewer-specific inputs and outputs
+/// are never written back to shared storage.
+pub(crate) async fn project_rows<P: StorageRowProjection>(
+    schema: &crate::catalog::StorageTable,
+    projection: &P,
+    rows: &mut [StorageRow],
+) -> Result<(), DatabaseError> {
+    let columns: Vec<_> = schema
+        .columns
+        .iter()
+        .map(|column| column.column.id)
+        .collect();
+    projection.check_budget()?;
+    projection.project(&columns, rows).await?;
+    let inputs: Vec<_> = schema
+        .columns
+        .iter()
+        .filter(|column| projection.columns().contains(&column.column.id))
+        .map(|column| column.column.property_definition_id)
+        .collect();
+    let Some(derivation) = crate::derivation::Derivation::fed_by(schema, &inputs) else {
+        return projection.check_budget();
+    };
+    let outputs: HashMap<_, _> = schema
+        .columns
+        .iter()
+        .map(|column| (column.column.property_definition_id, column.column.id))
+        .collect();
+    for row in rows {
+        projection.check_budget()?;
+        let values = schema
+            .columns
+            .iter()
+            .filter_map(|column| {
+                row.cells
+                    .get(&column.column.id)
+                    .cloned()
+                    .map(|value| (column.column.property_definition_id, value))
+            })
+            .collect();
+        for (definition, value) in derivation.cells(&values) {
+            let Some(column) = outputs.get(&definition) else {
+                continue;
+            };
+            match value {
+                Some(value) => {
+                    row.cells.insert(*column, value);
+                }
+                None => {
+                    row.cells.remove(column);
+                }
+            }
+        }
+    }
+    projection.check_budget()
+}
+
+/// An ordinary storage read has no host-computed cells.
+pub struct NoStorageProjection;
+
+impl StorageRowProjection for NoStorageProjection {
+    fn check_budget(&self) -> Result<(), DatabaseError> {
+        Ok(())
+    }
+    fn columns(&self) -> &[ColumnId] {
+        &[]
+    }
+    async fn project(&self, _: &[ColumnId], _: &mut [StorageRow]) -> Result<(), DatabaseError> {
+        Ok(())
+    }
 }
 
 /// Trusted domain capability. Consumers enforce access and hold their own
@@ -90,6 +189,14 @@ pub trait DatabaseStorageService: Send + Sync + 'static {
         id: DatabaseId,
         table: TableId,
         query: StorageRowsQuery,
+    ) -> impl Future<Output = Result<StorageRows, DatabaseError>> + Send;
+    /// Query with authorized host-computed cells, before filtering, sorting and paging.
+    fn storage_rows_projected<P: StorageRowProjection>(
+        &self,
+        id: DatabaseId,
+        table: TableId,
+        query: StorageRowsQuery,
+        projection: &P,
     ) -> impl Future<Output = Result<StorageRows, DatabaseError>> + Send;
     /// Read the cells of those of `rows` that belong to a table in the
     /// authorized resource, in the table's row order. Unlike

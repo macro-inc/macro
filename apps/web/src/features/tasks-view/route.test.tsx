@@ -24,7 +24,7 @@ import {
 import { PROPERTY_OPTION_IDS } from '@property/constants';
 import { render } from '@solidjs/testing-library';
 import { createEffect, createRoot } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectClaim } from '../projects/project-content';
 import type { SavedView } from '../saved-views/core/saved-view';
 import { projectDetailSearch } from './project-detail-search';
@@ -75,8 +75,11 @@ vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => undefined,
 }));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
+const flags = vi.hoisted(() => ({ taskTree: true }));
 vi.mock('@app/lib/analytics/posthog', () => ({
-  useFeatureFlag: () => () => ({ enabled: true }),
+  useFeatureFlag: (flag: { key: string }) => () => ({
+    enabled: flag.key !== 'enable-task-tree' || flags.taskTree,
+  }),
 }));
 vi.mock('@property/hooks/useStartDateEnabled', () => ({
   useStartDatesOff: () => () => false,
@@ -475,4 +478,87 @@ describe('a task another split already shows', () => {
       dispose();
     }
   });
+});
+
+describe('a tree layout URL', () => {
+  afterEach(() => {
+    flags.taskTree = true;
+  });
+
+  it.each([
+    ['on', 'tree'],
+    ['off', 'list'],
+  ] as const)(
+    'with the tree flag %s draws the %s layout and keeps tree in the URL',
+    async (flag, drawn) => {
+      flags.taskTree = flag === 'on';
+      const { router, dispose } = createRoot((dispose) => ({
+        router: createSplitRouter({
+          routes: {
+            definitions: [{ ...tasksSplitRoute, children: [taskDetailRoute] }],
+            defaultRoute: () => ({
+              matches: [{ id: tasksSplitRoute.id, params: {} }],
+            }),
+          },
+          history: createMemoryHistory('/tasks?s0.tasks.layout=tree'),
+          paneStore: createMemoryPaneStore(),
+          policy: {
+            placeNewPane: () => ({ insertAt: 0 }),
+            closeAction: () => ({ type: 'keep' }),
+            activate: () => {},
+          },
+        }),
+        dispose,
+      }));
+      let view!: TasksViewContext;
+      const Capture = () => {
+        view = useTasksView();
+        return null;
+      };
+      let unmount = () => {};
+      try {
+        await router.ready;
+        const pane = router.panes()[0]!;
+        const urlLayout = () =>
+          tasksTabSearchCodec.parse(router.entry(pane)?.location.search?.tasks)
+            .value.layout;
+        ({ unmount } = render(() => (
+          <SplitRouterProvider router={router}>
+            <PaneScope pane={pane}>
+              <TasksViewProvider
+                sourceFactory={() => ({
+                  items: () => [],
+                  isLoading: () => false,
+                  isFetching: () => false,
+                  isLoadingMore: () => false,
+                  error: () => undefined,
+                  refresh: async () => {},
+                  hasMore: () => false,
+                  loadMore: async () => {},
+                  loadMoreGroup: async () => {},
+                  sortsSearchResults: false,
+                })}
+              >
+                <Capture />
+              </TasksViewProvider>
+            </PaneScope>
+          </SplitRouterProvider>
+        )));
+        await router.settled();
+        expect(view.treeEnabled()).toBe(flag === 'on');
+        expect(view.state.layout).toBe(drawn);
+        expect(urlLayout()).toBe('tree');
+
+        // Another control's URL write must not replace the stored layout.
+        view.setState('groupBy', 'status');
+        await router.settled();
+        expect(view.state.layout).toBe(drawn);
+        expect(urlLayout()).toBe('tree');
+      } finally {
+        unmount();
+        router.dispose();
+        dispose();
+      }
+    }
+  );
 });

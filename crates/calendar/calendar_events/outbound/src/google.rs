@@ -667,6 +667,50 @@ enum SeriesOutcome {
     Malformed,
 }
 
+/// Whether a held-occurrence refresh drops a series whose live occurrences all
+/// fall outside the calendar's materialized window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum HeldWindowPolicy {
+    /// Sync keeps held occurrences only when at least one overlaps the window.
+    #[default]
+    InWindowOnly,
+    /// An RSVP readback keeps live held occurrences even if the organizer moved
+    /// them outside the window, returning zero materialized occurrences rather
+    /// than reporting a landed answer as gone.
+    KeepOutOfWindow,
+}
+
+/// What a caller already holds of a series it refreshes.
+#[derive(Debug, Default)]
+struct SeriesLead {
+    /// The master, when the change feed delivered it.
+    master: Option<GoogleEvent>,
+    /// The series' iCalUID, read from one of its occurrences. A calendar
+    /// invited to only some occurrences holds no master, so this is how
+    /// the occurrences it does hold are found.
+    ical_uid: Option<String>,
+    /// How to handle held occurrences that fall outside the requested window.
+    window_policy: HeldWindowPolicy,
+}
+
+impl SeriesLead {
+    fn occurrence(occurrence: &GoogleEvent) -> Self {
+        Self {
+            master: None,
+            ical_uid: known_ical_uid(occurrence),
+            window_policy: HeldWindowPolicy::InWindowOnly,
+        }
+    }
+}
+
+fn known_ical_uid(event: &GoogleEvent) -> Option<String> {
+    (!event.ical_uid.is_empty()).then(|| event.ical_uid.clone())
+}
+
+fn is_live(event: &GoogleEvent) -> bool {
+    event.status.as_deref() != Some("cancelled")
+}
+
 impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
     async fn apply_change_feed(
         &self,
@@ -690,12 +734,15 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
 
         // One bounded refresh per changed series keeps Google authoritative
         // for recurrence expansion without re-sweeping the whole window.
-        for (master_id, feed_master) in classified.refresh_masters {
+        for (master_id, lead) in classified.refresh_masters {
             match self
-                .refresh_series(access_token, target, &master_id, feed_master)
+                .refresh_series(access_token, target, &master_id, lead)
                 .await?
             {
                 SeriesOutcome::Refreshed(upsert) => {
+                    // A master tombstone in the same feed must not take the
+                    // occurrences this calendar still holds with it.
+                    applied.cancelled.remove(&master_id);
                     applied.upserts.push(*upsert);
                     applied.refreshed_series.insert(master_id);
                 }
@@ -717,27 +764,133 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
         &self,
         access_token: &str,
         target: &ProviderCalendarTarget,
-        master_id: &str,
-        feed_master: Option<GoogleEvent>,
+        series_id: &str,
+        lead: SeriesLead,
     ) -> Result<SeriesOutcome, CalendarProviderError> {
-        let master = match feed_master {
+        let SeriesLead {
+            master,
+            mut ical_uid,
+            window_policy,
+        } = lead;
+        let mut series_id = series_id.to_owned();
+        let mut master = match master {
             Some(master) => Some(master),
             None => {
                 self.event(
                     access_token,
                     target.email_link_id,
                     &target.provider_calendar_id,
-                    master_id,
+                    &series_id,
                 )
                 .await?
             }
         };
-        let Some(master) = master else {
+        // The id stored for an occurrence standing in for its master names
+        // that occurrence; the series is its parent. Google returns a cancelled
+        // occurrence with both its `recurringEventId` and `iCalUID`, so even an
+        // uninvited stand-in resolves to its series and any remaining held
+        // occurrences.
+        if let Some(occurrence) = master.as_ref()
+            && let Some(parent) = occurrence.recurring_event_id.clone()
+        {
+            ical_uid = known_ical_uid(occurrence).or(ical_uid);
+            series_id = parent;
+            master = self
+                .event(
+                    access_token,
+                    target.email_link_id,
+                    &target.provider_calendar_id,
+                    &series_id,
+                )
+                .await?;
+        }
+        match master.filter(is_live) {
+            Some(master) => self.refresh_from_master(access_token, target, master).await,
+            None => {
+                self.refresh_held_occurrences(
+                    access_token,
+                    target,
+                    &series_id,
+                    ical_uid,
+                    window_policy,
+                )
+                .await
+            }
+        }
+    }
+
+    /// Google answers a calendar invited to only some occurrences of a series
+    /// with no master: the calendar holds those occurrences alone. As in
+    /// [`map_snapshot`], one of them stands in for the master, so the
+    /// calendar keeps them until they are cancelled or it is uninvited.
+    async fn refresh_held_occurrences(
+        &self,
+        access_token: &str,
+        target: &ProviderCalendarTarget,
+        series_id: &str,
+        ical_uid: Option<String>,
+        window_policy: HeldWindowPolicy,
+    ) -> Result<SeriesOutcome, CalendarProviderError> {
+        let Some(ical_uid) = ical_uid else {
             return Ok(SeriesOutcome::Gone);
         };
-        if master.status.as_deref() == Some("cancelled") {
-            return Ok(SeriesOutcome::Gone);
+        let held = self
+            .held_occurrences(access_token, target, series_id, &ical_uid)
+            .await?;
+        let held_count = held.len();
+        match map_held_occurrences(target, held, window_policy) {
+            Ok(Some(upsert)) => {
+                tracing::info!(
+                    calendar_id = %target.calendar_id,
+                    series_id,
+                    stand_in = %upsert.source.details().provider_event_id,
+                    held_count,
+                    "series master absent; a held occurrence stands in for it"
+                );
+                Ok(SeriesOutcome::Refreshed(Box::new(upsert)))
+            }
+            Ok(None) => Ok(SeriesOutcome::Gone),
+            Err(error) => {
+                tracing::warn!(
+                    error=?error,
+                    calendar_id=%target.calendar_id,
+                    series_id,
+                    "rejecting malformed held occurrences of a Google Calendar series"
+                );
+                Ok(SeriesOutcome::Malformed)
+            }
         }
+    }
+
+    /// The live occurrences of `series_id` this calendar holds.
+    async fn held_occurrences(
+        &self,
+        access_token: &str,
+        target: &ProviderCalendarTarget,
+        series_id: &str,
+        ical_uid: &str,
+    ) -> Result<Vec<GoogleEvent>, CalendarProviderError> {
+        Ok(self
+            .events_by_ical_uid(
+                access_token,
+                target.email_link_id,
+                &target.provider_calendar_id,
+                ical_uid,
+            )
+            .await?
+            .into_iter()
+            .filter(|event| {
+                event.recurring_event_id.as_deref() == Some(series_id) && is_live(event)
+            })
+            .collect())
+    }
+
+    async fn refresh_from_master(
+        &self,
+        access_token: &str,
+        target: &ProviderCalendarTarget,
+        master: GoogleEvent,
+    ) -> Result<SeriesOutcome, CalendarProviderError> {
         let exceptions = if master.ical_uid.is_empty() {
             Vec::new()
         } else {
@@ -815,9 +968,9 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
             applied.upserted_singles.insert(provider_event_id);
         }
 
-        for master_id in tail_series {
+        for (master_id, lead) in tail_series {
             match self
-                .refresh_series(access_token, target, &master_id, None)
+                .refresh_series(access_token, target, &master_id, lead)
                 .await?
             {
                 SeriesOutcome::Refreshed(upsert) => {
@@ -919,11 +1072,20 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
             .resolve_pending_conference(access_token, target, event)
             .await?;
         let outcome = if let Some(master_id) = event.recurring_event_id.clone() {
-            self.refresh_series(access_token, target, &master_id, None)
-                .await?
+            self.refresh_series(
+                access_token,
+                target,
+                &master_id,
+                SeriesLead::occurrence(&event),
+            )
+            .await?
         } else if !event.recurrence.is_empty() {
             let master_id = event.id.clone();
-            self.refresh_series(access_token, target, &master_id, Some(event))
+            let lead = SeriesLead {
+                master: Some(event),
+                ..SeriesLead::default()
+            };
+            self.refresh_series(access_token, target, &master_id, lead)
                 .await?
         } else {
             return map_upsert(target, event.clone(), Vec::new(), vec![event])
@@ -994,17 +1156,15 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
         target: &ProviderCalendarTarget,
         master_provider_event_id: &str,
     ) -> Result<ProviderSeriesMutationOutcome, CalendarProviderError> {
-        match self
-            .refresh_series(access_token, target, master_provider_event_id, None)
-            .await?
-        {
-            SeriesOutcome::Refreshed(upsert) => Ok(ProviderSeriesMutationOutcome::Applied(upsert)),
-            SeriesOutcome::Gone => Ok(ProviderSeriesMutationOutcome::Gone),
-            SeriesOutcome::Malformed => Err(CalendarProviderError::new(
-                CalendarProviderErrorKind::Permanent,
-                "Google Calendar returned a malformed series after the mutation",
-            )),
-        }
+        let outcome = self
+            .refresh_series(
+                access_token,
+                target,
+                master_provider_event_id,
+                SeriesLead::default(),
+            )
+            .await?;
+        series_mutation_outcome(outcome)
     }
 
     async fn patch_event_raw(
@@ -1210,7 +1370,12 @@ impl<G: GoogleRequestGate> CalendarMutationProvider for GoogleCalendarClient<G> 
         let refresh_without_writing = |gone_reason: &'static str| async move {
             tracing::info!(gone_reason, "occurrence-scoped update found no occurrence");
             match self
-                .refresh_series(access_token, target, master_provider_event_id, None)
+                .refresh_series(
+                    access_token,
+                    target,
+                    master_provider_event_id,
+                    SeriesLead::default(),
+                )
                 .await?
             {
                 SeriesOutcome::Refreshed(upsert) => {
@@ -1266,7 +1431,12 @@ impl<G: GoogleRequestGate> CalendarMutationProvider for GoogleCalendarClient<G> 
         master_provider_event_id: &str,
     ) -> Result<Option<CalendarEventUpsert>, CalendarProviderError> {
         match self
-            .refresh_series(access_token, target, master_provider_event_id, None)
+            .refresh_series(
+                access_token,
+                target,
+                master_provider_event_id,
+                SeriesLead::default(),
+            )
             .await?
         {
             SeriesOutcome::Refreshed(upsert) => Ok(Some(*upsert)),
@@ -1407,10 +1577,29 @@ impl<G: GoogleRequestGate> CalendarMutationProvider for GoogleCalendarClient<G> 
         access_token: &str,
         target: &ProviderCalendarTarget,
         master_provider_event_id: &str,
+        stand_in_provider_event_id: Option<&str>,
         actor: &ActorInboxes,
         response: AttendeeResponseStatus,
         scope: &CalendarRsvpScope,
     ) -> Result<ProviderRsvpOutcome, CalendarProviderError> {
+        if let Some(stand_in) = stand_in_provider_event_id
+            && let Some(held) = self
+                .held_without_master(access_token, target, master_provider_event_id, stand_in)
+                .await?
+        {
+            tracing::Span::current().record("instance_lookup", "held");
+            return self
+                .rsvp_held_occurrences(
+                    access_token,
+                    target,
+                    master_provider_event_id,
+                    held,
+                    actor,
+                    response,
+                    scope,
+                )
+                .await;
+        }
         let patch_target = match scope {
             CalendarRsvpScope::All => Some(master_provider_event_id.to_string()),
             CalendarRsvpScope::ThisEvent { recurrence_id } => {
@@ -1449,14 +1638,7 @@ impl<G: GoogleRequestGate> CalendarMutationProvider for GoogleCalendarClient<G> 
             self.refreshed_series_outcome(access_token, target, master_provider_event_id)
                 .await?
         };
-        match outcome {
-            ProviderSeriesMutationOutcome::Applied(upsert) => {
-                Ok(ProviderRsvpOutcome::Applied(upsert))
-            }
-            ProviderSeriesMutationOutcome::SeriesDeleted | ProviderSeriesMutationOutcome::Gone => {
-                Ok(ProviderRsvpOutcome::Gone)
-            }
-        }
+        Ok(rsvp_outcome(outcome))
     }
 
     #[tracing::instrument(
@@ -1585,6 +1767,143 @@ impl<G: GoogleRequestGate> CalendarMutationProvider for GoogleCalendarClient<G> 
             status,
             &body,
         ))
+    }
+}
+
+/// The occurrences of a series a calendar holds without its master.
+struct HeldOccurrences {
+    ical_uid: Option<String>,
+    occurrences: Vec<GoogleEvent>,
+}
+
+impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
+    /// The occurrences of `series_id` this calendar holds when it holds no
+    /// master of the series, found through `stand_in`, the occurrence
+    /// standing in for it. `None` when the calendar holds the master.
+    async fn held_without_master(
+        &self,
+        access_token: &str,
+        target: &ProviderCalendarTarget,
+        series_id: &str,
+        stand_in: &str,
+    ) -> Result<Option<HeldOccurrences>, CalendarProviderError> {
+        let master = self
+            .event(
+                access_token,
+                target.email_link_id,
+                &target.provider_calendar_id,
+                series_id,
+            )
+            .await?;
+        if master.as_ref().is_some_and(is_live) {
+            return Ok(None);
+        }
+        let ical_uid = self
+            .event(
+                access_token,
+                target.email_link_id,
+                &target.provider_calendar_id,
+                stand_in,
+            )
+            .await?
+            .as_ref()
+            .and_then(known_ical_uid);
+        let occurrences = match &ical_uid {
+            Some(ical_uid) => {
+                self.held_occurrences(access_token, target, series_id, ical_uid)
+                    .await?
+            }
+            None => Vec::new(),
+        };
+        Ok(Some(HeldOccurrences {
+            ical_uid,
+            occurrences,
+        }))
+    }
+
+    /// Answer on the occurrences a calendar holds without their master:
+    /// every one for [`CalendarRsvpScope::All`], else the one chosen.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the RSVP request's arguments plus what the calendar holds"
+    )]
+    async fn rsvp_held_occurrences(
+        &self,
+        access_token: &str,
+        target: &ProviderCalendarTarget,
+        series_id: &str,
+        held: HeldOccurrences,
+        actor: &ActorInboxes,
+        response: AttendeeResponseStatus,
+        scope: &CalendarRsvpScope,
+    ) -> Result<ProviderRsvpOutcome, CalendarProviderError> {
+        let chosen = match scope {
+            CalendarRsvpScope::All => held.occurrences.iter().collect::<Vec<_>>(),
+            CalendarRsvpScope::ThisEvent { recurrence_id } => {
+                let Some(start) = parse_occurrence_start(recurrence_id) else {
+                    return Err(CalendarProviderError::new(
+                        CalendarProviderErrorKind::Permanent,
+                        "the occurrence identifier is not a recognizable start",
+                    ));
+                };
+                held.occurrences
+                    .iter()
+                    .filter(|occurrence| originally_starts_at(occurrence, &start))
+                    .collect()
+            }
+        };
+        let mut wrote = false;
+        for occurrence in chosen {
+            let patch = self
+                .patch_actor_response(access_token, target, &occurrence.id, actor, response)
+                .await;
+            let patch = if wrote {
+                patch.map_err(non_retryable_after_write)?
+            } else {
+                patch?
+            };
+            match patch {
+                RsvpPatch::Applied => wrote = true,
+                RsvpPatch::NotAttendee if !wrote => return Ok(ProviderRsvpOutcome::NotAttendee),
+                RsvpPatch::NotAttendee | RsvpPatch::Gone => {}
+            }
+        }
+        let lead = SeriesLead {
+            master: None,
+            ical_uid: held.ical_uid,
+            window_policy: HeldWindowPolicy::KeepOutOfWindow,
+        };
+        let refreshed = self
+            .refresh_series(access_token, target, series_id, lead)
+            .await;
+        let refreshed = if wrote {
+            refreshed.map_err(non_retryable_after_write)?
+        } else {
+            refreshed?
+        };
+        Ok(rsvp_outcome(series_mutation_outcome(refreshed)?))
+    }
+}
+
+fn series_mutation_outcome(
+    outcome: SeriesOutcome,
+) -> Result<ProviderSeriesMutationOutcome, CalendarProviderError> {
+    match outcome {
+        SeriesOutcome::Refreshed(upsert) => Ok(ProviderSeriesMutationOutcome::Applied(upsert)),
+        SeriesOutcome::Gone => Ok(ProviderSeriesMutationOutcome::Gone),
+        SeriesOutcome::Malformed => Err(CalendarProviderError::new(
+            CalendarProviderErrorKind::Permanent,
+            "Google Calendar returned a malformed series after the mutation",
+        )),
+    }
+}
+
+fn rsvp_outcome(outcome: ProviderSeriesMutationOutcome) -> ProviderRsvpOutcome {
+    match outcome {
+        ProviderSeriesMutationOutcome::Applied(upsert) => ProviderRsvpOutcome::Applied(upsert),
+        ProviderSeriesMutationOutcome::SeriesDeleted | ProviderSeriesMutationOutcome::Gone => {
+            ProviderRsvpOutcome::Gone
+        }
     }
 }
 
@@ -1723,6 +2042,11 @@ impl<G: GoogleRequestGate> GoogleCalendarClient<G> {
         else {
             return Ok(RsvpPatch::Gone);
         };
+        // Google returns an uninvited or deleted occurrence as 200 with
+        // status "cancelled" and no attendees rather than 404.
+        if !is_live(&current) {
+            return Ok(RsvpPatch::Gone);
+        }
         let attendees: Vec<GoogleAttendee> = current.attendees.clone().unwrap_or_default();
         let Some(actor_attendee) = find_actor_attendee(&attendees, actor) else {
             return Ok(RsvpPatch::NotAttendee);
@@ -2223,8 +2547,8 @@ fn needs_full_rebuild(plan: &GoogleSyncPlan, has_sync_token: bool, token_was_res
 fn plan_tail_refreshes(
     tail_events: Vec<GoogleEvent>,
     applied: &AppliedChangeFeed,
-) -> (BTreeSet<String>, Vec<GoogleEvent>) {
-    let mut series = BTreeSet::new();
+) -> (BTreeMap<String, SeriesLead>, Vec<GoogleEvent>) {
+    let mut series = BTreeMap::new();
     let mut singles = Vec::new();
     let mut seen_singles = BTreeSet::new();
     for event in tail_events {
@@ -2232,7 +2556,9 @@ fn plan_tail_refreshes(
             if !applied.refreshed_series.contains(master_id)
                 && !applied.cancelled.contains(master_id)
             {
-                series.insert(master_id.clone());
+                series
+                    .entry(master_id.clone())
+                    .or_insert_with(|| SeriesLead::occurrence(&event));
             }
         } else if !applied.upserted_singles.contains(&event.id)
             && !applied.cancelled.contains(&event.id)
@@ -2250,8 +2576,8 @@ struct ClassifiedChanges {
     /// expanded instances during the fenced per-calendar commit.
     tombstoned_provider_event_ids: BTreeSet<String>,
     /// Recurring series needing a bounded refresh, keyed by master id and
-    /// carrying the master when the feed already delivered it.
-    refresh_masters: BTreeMap<String, Option<GoogleEvent>>,
+    /// carrying what the feed already delivered of each.
+    refresh_masters: BTreeMap<String, SeriesLead>,
     /// Changed standalone events whose feed payload is the whole update.
     single_upserts: Vec<GoogleEvent>,
 }
@@ -2264,18 +2590,23 @@ fn classify_changes(changes: Vec<GoogleEvent>) -> ClassifiedChanges {
             (Some(master_id), _) => {
                 // Created, modified, or cancelled exceptions all resolve by
                 // refreshing their series from the provider.
-                classified
+                let lead = classified
                     .refresh_masters
                     .entry(master_id.clone())
-                    .or_insert(None);
+                    .or_default();
+                if lead.ical_uid.is_none() {
+                    lead.ical_uid = known_ical_uid(&change);
+                }
             }
             (None, true) => {
                 classified.tombstoned_provider_event_ids.insert(change.id);
             }
             (None, false) if !change.recurrence.is_empty() => {
-                classified
+                let lead = classified
                     .refresh_masters
-                    .insert(change.id.clone(), Some(change));
+                    .entry(change.id.clone())
+                    .or_default();
+                lead.master = Some(change);
             }
             (None, false) => classified.single_upserts.push(change),
         }
@@ -2325,7 +2656,7 @@ fn map_snapshot(
     // instance as a read-only canonical fallback.
     for (uid, uid_instances) in &occurrences {
         if !masters.contains_key(uid)
-            && let Some(instance) = uid_instances.first()
+            && let Some(instance) = stand_in_for_absent_master(uid_instances)
         {
             masters.insert(uid.clone(), instance.clone());
         }
@@ -2360,6 +2691,42 @@ fn map_snapshot(
         upserts,
         observed_provider_event_ids,
     })
+}
+
+/// The occurrence standing in for a series master Google does not return:
+/// the earliest one, so a full snapshot and a series refresh pick the same.
+fn stand_in_for_absent_master(occurrences: &[GoogleEvent]) -> Option<&GoogleEvent> {
+    occurrences.iter().min_by_key(|occurrence| {
+        (
+            google_time(occurrence)
+                .ok()
+                .map(|time| time.occurrence_key()),
+            occurrence.id.as_str(),
+        )
+    })
+}
+
+/// The series record of a calendar holding only `held` occurrences of it,
+/// or `None` when none qualifies under `window_policy`.
+fn map_held_occurrences(
+    target: &ProviderCalendarTarget,
+    held: Vec<GoogleEvent>,
+    window_policy: HeldWindowPolicy,
+) -> Result<Option<CalendarEventUpsert>, Report> {
+    let mut in_window = Vec::new();
+    for occurrence in &held {
+        if google_time(occurrence)?.overlaps(&target.range) {
+            in_window.push(occurrence.clone());
+        }
+    }
+    let stand_in = stand_in_for_absent_master(&in_window).or_else(|| match window_policy {
+        HeldWindowPolicy::InWindowOnly => None,
+        HeldWindowPolicy::KeepOutOfWindow => stand_in_for_absent_master(&held),
+    });
+    let Some(stand_in) = stand_in.cloned() else {
+        return Ok(None);
+    };
+    map_upsert(target, stand_in, held, in_window).map(Some)
 }
 
 fn map_upsert(

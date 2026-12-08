@@ -2,15 +2,23 @@
 //! with their consenting principal; a participant's departure cannot silently
 //! delete the other participants' mailbox.
 
+use super::telemetry::defer_reason;
 use super::*;
 use crate::models::UserProvider;
+use email_api_client_core::models::RateLimitOrigin;
 use email_types::service::pubsub::DeletionReason;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::time::Duration;
 
 mod deleted_user;
+mod recovery;
 pub use deleted_user::{InboxDeletionQueue, UserInboxDeletionError};
+pub use recovery::{
+    CLEANUP_ATTEMPT_TIMEOUT, EffectOutcome, RemovalCursor, RemovalRecovery, RemovalSweep,
+};
+use recovery::{Disposition, STALLED_AFTER, STALLED_LIMIT, attempt_timeout, disposition};
 
 #[derive(Debug, thiserror::Error)]
 pub enum InboxLifecycleError {
@@ -98,6 +106,9 @@ pub enum InboxLifecycleEffect {
     GmailHistory {
         work: super::gmail_history::HistoryWork,
     },
+    GmailHistoryBatch {
+        work: Vec<super::gmail_history::HistoryWork>,
+    },
     /// Remove only subscriptions reserved for this binding. Missing/revoked
     /// credentials are terminal cleanup outcomes; transient failures retry.
     CleanupMicrosoftWatches {
@@ -126,11 +137,30 @@ pub enum InboxLifecycleEffect {
         viewer: String,
     },
 }
+impl InboxLifecycleEffect {
+    /// The effect's `kind`, as its outbox payload stores it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::GmailHistory { .. } => "gmail_history",
+            Self::GmailHistoryBatch { .. } => "gmail_history_batch",
+            Self::CleanupMicrosoftWatches { .. } => "cleanup_microsoft_watches",
+            Self::RevokeMicrosoftGrant { .. } => "revoke_microsoft_grant",
+            Self::DisconnectImap { .. } => "disconnect_imap",
+            Self::DeleteMailbox { .. } => "delete_mailbox",
+            Self::GmailBackfill { .. } => "gmail_backfill",
+            Self::AccessRemoved { .. } => "access_removed",
+        }
+    }
+}
 pub struct InboxLifecycleLease {
     pub id: Uuid,
     pub lease_id: Uuid,
     pub link_id: Uuid,
     pub effect: InboxLifecycleEffect,
+    /// Claims of this effect so far, this one included.
+    pub attempts: i32,
+    /// How long ago the effect was queued.
+    pub queued_for: Duration,
 }
 
 pub trait InboxLifecycleRepository: Send + Sync + 'static {
@@ -173,8 +203,18 @@ pub trait InboxLifecycleRepository: Send + Sync + 'static {
     fn finish_effect(
         &self,
         lease: &InboxLifecycleLease,
-        success: bool,
+        outcome: EffectOutcome,
     ) -> impl Future<Output = Result<(), MailboxError>> + Send;
+    /// Queues the delete again for inboxes whose removal started over
+    /// `stalled_for` ago and has no removal work queued, at most `limit` of
+    /// them, and returns their ids. One sweep runs at a time; another returns
+    /// none.
+    fn resume_stalled_removals(
+        &self,
+        stalled_for: Duration,
+        limit: u32,
+        after: Option<RemovalCursor>,
+    ) -> impl Future<Output = Result<RemovalSweep, MailboxError>> + Send;
 }
 pub trait InboxLifecycleEffects: Send + Sync + 'static {
     fn apply(
@@ -186,10 +226,22 @@ pub trait InboxLifecycleEffects: Send + Sync + 'static {
 pub struct InboxLifecycleService<R, E> {
     repo: R,
     effects: E,
+    recovery: RemovalRecovery,
 }
 impl<R, E> InboxLifecycleService<R, E> {
     pub fn new(repo: R, effects: E) -> Self {
-        Self { repo, effects }
+        Self {
+            repo,
+            effects,
+            recovery: RemovalRecovery::default(),
+        }
+    }
+
+    /// Follows `recovery` for giving up on subscription cleanups and resending
+    /// lost deletes; without it both stay off.
+    pub fn with_removal_recovery(mut self, recovery: RemovalRecovery) -> Self {
+        self.recovery = recovery;
+        self
     }
 }
 impl<R: InboxLifecycleRepository, E: InboxLifecycleEffects> InboxLifecycleService<R, E> {
@@ -288,17 +340,129 @@ impl<R: InboxLifecycleRepository, E: InboxLifecycleEffects> InboxLifecycleServic
             .await?;
         Ok(false)
     }
+    /// Runs one due effect, logging its own failures with the link and the
+    /// effect's kind. Returns whether there was one.
     pub async fn publish_once(&self) -> Result<bool, MailboxError> {
-        let Some(lease) = self
-            .repo
-            .claim_effect(macro_uuid::generate_uuid_v7())
-            .await?
-        else {
-            return Ok(false);
+        let lease = match self.repo.claim_effect(macro_uuid::generate_uuid_v7()).await {
+            Ok(Some(lease)) => lease,
+            Ok(None) => return Ok(false),
+            Err(error) => {
+                tracing::warn!(%error, "failed to claim an inbox lifecycle effect");
+                return Err(error);
+            }
         };
-        let result = self.effects.apply(lease.link_id, &lease.effect).await;
-        self.repo.finish_effect(&lease, result.is_ok()).await?;
-        result.map(|()| true)
+        let span = tracing::info_span!(
+            "email.lifecycle.effect",
+            link_id = %lease.link_id,
+            kind = lease.effect.kind(),
+            attempt = lease.attempts,
+            queued_for_secs = i64::try_from(lease.queued_for.as_secs()).unwrap_or(i64::MAX),
+            outcome = tracing::field::Empty,
+        );
+        self.run(lease).instrument(span).await
+    }
+
+    async fn run(&self, lease: InboxLifecycleLease) -> Result<bool, MailboxError> {
+        let result = self.apply_effect(&lease).await;
+        // Re-read the switch before settling so turning recovery off mid-attempt
+        // immediately prevents destructive `LeftToExpire` settlement.
+        let disposition = disposition(self.recovery.enabled(), &lease, result.is_ok());
+        if let Err(error) = self.repo.finish_effect(&lease, disposition.outcome()).await {
+            tracing::Span::current().record("outcome", "settlement_failed");
+            tracing::warn!(link_id = %lease.link_id, kind = lease.effect.kind(), %error, effect_error = %result.as_ref().err().map(ToString::to_string).unwrap_or_default(), "failed to settle an inbox lifecycle effect");
+            return Err(error);
+        }
+        tracing::Span::current().record("outcome", disposition.name());
+        if let Err(error) = &result {
+            log_failure(&lease, disposition, error);
+        }
+        match (result, disposition) {
+            (Err(error), Disposition::Retry) => Err(error),
+            _ => Ok(true),
+        }
+    }
+
+    async fn apply_effect(&self, lease: &InboxLifecycleLease) -> Result<(), MailboxError> {
+        let apply = self.effects.apply(lease.link_id, &lease.effect);
+        match attempt_timeout(self.recovery.enabled(), &lease.effect) {
+            Some(limit) => tokio::time::timeout(limit, apply)
+                .await
+                .unwrap_or_else(|_| {
+                    Err(MailboxError::Provider(EmailApiError::Transient {
+                        message: "Microsoft subscription cleanup timed out".into(),
+                    }))
+                }),
+            None => apply.await,
+        }
+    }
+
+    /// Queues the delete again for inboxes whose removal stalled with nothing
+    /// left to finish it, such as a delete message that was dead-lettered
+    /// before recovery kept its row. Off, it does nothing.
+    pub async fn resume_stalled_removals(
+        &self,
+        after: Option<RemovalCursor>,
+    ) -> Result<RemovalSweep, MailboxError> {
+        if !self.recovery.enabled() {
+            return Ok(RemovalSweep {
+                next: after,
+                ..RemovalSweep::default()
+            });
+        }
+        let span = tracing::info_span!(
+            "email.lifecycle.resume_stalled_removals",
+            resumed = tracing::field::Empty,
+        );
+        async {
+            let sweep = self
+                .repo
+                .resume_stalled_removals(STALLED_AFTER, STALLED_LIMIT, after)
+                .await
+                .inspect_err(
+                    |error| tracing::warn!(%error, "failed to resume stalled inbox removals"),
+                )?;
+            tracing::Span::current().record(
+                "resumed",
+                i64::try_from(sweep.resumed.len()).unwrap_or(i64::MAX),
+            );
+            for link_id in &sweep.resumed {
+                tracing::warn!(%link_id, "resuming a stalled inbox removal");
+            }
+            Ok(sweep)
+        }
+        .instrument(span)
+        .await
+    }
+}
+
+/// Routine deferrals (a stale lease, the shared request gate) log at debug, as
+/// the sync worker's units do; anything else warns with the link and kind.
+fn log_failure(lease: &InboxLifecycleLease, disposition: Disposition, error: &MailboxError) {
+    let (link_id, kind, attempt) = (lease.link_id, lease.effect.kind(), lease.attempts);
+    let defer_reason = defer_reason(error);
+    if disposition == Disposition::LeftToExpire {
+        tracing::warn!(
+            %link_id,
+            kind,
+            attempt,
+            queued_for_secs = i64::try_from(lease.queued_for.as_secs()).unwrap_or(i64::MAX),
+            defer_reason,
+            %error,
+            "gave up removing the inbox's Microsoft subscriptions; they expire on their own"
+        );
+        return;
+    }
+    match error {
+        MailboxError::Stale
+        | MailboxError::Provider(EmailApiError::RateLimited {
+            origin: RateLimitOrigin::Gate(_),
+            ..
+        }) => {
+            tracing::debug!(%link_id, kind, attempt, defer_reason, %error, "inbox lifecycle effect deferred");
+        }
+        _ => {
+            tracing::warn!(%link_id, kind, attempt, defer_reason, %error, "inbox lifecycle effect failed");
+        }
     }
 }
 

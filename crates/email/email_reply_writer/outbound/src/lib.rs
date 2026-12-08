@@ -4,7 +4,7 @@ use ai_usage_core::{UsageContext, UsageRecorder};
 use email_reply_writer_core::{ReplyModel, WriteReplyError};
 use std::sync::Arc;
 
-/// Completes reply drafts with [`agent_loop::complete`], recording usage through the
+/// Completes reply drafts with [`agent_loop::complete_without_truncation`], recording usage through the
 /// host's recorder.
 pub struct AgentReplyModel {
     recorder: Arc<dyn UsageRecorder>,
@@ -25,7 +25,7 @@ impl ReplyModel for AgentReplyModel {
         input: &str,
         usage: UsageContext,
     ) -> Result<String, WriteReplyError> {
-        agent_loop::complete(model, system, input, self.recorder.as_ref(), usage)
+        agent_loop::complete_without_truncation(model, system, input, self.recorder.as_ref(), usage)
             .await
             .map_err(|_| {
                 // The error's text can quote the thread; log only that it failed.

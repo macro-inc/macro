@@ -8,6 +8,7 @@
 //! from Gemini streams so Rig's span records the final counts
 //! ([`interim_usage`]).
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -25,9 +26,14 @@ use {
 
 use super::gemini_replay::{Capture as GeminiReplayCapture, GeminiReplaySession};
 use super::metering::{Attempt, MeteringContext, MeteringError, WireProtocol};
+use ai_usage_core::CallDiagnostics;
+use prompt_cache::{CacheProbe, CredentialScope, DiagnosticEndpoint};
 
 mod interim_usage;
 pub mod passthrough;
+mod prompt_cache;
+
+pub(crate) use prompt_cache::with_prompt_sections;
 #[cfg(test)]
 mod test;
 
@@ -36,6 +42,12 @@ const DRAIN_TIMEOUT: Duration = Duration::from_secs(300);
 /// Bound transient SSE parsing memory; never retain or journal model content.
 const MAX_EVENT_BYTES: usize = 1024 * 1024;
 
+static NEXT_CLIENT_SCOPE: AtomicU64 = AtomicU64::new(1);
+
+fn next_client_scope() -> u64 {
+    NEXT_CLIENT_SCOPE.fetch_add(1, Ordering::Relaxed)
+}
+
 /// HTTP adapter installed when building a Rig provider client. Attribution is
 /// obtained from the request scope, never stored on this shared client.
 #[derive(Debug, Clone)]
@@ -43,6 +55,9 @@ pub struct MeteredHttpClient<H = http_client::ReqwestClient> {
     inner: H,
     provider: String,
     protocol: WireProtocol,
+    /// Opaque token tying cache-miss comparison ids to this client instance
+    /// (and thus its configured credentials/endpoint).
+    client_scope: u64,
     /// Whether the key is Macro's own, so a suspended or out-of-credit
     /// response is a Macro outage worth alerting on.
     macro_account: bool,
@@ -96,6 +111,7 @@ impl<H> MeteredHttpClient<H> {
             inner,
             provider: provider.into(),
             protocol,
+            client_scope: next_client_scope(),
             macro_account: true,
             gemini_4: None,
             gemini_replay: None,
@@ -106,6 +122,7 @@ impl<H> MeteredHttpClient<H> {
     /// failures are the agent owner's billing, not a Macro outage.
     pub fn with_agent_api_key(mut self) -> Self {
         self.macro_account = false;
+        self.client_scope = next_client_scope();
         self
     }
 
@@ -155,7 +172,10 @@ impl<H> MeteredHttpClient<H> {
     async fn prepare(
         &self,
         mut request: Request<Bytes>,
-    ) -> http_client::Result<(Request<Bytes>, Option<Attempt>)> {
+    ) -> http_client::Result<(
+        Request<Bytes>,
+        Option<(Attempt, CacheProbe, Option<Request<Bytes>>)>,
+    )> {
         if let Some((key, models)) = &self.gemini_4 {
             super::gemini::authorize_gemini_4_request(&mut request, key, models)
                 .ok_or_else(|| http_error(MeteringError::Unsupported))?;
@@ -234,14 +254,45 @@ impl<H> MeteredHttpClient<H> {
             }
             Err(error) => return Err(http_error(error)),
         };
+        let model_name = model.model().to_owned();
         let attempt = context
             .begin(model, self.protocol, &mut body)
             .await
             .map_err(http_error)?;
-        if !context.activated() {
+        let endpoint = DiagnosticEndpoint::from_request(&self.provider, self.protocol, &request);
+        let credential = CredentialScope::of(self.client_scope, request.headers());
+        let mut cache = CacheProbe::start(
+            &self.provider,
+            self.protocol,
+            &model_name,
+            &context,
+            endpoint,
+            credential,
+            &body,
+        );
+        let pre_diagnostics_body = if endpoint.is_some() {
+            if context.activated() {
+                Some(Bytes::from(
+                    serde_json::to_vec(&body)
+                        .map_err(|_| http_error(MeteringError::Unsupported))?,
+                ))
+            } else {
+                Some(request.body().clone())
+            }
+        } else {
+            None
+        };
+        let diagnosed = cache.request_diagnostics(&mut body);
+        if !context.activated() && !diagnosed {
             // Preserve the exact body and headers, including all request budgets.
-            return Ok((request, Some(attempt)));
+            return Ok((request, Some((attempt, cache, None))));
         }
+        let fallback = if diagnosed {
+            pre_diagnostics_body
+                .and_then(|bytes| build_fallback_request(&request, bytes, context.activated()))
+        } else {
+            None
+        };
         let (parts, _) = request.into_parts();
         let mut request = Request::from_parts(
             parts,
@@ -249,9 +300,115 @@ impl<H> MeteredHttpClient<H> {
                 serde_json::to_vec(&body).map_err(|_| http_error(MeteringError::Unsupported))?,
             ),
         );
-        // The adapter changed max tokens; let the transport compute the length.
+        // The adapter changed max tokens or asked for cache diagnostics; let
+        // the transport compute the length.
         request.headers_mut().remove("content-length");
-        Ok((request, Some(attempt)))
+        Ok((request, Some((attempt, cache, fallback))))
+    }
+}
+
+fn build_fallback_request(
+    request: &Request<Bytes>,
+    body: Bytes,
+    drop_content_length: bool,
+) -> Option<Request<Bytes>> {
+    let mut builder = Request::builder()
+        .method(request.method().clone())
+        .uri(request.uri().clone())
+        .version(request.version());
+    if let Some(headers) = builder.headers_mut() {
+        *headers = request.headers().clone();
+        if drop_content_length {
+            headers.remove("content-length");
+        }
+    }
+    builder.body(body).ok()
+}
+
+fn is_pre_execution_rejection_status(status: u16) -> bool {
+    matches!(status, 400 | 422)
+}
+
+/// Positive-evidence predicate for a pre-execution provider validation
+/// rejection of the injected diagnostics field:
+/// - Response body parses as a JSON object with no non-null `usage` field.
+/// - `error.type == "invalid_request_error"`.
+/// - When `error.param` is a non-empty string, it must exactly match one of
+///   the injected parameter paths for `endpoint` (never falling through to
+///   `error.message` when `error.param` names another field).
+/// - Only when `error.param` is absent or null, `error.message` must contain a
+///   qualified field reference (never bare prose like `"Tool named diagnostics"`).
+fn is_diagnostics_rejection_body(endpoint: DiagnosticEndpoint, bytes: &[u8]) -> bool {
+    let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
+        return false;
+    };
+    let Some(root) = value.as_object() else {
+        return false;
+    };
+    if root.get("usage").is_some_and(|usage| !usage.is_null())
+        || value
+            .pointer("/response/usage")
+            .is_some_and(|usage| !usage.is_null())
+        || value
+            .pointer("/message/usage")
+            .is_some_and(|usage| !usage.is_null())
+    {
+        return false;
+    }
+    let Some(Value::Object(error)) = root.get("error") else {
+        return false;
+    };
+    if error.get("type").and_then(Value::as_str) != Some("invalid_request_error") {
+        return false;
+    }
+    let exact_params: &[&str] = match endpoint {
+        DiagnosticEndpoint::OpenAiResponses => &[
+            "prompt_cache_options",
+            "prompt_cache_options.comparison_response_id",
+            "comparison_response_id",
+        ],
+        DiagnosticEndpoint::AnthropicMessages => &[
+            "diagnostics",
+            "diagnostics.previous_message_id",
+            "previous_message_id",
+        ],
+    };
+    match error.get("param") {
+        Some(Value::String(param)) if !param.is_empty() => {
+            return exact_params.contains(&param.as_str());
+        }
+        Some(Value::Null) | None => {}
+        Some(_) => return false,
+    }
+    let message_refs: &[&str] = match endpoint {
+        DiagnosticEndpoint::OpenAiResponses => &["prompt_cache_options", "comparison_response_id"],
+        DiagnosticEndpoint::AnthropicMessages => &[
+            "previous_message_id",
+            "\"diagnostics\"",
+            "'diagnostics'",
+            "diagnostics:",
+            "diagnostics.",
+        ],
+    };
+    error
+        .get("message")
+        .and_then(Value::as_str)
+        .is_some_and(|text| message_refs.iter().any(|token| text.contains(token)))
+}
+
+fn diagnostics_rejection_from_error(
+    error: &http_client::Error,
+    endpoint: Option<DiagnosticEndpoint>,
+) -> Option<u16> {
+    let endpoint = endpoint?;
+    match error {
+        http_client::Error::InvalidStatusCodeWithMessage(status, body)
+            if is_pre_execution_rejection_status(status.as_u16())
+                && is_diagnostics_rejection_body(endpoint, body.as_bytes()) =>
+        {
+            Some(status.as_u16())
+        }
+        _ => None,
     }
 }
 
@@ -302,11 +459,13 @@ impl<H: HttpClientExt + Clone + 'static> HttpClientExt for MeteredHttpClient<H> 
         let client = self.clone();
         let request = request.map(Into::into);
         let context = MeteringContext::current();
+        // Rig sends from inside its `chat` span: the model call this is.
+        let call_span = tracing::Span::current();
         async move {
             let reporter = client.clone();
             let result = MeteringContext::carry(context, async move {
                 let (request, attempt) = client.prepare(request).await?;
-                let Some(attempt) = attempt else {
+                let Some((attempt, mut cache, fallback)) = attempt else {
                     return client.inner.send(request).await;
                 };
                 // Complete the provider/evidence exchange independently of caller
@@ -315,9 +474,39 @@ impl<H: HttpClientExt + Clone + 'static> HttpClientExt for MeteredHttpClient<H> 
                 let result = tokio::spawn(async move {
                     let result = drain_after_cancellation(
                         async {
-                            let response = client.inner.send::<_, Bytes>(request).await?;
-                            let (parts, body) = response.into_parts();
-                            Ok::<_, http_client::Error>((parts, body.await?))
+                            let first = match client.inner.send::<_, Bytes>(request).await {
+                                Ok(response) => {
+                                    let (parts, body) = response.into_parts();
+                                    Ok((parts, body.await?))
+                                }
+                                Err(error) => Err(error),
+                            };
+                            let rejection = match &first {
+                                Ok((parts, bytes))
+                                    if is_pre_execution_rejection_status(parts.status.as_u16())
+                                        && cache.endpoint().is_some_and(|endpoint| {
+                                            is_diagnostics_rejection_body(endpoint, bytes)
+                                        }) =>
+                                {
+                                    Some(parts.status.as_u16())
+                                }
+                                Err(error) => {
+                                    diagnostics_rejection_from_error(error, cache.endpoint())
+                                }
+                                _ => None,
+                            };
+                            if let (Some(fallback_req), Some(status)) = (fallback, rejection) {
+                                cache.mark_diagnostics_rejected();
+                                tracing::warn!(
+                                    provider = %client.provider,
+                                    status,
+                                    "provider rejected cache diagnostics; retrying once without diagnostics"
+                                );
+                                let response = client.inner.send::<_, Bytes>(fallback_req).await?;
+                                let (parts, body) = response.into_parts();
+                                return Ok::<_, http_client::Error>((parts, body.await?));
+                            }
+                            first
                         },
                         cancelled,
                     )
@@ -328,12 +517,19 @@ impl<H: HttpClientExt + Clone + 'static> HttpClientExt for MeteredHttpClient<H> 
                                 attempt.protocol,
                                 attempt.zero_usage_is_missing,
                                 request_id(&parts.headers),
-                            );
+                            )
+                            .with_diagnostic_endpoint(cache.response_endpoint());
                             facts.response(&bytes);
                             let pricing =
                                 attempt.record_cost(facts.evidence(), facts.delivered_speed());
+                            let diagnostics = cache.finish(&facts, &call_span);
                             let finalized = attempt
-                                .finish(facts.outcome, facts.evidence(), facts.request_id)
+                                .finish(
+                                    facts.outcome,
+                                    facts.evidence(),
+                                    facts.request_id,
+                                    diagnostics,
+                                )
                                 .await;
                             pricing.and(finalized).map_err(http_error)?;
                             let body: LazyBody<U> = Box::pin(async move { Ok(U::from(bytes)) });
@@ -445,20 +641,40 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
         // model call the stop reason belongs to.
         let call_span = tracing::Span::current();
         let (request, attempt) = self.prepare(request.map(Into::into)).await?;
-        let Some(attempt) = attempt else {
+        let Some((attempt, mut cache, fallback)) = attempt else {
             return self.inner.send_streaming(request).await;
         };
         let private = self.private();
         let inner = self.inner.clone();
+        let provider = self.provider.clone();
         // Keep connection establishment alive too: a timeout after provider
         // execution is unresolved evidence, not permission to release the hold.
         let (caller_alive, cancelled) = tokio::sync::oneshot::channel::<()>();
         let result = tokio::spawn(async move {
             let mut drain_deadline = None;
-            let response = drain_after_cancellation(inner.send_streaming(request), async {
-                let _ = cancelled.await;
-                drain_deadline = Some(tokio::time::Instant::now() + DRAIN_TIMEOUT);
-            })
+            let response = drain_after_cancellation(
+                async {
+                    let first = inner.send_streaming(request).await;
+                    let rejection = match &first {
+                        Err(error) => diagnostics_rejection_from_error(error, cache.endpoint()),
+                        Ok(_) => None,
+                    };
+                    if let (Some(fallback_req), Some(status)) = (fallback, rejection) {
+                        cache.mark_diagnostics_rejected();
+                        tracing::warn!(
+                            provider = %provider,
+                            status,
+                            "provider rejected cache diagnostics; retrying once without diagnostics"
+                        );
+                        return inner.send_streaming(fallback_req).await;
+                    }
+                    first
+                },
+                async {
+                    let _ = cancelled.await;
+                    drain_deadline = Some(tokio::time::Instant::now() + DRAIN_TIMEOUT);
+                },
+            )
             .await;
             let response = match response {
                 Ok(Ok(response)) => response,
@@ -476,10 +692,11 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
                 attempt.protocol,
                 attempt.zero_usage_is_missing,
                 request_id(&parts.headers),
-            );
+            )
+            .with_diagnostic_endpoint(cache.response_endpoint());
             let (tx, mut rx) = tokio::sync::mpsc::channel(8);
             tokio::spawn(async move {
-                let mut attempt = Some(attempt);
+                let mut attempt = Some((attempt, cache));
                 let mut decoder = SseDecoder::default();
                 let drain = async {
                     while let Some(chunk) = body.next().await {
@@ -487,7 +704,7 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
                             Ok(bytes) => {
                                 decoder.push(bytes, &mut facts);
                                 if facts.terminal
-                                    && let Some(attempt) = attempt.take()
+                                    && let Some((attempt, cache)) = attempt.take()
                                 {
                                     if let Some(reason) = facts.stop_reason.as_deref()
                                         && (!private || gemini_finish_reason_is_known(reason))
@@ -497,11 +714,13 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
                                     }
                                     let pricing = attempt
                                         .record_cost(facts.evidence(), facts.delivered_speed());
+                                    let diagnostics = cache.finish(&facts, &call_span);
                                     let finalized = attempt
                                         .finish(
                                             facts.outcome,
                                             facts.evidence(),
                                             facts.request_id.clone(),
+                                            diagnostics,
                                         )
                                         .await;
                                     if let Err(error) = pricing.and(finalized) {
@@ -526,13 +745,14 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
                     Some(deadline) => tokio::time::timeout_at(deadline, drain).await,
                     None => drain_after_cancellation(drain, tx.closed()).await,
                 };
-                if let Some(attempt) = attempt {
+                if let Some((attempt, _)) = attempt {
                     let activated = attempt.activated();
                     let result = attempt
                         .finish(
                             ProviderOutcome::Unknown,
                             UsageEvidence::Missing(UnresolvedReason::Interrupted),
                             facts.request_id,
+                            CallDiagnostics::default(),
                         )
                         .await;
                     if let Err(error) = result {
@@ -583,7 +803,14 @@ async fn finish_failure(attempt: Attempt, error: &http_client::Error) -> http_cl
         }
     }
     let pricing = attempt.record_cost(evidence, facts.delivered_speed());
-    let finalized = attempt.finish(outcome, evidence, facts.request_id).await;
+    let finalized = attempt
+        .finish(
+            outcome,
+            evidence,
+            facts.request_id,
+            CallDiagnostics::default(),
+        )
+        .await;
     pricing.and(finalized).map_err(http_error)
 }
 
@@ -591,10 +818,17 @@ async fn finish_failure(attempt: Attempt, error: &http_client::Error) -> http_cl
 /// absent counters with zeros and overlap cache/reasoning totals.
 struct Facts {
     protocol: WireProtocol,
+    endpoint: Option<DiagnosticEndpoint>,
     zero_usage_is_missing: bool,
     request_id: Option<ProviderRequestId>,
     usage: Option<Value>,
     service_tier: Option<String>,
+    /// The provider's id for its response (`msg_...`, `resp_...`), captured
+    /// only on validated official endpoints after format validation.
+    response_id: Option<String>,
+    /// The provider's own diagnosis of a prompt cache miss, captured only on
+    /// validated official endpoints.
+    provider_cache_miss: Option<ai_usage_core::ProviderCacheMiss>,
     /// Why the provider stopped generating, in its own words (`end_turn`,
     /// `refusal`, `max_output_tokens`, `STOP`, ...).
     stop_reason: Option<String>,
@@ -611,15 +845,23 @@ impl Facts {
     ) -> Self {
         Self {
             protocol,
+            endpoint: None,
             zero_usage_is_missing,
             request_id,
             usage: None,
             service_tier: None,
+            response_id: None,
+            provider_cache_miss: None,
             stop_reason: None,
             terminal: false,
             invalid: false,
             outcome: ProviderOutcome::Succeeded,
         }
+    }
+
+    fn with_diagnostic_endpoint(mut self, endpoint: Option<DiagnosticEndpoint>) -> Self {
+        self.endpoint = endpoint;
+        self
     }
 
     fn identify(&mut self, value: &Value) {
@@ -636,6 +878,7 @@ impl Facts {
         match serde_json::from_slice::<Value>(bytes) {
             Ok(value) => {
                 self.identify(&value);
+                self.note_response(&value);
                 self.service_tier = value
                     .get("service_tier")
                     .and_then(Value::as_str)
@@ -677,6 +920,7 @@ impl Facts {
             WireProtocol::Anthropic => match value.get("type").and_then(Value::as_str) {
                 Some("message_start") => {
                     self.identify(&value["message"]);
+                    self.note_response(&value["message"]);
                     self.usage = value.pointer("/message/usage").cloned();
                     if let Some(usage) = self.usage.as_mut().and_then(Value::as_object_mut) {
                         // message_start output is provisional, not final usage.
@@ -715,6 +959,7 @@ impl Facts {
                     value.get("type").and_then(Value::as_str),
                     Some("response.completed" | "response.incomplete" | "response.failed")
                 ) {
+                    self.note_response(&value["response"]);
                     self.service_tier = value
                         .pointer("/response/service_tier")
                         .and_then(Value::as_str)
@@ -763,6 +1008,22 @@ impl Facts {
         }
     }
 
+    /// Keep the validated id and cache diagnosis of a response object
+    /// (Anthropic's message, OpenAI's response) only on official endpoints.
+    fn note_response(&mut self, response: &Value) {
+        let Some(endpoint) = self.endpoint else {
+            return;
+        };
+        if let Some(id) = response
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| prompt_cache::valid_response_id(endpoint, id))
+        {
+            self.response_id = Some(id.to_owned());
+        }
+        self.provider_cache_miss = prompt_cache::provider_cache_miss(endpoint, response);
+    }
+
     fn note_stop_reason(&mut self, reason: Option<&Value>) {
         if let Some(reason) = reason.and_then(Value::as_str) {
             self.stop_reason = Some(reason.to_owned());
@@ -777,6 +1038,46 @@ impl Facts {
                 .and_then(Value::as_str)
         } else {
             self.service_tier.as_deref()
+        }
+    }
+
+    /// Served tier for telemetry diagnostics only; falls back to Anthropic's
+    /// `usage.service_tier` when `usage.speed` is absent without changing
+    /// pricing's [`Self::delivered_speed`].
+    fn diagnostic_service_tier(&self) -> Option<&str> {
+        self.delivered_speed().or_else(|| {
+            (self.protocol == WireProtocol::Anthropic)
+                .then(|| {
+                    self.usage
+                        .as_ref()
+                        .and_then(|usage| usage.get("service_tier"))
+                        .and_then(Value::as_str)
+                })
+                .flatten()
+        })
+    }
+
+    /// Whether the response carried cache-read evidence rather than omitting an
+    /// unsupported counter. Billing normalization treats absent optional fields
+    /// as zero, while diagnostics suppresses outcomes when an endpoint never
+    /// reports cache reads (e.g. Chat Completions without `prompt_tokens_details`).
+    /// Gemini uses Proto3 JSON, where zero `cachedContentTokenCount` is omitted
+    /// by protocol definition.
+    fn cache_read_reported(&self) -> bool {
+        let Some(usage) = self.usage.as_ref().and_then(Value::as_object) else {
+            return false;
+        };
+        match self.protocol {
+            WireProtocol::Anthropic => usage.contains_key("cache_read_input_tokens"),
+            WireProtocol::Responses => usage
+                .get("input_tokens_details")
+                .and_then(Value::as_object)
+                .is_some_and(|details| details.contains_key("cached_tokens")),
+            WireProtocol::ChatCompletions => usage
+                .get("prompt_tokens_details")
+                .and_then(Value::as_object)
+                .is_some_and(|details| details.contains_key("cached_tokens")),
+            WireProtocol::Gemini => true,
         }
     }
 

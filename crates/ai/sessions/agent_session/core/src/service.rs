@@ -58,6 +58,7 @@ use tracing::instrument::WithSubscriber as _;
 
 use bots_core::models::BotId;
 
+use super::agent_defaults::AgentDefaults;
 use super::coding_preferences::CodingPreferences;
 use super::connection::{RuntimeAttachment, RuntimeConnectionId};
 use super::error::{AgentSessionError, Result};
@@ -536,6 +537,19 @@ pub trait AgentSessionService: Send + Sync + 'static {
         &self,
         user_id: &MacroUserIdStr<'static>,
         preferences: CodingPreferences,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// The user's defaults for new conversations; neither mode has one until set.
+    fn user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<AgentDefaults>> + Send;
+
+    /// Replace the user's defaults for new conversations, after validating them.
+    fn set_user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        defaults: AgentDefaults,
     ) -> impl Future<Output = Result<()>> + Send;
 }
 
@@ -1618,6 +1632,22 @@ where
             .set_user_coding_preferences(user_id, preferences)
             .await
     }
+
+    async fn user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+    ) -> Result<AgentDefaults> {
+        self.repo.user_agent_defaults(user_id).await
+    }
+
+    async fn set_user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        defaults: AgentDefaults,
+    ) -> Result<()> {
+        defaults.validate()?;
+        self.repo.set_user_agent_defaults(user_id, defaults).await
+    }
 }
 
 async fn initial_prompt_for_rename<Folds>(
@@ -2575,6 +2605,21 @@ where
         self.repo
             .set_user_coding_preferences(user_id, preferences)
             .await
+    }
+
+    async fn user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+    ) -> Result<AgentDefaults> {
+        self.repo.user_agent_defaults(user_id).await
+    }
+
+    async fn set_user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        defaults: AgentDefaults,
+    ) -> Result<()> {
+        self.repo.set_user_agent_defaults(user_id, defaults).await
     }
 
     async fn delete(&self, id: AgentSessionId) -> Result<()> {

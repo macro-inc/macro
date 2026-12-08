@@ -204,15 +204,54 @@ messages, documents, or agent transcripts is not retroactively redacted.
 ## Settings and record labels
 
 Company and person headers show **Team** for their existing team visibility.
-Archive remains a separate lifecycle control. Restoring a company resumes its
-email sync unless an explicit team domain block remains; the web app has no
-separate company sync switch.
+Archive remains a separate lifecycle control. This compatibility release keeps
+its existing email-disable behavior. Restore resumes sharing unless an explicit
+team block remains, and already honors future mail-preserving archive markers.
+The web app has no separate company sync switch.
 
 CRM settings and the opt-in dialog call the team exclusions **Blocked domains**
 and the owner-only exclusions **My blocked domains**. The team list appears
 once on each surface, with any member adding and only admins or owners removing.
 Settings search targets these existing controls, not the retired team CRM switch.
-These labels do not change consent, exclusion rules, or member access.
+A company header's **Email blocked** action opens CRM settings when its domains
+match a team exclusion, including a parent domain, or its legacy sync bit is off.
+Personal exclusions alone do not mark the company as blocked for the team.
+
+The consolidation migration materializes non-archived sync-off company domains
+as explicit `crm_blocked_domains` entries, preserving existing entries and dates.
+It commits at most 500 domains per batch under the existing team privacy lock;
+it never rewrites companies or clears `email_sync`. That compatibility bit also
+vetoes contacts with personal addresses and companies without domains. The old
+sync API stays available for rolling deployment: disabling an active company
+also writes its domains to the list; enabling retains its existing exact-domain
+removal behavior. Adding a domain to an active sync-off company also adds its
+block. Union readers retain exclusions written by older instances after the
+migration has passed a company; these implicit-only entries keep their old
+company-linked lifetime until an updated writer materializes them. There is no
+web per-company sync control.
+
+Materialized entries have the same lifetime as any explicit team block: removing
+a company domain or archiving and restoring the company does not remove them.
+The active-company copy skips archives. This release does not set
+`archive_preserves_email` on new archives: it keeps the old archive write. If a
+later release has already marked an archive, repeat archive and restore preserve
+its exact sync bit, including zero-domain contact vetoes. Trash also retains the
+marker. This is the compatibility floor for the next release.
+
+Archive provenance rolls out in two releases. This release adds nullable
+`crm_blocked_domains.archive_company_id`, its partial index and FK, and teaches
+all explicit writers to clear provenance and restore to delete only sourced
+rows. Unmarked legacy archives retain their existing restore behavior. A follow-up
+release may activate mail-preserving archives and populate old archive-derived
+entries only after all services run this compatible code. It will set
+`archive_preserves_email` on new archives, leaving their sync bit and domain list
+untouched; admins can then read their eligible company threads while archived.
+Never roll back below this compatibility release after activation: an older
+binary ignores the marker and can lift a domainless contact veto on restore,
+and cannot distinguish explicit from archive-derived blocks. New archives are
+excluded from that backfill by `archive_preserves_email`.
+Contact vetoes remain scoped to the contact's addresses; a personal-provider
+address never becomes a team domain entry. Consent and access are unchanged.
 
 ## Consent and exclusions
 
@@ -260,9 +299,10 @@ These labels do not change consent, exclusion rules, or member access.
 - Adding a domain that covers an affected connected primary mailbox is refused
   with HTTP 400 and the usual `{ message }` validation response. Team blocks
   protect every current member, independent of consent or CRM viewing access;
-  personal blocks protect only the caller. Company sync-off and archive apply
-  the same guard because they also create domain exclusions. The SDK surfaces
-  the server explanation. A child of the mailbox domain is still permitted.
+  personal blocks protect only the caller. The legacy company sync-off API applies
+  the same guard because it creates domain exclusions. Unmarked archives still
+  apply that guard; retries of marked archives preserve eligibility and skip it.
+  The SDK surfaces the server explanation. A child of the mailbox domain is still permitted.
   Settings explain refusals at the input and report existing matches beside
   their entries, without removing them. Company-domain explanations note that
   own-domain colleagues are already skipped; personal-provider explanations
@@ -500,9 +540,10 @@ Contact address/parent edits, hides, company-hide cascades and sync deletion
 record source events in the same transaction, only for referenced targets.
 Imports of new IDs and metadata-only enrichment keep their existing write paths;
 there are no per-row source triggers. Direct SQL and future matching writers
-must use the same event hook. Existing mailbox teardown and company/contact
-visibility edits preserve the caller's statement timeout. Worker-owned metadata
-transactions retain their 15-second statement and 5-second lock limits.
+must use the same event hook. The source-event hook preserves its caller's
+statement timeout. Company archive/restore and legacy sync transactions use a
+15-second statement limit. Worker-owned metadata transactions retain their
+15-second statement and 5-second lock limits.
 The worker pages at most 100 raw saved-rule references before checking whether a
 revision is active, so inactive history cannot turn a miss into an
 unbounded scan. Reverse indexes live only on `crm_email_rule_contacts` and

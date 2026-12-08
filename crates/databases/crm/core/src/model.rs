@@ -46,6 +46,8 @@ pub struct CrmCompanyWithContacts {
     /// Contacts attached to this company, subject to the caller's
     /// `include_hidden` flag (non-admins get only visible contacts).
     pub contacts: Vec<CrmContact>,
+    /// Whether a team domain exclusion or legacy company veto blocks its mail.
+    pub email_blocked: bool,
 }
 
 /// A known external company tracked by a team (CRM-style record). A company
@@ -66,8 +68,7 @@ pub struct CrmCompany {
     /// Whether email sync is enabled for this company
     pub email_sync: bool,
     /// Whether the company is hidden from CRM listings for the owning
-    /// team. Display-only opt-out; setting it to `true` also forces
-    /// `email_sync = false` (see
+    /// team. Unmarked archives disable email; future marked archives preserve it (see
     /// [`crate::service::CrmService::set_company_hidden`]).
     pub hidden: bool,
     /// Earliest known email interaction with this company. Repository

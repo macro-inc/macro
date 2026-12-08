@@ -47,9 +47,6 @@ export const useSetCompanyHiddenMutation = (
 export const useSetContactHiddenMutation = (
   ...args: Parameters<CrmContext['hideContact']>
 ) => useCrmContext().hideContact(...args);
-export const useSetEmailSyncMutation = (
-  ...args: Parameters<CrmContext['setEmailSync']>
-) => useCrmContext().setEmailSync(...args);
 
 export const useCrmUserId = () => useCrmContext().userId;
 export const useCompanyEmailsQuery = (

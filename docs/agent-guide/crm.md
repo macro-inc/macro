@@ -431,7 +431,9 @@ Each domain row has **Remove** (on hover or focus on desktop, always on touch).
 Removing deletes no contact or mail; new mail
 from the domain is then filed as before it was added. The domain the company is
 named after can't be removed until the company is renamed, and only a team
-admin can remove a domain from a company whose email sync is off. The SDK
+admin can remove a domain from a company whose email sync is off. Removing a
+company domain leaves its **Blocked domains** entry in place until an admin
+removes that entry in CRM settings. The SDK
 (`company.addDomain`, `company.removeDomain`), `PUT`/`DELETE
 /crm/companies/{id}/domains` and the `AddCompanyDomain` and
 `RemoveCompanyDomain` agent tools do the same.
@@ -767,6 +769,21 @@ pasted into an editor it becomes a pipeline mention (see
 [CRM pipeline mentions](documents.md#crm-pipeline-mentions)). On mobile, team
 access is in the **Team** tab.
 
+Company pipelines include the read-only **Last Interaction** date field in their
+schema, table, Sort and Filter controls. Existing company pipelines acquire it
+once on opening; it is appended after their current columns. It matches Companies:
+the latest eligible incoming or outgoing CRM email interaction, initially the
+creation time for a manually created company. It does not track pipeline edits,
+tasks, notes or calls. Renaming preserves its values; deleting keeps it removed.
+Choose descending for newest first; the default sort is unchanged. Contact and
+generic pipelines do not acquire this field. Record access controls the values:
+without full company access, including hidden and private restrictions, they are
+blank and behave as empty during server-side filtering and sorting before paging.
+A failed legacy-schema upgrade leaves the pipeline readable and retries on a later
+read. Verify that two simultaneous first opens create just one column. Activity
+sort/filter projection shares a 15-second request budget and fails the query on
+overrun rather than returning a partially sorted or filtered page.
+
 A **Generic** pipeline needs no company or contact. It starts like a new database,
 with one optional **Name** text column and no Stage, Owner or Revenue. Name is an
 ordinary column, so it can be renamed, retyped or deleted; add any columns and
@@ -972,7 +989,7 @@ the default stages and Email sync.
 
 Company and person overview headers show **Team**, using the sharing dialog’s
 visibility badge. It describes record access, not email contribution; archived
-records also retain their separate **Archived** status.
+records also retain their separate **Archived** status. A company’s **Email blocked** action opens CRM settings when a team domain block or legacy veto applies. A person whose company has the legacy sync veto shows **Email blocked**; a personal-address veto never blocks other senders on the same provider.
 
 CRM access does not require contributing email. The banner **Your emails aren’t
 contributing to CRM** opens **Review and opt in**. The dialog's **Your email

@@ -33,6 +33,7 @@ import type {
   DeleteEmailFilterParams,
   DeleteScheduledDraftParams,
   Discovery,
+  DraftReplyBody,
   DraftReplyErrorBody,
   DraftReplyOrigins,
   DraftReplyResponse,
@@ -5356,11 +5357,14 @@ export const getDraftReplyUrl = (threadId: string) => {
 
 export const draftReply = async (
   threadId: string,
+  draftReplyBody: DraftReplyBody,
   options?: RequestInit
 ): Promise<draftReplyResponse> => {
   const res = await fetch(getDraftReplyUrl(threadId), {
     ...options,
     method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(draftReplyBody),
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
