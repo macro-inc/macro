@@ -14,15 +14,20 @@ import type { Shrink } from './attachment.ts';
  */
 export const shrinkTimeoutMs = 30_000;
 
+export class ImageFitTimeoutError extends Error {
+  readonly code = 'IMAGE_FIT_TIMEOUT';
+
+  constructor(ms: number) {
+    super(`the image took over ${ms / 1000}s to fit`);
+  }
+}
+
 /** `shrink`, refused once it has taken `ms`: a hung fit is an image that can't be viewed, not a silent script. */
 export const bounded =
   (shrink: Shrink, ms = shrinkTimeoutMs): Shrink =>
   (bytes) =>
     new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error(`the image took over ${ms / 1000}s to fit`)),
-        ms
-      );
+      const timer = setTimeout(() => reject(new ImageFitTimeoutError(ms)), ms);
       shrink(bytes).then(
         (shrunk) => {
           clearTimeout(timer);

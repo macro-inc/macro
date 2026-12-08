@@ -1,9 +1,9 @@
 import { fill } from '../../prompt/fill.ts';
 import type { Conversation, Entry, Queued } from './entry.ts';
 import passedOnText from './passed-on.md' with { type: 'text' };
-import rescueLabelText from './rescue-label.md' with { type: 'text' };
 import replyText from './reply.md' with { type: 'text' };
 import rescueText from './rescue.md' with { type: 'text' };
+import rescueLabelText from './rescue-label.md' with { type: 'text' };
 
 /** Where to show typing, and to reply: top level in a DM, else the message's thread. */
 export const threadOf = (
