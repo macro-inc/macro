@@ -3,7 +3,6 @@
  */
 
 import uFuzzy from '@leeoniya/ufuzzy';
-import { differenceInMilliseconds } from 'date-fns';
 import type { Accessor } from 'solid-js';
 import type { DateValue } from './date';
 import {
@@ -117,16 +116,33 @@ function extractTimestamp(
   return item.updatedAt ?? item.lastInteraction ?? null;
 }
 
+/** Timestamp strings past this many are forgotten together; the bound only
+ * caps memory. */
+const REMEMBERED_TIMESTAMPS = 50_000;
+const parsedTimestamps = new Map<string, number>();
+
+/** A timestamp's epoch milliseconds. Rows carry ISO strings, and ranking reads
+ * every row's on every keystroke, so each string is parsed once. */
+function timestampMs(timestamp: DateValue): number {
+  if (typeof timestamp !== 'string') return timestamp.getTime();
+  const known = parsedTimestamps.get(timestamp);
+  if (known !== undefined) return known;
+  const ms = new Date(timestamp).getTime();
+  if (parsedTimestamps.size >= REMEMBERED_TIMESTAMPS) parsedTimestamps.clear();
+  parsedTimestamps.set(timestamp, ms);
+  return ms;
+}
+
 function calculateTimeScore(
   timestamp: DateValue | null,
-  config: FreshSortConfigWithDefaults,
-  now: Date
+  timeDecayFactor: number,
+  maxAgeMs: number,
+  nowMs: number
 ): number {
   if (timestamp == null) return 0;
 
-  const ageMs = Math.max(0, differenceInMilliseconds(now, timestamp));
+  const ageMs = Math.max(0, nowMs - timestampMs(timestamp));
   if (!Number.isFinite(ageMs)) return 0;
-  const maxAgeMs = parsedDurationToMilliseconds(config.maxAge);
 
   if (ageMs >= maxAgeMs) {
     return 0;
@@ -134,7 +150,7 @@ function calculateTimeScore(
 
   // exponential decay: e^(-decay * normalizedAge)
   const normalizedAge = ageMs / maxAgeMs;
-  return Math.exp(-config.timeDecayFactor * normalizedAge);
+  return Math.exp(-timeDecayFactor * normalizedAge);
 }
 
 export function normalizeFuzzyScore(
@@ -197,11 +213,11 @@ function namesEveryParticipant(normalizedName: string, term: string): boolean {
   );
 }
 
-function containsEveryTerm(normalizedText: string, term: string): boolean {
-  return term
-    .split(/[\s,]+/)
-    .filter(Boolean)
-    .every((word) => normalizedText.includes(word));
+function containsEveryTerm(
+  normalizedText: string,
+  termWords: readonly string[]
+): boolean {
+  return termWords.every((word) => normalizedText.includes(word));
 }
 
 /** The `nameMatchRank` of a name that starts with the query; higher ranks match more closely. */
@@ -318,15 +334,18 @@ function freshSort<T>(
   // A row keeps the same score in every window and corpus.
   const maxFuzzyScore = 100;
 
-  const now = new Date();
+  // Read once per ranking pass, not once per row.
+  const nowMs = Date.now();
+  const maxAgeMs = parsedDurationToMilliseconds(finalConfig.maxAge);
   const scoredResults: FreshSortResult<T>[] = filterResults.map((result) => {
     const timestampInfo = getTimestamp(result.original);
     const rawScore = result.score === Infinity ? maxFuzzyScore : result.score;
     const fuzzyScore = normalizeFuzzyScore(rawScore, maxFuzzyScore);
     const timeScore = calculateTimeScore(
       extractTimestamp(timestampInfo, finalConfig.useViewedAt),
-      finalConfig,
-      now
+      finalConfig.timeDecayFactor,
+      maxAgeMs,
+      nowMs
     );
 
     const textForBrevity = result.string || '';
@@ -404,6 +423,8 @@ export function createFreshSearch<T>({
     const prepared = nameQuery(query);
     const trimmedQuery = prepared.term;
     const term = trimmedQuery;
+    // Split once per pass: every row is checked for the query's words.
+    const termWords = term.split(/[\s,]+/).filter(Boolean);
     const foundByAddress = new Set<T>();
     const getNameMatchRank = (item: T) => {
       const name = normalizeNameText(getDisplayName(item));
@@ -417,7 +438,7 @@ export function createFreshSearch<T>({
         finalConfig.rankNameMatchesFirst &&
         nameRank === 0 &&
         !foundByAddress.has(item) &&
-        !containsEveryTerm(normalizeNameText(getName(item)), term)
+        !containsEveryTerm(normalizeNameText(getName(item)), termWords)
       )
         nameRank = -1;
       const namesParticipants =

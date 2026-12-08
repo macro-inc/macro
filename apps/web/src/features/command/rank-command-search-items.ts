@@ -129,6 +129,7 @@ function prioritizeInternalPeople<T extends CommandMenuItem>(
   let run: T[] = [];
   let runGroup: number | undefined;
   const flushRun = () => {
+    if (run.length === 0) return;
     ordered.push(
       ...run.filter((item) => item.bucket !== 'crm_contact'),
       ...run.filter((item) => item.bucket === 'crm_contact')

@@ -77,6 +77,7 @@ import {
   createMobileFullTextSearch,
 } from '../queries/mobile-full-text-search';
 import { useCommandServiceSearch } from '../queries/service-search';
+import { sameRankInput } from '../rank-command-search-items';
 import { createSearchingLine } from '../views/searching-line';
 import { createMobileSearchEntry } from './create-mobile-search-entry';
 import { createSearchPagination } from './create-search-pagination';
@@ -207,12 +208,21 @@ function MobileNameResults(props: {
     )
   );
   useDatabaseDiscoverySync(() => true);
-  const incoming = createMemo(() => {
+  const listed = createMemo(() => {
     const leaveOut = props.leaveOut();
-    const items = leaveOut
+    return leaveOut
       ? source.items().filter((item) => !leaveOut.includes(item.bucket))
       : source.items();
-    return source.rankItems(items, props.query());
+  });
+  // Sources republish equal rows (a cache answer that matches the rows
+  // already listed, a contact list read again); those need no new ranking.
+  const rankInput = createMemo(listed, undefined, { equals: sameRankInput });
+  const ranked = createMemo(() => source.rankItems(rankInput(), props.query()));
+  // Pagination and scroll restoration take each new list for a finished
+  // page, even one that added no row, so every republish lists anew.
+  const incoming = createMemo(() => {
+    listed();
+    return [...ranked()];
   });
   const itemKey = (item: QuickAccessItem) =>
     commandSearchResultKey(item, props.accountId);
