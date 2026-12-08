@@ -208,19 +208,93 @@ it('adds a Status column and its board in one batch when nothing can group', asy
   ]);
 });
 
-it('shows a change ahead of the answer and reloads what is stored when refused', async () => {
-  const view = stored();
-  const { client, views, applyCrmPipelineOps, cached } = setup([view]);
+it('shows a change ahead of the answer and restores the saved view even when refetch fails', async () => {
+  const saved = stored({
+    query: {
+      ...allRecords.query,
+      sort: [{ column: 'company', direction: 'ascending' }],
+    },
+  });
+  const { client, views, applyCrmPipelineOps, cached } = setup([saved]);
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   applyCrmPipelineOps.mockImplementation(() => {
-    expect(cached()?.[0]?.name).toBe('Renamed');
+    expect(cached()?.[0]?.query.sort).toEqual([
+      { column: 'revenue', direction: 'descending' },
+    ]);
     return errAsync([
-      { code: 'INVALID_OP', message: 'Refused', refusal: null },
+      { code: 'CONTENDED', message: 'Pipeline is busy', refusal: null },
     ]);
   });
-  const result = await views.update(view, { name: 'Renamed' });
+  const result = await views.update(saved, {
+    query: {
+      ...saved.query,
+      sort: [{ column: 'revenue', direction: 'descending' }],
+    },
+  });
   expect(result.isErr()).toBe(true);
+  // Restored before the caller sees the error, even without a successful refetch.
+  expect(cached()?.[0]).toEqual(saved);
   expect(invalidate).toHaveBeenCalledWith({
     queryKey: crmKeys.pipelineTable(pipeline.id).queryKey,
   });
+});
+
+it('preserves an earlier saved update when a queued follow-up update fails', async () => {
+  const initial = stored({ name: 'Original' });
+  const renamed = { ...initial, name: 'Renamed' };
+  const { views, applyCrmPipelineOps, cached } = setup([initial]);
+  const first = Promise.withResolvers<AppliedOps>();
+  applyCrmPipelineOps
+    .mockReturnValueOnce(ResultAsync.fromSafePromise(first.promise))
+    .mockReturnValueOnce(
+      errAsync([
+        { code: 'CONTENDED', message: 'Pipeline is busy', refusal: null },
+      ])
+    );
+
+  const firstUpdate = views.update(initial, { name: 'Renamed' });
+  const secondUpdate = views.update(renamed, {
+    query: {
+      ...renamed.query,
+      sort: [{ column: 'revenue', direction: 'descending' }],
+    },
+  });
+
+  expect(cached()?.[0]?.name).toBe('Renamed');
+  expect(cached()?.[0]?.query.sort).toEqual([
+    { column: 'revenue', direction: 'descending' },
+  ]);
+
+  first.resolve({
+    results: [
+      {
+        kind: 'view',
+        table: 'records',
+        view: initial.id,
+        tableVersion: 2,
+        change: { kind: 'updated', view: renamed },
+      },
+    ],
+    changes: [],
+  });
+
+  expect((await firstUpdate).isOk()).toBe(true);
+  expect((await secondUpdate).isErr()).toBe(true);
+  expect(cached()?.[0]).toEqual(renamed);
+});
+
+it('restores a view in its original position when removal is refused', async () => {
+  const first = stored({ id: 'first', name: 'First' });
+  const second = stored({ id: 'second', name: 'Second' });
+  const { views, applyCrmPipelineOps, cached } = setup([first, second]);
+  applyCrmPipelineOps.mockImplementation(() => {
+    expect(cached()).toEqual([second]);
+    return errAsync([
+      { code: 'CONTENDED', message: 'Pipeline is busy', refusal: null },
+    ]);
+  });
+
+  const result = await views.remove(first);
+  expect(result.isErr()).toBe(true);
+  expect(cached()).toEqual([first, second]);
 });

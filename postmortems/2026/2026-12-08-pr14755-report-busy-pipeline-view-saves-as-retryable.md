@@ -6,11 +6,12 @@ area: "crm"
 crates:
   - "web"
   - "docs"
-  - "crm_core"
-  - "crm_outbound"
+  - "crm"
   - "backend_integration_tests"
 paths:
   - "apps/docs/product/crm.mdx"
+  - "apps/web/src/features/crm/queries/pipeline-views.test.ts"
+  - "apps/web/src/features/crm/queries/pipeline-views.ts"
   - "apps/web/src/features/database/core/write-failure.ts"
   - "apps/web/src/lib/service-clients/service-storage/databases.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/databases.ts"
@@ -51,9 +52,11 @@ absence of a visible notice was not reproduced.
 
 Return the existing typed contention error for ordinary pipeline writes and
 preserve it through the web transport. The existing view-failure toast now
-explains that the view is busy and asks the person to try again. Do not alter
-lock strength, timeout, authorization or the stored view on rejection. Trace
-whether the write guard encountered contention.
+explains that the view is busy and asks the person to try again, and failed
+pipeline view mutations restore the last confirmed view immediately in cache
+before invalidating so a timed-out refetch cannot leave an unsaved optimistic
+sort on screen. Do not alter lock strength, timeout, authorization or the stored
+view on rejection. Trace whether the write guard encountered contention.
 
 ## How it was found
 
@@ -66,8 +69,10 @@ pipeline lifecycle row. A controlled local reader lock reproduced the empty
 The HTTP regression holds a real conflicting row lock, expects typed 503,
 checks that the old saved sort survives, and retries successfully after release.
 It fails with 500 without the fix. The transport regression fails when 503 is
-classified as a generic HTTP error. The bounded-pool regression confirms timed
-out readers and writers release their connections.
+classified as a generic HTTP error. The view-cache regressions confirm a failed
+update or removal restores the last confirmed view even without a refetch while
+preserving earlier saved edits in a queued sequence. The bounded-pool regression
+confirms timed out readers and writers release their connections.
 
 ## Prior art
 
