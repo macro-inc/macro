@@ -22,6 +22,7 @@ import type { Accessor } from 'solid-js';
 import { scheduledActionKeys } from './keys';
 import { routineTargetKind } from './routine-draft';
 import { routineAppsRefusal } from './run-refusal';
+import { toRunChain } from './run-resource';
 
 const QUERY_REFETCH_BEHAVIOR = {
   refetchOnMount: 'always' as const,
@@ -121,6 +122,42 @@ export function useScheduleHistoryQuery(
   enabled: Accessor<boolean>
 ) {
   return useQuery(() => scheduleHistoryQueryOptions(scheduleId(), enabled()));
+}
+
+// Cached past unmount; closes over the resolved ids only.
+function runCascadeQueryOptions(
+  scheduleId: string | undefined,
+  runId: string | undefined
+) {
+  return queryOptions({
+    queryKey: scheduledActionKeys.runCascade({
+      scheduleId: scheduleId ?? '__none__',
+      runId: runId ?? '__none__',
+    }).queryKey,
+    enabled: Boolean(scheduleId && runId),
+    queryFn: async () =>
+      toRunChain(
+        await throwOnErr(
+          async () =>
+            await scheduledActionClient.getRunCascade({
+              scheduleId: scheduleId!,
+              runId: runId!,
+            })
+        )
+      ),
+    ...QUERY_REFETCH_BEHAVIOR,
+  });
+}
+
+/**
+ * The chain of routines a run (or a "Not started" record) belongs to. Runs
+ * recorded before chains have none, and the server answers 404.
+ */
+export function useRunCascadeQuery(
+  scheduleId: Accessor<string | undefined>,
+  runId: Accessor<string | undefined>
+) {
+  return useQuery(() => runCascadeQueryOptions(scheduleId(), runId()));
 }
 
 // Cached past unmount; closes over the resolved schedule id only.

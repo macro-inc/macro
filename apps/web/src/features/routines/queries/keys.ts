@@ -20,6 +20,10 @@ export const scheduledActionKeys = createQueryKeys('scheduledAction', {
   history: (params: { scheduleId: string }) => ({
     queryKey: [params.scheduleId, 'history'],
   }),
+  /** A run's chain of routines, by the run's (or "Not started" record's) id. */
+  runCascade: (params: { scheduleId: string; runId: string }) => ({
+    queryKey: [params.scheduleId, 'cascade', params.runId],
+  }),
   codeUpgrades: (params: { scheduleId: string }) => ({
     queryKey: [params.scheduleId, 'code-upgrades'],
   }),

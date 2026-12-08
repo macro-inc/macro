@@ -12,6 +12,10 @@ import {
   readAiUsageLimitError,
 } from '../ai-usage-limit';
 import { type ROUTINE_APPS_ERROR, readRoutineAppsError } from './routine-apps';
+import {
+  type ROUTINE_CASCADE_ERROR,
+  readRoutineCascadeError,
+} from './routine-cascade';
 
 /** Draft failures the dialog words on its own, beside usage limits. */
 export type DraftErrorCode =
@@ -31,15 +35,17 @@ async function draftErrorResponseHandler(
   return aiUsageErrorResponseHandler(response);
 }
 
-/** Why a run didn't start: usage limits, and the routine's apps. */
+/** Why a run didn't start: usage limits, the routine's apps, and chains. */
 export type RunErrorCode =
   | typeof AI_USAGE_LIMIT_ERROR
-  | typeof ROUTINE_APPS_ERROR;
+  | typeof ROUTINE_APPS_ERROR
+  | typeof ROUTINE_CASCADE_ERROR;
 
 async function runErrorResponseHandler(response: Response) {
   return (
     (await readAiUsageLimitError(response)) ??
     (await readRoutineAppsError(response)) ??
+    (await readRoutineCascadeError(response)) ??
     statusError(response.status)
   );
 }
@@ -81,6 +87,7 @@ import type {
   RegenerationCooldown,
   RoutineSuggestions,
   RoutineTemplate,
+  RunCascadeResponse,
   ScheduledAction,
   ScheduledActionResponse,
   SetScheduledActionEnabled,
@@ -235,6 +242,16 @@ export const scheduledActionClient = {
   listHistory: async (args: { scheduleId: string }) =>
     scheduledActionFetch<ExecutionRecordResponse[]>(
       `/scheduled-actions/${args.scheduleId}/history`,
+      { method: 'GET' }
+    ),
+
+  /**
+   * A run's chain of routines: its first run and every run started, or kept
+   * from starting, since. `runId` is a run's id or a "Not started" record's.
+   */
+  getRunCascade: async (args: { scheduleId: string; runId: string }) =>
+    scheduledActionFetch<RunCascadeResponse>(
+      `/scheduled-actions/${args.scheduleId}/runs/${args.runId}/cascade`,
       { method: 'GET' }
     ),
 
