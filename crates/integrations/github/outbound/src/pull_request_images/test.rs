@@ -360,3 +360,48 @@ async fn a_refused_token_mint_is_not_upstream() {
         "{error:?}"
     );
 }
+
+#[tokio::test]
+async fn github_throttling_the_installation_lookup_is_upstream() {
+    let server = MockServer::start().await;
+    let mut installations = MockGithubSyncRepo::new();
+    installations.expect_get_installation_sources().never();
+    Mock::given(method("GET"))
+        .and(path("/repos/owner/repo/installation"))
+        .respond_with(ResponseTemplate::new(429).set_body_string("{}"))
+        .mount(&server)
+        .await;
+    let tokens = InstallationTokenService::new(
+        InstallationTokenConfig {
+            client_id: "Iv1.testclient".to_owned(),
+            private_key_pem: include_str!(
+                "../../../core/src/service/installation_tokens/test_key.pem"
+            )
+            .to_owned(),
+        },
+        installations,
+        GithubSyncClientImpl::with_api_base_url(server.uri()),
+    );
+    let reader = GithubPullRequestImageClient::with_origins(tokens, server.uri(), server.uri());
+
+    let error = reader
+        .read(
+            &user(),
+            &pull_request(),
+            PullRequestBody::Description,
+            attachment(),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            GithubPullRequestImageError::Upstream(UpstreamError {
+                failure: UpstreamFailure::RateLimited { .. },
+                ..
+            })
+        ),
+        "{error:?}"
+    );
+}

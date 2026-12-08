@@ -39,7 +39,7 @@ fn upstream(failure: UpstreamFailure) -> GithubError {
 }
 
 /// A request that got no usable answer from GitHub.
-fn transport_error(error: reqwest::Error) -> GithubError {
+pub(crate) fn transport_error(error: reqwest::Error) -> GithubError {
     tracing::error!(error=?error, "request to github failed");
     upstream(UpstreamFailure::from_transport(&error))
 }

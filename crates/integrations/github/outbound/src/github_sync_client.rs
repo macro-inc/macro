@@ -121,7 +121,7 @@ impl GithubSyncClientImpl {
             .json(&body)
             .send()
             .await
-            .map_err(|e| GithubError::Internal(e.into()))?;
+            .map_err(crate::github_oauth_client::transport_error)?;
 
         // GitHub throttling or failing is upstream, so callers can tell it from our own errors.
         if !response.status().is_success() {
@@ -371,7 +371,7 @@ impl GithubSyncClient for GithubSyncClientImpl {
             .header("X-GitHub-Api-Version", "2022-11-28")
             .send()
             .await
-            .map_err(|e| GithubError::Internal(e.into()))?;
+            .map_err(crate::github_oauth_client::transport_error)?;
 
         // Not installed and not visible to our App look the same from here, and
         // both mean the same thing to a caller: no token is coming.
@@ -379,15 +379,13 @@ impl GithubSyncClient for GithubSyncClientImpl {
             return Ok(None);
         }
 
-        let status = response.status();
-        if !status.is_success() {
-            let error_body = response
-                .text()
-                .await
-                .unwrap_or_else(|_| "unknown error".to_string());
-            return Err(GithubError::Internal(anyhow::anyhow!(
-                "failed to look up a repository installation (status {status}): {error_body}"
-            )));
+        // GitHub throttling or failing is upstream, so callers can tell it from our own errors.
+        if !response.status().is_success() {
+            return Err(crate::github_oauth_client::unexpected_response(
+                response,
+                "failed to look up a repository installation",
+            )
+            .await);
         }
 
         let installation: InstallationResponse = response
