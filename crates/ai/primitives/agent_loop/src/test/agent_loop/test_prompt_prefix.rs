@@ -21,7 +21,7 @@ use crate::model::router::ModelRouter;
 use crate::types::{AssistantMessagePart, ChatMessage, ChatMessageContent, Role};
 use crate::{
     GeminiReplay, GeminiReplaySession, ModelSpeed, PromptSection, ReasoningEffort, Session,
-    SystemPrompt,
+    SystemPrompt, ToolResultLimit,
 };
 use ai_toolset::tool_search::{SearchToolsResponse, ToolMatch};
 use ai_toolset::{
@@ -226,6 +226,8 @@ struct Conversation {
     history: Vec<ChatMessage>,
     /// Gemini's saved signatures, one entry per earlier prompt.
     gemini_saved: Vec<Option<GeminiReplay>>,
+    /// Cuts long results, live and replayed, as the runtime does.
+    tool_results: ToolResultLimit,
     requests: Vec<CachedRequest>,
     /// The resets the case expects, by the index of the request they precede.
     resets: Vec<(usize, Reset)>,
@@ -244,6 +246,7 @@ impl Conversation {
             integrations: Vec::new(),
             history: Vec::new(),
             gemini_saved: Vec::new(),
+            tool_results: ToolResultLimit::default(),
             requests: Vec::new(),
             resets: Vec::new(),
         }
@@ -286,7 +289,8 @@ impl Conversation {
             .with_model(self.model)
             .with_reasoning_effort(self.effort)
             .with_speed(self.speed)
-            .unwrap();
+            .unwrap()
+            .with_tool_result_limit(self.tool_results.clone());
         let toolset: Arc<dyn AiToolSet<()> + Send + Sync> =
             Arc::new(SessionTools::new(self.integrations.clone()));
         let gemini_replay = (self.provider == Provider::Gemini).then(|| {
@@ -326,7 +330,10 @@ impl Conversation {
             attachments: None,
         });
         let stream = session
-            .send_message(crate::to_rig_messages(&self.history))
+            .send_message(crate::to_rig_messages_limited(
+                &self.history,
+                &self.tool_results,
+            ))
             .await
             .unwrap();
         let collected = util::collect(stream).await;
@@ -334,9 +341,9 @@ impl Conversation {
         assert_eq!(self.transport.unanswered(), 0, "the turn ended early");
         let requests = self.transport.requests();
         assert_eq!(requests.len() - sent_before, scripted);
-        for (url, body) in &requests[sent_before..] {
+        for (path, body) in &requests[sent_before..] {
             self.requests
-                .push(CachedRequest::of(self.provider, url, body));
+                .push(CachedRequest::of(self.provider, path, body));
         }
 
         // Persist the turn as the runtime does: the prompt, then the
@@ -365,13 +372,19 @@ impl Conversation {
 
     /// Replace the conversation so far with a summary of it.
     fn compact(&mut self) {
-        self.history = vec![ChatMessage {
-            content: ChatMessageContent::Text(
-                "<conversation_summary>The user edited a deck.</conversation_summary>".to_owned(),
-            ),
-            role: Role::User,
-            attachments: None,
-        }];
+        self.history = vec![
+            ChatMessage {
+                content: ChatMessageContent::Text(
+                    "The earlier conversation was summarized to keep it within your context."
+                        .to_owned(),
+                ),
+                role: Role::User,
+                attachments: None,
+            },
+            assistant(vec![AssistantMessagePart::Text {
+                text: "The user looked up a.".to_owned(),
+            }]),
+        ];
         self.gemini_saved = vec![None];
         self.expect(Reset::Compaction);
     }
@@ -379,6 +392,12 @@ impl Conversation {
     /// Every request extends the one before it, except where the case expects
     /// a reset, and each expected reset is real.
     fn assert_prefix_kept(&self) {
+        for (position, reset) in &self.resets {
+            assert!(
+                *position < self.requests.len(),
+                "{reset:?} expected before a request that was never sent"
+            );
+        }
         for (index, pair) in self.requests.windows(2).enumerate() {
             let (earlier, later) = (&pair[0], &pair[1]);
             let at = index + 1;
@@ -725,7 +744,7 @@ async fn anthropic_second_turn_after_tools_loaded() {
 }
 
 #[tokio::test]
-#[ignore = "no fix yet: the catalog is declared upfront, so a new integration's tools change `tools`; then connected_integrations rewrites the system prompt between turns; flip by passing the frozen value and announcing the change in the prompt"]
+#[ignore = "fixed by wolf/cache-fixed-tools and wolf/cache-reasoning-replay: the deferred catalog grows in `tools`, and connected_integrations rewrites the system prompt between turns"]
 async fn anthropic_integration_connected_between_turns() {
     integration_connected_between_turns(Provider::Anthropic).await;
 }

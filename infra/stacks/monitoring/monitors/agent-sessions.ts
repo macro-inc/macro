@@ -2,9 +2,10 @@
 // and tool failures.
 //
 // The prompt-cache monitor reads `macro.genai.prompt_cache.outcome` (hit,
-// partial_miss or miss) and `macro.genai.prompt_cache.derived_reason` on
-// model-call spans, recorded by agent_loop's metered calls. Renaming either,
-// or a reason value, empties it.
+// partial_miss or miss), `macro.genai.prompt_cache.derived_reason` and
+// `macro.genai.prompt_cache.changed_section` on model-call spans, recorded by
+// agent_loop's metered calls. Renaming any of them, or a reason value,
+// empties it. Apply it only once that telemetry is deployed.
 //
 // New resources, not adopted from the UI, so they are not `protect`ed.
 //
@@ -170,12 +171,15 @@ const TOOL_FAILURES_WARNING = '14';
 // A call that missed the cache because the request rewrote what the session
 // had already sent: its tools, its system prompt or its earlier messages.
 // First calls, model, tier and effort switches, and provider-side misses
-// (`unexplained`: eviction, TTL, routing) are expected and left out.
-const CACHE_BREAKS = `outcome IN (miss,partial_miss),reason IN (tools_changed,system_changed,history_changed)`;
+// (`unexplained`: eviction, TTL, routing) are expected and left out. The
+// first call after a compaction counts as `history_changed` until the
+// telemetry names compaction itself; compactions are rare enough to stay
+// under the warning.
+const CACHE_BREAKS = `outcome IN (miss,partial_miss) AND reason IN (tools_changed,system_changed,history_changed)`;
 const CACHE_BREAKS_TITLE = 'Agent model calls breaking the prompt cache (%)';
 const CACHE_BREAKS_CRITICAL = '3';
 const CACHE_BREAKS_WARNING = '1';
-const CACHE_BREAKS_QUERY = `100 * sum:macro.agent.chat.prompt_cache{${ENV},${CACHE_BREAKS}}.as_count() / sum:macro.agent.chat.prompt_cache{${ENV}}.as_count()`;
+const CACHE_BREAKS_QUERY = `100 * sum:macro.agent.chat.prompt_cache{${ENV} AND ${CACHE_BREAKS}}.as_count() / sum:macro.agent.chat.prompt_cache{${ENV}}.as_count()`;
 
 function timeseries(
   title: string,
@@ -305,7 +309,7 @@ export const agentSessionsDashboard = new datadog.Dashboard('agent-sessions', {
       thresholdGraph({
         // 4-hour sums, as the monitor evaluates them.
         title: CACHE_BREAKS_TITLE,
-        query: `100 * sum:macro.agent.chat.prompt_cache{${ENV},${CACHE_BREAKS}}.as_count().rollup(sum, 14400) / sum:macro.agent.chat.prompt_cache{${ENV}}.as_count().rollup(sum, 14400)`,
+        query: `100 * sum:macro.agent.chat.prompt_cache{${ENV} AND ${CACHE_BREAKS}}.as_count().rollup(sum, 14400) / sum:macro.agent.chat.prompt_cache{${ENV}}.as_count().rollup(sum, 14400)`,
         critical: CACHE_BREAKS_CRITICAL,
         warning: CACHE_BREAKS_WARNING,
       }),
@@ -314,7 +318,7 @@ export const agentSessionsDashboard = new datadog.Dashboard('agent-sessions', {
         [
           {
             name: 'misses',
-            query: `sum:macro.agent.chat.prompt_cache{${ENV},outcome IN (miss,partial_miss)} by {reason,section}.as_count()`,
+            query: `sum:macro.agent.chat.prompt_cache{${ENV} AND outcome IN (miss,partial_miss)} by {reason,section}.as_count()`,
           },
         ],
         'misses'
@@ -438,7 +442,7 @@ prodMonitor('agent-tool-failures', {
 // Within a session every request extends the one before it
 // (.agents/rules/ai/prompt-cache.md), so once the known breaks are fixed a
 // call that rewrites its prefix is a regression: one rewrite of a 150k-token
-// session costs about $11. Before those fixes, about 1 call in 10 broke the
+// GPT-6 Astra ultrafast session costs about $11. Before those fixes, about 1 call in 10 broke the
 // cache, so this fires until they deploy.
 prodMonitor('agent-prompt-cache-breaks', {
   title: CACHE_BREAKS_TITLE,

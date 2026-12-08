@@ -170,82 +170,54 @@ fn gemini_sse(n: usize, reply: &Reply) -> String {
     format!("data: {event}\n\n")
 }
 
-/// What a provider reads of one request for its cache: the settings that
-/// pick a cache of their own, and the cached content in the order the
-/// provider reads it, one labeled item per tool, system block and message.
+/// What a provider reads of one request for its cache: every setting outside
+/// the cached content (any of which can pick a cache of its own), and the
+/// cached content in the order the provider reads it, one labeled item per
+/// tool, system block and message, as the bytes it was sent as.
 pub(super) struct CachedRequest {
     pub(super) settings: Value,
-    pub(super) items: Vec<(String, Value)>,
+    pub(super) items: Vec<(String, String)>,
 }
 
 impl CachedRequest {
-    pub(super) fn of(provider: Provider, url: &str, body: &Value) -> Self {
-        let mut items = Vec::new();
-        let mut section = |name: &str, value: &Value| {
-            let entries = match value {
-                Value::Null => Vec::new(),
-                Value::Array(entries) => entries.clone(),
-                other => vec![other.clone()],
-            };
-            for (index, entry) in entries.into_iter().enumerate() {
-                items.push((format!("{name}[{index}]"), entry));
-            }
-        };
-        let settings = match provider {
-            // Where a cache breakpoint sits is not part of what is cached.
+    pub(super) fn of(provider: Provider, path: &str, body: &Value) -> Self {
+        let mut settings = body.clone();
+        let sections: &[&str] = match provider {
             Provider::Anthropic => {
-                let mut body = body.clone();
-                strip_cache_control(&mut body);
-                section("tools", &body["tools"]);
-                section("system", &body["system"]);
-                section("messages", &body["messages"]);
-                json!([
-                    body["model"],
-                    body["thinking"],
-                    body["output_config"],
-                    body["speed"]
-                ])
+                // Where a cache breakpoint sits is not part of what is cached.
+                strip_cache_control(&mut settings);
+                &["tools", "system", "messages"]
             }
             Provider::Responses => {
-                section("tools", &body["tools"]);
-                section("instructions", &body["instructions"]);
-                section("input", &body["input"]);
-                json!([body["model"], body["service_tier"], body["reasoning"]])
+                // Some models bill `instructions` uncached on every call.
+                assert!(body.get("instructions").is_none(), "{body}");
+                &["tools", "input"]
             }
-            Provider::ChatCompletions => {
-                section("tools", &body["tools"]);
-                section("messages", &body["messages"]);
-                json!([
-                    body["model"],
-                    body["service_tier"],
-                    body["reasoning_effort"]
-                ])
-            }
-            // The model is in the URL; tools come as one declarations list.
-            Provider::Gemini => {
-                let declarations: Vec<Value> = body["tools"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|tool| tool["functionDeclarations"].as_array().cloned())
-                    .flatten()
-                    .collect();
-                section("tools", &Value::Array(declarations));
-                section("systemInstruction", &body["systemInstruction"]);
-                section("contents", &body["contents"]);
-                let model = url.split('?').next().unwrap_or(url);
-                json!([model, body["generationConfig"]["thinkingConfig"]])
-            }
+            Provider::ChatCompletions => &["tools", "messages"],
+            Provider::Gemini => &["tools", "systemInstruction", "contents"],
         };
+        let mut items = Vec::new();
+        for name in sections {
+            let entries = match settings.as_object_mut().unwrap().remove(*name) {
+                None => Vec::new(),
+                Some(Value::Array(entries)) => entries,
+                Some(other) => vec![other],
+            };
+            for (index, entry) in entries.iter().enumerate() {
+                items.push((format!("{name}[{index}]"), entry.to_string()));
+            }
+        }
+        // Gemini names the model in the path.
+        settings["path"] = json!(path);
         Self { settings, items }
     }
 
     /// Items in the tools and system sections.
-    pub(super) fn standing(&self) -> Vec<&(String, Value)> {
+    pub(super) fn standing(&self) -> Vec<&(String, String)> {
         self.items
             .iter()
             .filter(|(label, _)| {
-                ["tools[", "system[", "instructions[", "systemInstruction["]
+                ["tools[", "system[", "systemInstruction["]
                     .iter()
                     .any(|section| label.starts_with(section))
             })

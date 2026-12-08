@@ -13,7 +13,7 @@ alwaysApply: false
 Providers cache a request as a byte prefix in the order tools, system,
 messages. Changing anything before the newest message rewrites the whole
 conversation at the uncached price: one changed tool or system line on a
-150k-token session costs about $11.
+150k-token GPT-6 Astra ultrafast session costs about $11.
 
 - Never change a session's tools, system prompt or earlier messages between
   its calls or turns: no tool registered mid-session, no system section

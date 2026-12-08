@@ -192,7 +192,7 @@ pub(crate) async fn drive(session: &mut Session, prompt: &str) -> Collected {
     collect(stream).await
 }
 
-/// A provider stand-in: records each request's URL and body, and answers each
+/// A provider stand-in: records each request's path and body, and answers each
 /// with the next scripted SSE body, or fails the request once the script runs
 /// out.
 #[derive(Clone, Debug, Default)]
@@ -218,7 +218,7 @@ impl ScriptedProvider {
         self.responses.lock().unwrap().len()
     }
 
-    /// Each request's URL and body, in the order sent.
+    /// Each request's path and body, in the order sent.
     pub(crate) fn requests(&self) -> Vec<(String, Value)> {
         self.requests.lock().unwrap().clone()
     }
@@ -255,9 +255,9 @@ impl HttpClientExt for ScriptedProvider {
     where
         T: Into<Bytes> + Send,
     {
-        let url = request.uri().to_string();
+        let path = request.uri().path().to_owned();
         let body = serde_json::from_slice(&request.into_body().into()).unwrap();
-        self.requests.lock().unwrap().push((url, body));
+        self.requests.lock().unwrap().push((path, body));
         let Some(sse) = self.responses.lock().unwrap().pop_front() else {
             return Err(http_client::Error::StreamEnded);
         };
