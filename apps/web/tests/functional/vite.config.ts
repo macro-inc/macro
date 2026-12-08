@@ -44,6 +44,7 @@ export default defineConfig(async (environment) => {
       rolldownOptions: {
         input: {
           emailDraftReply: resolve(directory, 'email-draft-reply/index.html'),
+          crmContactEmail: resolve(directory, 'crm-contact-email/index.html'),
           pipelineViewSettings: resolve(
             directory,
             'pipeline-view-settings/index.html'

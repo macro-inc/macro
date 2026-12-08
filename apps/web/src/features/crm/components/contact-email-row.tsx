@@ -27,8 +27,6 @@ export function ContactEmailRow(props: {
     <RecordValueRow
       value={props.email}
       icon={EnvelopeIcon}
-      primary={props.primary}
-      primaryLabel={t('crm.primaryEmail')}
       manageable={props.manageable}
       busy={props.busy}
       size={props.size}

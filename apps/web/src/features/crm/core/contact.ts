@@ -75,11 +75,25 @@ export function contactArchived(
 /** What an email edit does with the address it names. */
 export type ContactEmailChange = 'add' | 'remove' | 'primary';
 
+/**
+ * Returns `values` with `primary` first, preserving the relative order of the
+ * rest. Returns the same array when `primary` is already first or absent.
+ */
+export function orderPrimaryFirst(
+  values: string[],
+  primary: string | null | undefined
+): string[] {
+  if (!primary || values.length <= 1) return values;
+  const index = values.indexOf(primary);
+  if (index <= 0) return values;
+  return [values[index], ...values.slice(0, index), ...values.slice(index + 1)];
+}
+
 /** Every address of a contact, primary first, whichever source loaded it. */
 export function contactEmails(
   contact: Pick<CrmContact, 'email' | 'emails'>
 ): string[] {
-  if (contact.emails) return contact.emails;
+  if (contact.emails) return orderPrimaryFirst(contact.emails, contact.email);
   return contact.email ? [contact.email] : [];
 }
 
