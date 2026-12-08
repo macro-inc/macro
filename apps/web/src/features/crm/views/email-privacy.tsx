@@ -83,7 +83,7 @@ function OpenArchivedCompanyButton(props: {
   );
 }
 
-function DomainBlocklist(props: {
+export function DomainBlocklist(props: {
   source: PrivacySource;
   scope: EmailBlockScope;
   onOpenCompany?: () => void;
@@ -221,6 +221,17 @@ function DomainBlocklist(props: {
               onInput={(e) =>
                 setInput({ domain: e.currentTarget.value, error: undefined })
               }
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || event.defaultPrevented) return;
+                // Escape cancels a composition before it leaves the field. Safari
+                // reports that key as not composing; its key code still marks it.
+                if (event.isComposing || event.keyCode === 229) return;
+                event.preventDefault();
+                event.currentTarget.blur();
+                event.currentTarget
+                  .closest<HTMLElement>('[data-settings-panel]')
+                  ?.focus({ preventScroll: true });
+              }}
             />
             <Button
               type="submit"

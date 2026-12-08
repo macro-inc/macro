@@ -374,3 +374,37 @@ test('cancels a pending target when the user navigates in the settings sidebar w
   await expect(navItem).toBeFocused();
   await expect(input).not.toBeFocused();
 });
+
+test('escapes out of the focused add-domain field to the panel and then closes settings, without affecting other fields', async ({
+  page,
+}) => {
+  await openFixture(page, 1280, 720);
+
+  // Reveal focuses the real DomainBlocklist add-domain input.
+  await page
+    .getByRole('button', { name: 'Open blocked domains target' })
+    .click();
+  const input = page.getByLabel('Domain to block for the team');
+  await expect(input).toBeFocused();
+  await expect(input).toBeInViewport();
+
+  // First Escape leaves the add-domain input and focuses the settings panel.
+  await page.keyboard.press('Escape');
+  await expect(input).not.toBeFocused();
+  await expect(page.locator('[data-settings-panel]')).toBeFocused();
+  await expect(page.getByTestId('escape-count')).toHaveText('0');
+
+  // Second Escape reaches the settings Escape handler and closes settings.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('escape-count')).toHaveText('1');
+
+  // Ordinary settings text fields keep their existing behavior on Escape.
+  await page
+    .getByRole('button', { name: 'Remount CRM with blocked domains' })
+    .click();
+  const otherInput = page.getByLabel('Other settings text field');
+  await otherInput.focus();
+  await page.keyboard.press('Escape');
+  await expect(otherInput).toBeFocused();
+  await expect(page.getByTestId('escape-count')).toHaveText('1');
+});
