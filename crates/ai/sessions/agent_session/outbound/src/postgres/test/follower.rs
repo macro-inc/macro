@@ -114,6 +114,7 @@ async fn an_assignment_session_is_followed_by_its_owner_from_creation(pool: PgPo
         let session = create_session(
             &repo,
             CreateAgentSessionParams {
+                cascade: None,
                 origin,
                 ..new_session(bot_id, Some(thread), Some(message))
             },
@@ -139,6 +140,7 @@ async fn a_mention_session_is_followed_by_nobody(pool: PgPool) {
     let session = create_session(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: trigger_context::TriggerOrigin::Mentioned {
                 by: trigger_context::origin::Caller::Person {
                     user: user_id(OWNER),

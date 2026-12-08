@@ -159,6 +159,10 @@ pub struct OpenSession {
     pub runtime: AgentRuntimeConfig,
     /// The mention or assignment that requested the session.
     pub origin: SessionOrigin,
+    /// The routine run's cascade the triggering change was part of, from its
+    /// event's envelope: the session keeps it, so its work stays in the
+    /// run's chain.
+    pub cascade: Option<agent_attribution::Cascade>,
 }
 
 /// How a bot's sessions get a runtime — the closed set of first-party

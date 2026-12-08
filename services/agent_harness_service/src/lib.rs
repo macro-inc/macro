@@ -628,7 +628,8 @@ pub async fn run() -> anyhow::Result<()> {
             pool.clone(),
             config.macro_api_token_issuer.as_ref(),
             config.macro_api_token_private_secret_key.as_ref(),
-        ),
+        )
+        .with_session_cascades(Arc::new(session_repo.clone())),
         macro_mcp_endpoint(&McpServiceUrl::new()?).context("MCP service endpoint is not a URL")?,
         // The one gate on cleartext: a local stack's mcp-service is dialed
         // across the compose bridge, where TLS would be theater. Everywhere
@@ -1013,6 +1014,7 @@ pub async fn run() -> anyhow::Result<()> {
                 gate: owner_tool_gate.clone(),
                 endpoints: code_mode::sdk_endpoints()?,
                 scopes: Arc::clone(&session_scopes),
+                cascades: Arc::new(session_repo.clone()),
             }),
             execution_store,
             execution_turns,
@@ -2445,6 +2447,7 @@ pub async fn run() -> anyhow::Result<()> {
             PgHarnessRepo::new(pool.clone()),
         ),
         routine_sessions::RoutineConnectedApps::new(Arc::clone(&connectors_service)),
+        Arc::new(session_repo.clone()),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
     let coding_agents = coding_agents::router(
@@ -2469,7 +2472,8 @@ pub async fn run() -> anyhow::Result<()> {
             draining_sessions.clone(),
             (*harness).clone(),
             routine_sessions::RoutineConnectedApps::new(Arc::clone(&connectors_service)),
-        ),
+        )
+        .with_cascades(Arc::new(session_repo.clone())),
         session_repo.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
@@ -3188,7 +3192,12 @@ pub async fn run() -> anyhow::Result<()> {
                         Some(bot_id) => runtime_directory.runtime_for(bot_id).await?,
                         None => None,
                     };
-                    let routed = match route_agent_trigger(trigger_event, runtime, &static_file_links) {
+                    let routed = match route_agent_trigger(
+                        trigger_event,
+                        runtime,
+                        &static_file_links,
+                        event.event().cascade,
+                    ) {
                         Ok(routed) => routed,
                         Err(skipped) => {
                             // Info, not debug: a skip is the last visible trace

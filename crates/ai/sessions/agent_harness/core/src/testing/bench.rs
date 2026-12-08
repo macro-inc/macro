@@ -87,6 +87,7 @@ pub fn staff_sender() -> MacroUserIdStr<'static> {
 pub fn open_command() -> OpenSession {
     let thread_id = macro_uuid::generate_uuid_v7();
     OpenSession {
+        cascade: None,
         bot_id: BotId::new_from_uuid(macro_uuid::generate_uuid_v7()),
         runtime: AgentRuntimeConfig {
             kind: AgentKind::SandboxedCoder,

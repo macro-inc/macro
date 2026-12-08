@@ -8,6 +8,7 @@ version = "0.1.0"
 test-utils = ["agent_session_core/test-utils", "bot_id/test-utils"]
 
 [dependencies]
+agent_attribution = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 agent-client-protocol = { workspace = true }
 agent_api_keys_core = { workspace = true }

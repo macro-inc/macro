@@ -28,6 +28,8 @@ agent_session_id = { workspace = true }
 ai_admission = { workspace = true, default-features = false, optional = true }
 ai_usage_core = {workspace = true, default-features = false}
 anyhow = { workspace = true }
+agent_attribution = { workspace = true }
+async-trait = { workspace = true }
 bot_id = { workspace = true }
 bots_core = { workspace = true }
 chrono = { workspace = true }

@@ -121,6 +121,7 @@ pub(super) fn new_session(
     originating_message_id: Option<Uuid>,
 ) -> CreateAgentSessionParams {
     CreateAgentSessionParams {
+        cascade: None,
         billing: Default::default(),
         origin: trigger_context::TriggerOrigin::Unknown,
         purpose: agent_session_core::model::SessionPurpose::Standalone,
@@ -1112,6 +1113,7 @@ async fn recent_for_owner_returns_the_owners_newest_sessions(pool: PgPool) {
     let someone_else = create_session(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: trigger_context::TriggerOrigin::Unknown,
             purpose: agent_session_core::model::SessionPurpose::Standalone,
             owner_id: Owner::User(user_id(OTHER_OWNER)),
@@ -1429,6 +1431,7 @@ async fn sessions_record_who_started_them_and_where_they_show(pool: PgPool) {
     let managed = create_session(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: trigger_context::TriggerOrigin::Unknown,
             purpose: agent_session_core::model::SessionPurpose::Routine {
                 visibility: SessionVisibility::Unlisted,
@@ -1443,6 +1446,7 @@ async fn sessions_record_who_started_them_and_where_they_show(pool: PgPool) {
     let shown = create_session(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: trigger_context::TriggerOrigin::Unknown,
             purpose: agent_session_core::model::SessionPurpose::Routine {
                 visibility: SessionVisibility::Listed,
@@ -1456,6 +1460,7 @@ async fn sessions_record_who_started_them_and_where_they_show(pool: PgPool) {
     let dispatched = create_session(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: trigger_context::TriggerOrigin::Unknown,
             purpose: agent_session_core::model::SessionPurpose::Dispatched,
             ..new_session(bot_id, None, None)

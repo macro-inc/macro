@@ -60,6 +60,7 @@ pub fn route_agent_trigger(
     event: AgentTriggerTopicEvent,
     runtime: Option<AgentRuntimeConfig>,
     links: &StaticFileLinks,
+    cascade: Option<agent_attribution::Cascade>,
 ) -> Result<RoutedTrigger, Skipped> {
     let trigger_origin = match &event {
         AgentTriggerTopicEvent::New(new) => new.origin(),
@@ -83,6 +84,7 @@ pub fn route_agent_trigger(
             Ok(RoutedTrigger::Command(
                 event.session_id,
                 HarnessCommand::ConversationMessage(OpenSession {
+                    cascade,
                     bot_id: event.bot_id,
                     runtime,
                     origin: SessionOrigin::Mention(MentionOrigin {
@@ -106,6 +108,7 @@ pub fn route_agent_trigger(
             Ok(RoutedTrigger::Command(
                 AgentSessionId::new(),
                 HarnessCommand::Open(OpenSession {
+                    cascade,
                     bot_id: assigned.bot_id,
                     runtime,
                     origin: SessionOrigin::TaskAssignment(TaskAssignmentOrigin {
@@ -145,6 +148,7 @@ pub fn route_agent_trigger(
             Ok(RoutedTrigger::Command(
                 AgentSessionId::new(),
                 HarnessCommand::Open(OpenSession {
+                    cascade,
                     bot_id,
                     runtime,
                     origin: SessionOrigin::Mention(MentionOrigin {

@@ -30,6 +30,7 @@ fn owner() -> MacroUserIdStr<'static> {
 
 fn params(id: AgentSessionId) -> CreateAgentSessionParams {
     CreateAgentSessionParams {
+        cascade: None,
         billing: Default::default(),
         origin: trigger_context::TriggerOrigin::Unknown,
         purpose: agent_session_core::model::SessionPurpose::Standalone,

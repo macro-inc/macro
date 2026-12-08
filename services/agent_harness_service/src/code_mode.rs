@@ -110,6 +110,9 @@ pub struct RunCredentials {
     pub gate: Arc<dyn NativeToolGate>,
     pub endpoints: SdkEndpoints,
     pub scopes: Arc<dyn SessionScopes>,
+    /// The routine run's cascade a session works in: a routine run's Ask AI
+    /// session, or one a run's change opened, signs it on every run.
+    pub cascades: Arc<dyn agent_session_core::cascades::SessionCascades>,
 }
 
 /// Which narrower scope a session's code runs in, decided where its
@@ -237,6 +240,16 @@ impl ExecutionCredentials for RunCredentials {
     ) -> Result<IssuedRun, CodeModeError> {
         let actor = approve_run(self.gate.as_ref(), identity, source, &cancel).await?;
         let scope = scope_of(self.scopes.as_ref(), identity.session.as_uuid()).await?;
+        // Fails closed: unread, the session's writes would look like no
+        // run's, and a cycle through it would go unseen.
+        let cascade = self
+            .cascades
+            .cascade(identity.session.as_uuid())
+            .await
+            .map_err(|error| {
+                tracing::error!(?error, "could not read a session's routine cascade");
+                CodeModeError::Unavailable
+            })?;
         let correlation = self
             .correlations
             .create(
@@ -263,7 +276,7 @@ impl ExecutionCredentials for RunCredentials {
                     id: correlation,
                     scope,
                 }),
-                None,
+                cascade,
             )
             .await
             .map_err(|error| {

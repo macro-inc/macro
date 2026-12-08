@@ -399,10 +399,10 @@ async fn consume<Events: TriggerEvents>(
                     tracing::Span::current().record("macro.event.type", decoded.event_type);
 
                     if let Some(posted) = &decoded.posted {
-                        process_message_event(trigger, publisher, &readers.channel_types, &readers.discussions, posted).await?;
+                        decoded.in_cascade(process_message_event(trigger, publisher, &readers.channel_types, &readers.discussions, posted)).await?;
                     }
                     if let Some(assignment) = &decoded.assignment {
-                        process_task_assignment(trigger, publisher, messages, task_context, &readers.people, &readers.fanout, assignment).await?;
+                        decoded.in_cascade(process_task_assignment(trigger, publisher, messages, task_context, &readers.people, &readers.fanout, assignment)).await?;
                     }
                     if let Some(added) = &decoded.project_task {
                         project_assignments.process(added, &readers.fanout).await?;

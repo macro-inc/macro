@@ -34,6 +34,25 @@ pub struct DecodedTrigger {
     pub assignment: Option<TaskAssignment>,
     /// A task joining a project, which inherits the project's agents.
     pub project_task: Option<ProjectTaskAdded>,
+    /// The routine run's cascade the record's change was part of, from its
+    /// envelope: the sessions it opens keep it.
+    pub cascade: Option<agent_attribution::Cascade>,
+}
+
+impl DecodedTrigger {
+    /// Run the record's work inside its routine run's cascade, so the
+    /// session-opening events it publishes carry it on their envelopes. Only
+    /// the cascade: the consumer's own writes are not the run's.
+    pub async fn in_cascade<F: Future>(&self, work: F) -> F::Output {
+        agent_attribution::context::scope_event(
+            agent_attribution::context::EventAttribution {
+                cascade: self.cascade,
+                ..Default::default()
+            },
+            work,
+        )
+        .await
+    }
 }
 
 /// A topic collection whose records may carry a committed post.
@@ -73,6 +92,7 @@ impl TriggerEvents for MessageTriggerEvents {
         };
         DecodedTrigger {
             event_id: envelope.event_id,
+            cascade: envelope.cascade,
             event_type,
             posted,
             assignment: None,
@@ -100,6 +120,7 @@ fn property_trigger(event: PropertyMacroEvent) -> DecodedTrigger {
     };
     DecodedTrigger {
         event_id: envelope.event_id,
+        cascade: envelope.cascade,
         event_type,
         posted: None,
         assignment,

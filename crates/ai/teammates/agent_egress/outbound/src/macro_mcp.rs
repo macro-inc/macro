@@ -270,6 +270,9 @@ pub struct MacroApiTokenSigner {
     pool: sqlx::PgPool,
     issuer: String,
     private_key: String,
+    /// Where a session's routine cascade is read, so the tokens its
+    /// sandbox's MCP calls carry sign it.
+    cascades: Option<std::sync::Arc<dyn agent_session_core::cascades::SessionCascades>>,
 }
 
 /// How long a minted token lives. Short on purpose - the cache re-mints
@@ -289,7 +292,19 @@ impl MacroApiTokenSigner {
             pool,
             issuer: issuer.into(),
             private_key: private_key.into(),
+            cascades: None,
         }
+    }
+
+    /// Sign a session's routine cascade on the tokens minted for it
+    /// ([`MacroApiTokens::mint`]), read through `cascades`.
+    #[must_use]
+    pub fn with_session_cascades(
+        mut self,
+        cascades: std::sync::Arc<dyn agent_session_core::cascades::SessionCascades>,
+    ) -> Self {
+        self.cascades = Some(cascades);
+        self
     }
 }
 
@@ -507,6 +522,16 @@ impl MacroApiTokens for MacroApiTokenSigner {
         agent: BotId,
         session: uuid::Uuid,
     ) -> Result<String, EgressError> {
+        // The cache is keyed by session, so this is read once per session's
+        // token, not per call.
+        let cascade = match &self.cascades {
+            Some(cascades) => cascades.cascade(session).await.map_err(|error| {
+                EgressError::Internal(rootcause::report!(
+                    "could not read a session's routine cascade: {error}"
+                ))
+            })?,
+            None => None,
+        };
         self.mint_for_agent(
             owner,
             MINTED_TOKEN_LIFETIME_SECONDS,
@@ -514,7 +539,7 @@ impl MacroApiTokens for MacroApiTokenSigner {
             None,
             Some(session),
             None,
-            None,
+            cascade,
         )
         .await
     }

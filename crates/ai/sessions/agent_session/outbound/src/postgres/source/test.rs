@@ -30,6 +30,7 @@ async fn a_session_is_created_with_its_source_and_deleted_with_it(pool: PgPool) 
     let session = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: TriggerOrigin::Mentioned {
                 by: Caller::Person { user: user() },
                 message_id,
@@ -86,6 +87,7 @@ async fn a_failed_session_create_leaves_no_source(pool: PgPool) {
     let refused = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             id: existing.id,
             origin: TriggerOrigin::Requested { by: user() },
             ..new_session(bot, None, None)
@@ -162,6 +164,7 @@ async fn an_agent_and_its_lineage_read_back_as_stored(pool: PgPool) {
     let session = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: origin.clone(),
             ..new_session(bot, None, None)
         },
@@ -196,6 +199,7 @@ async fn a_session_an_agent_opens_is_one_deeper_than_the_session_it_acted_from(p
     let asked = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: TriggerOrigin::Requested { by: user() },
             ..new_session(bot, None, None)
         },
@@ -216,6 +220,7 @@ async fn a_session_an_agent_opens_is_one_deeper_than_the_session_it_acted_from(p
     let child = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: assigned_by_agent(asked.id, "task-1"),
             ..new_session(bot, None, None)
         },
@@ -225,6 +230,7 @@ async fn a_session_an_agent_opens_is_one_deeper_than_the_session_it_acted_from(p
     let grandchild = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: assigned_by_agent(child.id, "task-2"),
             ..new_session(bot, None, None)
         },
@@ -234,6 +240,7 @@ async fn a_session_an_agent_opens_is_one_deeper_than_the_session_it_acted_from(p
     let unattributed = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: TriggerOrigin::TaskAssigned {
                 by: Caller::Agent(AgentActor {
                     bot,
@@ -250,6 +257,7 @@ async fn a_session_an_agent_opens_is_one_deeper_than_the_session_it_acted_from(p
     let dispatched = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: TriggerOrigin::Dispatched {
                 on_behalf_of: user(),
             },

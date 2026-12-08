@@ -238,6 +238,8 @@ impl<Directory: CodingAgentDirectory, Sessions: RoutineSessions, Updates: Coding
             let prepared = self
                 .sessions
                 .prepare(PrepareRoutineSession {
+                    // A dispatch from a routine run's work stays in its chain.
+                    cascade: agent_attribution::context::current_cascade(),
                     billing: Default::default(),
                     instructions: None,
                     selection: ValidateRoutineSession {

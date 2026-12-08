@@ -40,6 +40,7 @@ pub fn router<Bots, Harness, Sessions, Broker, Repo, S, Auth>(
     sessions: Sessions,
     external_requests: BrokerExternalSessionRequests<Broker, Repo>,
     apps: RoutineConnectedApps<S>,
+    cascades: Arc<dyn agent_session_core::cascades::SessionCascades>,
     authorization: MacroAuthorizationState<Auth>,
 ) -> Router
 where
@@ -58,7 +59,8 @@ where
         sessions,
         harness,
         apps,
-    );
+    )
+    .with_cascades(cascades);
     routine_sessions_router(RoutineSessionsState::new(Arc::new(service), authorization))
 }
 

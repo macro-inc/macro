@@ -1308,6 +1308,7 @@ where
     ) -> Result<(SessionEnding, Option<&'static str>), RoutineSessionError> {
         self.sessions
             .prepare(PrepareRoutineSession {
+                cascade: None,
                 selection: ValidateRoutineSession {
                     owner: action.owner.clone(),
                     bot_id: action.bot_id,

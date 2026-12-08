@@ -13,6 +13,7 @@ async fn view_router_with_log(log: Vec<agent_session_core::model::AgentSessionLo
     let repo = InMemoryAgentSessionRepo::new();
     repo.extend_log(log);
     repo.create(CreateAgentSessionParams {
+        cascade: None,
         billing: Default::default(),
         origin: trigger_context::TriggerOrigin::Unknown,
         purpose: agent_session_core::model::SessionPurpose::Standalone,

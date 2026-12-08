@@ -279,6 +279,7 @@ impl Fixture {
 
     fn prepare(&self) -> PrepareRoutineSession {
         PrepareRoutineSession {
+            cascade: None,
             billing: Default::default(),
             instructions: None,
             origin: trigger_context::TriggerOrigin::Unknown,
@@ -672,6 +673,7 @@ async fn a_routine_app_must_be_connected_to_save_and_to_run() {
     assert_eq!(
         fx.service
             .prepare(PrepareRoutineSession {
+                cascade: None,
                 origin: trigger_context::TriggerOrigin::Unknown,
                 selection,
                 ..fx.prepare()
