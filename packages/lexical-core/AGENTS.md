@@ -33,7 +33,8 @@ explicit unlinks and canvas text.
   typed numbering resets to 1.
 - Images under list items export through `listItemImage`; add it to any new set
   with image transformers. Indented pipe tables import as top-level tables that
-  end the list.
+  end the list. GitHub images among text, in links or in cells import from
+  `<m-inline-image>` (`INLINE_IMAGE`); table cell sets need it too.
 - `PROMPT_LANGUAGE` (`prompt`) code blocks are hidden from generic language
   menus; editors that opt in offer it themselves.
 - Notion database occurrences are counted per container across recursive

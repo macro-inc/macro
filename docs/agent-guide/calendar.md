@@ -388,6 +388,8 @@ scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
 When the calendar opens, and when its view changes, only the visible slot builds
 its grid; the others follow one per idle moment while the pager is still,
 nearest first. A view change keeps the date shown and the hour scrolled to.
+Switching between Agenda and a grid view swaps only the view area, keeping the
+workspace and sidebar mounted (and preserving the date and scrolled hour).
 Next, Previous and Today build their slot before it paints; a swipe builds a
 slot on the first scroll sample that shows any of it. Every built slot renders
 its real dated grid throughout gestures and loading. FullCalendar
