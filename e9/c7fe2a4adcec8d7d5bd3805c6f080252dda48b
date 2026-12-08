@@ -1,0 +1,25 @@
+apps/web/src/lib/core/component/LexicalMarkdown/collaboration/parked-document-writes.test.ts
+  s_c6497c2eed73cd::t_ae45fd82eeea20 7,33,84,115,133,143
+  s_c6497c2eed73cd::t_d400f1425d5ec0 53-58,119-122
+  s_c6497c2eed73cd::t_a351aa76573b47 1-2,8-32,34-52,59-83,85-107,116-118,123-132,134-142,144-182
+  s_c6497c2eed73cd::t_c1637e9ca9188a 3-6,108-111,113-114
+  s_c6497c2eed73cd::t_34cd9fc43a0b89 112
+apps/web/src/lib/core/component/LexicalMarkdown/collaboration/CollabProvider.tsx
+  s_c6497c2eed73cd::t_0dd2cc1cc273f5 77,132-145,239-241,243-247,375-377
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e9c7fe2a4adcec8d7d5bd3805c6f080252dda48b",
+  "prompts": {},
+  "sessions": {
+    "s_c6497c2eed73cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f29fbe23-e97a-462c-8f5a-e8d3e11f9012",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+apps/web/src/features/block-agent/ui/ActivityLine.tsx
+  s_c6497c2eed73cd::t_da0f486001fd04 1,4,39-40
+apps/web/src/features/channel/Channel/ThreadList.tsx
+  s_c6497c2eed73cd::t_848a5f7b65f6bf 1-4,456
+  s_c6497c2eed73cd::t_69efa15d525e86 168
+  s_c6497c2eed73cd::t_da0f486001fd04 160-163,642-643,670-674
+  s_c6497c2eed73cd::t_e720f42a5539f7 200,286,355,358,735,753,764,877,879
+  s_c6497c2eed73cd::t_673c2faa9a5a0c 164
+apps/web/src/features/channel/Call/ChannelCallTab.tsx
+  s_c6497c2eed73cd::t_21d59b9776d167 152-153
+  s_c6497c2eed73cd::t_848a5f7b65f6bf 3
+apps/web/src/components/app/split-layout/tests/pane-activity.test.ts
+  s_c6497c2eed73cd::t_848a5f7b65f6bf 54-59
+apps/web/src/features/block-agent/component/parts/TextPart.tsx
+  s_c6497c2eed73cd::t_da0f486001fd04 3,23-30
+apps/web/src/features/block-agent/component/Transcript.tsx
+  s_c6497c2eed73cd::t_da0f486001fd04 10,51-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6632d0ca30d1b6c002debd6e0ddc8656d94c0cc7",
+  "prompts": {},
+  "sessions": {
+    "s_c6497c2eed73cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f29fbe23-e97a-462c-8f5a-e8d3e11f9012",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

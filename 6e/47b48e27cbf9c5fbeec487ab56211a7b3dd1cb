@@ -1,0 +1,35 @@
+apps/web/src/lib/queries/agent-session/changes.ts
+  s_c6497c2eed73cd::t_7c92db6f4bbc07 47-49
+  s_c6497c2eed73cd::t_38323428f13204 15
+apps/web/src/lib/queries/agent-session/code-execution.ts
+  s_c6497c2eed73cd::t_7c92db6f4bbc07 14-17
+  s_c6497c2eed73cd::t_98335cb74f222d 5
+apps/web/src/lib/queries/reminders/email-followup.ts
+  s_c6497c2eed73cd::t_7c92db6f4bbc07 58
+  s_c6497c2eed73cd::t_800b7e399f3b54 14
+apps/web/src/lib/queries/email/scheduled.ts
+  s_c6497c2eed73cd::t_7c92db6f4bbc07 68-70
+  s_c6497c2eed73cd::t_4e5beec70fc733 6
+apps/web/src/lib/queries/pane-poll.ts
+  s_c6497c2eed73cd::t_7c92db6f4bbc07 1-29
+apps/web/src/lib/queries/email/read-receipts.ts
+  s_c6497c2eed73cd::t_7c92db6f4bbc07 9,44-46
+apps/web/src/components/app/split-layout/pane-activity.ts
+  s_c6497c2eed73cd::t_9a5d9fe0a33d2a 83-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6e47b48e27cbf9c5fbeec487ab56211a7b3dd1cb",
+  "prompts": {},
+  "sessions": {
+    "s_c6497c2eed73cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f29fbe23-e97a-462c-8f5a-e8d3e11f9012",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

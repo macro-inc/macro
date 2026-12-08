@@ -1,0 +1,23 @@
+apps/web/src/lib/core/component/LexicalMarkdown/collaboration/remote-cursor.tsx
+  s_c6497c2eed73cd::t_f12215479ca56d 1,21,212-221,223-227
+apps/web/src/lib/core/component/LexicalMarkdown/collaboration/CollabProvider.tsx
+  s_c6497c2eed73cd::t_e4c26eecf5042e 1
+  s_c6497c2eed73cd::t_f12215479ca56d 221-263
+  s_c6497c2eed73cd::t_d50d150143274c 264
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8677e586815d2ea675b6808e701e2329d35f9dac",
+  "prompts": {},
+  "sessions": {
+    "s_c6497c2eed73cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f29fbe23-e97a-462c-8f5a-e8d3e11f9012",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

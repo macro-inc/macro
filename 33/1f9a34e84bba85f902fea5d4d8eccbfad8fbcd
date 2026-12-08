@@ -1,0 +1,22 @@
+apps/web/src/features/channels-view/components/rail/next/ExpandedChannelsRail.tsx
+  s_c6497c2eed73cd::t_6f5c61f254069e 527,531-532
+  s_c6497c2eed73cd::t_af96238a3e5794 357
+  s_c6497c2eed73cd::t_a6ad5c681a8bec 9
+  s_c6497c2eed73cd::t_1ac56078806734 390-400
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "331f9a34e84bba85f902fea5d4d8eccbfad8fbcd",
+  "prompts": {},
+  "sessions": {
+    "s_c6497c2eed73cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f29fbe23-e97a-462c-8f5a-e8d3e11f9012",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
