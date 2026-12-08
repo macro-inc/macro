@@ -58,10 +58,14 @@ that have yet to emit the expiry gauge.
 
 ## Certificate tests
 
-`bun run --cwd infra test:internal-pki` tests issuance and renewal with an
-in-memory signer. The Cloud Storage CI check runs a Rust handshake when
-the PKI or RPC implementation changes. From the repository root, run that
-test by piping in fresh test credentials.
+`bun run --cwd infra test:internal-pki` tests issuance, renewal with an
+in-memory signer, and parity between `doppler-projects.ts` and active
+`internal_rpc` entries in `.github/services-config.json`. When adding a new
+service identity, update both `doppler-projects.ts` and the service's
+`internal_rpc` entry in `.github/services-config.json` together. The Cloud
+Storage CI check runs a Rust handshake when the PKI or RPC implementation
+changes. From the repository root, run that test by piping in fresh test
+credentials.
 
 ```sh
 bun infra/stacks/internal-pki/interop-fixture.ts |

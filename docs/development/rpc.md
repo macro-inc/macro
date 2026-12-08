@@ -55,12 +55,34 @@ including when a client stops reading responses.
 
 ## Deploy an internal service
 
-Add the service identity to the [internal PKI stack](../../infra/stacks/internal-pki/README.md)
-and to the local issuer in `xtask_local::local::internal_rpc`. A deployed service
-loads its identity at startup with `macro_rpc::tls::InternalRpcCredentials`.
-The Doppler CI job uses a direct runtime dependency on a `*_rpc` crate to find
-the credential owner and verify its leaf in both environments. A transitive
-dependency alone does not identify which binary loads credentials. For
+Add the service identity and its Doppler project to
+`infra/stacks/internal-pki/doppler-projects.ts` (see the
+[internal PKI stack](../../infra/stacks/internal-pki/README.md)), declare the
+same `(identity, doppler_project, binaries)` entry under `internal_rpc` in
+`.github/services-config.json`, and add the service to the local issuer in
+`xtask_local::local::internal_rpc`. A deployed service loads its identity at
+startup with `macro_rpc::tls::InternalRpcCredentials::load` in its composition
+root under `services/**` and injects credentials or clients into library crates
+under `crates/**` (enforced by ast-grep).
+
+`Cloud Storage / check` runs `cargo x doppler-bins --check-rpc-ownership`
+offline (without `DOPPLER_TOKEN`, including on fork PRs) on every Rust PR to
+verify inventory integrity and confirm that every active deployed binary
+referencing `InternalRpcCredentials` or transitively depending (through
+resolved normal features) on an internal `*_rpc` crate is declared under
+`internal_rpc`. `Infra / check` runs `infra/stacks/internal-pki/certificates.test.ts`
+on changes to either `infra/**` or `.github/services-config.json` to enforce
+exact parity with `doppler-projects.ts`.
+
+The Doppler CI job (`Cloud Storage / doppler-config`) re-runs those ownership
+checks and validates live `dev` and `prd` Doppler leaves for every active
+`internal_rpc` owner whose declared binaries actually use internal RPC
+(transitively depending on an internal `*_rpc` crate or referencing
+`InternalRpcCredentials` in non-test code) whenever `check_all` triggers or a
+change touches one of those binaries or its transitive normal workspace
+dependency closure. Pre-declared identities whose binaries do not yet use
+internal RPC are skipped until their first `*_rpc` dependency or credential
+load lands, so `internal-pki` entries can merge before `pulumi up`. For
 multi-service tests, enable `macro_rpc`'s `test-support` feature and issue each
 service a leaf from one `InternalRpcAuthority` per scenario.
 
