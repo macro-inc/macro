@@ -10,6 +10,7 @@ import type {
 import type { StaleTime } from '@tanstack/solid-query';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import type { QueryRevalidation } from '../../graphql-cache/exchange/optimistic';
+import type { EntityFilterPropertySort } from '../../graphql-cache/protocol';
 import { registerActiveGraphqlSoupQuery } from './graphql/active-queries';
 import type { PredicateQueryStatus } from './graphql/create-predicate-query';
 import type { SoupProjection } from './graphql/create-soup-live-query';
@@ -43,6 +44,8 @@ export interface SoupItemsQueryOptions {
   graphqlCacheFirstEntities?: readonly SoupEntityRef[];
   /** Seed mixed lists from indexed non-email members; keep the full server query. */
   graphqlLocalReconciliation?: 'without-email';
+  /** The property a `PROPERTY` first page sorts by, for the local cache. */
+  graphqlLocalPropertySort?: EntityFilterPropertySort;
   /**
    * Read a later page again when the page before it no longer ends where its
    * cursor starts, so rows pushed across a page boundary stay listed.
@@ -215,6 +218,7 @@ export function useSoupItemsQuery(
     projection: graphqlProjection(options?.()),
     cacheFirstEntities: options?.().graphqlCacheFirstEntities,
     localReconciliation: options?.().graphqlLocalReconciliation,
+    localPropertySort: options?.().graphqlLocalPropertySort,
     showSupportedForeignEntities: options?.().showSupportedForeignEntities,
     staleTime: graphqlStaleTime(options?.().staleTime),
     repairContinuations: options?.().graphqlRepairContinuations,

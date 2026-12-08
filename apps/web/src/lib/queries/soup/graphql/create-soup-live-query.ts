@@ -1,5 +1,9 @@
 import { usePendingEntityAppearance } from '@app/features/entity-appearance/queries/pending-appearance';
 import { usePending } from '@app/observability/flow';
+import {
+  enableLocalPropertySort,
+  isFeatureEnabled,
+} from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import type { CombinedError } from '@urql/core';
@@ -24,6 +28,7 @@ import type { QueryRevalidation } from '../../../graphql-cache/exchange/optimist
 import { selectRecords } from '../../../graphql-cache/exchange/record-selection';
 import {
   type CacheRevision,
+  type EntityFilterPropertySort,
   MAX_MAIL_THROUGH_ROWS,
 } from '../../../graphql-cache/protocol';
 import { emailThreadSortTs } from '../../../service-clients/service-storage/email-thread-sort';
@@ -96,6 +101,7 @@ import {
   isLocallySortable,
   materializeReconciledSoup,
   soupItemKey,
+  soupPropertySortBaseline,
   soupReconciliationBaseline,
   unreconciledServerRecords,
 } from './reconciliation';
@@ -146,6 +152,12 @@ export type SoupLiveQueryOptions = {
   /** Include indexed non-email rows while server pages supply email. */
   localReconciliation?: 'without-email';
   /**
+   * The property a `PROPERTY` first page sorts by (its input's
+   * `sortPropertyDefinitionId`), so the local cache can answer it as it does
+   * timestamp sorts (`enableLocalPropertySort`).
+   */
+  localPropertySort?: EntityFilterPropertySort;
+  /**
    * Milliseconds a network answer for this first page stays fresh: a list
    * mounted within it reads the cached page and does not fetch it again.
    */
@@ -165,6 +177,27 @@ export type SoupLiveQueryOptions = {
  * row up from a later page that was not read again: the first page's copy is
  * the newer one.
  */
+/**
+ * The property sort the local cache answers `initial` with: the one the
+ * caller names for its `PROPERTY` sort, while the flag is on and the host
+ * accepts property sorts. Otherwise the server answers it.
+ */
+function localPropertySort(
+  initial: SoupLiveQueryInput,
+  requested: EntityFilterPropertySort | undefined
+): EntityFilterPropertySort | undefined {
+  if (
+    !requested ||
+    initial.sortMethod !== 'PROPERTY' ||
+    String(initial.sortPropertyDefinitionId) !== requested.definitionId ||
+    initial.emailView ||
+    !getGraphqlSoupCacheHost()?.propertySorts ||
+    !isFeatureEnabled(enableLocalPropertySort)
+  )
+    return;
+  return requested;
+}
+
 function firstOfEachRow(items: GraphqlSoupItem[]): GraphqlSoupItem[] {
   const seen = new Set<string>();
   return items.filter((item) => {
@@ -936,7 +969,15 @@ export function createSoupLiveQuery(
     const initial = input.initial;
     // `VIEWED_UPDATED` compiles only for CRM-only lists (`item_filter_index`
     // `crm.rs`); other rows carry no view evidence, so their baseline is absent.
-    if (!isLocallySortable(initial.sortMethod)) return;
+    const propertySort = localPropertySort(
+      initial,
+      queryOptions.localPropertySort
+    );
+    const timestampSort = isLocallySortable(initial.sortMethod)
+      ? initial.sortMethod
+      : undefined;
+    const sortMethod = propertySort ? ('PROPERTY' as const) : timestampSort;
+    if (!sortMethod) return;
     // Spam and Trash have no local membership or folder dates: their lists
     // are server pages, which a predicate over all mail would widen.
     if (initial.emailView && !isCachedMailView(initial.emailView)) return;
@@ -950,15 +991,19 @@ export function createSoupLiveQuery(
           (record) => record.__typename !== 'GraphqlSoupEmailThread'
         )
       : serverRecords();
-    const baseline = soupReconciliationBaseline(
-      records.map((record) => {
-        if (!mailView || record.__typename !== 'GraphqlSoupEmailThread')
-          return record;
-        const timestamp = emailThreadSortTs(record, mailView);
-        return { ...record, createdAt: timestamp, updatedAt: timestamp };
-      }),
-      initial.sortMethod
-    );
+    const baseline = propertySort
+      ? soupPropertySortBaseline(records, propertySort)
+      : timestampSort
+        ? soupReconciliationBaseline(
+            records.map((record) => {
+              if (!mailView || record.__typename !== 'GraphqlSoupEmailThread')
+                return record;
+              const timestamp = emailThreadSortTs(record, mailView);
+              return { ...record, createdAt: timestamp, updatedAt: timestamp };
+            }),
+            timestampSort
+          )
+        : undefined;
     if (!baseline) return;
     return {
       input,
@@ -979,7 +1024,8 @@ export function createSoupLiveQuery(
               emailFilter: { tree: { literal: { threadId: NIL_UUID } } },
             }
           : (initial.filters ?? {}),
-        sortMethod: initial.sortMethod,
+        sortMethod,
+        ...(propertySort ? { propertySort } : {}),
         sortDirection: initial.sortDirection ?? 'DESC',
         limit: initial.limit ?? 20,
         baseline,
@@ -1176,7 +1222,14 @@ export function createSoupLiveQuery(
       records,
       withoutEmail,
       mailView,
-      source: { filters, sortMethod, sortDirection, limit, baseline },
+      source: {
+        filters,
+        sortMethod,
+        propertySort,
+        sortDirection,
+        limit,
+        baseline,
+      },
     } = definition;
     if (localEvaluationRunning) {
       localEvaluationPending = true;
@@ -1210,6 +1263,7 @@ export function createSoupLiveQuery(
             let result = await host.entityFilter({
               filters,
               sortMethod,
+              ...(propertySort ? { propertySort } : {}),
               sortDirection,
               baseline,
               ...(!mailView

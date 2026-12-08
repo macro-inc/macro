@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   type LocalSoupSort,
   materializeReconciledSoup,
+  propertySortPrimary,
   soupItemKey,
+  soupPropertySortBaseline,
   soupReconciliationBaseline,
   unreconciledServerRecords,
+  utcOffsetMinutes,
 } from './reconciliation';
 
 const item = (id: string, typename = 'GraphqlSoupDocument') =>
@@ -197,5 +200,119 @@ describe('CRM sort evidence', () => {
     expect(
       timestamp(unselected as unknown as GraphqlSoupItem, 'VIEWED_UPDATED')
     ).toBeUndefined();
+  });
+});
+
+describe('property sort evidence', () => {
+  const due = '00000000-0000-4000-8000-0000000000d1';
+  const status = '00000000-0000-4000-8000-0000000000e1';
+  const date = (dateValue: string, dateHasTime: boolean) => ({
+    __typename: 'GraphqlSoupDocument',
+    id: dateValue,
+    updatedAt: '2026-01-02T00:00:00Z',
+    properties: [
+      {
+        propertyDefinitionId: due,
+        value: {
+          __typename: 'GraphqlDatePropertyValue',
+          dateValue,
+          dateHasTime,
+        },
+      },
+    ],
+  });
+  const dateSort = {
+    kind: 'date',
+    definitionId: due,
+    offsetMinutes: -300,
+  } as const;
+  const minutes = (iso: string) => Date.parse(iso) / 60_000;
+
+  it('reads a whole day at midnight in the offset and a timed value as is', () => {
+    expect(
+      propertySortPrimary(date('2026-01-05T00:00:00Z', false), dateSort)
+    ).toBe(minutes('2026-01-05T00:00:00Z') + 300);
+    expect(
+      propertySortPrimary(date('2026-01-05T00:00:00Z', true), dateSort)
+    ).toBe(minutes('2026-01-05T00:00:00Z'));
+    // Not at UTC midnight: an instant, whatever `hasTime` says.
+    expect(
+      propertySortPrimary(date('2026-01-05T10:30:59.999Z', false), dateSort)
+    ).toBe(minutes('2026-01-05T10:30:00Z'));
+    // Before 1970 the minute rounds down, as the cache's does.
+    expect(
+      propertySortPrimary(date('1969-12-31T23:59:30Z', true), dateSort)
+    ).toBe(-1);
+  });
+
+  it('takes the lowest ranked option and ignores options without a rank', () => {
+    const record = {
+      __typename: 'GraphqlSoupDocument',
+      id: 'task',
+      properties: [
+        {
+          propertyDefinitionId: status,
+          value: {
+            __typename: 'GraphqlSelectOptionPropertyValue',
+            optionIds: ['a', 'b', 'gone'],
+          },
+        },
+      ],
+    };
+    const sort = (ranks: Array<{ optionId: string; rank: number }>) =>
+      ({ kind: 'option', definitionId: status, ranks }) as const;
+    expect(
+      propertySortPrimary(
+        record,
+        sort([
+          { optionId: 'a', rank: 3 },
+          { optionId: 'b', rank: 1 },
+        ])
+      )
+    ).toBe(1);
+    expect(propertySortPrimary(record, sort([]))).toBeUndefined();
+  });
+
+  const undated = {
+    __typename: 'GraphqlSoupDocument',
+    id: 'undated',
+    updatedAt: '2026-01-03T00:00:00Z',
+  };
+
+  it('gives each row its update time and a key only when it has one', () => {
+    expect(
+      soupPropertySortBaseline(
+        [date('2026-01-05T00:00:00Z', true), undated],
+        dateSort
+      )
+    ).toEqual([
+      {
+        key: 'GraphqlSoupDocument:2026-01-05T00:00:00Z',
+        sortTimestamp: '2026-01-02T00:00:00Z',
+        sortPrimary: minutes('2026-01-05T00:00:00Z'),
+      },
+      {
+        key: 'GraphqlSoupDocument:undated',
+        sortTimestamp: '2026-01-03T00:00:00Z',
+      },
+    ]);
+    // No update time is no evidence.
+    expect(
+      soupPropertySortBaseline(
+        [{ __typename: 'GraphqlSoupDocument', id: 'x' }],
+        dateSort
+      )
+    ).toBeUndefined();
+  });
+
+  it('reads a zone offset at a moment, east positive', () => {
+    const winter = new Date('2026-01-15T12:00:00Z');
+    const summer = new Date('2026-07-15T12:00:00Z');
+    expect(utcOffsetMinutes(undefined, winter)).toBe(0);
+    expect(utcOffsetMinutes('America/New_York', winter)).toBe(-300);
+    expect(utcOffsetMinutes('America/New_York', summer)).toBe(-240);
+    expect(utcOffsetMinutes('Asia/Kolkata', winter)).toBe(330);
+    expect(utcOffsetMinutes('UTC', winter)).toBe(0);
+    expect(utcOffsetMinutes('Not/AZone', winter)).toBeUndefined();
   });
 });

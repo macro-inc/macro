@@ -741,6 +741,14 @@ that accept it say so (`CacheHost.propertySorts`); native hosts send it through
 `graphql_cache_entity_filter_property_sort`, and a binary without that command
 leaves property sorts to the server for the rest of the session.
 
+The web sends one for a flat list's first page when the caller names the
+property (`localPropertySort`; the Tasks list names its due date, start date,
+status and priority sorts), the host accepts property sorts and
+`enable-local-property-sort` is on. Dates use the list zone's offset at the
+time of the request, so a list spanning a daylight-saving change can order a
+whole day and a timed value in that hour differently from the server until its
+page arrives. Grouped lists still read property sorts from the server only.
+
 The fallback SQL materializes Boolean result sets once, but enumerates a universe only
 within the requested profile and partition. Empty predicates do not enumerate
 cached documents. Conjunctions with an indexable positive term filter one scoped

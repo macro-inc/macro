@@ -719,6 +719,17 @@ export const enableStreamedCacheSync = defineFlag({
   default: onInDev,
 });
 
+/**
+ * Answers a flat list's first page sorted by a date, status or priority
+ * property from the local cache, as timestamp sorts are. Off, or on a host
+ * without property sorts (an older native build), the server answers it.
+ */
+export const enableLocalPropertySort = defineFlag({
+  key: 'enable-local-property-sort',
+  env: 'ENABLE_LOCAL_PROPERTY_SORT',
+  default: onInDev,
+});
+
 /** Independent emergency stop. Any true env/PostHog source wins. */
 export const disableBrowserTursoCache = defineFlag({
   key: 'disable-browser-turso-cache',

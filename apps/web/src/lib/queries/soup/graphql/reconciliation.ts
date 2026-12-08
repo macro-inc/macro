@@ -1,4 +1,7 @@
-import { MAX_RECONCILIATION_BASELINE } from '@app/lib/graphql-cache/protocol';
+import {
+  type EntityFilterPropertySort,
+  MAX_RECONCILIATION_BASELINE,
+} from '@app/lib/graphql-cache/protocol';
 import { match } from 'ts-pattern';
 
 /** What reconciliation reads of a Soup record, whichever selection it came from. */
@@ -79,6 +82,111 @@ export function soupReconciliationBaseline(
   return entries.size <= MAX_RECONCILIATION_BASELINE
     ? [...entries.values()]
     : undefined;
+}
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+
+/** A Soup record's property values, as `SoupPropertyFields` selects them. */
+type SoupPropertyRecord = {
+  propertyDefinitionId?: unknown;
+  value?: {
+    __typename?: unknown;
+    dateValue?: unknown;
+    dateHasTime?: unknown;
+    optionIds?: unknown;
+  } | null;
+};
+
+/**
+ * A record's key in a property sort, as the cache computes it
+ * (`predicate_index::SortKey`): a date in whole minutes, a date without a
+ * time at UTC midnight read as midnight `offsetMinutes` east of UTC; an
+ * option property's lowest rank. `undefined` when it has none.
+ */
+export function propertySortPrimary(
+  record: SoupRecord,
+  sort: EntityFilterPropertySort
+): number | undefined {
+  const properties = (record as { properties?: unknown }).properties;
+  if (!Array.isArray(properties)) return;
+  const property = (properties as SoupPropertyRecord[]).find(
+    (item) => item?.propertyDefinitionId === sort.definitionId
+  );
+  const value = property?.value;
+  if (!value) return;
+  if (sort.kind === 'date') {
+    if (typeof value.dateValue !== 'string') return;
+    const instant = Date.parse(value.dateValue);
+    if (!Number.isFinite(instant)) return;
+    const minutes = Math.floor(instant / MINUTE_MS);
+    const wholeDay =
+      value.dateHasTime !== true &&
+      ((instant % DAY_MS) + DAY_MS) % DAY_MS === 0;
+    return wholeDay ? minutes - sort.offsetMinutes : minutes;
+  }
+  if (!Array.isArray(value.optionIds)) return;
+  const ranks = sort.ranks
+    .filter((rank) => (value.optionIds as unknown[]).includes(rank.optionId))
+    .map((rank) => rank.rank);
+  return ranks.length ? Math.min(...ranks) : undefined;
+}
+
+/**
+ * Same-query server evidence for a property-sorted page: each row's update
+ * time and key, which the cache packs as its sort key does.
+ */
+export function soupPropertySortBaseline(
+  records: readonly SoupRecord[],
+  sort: EntityFilterPropertySort
+):
+  | Array<{ key: string; sortTimestamp: string; sortPrimary?: number }>
+  | undefined {
+  const entries = new Map<
+    string,
+    { key: string; sortTimestamp: string; sortPrimary?: number }
+  >();
+  for (const record of records) {
+    const sortTimestamp = soupSortTimestamp(record, 'UPDATED_AT');
+    if (typeof sortTimestamp !== 'string') return undefined;
+    const key = soupItemKey(record);
+    const sortPrimary = propertySortPrimary(record, sort);
+    entries.set(
+      key,
+      sortPrimary === undefined
+        ? { key, sortTimestamp }
+        : { key, sortTimestamp, sortPrimary }
+    );
+  }
+  return entries.size <= MAX_RECONCILIATION_BASELINE
+    ? [...entries.values()]
+    : undefined;
+}
+
+/**
+ * The UTC offset of `timeZone` now, in minutes east; 0 without a zone (the
+ * server then reads whole days at UTC midnight), `undefined` for a zone this
+ * runtime does not know.
+ */
+export function utcOffsetMinutes(
+  timeZone: string | undefined,
+  at: Date = new Date()
+): number | undefined {
+  if (!timeZone) return 0;
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      timeZoneName: 'longOffset',
+    }).formatToParts(at);
+  } catch {
+    return undefined;
+  }
+  const name = parts.find((part) => part.type === 'timeZoneName')?.value;
+  const offset = /GMT([+-])(\d{2}):(\d{2})/.exec(name ?? '');
+  if (!offset) return 0;
+  const minutes = Number(offset[2]) * 60 + Number(offset[3]);
+  return offset[1] === '-' ? -minutes : minutes;
 }
 
 /** Rows discovered by server pagination after an overlay was computed. Do not

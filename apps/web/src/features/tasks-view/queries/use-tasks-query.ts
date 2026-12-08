@@ -13,6 +13,8 @@ import {
   useSearchContext,
 } from '@app/features/soup';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
+import type { EntityFilterPropertySort } from '@app/lib/graphql-cache/protocol';
+import { utcOffsetMinutes } from '@app/lib/queries/soup/graphql/reconciliation';
 import { usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import {
@@ -335,8 +337,63 @@ export function useTasksDataSource(
     startDate: startDate(),
   });
 
+  const definitions = useListPropertiesQuery(
+    () => ({ scope: 'system', includeOptions: true }),
+    () =>
+      facetOptionsReady() && ['status', 'priority'].includes(state.sort[0]?.id)
+  );
+  const propertyDefinitions = createMemo(
+    () =>
+      new Map(
+        ((definitions.isSuccess && definitions.data) || []).map((item) => {
+          const definition = 'definition' in item ? item.definition : item;
+          const options =
+            'property_options' in item ? item.property_options : [];
+          return [
+            definition.id,
+            toPropertyDefinitionDomain(definition, options),
+          ];
+        })
+      )
+  );
+
+  // The property the list's `PROPERTY` sort reads, so the local cache can
+  // answer its first page: dates in the viewer's offset now, status and
+  // priority by their options' order once the options load.
+  const localPropertySort = createMemo(
+    (): EntityFilterPropertySort | undefined => {
+      const { sortMethod, sortPropertyDefinitionId } = queryInput();
+      if (sortMethod !== 'PROPERTY' || !sortPropertyDefinitionId) return;
+      const definitionId = String(sortPropertyDefinitionId);
+      if (
+        definitionId === SYSTEM_PROPERTY_IDS.DUE_DATE ||
+        definitionId === SYSTEM_PROPERTY_IDS.START_DATE
+      ) {
+        const offsetMinutes = utcOffsetMinutes(timeZone());
+        return offsetMinutes === undefined
+          ? undefined
+          : { kind: 'date', definitionId, offsetMinutes };
+      }
+      const options = propertyDefinitions().get(definitionId)?.options;
+      if (!options) return;
+      return {
+        kind: 'option',
+        definitionId,
+        ranks: options
+          .filter((option) => option.property_definition_id === definitionId)
+          .map((option) => ({
+            optionId: option.id,
+            rank: option.display_order,
+          })),
+      };
+    },
+    undefined,
+    { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) }
+  );
+
   const query = useSoupItemsQuery(queryInput, () => ({
     enabled: facetOptionsReady(),
+    graphqlLocalPropertySort: localPropertySort(),
     networkPaused: options.networkPaused?.(),
     keepPreviousData: scoped,
     onBeforeGraphqlRefresh: () => groupedQueries.resetToInitialPage(),
@@ -364,26 +421,6 @@ export function useTasksDataSource(
     }
     return selected;
   };
-  const definitions = useListPropertiesQuery(
-    () => ({ scope: 'system', includeOptions: true }),
-    () =>
-      facetOptionsReady() && ['status', 'priority'].includes(state.sort[0]?.id)
-  );
-  const propertyDefinitions = createMemo(
-    () =>
-      new Map(
-        ((definitions.isSuccess && definitions.data) || []).map((item) => {
-          const definition = 'definition' in item ? item.definition : item;
-          const options =
-            'property_options' in item ? item.property_options : [];
-          return [
-            definition.id,
-            toPropertyDefinitionDomain(definition, options),
-          ];
-        })
-      )
-  );
-
   const baseTasks = createMemo<TaskEntityWithProperties[]>((previous) => {
     if (query.isLoading) return previous;
     if (query.isPlaceholderData && previous.length > 0) return previous;

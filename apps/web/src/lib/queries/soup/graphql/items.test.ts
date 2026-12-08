@@ -47,6 +47,18 @@ vi.mock('@app/observability/flow', async (importOriginal) => ({
   usePending: usePendingMock,
 }));
 
+// Local property sorts are flagged; the tests read the flag on.
+vi.mock('@core/constant/featureFlags', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('@core/constant/featureFlags')>();
+  return {
+    ...original,
+    isFeatureEnabled: (flag: Parameters<typeof original.isFeatureEnabled>[0]) =>
+      flag === original.enableLocalPropertySort ||
+      original.isFeatureEnabled(flag),
+  };
+});
+
 const networkRevalidationOwners = vi.hoisted(() => [] as NetworkRevalidation[]);
 
 vi.mock(
@@ -7706,6 +7718,77 @@ describe('createGraphqlSoupItemsQuery', () => {
         expect(Object.getOwnPropertySymbols(query.data()!.entities[0])).toEqual(
           []
         );
+      } finally {
+        dispose();
+      }
+    }
+  );
+
+  it.each([
+    { propertySorts: true, local: true },
+    { propertySorts: false, local: false },
+  ])(
+    'asks a host with property sorts ($propertySorts) to order a PROPERTY page by its property',
+    async ({ propertySorts, local }) => {
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      const entityFilter = vi.fn(async () => ({
+        kind: 'reconciled' as const,
+        revision: parseCacheRevision('5'),
+        keys: [],
+        retainedKeys: [],
+        optimistic: false,
+      }));
+      const currentRevision = vi.fn(async () => '5');
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        liveQueries: false,
+        propertySorts,
+        currentRevision,
+        entityFilter,
+        onCacheChanged: () => () => {},
+        onCacheGenerationChanged: () => () => {},
+      });
+      const due = '00000000-0000-4000-8000-0000000000d1';
+      const initial = {
+        sortMethod: 'PROPERTY',
+        sortPropertyDefinitionId: due,
+        sortDirection: 'ASC',
+        limit: 20,
+      } as const;
+      listInputMock.mockImplementation(({ cursor }) =>
+        cursor ? { continuation: { cursor } } : { initial }
+      );
+      const { dispose } = createRoot((dispose) => ({
+        dispose,
+        source: createSoupLiveQuery(
+          () => initial,
+          () => ({
+            localPropertySort: {
+              kind: 'date',
+              definitionId: due,
+              offsetMinutes: 60,
+            },
+          })
+        ),
+      }));
+      try {
+        // Before the server page, the cache answers the first page alone.
+        await vi.waitFor(() => expect(currentRevision).toHaveBeenCalled());
+        for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
+        expect(entityFilter.mock.calls.length > 0).toBe(local);
+        if (local)
+          expect(entityFilter).toHaveBeenCalledWith(
+            expect.objectContaining({
+              sortMethod: 'PROPERTY',
+              propertySort: {
+                kind: 'date',
+                definitionId: due,
+                offsetMinutes: 60,
+              },
+              sortDirection: 'ASC',
+              baseline: [],
+            })
+          );
       } finally {
         dispose();
       }
