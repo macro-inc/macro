@@ -149,7 +149,6 @@ members = [
   "crates/ai/teammates/agent_egress/core",
   "crates/ai/teammates/agent_egress/inbound",
   "crates/ai/teammates/agent_egress/outbound",
-  "crates/ai/teammates/agent_git/cli",
   "crates/ai/teammates/agent_git/core",
   "crates/ai/teammates/agent_git/inbound",
   "crates/ai/teammates/agent_git/outbound",
@@ -506,6 +505,7 @@ members = [
   "crates/search/soup/soup_realtime/inbound",
   "crates/search/soup/soup_realtime/outbound",
   "crates/search/source_items",
+  "crates/testing/agent_git_integration_tests",
   "crates/testing/agent_mailbox_fake_vendor",
   "crates/testing/backend_integration_tests",
   "crates/testing/capsolver_emulator",
@@ -786,6 +786,7 @@ opentelemetry-otlp = { version = "0.31.0", default-features = false, features = 
 ] }
 opentelemetry_sdk = { version = "0.31.0", default-features = false }
 ordered-float = "5"
+p256 = { version = "0.13.2", default-features = false, features = ["ecdsa", "pem", "pkcs8", "std"] }
 paste = "1"
 pdfium-render = { version = "0.8.37", default-features = false, features = [
   "pdfium_7543",
