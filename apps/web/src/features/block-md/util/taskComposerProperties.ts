@@ -2,6 +2,7 @@ import { DEFAULT_TASK_COMPOSER_PROPERTY_IDS } from '@app/features/task-composer/
 import { toast } from '@core/component/Toast/Toast';
 import { createTaskWithInitialSnapshot } from '@core/util/create';
 import { filterMap } from '@core/util/list';
+import { withAtMostOneAgent } from '@property/agent-assignee/agent-assignee';
 import {
   propertyApiValuesToNormalized,
   propertyValueToApi,
@@ -74,14 +75,17 @@ export function taskComposerProjectValue(projectId: string): PropertyApiValues {
   };
 }
 
-/** The default property values a fresh task composer starts from. */
+/**
+ * The default property values a fresh task composer starts from. A task holds
+ * at most one agent, so only the first agent among the assignees stays.
+ */
 export function defaultTaskPropertyValues(
   assigneeIds: string[]
 ): Record<string, PropertyApiValues> {
   return {
     [SYSTEM_PROPERTY_IDS.ASSIGNEES]: {
       valueType: 'ENTITY' as const,
-      refs: [...new Set(assigneeIds)].map((entity_id) => ({
+      refs: withAtMostOneAgent([...new Set(assigneeIds)]).map((entity_id) => ({
         entity_id,
         entity_type: 'USER' as const,
       })),

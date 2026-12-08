@@ -1,5 +1,5 @@
 import { loadAppSteadily } from './harness/drafts';
-import { guestSummary } from './harness/event-composer';
+import { expectEventGuests } from './harness/event-composer';
 import { expect, test } from './harness/fixtures';
 import { replyEditor } from './harness/send';
 import { replyScrollBox, replyToLong } from './harness/ways-compose-more';
@@ -220,10 +220,5 @@ test("a reply's Create event opens an event with the subject and the people of t
   await expect(composer.getByRole('textbox', { name: 'Title' })).toHaveValue(
     /Harbour walk/
   );
-  // The guests fold into a summary that names them; their field opens
-  // from it.
-  await guestSummary(composer, [XAVIER, YARA]).click();
-  await expect(composer.getByRole('button', { name: 'Guests' })).toContainText(
-    `${XAVIER}, ${YARA}`
-  );
+  await expectEventGuests(composer, [XAVIER, YARA]);
 });

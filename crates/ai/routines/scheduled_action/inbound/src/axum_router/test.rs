@@ -219,6 +219,7 @@ impl MacroAuthorizationService for FakeAuth {
                         agent_id: None,
                         agent_via: None,
                         routine_id: None,
+                        artifact_id: None,
                         origin: macro_authorization_core::models::CredentialOrigin::Bot,
                         user_context: UserContext {
                             user_id: macro_user_id.to_string(),

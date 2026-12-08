@@ -194,7 +194,11 @@ export function PrPageMobile(props: PrPageViewProps) {
                     <>
                       <div class="px-(--mobile-chrome-gutter)">
                         <PrDescription page={current()} />
-                        <PrTimeline page={current()} onFile={openFile} />
+                        <PrTimeline
+                          page={current()}
+                          onFile={openFile}
+                          scroller={phone.scroller()}
+                        />
                         <PrCommentForm />
                       </div>
                       <div

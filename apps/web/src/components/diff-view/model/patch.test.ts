@@ -11,6 +11,7 @@ import {
 import { render } from 'solid-js/web';
 import { describe, expect, it, vi } from 'vitest';
 import { DiffView } from '../DiffView';
+import { generatedChanges } from '../debug/fixtures';
 import { PierreFileDiff } from '../pierre/PierreFileDiff';
 import { StatusLetter } from '../StatusLetter';
 import type { DiffFile } from './diff-file';
@@ -23,6 +24,7 @@ const renderer = vi.hoisted(() => {
   });
   return {
     ready,
+    mounted: 0,
     capture: (options: FileDiffOptions<string>) => resolve?.(options),
   };
 });
@@ -33,6 +35,7 @@ vi.mock('@pierre/diffs', async (importOriginal) => {
     ...actual,
     FileDiff: class {
       constructor(options: FileDiffOptions<string>) {
+        renderer.mounted += 1;
         renderer.capture(options);
       }
       setOptions() {}
@@ -266,6 +269,141 @@ describe('diff scroll owner', () => {
       vi.useRealTimers();
     }
   });
+
+  it.each([
+    { files: 60, releases: true },
+    { files: 3, releases: false },
+  ])(
+    'mounts bodies near the viewport; $files files release far ones: $releases',
+    async ({ files: fileCount, releases }) => {
+      vi.useFakeTimers();
+      const observers: {
+        margin: string | undefined;
+        callback: IntersectionObserverCallback;
+      }[] = [];
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(
+            callback: IntersectionObserverCallback,
+            options?: IntersectionObserverInit
+          ) {
+            observers.push({ margin: options?.rootMargin, callback });
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
+      );
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        }
+      );
+      const measure = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 0, 100, 120));
+      const page = document.createElement('div');
+      document.body.append(page);
+      const changes = generatedChanges(fileCount);
+      const path = changes.files[0]?.path;
+      if (!path) throw new Error('Missing generated file');
+      const dispose = render(
+        () =>
+          createComponent(DiffView.Root, {
+            files: changes.files,
+            patch: changes.patch,
+            diffStyle: 'unified',
+            get children() {
+              return createComponent(DiffView.Stack, { scrollElement: page });
+            },
+          }),
+        page
+      );
+      // Near: the reveal margin; far: the release margin.
+      const fire = (
+        margin: string,
+        entry: Partial<IntersectionObserverEntry>
+      ) => {
+        const observer = observers.find((item) => item.margin === margin);
+        if (!observer) throw new Error(`Missing ${margin} observer`);
+        observer.callback(
+          [{ target: card(), ...entry } as IntersectionObserverEntry],
+          {} as IntersectionObserver
+        );
+      };
+      const card = () => {
+        const element = page.querySelector(`[data-path="${path}"]`);
+        if (!(element instanceof HTMLElement)) throw new Error('Missing card');
+        return element;
+      };
+      const far = {
+        isIntersecting: false,
+        boundingClientRect: new DOMRect(0, 5_000, 100, 120),
+        rootBounds: new DOMRect(0, -1_800, 100, 2_700),
+      };
+      const loading = () => card().querySelector('[role="status"]');
+      try {
+        await vi.advanceTimersByTimeAsync(20);
+        const mountedBefore = renderer.mounted;
+        // A card that passes before its turn in the queue never mounts.
+        fire('400px 0px', { isIntersecting: true });
+        fire('400px 0px', { isIntersecting: false });
+        await vi.advanceTimersByTimeAsync(100);
+        expect(renderer.mounted).toBe(mountedBefore);
+        expect(loading()).not.toBeNull();
+
+        fire('400px 0px', { isIntersecting: true });
+        await vi.advanceTimersByTimeAsync(100);
+        expect(renderer.mounted).toBe(mountedBefore + 1);
+        expect(loading()).toBeNull();
+
+        // A hidden tab (no box) keeps its bodies, as does a small stack;
+        // in a large one distance releases them, leaving the measured height.
+        fire('400px 0px', { isIntersecting: false });
+        fire('200% 0px', { ...far, boundingClientRect: new DOMRect() });
+        expect(renderer.mounted).toBe(mountedBefore + 1);
+        fire('200% 0px', far);
+        await vi.advanceTimersByTimeAsync(20);
+        const spacer = card().querySelector<HTMLElement>(
+          'div[style^="height"]'
+        );
+        if (!releases) {
+          expect(spacer).toBeNull();
+          return;
+        }
+        expect(spacer?.style.height).toBe('120px');
+        expect(loading()).toBeNull();
+        const slot = spacer?.parentElement;
+
+        // As it comes back it shows a skeleton at that height, then mounts.
+        fire('400px 0px', { isIntersecting: true });
+        expect(spacer?.querySelector('[role="status"]')).not.toBeNull();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(renderer.mounted).toBe(mountedBefore + 2);
+        expect(spacer?.isConnected).toBe(false);
+
+        // Once the person touches a body it stays mounted however far it goes.
+        slot?.lastElementChild?.dispatchEvent(
+          new Event('pointerdown', { bubbles: true })
+        );
+        fire('400px 0px', { isIntersecting: false });
+        fire('200% 0px', far);
+        await vi.advanceTimersByTimeAsync(100);
+        expect(card().querySelector('div[style^="height"]')).toBeNull();
+        expect(renderer.mounted).toBe(mountedBefore + 2);
+      } finally {
+        dispose();
+        page.remove();
+        measure.mockRestore();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+      }
+    }
+  );
 
   it('keeps an internal scroller for standalone Changes hosts', () => {
     vi.stubGlobal(

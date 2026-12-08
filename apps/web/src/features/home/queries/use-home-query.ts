@@ -14,10 +14,7 @@ import {
 } from '@app/features/soup/entity-notifications';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
-import {
-  enableInboxNotifiedSort,
-  enableSupportedSoupForeignEntities,
-} from '@core/constant/featureFlags';
+import { enableInboxNotifiedSort } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { EntityData, WithNotification } from '@entity';
@@ -74,15 +71,6 @@ export type HomeDataSourceInput = Pick<
   'tab' | 'search' | 'groupBy' | 'facets'
 >;
 
-function matchesCapabilities(
-  entity: EntityData,
-  capabilities: HomeQueryCapabilities
-): boolean {
-  if (entity.type === 'foreign') return capabilities.foreignEntities;
-
-  return true;
-}
-
 function matchesTab(
   entity: EntityData,
   tab: HomeTab,
@@ -131,13 +119,11 @@ export function useHomeEntitiesQuery(
   const notificationSource = useGlobalNotificationSource();
   const userId = useUserId();
 
-  const foreignEntities = useFeatureFlag(enableSupportedSoupForeignEntities);
   const notifiedSort = useFeatureFlag(enableInboxNotifiedSort);
 
   const facetContext = (): HomeFacetContext => ({ notificationSource });
 
   const capabilities = (): HomeQueryCapabilities => ({
-    foreignEntities: foreignEntities().enabled,
     notifiedSort: notifiedSort().enabled,
   });
 
@@ -165,7 +151,7 @@ export function useHomeEntitiesQuery(
     const tab = viewContext().tab;
     return {
       enabled: requested() && Boolean(userId()),
-      showSupportedForeignEntities: foreignEntities().enabled,
+      showSupportedForeignEntities: true,
       meta: {
         insertFilter: HOME_TAB_INSERT_FILTERS[tab],
       },
@@ -178,18 +164,15 @@ export function useHomeEntitiesQuery(
     });
   const filterEntities = (entities: EntityData[]) => {
     const context = viewContext();
-    return entities
-      .filter((entity) => matchesCapabilities(entity, context.capabilities))
-      .filter((entity) =>
-        matchesTab(entity, context.tab, () => scopedNotifications(entity))
-      );
+    return entities.filter((entity) =>
+      matchesTab(entity, context.tab, () => scopedNotifications(entity))
+    );
   };
 
   /** Badge presence: stop at the first match without transforming the page. */
   const hasUnreadEntity = (entities: readonly EntityData[]): boolean => {
     const context = viewContext();
     return entities.some((entity) => {
-      if (!matchesCapabilities(entity, context.capabilities)) return false;
       // Cache only within this visit. Membership and unread checks share the
       // same scoped snapshot, but later calls still observe optimistic changes.
       let snapshot: UnifiedNotification[] | undefined;
@@ -305,16 +288,12 @@ function useSoupHomeDataSource(
       : [];
   const transformHomeEntities = (entities: EntityData[], recents = entities) =>
     mergeRecents()
-      ? mergeHomeEntities(
-          filterEntities(entities),
-          recents.filter((entity) =>
-            matchesCapabilities(entity, viewContext().capabilities)
-          ),
-          viewContext()
-        ).map((entity) => ({
-          ...attachNotifications(entity),
-          notificationDisplayCutoff: entity.sortTs,
-        }))
+      ? mergeHomeEntities(filterEntities(entities), recents, viewContext()).map(
+          (entity) => ({
+            ...attachNotifications(entity),
+            notificationDisplayCutoff: entity.sortTs,
+          })
+        )
       : transformEntities(entities);
 
   const entityPool = useSearchContext().entityPool(() =>

@@ -247,6 +247,34 @@ it('refetches live reads after disk retirement fails while retaining the proven 
   expect(mocks.refetch).toHaveBeenCalledOnce();
 });
 
+it('keeps the owner privacy controls through a denial, as an account change does not', async () => {
+  await boot();
+  mocks.retire.mockClear();
+  mocks.proof.mockResolvedValue(ok({ team_id: TEAM, allowed: false }));
+  await crmAccessAuthority.refresh();
+
+  const privacy = ['crm', 'emailPolicy', 'owner'];
+  const record = ['crm', 'company', 'company'];
+  const unknown = ['a-family-added-later', 'item'];
+  expect(mocks.retire).toHaveBeenCalledOnce();
+  const denial = mocks.retire.mock.calls[0][0];
+  expect([privacy, record, unknown].map((key) => denial(key))).toEqual([
+    false,
+    true,
+    true,
+  ]);
+
+  // Another account retires every snapshot as soon as it signs in.
+  mocks.retire.mockClear();
+  mocks.auth.mockResolvedValue({
+    authenticated: true,
+    userId: 'another-viewer',
+  });
+  setCrmAccessSession('another-viewer');
+  await cacheSessionGeneration.settled();
+  expect(mocks.retire.mock.calls[0][0](privacy)).toBe(true);
+});
+
 it.each(['pending', 'failed'] as const)(
   'does not delay signature, mark-read, star or folder writes while the first proof is %s',
   async (mode) => {
