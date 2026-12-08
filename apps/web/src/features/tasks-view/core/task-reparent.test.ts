@@ -60,13 +60,14 @@ describe('tasksToReparent', () => {
   });
 
   it('leaves out an entity that is not a task', () => {
-    const channel: EntityData = {
-      type: 'channel',
-      id: 'channel',
-      name: 'channel',
+    const note: EntityData = {
+      type: 'document',
+      id: 'note',
+      name: 'note',
       ownerId: 'viewer',
+      fileType: 'md',
     };
-    expect(moved([channel, other], 'root', family)).toEqual(['other']);
+    expect(moved([note, other], 'root', family)).toEqual(['other']);
   });
 
   it('ends when the stored parents already form a loop', () => {
