@@ -853,6 +853,12 @@ fn service_url_converts_to_string() {
 }
 
 #[test]
+fn connector_urls_parse() {
+    assert_parses_for_all_environments(ConnectorIssuerUrl::default_for_environment);
+    assert_parses_for_all_environments(ConnectorApiUrl::default_for_environment);
+}
+
+#[test]
 fn google_oauth_token_info_url_is_google_in_every_environment() {
     with_mock_override_env(missing_override, || {
         for environment in ENVS {

@@ -1,4 +1,5 @@
 import type { SettingsTab } from '@core/constant/SettingsState';
+import { setSettingsTarget } from '@core/signal/settingsTab';
 import {
   batch,
   createContext,
@@ -25,10 +26,14 @@ export function createMobileSettingsState() {
       }),
     selectPage: (tab?: SettingsTab) =>
       batch(() => {
+        setSettingsTarget(undefined);
         setTeamId(undefined);
         setPage(tab);
       }),
-    close: () => setOpen(false),
+    close: () => {
+      setSettingsTarget(undefined);
+      setOpen(false);
+    },
   };
 }
 

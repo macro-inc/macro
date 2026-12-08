@@ -33,7 +33,7 @@ is the only place Stripe is called. Layers: [`core`](core/AGENTS.md), [`inbound`
 - The invite reward (`core/src/invite_reward.rs`) is $10 prepaid credit for a
   paid user's payer, or +$10 monthly free allowance (capped at +$50,
   `ai_free_allowance_bonus`) for a free user.
-- Operator credit grants go through `tooling/ai_billing_cli`.
+- Operator credit grants go through [`ai-billing`](cli/AGENTS.md).
 - Live usage (`core/src/realtime.rs`): a billing write that moves anyone's
   position announces it after commit (`announce_payer`, `UsageChange::Seat`)
   on the `ai_usage_changed` NOTIFY channel, or live meters stay stale. Credit

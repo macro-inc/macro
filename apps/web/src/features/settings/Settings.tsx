@@ -31,15 +31,22 @@ import {
   useSettingsTabs,
 } from '@core/constant/settingsTabsConfig';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
+import { setActiveScope } from '@core/hotkey/state';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { activeTabId, setActiveTabId } from '@core/signal/settingsTab';
+import {
+  activeTabId,
+  setActiveTabId,
+  setSettingsTarget,
+  settingsTarget,
+} from '@core/signal/settingsTab';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isPlatform } from '@core/util/platform';
 import { useOutlookAvailable } from '@queries/auth/outlook-link';
 import { useMacroComputersRollout } from '@queries/computers/computers';
 import { useSearchParams } from '@solidjs/router';
 import {
+  createEffect,
   createMemo,
   createRenderEffect,
   createSignal,
@@ -104,6 +111,7 @@ function MobileSettingsDeepLink() {
       searchParams[COMPUTER_SETUP_PARAM]
     );
     if (computerId) requestComputerSetup(computerId);
+    setSettingsTarget(undefined);
     mobileSettings.openSettings(
       settingsSlugToTab(params.tab ?? '') ?? 'Account',
       params.teamId
@@ -159,14 +167,28 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const [attachHotkeys, settingsHotkeyScope] = useHotkeyDOMScope('settings');
   let settingsContainerRef: HTMLDivElement | undefined;
 
+  // Drop any prior search hit when an external target takes over so clearing
+  // the target at the end of its reveal window does not jump back to it, and
+  // keep the settings hotkey scope active even while a lazy target loads.
+  createEffect(() => {
+    if (!settingsTarget()) return;
+    setSearchSelection(undefined);
+    if (
+      settingsContainerRef?.getAttribute('data-hotkey-scope') ===
+      settingsHotkeyScope
+    ) {
+      setActiveScope(settingsHotkeyScope);
+    }
+  });
+
   onMount(() => {
     if (!settingsContainerRef) return;
     attachHotkeys(settingsContainerRef);
     // Activate the "settings" hotkey scope immediately so Escape (and the
-    // other settings hotkeys) work as soon as the panel opens, rather than
-    // only after the user clicks into it (the scope only activates on
-    // `focusin`).
-    settingsContainerRef.focus();
+    // other settings hotkeys) work as soon as the panel opens — including
+    // while a lazy target is still loading without moving DOM focus.
+    setActiveScope(settingsHotkeyScope);
+    if (!settingsTarget()) settingsContainerRef.focus();
   });
 
   function handleEscapeKey() {
