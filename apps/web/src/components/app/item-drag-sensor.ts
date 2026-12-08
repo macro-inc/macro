@@ -251,4 +251,5 @@ export function createItemDragSensor(options: {
       actions.removeSensor(id);
     }
   });
+  return { isActive };
 }

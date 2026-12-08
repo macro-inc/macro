@@ -135,7 +135,8 @@ function ItemDragOverlay() {
 
 export function ItemDndProvider(props: { children: JSXElement }) {
   let pointerPosition: { x: number; y: number } | undefined;
-  const pointerWithin = createPointerCollisionDetector(() => pointerPosition);
+  let dragPointer = (): { x: number; y: number } | undefined => undefined;
+  const pointerWithin = createPointerCollisionDetector(() => dragPointer());
   const [isAltPressed, setIsAltPressed] = createSignal(false);
 
   const handleKeyDown = (e: KeyboardEvent) => {
@@ -157,12 +158,20 @@ export function ItemDndProvider(props: { children: JSXElement }) {
   const resetAlt = () => setIsAltPressed(false);
 
   const ItemSensors = () => {
-    createItemDragSensor({
+    const [state] = useDragDropContext() ?? [];
+    const itemSensor = createItemDragSensor({
       move: (position) => {
         pointerPosition = position;
       },
       clear: clearDrag,
     });
+    // Item drags hit-test their own pointer, which a cancel clears so nothing
+    // is hit. Other sensors here, such as sidebar section handles, report the
+    // pointer only through sensorMove.
+    dragPointer = () =>
+      itemSensor.isActive()
+        ? pointerPosition
+        : state?.active.sensor?.coordinates.current;
     return null;
   };
 

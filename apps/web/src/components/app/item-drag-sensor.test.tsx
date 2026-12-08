@@ -7,6 +7,12 @@ import {
   useDragDropContext,
 } from '@thisbeyond/solid-dnd';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mergeSectionOrder } from '../view-shell/core/section-order';
+import { createSectionReorder } from '../view-shell/primitives/create-section-reorder';
+import { createSidebarSectionOrder } from '../view-shell/primitives/create-sidebar-section-order';
+import { SidebarSection } from '../view-shell/SidebarSection';
+import { SidebarSectionHeader } from '../view-shell/SidebarSectionHeader';
+import { SidebarSectionsContext } from '../view-shell/sidebar-section-context';
 import { ItemDndProvider, useDragOperation } from './ItemDragAndDrop';
 import { createItemDragSensor } from './item-drag-sensor';
 
@@ -422,6 +428,75 @@ describe('ItemDndProvider', () => {
       view.unmount();
     } finally {
       Reflect.deleteProperty(document, 'elementFromPoint');
+    }
+  });
+  it('reorders and saves sidebar sections dragged by their headers', () => {
+    // Sections stack vertically: the pointer is over Inbox above y=100 and
+    // over Labels below it.
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      value: (_x: number, y: number) =>
+        document.querySelector(
+          `[data-sidebar-section="${y < 100 ? 'inbox' : 'labels'}"]`
+        ),
+    });
+    const values = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+    let order!: () => string[];
+    const Sections = () => {
+      const preference = createSidebarSectionOrder({
+        view: () => 'tasks',
+        userId: () => 'user-1',
+      });
+      order = () => mergeSectionOrder(['inbox', 'labels'], preference.order());
+      const reorder = createSectionReorder({
+        keys: order,
+        order: preference.order,
+        setOrder: preference.setOrder,
+        account: preference.account,
+        scope: 'sidebar-sections',
+        animate: (update) => update(),
+      });
+      return (
+        <SidebarSectionsContext.Provider value={{ reorder }}>
+          <SidebarSection id="inbox" label="Inbox">
+            <SidebarSectionHeader>
+              <div data-testid="inbox-header">Inbox</div>
+            </SidebarSectionHeader>
+          </SidebarSection>
+          <SidebarSection id="labels" label="Labels">
+            <SidebarSectionHeader>
+              <div data-testid="labels-header">Labels</div>
+            </SidebarSectionHeader>
+          </SidebarSection>
+        </SidebarSectionsContext.Provider>
+      );
+    };
+    try {
+      const view = render(() => (
+        <ItemDndProvider>
+          <Sections />
+        </ItemDndProvider>
+      ));
+      fireEvent.mouseDown(screen.getByTestId('inbox-header'), {
+        button: 0,
+        clientX: 10,
+        clientY: 20,
+      });
+      fireEvent.mouseMove(document, { buttons: 1, clientX: 10, clientY: 150 });
+      fireEvent.mouseUp(document, { button: 0, clientX: 10, clientY: 150 });
+      expect(order()).toEqual(['labels', 'inbox']);
+      expect(values.get('sidebar-section-order:tasks:user-1')).toBe(
+        JSON.stringify({ version: 1, order: ['labels', 'inbox'] })
+      );
+      view.unmount();
+    } finally {
+      Reflect.deleteProperty(document, 'elementFromPoint');
+      vi.unstubAllGlobals();
     }
   });
 });
