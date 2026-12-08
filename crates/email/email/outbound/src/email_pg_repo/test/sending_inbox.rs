@@ -84,6 +84,7 @@ fn reply_input(replying_to_id: Uuid) -> CreateDraftInput {
         body_text: Some("Thanks".to_owned()),
         body_html: None,
         body_macro: None,
+        body_markdown: None,
         headers_json: None,
         send_time: None,
         include_signature: None,
@@ -437,5 +438,48 @@ async fn an_address_that_is_no_alias_is_unknown_even_when_a_lookup_fails(
         "{error}"
     );
 
+    Ok(())
+}
+
+/// A save that switches a draft's inbox deletes it from the old one before
+/// writing it to the new one, so a Markdown body that cannot be rendered has
+/// to be refused before that delete, or the user's draft is gone.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("email_sending_inbox"))
+)]
+async fn a_markdown_body_that_cannot_render_leaves_the_draft_in_its_inbox(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    // No renderer is wired, so every Markdown body fails to render.
+    let service = service(pool.clone());
+    let primary = service
+        .resolve_sending_inbox_impl(caller(), SendingInboxRequest::default())
+        .await?;
+    let mut input = reply_input(MESSAGE_IN_PRIMARY);
+    input.replying_to_id = None;
+    let draft = service
+        .create_draft_impl(&primary.link, &primary.accessible_inboxes, input.clone())
+        .await?;
+
+    // A reply resolves to the inbox that received its target.
+    let alt = service
+        .resolve_sending_inbox_impl(caller(), reply_to(MESSAGE_IN_ALT))
+        .await?;
+    assert_eq!(alt.link.id, ALT_INBOX);
+    input.db_id = Some(draft.db_id);
+    input.body_text = None;
+    input.body_markdown = Some("**Thanks**".to_owned());
+    let moved = service
+        .create_draft_impl(&alt.link, &alt.accessible_inboxes, input)
+        .await;
+    assert!(
+        matches!(moved, Err(EmailErr::MarkdownBodyUnavailable)),
+        "got: {moved:?}"
+    );
+
+    email_db_client::messages::get::get_message_to_send(&pool, draft.db_id, PRIMARY_INBOX)
+        .await
+        .map_err(|error| anyhow::anyhow!("the draft was deleted from its inbox: {error}"))?;
     Ok(())
 }

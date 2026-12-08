@@ -1,20 +1,25 @@
+import { analytics } from '@app/lib/analytics';
 import type { StorageRowsQuery } from '@service-storage/generated/schemas/storageRowsQuery';
 import type { TableDetail } from '@service-storage/generated/schemas/tableDetail';
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
-import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from '@tanstack/solid-query';
 import { errAsync, okAsync } from 'neverthrow';
 import { Suspense } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createDatabaseApiSource } from '../../database/queries/api-source';
 import type { Pipeline } from '../core/pipeline';
+import { crmKeys } from './keys';
 import {
   createPipelineApi,
   pipelineCell,
   pipelineViewColumn,
 } from './pipeline-data';
 
-const track = vi.hoisted(() => vi.fn());
-vi.mock('@app/lib/analytics', () => ({ analytics: { track } }));
+const track = vi.spyOn(analytics, 'track').mockImplementation(() => {});
 
 const pipeline: Pipeline = {
   id: 'pipeline',
@@ -139,7 +144,7 @@ function setup(writable = true) {
       })
     ),
   };
-  const api = createPipelineApi(storage, pipeline);
+  const api = createPipelineApi({ storage, client }, pipeline);
   let data!: ReturnType<typeof createDatabaseApiSource>;
   function Host() {
     data = createDatabaseApiSource({
@@ -323,9 +328,12 @@ it('reports committed pipeline writes as entries edited, never refused ones', as
   await host.api.applyOps({ ops });
   const refused = createPipelineApi(
     {
-      ...host.storage,
-      applyCrmPipelineOps: () =>
-        errAsync([{ code: 'CONFLICT', message: 'Changed.', refusal: null }]),
+      client: host.client,
+      storage: {
+        ...host.storage,
+        applyCrmPipelineOps: () =>
+          errAsync([{ code: 'CONFLICT', message: 'Changed.', refusal: null }]),
+      },
     },
     pipeline
   );
@@ -339,4 +347,84 @@ it('reports committed pipeline writes as entries edited, never refused ones', as
     updatedRows: 0,
     deletedRows: 0,
   });
+});
+
+it('refreshes the view settings schema after adding or deleting a column, but not after row writes', async () => {
+  const host = setup();
+  await waitFor(() => expect(host.data().rows.snapshot()).toBeDefined());
+  const queryKey = crmKeys.pipelineTable(pipeline.id).queryKey;
+  let schema = table;
+  const observer = new QueryObserver(host.client, {
+    queryKey,
+    queryFn: async () => schema,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  try {
+    await observer.refetch();
+    schema = {
+      ...table,
+      columns: [
+        ...table.columns,
+        {
+          ...table.columns[0],
+          column: { ...table.columns[0].column, id: 'priority' },
+        },
+      ],
+    };
+    const added = await host.api.applyOps({
+      ops: [
+        {
+          kind: 'column',
+          table: 'records',
+          column: 'priority',
+          change: {
+            kind: 'create',
+            definition: {
+              source: 'new',
+              name: 'Priority',
+              type: { type: 'text' },
+            },
+          },
+        },
+      ],
+    });
+    expect(added.isOk()).toBe(true);
+    expect(
+      host.client
+        .getQueryData<TableDetail>(queryKey)
+        ?.columns.map(({ column }) => column.id)
+    ).toEqual(['company', 'priority']);
+    schema = table;
+    await host.api.applyOps({
+      ops: [
+        {
+          kind: 'rows',
+          table: 'records',
+          change: { kind: 'insert', rows: [[]] },
+        },
+      ],
+    });
+    expect(
+      host.client
+        .getQueryData<TableDetail>(queryKey)
+        ?.columns.map(({ column }) => column.id)
+    ).toEqual(['company', 'priority']);
+    await host.api.applyOps({
+      ops: [
+        {
+          kind: 'column',
+          table: 'records',
+          column: 'priority',
+          change: { kind: 'delete' },
+        },
+      ],
+    });
+    expect(
+      host.client
+        .getQueryData<TableDetail>(queryKey)
+        ?.columns.map(({ column }) => column.id)
+    ).toEqual(['company']);
+  } finally {
+    unsubscribe();
+  }
 });

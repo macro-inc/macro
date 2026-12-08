@@ -10,6 +10,7 @@ default = ["properties_core/ai_tools", "properties_core/default"]
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
+bot_id = { workspace = true }
 chrono = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 entity_access_db_utils = { workspace = true }
@@ -36,7 +37,6 @@ system_properties_core = {workspace = true, default-features = false}
 [dev-dependencies]
 feature_flags_core = { workspace = true, features = ["test-utils"] }
 properties_core = { workspace = true, default-features = false, features = ["mock"] }
-bot_id = { workspace = true }
 chrono = { workspace = true }
 macro_db_migrator = { workspace = true }
 rootcause = { workspace = true }

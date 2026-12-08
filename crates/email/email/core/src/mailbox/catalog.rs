@@ -20,6 +20,8 @@ pub struct InboxCatalogFacts {
     pub calendar_disabled: bool,
     pub has_calendar_data: bool,
     pub mailbox_unavailable: bool,
+    /// Disconnected, with its background deletion still running.
+    pub removing: bool,
 }
 pub struct InboxCatalogEntry {
     pub facts: InboxCatalogFacts,
@@ -65,12 +67,14 @@ impl<R: InboxCatalogRepository> InboxCatalogService<R> {
             .into_iter()
             .map(|facts| {
                 let mut sync_status = EmailSyncStatus::derive(
+                    facts.removing,
                     facts.link.is_sync_active,
                     facts.link.needs_reauth,
                     facts.mailbox_unavailable,
                     facts.latest_backfill_status,
                 );
-                if facts.mailbox_issue.is_some()
+                if !facts.removing
+                    && facts.mailbox_issue.is_some()
                     && facts.link.is_sync_active
                     && !facts.link.needs_reauth
                 {

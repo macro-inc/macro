@@ -248,9 +248,9 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
   line with credentials and values (numbers, ids, URLs, emails, quoted words)
   replaced, at most 160 characters. `issue` is a hash of those. Mimir's ruler
   records each issue's 5-minute counts and when it was first and last seen
-  (rule namespace `errors`); Grafana's "Error tracking" dashboard and two
-  shadow alerts per environment (a new issue, a spiking one) read them
+  (rule namespace `errors`); Grafana's "Error tracking" dashboard reads them
   (`infra/stacks/observability/nixos/grafana-provisioning/error-tracking.nix`).
+  New and spiking issues are the dashboard's to show, not alerts.
   A message is a label, which alerts drop: what the normalisation misses makes
   series, until the raw metric's 50k cap; the recording rules remember at most
   4000 prod issues and 1000 others, and an alert fires near either bound. An

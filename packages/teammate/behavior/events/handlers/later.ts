@@ -16,7 +16,11 @@ import { isoText } from '@macro-inc/muppet/utilities/time';
 import type { Trace, TraceSpan } from '../../agent/trace.ts';
 import type { Conversation, Incoming } from '../../capabilities/chat/entry.ts';
 import type { History } from '../../capabilities/chat/history.ts';
-import { rescueTask, threadOf } from '../../capabilities/chat/prompt.ts';
+import {
+  rescueLabel,
+  rescueTask,
+  threadOf,
+} from '../../capabilities/chat/prompt.ts';
 import type {
   Change,
   Committer,
@@ -69,8 +73,6 @@ import { recordOutcome, wakeOutcome } from './outcome.ts';
 import type { Section } from './prompt.ts';
 import { answerOrphans, type Orphans } from './steer.ts';
 
-/** What a rescue of an unanswered conversation is named. */
-const rescueLabel = 'answer a conversation a reply run left unanswered';
 /** A job's run, from its start to its end, in the trace of the hand-over that set it. */
 const taskSpan = 'agent.task';
 const quietSpan = 'agent.task.quiet_check';
