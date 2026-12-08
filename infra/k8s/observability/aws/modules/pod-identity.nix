@@ -129,7 +129,7 @@ let
     ];
 
     # Only TargetGroupBinding: register and deregister pod IPs in this
-    # layer's target groups. The controller creates no load balancers, and
+    # layer's target groups (the ALB's and the private ingest NLB's). The controller creates no load balancers, and
     # the security group rules for ALB -> pods are in modules/edge.nix.
     loadBalancerController = [
       {
@@ -151,7 +151,9 @@ let
           "elasticloadbalancing:RegisterTargets"
           "elasticloadbalancing:DeregisterTargets"
         ];
-        Resource = lib.mapAttrsToList (name: _: ref "aws_lb_target_group.${name}.arn") settings.hosts;
+        Resource = lib.mapAttrsToList (name: _: ref "aws_lb_target_group.${name}.arn") settings.hosts ++ [
+          (ref "aws_lb_target_group.private_ingest.arn")
+        ];
       }
     ];
 

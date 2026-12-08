@@ -1,9 +1,9 @@
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
-import BuildingsIcon from '@icon/system/regular/buildings.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { EditorPopover } from '@property/editors/popover/EditorPopover';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
@@ -230,7 +230,12 @@ export function ContactCompanyProperty(props: {
         }
         onClick={(event: MouseEvent) => props.openCompany.onClick(event)}
       >
-        <BuildingsIcon class="size-3 shrink-0 not-touch:group-hover/company-link:hidden not-touch:group-focus-visible/company-link:hidden" />
+        <CrmRecordIcon
+          targetType="crm_company"
+          recordId={props.companyId}
+          size="fill"
+          class="size-3 shrink-0 not-touch:group-hover/company-link:hidden not-touch:group-focus-visible/company-link:hidden"
+        />
         <ArrowUpRightIcon class="hidden size-3 shrink-0 not-touch:group-hover/company-link:block not-touch:group-focus-visible/company-link:block" />
         <span class="ph-no-capture min-w-0 max-w-60 truncate">{name()}</span>
       </ButtonGroup.Button>

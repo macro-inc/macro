@@ -1,5 +1,5 @@
 import { t } from '@app/lib/i18n';
-import { useFlow, usePending } from '@app/observability/flow';
+import { useFlow } from '@app/observability/flow';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import BlockedByIcon from '@icon/system/regular/task-blocked-by.svg';
 import BlockingIcon from '@icon/system/regular/task-blocking.svg';
@@ -161,8 +161,9 @@ export function TaskDependencyPills(props: {
   showEmpty?: boolean;
   showDoneBlockers?: boolean;
 }) {
+  // Not a view phase: the pills fill in from the task's properties read
+  // without holding the view open.
   const model = createTaskDependencyModel(() => props.taskId, props.direction);
-  usePending('tasks.dependencies.detail', model.pending);
   const blockers = () =>
     blockerMembers(
       model.blockers(),

@@ -1,7 +1,8 @@
 # The two nginx front doors, ported from the full host's nginx
 # (infra/stacks/observability/nixos/proxy.nix before it served only GoAlert):
 #
-# - `edge`: the only target of the existing ALB (TargetGroupBinding, IP
+# - `edge`: the only target of the existing ALB and of the private ingest NLB
+#   other AWS accounts reach through PrivateLink (TargetGroupBinding, IP
 #   targets). Grafana and Argo CD by hostname, POST-only OTLP and Amazon Data
 #   Firehose to Alloy ingest, and basic-auth Prometheus remote write and Loki
 #   push, rate limited. The
@@ -24,6 +25,11 @@
 }:
 let
   cfg = config.macro.edge;
+  # The target groups the edge pods register in: the ALB's, and the private
+  # ingest NLB's once it's switched on.
+  boundTargetGroups =
+    cfg.targetGroups
+    // lib.optionalAttrs cfg.privateIngest.enable { otlp-private = cfg.privateIngest.targetGroup; };
   cluster = config.macro.cluster;
   namespace = "observability";
   workload = import ./lib/workload.nix { inherit lib; };
@@ -233,6 +239,29 @@ in
       type = types.listOf types.str;
       description = "Where ALB traffic and health checks come from (`../aws/` output `alb_source_cidrs`).";
     };
+    privateIngest = {
+      enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          Whether the edge pods register in the private ingest NLB's target
+          group (`../aws/` settings `privateIngest`) and admit its subnets.
+          Turn on only once the AWS layer has made the target group: a
+          binding to a missing one holds every new edge pod unready (the
+          readiness gate), so this ships off and a later change flips it.
+        '';
+      };
+      targetGroup = mkOption {
+        type = types.str;
+        default = "";
+        description = "The private ingest NLB's target group (by name), `../aws/` settings `privateIngest.targetGroup`.";
+      };
+      sourceCidrs = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        description = "Where the private ingest NLB's traffic and health checks come from (`../aws/` output `private_ingest_source_cidrs`): its own subnets, which hold nothing else.";
+      };
+    };
     albReadinessGate = mkOption {
       type = types.bool;
       default = true;
@@ -327,7 +356,9 @@ in
             ];
             ingress = [
               {
-                from = workload.cidrs cfg.albSourceCidrs;
+                from = workload.cidrs (
+                  cfg.albSourceCidrs ++ lib.optionals cfg.privateIngest.enable cfg.privateIngest.sourceCidrs
+                );
                 ports = workload.tcpPorts [ cfg.port ];
               }
             ];
@@ -387,7 +418,7 @@ in
             };
           };
         }
-      ) cfg.targetGroups;
+      ) boundTargetGroups;
     };
 
     applications.query-gateway = {

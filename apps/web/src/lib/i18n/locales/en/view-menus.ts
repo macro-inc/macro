@@ -252,6 +252,7 @@ export default {
   noTaskSearchResults: 'No matching tasks',
   emptyTaskView: 'Try adjusting your filters to see more tasks.',
   emptyTaskSearch: 'Try another search or adjust your filters.',
+  subtasksOf: 'Subtasks of {{name}}',
   anyDueDate: 'Any due date',
   anyStartDate: 'Any start date',
   hasDueDate: 'Has due date',

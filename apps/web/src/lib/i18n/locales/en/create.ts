@@ -458,6 +458,7 @@ export default {
   eventLabel: 'Event',
   bookingLinkLabel: 'Booking link',
   subtaskLabel: 'Subtask',
+  addSubtask: 'Add subtask',
   tagLabel: 'Tag',
   conversationLabel: 'Conversation',
   workAgentLabel: 'Work agent',

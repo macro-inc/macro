@@ -110,7 +110,7 @@ mod test {
                 "id":"abc",
                 "type":"message",
                 "role":"assistant",
-                "model":"claude-sonnet-4-5-20250929",
+                "model":"claude-sonnet-5-5",
                 "stop_sequence":null,
                 "usage": {"input_tokens":472,"output_tokens":2},
                 "content":[],
@@ -144,7 +144,7 @@ mod test {
                 "id":"abc",
                 "type":"message",
                 "role":"assistant",
-                "model":"claude-sonnet-4-5-20250929",
+                "model":"claude-sonnet-5-5",
                 "stop_sequence":null,
                 "usage": {
                     "input_tokens":472,
@@ -173,7 +173,7 @@ mod test {
                 content: Some(Content::Array(vec![])),
                 role: Some(Role::Assistant),
                 context_management: None,
-                model: Some("claude-sonnet-4-5-20250929".into()),
+                model: Some("claude-sonnet-5-5".into()),
                 stop_sequence: None,
                 stop_reason: None,
                 usage: Some(Usage {
@@ -341,7 +341,7 @@ mod test {
                 content: Some(Content::Array(vec![])),
                 role: Some(Role::Assistant),
                 context_management: None,
-                model: Some("claude-sonnet-4-5-20250929".into()),
+                model: Some("claude-sonnet-5-5".into()),
                 stop_sequence: None,
                 stop_reason: None,
                 usage: Some(Usage {

@@ -1,7 +1,11 @@
 import { Result } from 'neverthrow';
 
 /** CRM contact values, independent of the transport schema. */
+export type CrmPhone = { phone: string; formatted: string };
+
 export type CrmContact = {
+  /** Omitted by older servers that do not support phone editing. */
+  phones?: CrmPhone[];
   id: string;
   /** Absent for a contact without a company. */
   companyId?: string | null;
@@ -71,11 +75,25 @@ export function contactArchived(
 /** What an email edit does with the address it names. */
 export type ContactEmailChange = 'add' | 'remove' | 'primary';
 
+/**
+ * Returns `values` with `primary` first, preserving the relative order of the
+ * rest. Returns the same array when `primary` is already first or absent.
+ */
+export function orderPrimaryFirst(
+  values: string[],
+  primary: string | null | undefined
+): string[] {
+  if (!primary || values.length <= 1) return values;
+  const index = values.indexOf(primary);
+  if (index <= 0) return values;
+  return [values[index], ...values.slice(0, index), ...values.slice(index + 1)];
+}
+
 /** Every address of a contact, primary first, whichever source loaded it. */
 export function contactEmails(
   contact: Pick<CrmContact, 'email' | 'emails'>
 ): string[] {
-  if (contact.emails) return contact.emails;
+  if (contact.emails) return orderPrimaryFirst(contact.emails, contact.email);
   return contact.email ? [contact.email] : [];
 }
 
@@ -98,4 +116,29 @@ const decodeSlug = Result.fromThrowable(decodeURIComponent);
 export function linkedinLinkLabel(url: string): string {
   const label = url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
   return decodeSlug(label).unwrapOr(label);
+}
+
+export type ContactCardDestination =
+  | { kind: 'contact'; id: string }
+  | { kind: 'linkedin'; url: string }
+  | { kind: 'phone'; url: string; formatted: string };
+
+/** Loaded contact data must stop exposing destinations as soon as CRM access is revoked. */
+export function contactCardDestinations(
+  contact: Pick<CrmContact, 'id' | 'linkedinUrl' | 'phones'> | null | undefined,
+  allowed: boolean
+): ContactCardDestination[] {
+  if (!allowed || !contact) return [];
+  const destinations: ContactCardDestination[] = [
+    { kind: 'contact', id: contact.id },
+  ];
+  if (contact.linkedinUrl)
+    destinations.push({ kind: 'linkedin', url: contact.linkedinUrl });
+  for (const phone of contact.phones ?? [])
+    destinations.push({
+      kind: 'phone',
+      url: `tel:${phone.phone}`,
+      formatted: phone.formatted,
+    });
+  return destinations;
 }

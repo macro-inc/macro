@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- Naming both values of the claim index's leading expression lets `available_at <= now()`\n-- end the scan. Without it, Postgres before 18 reads every backed-off row on each poll.\n-- The prerequisite predicate repeats `email_mailbox_lifecycle_outbox_prerequisite_links_v2`\n-- literally, using `((... IN ('gmail_history', 'gmail_history_batch')) IS FALSE)` so\n-- Postgres also matches `email_mailbox_lifecycle_outbox_claim_v2`'s expression statistics\n-- instead of assuming most rows match the negated filter.\nWITH candidate AS (\n    SELECT\n        o.id\n    FROM\n        email_mailbox_lifecycle_outbox o\n    WHERE\n        o.available_at <= now()\n        AND ((o.payload ->> 'kind') IN ('gmail_history', 'gmail_history_batch')) IN (false, true)\n        AND (o.lease_until IS NULL\n            OR o.lease_until < now())\n        AND o.payload ->> 'kind' = ANY ($2::text[])\n        AND NOT EXISTS (\n            SELECT\n                1\n            FROM\n                email_mailbox_lifecycle_outbox prerequisite\n            WHERE\n                prerequisite.link_id = o.link_id\n                AND ((prerequisite.payload ->> 'kind') IN ('gmail_history', 'gmail_history_batch')) IS FALSE\n                AND prerequisite.payload ->> 'kind' NOT IN (\n                    'delete_mailbox',\n                    'gmail_backfill',\n                    'access_removed'\n                )\n                AND ((o.payload ->> 'kind' = 'revoke_microsoft_grant'\n                        AND prerequisite.payload ->> 'kind' = 'cleanup_microsoft_watches')\n                    OR (o.payload ->> 'kind' = 'delete_mailbox'\n                        AND (prerequisite.payload ->> 'kind' IN (\n                                'cleanup_microsoft_watches',\n                                'revoke_microsoft_grant',\n                                'disconnect_imap'\n                            )\n                            OR NOT prerequisite.payload ->> 'kind' = ANY ($2::text[])))))\n    ORDER BY\n        ((o.payload ->> 'kind') IN ('gmail_history', 'gmail_history_batch')),\n        o.available_at,\n        o.id\n    LIMIT 1\n    FOR UPDATE\n        OF o SKIP LOCKED\n)\nUPDATE\n    email_mailbox_lifecycle_outbox o\nSET\n    lease_id = $1,\n    lease_until = now() + interval '3 minutes',\n    attempts = attempts + 1\nFROM\n    candidate c\nWHERE\n    o.id = c.id\nRETURNING\n    o.id,\n    o.link_id,\n    o.payload,\n    o.attempts,\n    GREATEST(0, EXTRACT(EPOCH FROM now() - o.created_at))::float8 AS \"queued_for_secs!\"\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "payload",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "attempts",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "queued_for_secs!",
+        "type_info": "Float8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "9c6bbe9f7196efefbcf82a5eb063bd598a94f6283f995a39db22a43ef579a5c4"
+}

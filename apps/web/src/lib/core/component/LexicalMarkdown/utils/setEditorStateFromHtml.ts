@@ -1,4 +1,5 @@
 import { $generateNodesFromDOM } from '@lexical/html';
+import { removeChecklistMarkers } from '@macro-inc/lexical-core/email-checklists';
 import {
   $createParagraphNode,
   $getRoot,
@@ -43,6 +44,7 @@ function $wrapInlineTopLevelNodes(nodes: LexicalNode[]): LexicalNode[] {
 
 function $replaceRootFromHtml(editor: LexicalEditor, html: string) {
   const dom = new DOMParser().parseFromString(html, 'text/html');
+  removeChecklistMarkers(dom);
   const nodes = $wrapInlineTopLevelNodes($generateNodesFromDOM(editor, dom));
   const root = $getRoot();
   root.clear();

@@ -1,4 +1,5 @@
 import { Dialog } from '@app/components/ui/components/Dialog';
+import { Layer } from '@app/components/ui/components/Layer';
 import { focusPopoverInput } from '@components/app/split-layout/utils/focusPopoverInput';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -178,6 +179,8 @@ function setup(
     properties?: Property[];
     startDatesEnabled?: boolean;
     templates?: ProjectTemplates;
+    // The depth of the menu the dialog was opened from.
+    openerDepth?: 2;
   } = {}
 ) {
   const unused = (): never => {
@@ -211,7 +214,7 @@ function setup(
     </ProjectsProvider>
   );
   let panel: HTMLDivElement | undefined;
-  const view = render(() => (
+  const host = () => (
     <Show when={popover} fallback={content()}>
       <Dialog
         open
@@ -223,6 +226,11 @@ function setup(
         <Dialog.Title>New project</Dialog.Title>
         {content()}
       </Dialog>
+    </Show>
+  );
+  const view = render(() => (
+    <Show when={dates.openerDepth} fallback={host()}>
+      {(depth) => <Layer depth={depth()}>{host()}</Layer>}
     </Show>
   ));
   return { ...view, service, onSubmit, onClose, onContinueInSplit };
@@ -326,6 +334,64 @@ it("shows a Start pill before the Due pill, each opening its own date's picker",
       name: 'Move the other date from the start picker',
     })
   ).toBeTruthy();
+});
+
+// Opened as a dialog from a pill menu (depth 2), the composer scopes its
+// nested layers to a split panel's depth (LayerScope): its template menu is the
+// standard depth 2, not 3, and nothing inside the composer gets a data-depth.
+it('opens its menus at the standard depth in a dialog opened from a menu', async () => {
+  const template: SavedProjectTemplate = {
+    id: 'launch',
+    name: 'Launch plan',
+    revision: 1,
+    teamId: null,
+    canManage: false,
+    contents: {
+      propertyIds: [],
+      propertyDefaults: {},
+      descriptionMarkdown: '',
+      starterTasks: [],
+    },
+  };
+  const templates: ProjectTemplates = {
+    enabled: () => true,
+    userId: () => 'owner',
+    team: () => undefined,
+    source: () => ({
+      templates: () => [template],
+      loading: () => false,
+      error: () => false,
+      hasMore: () => false,
+      loadingMore: () => false,
+      loadMore: async () => {},
+      findById: async () => template,
+      refresh: async () => {},
+    }),
+    editorSources: () => {
+      throw new Error('Unused editor');
+    },
+    save: async () => template,
+    remove: async () => {},
+    capture: async () => template.contents,
+  };
+  setup(
+    commands(),
+    {
+      name: 'Launch',
+      description: '',
+      shareWithTeam: true,
+      properties: [],
+      templateApplication: { creationId: 'creation', template },
+    },
+    true,
+    { templates, openerDepth: 2 }
+  );
+  const trigger = screen.getByText('Launch plan').closest('button');
+  if (!trigger) throw new Error('Missing template picker trigger');
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+  const menu = await screen.findByRole('menu');
+  expect(menu.closest('[data-layer]')?.getAttribute('data-depth')).toBe('2');
+  expect(trigger.closest('[data-layer]')).toBeNull();
 });
 
 it('keeps the one plain due date pill while start dates are off', () => {

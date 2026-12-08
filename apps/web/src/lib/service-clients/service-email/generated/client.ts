@@ -33,6 +33,7 @@ import type {
   DeleteEmailFilterParams,
   DeleteScheduledDraftParams,
   Discovery,
+  DraftReplyBody,
   DraftReplyErrorBody,
   DraftReplyOrigins,
   DraftReplyResponse,
@@ -1868,6 +1869,11 @@ export type createDraftResponse500 = {
   status: 500;
 };
 
+export type createDraftResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
 export type createDraftResponseSuccess = createDraftResponse201 & {
   headers: Headers;
 };
@@ -1875,6 +1881,7 @@ export type createDraftResponseError = (
   | createDraftResponse400
   | createDraftResponse404
   | createDraftResponse500
+  | createDraftResponse502
 ) & {
   headers: Headers;
 };
@@ -4086,6 +4093,11 @@ export type sendMessageResponse500 = {
   status: 500;
 };
 
+export type sendMessageResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
 export type sendMessageResponseSuccess = sendMessageResponse201 & {
   headers: Headers;
 };
@@ -4094,6 +4106,7 @@ export type sendMessageResponseError = (
   | sendMessageResponse403
   | sendMessageResponse404
   | sendMessageResponse500
+  | sendMessageResponse502
 ) & {
   headers: Headers;
 };
@@ -5344,11 +5357,14 @@ export const getDraftReplyUrl = (threadId: string) => {
 
 export const draftReply = async (
   threadId: string,
+  draftReplyBody: DraftReplyBody,
   options?: RequestInit
 ): Promise<draftReplyResponse> => {
   const res = await fetch(getDraftReplyUrl(threadId), {
     ...options,
     method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(draftReplyBody),
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();

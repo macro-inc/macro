@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO email_mailbox_lifecycle_outbox(id, link_id, payload)\n                SELECT * FROM UNNEST($1::uuid[], $2::uuid[], $3::jsonb[])\n                ON CONFLICT (id) DO NOTHING\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "JsonbArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eefe9909faa9b90ed379b6dbe03bbe8310b74818168fcf7697686f85c61119a7"
+}

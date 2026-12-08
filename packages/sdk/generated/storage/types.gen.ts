@@ -5798,6 +5798,20 @@ export type ContactEmailRequest = {
 };
 
 /**
+ * A canonical dial target with its human-readable label.
+ */
+export type ContactPhoneResponse = {
+    /**
+     * Number formatted for reading.
+     */
+    formatted: string;
+    /**
+     * E.164 number used in a tel: link.
+     */
+    phone: string;
+};
+
+/**
  * Source Slack conversation ID (C, G or D prefix); unique only within a source.
  */
 export type ConversationId = string;
@@ -7354,6 +7368,10 @@ export type CrmCompanyResponse = {
      */
     domains: Array<CrmDomainResponse>;
     /**
+     * Whether a team domain exclusion or legacy company veto blocks its mail.
+     */
+    emailBlocked?: boolean;
+    /**
      * Whether email sync is enabled for this company.
      */
     emailSync: boolean;
@@ -7510,6 +7528,10 @@ export type CrmContactResponse = {
      * Older servers omit this classification; clients must then keep it read-only.
      */
     personalEmail?: boolean;
+    /**
+     * Phone numbers; omitted by servers that predate phone editing.
+     */
+    phones?: Array<ContactPhoneResponse>;
     /**
      * When the contact record was last updated.
      */
@@ -21010,7 +21032,8 @@ export type PostMessage = {
     /**
      * Who hears about this post. `Silent` still delivers and shows the
      * message, but sends no notification of any kind, mentions included.
-     * Channel messages only; other parents accept only `Default`.
+     * A mention in a silent comment on a link-shared document still grants
+     * the mentioned person that link access, as any comment's mention does.
      */
     notification_policy?: PostMessageNotificationPolicy;
     /**
@@ -21021,7 +21044,7 @@ export type PostMessage = {
 
 /**
  * Who hears about a posted message. A caller may choose it for its own
- * channel message, since every choice only narrows who is notified.
+ * message or comment, since every choice only narrows who is notified.
  */
 export type PostMessageNotificationPolicy = 'Default' | 'MentionsOnly' | 'Silent';
 
@@ -23901,6 +23924,20 @@ export type SetContactNameRequest = {
 };
 
 /**
+ * Set a contact's phone numbers.
+ */
+export type SetContactPhonesRequest = {
+    /**
+     * Add CSV-imported numbers without replacing existing values. Defaults to false.
+     */
+    append?: boolean;
+    /**
+     * Numbers with country codes. An empty list clears numbers only when append is false or omitted.
+     */
+    phones: Array<string>;
+};
+
+/**
  * Direct-grant change. A null level removes only that direct grant.
  */
 export type SetDirectAccess = {
@@ -25056,6 +25093,10 @@ export type SoupCrmCompanySoupPropertiesField = {
      * these out by default.
      */
     hidden: boolean;
+    /**
+     * Logo URL resolved from the primary domain directory entry.
+     */
+    iconUrl?: string | null;
     /**
      * The id of the company.
      */
@@ -35195,6 +35236,61 @@ export type SetCrmContactNameResponses = {
 };
 
 export type SetCrmContactNameResponse = SetCrmContactNameResponses[keyof SetCrmContactNameResponses];
+
+export type GetCrmContactPhonesData = {
+    body?: never;
+    path: {
+        /**
+         * The contact to read
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/phones';
+};
+
+export type GetCrmContactPhonesErrors = {
+    404: ErrorResponse;
+};
+
+export type GetCrmContactPhonesError = GetCrmContactPhonesErrors[keyof GetCrmContactPhonesErrors];
+
+export type GetCrmContactPhonesResponses = {
+    200: CrmContactResponse;
+};
+
+export type GetCrmContactPhonesResponse = GetCrmContactPhonesResponses[keyof GetCrmContactPhonesResponses];
+
+export type SetCrmContactPhonesData = {
+    body: SetContactPhonesRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/phones';
+};
+
+export type SetCrmContactPhonesErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    /**
+     * Phone writes are not enabled
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmContactPhonesError = SetCrmContactPhonesErrors[keyof SetCrmContactPhonesErrors];
+
+export type SetCrmContactPhonesResponses = {
+    200: CrmContactResponse;
+};
+
+export type SetCrmContactPhonesResponse = SetCrmContactPhonesResponses[keyof SetCrmContactPhonesResponses];
 
 export type GetCrmEmailPrivacyData = {
     body?: never;

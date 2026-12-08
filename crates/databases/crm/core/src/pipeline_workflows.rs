@@ -445,7 +445,7 @@ where
     ) -> Result<bool, WorkflowError> {
         let id = RowId::from_uuid(row);
         // Trashed after the pipeline was read, its row read finds it gone.
-        let rows = match self.pipelines.read_import_rows(view, &[id]).await {
+        let rows = match self.pipelines.read_stored_rows(view, &[id]).await {
             Ok(rows) => rows,
             Err(PipelineError::NotFound) => return Ok(false),
             // Contended keeps its CRM classification for the import.
@@ -730,8 +730,9 @@ where
         let existing: HashSet<RowId> = if entries.is_empty() {
             HashSet::new()
         } else {
+            // Only row existence is checked here; avoid activity lookups before writes.
             self.pipelines
-                .read_rows(receipt.clone(), &entries)
+                .read_stored_rows(receipt.clone(), &entries)
                 .await?
                 .into_iter()
                 .map(|row| row.row_id)
@@ -1473,7 +1474,9 @@ where
             });
         }
 
-        let before = self.pipelines.read_rows(view.clone(), &rows).await?;
+        // Only writable fields are compared; reading stored cells keeps activity
+        // lookup failures out of edits, and pre-write contention stays retryable.
+        let before = self.pipelines.read_stored_rows(view.clone(), &rows).await?;
         let table = overview.pipeline.pipeline.table_id;
         let batch = OpBatch {
             ops: vec![DatabaseOp::Rows {
@@ -1487,7 +1490,19 @@ where
                 .unwrap_or_default(),
         };
         let (_, version) = self.apply(receipt, viewer, batch).await?;
-        let after = self.pipelines.read_rows(view.clone(), &rows).await?;
+        // Only writable fields are reported here; a failed activity projection must
+        // not turn an already committed edit into a failed response. Contention on
+        // this post-commit readback must not tell callers to retry the committed edit.
+        let after = self
+            .pipelines
+            .read_stored_rows(view.clone(), &rows)
+            .await
+            .map_err(|error| match error {
+                PipelineError::Crm(CrmError::Contended) => PipelineError::Storage(
+                    rootcause::report!("pipeline readback contended after committed update"),
+                ),
+                other => other,
+            })?;
         let references: Vec<&StorageRow> = after.iter().collect();
         let records = self.records(&view, &references).await?;
         let updated = rows

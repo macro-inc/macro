@@ -88,3 +88,49 @@ pub(super) fn rows(
     plan.residual = filter;
     Ok(database_sql_engine::fold_relations(&catalog, &plan, vec![rows]).1)
 }
+
+/// Retained rows ignore the view. Ordinary pages need computed values before the
+/// fold only when their query (including a derived key) reads those values.
+pub(super) fn uses_columns(
+    entry: &StorageTable,
+    request: &StorageRowsQuery,
+    columns: &[databases_types::ColumnId],
+) -> bool {
+    use databases_types::views::{FilterGroup, FilterNode};
+    fn filter_reads(group: &FilterGroup, columns: &[databases_types::ColumnId]) -> bool {
+        group.conditions.iter().any(|node| match node {
+            FilterNode::Condition(condition) => columns.contains(&condition.column),
+            FilterNode::Group(group) => filter_reads(group, columns),
+        })
+    }
+    if request.row_ids.is_some() {
+        return false;
+    }
+    let definitions: Vec<_> = entry
+        .columns
+        .iter()
+        .filter(|column| columns.contains(&column.column.id))
+        .map(|column| column.column.property_definition_id)
+        .collect();
+    let mut dependencies = columns.to_vec();
+    if let Some(derived) = crate::derivation::Derivation::fed_by(entry, &definitions) {
+        let outputs = derived.outputs();
+        dependencies.extend(
+            entry
+                .columns
+                .iter()
+                .filter(|column| outputs.contains(&column.column.property_definition_id))
+                .map(|column| column.column.id),
+        );
+    }
+    request
+        .query
+        .sort
+        .iter()
+        .any(|key| dependencies.contains(&key.column))
+        || request
+            .query
+            .filter
+            .as_ref()
+            .is_some_and(|group| filter_reads(group, &dependencies))
+}

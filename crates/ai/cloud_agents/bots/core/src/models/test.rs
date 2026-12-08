@@ -20,7 +20,7 @@ fn agent(owner: BotOwner) -> Agent {
         instructions: "Fix the root cause and add tests.".to_string(),
         harness: "macrod".to_string(),
         harness_id: Some(HarnessId::new_from_uuid(Uuid::new_v4())),
-        default_model: "claude-sonnet-4-5".to_string(),
+        default_model: "claude-sonnet-5-5".to_string(),
         channel_scope: AgentChannelScope::Selected,
         channel_ids: vec![Uuid::new_v4()],
         mcp: AgentMcpServers::Selected {

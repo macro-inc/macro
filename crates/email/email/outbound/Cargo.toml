@@ -37,6 +37,7 @@ filter_ast = { workspace = true }
 gmail_client = { workspace = true, optional = true }
 google_token = { workspace = true, optional = true }
 item_filters = { workspace = true, default-features = true }
+lexical_client = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 pagination_types = {workspace = true, features = ["axum"]}

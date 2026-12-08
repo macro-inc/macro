@@ -28,7 +28,7 @@ modules/*.nix ──nix run .#render──▶ manifests/prod/ (committed) ──
 | `mimir` | `observability` | Mimir, three monolithic replicas, metrics in S3, in place of the host's Prometheus. |
 | `reloader` | `observability` | Restarts a Deployment when a Secret it names in `secret.reloader.stakater.com/reload` changes (Grafana's rotated database password). |
 | `grafana` | `observability` | Grafana, two replicas on RDS Postgres with HA alerting between them, provisioned from the host's `nixos/grafana-provisioning`. Sends no notification until the switch, except the watchdog heartbeat (below). |
-| `edge` | `observability` | nginx, the only target of the ALB: Grafana and Argo CD by hostname, OTLP to `alloy-ingest`, basic-auth remote write and Loki push. Runs only in the ALB's zones. |
+| `edge` | `observability` | nginx, the only target of the ALB and the private ingest NLB: Grafana and Argo CD by hostname, OTLP to `alloy-ingest`, basic-auth remote write and Loki push. Runs only in the ALB's zones. |
 | `query-gateway` | `observability` | nginx between Grafana's datasources and the backends: only query endpoints and methods pass, and Grafana's alert state history push. |
 | `alloy-ingest` | `observability` | Three Alloys, one per zone, running the host's `nixos/ingest.alloy`: check the OTLP token, send logs to Loki, metrics to Mimir and traces to the sampler. |
 | `derived-metrics` | `observability` | Two Alloys that compute the metrics Datadog derives from spans and write them to Mimir ("Derived metrics"). |
@@ -248,9 +248,9 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
   line with credentials and values (numbers, ids, URLs, emails, quoted words)
   replaced, at most 160 characters. `issue` is a hash of those. Mimir's ruler
   records each issue's 5-minute counts and when it was first and last seen
-  (rule namespace `errors`); Grafana's "Error tracking" dashboard and two
-  shadow alerts per environment (a new issue, a spiking one) read them
+  (rule namespace `errors`); Grafana's "Error tracking" dashboard reads them
   (`infra/stacks/observability/nixos/grafana-provisioning/error-tracking.nix`).
+  New and spiking issues are the dashboard's to show, not alerts.
   A message is a label, which alerts drop: what the normalisation misses makes
   series, until the raw metric's 50k cap; the recording rules remember at most
   4000 prod issues and 1000 others, and an alert fires near either bound. An
@@ -330,6 +330,7 @@ CloudWatch (us-east-1) ── GetMetricData, every 150 s ──▶ cloudwatch-me
 
 ```
 ALB ─▶ edge ─┬─ grafana.* ──▶ grafana ──▶ query-gateway ──▶ Loki, Mimir, Tempo
+NLB ─┘ (private ingest: other accounts over PrivateLink, same routes)
              ├─ /v1/{traces,logs,metrics} ──▶ alloy-ingest ─┬─ logs, metrics ──▶ Loki, Mimir
              │                                             └─ traces ──▶ alloy-sampler ──▶ Tempo
              ├─ /awsfirehose/api/v1/push ──▶ alloy-ingest ──▶ Loki
@@ -459,7 +460,13 @@ switch on
 (`macro.edge.albReadinessGate`), the edge's pods also carry the load balancer
 controller's readiness gate: a new pod is ready only once the ALB sees it
 healthy. Before the switch no listener rule uses the edge's target groups, so
-the ALB never checks them and a gated pod would never become ready.
+the ALB never checks them and a gated pod would never become ready. The
+private ingest NLB's target group (`../aws/` settings `privateIngest`,
+binding `edge-otlp-private`) gates the pods the same way, so the binding is
+rendered only with `macro.edge.privateIngest.enable` (`env/prod.nix`, off
+until the AWS layer has created the target group; flip it in a change of
+its own after that apply). The same switch adds its subnets to the edge's
+NetworkPolicy (`macro.edge.privateIngest.sourceCidrs`).
 
 **Notifications.** Only one Grafana may notify, and until the switch that
 was the host's. `macro.grafana.notify = false` (`env/prod.nix`) mutes every

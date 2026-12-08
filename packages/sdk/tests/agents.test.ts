@@ -100,6 +100,41 @@ describe('agents', () => {
     });
   });
 
+  test('reads and replaces the caller conversation defaults as agent handles', async () => {
+    const agentId = '7d2f1c3a-1e4b-4a8f-9c6d-5b3e2a1f0c9d';
+    const wire = {
+      chat: { agentId: 'macro', model: 'anthropic/claude-opus-5-5' },
+      code: { agentId, model: null },
+    };
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input) => {
+      const request = input instanceof Request ? input : new Request(input);
+      requests.push(request.clone());
+      return Response.json(wire, { status: 200 });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { 'agent-harness': 'https://agent.example.test' },
+    });
+
+    const defaults = await macro.agents.conversationDefaults();
+    expect(defaults.chat).toEqual({
+      agent: undefined,
+      model: 'anthropic/claude-opus-5-5',
+    });
+    expect(defaults.code?.agent?.id).toBe(agentId);
+    expect(defaults.code?.model).toBeUndefined();
+
+    await macro.agents.setConversationDefaults(defaults);
+
+    expect(requests.map((request) => request.method)).toEqual(['GET', 'PUT']);
+    expect(requests.map((request) => request.url)).toEqual([
+      'https://agent.example.test/agent-defaults',
+      'https://agent.example.test/agent-defaults',
+    ]);
+    await expect(requests[1]?.json()).resolves.toEqual(wire);
+  });
+
   test('a listed agent reads its full settings', async () => {
     const record: AgentRecord = {
       auto_accept_permissions: true,

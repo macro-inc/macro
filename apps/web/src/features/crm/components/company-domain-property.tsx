@@ -20,7 +20,6 @@ type CompanyDomainProps = {
  */
 function CompanyDomainRow(props: {
   domain: string;
-  primary: boolean;
   busy: boolean;
   size: 'details' | 'editor';
   onOpen?: (anchor: HTMLButtonElement) => void;
@@ -32,8 +31,6 @@ function CompanyDomainRow(props: {
     <RecordValueRow
       value={props.domain}
       icon={GlobeIcon}
-      primary={props.primary}
-      primaryLabel={t('crm.primaryDomain')}
       manageable
       busy={props.busy}
       size={props.size}
@@ -83,7 +80,6 @@ function CompanyDomainEditor(props: {
         <CompanyDomainRow
           size="editor"
           domain={domain}
-          primary={domain === props.domains[0]}
           busy={props.request.saving()}
           onRemove={() => fireAndForget(remove(domain, refocus), 'crm')}
         />
@@ -102,7 +98,6 @@ export function CompanyDomainPill(props: CompanyDomainProps) {
       icon={GlobeIcon}
       emptyLabel={t('crm.domain')}
       listTitle={t('crm.domains')}
-      primaryLabel={t('crm.primaryDomain')}
       label={(primary, others) => {
         if (props.domains.length === 0) return t('crm.addDomain');
         if (others === 0)
@@ -151,7 +146,6 @@ export function CompanyDomainList(props: CompanyDomainProps) {
         <CompanyDomainRow
           size="details"
           domain={domain}
-          primary={domain === props.domains[0]}
           busy={row.busy}
           onOpen={row.open}
           domainRef={row.ref}

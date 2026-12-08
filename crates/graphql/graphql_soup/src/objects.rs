@@ -107,6 +107,12 @@ pub trait SoupEntityEdges: ObjectType + Clone + Send + Sync + 'static {
         task_id: Uuid,
     ) -> impl Future<Output = async_graphql::Result<Vec<Self::TaskDependencyState>>> + Send;
 
+    /// Resolve the states of a task document's prerequisites the viewer may see.
+    fn resolve_blocker_tasks(
+        ctx: &Context<'_>,
+        task_id: Uuid,
+    ) -> impl Future<Output = async_graphql::Result<Vec<Self::TaskDependencyState>>> + Send;
+
     /// Construct the common/global edge object for a Soup entity.
     /// This is for edges that apply to all soup entities, e.g. notifications
     fn from_entity(entity: entity_kind::Entity<'static>) -> Self;
@@ -136,7 +142,8 @@ pub trait SoupEntityEdges: ObjectType + Clone + Send + Sync + 'static {
     /// Loads what a page's items read per item, for all of them in one batch
     /// per loader, into the request's loaders: `ctx` is the `soup` field's
     /// context, whose `items` selection says what is read; `edges` are the
-    /// items' edges and `email_thread_ids` the page's threads. Each item's
+    /// items' edges, `email_thread_ids` the page's threads and `task_ids` its
+    /// task documents. Each item's
     /// fields then read the loaders' cache, instead of batching whatever few
     /// keys reach a loader within its delay. Called only when the request's
     /// loaders cache ([`SoupPagePrefetch`]); the default loads nothing.
@@ -144,8 +151,9 @@ pub trait SoupEntityEdges: ObjectType + Clone + Send + Sync + 'static {
         ctx: &Context<'_>,
         edges: Vec<Self>,
         email_thread_ids: Vec<Uuid>,
+        task_ids: Vec<Uuid>,
     ) -> impl Future<Output = ()> + Send {
-        let _ = (ctx, edges, email_thread_ids);
+        let _ = (ctx, edges, email_thread_ids, task_ids);
         async {}
     }
 
@@ -265,6 +273,21 @@ impl<E: SoupEntityEdges> SoupPage<E> {
     /// The edges of the page's items, in page order.
     pub(crate) fn edges(&self) -> Vec<E> {
         self.items.iter().map(|item| item.edges().clone()).collect()
+    }
+
+    /// The page's task documents, in page order.
+    pub(crate) fn task_ids(&self) -> Vec<Uuid> {
+        self.items
+            .iter()
+            .filter_map(|item| match item {
+                GraphqlSoupEntity::Document(document)
+                    if matches!(document.0.sub_type, Some(SoupDocumentSubType::Task { .. })) =>
+                {
+                    Some(document.0.id)
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     /// The page's email threads, in page order.
@@ -965,6 +988,18 @@ where
             return Ok(vec![]);
         }
         E::resolve_dependent_tasks(ctx, self.0.id).await
+    }
+
+    /// States of the prerequisites in `taskDependencies.visibleBlockerIds`,
+    /// each authorized as its own state; ordinary documents return no states.
+    async fn blocker_tasks(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Vec<E::TaskDependencyState>> {
+        if !matches!(self.0.sub_type, Some(SoupDocumentSubType::Task { .. })) {
+            return Ok(vec![]);
+        }
+        E::resolve_blocker_tasks(ctx, self.0.id).await
     }
 
     /// User-visible display name.
@@ -3247,6 +3282,11 @@ where
     /// The description.
     async fn description(&self) -> Option<&str> {
         self.0.description.as_deref()
+    }
+
+    /// Logo URL resolved from the company's primary domain.
+    async fn icon_url(&self) -> Option<&str> {
+        self.0.icon_url.as_deref()
     }
 
     /// Whether email sync is enabled for this company.

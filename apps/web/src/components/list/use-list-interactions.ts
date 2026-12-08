@@ -69,7 +69,11 @@ export type ListInteractionActivation<TMetadata> = {
 export type ListInteractionDisclosure<TItem> = {
   /** H collapses only structural headers; entity rows keep their own actions. */
   isHeader: (item: TItem) => boolean;
-  getKey: (item: TItem) => string | undefined;
+  /**
+   * The key of what a keypress on `item` would expand (`expanding`) or
+   * collapse, for an item that can disclose more than one thing.
+   */
+  getKey: (item: TItem, expanding: boolean) => string | undefined;
   isExpanded: (key: string) => boolean;
   setExpanded: (key: string, expanded: boolean) => void;
   getFocusKey?: (key: string, item: TItem) => string | undefined;
@@ -269,7 +273,7 @@ export function useListInteractions<TItem, TMetadata = unknown>(
       const item = list.focus.item();
       if (item === undefined) return false;
 
-      const key = disclosure.getKey(item);
+      const key = disclosure.getKey(item, expanded);
       if (key === undefined || disclosure.isExpanded(key) === expanded) {
         return false;
       }

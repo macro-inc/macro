@@ -15,6 +15,7 @@ mod contact_filing;
 mod contact_listing;
 #[cfg(feature = "merge")]
 pub(crate) mod contact_merge;
+mod contact_phones;
 mod contact_update;
 mod email_policy;
 mod email_privacy;
@@ -757,6 +758,7 @@ impl CompaniesRepositoryImpl {
                     WHERE ce.contact_id = ct.id
                     ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT ce.email FROM crm_contact_emails ce
                     WHERE ce.contact_id = ct.id
@@ -821,6 +823,20 @@ impl CompaniesRepositoryImpl {
         .map_err(|e| CrmError::StorageLayerError(e.into()))
     }
 
+    /// Apply a 15 s transaction-local statement timeout only when the caller
+    /// has not set one, preserving any explicit caller timeout.
+    pub(super) async fn set_default_statement_timeout(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ) -> Result<(), CrmError> {
+        sqlx::query!(
+            "SELECT set_config('statement_timeout', CASE WHEN current_setting('statement_timeout') = '0' THEN '15s' ELSE current_setting('statement_timeout') END, true)"
+        )
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(())
+    }
+
     /// Hold the existing team alive through manual or consented email writes.
     /// A create that finds it gone refuses with [`team_gone`].
     /// Record availability is independent of mailbox contribution consent.
@@ -882,7 +898,7 @@ impl CompaniesRepositoryImpl {
                 r#"
                 INSERT INTO crm_blocked_domains (team_id, domain)
                 VALUES ($1, $2)
-                ON CONFLICT (team_id, domain) DO NOTHING
+                ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL
                 "#,
                 team_id,
                 domain,
@@ -1274,6 +1290,16 @@ impl CompaniesRepositoryImpl {
 }
 
 impl CompaniesRepository for CompaniesRepositoryImpl {
+    async fn live_contact_interactions(
+        &self,
+        team: uuid::Uuid,
+        link: uuid::Uuid,
+        email: &str,
+    ) -> Result<Option<crm_core::email_policy_work::EmailPolicyInteraction>, CrmError> {
+        self.population_interactions(team, link, &email.trim().to_ascii_lowercase(), None)
+            .await
+    }
+
     async fn reserve_import_request(
         &self,
         request: &ImportRequest,
@@ -1415,9 +1441,6 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         domain: &str,
         email: &str,
         name: Option<&str>,
-        _first_at: DateTime<Utc>,
-        _last_at: DateTime<Utc>,
-        _is_sent: bool,
     ) -> Result<(), CrmError> {
         self.populate_personal_contact(
             team_id,
@@ -2276,6 +2299,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
+        Self::set_default_statement_timeout(&mut tx).await?;
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
 
         if !email_sync {
@@ -2328,6 +2352,25 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             return Err(CrmError::CompanyNotFoundForTeam);
         }
 
+        if !email_sync {
+            // Keep the old API working while making active-company exclusions
+            // explicit. Archive-derived blocks must still disappear on restore.
+            sqlx::query!(
+                r#"INSERT INTO crm_blocked_domains (team_id, domain)
+                   SELECT $1, lower(d.domain)
+                   FROM (SELECT id, team_id, hidden FROM crm_companies
+                         WHERE id = $2 OFFSET 0) c
+                   JOIN crm_domains d ON d.company_id = c.id
+                   WHERE c.team_id = $1 AND NOT c.hidden
+                   ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL"#,
+                team_id,
+                company_id,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        }
+
         if email_sync {
             // The legacy company switch removes exact team domain entries;
             // broader parent-domain and personal exclusions still apply.
@@ -2361,17 +2404,34 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
+        Self::set_default_statement_timeout(&mut tx).await?;
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
         if hidden {
-            Self::guard_company_domain_exclusion(&mut tx, *team_id, *company_id).await?;
+            let preserves_email = sqlx::query_scalar!(
+                r#"SELECT archive_preserves_email FROM (
+                    SELECT team_id, archive_preserves_email FROM crm_companies
+                    WHERE id = $1 OFFSET 0
+                ) c WHERE team_id = $2"#,
+                company_id,
+                team_id,
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .unwrap_or(false);
+            if !preserves_email {
+                Self::guard_company_domain_exclusion(&mut tx, *team_id, *company_id).await?;
+            }
         }
+
         // Domain locks block in-flight populates past their eligibility
         // check on both branches (a populate racing with un-hide must
         // not see a half-applied cascade either).
         Self::lock_company_domains(&mut tx, team_id, company_id).await?;
 
         if hidden {
-            // Hiding implies email_sync=false; flip both atomically.
+            // Keep legacy archive writes until all instances understand the
+            // marker. A retry of a future marked archive must preserve its bit.
             // Scoping UPDATE on both id AND team_id rejects cross-team
             // callers as NotFound.
             let updated = sqlx::query_scalar!(
@@ -2383,7 +2443,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     ) scoped WHERE team_id = $2
                 )
                 UPDATE crm_companies co
-                SET hidden = TRUE, email_sync = FALSE
+                SET hidden = TRUE, email_sync = CASE WHEN co.archive_preserves_email
+                    THEN co.email_sync ELSE FALSE END
                 FROM previous WHERE co.id = previous.id
                 RETURNING previous.hidden IS DISTINCT FROM TRUE AS "matching_changed!"
                 "#,
@@ -2423,32 +2484,37 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         } else {
-            // Bound the new team history work while preserving a caller's timeout.
-            sqlx::query!(
-                "SELECT set_config('statement_timeout', CASE WHEN current_setting('statement_timeout') = '0' THEN '15s' ELSE current_setting('statement_timeout') END, true)"
-            )
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
             // Serialize with additive deal copies before taking the company row lock.
             sqlx::query!("SELECT pg_advisory_xact_lock(1413824845, 2)")
                 .execute(&mut *tx)
                 .await
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
+            // Remove only migrated archive-derived entries. Explicit adds
+            // clear provenance, so an overlapping explicit block survives.
+            sqlx::query!(
+                "DELETE FROM crm_blocked_domains WHERE archive_company_id = $1 AND team_id = $2",
+                company_id,
+                team_id
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
             // Restore eligibility without removing explicit team exclusions.
             // Probe the blocked-domain key for each domain and its parent suffixes.
             let updated = sqlx::query!(
                 r#"
                 WITH previous AS MATERIALIZED (
-                    SELECT id, hidden, email_sync FROM (
-                        SELECT id, team_id, hidden, email_sync FROM crm_companies
+                    SELECT id, hidden, email_sync, archive_preserves_email FROM (
+                        SELECT id, team_id, hidden, email_sync, archive_preserves_email FROM crm_companies
                         WHERE id = $1 OFFSET 0 FOR UPDATE
                     ) scoped WHERE team_id = $2
                 )
                 UPDATE crm_companies co
-                SET hidden = FALSE, email_sync = NOT EXISTS (
+                SET hidden = FALSE, archive_preserves_email = FALSE,
+                    email_sync = CASE WHEN NOT previous.hidden OR previous.archive_preserves_email
+                        THEN previous.email_sync ELSE NOT EXISTS (
                     SELECT 1 FROM crm_domains d
                     CROSS JOIN LATERAL (
                         SELECT lower(d.domain) AS domain
@@ -2462,7 +2528,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                           SELECT 1 FROM crm_blocked_domains b
                           WHERE b.team_id = $2 AND b.domain = suffix.domain
                       )
-                )
+                ) END
                 FROM previous WHERE co.id = previous.id
                 RETURNING previous.hidden IS DISTINCT FROM FALSE AS "matching_changed!",
                           co.email_sync,
@@ -3002,6 +3068,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     WHERE ce.contact_id = ct.id
                     ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT ce.email FROM crm_contact_emails ce
                     WHERE ce.contact_id = ct.id
@@ -3058,6 +3125,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 email: row.email,
                 name: row.name,
                 linkedin_url: row.linkedin_url,
+                phones: row.phones,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
                 last_interaction: row.last_interaction,
@@ -3098,6 +3166,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     WHERE ce.contact_id = ct.id
                     ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT ce.email FROM crm_contact_emails ce
                     WHERE ce.contact_id = ct.id
@@ -3137,6 +3206,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 email: row.email,
                 name: row.name,
                 linkedin_url: row.linkedin_url,
+                phones: row.phones,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
                 last_interaction: row.last_interaction,
@@ -3175,6 +3245,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     WHERE held.contact_id = ct.id
                     ORDER BY held.email <> LOWER(BTRIM(ct.email)), held.created_at, held.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT held.email FROM crm_contact_emails held
                     WHERE held.contact_id = ct.id
@@ -3214,6 +3285,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             email: row.email,
             name: row.name,
             linkedin_url: row.linkedin_url,
+            phones: row.phones,
             hidden: row.hidden,
             first_interaction: row.first_interaction,
             last_interaction: row.last_interaction,
@@ -3266,6 +3338,12 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // First-interaction / last-interaction are aliased into the
         // CrmCompany.created_at / updated_at slots — same convention as
         // the soup listing.
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::set_default_statement_timeout(&mut tx).await?;
         let rows = sqlx::query!(
             r#"
             SELECT
@@ -3273,6 +3351,29 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 c.team_id           AS "company_team_id!",
                 c.email_sync        AS "company_email_sync!",
                 c.hidden            AS "company_hidden!",
+                (NOT c.email_sync OR EXISTS (
+                    SELECT 1 FROM (
+                        SELECT lower(d.domain) AS domain
+                        UNION
+                        SELECT lower(substr(d.domain, i + 1))
+                        FROM generate_series(1, length(d.domain)) i
+                        WHERE substr(d.domain, i, 1) = '.'
+                    ) suffix
+                    WHERE EXISTS (
+                        SELECT 1 FROM crm_blocked_domains b
+                        WHERE b.team_id = c.team_id AND b.domain = suffix.domain
+                    ) OR EXISTS (
+                        SELECT 1 FROM (
+                            SELECT company_id FROM crm_domains
+                            WHERE team_id = c.team_id AND lower(domain) = suffix.domain
+                            OFFSET 0
+                        ) bd
+                        WHERE (SELECT NOT bc.email_sync FROM (
+                                   SELECT team_id, email_sync FROM crm_companies
+                                   WHERE id = bd.company_id OFFSET 0
+                               ) bc WHERE bc.team_id = c.team_id)
+                    )
+                )) AS "domain_email_blocked!",
                 c.first_interaction AS "company_created_at!",
                 c.last_interaction  AS "company_updated_at!",
                 d.id                AS "domain_id?",
@@ -3293,10 +3394,14 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             team_id,
             include_hidden,
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let email_blocked = rows.iter().any(|row| row.domain_email_blocked);
         let mut iter = rows.into_iter();
         let Some(first) = iter.next() else {
             return Ok(None);
@@ -3350,6 +3455,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             name,
             description,
             contacts,
+            email_blocked,
         }))
     }
 

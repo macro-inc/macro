@@ -11,7 +11,6 @@ import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
 import { draftPreviewText } from '../core/draft-preview';
 import { discardReplyDraft } from '../primitives/discard-reply-draft';
-import { createDraftRefresh } from '../primitives/draft-refresh';
 import {
   offersReplyAll,
   openEmailReplyComposerForMessage,
@@ -237,16 +236,15 @@ export function MessageContainer(props: MessageContainerProps) {
               </div>
               <Show when={draft().db_id} keyed>
                 {(draftId) => {
-                  // The card holds no editor: after a Rewrite the thread is
-                  // read again once the agent finishes, so the card shows
-                  // the new text.
-                  const refresh = createDraftRefresh({
-                    unedited: () => true,
-                    present: threadContext.present ?? (() => true),
-                    refresh: context.query.refetch,
-                  });
                   return rendering.renderDraftOrigin?.(draftId, {
-                    onRewrite: refresh.followRewrite,
+                    onRewrite: () => {
+                      const messageId = props.message.db_id;
+                      if (messageId)
+                        context.mobileReplyComposer.openForMessage(
+                          messageId,
+                          true
+                        );
+                    },
                   });
                 }}
               </Show>

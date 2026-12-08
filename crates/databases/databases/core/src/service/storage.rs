@@ -9,8 +9,8 @@ use crate::models::{AppliedOps, WritesOutcome};
 use crate::ports::DatabaseStorage;
 use crate::provisioning::DatabaseStorageProvisioner;
 use crate::storage::{
-    DatabaseStorageService, DatabaseStorageTransactions, StorageRow, StorageRows, StorageRowsQuery,
-    StorageRowsRead, StorageTableRows,
+    DatabaseStorageService, DatabaseStorageTransactions, NoStorageProjection, StorageRow,
+    StorageRowProjection, StorageRows, StorageRowsQuery, StorageRowsRead, StorageTableRows,
 };
 use databases_types::{ColumnChange, ColumnKind, DatabaseOp, NewColumn};
 
@@ -183,6 +183,17 @@ where
         table: TableId,
         request: StorageRowsQuery,
     ) -> Result<StorageRows, DatabaseError> {
+        self.storage_rows_projected(id, table, request, &NoStorageProjection)
+            .await
+    }
+
+    async fn storage_rows_projected<P: StorageRowProjection>(
+        &self,
+        id: DatabaseId,
+        table: TableId,
+        request: StorageRowsQuery,
+        projection: &P,
+    ) -> Result<StorageRows, DatabaseError> {
         const PAGE_SIZE: i64 = 500;
         let entry = self
             .storage_entries(id)
@@ -192,6 +203,16 @@ where
             .ok_or(DatabaseError::NotFound)?;
         // Scan in bounded batches, then let the shared SQL engine apply the complete
         // view before paging. Sorting one fetched page would give incorrect results.
+        let columns: Vec<_> = entry
+            .columns
+            .iter()
+            .map(|column| column.column.id)
+            .collect();
+        let has_projection = columns
+            .iter()
+            .any(|column| projection.columns().contains(column));
+        let project_before_query =
+            has_projection && query::uses_columns(&entry, &request, projection.columns());
         let mut after = None;
         let mut source = Vec::new();
         let mut values = HashMap::new();
@@ -205,17 +226,46 @@ where
                 break;
             }
             after = refs.last().map(|row| row.id);
+            let refs: Vec<_> = refs
+                .into_iter()
+                .filter(|row| {
+                    request
+                        .row_ids
+                        .as_ref()
+                        .is_none_or(|ids| ids.contains(&row.id))
+                })
+                .collect();
             let ids: Vec<_> = refs.iter().map(|row| row.id).collect();
-            let cells = self.cells.cells(&ids).await.map_err(repository_error)?;
+            let mut cells = self.cells.cells(&ids).await.map_err(repository_error)?;
+            if project_before_query {
+                let mut projected: Vec<_> = refs
+                    .iter()
+                    .map(|row| {
+                        storage_row(
+                            row.id,
+                            cells.get(&row.id).unwrap_or(&HashMap::new()),
+                            &entry.columns,
+                        )
+                    })
+                    .collect();
+                crate::storage::project_rows(&entry, projection, &mut projected).await?;
+                for row in projected {
+                    let values = cells.entry(row.row_id).or_default();
+                    for column in &entry.columns {
+                        let definition = column.column.property_definition_id;
+                        match row.cells.get(&column.column.id) {
+                            Some(value) => {
+                                values.insert(definition, value.clone());
+                            }
+                            None => {
+                                values.remove(&definition);
+                            }
+                        }
+                    }
+                }
+            }
             for row in refs {
                 let cells = cells.get(&row.id).cloned().unwrap_or_default();
-                if request
-                    .row_ids
-                    .as_ref()
-                    .is_some_and(|ids| !ids.contains(&row.id))
-                {
-                    continue;
-                }
                 source.push(query::row(&row, &cells));
                 values.insert(row.id, cells);
             }
@@ -241,7 +291,7 @@ where
             .last()
             .copied()
             .filter(|_| start + page.len() < ordered.len());
-        let rows = page
+        let mut rows: Vec<_> = page
             .into_iter()
             .map(|row_id| {
                 storage_row(
@@ -251,6 +301,9 @@ where
                 )
             })
             .collect();
+        if has_projection && !project_before_query {
+            crate::storage::project_rows(&entry, projection, &mut rows).await?;
+        }
         let version = self
             .repository
             .table_versions(&[table])
@@ -333,7 +386,7 @@ where
         let ids: Vec<_> = wanted.iter().map(|(_, row)| *row).collect();
         let cells = self.cells.cells(&ids).await.map_err(repository_error)?;
         let empty = HashMap::new();
-        Ok(reads
+        reads
             .into_iter()
             .map(|read| {
                 let columns: Vec<_> = columns
@@ -349,16 +402,26 @@ where
                     .filter(|(table, row)| *table == read.table && named.contains(row))
                     .map(|(_, row)| storage_row(*row, cells.get(row).unwrap_or(&empty), &columns))
                     .collect();
-                StorageTableRows {
+                let schema = StorageTable {
+                    table: tables
+                        .iter()
+                        .find(|table| table.id == read.table)
+                        .cloned()
+                        .ok_or(DatabaseError::NotFound)?,
+                    columns: columns.clone(),
+                    views: Vec::new(),
+                };
+                Ok(StorageTableRows {
+                    schema,
                     table: read.table,
                     columns: columns
                         .into_iter()
                         .map(|column| column_detail(column, read.database))
                         .collect(),
                     rows,
-                }
+                })
             })
-            .collect())
+            .collect()
     }
 
     async fn apply_storage_ops(

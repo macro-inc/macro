@@ -6486,6 +6486,11 @@ enum GraphqlEmailSyncStatus {
 	Synchronization is disabled.
 	"""
 	INACTIVE
+	"""
+	The inbox was disconnected and its data is being deleted in the
+	background; it leaves the list once that finishes.
+	"""
+	REMOVING
 }
 
 """
@@ -11075,6 +11080,10 @@ type GraphqlSoupCrmCompany implements GraphqlSoupEntity {
 	"""
 	description: String
 	"""
+	Logo URL resolved from the company's primary domain.
+	"""
+	iconUrl: String
+	"""
 	Whether email sync is enabled for this company.
 	"""
 	emailSync: Boolean!
@@ -11478,6 +11487,11 @@ type GraphqlSoupDocument implements GraphqlSoupEntity {
 	One hop of authorized dependent states; ordinary documents return no states.
 	"""
 	dependentTasks: [GraphqlTaskDependencyState!]!
+	"""
+	States of the prerequisites in `taskDependencies.visibleBlockerIds`,
+	each authorized as its own state; ordinary documents return no states.
+	"""
+	blockerTasks: [GraphqlTaskDependencyState!]!
 	"""
 	User-visible display name.
 	"""

@@ -186,27 +186,6 @@ schema.
 | Refreshed | The server re-runs a shared read on a schedule or when its database changes and stores the result. The page shows when and from whom. | The person who shared it |
 | Live | The page calls the runtime, and the Macro frame performs each request over `postMessage`. | The viewer |
 
-### Data from connected apps
-
-A page never calls a connected app such as Stripe or PostHog: the call
-would carry what the page chose out of Macro. A routine brings the data in
-instead.
-
-- **A routine feeds the artifact's database.** A routine the owner owns
-  calls the owner's connected apps on a schedule and writes what they
-  return into the artifact's own database. The page reads that database
-  like any other data of its own. Everyone who can open the artifact sees
-  it, and no viewer needs a connection of their own.
-- **No model at run time.** A routine's code steps reach the owner's
-  connected apps directly, so an agent writes the feed's code once and
-  each run is plain code. Before this design, only agent steps could reach
-  connected apps. That is a Routines feature, usable outside artifacts.
-- **A model only where it is wanted.** A part of the page written in
-  natural language comes from an agent step in the same routine, writing
-  its text into the database. It costs one model call per run, not per
-  view, billed to the routine's owner. A page that needs none costs
-  nothing.
-
 ### Authoring loop
 
 An agent drafts the page, saves a version, and the version is live at once.
@@ -693,10 +672,10 @@ follows the form:
 - **Derived access** is not a table. For forms it is one arm of a SQL
   `UNION`, shared by the queries that answer "what can this person
   do with this database": the database access queries in
-  `crates/entities/access/entity_access`, the row access queries, and Soup's row reads. The
-  artifact arm joins `artifacts.database_id` to the grants on the artifact
-  document and stops when the artifact is trashed. A link grants nothing
-  here, so a visitor never reads the database.
+  `crates/entities/access/entity_access`, the row access queries, and Soup's
+  row reads. The artifact arm joins `artifacts.database_id` to the grants
+  on the artifact document and stops when the artifact is trashed. A link
+  grants nothing here, so a visitor never reads the database.
 - **Row changes at "Can use"** go to the artifact, which accepts the same
   batch of operations a database does, refuses every operation that is not
   a row insert, update or delete, and applies the rest with an internal
@@ -931,10 +910,6 @@ duplicate.
   follows the form respond page: a notice that the page was made by a user
   and not by Macro, a warning never to enter passwords, and a "Report this
   page" link.
-- **Sidebar rail:** anyone who can open an artifact can pin it to the
-  outer rail, where it opens full screen like one of Macro's apps. The pin
-  is the person's own and is kept on the server, so it follows them across
-  devices. A favorited artifact lives in Drive like any document.
 - **Mobile:** the stack already moves versions and scenes into the toolbar
   and title menu on touch. The Access tab is a tab of the share drawer, and
   dialogs become sheets.
@@ -953,8 +928,7 @@ duplicate.
   to or sits beside a form.
 - **Routines.** Work that needs the owner's access, on a schedule or an
   event, belongs in a routine the owner owns. An artifact never runs as its
-  owner. A routine is also how an artifact shows data from a connected app:
-  see [Data from connected apps](#data-from-connected-apps).
+  owner.
 - **Canvas inline artifact.** Unchanged. It remains the simple choice for
   visuals drawn on one canvas.
 - **`HtmlRenderNode`.** Static HTML inside a document. It is not an artifact
@@ -974,13 +948,12 @@ Each step is useful by itself and ships behind the artifacts feature flag.
    navigating away.
 3. **The runtime.** The SDK built for a browser with a transport to the
    frame, the frame's bridge, viewer consent, and artifacts nested in
-   documents with props, and pinning an artifact to the sidebar rail.
-   Delivers custom views and living documents. The frame must block
-   WebRTC before pages read viewer data (see [Open questions](#open-questions)).
+   documents with props. Delivers custom views and living documents. Pages
+   read no viewer data until the frame's network policy also stops
+   WebRTC (see [Open questions](#open-questions)).
 4. **Its own database.** The `artifacts` table, derived access, row changes
-   at "Can use", a channel post granting "Can use", routine code steps that
-   reach the owner's connected apps, and routines that feed an artifact's
-   database. Delivers internal tools and dashboards over connected apps.
+   at "Can use", and a channel post granting "Can use". Delivers internal
+   tools.
 5. **Shared reads.** Running a saved query by id, grants, stored results,
    the owner's approval and the Access tab.
 6. **Public links,** once the requirements under [Outside the

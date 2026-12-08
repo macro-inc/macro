@@ -88,6 +88,12 @@ Pipeline board positions load through the pipeline-authorized endpoint and are
 cached by pipeline and view. Move results update the originating view's cache,
 even if the viewer switches boards while saving. The adapter supplies the selected
 view ID so switching boards also retires unfinished visual moves and sort prompts.
+`pipeline-view-state.ts` keeps All records filters, sort and layout in the existing
+browser preference storage, scoped by pipeline, alongside the selected view ID.
+Named views still save through pipeline operations for every viewer. Grid column
+creation and deletion refresh that schema before view settings validate column IDs. The
+`tests/functional/pipeline-view-settings.spec.ts` regressions exercise sort
+restoration after leaving a pipeline and reloading, using production preference state.
 Refresh current pipeline queries after a committed create, rename, trash, or
 sharing change even when retirement prevents applying the old response locally.
 
@@ -186,7 +192,7 @@ text, 32px tall, starting at the section's text edge, with no list metadata,
 and they open their item like the list rows do; its loading rows take the same
 shape. The References empty and error states are muted lines at the same edge,
 like the Lists section's. Companies and contacts list only the team's custom
-properties (a phone number); a company's deal stage, owner and revenue live on
+properties (a job title); a company's deal stage, owner and revenue live on
 its pipeline entries. Both use the shared `EntityPropertiesSection` and the same
 edit rule.
 
@@ -194,18 +200,20 @@ Contact headers and Record details share `ContactEmailField` and
 `ContactCompanyField`, drawn like task properties. In the header the email
 field is one pill, like a task's Tags or Assignees: the primary address, `+N`
 for the others and a caret, with every address in a hover card; a blank contact
-shows the empty property. Record details lists one line per address, each with
-an envelope icon and the Primary badge on the primary, then the side panel's add
+shows the empty property. Record details lists one line per address, primary first, each with
+an envelope icon, then the side panel's add
 pill (Add email); the Email label sits in the same label column, on the first
 address's line rather than centred on the list. A row shows only the
 actions it can take: Remove (the side panel's trash) unless the address links
 the company, then Make primary (a pin) unless it is the primary. Rows reserve no
 room for them: on desktop they take room while the row is hovered or focused
-(the address then ends in an ellipsis and Primary stays), and on touch they
+(the address then ends in an ellipsis), and on touch they
 always show. The header pill, an address or Add email opens the email editor,
 an add field above the same rows; adding keeps the field for the next address
 while the contact can take one. The single address in `companyDomainEmails`
 shows no Remove and nothing in its place.
+
+A person's phone numbers are built-in fields. `ContactPhonesField` renders `tel:` chips in the header and `ContactPhonesList` in Record details, including the mobile details sheet. The server normalizes international numbers and supplies readable labels. The editor retains refused values and stays open during saves. The mutation publishes only the returned phone field to authorized detail/address caches; omitted `phones` on older servers hides the editor. `createCrmUserCardActions` exposes Call actions under the existing CRM-access gate. Merge unions numbers; CSV phone headers populate the person rather than pipeline fields.
 
 A person's LinkedIn profile is their own field, not a property:
 `ContactLinkedinField` draws a LinkedIn chip after the company pill in the
@@ -360,6 +368,14 @@ email addresses match. Tasks, Notes and Calls match Companies/Contacts property
 links; Notes excludes task, snippet and skill Markdown subtypes. Email matches
 visible company domains/contact addresses in the viewer's own mailbox, without
 team-scope widening or requiring a property link on the email.
+
+Company pipelines receive a nullable, read-only **Last Interaction** field. The
+backend adds it atomically once on first read for older pipelines and supplies
+viewer-authorized `crm_companies.last_interaction` values before the shared storage
+query engine filters, sorts and pages. A persistent column identity survives rename
+and deletion; deleted fields are not recreated. The timestamp follows the Companies
+list, including its creation-time seed for manually created companies. Contact and
+generic schemas and default sorting remain unchanged.
 
 Customers has no Databases view or record section. A database that holds work
 outside companies and contacts is a generic pipeline: `recordType` is null, the
