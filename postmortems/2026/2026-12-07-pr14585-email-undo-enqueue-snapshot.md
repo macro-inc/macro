@@ -10,9 +10,11 @@ crates:
   - "cache-turso"
   - "soup-filter-cache-adapter"
 paths:
+  - "apps/web/docs/ios-releases.md"
   - "apps/web/src/lib/graphql-cache/exchange/mutation-queue-runner.test.ts"
   - "apps/web/src/lib/graphql-cache/exchange/mutation-queue-runner.ts"
   - "apps/web/src/lib/graphql-cache/exchange/optimistic.ts"
+  - "apps/web/src/lib/graphql-cache/generated/entity-resolver-schema.ts"
   - "apps/web/src/lib/graphql-cache/protocol.ts"
   - "apps/web/src/lib/queries/email/mailbox-state.test.ts"
   - "apps/web/src/lib/queries/email/mailbox-state.ts"
@@ -30,6 +32,7 @@ paths:
   - "crates/local_cache/soup_filter_cache_adapter/src/mail/test/optimistic.rs"
   - "crates/local_cache/soup_filter_cache_adapter/src/mail/trash_restore.graphql"
   - "crates/local_cache/soup_filter_cache_adapter/src/mail/trash_restore.rs"
+  - "docs/development/android.md"
   - "nix/tauri-desktop.nix"
 severity: user-facing
 source: written
@@ -49,7 +52,7 @@ The only fallback pre-Trash cache read had a 250 ms budget. A large preceding ca
 
 ## Fix
 
-Capture complete email membership for at most 32 requested threads in the existing generation-checked enqueue lock, before installing the Trash overlay. Return the optional snapshot only for a new queue UUID. The page accepts it before releasing the dispatch callback, under the same account session and confirmed owner generation, and fills only missing restore fields. It never marks those rows as previously rendered. Older hosts, incomplete records, and collisions keep the existing safe fallback. Shared worker scheduling and server operations are unchanged.
+Capture complete email membership for at most 32 requested threads in the existing generation-checked enqueue lock, before installing the Trash overlay. Return the optional snapshot only for a new queue UUID. The page accepts it before releasing the dispatch callback, under the same account session and confirmed owner generation, and fills only missing restore fields. It never marks those rows as previously rendered. Older hosts, incomplete records, and collisions keep the existing safe fallback. Older web bundles ignore the optional receipt from newer native hosts. This additive response field does not raise the native floor or require a store release. Shared worker scheduling and server operations are unchanged.
 
 ## How it was found
 
