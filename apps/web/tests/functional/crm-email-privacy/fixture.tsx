@@ -228,6 +228,16 @@ function CrmEmailPrivacyFixture() {
     revision: async () => ok(null),
   };
 
+  const currentPrivacy = (): EmailPrivacy => ({
+    enabled: policy().enabled,
+    mailboxEmail: policy().mailbox_email ?? null,
+    mailboxLinkId: policy().link_id ?? null,
+    teamDomains: teamDomains(),
+    personalDomains: ['private.example'],
+    canRemoveTeamDomains: canRemove(),
+    archivedTeamDomains: canRemove() ? archivedMap : {},
+  });
+
   const privacySource = {
     query: {
       isPending: false,
@@ -236,15 +246,7 @@ function CrmEmailPrivacyFixture() {
       isError: false,
       refetch: async () => {},
       get data(): EmailPrivacy {
-        return {
-          enabled: policy().enabled,
-          mailboxEmail: policy().mailbox_email ?? null,
-          mailboxLinkId: policy().link_id ?? null,
-          teamDomains: teamDomains(),
-          personalDomains: ['private.example'],
-          canRemoveTeamDomains: canRemove(),
-          archivedTeamDomains: canRemove() ? archivedMap : {},
-        };
+        return currentPrivacy();
       },
     },
     update: {
@@ -255,12 +257,12 @@ function CrmEmailPrivacyFixture() {
       ) => {
         if (input.action === 'set_consent' && input.enabled === false) {
           setPolicy(policyFor('off'));
-          options?.onSuccess?.(privacySource.query.data);
+          options?.onSuccess?.(currentPrivacy());
           return;
         }
         if (input.action === 'remove_domain' && input.domain) {
           setTeamDomains((list) => list.filter((d) => d !== input.domain));
-          options?.onSuccess?.(privacySource.query.data);
+          options?.onSuccess?.(currentPrivacy());
         }
       },
     },
