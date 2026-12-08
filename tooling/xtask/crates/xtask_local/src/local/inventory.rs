@@ -136,6 +136,18 @@ pub const RUST_SERVICES: &[RustService] = &[
         opt_in: false,
     },
     RustService {
+        compose_name: "event_stream_service",
+        cargo_bin: "event_stream_service",
+        package: "event_stream_service",
+        host_port: Some(Port::EventStream),
+        // Its routes keep the storage service's `/dss` paths; the proxy's
+        // `EVENT_STREAM_ROUTES` send them here ahead of `/dss/*`.
+        path_prefix: None,
+        is_websocket: false,
+        modes: &[Mode::Local, Mode::Dev],
+        opt_in: false,
+    },
+    RustService {
         compose_name: "document_upload_finalizer",
         // Built by the document_upload_finalizer_handler crate (src/bin/local_worker.rs),
         // NOT a crate named document_upload_finalizer.

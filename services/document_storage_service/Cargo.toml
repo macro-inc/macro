@@ -359,8 +359,8 @@ account_manager_outbound = {workspace = true, features = ["postgres"], default-f
 user_api_key_core = {workspace = true,  default-features = false}
 user_api_key_inbound = {workspace = true, default-features = false}
 user_api_key_outbound = {workspace = true, features = ["postgres"], default-features = false}
-webhook_core = {workspace = true, features = ["ingestion", "schema"], default-features = false}
-webhook_inbound = {workspace = true, features = ["consumer", "ingestion", "worker"], default-features = false}
+webhook_core = {workspace = true, features = ["schema"], default-features = false}
+webhook_inbound = {workspace = true, features = ["worker"], default-features = false}
 webhook_outbound = {workspace = true,  default-features = false}
 work_feed_core = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
