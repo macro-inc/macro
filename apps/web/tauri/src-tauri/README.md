@@ -507,7 +507,8 @@ suspends the main thread for a moment, copies its return addresses (frame
 pointers, bounded to the main thread's stack; no allocation or lock while
 suspended), resumes it, and resamples every 4 s while the hang lasts. Time the
 whole process spent suspended in the background is not counted: a wait that
-overshoots its timeout by a second discards that ping.
+overshoots its timeout by a second discards that ping. A hang is timed from
+the ping that found it, so `duration_ms` can be up to a second short.
 
 When the main thread answers, the report goes into a 16-entry buffer and the
 watchdog emits `native-main-thread-hang`. The frontend
@@ -519,8 +520,8 @@ first sample) and `later_stack` (the last sample, when it differs). A hang that
 ends with the app killed is lost.
 
 Frames read `image+0xoffset`, then the nearest exported symbol and the distance
-past it when the image exports one. A large distance means the symbol is only
-the nearest export, not the function. Resolve system frames against that iOS
+past it when one lies within 64 KiB. Even then the symbol may only be the
+nearest export, not the function. Resolve system frames against that iOS
 version's symbols (`atos -arch arm64e -o <framework binary from Xcode's iOS
 DeviceSupport> -l 0 0x<offset>`). The release strips the app's own symbols
 and keeps no dSYM, so `macro+0x…` frames resolve only against a build of the

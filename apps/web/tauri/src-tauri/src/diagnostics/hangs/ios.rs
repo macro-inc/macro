@@ -38,8 +38,8 @@ pub fn start_watchdog<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
         let high = libc::pthread_get_stackaddr_np(thread) as u64;
         let size = libc::pthread_get_stacksize_np(thread) as u64;
         MainThread {
-            // Holds a port reference for the app's lifetime, like the thread.
-            port: libc::mach_thread_self(),
+            // Valid for the thread's lifetime, which is the app's.
+            port: libc::pthread_mach_thread_np(thread),
             stack_low: high.saturating_sub(size),
             stack_high: high,
         }
@@ -83,7 +83,7 @@ fn watch<R: tauri::Runtime>(app: tauri::AppHandle<R>, main: MainThread) {
         let report = samples.into_hang(epoch_ms(sent_at), duration);
         tracing::warn!(
             duration_ms = report.duration_ms,
-            top_frame = report.stack.first().map(String::as_str),
+            stack = %report.stack.join(" | "),
             "Main thread hang"
         );
         if let Some(state) = app.try_state::<Diagnostics>()
@@ -135,6 +135,9 @@ unsafe extern "C" {
     ) -> libc::kern_return_t;
 }
 
+/// Past this many bytes from an exported symbol, the frame is not in it.
+const MAX_SYMBOL_DISTANCE: u64 = 0x1_0000;
+
 /// Return addresses carry pointer-authentication bits in arm64e system code.
 const ADDRESS_MASK: u64 = 0x0000_000f_ffff_ffff;
 
@@ -162,16 +165,9 @@ unsafe fn capture(main: MainThread, out: &mut [u64; MAX_FRAMES]) -> usize {
         )
     };
     if read == 0 {
-        let mut push = |address: u64| {
-            let address = address & ADDRESS_MASK;
-            if address != 0 && count < MAX_FRAMES && (count == 0 || out[count - 1] != address) {
-                out[count] = address;
-                count += 1;
-            }
-        };
-        push(state.pc);
+        push(out, &mut count, state.pc);
         // A leaf function has not saved its return address yet.
-        push(state.lr);
+        push(out, &mut count, state.lr);
         let mut frame = state.fp & ADDRESS_MASK;
         while count < MAX_FRAMES
             && frame.is_multiple_of(8)
@@ -188,7 +184,7 @@ unsafe fn capture(main: MainThread, out: &mut [u64; MAX_FRAMES]) -> usize {
             if returns_to == 0 {
                 break;
             }
-            push(returns_to);
+            push(out, &mut count, returns_to);
             if caller <= frame {
                 break;
             }
@@ -197,6 +193,16 @@ unsafe fn capture(main: MainThread, out: &mut [u64; MAX_FRAMES]) -> usize {
     }
     unsafe { thread_resume(main.port) };
     count
+}
+
+/// Append one return address, without pointer-authentication bits or repeats.
+#[cfg(target_arch = "aarch64")]
+fn push(out: &mut [u64; MAX_FRAMES], count: &mut usize, address: u64) {
+    let address = address & ADDRESS_MASK;
+    if address != 0 && *count < MAX_FRAMES && (*count == 0 || out[*count - 1] != address) {
+        out[*count] = address;
+        *count += 1;
+    }
 }
 
 /// The x86_64 simulator still reports hangs, without a stack.
@@ -228,6 +234,11 @@ fn describe(address: u64) -> String {
         return format!("{image}+0x{offset:x}");
     }
     let into = address.saturating_sub(info.dli_saddr as usize as u64);
+    // That far past an export, the export is only the nearest one, not the
+    // function (the app's own stripped code): leave it out.
+    if into > MAX_SYMBOL_DISTANCE {
+        return format!("{image}+0x{offset:x}");
+    }
     let symbol: String = symbol.chars().take(160).collect();
     format!("{image}+0x{offset:x} {symbol}+{into}")
 }
