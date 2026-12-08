@@ -44,7 +44,6 @@ const sourceInput: RecipientSourceInput = {
   search: () => '',
   enabled: () => true,
   selfId: () => undefined,
-  senderDomain: () => undefined,
   includeSelf: () => false,
 };
 

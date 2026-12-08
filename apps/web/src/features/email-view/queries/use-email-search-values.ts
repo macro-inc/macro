@@ -84,7 +84,6 @@ export function useEmailSearchValues(
     search: () => (namesPerson() ? (typing()?.value ?? '') : (name() ?? '')),
     enabled: findsPeople,
     selfId: () => undefined,
-    senderDomain: () => undefined,
     includeSelf: () => true,
   });
   const people = createMemo((): EmailSearchPerson[] =>

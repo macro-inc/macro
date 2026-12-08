@@ -94,6 +94,8 @@ export function createContactDirectoryWindow(
     /** Members of the viewer's team, for server pages to list the ones a
      * typed search names among their first rows. */
     teammates?: Accessor<ReadonlySet<string>>;
+    /** Frequently emailed recipient IDs for server-fallback `emailRecipient` pages. */
+    emailRecipients?: Accessor<readonly string[]>;
   } = {}
 ) {
   const owner = createUniqueId();
@@ -111,23 +113,31 @@ export function createContactDirectoryWindow(
         ? {
             mode: value.mode,
             excluded: [...value.excluded],
-            senderDomain: value.senderDomain,
             ...(value.listPriority?.length
               ? { listPriority: value.listPriority.map((group) => [...group]) }
               : {}),
             ...(value.onlyListed ? { onlyListed: true } : {}),
           }
         : undefined;
-      // Only a typed search reads its teammates. Browsing leaves the roster
-      // out, so one that loads later never restarts its pages.
-      const teammates = search().trim()
-        ? [...(options.teammates?.() ?? [])].sort()
-        : [];
+      // Only a typed search reads its teammates / email recipients. Browsing
+      // leaves them out, so data that loads later never restarts its pages.
+      const typing = !!search().trim();
+      const teammates = typing ? [...(options.teammates?.() ?? [])].sort() : [];
+      const emailRecipients =
+        typing && policy?.mode === 'emailRecipient'
+          ? [...(options.emailRecipients?.() ?? [])]
+          : [];
       return {
         query: search(),
         policy,
         teammates,
-        policyKey: hashKey([policy, options.resetKey?.(), teammates]),
+        emailRecipients,
+        policyKey: hashKey([
+          policy,
+          options.resetKey?.(),
+          teammates,
+          emailRecipients,
+        ]),
         active: enabled(),
       };
     },
@@ -167,6 +177,9 @@ export function createContactDirectoryWindow(
         ? {}
         : { localBudgetMs: options.localBudgetMs }),
       ...(selection.teammates.length ? { teammates: selection.teammates } : {}),
+      ...(selection.emailRecipients.length
+        ? { emailRecipients: selection.emailRecipients }
+        : {}),
     };
   });
   /** Who the query reads for: nobody until the window is open and its text

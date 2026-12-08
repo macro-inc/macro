@@ -22,6 +22,7 @@ import { createContactSearchTrace } from './search-trace';
 /** Listed pages stay bounded however far a picker or menu is scrolled. */
 export const MAX_LISTED_CONTACTS = 500;
 const NO_DIRECT_MESSAGES: ReadonlyMap<string, DateValue> = new Map();
+const NO_EMAIL_SCORES: ReadonlyMap<string, number> = new Map();
 const NO_TEAMMATES: ReadonlySet<string> = new Set();
 
 type WindowParameters = Parameters<typeof createContactDirectoryWindow>;
@@ -61,36 +62,67 @@ function rereadFirstPage(
 type WorkingRelationships = {
   /** Latest direct-message activity per person the viewer has a DM with. */
   directMessages: ReadonlyMap<string, DateValue>;
+  /** Sent-mail correspondence scores (emailRecipient server fallback only). */
+  emailScores: ReadonlyMap<string, number>;
   teammates: ReadonlySet<string>;
+  emailRecipient: boolean;
 };
 
 /**
  * Orders the first server page as the local ranking orders the same people.
- * The people the typed text names come first: direct-message partners, most
- * recent first, then teammates, then everyone else, with exact matches ahead
- * of word-start ones within each. The server's looser matches follow, in the
- * same three groups. People equal in all of that keep the server's order.
+ * In `emailRecipient` mode: strong matches come first — emailed people by pure
+ * correspondence frecency, then DM-only and directory-only people ordered by
+ * exact local part, exact name, then prefix. Other modes preserve the existing
+ * DM > teammates > everyone else split with exact before word-start.
  */
 function orderServerPage(
   users: IUser[],
   named: NonNullable<ContactDirectoryPage['named']>,
   working: WorkingRelationships
 ): IUser[] {
+  const exactLocalPart = new Set(named.exactLocalPart ?? []);
   const exact = new Set(named.exact);
   const wordStart = new Set(named.wordStart);
   const rows = users.map((user, index) => {
     const messaged = toDate(working.directMessages.get(user.id) ?? 0);
     // A missing or unreadable time counts as no direct message.
     const lastMessage = Math.max(messaged.getTime() || 0, 0);
+    const emailFrecency = working.emailRecipient
+      ? (working.emailScores.get(user.id.toLowerCase()) ?? 0)
+      : 0;
+
+    let match = 3;
+    if (exactLocalPart.has(user.id)) match = 0;
+    else if (exact.has(user.id)) match = 1;
+    else if (wordStart.has(user.id)) match = 2;
+
+    if (working.emailRecipient) {
+      let band = 2;
+      if (emailFrecency > 0) band = 0;
+      else if (lastMessage > 0) band = 1;
+      return {
+        user,
+        index,
+        loose: match === 3,
+        closeness: band,
+        // Emailed strong matches use pure frecency (no exact-over-prefix split).
+        match: band === 0 ? 0 : match,
+        score: band === 0 ? emailFrecency : lastMessage,
+      };
+    }
+
     let closeness = 2;
     if (lastMessage > 0) closeness = 0;
     else if (working.teammates.has(user.id.toLowerCase())) closeness = 1;
 
-    let match = 2;
-    if (exact.has(user.id)) match = 0;
-    else if (wordStart.has(user.id)) match = 1;
-
-    return { user, index, loose: match === 2, closeness, match, lastMessage };
+    return {
+      user,
+      index,
+      loose: match === 3,
+      closeness,
+      match,
+      score: lastMessage,
+    };
   });
   return rows
     .sort(
@@ -98,7 +130,7 @@ function orderServerPage(
         Number(a.loose) - Number(b.loose) ||
         a.closeness - b.closeness ||
         a.match - b.match ||
-        b.lastMessage - a.lastMessage ||
+        b.score - a.score ||
         a.index - b.index
     )
     .map((row) => row.user);
@@ -119,6 +151,8 @@ export function createContactDirectoryList(
     eligible?: (user: IUser) => boolean;
     /** Latest direct-message activity per person, to order server pages. */
     directMessages?: Accessor<ReadonlyMap<string, DateValue>>;
+    /** Sent-mail correspondence scores, to order `emailRecipient` server pages. */
+    emailScores?: Accessor<ReadonlyMap<string, number>>;
   } = {}
 ) {
   const eligible = (users: IUser[]) =>
@@ -159,7 +193,9 @@ export function createContactDirectoryList(
     pages.named
       ? orderServerPage(pages.first, pages.named, {
           directMessages: options.directMessages?.() ?? NO_DIRECT_MESSAGES,
+          emailScores: options.emailScores?.() ?? NO_EMAIL_SCORES,
           teammates: options.teammates?.() ?? NO_TEAMMATES,
+          emailRecipient: options.policy?.().mode === 'emailRecipient',
         })
       : pages.first;
   const data = createMemo<ContactDirectoryPage | undefined>((shown) => {

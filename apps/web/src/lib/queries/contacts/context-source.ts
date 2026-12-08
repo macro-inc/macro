@@ -1,9 +1,12 @@
 import { Telemetry } from '@macro-inc/observability';
 import type { ListLinksResponse } from '@service-email/generated/schemas';
+import type { EmailRecipientScoreRow } from '@service-storage/email-recipient-scores';
 import { useQuery } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
+import { unwrap } from 'solid-js/store';
 import type { QueryAccount } from '../auth/account-scope';
 import { emailLinksQueryOptions } from '../email/link';
+import { emailRecipientScoresQueryOptions } from '../email/recipient-scores';
 import { queryReadyGate } from '../gate';
 import { buildContactContextFacts, type ContextChannel } from './context-facts';
 
@@ -13,6 +16,12 @@ function linksOptions(account: QueryAccount | undefined, enabled: boolean) {
   return {
     ...emailLinksQueryOptions(account, enabled),
     select: (rows: ListLinksResponse) => ({ account, rows }),
+  };
+}
+function scoresOptions(account: QueryAccount | undefined, enabled: boolean) {
+  return {
+    ...emailRecipientScoresQueryOptions(account, enabled),
+    select: (rows: EmailRecipientScoreRow[]) => ({ account, rows }),
   };
 }
 function sameAccount(a: QueryAccount | undefined, b: QueryAccount): boolean {
@@ -31,6 +40,21 @@ export function createContactContextSource(options: {
   const links = useQuery(() =>
     linksOptions(options.account(), options.enabled())
   );
+  // Sent-mail scores enrich `PersonFacts` asynchronously once ready; never
+  // block base channel/inbox context publication while they load, never fetch
+  // when the viewer has no connected inboxes, and degrade cleanly if an older
+  // backend omits the field.
+  const hasInboxes = () => {
+    const account = options.account();
+    return (
+      options.enabled() &&
+      !!account &&
+      queryReadyGate(links) &&
+      sameAccount(links.data.account, account) &&
+      links.data.rows.links.length > 0
+    );
+  };
+  const scores = useQuery(() => scoresOptions(options.account(), hasInboxes()));
   return createMemo(() => {
     const account = options.account();
     const channels = options.channels();
@@ -38,13 +62,19 @@ export function createContactContextSource(options: {
       return;
     const l = links.data;
     if (!sameAccount(l.account, account)) return;
+    const emailScores =
+      queryReadyGate(scores) && sameAccount(scores.data.account, account)
+        ? unwrap(scores.data).rows
+        : undefined;
     const span = Telemetry.span('contacts.context.derive');
     span.setAttr('contacts.channel_count', channels.length);
+    span.setAttr('contacts.email_score_count', emailScores?.length ?? 0);
     try {
       const facts = buildContactContextFacts({
         viewer: account.userId,
         channels,
         links: l.rows.links,
+        emailScores,
       });
       span.setAttr('contacts.context_count', facts.size);
       return facts;

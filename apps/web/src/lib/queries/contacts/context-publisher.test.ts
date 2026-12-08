@@ -236,3 +236,73 @@ it('treats missing inputs as waiting, known empty inputs as a snapshot, and unsu
   expect(unsupported.context).toHaveBeenCalledOnce();
   expect(unsupported.update).not.toHaveBeenCalled();
 });
+
+it('probes host policy after initial commit and sends emailFrecencyMs only to policy >= 9 hosts', async () => {
+  const withEmail: PersonFacts = {
+    ...EMPTY_PERSON_FACTS,
+    lastInteractionMs: 10,
+    emailFrecencyMs: 1_796_000_000_000,
+  };
+  const nextEmail: PersonFacts = {
+    ...withEmail,
+    emailFrecencyMs: 1_796_500_000_000,
+  };
+
+  // Policy 9 host: initial snapshot omits emailFrecencyMs, probe discovers 9,
+  // and a follow-up patch immediately publishes emailFrecencyMs.
+  const host9 = {
+    ...cachePort(),
+    search: vi.fn(async () => ({
+      kind: 'page' as const,
+      policyVersion: 9,
+      people: [],
+      truncated: false,
+      nextCursor: null,
+    })),
+  };
+  const pub9 = new ContactContextPublisher(host9, SCOPE, () => true);
+  pub9.replace(new Map([['macro|freq@example.com', withEmail]]));
+  expect(await pub9.flush()).toBe('ready');
+  expect(host9.search).toHaveBeenCalledOnce();
+  const patches9 = host9.writes
+    .filter((w) => w.action.kind === 'patch')
+    .flatMap((w) => (w.action.kind === 'patch' ? w.action.updates : []));
+  expect('emailFrecencyMs' in patches9[0].facts).toBe(false);
+  expect(patches9[1].facts.emailFrecencyMs).toBe(1_796_000_000_000);
+  // Subsequent patch sends emailFrecencyMs directly with no extra probe.
+  host9.writes.length = 0;
+  pub9.replace(new Map([['macro|freq@example.com', nextEmail]]));
+  expect(await pub9.flush()).toBe('ready');
+  expect(host9.search).toHaveBeenCalledOnce();
+  expect(host9.writes).toHaveLength(1);
+  expect(
+    host9.writes[0].action.kind === 'patch' &&
+      host9.writes[0].action.updates[0].facts.emailFrecencyMs
+  ).toBe(1_796_500_000_000);
+
+  // Policy 8 native host: never receives emailFrecencyMs on snapshot or later patches.
+  const host8 = {
+    ...cachePort(),
+    search: vi.fn(async () => ({
+      kind: 'page' as const,
+      policyVersion: 8,
+      people: [],
+      truncated: false,
+      nextCursor: null,
+    })),
+  };
+  const pub8 = new ContactContextPublisher(host8, SCOPE, () => true);
+  pub8.replace(new Map([['macro|freq@example.com', withEmail]]));
+  expect(await pub8.flush()).toBe('ready');
+  expect(host8.search).toHaveBeenCalledOnce();
+  const patches8 = host8.writes.flatMap((write) =>
+    write.action.kind === 'patch' ? write.action.updates : []
+  );
+  expect(patches8).toHaveLength(1);
+  expect('emailFrecencyMs' in patches8[0].facts).toBe(false);
+  host8.writes.length = 0;
+  pub8.replace(new Map([['macro|freq@example.com', nextEmail]]));
+  expect(await pub8.flush()).toBe('ready');
+  // Email-only change on a policy 8 host produces zero redundant writes.
+  expect(host8.writes).toHaveLength(0);
+});

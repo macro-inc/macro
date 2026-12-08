@@ -15,6 +15,7 @@ import {
   watchEmailStorageEnded,
 } from './local-drafts';
 import { setQueuedSendSession } from './queued-sends';
+import { invalidateEmailRecipientScores } from './recipient-scores';
 import {
   emailSendFailureKind,
   recordEmailSend,
@@ -117,6 +118,7 @@ async function start(accountId: string, current: number) {
       const ids = new Set([String(input.message.draftId), attempt.message?.id]);
       const inboxId = String(input.attempt.linkId);
       for (const id of ids) if (id) publishDraftSent(id, inboxId);
+      invalidateEmailRecipientScores();
     },
   });
 }

@@ -167,7 +167,6 @@ function createSearchPeople(person: SearchOperatorPersonTyping) {
     search: () => person() ?? '',
     enabled: namesPerson,
     selfId: () => undefined,
-    senderDomain: () => undefined,
     includeSelf: () => false,
   });
   return () => (namesPerson() ? toEmailSearchPeople(recipients.items()) : []);

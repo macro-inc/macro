@@ -210,7 +210,6 @@ it("keeps a policy's list order when it rebuilds the policy, and restarts paging
   expect(last?.policy).toEqual({
     mode: 'mention',
     excluded: [],
-    senderDomain: undefined,
   });
   expect(last?.policy).not.toHaveProperty('listPriority');
   mounted.unmount();

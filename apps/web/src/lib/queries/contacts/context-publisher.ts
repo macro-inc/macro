@@ -11,7 +11,13 @@ import {
   equalPersonFacts,
   type PersonFactPatch,
   type PersonFacts,
+  stripEmailFrecency,
 } from './context-facts';
+import {
+  EMAIL_RECIPIENT_POLICY_VERSION,
+  knownPeoplePolicy,
+  probePeoplePolicy,
+} from './host-policy';
 
 export class ContactContextCanceled extends Error {
   constructor() {
@@ -40,10 +46,29 @@ export class ContactContextPublisher {
   private running: Promise<ContactContextPublishState> | undefined;
 
   constructor(
-    private readonly cache: Pick<PeopleCache, 'context' | 'update'>,
+    private readonly cache: Pick<PeopleCache, 'context' | 'update'> &
+      Partial<Pick<PeopleCache, 'search'>>,
     private readonly scope: PeopleScope,
     private readonly current: () => boolean
   ) {}
+
+  private supportsEmailFrecency(): boolean {
+    return (
+      (knownPeoplePolicy(this.cache) ?? 0) >= EMAIL_RECIPIENT_POLICY_VERSION
+    );
+  }
+
+  private wireFacts(facts: PersonFacts): PersonFacts {
+    return this.supportsEmailFrecency() ? facts : stripEmailFrecency(facts);
+  }
+
+  private markDirty(id: string): void {
+    if (this.full) return;
+    if (!this.dirty.has(id) && this.dirty.size === MAX_PEOPLE_BATCH) {
+      this.full = true;
+      this.dirty.clear();
+    } else this.dirty.set(id, ++this.sequence);
+  }
 
   get pendingCount(): number {
     return this.dirty.size;
@@ -60,16 +85,17 @@ export class ContactContextPublisher {
       return;
     }
     if (this.full) return;
-    const mark = (id: string) => {
-      if (this.full) return;
-      if (!this.dirty.has(id) && this.dirty.size === MAX_PEOPLE_BATCH) {
-        this.full = true;
-        this.dirty.clear();
-      } else this.dirty.set(id, ++this.sequence);
+    const same = (a: PersonFacts | undefined, b: PersonFacts | undefined) => {
+      if (knownPeoplePolicy(this.cache) === undefined)
+        return equalPersonFacts(a, b);
+      return equalPersonFacts(
+        a ? this.wireFacts(a) : undefined,
+        b ? this.wireFacts(b) : undefined
+      );
     };
     for (const [id, facts] of source)
-      if (!equalPersonFacts(facts, previous.get(id))) mark(id);
-    for (const id of previous.keys()) if (!source.has(id)) mark(id);
+      if (!same(facts, previous.get(id))) this.markDirty(id);
+    for (const id of previous.keys()) if (!source.has(id)) this.markDirty(id);
   }
 
   dispose(): void {
@@ -120,7 +146,7 @@ export class ContactContextPublisher {
       const batch = [...this.dirty]; // capped before admission, not after copying
       const updates = batch.map(([userId]) => ({
         userId,
-        facts: this.source?.get(userId) ?? EMPTY_PERSON_FACTS,
+        facts: this.wireFacts(this.source?.get(userId) ?? EMPTY_PERSON_FACTS),
       }));
       await this.write({ kind: 'patch', updates }, epoch, continuity, span);
       // A later change to this same ID survives the earlier write's ack.
@@ -157,7 +183,7 @@ export class ContactContextPublisher {
     let updates: PersonFactPatch[] = [];
     for (const [userId, facts] of source) {
       if (this.full) return; // overflow supersedes the incomplete snapshot
-      updates.push({ userId, facts });
+      updates.push({ userId, facts: this.wireFacts(facts) });
       if (updates.length === MAX_PEOPLE_BATCH) {
         await this.write({ kind: 'patch', updates }, epoch, continuity, span);
         updates = [];
@@ -167,8 +193,29 @@ export class ContactContextPublisher {
       await this.write({ kind: 'patch', updates }, epoch, continuity, span);
     await this.patchDirty(epoch, continuity, span);
     if (this.full) return;
+    const sentEmailFrecency = this.supportsEmailFrecency();
     await this.write({ kind: 'commit' }, epoch, continuity, span);
     this.epoch = epoch;
+    // Once the first policy-5-compatible snapshot is ready, probe the host's
+    // policy version so policy >= 9 hosts immediately receive emailFrecencyMs
+    // while policy 5-8 native binaries never see an unknown field.
+    if (
+      !sentEmailFrecency &&
+      knownPeoplePolicy(this.cache) === undefined &&
+      this.cache.search
+    ) {
+      const version = await probePeoplePolicy(this.cache, this.scope);
+      this.assertActive(continuity);
+      if (
+        version !== undefined &&
+        version >= EMAIL_RECIPIENT_POLICY_VERSION &&
+        this.source
+      ) {
+        for (const [id, facts] of this.source) {
+          if (facts.emailFrecencyMs != null) this.markDirty(id);
+        }
+      }
+    }
   }
 
   private async publish(): Promise<ContactContextPublishState> {

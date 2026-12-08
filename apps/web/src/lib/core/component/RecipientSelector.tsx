@@ -511,7 +511,6 @@ export function RecipientSelector<K extends CombinedRecipientKind>(
     search: inputValue,
     enabled: () => isOpen() && !props.disabled,
     selfId,
-    senderDomain: selfDomain,
     includeSelf: () => props.includeSelf ?? false,
     excludedIds: props.excludedIds,
   });

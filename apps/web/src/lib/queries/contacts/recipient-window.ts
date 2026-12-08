@@ -8,6 +8,7 @@ import type {
   RecipientSourceInput,
 } from '@core/user/recipient-source';
 import type { IUser } from '@core/user/types';
+import type { DateValue } from '@core/util/date';
 import { isCharacterSubsequence } from '@core/util/string';
 import { type Accessor, createMemo } from 'solid-js';
 import { readContactDirectory } from './directory';
@@ -35,15 +36,24 @@ const stillMatches = (search: string) => {
   };
 };
 
-/** A selector's query, exclusions and domain reach the ranker before its limit. */
+/** A selector's query and exclusions reach the ranker before its limit. */
 export function createContactRecipientSource(
   scope: Parameters<typeof createContactDirectoryWindow>[0],
   input: RecipientSourceInput,
   isSecondaryInbox: (id: string) => boolean,
   reader: typeof readContactDirectory = readContactDirectory,
   /** Members of the viewer's team, to rank a page the server did not. */
-  teammates?: Accessor<ReadonlySet<string>>
+  teammates?: Accessor<ReadonlySet<string>>,
+  options?: {
+    mode?: 'recipient' | 'emailRecipient';
+    directMessages?: Accessor<ReadonlyMap<string, DateValue>>;
+    emailScores?: Accessor<ReadonlyMap<string, number>>;
+  }
 ): RecipientSource<'user'> {
+  const mode = options?.mode ?? 'recipient';
+  const emailRecipients = createMemo(() =>
+    options?.emailScores ? [...options.emailScores().keys()] : []
+  );
   const exclusions = createContactExclusions(
     () => input.excludedIds?.() ?? [],
     () => (input.includeSelf() ? undefined : input.selfId())
@@ -52,10 +62,12 @@ export function createContactRecipientSource(
     search: input.search,
     resetKey: exclusions.key,
     teammates,
+    directMessages: options?.directMessages,
+    emailScores: options?.emailScores,
+    emailRecipients: mode === 'emailRecipient' ? emailRecipients : undefined,
     policy: () => ({
-      mode: 'recipient',
+      mode,
       excluded: exclusions.native(),
-      senderDomain: input.senderDomain(),
     }),
     // Roster members beyond the native budget never count toward the bound.
     eligible: (user) =>

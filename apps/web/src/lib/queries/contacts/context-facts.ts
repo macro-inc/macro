@@ -18,6 +18,17 @@ export const EMPTY_PERSON_FACTS: Readonly<PersonFacts> = {
   directMessage: null,
   secondaryInbox: false,
 };
+
+/** Policy 5-8 hosts reject unknown fields on `PersonFacts`, so omit
+ * `emailFrecencyMs` unless the host has confirmed policy >= 9. */
+export function stripEmailFrecency(facts: PersonFacts): PersonFacts {
+  if (facts.emailFrecencyMs === undefined) return facts;
+  return {
+    lastInteractionMs: facts.lastInteractionMs,
+    directMessage: facts.directMessage,
+    secondaryInbox: facts.secondaryInbox,
+  };
+}
 const UTF8 = new TextEncoder();
 
 function timestamp(value: string | null | undefined): number | null {
@@ -54,12 +65,19 @@ function commandTarget(channel: ContextChannel, viewer: string | undefined) {
   return { userId, directMessage: { id: channel.id, name, timestampMs } };
 }
 
-/** Only channel/inbox metadata, never a contact directory or private contact-name catalog.
- * The map is proportional to existing DM peers/inboxes, not directory membership. */
+export type ContextEmailScore = {
+  userId: string;
+  frecencyMs: number;
+};
+
+/** Only channel/inbox metadata and bounded sent-mail scores, never a contact
+ * directory or private contact-name catalog. The map is proportional to
+ * existing DM peers/inboxes/top emailed recipients, not directory membership. */
 export function buildContactContextFacts(input: {
   viewer: string;
   channels: readonly ContextChannel[];
   links: readonly Pick<Link, 'email_address' | 'is_primary'>[];
+  emailScores?: readonly ContextEmailScore[];
 }): ReadonlyMap<string, PersonFacts> {
   const result = new Map<string, PersonFacts>();
   const viewer = canonicalContactUserId(input.viewer);
@@ -103,6 +121,17 @@ export function buildContactContextFacts(input: {
         secondaryInbox: true,
       });
   }
+  for (const score of input.emailScores ?? []) {
+    const peer = canonicalContactUserId(score.userId);
+    const ms = Math.trunc(score.frecencyMs);
+    if (!peer || !Number.isSafeInteger(ms) || ms <= 0) continue;
+    const current = result.get(peer) ?? EMPTY_PERSON_FACTS;
+    const best = Math.max(current.emailFrecencyMs ?? 0, ms);
+    result.set(peer, {
+      ...current,
+      emailFrecencyMs: best,
+    });
+  }
   return result;
 }
 
@@ -115,6 +144,7 @@ export function equalPersonFacts(
     (!!a &&
       !!b &&
       a.lastInteractionMs === b.lastInteractionMs &&
+      (a.emailFrecencyMs ?? null) === (b.emailFrecencyMs ?? null) &&
       a.secondaryInbox === b.secondaryInbox &&
       a.directMessage?.id === b.directMessage?.id &&
       a.directMessage?.name === b.directMessage?.name &&

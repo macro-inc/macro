@@ -1,4 +1,5 @@
 import { queryClient } from '@queries/client';
+import type { EmailRecipientScoreRow } from '@service-storage/email-recipient-scores';
 import { cleanup, render } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { type Accessor, createSignal } from 'solid-js';
@@ -63,6 +64,7 @@ beforeEach(() => {
     authenticated: true,
   });
   queryClient.setQueryData(emailKeys.links(VIEWER).queryKey, { links: [] });
+  queryClient.setQueryData(emailKeys.recipientScores(VIEWER).queryKey, []);
 });
 afterEach(() => {
   cleanup();
@@ -147,4 +149,48 @@ it("leaves the previous account's cached inboxes alone when its account changes"
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('merges sent-mail recipient scores into person facts without blocking base context', async () => {
+  queryClient.setQueryData(emailKeys.links(VIEWER).queryKey, {
+    links: [
+      {
+        id: 'inbox',
+        macro_id: VIEWER,
+        email_address: 'viewer@example.com',
+        is_primary: true,
+      },
+    ],
+  });
+  queryClient.removeQueries({
+    queryKey: emailKeys.recipientScores(VIEWER).queryKey,
+  });
+  const [channels] = createSignal<readonly ContextChannel[]>([
+    directMessage('2026-01-03T00:00:00.000Z'),
+  ]);
+  const facts = mountSource(channels);
+  expect(facts()?.get(PEER)?.directMessage?.timestampMs).toBe(
+    Date.parse('2026-01-03T00:00:00.000Z')
+  );
+  expect(facts()?.get(PEER)?.emailFrecencyMs).toBeUndefined();
+
+  const scoreFixture: EmailRecipientScoreRow[] = [
+    {
+      userId: 'macro|correspondent@example.com',
+      frecencyMs: 1_796_000_000_000,
+      lastSentMs: 1_795_900_000_000,
+    },
+  ];
+  queryClient.setQueryData(
+    emailKeys.recipientScores(VIEWER).queryKey,
+    scoreFixture
+  );
+  await vi.waitFor(() => {
+    expect(
+      facts()?.get('macro|correspondent@example.com')?.emailFrecencyMs
+    ).toBe(1_796_000_000_000);
+  });
+  expect(facts()?.get(PEER)?.directMessage?.timestampMs).toBe(
+    Date.parse('2026-01-03T00:00:00.000Z')
+  );
 });

@@ -16,7 +16,7 @@ import { interceptMailtoLinks } from '@core/util/interceptMailtoLinks';
 import { handleFileFolderDrop } from '@core/util/upload';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
-import { useContactRecipientSource } from '@queries/contacts/recipient-source';
+import { useEmailRecipientSource } from '@queries/contacts/recipient-source';
 import {
   completeDraftAttachment,
   useAddForwardedAttachmentsMutation,
@@ -206,7 +206,7 @@ export function createEmailComposeContext(): EmailComposeContext {
     connectivity: { looksOffline: deviceLooksOffline },
     viewerEmail,
     recipients: () => [],
-    createRecipientSource: useContactRecipientSource,
+    createRecipientSource: useEmailRecipientSource,
     hasPaidAccess: useHasPaidAccess(),
     presentation: {
       viewerLoading: user.isLoading,

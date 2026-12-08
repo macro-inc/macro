@@ -1108,3 +1108,102 @@ it('does not hide errors or exceed bounded transport input/output', async () => 
   ).rejects.toThrow('Contact response exceeds its window');
   expect(remote).not.toHaveBeenCalled();
 });
+
+it('upgrades emailRecipient mode on policy 9 hosts and stays on recipient on policy 8 hosts', async () => {
+  const host9 = host();
+  await readContactDirectory(
+    VIEWER,
+    host9,
+    { query: 'teo', policy: { mode: 'emailRecipient', excluded: [] } },
+    signal()
+  );
+  expect(host9.people.search).toHaveBeenCalledTimes(2);
+  expect(host9.people.search.mock.calls[0][0].mode).toBe('recipient');
+  expect(host9.people.search.mock.calls[1][0].mode).toBe('emailRecipient');
+
+  // Policy 9 is now cached on this host, so subsequent reads send emailRecipient directly.
+  await readContactDirectory(
+    VIEWER,
+    host9,
+    { query: 'jdo', policy: { mode: 'emailRecipient', excluded: [] } },
+    signal()
+  );
+  expect(host9.people.search).toHaveBeenCalledTimes(3);
+  expect(host9.people.search.mock.calls[2][0].mode).toBe('emailRecipient');
+
+  const host8 = host();
+  host8.people.search.mockResolvedValue({
+    kind: 'page',
+    policyVersion: 8,
+    people: [person],
+    truncated: false,
+    nextCursor: null,
+  });
+  await readContactDirectory(
+    VIEWER,
+    host8,
+    { query: 'teo', policy: { mode: 'emailRecipient', excluded: [] } },
+    signal()
+  );
+  expect(host8.people.search).toHaveBeenCalledOnce();
+  expect(host8.people.search.mock.calls[0][0].mode).toBe('recipient');
+});
+
+it('classifies exact local part and local-part prefix on server fallback only in emailRecipient mode', async () => {
+  const nodes = [
+    {
+      id: '1',
+      userId: 'macro|teo@example.com',
+      email: 'teo@example.com',
+      name: 'Platymantis Lawtoni',
+    },
+    {
+      id: '2',
+      userId: 'macro|teo+qa@example.com',
+      email: 'teo+qa@example.com',
+      name: 'Teo QA',
+    },
+    {
+      id: '3',
+      userId: 'macro|jdoe@example.com',
+      email: 'jdoe@example.com',
+      name: 'Jordan Doe',
+    },
+  ];
+  remote.mockResolvedValue({
+    user: { id: VIEWER, contacts: { nodes, nextCursor: null } },
+  });
+  named.mockResolvedValue({
+    user: { id: VIEWER, contacts: { nodes: [], nextCursor: null } },
+  });
+  lookedUp.mockResolvedValue({
+    user: { id: VIEWER, contactsByUserIds: [] },
+  });
+
+  const emailPage = await readContactDirectory(
+    VIEWER,
+    undefined,
+    { query: 'teo', policy: { mode: 'emailRecipient', excluded: [] } },
+    signal()
+  );
+  expect(emailPage.named?.exactLocalPart).toEqual(['macro|teo@example.com']);
+  expect(emailPage.named?.exact).toEqual(['macro|teo+qa@example.com']);
+
+  const legacyPage = await readContactDirectory(
+    VIEWER,
+    undefined,
+    { query: 'teo', policy: { mode: 'recipient', excluded: [] } },
+    signal()
+  );
+  expect(legacyPage.named?.exactLocalPart).toBeUndefined();
+  expect(legacyPage.named?.exact).toEqual(['macro|teo+qa@example.com']);
+  expect(legacyPage.named?.wordStart).toEqual([]);
+
+  const prefixPage = await readContactDirectory(
+    VIEWER,
+    undefined,
+    { query: 'jdo', policy: { mode: 'emailRecipient', excluded: [] } },
+    signal()
+  );
+  expect(prefixPage.named?.wordStart).toEqual(['macro|jdoe@example.com']);
+});

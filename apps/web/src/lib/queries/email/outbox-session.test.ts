@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => {
     replay: vi.fn(async () => {}),
     dispatcher: vi.fn((_options: DispatcherOptions) => ({ dispose() {} })),
     reloadApp: vi.fn(),
+    invalidateQueries: vi.fn(async () => {}),
     flush: vi.fn(
       () =>
         new Promise<void>((resolve) => {
@@ -33,7 +34,10 @@ vi.mock('@macro-inc/observability', () => ({
   Telemetry: { info: vi.fn(), warn: vi.fn() },
 }));
 vi.mock('@app/observability/reload', () => ({ reloadApp: mocks.reloadApp }));
-vi.mock('../client', () => ({ queryPersistence: { flush: mocks.flush } }));
+vi.mock('../client', () => ({
+  queryClient: { invalidateQueries: mocks.invalidateQueries },
+  queryPersistence: { flush: mocks.flush },
+}));
 vi.mock('@service-storage/email-send', () => ({
   cancelEmailSend: vi.fn(),
   readEmailSendStatus: vi.fn(),
@@ -153,4 +157,7 @@ it('tells other surfaces the draft a delivered send went out as', async () => {
   expect(heard).toMatchObject([
     { draftId: 'draft-1', inboxId: 'inbox', sent: true },
   ]);
+  expect(mocks.invalidateQueries).toHaveBeenCalledWith({
+    queryKey: ['email', 'recipientScores'],
+  });
 });

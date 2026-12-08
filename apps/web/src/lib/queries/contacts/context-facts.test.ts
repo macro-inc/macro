@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest';
-import { buildContactContextFacts, type ContextChannel } from './context-facts';
+import {
+  buildContactContextFacts,
+  type ContextChannel,
+  EMPTY_PERSON_FACTS,
+  equalPersonFacts,
+  stripEmailFrecency,
+} from './context-facts';
 
 const SELF = 'macro|self@example.com';
 const PEER = 'macro|peer@example.com';
@@ -131,4 +137,37 @@ it('skips channels other than DMs', () => {
     ],
   });
   expect(result.size).toBe(0);
+});
+
+it('merges emailScores into emailFrecencyMs without polluting DM timestamps and strips cleanly for older hosts', () => {
+  const result = buildContactContextFacts({
+    viewer: SELF,
+    links: [],
+    channels: [
+      dm('00000000-0000-4000-8000-000000000001', [SELF, PEER], {
+        updatedAt: '2026-01-02T00:00:00Z',
+      }),
+    ],
+    emailScores: [
+      { userId: PEER, frecencyMs: 1_796_000_000_000 },
+      { userId: 'MACRO|FREQ@example.com', frecencyMs: 1_796_500_000_123.7 },
+      { userId: 'macro|freq@example.com', frecencyMs: 1_795_000_000_000 },
+      { userId: 'macro|zero@example.com', frecencyMs: 0 },
+      { userId: 'not-a-user', frecencyMs: 1_796_000_000_000 },
+    ],
+  });
+  expect(result.get(PEER)).toMatchObject({
+    lastInteractionMs: Date.parse('2026-01-02T00:00:00Z'),
+    emailFrecencyMs: 1_796_000_000_000,
+  });
+  const freq = result.get('macro|freq@example.com');
+  expect(freq).toEqual({
+    ...EMPTY_PERSON_FACTS,
+    emailFrecencyMs: 1_796_500_000_123,
+  });
+  expect(result.has('macro|zero@example.com')).toBe(false);
+  expect(equalPersonFacts(freq, EMPTY_PERSON_FACTS)).toBe(false);
+  const stripped = stripEmailFrecency(freq!);
+  expect('emailFrecencyMs' in stripped).toBe(false);
+  expect(stripped).toEqual(EMPTY_PERSON_FACTS);
 });

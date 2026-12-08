@@ -193,7 +193,14 @@ from an inbox; contains-only and address matches still follow, each by group. Wi
 invited, then Gmail and Outlook contacts; other surfaces pass none yet. Hosts report their
 policy only in answers and those on 5 or 6 refuse list fields, so the web sends an order
 only to a host that has answered with 7 or later (the first search on a host goes without
-it and is resent); a policy 7 host ranks name stage before group. Consumers preserve that
+it and is resent); a policy 7 host ranks name stage before group. Policy 9 adds
+`emailRecipient` mode (used only by email composer To/Cc/Bcc pickers) and
+`PersonFacts.emailFrecencyMs`: without `@`, address local-part exact and prefix matches
+participate alongside name exact and word-prefix matches; emailed strong matches rank first
+by pure sent-mail frecency, followed by DM-only and directory-only bands (each ordered
+exact local part, exact name, prefix), then contains and address/browse ordered by
+emailed-first recipient rank. Pre-policy-9 native hosts keep `recipient` mode and omit
+`emailFrecencyMs` until a host answer reports policy 9 or later. Consumers preserve that
 order; server suggestion fallback and old person scoring are removed. Partial
 hydration stays explicit, and refresh schedules background sync. Fresh regular-profile
 runs of `94dce7c0` put 100k broad command reads at 89–92 ms, recipient reads at
