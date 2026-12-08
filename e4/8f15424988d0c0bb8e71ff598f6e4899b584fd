@@ -1,0 +1,25 @@
+packages/sdk/generated/agent-harness/types.gen.ts
+  s_678ee4c08654e9::t_35da6b47152b58 4421-4427
+packages/sdk/specs/agent-harness.json
+  s_678ee4c08654e9::t_35da6b47152b58 1066-1076
+apps/web/src/lib/queries/agent-session/updates.ts
+  s_678ee4c08654e9::t_3c1fe98da56ee4 3,10-23,25-27,33
+postmortems/2026/2026-12-08-pr14817-judge-stalled-agent-updates-by-log-activity-make-cards-clickable-and-dismissable.md
+  s_678ee4c08654e9::t_76dcb756df53de 11,30-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e48f15424988d0c0bb8e71ff598f6e4899b584fd",
+  "prompts": {},
+  "sessions": {
+    "s_678ee4c08654e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "49acad76-2d79-43ad-8b74-f00758ac30b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
