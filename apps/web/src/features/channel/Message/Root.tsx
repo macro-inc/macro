@@ -33,13 +33,20 @@ type RootProps = JSX.HTMLAttributes<HTMLDivElement> & {
    * navigation, points at this message. Renders the accent bar.
    */
   targeted?: boolean;
+  /**
+   * False while the message is being edited: the row shows the original, and
+   * a translation returns only when the reader asks again.
+   */
+  translatable?: boolean;
 };
 
 /** A live channel message translates as stored; its body is the prose. */
 function translationSource(
-  message: MessageData
+  message: MessageData,
+  translatable = true
 ): TranslationSource | undefined {
-  if (message.parent?.type !== 'channel' || message.deleted_at) return;
+  if (!translatable || message.parent?.type !== 'channel') return;
+  if (message.deleted_at) return;
   return {
     message: { type: 'channel', id: message.id },
     format: 'markdown',
@@ -67,6 +74,7 @@ export function Root(props: RootProps) {
     'actions',
     'selected',
     'targeted',
+    'translatable',
     'onPointerEnter',
     'onPointerLeave',
     'onFocusIn',
@@ -134,7 +142,9 @@ export function Root(props: RootProps) {
         <MessageActionsProvider value={local.actions}>
           <MessageActionMenuVisibilityProvider value={actionMenuVisibility}>
             <TranslationProvider
-              source={() => translationSource(local.message)}
+              source={() =>
+                translationSource(local.message, local.translatable)
+              }
             >
               {props.children}
             </TranslationProvider>

@@ -92,19 +92,6 @@ function MessageFooter(props: { messageEditor?: MessageEditor }) {
   );
 }
 
-/** The Translate control, except while the message is being edited. */
-function TranslationSlot(props: {
-  messageEditor?: MessageEditor;
-  children?: JSX.Element;
-}) {
-  const message = useMessage();
-  return (
-    <Show when={!isEditingMessage(props.messageEditor, message().id)}>
-      <Message.Translation>{props.children}</Message.Translation>
-    </Show>
-  );
-}
-
 function MessageActionsSlot(props: {
   messageEditor?: MessageEditor;
   showTimestamp?: boolean;
@@ -156,7 +143,7 @@ function RegularMessageLayout(props: {
             <Message.SenderName />
             <Message.AgentBadge />
             <Message.Timestamp class="shrink-0" />
-            <TranslationSlot messageEditor={props.messageEditor} />
+            <Message.Translation />
             <Message.EditedIndicator class="shrink-0" />
           </div>
           <Message.AgentSessionLink class="ml-auto" />
@@ -204,9 +191,9 @@ function GroupedMessageLayout(props: {
             messageEditor={props.messageEditor}
             class="min-w-0 flex-1"
           />
-          <TranslationSlot messageEditor={props.messageEditor}>
+          <Message.Translation>
             <Message.Timestamp />
-          </TranslationSlot>
+          </Message.Translation>
           {/* No sender line to sit on: the link takes the top right of the
               content row instead. */}
           <Message.AgentSessionLink class="mt-0.5" />
@@ -242,6 +229,7 @@ export function ChannelMessage(props: ChannelMessageProps) {
           (props.inputMode === 'unified' &&
             isEditingMessage(props.messageEditor, props.message.id))
         }
+        translatable={!isEditingMessage(props.messageEditor, props.message.id)}
         onClick={props.onClick}
         ref={(el) => {
           messageSendMotion(el, () => `channel:${props.message.id}`);

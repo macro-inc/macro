@@ -9,7 +9,7 @@ Display-only channel/email translation behind `enable-message-translation`. The 
 
 ## Scopes
 
-- `Message.Root` scopes each live channel message; `EmailMessageView` scopes an expanded email's header and body. Renderers read `useTranslation().content()` and otherwise render as before; `TranslationControl` (`Message.Translation`) shows only while offered. No translation props.
+- `Message.Root` scopes each live channel message (no source while it is edited, so the original shows); `EmailMessageView` scopes an expanded email's header and body. Renderers read `useTranslation().content()` and otherwise render as before; `TranslationControl` (`Message.Translation`) shows only while offered. No translation props.
 - Viewer-only: the translation lives only in the scope's signal. Anything sent or saved (replies, forwards, quotes, drafts, edit, copy, tasks, agent context) reads the stored message. A translated channel body carries `data-message-translated`, so reply previews (`browser-selection.ts`) use the stored text; put any new read of rendered text behind it.
 
 ## Map

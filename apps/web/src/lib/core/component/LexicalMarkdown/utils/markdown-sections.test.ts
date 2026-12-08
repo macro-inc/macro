@@ -305,35 +305,50 @@ describe('message translation', () => {
 });
 
 describe('message translation in view state', () => {
-  it('shows a translation without changing the stored message it came from', async () => {
+  it('shows a translation without changing the stored message, and drops it while editing', async () => {
     const stored: TranslationSource = {
       message: { type: 'email', id: 'email' },
       format: 'html',
       content: `<p>${FRENCH}</p>`,
     };
     const original = structuredClone(stored);
+    // An edited message has no source, as `Message.Root` gives it.
+    const [editing, setEditing] = createSignal(false);
     const { translation, dispose } = createRoot((dispose) => ({
       dispose,
-      translation: createScopeTranslation(() => stored, {
-        capabilities: {
-          language: () => 'en',
-          scope: () => 'test',
-          onAlreadyInTarget: () => {},
-          onError: () => {},
-          translate: async () =>
-            ok({
-              alreadyInTarget: false,
-              format: 'html',
-              content: '<p>Hello everyone</p>',
-            }),
-        },
-        enabled: () => true,
-      }),
+      translation: createScopeTranslation(
+        () => (editing() ? undefined : stored),
+        {
+          capabilities: {
+            language: () => 'en',
+            scope: () => 'test',
+            onAlreadyInTarget: () => {},
+            onError: () => {},
+            translate: async () =>
+              ok({
+                alreadyInTarget: false,
+                format: 'html',
+                content: '<p>Hello everyone</p>',
+              }),
+          },
+          enabled: () => true,
+        }
+      ),
     }));
     await vi.waitFor(() => expect(translation.visible()).toBe(true));
     await translation.toggle();
     expect(translation.content()).toBe('<p>Hello everyone</p>');
     expect(stored).toEqual(original);
+    setEditing(true);
+    expect(translation.content()).toBeUndefined();
+    expect(translation.visible()).toBe(false);
+    // After the edit the original stays until the reader asks again.
+    setEditing(false);
+    expect(translation.content()).toBeUndefined();
+    expect(translation.translated()).toBe(false);
+    await vi.waitFor(() => expect(translation.visible()).toBe(true));
+    await translation.toggle();
+    expect(translation.content()).toBe('<p>Hello everyone</p>');
     await translation.toggle();
     expect(translation.content()).toBeUndefined();
     dispose();
