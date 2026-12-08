@@ -311,6 +311,7 @@ export function getNotificationActionText(n: Notification): string {
     .with('agent_session_settled', () => 'finished')
     .with('agent_session_waiting_for_input', () => 'asked')
     .with('agent_session_mentioned', () => 'mentioned')
+    .with('routine_runs_not_started', () => "didn't start")
     .with('routine_run_finished', () => {
       const meta = n.notification_metadata;
       return meta.tag === 'routine_run_finished' &&
@@ -421,7 +422,10 @@ export function extractMessageContent(notification: Notification): string {
     )
     .with({ tag: 'agent_session_waiting_for_input' }, (m) => m.content.question)
     .with({ tag: 'agent_session_mentioned' }, (m) => m.content.sessionName)
-    .with({ tag: 'routine_run_finished' }, (m) => m.content.routineName)
+    .with(
+      { tag: P.union('routine_run_finished', 'routine_runs_not_started') },
+      (m) => m.content.routineName
+    )
     .with({ tag: 'agent_sign_in_expiry' }, (m) => m.content.computerName)
     .with(
       { tag: 'computer_setup' },

@@ -41,7 +41,11 @@ export function getNotificationSenderFallbackName(
   return match(notification.notification_metadata.tag)
     .with('new_email', () => content?.sender ?? undefined)
     .with('ai_response', () => 'Macro agent')
-    .with('routine_run_finished', () => content?.routineName)
+    .with(
+      'routine_run_finished',
+      'routine_runs_not_started',
+      () => content?.routineName
+    )
     .with('agent_sign_in_expiry', () => content?.computerName)
     .with('computer_setup', () => content?.agent?.name ?? content?.computerName)
     .with(

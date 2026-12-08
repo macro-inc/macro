@@ -14,6 +14,7 @@ import FilesIcon from '@icon/system/regular/files.svg';
 import HardDrivesIcon from '@icon/system/regular/hard-drives.svg';
 import KeyIcon from '@icon/system/regular/key.svg';
 import PhoneIcon from '@icon/system/regular/phone-call.svg';
+import ProhibitIcon from '@icon/system/regular/prohibit.svg';
 import QuestionIcon from '@icon/system/regular/question.svg';
 import SmileyIcon from '@icon/system/regular/smiley.svg';
 import AgentIcon from '@icon/system/regular/sparkle.svg';
@@ -87,6 +88,7 @@ export function getNotificationIcon(
     .with('agent_session_waiting_for_input', () => QuestionIcon)
     .with('agent_session_mentioned', () => AtIcon)
     .with('routine_run_finished', () => ClockIcon)
+    .with('routine_runs_not_started', () => ProhibitIcon)
     .with('agent_sign_in_expiry', () => HardDrivesIcon)
     .with('computer_setup', () => HardDrivesIcon)
     .with('ping', () => BellIcon)
