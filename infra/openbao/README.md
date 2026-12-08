@@ -23,9 +23,9 @@ issuer (the KMS key below, ES256), so pass that same public key and issuer as
 `--provisioner-public-key` and `--provisioner-issuer`, with
 `--provisioner-alg ES256` (`bootstrap_root`'s `provisioner_algorithms`). Until
 this runs, the service's provisioner logins are denied and team setups wait in
-`setting_up`, retried with backoff. To bootstrap dev, run "Provisioning one
-team" below with `--provisioner-public-key "$public_key" --provisioner-issuer
-"$issuer" --provisioner-alg ES256` added.
+`setting_up`, retried with backoff. To bootstrap dev, add
+`--provisioner-public-key "$1" --provisioner-issuer "$2" --provisioner-alg ES256`
+inside the quoted `sh -c` command in "Provisioning one team" below.
 
 That policy (`render_provisioner_policy`) lets the provisioner create `team-*`
 namespaces and set up their mounts, JWT auth, policy, and roles with every
@@ -160,16 +160,22 @@ to start.
 
 ## Provisioning one team
 
-1. Open the [operator tunnel](../stacks/openbao/README.md#operator-tunnel).
-   It listens on local port 18443.
-2. Read the public key and the issuer as shown above.
-3. Run the provisioning with the root token from Doppler `openbao/dev`, passed
-   in the environment only:
+1. Open the [account vault operator tunnel](../stacks/openbao/README.md#reaching-a-node)
+   on `127.0.0.1:28443`. For legacy vault maintenance only, use the
+   [legacy operator tunnel](../stacks/openbao/README.md#operator-tunnel) on
+   `127.0.0.1:18443`. In step 3, substitute that address for `--connect` and
+   `OPENBAO_ROOT_TOKEN` for the account token in both places.
+2. Read the KMS public key and the issuer as shown above. If the running DSS
+   still uses RSA, extract its public PEM as described in "Changing the signing
+   key" and use `RS256` for `--jwt-alg` and, when bootstrapping the provisioner,
+   `--provisioner-alg`.
+3. Run provisioning with the account vault root token from Doppler
+   `openbao/dev`, passed in the environment only.
 
    ```sh
-   doppler run -p openbao -c dev --only-secrets OPENBAO_ROOT_TOKEN -- \
-     sh -c 'BAO_TOKEN="$OPENBAO_ROOT_TOKEN" exec python3 infra/openbao/provision.py \
-       --connect 127.0.0.1:18443 --team-id "$0" \
+   doppler run -p openbao -c dev --only-secrets OPENBAO_ACCOUNT_ROOT_TOKEN -- \
+     sh -c 'BAO_TOKEN="$OPENBAO_ACCOUNT_ROOT_TOKEN" exec python3 infra/openbao/provision.py \
+       --connect 127.0.0.1:28443 --team-id "$0" \
        --jwt-public-key "$1" --jwt-alg ES256 --jwt-issuer "$2"' \
      <team-uuid> "$public_key" "$issuer"
    rm "$public_key"

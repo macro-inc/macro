@@ -420,18 +420,6 @@ export function createLegacyVault(args: {
     defaultActions: [{ type: 'forward', targetGroupArn: targetGroup.arn }],
     tags,
   });
-  new aws.route53.Record(`${BASE_NAME}-dns`, {
-    zoneId: zoneId,
-    name: HOSTNAME,
-    type: 'A',
-    aliases: [
-      {
-        name: loadBalancer.dnsName,
-        zoneId: loadBalancer.zoneId,
-        evaluateTargetHealth: false,
-      },
-    ],
-  });
 
   // --- Image and logs -----------------------------------------------------------
 
