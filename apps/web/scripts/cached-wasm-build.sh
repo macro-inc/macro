@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Runs a wasm package build, or restores its output when nothing the package is
-# built from has changed: first from WASM_PKG_CACHE_DIR, then, when
-# WASM_PKG_HTTP_CACHE=1, from Namespace's HTTP cache, which every node reads.
-# Without WASM_PKG_CACHE_DIR it only runs the build, so local `just build-*`
-# behaves as before.
+# Runs a wasm package build unless its output is already current: it does
+# nothing when the out dir holds a build of the same inputs (input-key.txt),
+# and otherwise restores the output from WASM_PKG_CACHE_DIR or, when
+# WASM_PKG_HTTP_CACHE=1, from Namespace's HTTP cache, which every node reads,
+# before it builds.
+#
+# Outside CI, WASM_PKG_CACHE_DIR defaults to one directory per machine (the one
+# `just stack` uses), so every worktree reuses the packages any of them built
+# from the same inputs. CI jobs that want a cache set their own.
 #
 # PR check jobs keep WASM_PKG_CACHE_DIR on the node's cache volume and opt into
 # the HTTP cache. Deploy builds keep it in a GitHub Actions cache, where a run
@@ -33,17 +37,33 @@ if [ -n "${RUSTFLAGS:-}" ]; then
   export RUSTFLAGS="${RUSTFLAGS//-C link-arg=-fuse-ld=mold/}"
 fi
 
-if [ -z "${WASM_PKG_CACHE_DIR:-}" ]; then
-  exec "$@"
+if [ -z "${WASM_PKG_CACHE_DIR:-}" ] && [ -z "${CI:-}" ]; then
+  WASM_PKG_CACHE_DIR="$HOME/.cache/macro-local/wasm-pkgs"
 fi
 
 key="$(bun "$(dirname "$0")/wasm-cache-key.ts" "$package" -- "$@")"
+key_file="$out_dir/input-key.txt"
+
+if [ "$(cat "$key_file" 2>/dev/null)" = "$key" ]; then
+  echo "$package: up to date ($key)"
+  exit 0
+fi
+# A build that stops partway must not leave the old key vouching for its output.
+rm -f "$key_file"
+
+if [ -z "${WASM_PKG_CACHE_DIR:-}" ]; then
+  "$@"
+  echo "$key" > "$key_file"
+  exit 0
+fi
+
 entry="$WASM_PKG_CACHE_DIR/$package-$key"
 
 restore() {
   rm -rf "$out_dir"
   mkdir -p "$(dirname "$out_dir")"
   cp -a "$1" "$out_dir"
+  echo "$key" > "$key_file"
 }
 
 # Keeps a copy on this node's volume. A concurrent job may have stored the same
@@ -69,9 +89,6 @@ if [ -d "$entry" ]; then
   echo "$package: unchanged inputs, reusing the cached wasm package ($key)"
   restore "$entry"
   touch "$entry"
-  # The dev `ensure-*` recipes compare the output's mtime with its sources'.
-  # The inputs match, so mark the output as current.
-  find "$out_dir" -exec touch {} +
   exit 0
 fi
 
@@ -104,6 +121,7 @@ if [ -n "$remote" ]; then
 fi
 
 "$@"
+echo "$key" > "$key_file"
 
 if [ -n "$remote" ]; then
   tar -C "$out_dir" -cf - . | zstd -q -3 -T0 | remote_request --upload-file - "$remote" \
