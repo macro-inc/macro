@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { parseHTML } from 'linkedom';
 import { markdownToHtml } from './html';
 
 describe('markdownToHtml', () => {
@@ -44,12 +45,38 @@ describe('markdownToHtml', () => {
   });
 
   it("renders a check list without the editor's task-list bar", () => {
-    const { html } = markdownToHtml('- [ ] call back\n- [x] send notes\n');
+    const { html, text } = markdownToHtml(
+      '- [ ] call back\n- [x] send notes\n'
+    );
 
     expect(html).toContain('role="checkbox"');
     expect(html).toContain('aria-checked="true"');
     expect(html).not.toContain('[ ]');
     expect(html).not.toContain('mdtl-bar-mount');
+    const { document } = parseHTML(`<html><body>${html}</body></html>`);
+    expect(
+      Array.from(document.querySelectorAll('li')).map(
+        (item) => item.textContent
+      )
+    ).toEqual(['☐ call back', '☑ send notes']);
+    expect(text).toContain('☐ call back');
+    expect(text).toContain('☑ send notes');
+  });
+
+  it('marks nested checklist leaves in both email parts', () => {
+    const { html, text } = markdownToHtml(
+      '# Agenda\n\n- [x] Parent\n    - [ ] Child\n- [ ] Last\n\n- Plain bullet'
+    );
+    const { document } = parseHTML(`<html><body>${html}</body></html>`);
+    expect(
+      Array.from(document.querySelectorAll('[data-email-checkbox]')).map(
+        (marker) => marker.parentElement?.textContent
+      )
+    ).toEqual(['☑ Parent☐ Child', '☐ Child', '☐ Last']);
+    expect(text).toContain('☑ Parent');
+    expect(text).toContain('☐ Child');
+    expect(text).toContain('☐ Last');
+    expect(text).not.toContain('☐ Plain bullet');
   });
 
   it('keeps bare URLs, emoji headings and literal text as written', () => {

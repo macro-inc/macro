@@ -535,9 +535,21 @@ export const enableCrmSelectiveEmailContribution = defineFlag({
   env: 'ENABLE_CRM_SELECTIVE_EMAIL_CONTRIBUTION',
 });
 
+// Internal rollout only. Keep off in dev until every privacy reader and cache
+// transition ships; the server also refuses authoring during the staged rollout.
+export const enableCrmPrivateRecords = defineFlag({
+  key: 'enable-crm-private-records',
+});
+
 // No dev override: the server requires this same remote flag before merging.
 export const enableCrmMerge = defineFlag({
   key: 'enable-crm-merge',
+});
+
+// Off in every environment until all servers preserve phone rows during merges and cleanup.
+export const enableCrmPhoneNumbers = defineFlag({
+  key: 'enable-crm-phone-numbers',
+  env: 'ENABLE_CRM_PHONE_NUMBERS',
 });
 
 // Company collections are paused until ready; preserve stored lists while off.

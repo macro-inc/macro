@@ -59,7 +59,9 @@ pub struct CrmCompanySoupCursor {
 /// The CompaniesRepository defines persistence operations for CRM
 /// companies and their associated domains.
 pub trait CompaniesRepository:
-    super::email_privacy::EmailPrivacyRepository + super::auth::CrmMemberAccess
+    super::contact_phones::ContactPhonesRepository
+    + super::email_privacy::EmailPrivacyRepository
+    + super::auth::CrmMemberAccess
 {
     /// Current membership and effective CRM access, without a permission cache.
     fn current_member_access(

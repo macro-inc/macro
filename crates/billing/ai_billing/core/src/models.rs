@@ -869,6 +869,9 @@ pub enum BillingError {
     /// The payer has no Stripe customer to bill.
     #[error("no payment account on file")]
     NoStripeCustomer,
+    /// This grant ID already belongs to a different payer.
+    #[error("the credit grant ID belongs to a different payer")]
+    CreditGrantPayerMismatch,
     /// The payment provider failed.
     #[error("payment provider error: {0}")]
     Payment(anyhow::Error),

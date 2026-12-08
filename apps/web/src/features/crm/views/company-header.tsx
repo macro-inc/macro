@@ -1,5 +1,7 @@
+import { t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
+import { ShareStatusBadge } from '@core/component/TopBar/ShareStatusBadge';
 import type { DateValue } from '@core/util/date';
 import {
   type CrmCompanyEntity,
@@ -115,6 +117,16 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
             {(company) => <TitleEditor company={company()} />}
           </Show>
         </h1>
+        <Show when={props.company}>
+          <ShareStatusBadge
+            label={t('crmRecord.teamVisibility')}
+            tooltip={t(
+              props.company?.hidden
+                ? 'crmRecord.sharedWithAdmins'
+                : 'crmRecord.sharedWithTeam'
+            )}
+          />
+        </Show>
         <Show when={props.company}>
           {(company) => (
             <CompanyVisibilityButton identity companyId={company().id} />

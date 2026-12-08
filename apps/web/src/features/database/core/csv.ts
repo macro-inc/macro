@@ -9,6 +9,8 @@ import { formatCellValue } from './table';
 
 export type DatabaseCsv = {
   columns: string[];
+  /** Headers before duplicate names receive suffixes. */
+  originalColumns?: string[];
   rows: string[][];
 };
 
@@ -74,6 +76,7 @@ export function parseDatabaseCsv(
   });
   return ok({
     columns,
+    originalColumns: header,
     rows: rows.map((row) => columns.map((_, column) => row[column] ?? '')),
   });
 }

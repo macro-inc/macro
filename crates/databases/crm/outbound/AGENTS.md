@@ -11,7 +11,9 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `lookup`: Postgres implementation of the message store's CRM parent reader
 - `no_op_resolver`: Resolver stub for binaries that don't populate the CRM
 - `search_repo`: Postgres implementation of the CRM search repository
+- `phone_rollout`: Default-off global gate shared by manual and CSV phone writes.
 - `thread_exclusions`: Remote rollout gate for owner-managed thread-exclusion writes.
+- `record_visibility`: Primary-backed owner/provenance facts and private-record rollout gate.
 - `unfurl_resolver`: Unfurl-backed implementation of the company metadata resolver
 - `crm_trash`: The CRM Trash's expiry.
 - `record_merge`: Merges across every owner of rows that name the merged records.
@@ -28,3 +30,10 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   `../tests/support/company_test_fixtures.rs` under `cfg(test)`.
 - `test-utils` exposes the teardown pause point to the `crm_http` suite.
 - The same-family `crm_inbound` dev-dependency supplies the merge AI-tool tests.
+
+## Storage invariants
+
+- `crm_contact_emails.team_id` is derived from its contact on every alias
+  insert/update, including merge reassignment. Contacts do not move between
+  teams; extend alias maintenance before introducing a contact-team writer.
+  Readers may switch to the scoped index only after the alias backfill deploys.

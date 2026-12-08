@@ -857,43 +857,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "agent_git_cli"
-version = "0.1.0"
-dependencies = [
- "agent_credentials",
- "agent_git_core",
- "agent_git_inbound",
- "agent_git_outbound",
- "axum",
- "chrono",
- "clap",
- "feature_flags_core",
- "flate2",
- "macro_authorization_core",
- "macro_authorization_inbound",
- "macro_authorization_outbound",
- "macro_db_migrator",
- "macro_user_id",
- "opentelemetry",
- "opentelemetry_sdk",
- "reqwest 0.13.4",
- "rootcause",
- "serde_json",
- "service_urls",
- "sha2 0.10.9",
- "sqlx",
- "teams_outbound",
- "tempfile",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
 name = "agent_git_core"
 version = "0.1.0"
 dependencies = [
@@ -936,6 +899,41 @@ dependencies = [
  "tokio",
  "tracing",
  "urlencoding",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_git_integration_tests"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_git_core",
+ "agent_git_inbound",
+ "agent_git_outbound",
+ "axum",
+ "chrono",
+ "feature_flags_core",
+ "flate2",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
+ "macro_db_migrator",
+ "macro_user_id",
+ "opentelemetry",
+ "opentelemetry_sdk",
+ "reqwest 0.13.4",
+ "rootcause",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "teams_outbound",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -5843,7 +5841,7 @@ dependencies = [
 
 [[package]]
 name = "cache-wasm"
-version = "0.6.55"
+version = "0.6.56"
 dependencies = [
  "async-lock",
  "cache-core",
@@ -8274,6 +8272,7 @@ dependencies = [
  "macro_user_id",
  "macro_uuid",
  "permissions_types",
+ "phone_number",
  "properties_types",
  "psl",
  "rootcause",
@@ -8319,6 +8318,7 @@ dependencies = [
  "model_error_response",
  "pagination_types",
  "permissions_types",
+ "phone_number",
  "properties_core",
  "properties_types",
  "rdkafka",
@@ -8371,6 +8371,7 @@ dependencies = [
  "notification_outbound",
  "opentelemetry",
  "permissions_types",
+ "phone_number",
  "properties_core",
  "properties_outbound",
  "properties_types",
@@ -11229,6 +11230,7 @@ dependencies = [
  "google_token",
  "imap_engine_core",
  "item_filters",
+ "lexical_client",
  "macro_db_migrator",
  "macro_event_broker_core",
  "macro_user_id",
@@ -11416,6 +11418,7 @@ dependencies = [
  "imap_engine_core",
  "imap_engine_outbound",
  "infer 0.19.0",
+ "lexical_client",
  "log",
  "lol_html",
  "macro_auth",
@@ -21032,13 +21035,18 @@ dependencies = [
  "agent_credentials",
  "agent_wake",
  "async-trait",
+ "aws-sdk-kms",
+ "aws-types",
  "axum",
+ "base64 0.22.1",
  "chrono",
  "feature_flags_core",
  "futures",
  "jsonwebtoken 10.3.0",
+ "lazy-regex",
  "log",
  "lru 0.16.4",
+ "macro_aws_config",
  "macro_db_client",
  "macro_db_migrator",
  "macro_user_id",
@@ -21046,13 +21054,15 @@ dependencies = [
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
+ "p256 0.13.2",
  "password_import",
  "passwords_core",
  "rootcause",
- "rsa",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
+ "thiserror 2.0.18",
  "tokio",
  "tracing",
  "tracing-opentelemetry",
@@ -21473,6 +21483,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266"
 dependencies = [
  "siphasher 1.0.3",
+]
+
+[[package]]
+name = "phone_number"
+version = "0.1.0"
+dependencies = [
+ "nom 8.0.0",
+ "serde",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -28046,6 +28065,8 @@ dependencies = [
 name = "teammates_admin"
 version = "0.1.0"
 dependencies = [
+ "agent_git_core",
+ "agent_git_outbound",
  "axum",
  "chrono",
  "clap",
@@ -31747,6 +31768,7 @@ dependencies = [
  "opentelemetry-http",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
+ "p256 0.13.2",
  "percent-encoding",
  "petgraph 0.8.3",
  "phf 0.13.1",
@@ -32041,6 +32063,7 @@ dependencies = [
  "macro_env_var",
  "macro_event_topics",
  "macro_queues",
+ "p256 0.13.2",
  "rdkafka",
  "regex",
  "semver",
