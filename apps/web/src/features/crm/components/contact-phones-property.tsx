@@ -1,4 +1,4 @@
-import { interfaceLanguage, t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
@@ -46,7 +46,7 @@ export function ContactPhoneChip(props: { phone: CrmPhone }) {
       class={propertyPillClasses({
         variant: 'secondary',
         size: 'xs',
-        class: cn('min-w-0 shrink', contactPropertyTouchTarget),
+        class: cn('ph-no-capture min-w-0 shrink', contactPropertyTouchTarget),
       })}
       onClick={(event) => {
         event.preventDefault();
@@ -78,7 +78,7 @@ function PhoneEditor(props: {
   const [localError, setLocalError] = createSignal<string>();
   const [input, setInput] = createSignal<HTMLInputElement>();
   const errorId = createUniqueId();
-  const countries = createMemo(() => getPhoneCountries(interfaceLanguage()));
+  const countries = createMemo(() => getPhoneCountries(formatLocale()));
   const error = () => localError() ?? props.error;
   const focusInput = () => {
     if (!isTouchDevice()) input()?.focus();
@@ -145,7 +145,7 @@ function PhoneEditor(props: {
           readOnly={props.saving}
           autocomplete="off"
           data-1p-ignore
-          class="min-w-0 flex-1 text-sm tabular-nums"
+          class="ph-no-capture min-w-0 flex-1 text-sm tabular-nums"
           onInput={(event) => {
             const target = event.currentTarget;
             const raw = target.value;
@@ -157,7 +157,7 @@ function PhoneEditor(props: {
             props.clearError();
             if (target.value !== next.value) {
               target.value = next.value;
-              const nextCaret = next.switchedCountry
+              const nextCaret = next.strippedPrefix
                 ? next.value.length
                 : caretPositionAfterFormat(raw, rawCaret, next.value);
               target.setSelectionRange(nextCaret, nextCaret);
@@ -248,7 +248,7 @@ export function ContactPhonesList(props: {
                 <div class="group/value flex min-w-0 items-center rounded-full not-touch:hover:bg-button-tertiary-hover not-touch:focus-within:bg-button-tertiary-hover">
                   <a
                     href={`tel:${phone.phone}`}
-                    class="inline-flex min-h-6 min-w-0 items-center gap-1 rounded-full pl-2 text-xs text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-accent/20 touch:min-h-9"
+                    class="ph-no-capture inline-flex min-h-6 min-w-0 items-center gap-1 rounded-full pl-2 text-xs text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-accent/20 touch:min-h-9"
                     onClick={(event) => {
                       event.preventDefault();
                       openExternalUrl(`tel:${phone.phone}`);
@@ -317,32 +317,39 @@ export function ContactPhonesList(props: {
           </>
         }
       >
-        <Show when={editing() !== undefined}>
-          <PhoneEditor
-            value={editing() ?? ''}
-            saving={saving()}
-            error={error()}
-            clearError={() => setError(undefined)}
-            onPickerContentRef={setPickerContent}
-            registerEscapeHandler={(handler) => {
-              escapeHandler = handler;
-            }}
-            save={async (value) => {
-              const original = editing();
-              if (
-                original !== null &&
-                !props.phones.some((phone) => phone.phone === original)
-              ) {
-                setError(t('crm.phoneChanged'));
-                return;
-              }
-              const numbers = props.phones.map((phone) =>
-                phone.phone === original ? value : phone.phone
-              );
-              if (original === null) numbers.push(value);
-              await commit(numbers, true);
-            }}
-          />
+        <Show
+          when={
+            editing() !== undefined ? { value: editing() ?? '' } : undefined
+          }
+          keyed
+        >
+          {(active) => (
+            <PhoneEditor
+              value={active.value}
+              saving={saving()}
+              error={error()}
+              clearError={() => setError(undefined)}
+              onPickerContentRef={setPickerContent}
+              registerEscapeHandler={(handler) => {
+                escapeHandler = handler;
+              }}
+              save={async (value) => {
+                const original = editing();
+                if (
+                  original !== null &&
+                  !props.phones.some((phone) => phone.phone === original)
+                ) {
+                  setError(t('crm.phoneChanged'));
+                  return;
+                }
+                const numbers = props.phones.map((phone) =>
+                  phone.phone === original ? value : phone.phone
+                );
+                if (original === null) numbers.push(value);
+                await commit(numbers, true);
+              }}
+            />
+          )}
         </Show>
       </ValueEditor>
       <Show when={editing() === undefined && error()}>

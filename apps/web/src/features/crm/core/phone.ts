@@ -19,8 +19,8 @@ export type PhoneCountryOption = {
 
 export const FALLBACK_PHONE_COUNTRY: PhoneCountryCode = 'US';
 
-/** Characters accepted by the server's E.164 phone parser, plus leading `+`. */
-const PHONE_INPUT_CHARS = /^[+0-9\s\u00a0.()-]*$/;
+/** Characters accepted by the server's E.164 phone parser, with an optional leading `+`. */
+const PHONE_INPUT_CHARS = /^\+?[0-9\s\u00a0.()-]*$/;
 
 /** Matches a leading international `00` prefix followed by a non-zero digit. */
 const LEADING_DOUBLE_ZERO = /^00[\s\u00a0.()-]*[1-9]/;
@@ -69,16 +69,15 @@ export function phoneDialCode(country: PhoneCountryCode): string {
 
 /**
  * Resolves a calling code to its primary country (e.g. `1` -> `US`, `44` -> `GB`),
- * keeping `preferred` when it already shares that calling code.
+ * keeping `preferred` when it already shares that calling code. Returns
+ * `undefined` for non-geographic calling codes (such as `+800`).
  */
 function primaryCountryForCallingCode(
   callingCode: string,
   preferred?: PhoneCountryCode
-): PhoneCountryCode {
+): PhoneCountryCode | undefined {
   const countries = metadata.country_calling_codes[callingCode];
-  if (!countries || countries.length === 0) {
-    return preferred ?? FALLBACK_PHONE_COUNTRY;
-  }
+  if (!countries || countries.length === 0) return undefined;
   if (preferred && countries.includes(preferred)) return preferred;
   return countries[0];
 }
@@ -138,6 +137,7 @@ function foldSearchText(text: string): string {
 function matchRank(
   option: PhoneCountryOption,
   query: string,
+  compactQuery: string,
   digitsQuery: string,
   startsWithPlus: boolean
 ): number | undefined {
@@ -147,8 +147,10 @@ function matchRank(
   if (code === query) return 0;
 
   if (
-    (startsWithPlus && option.dialCode === query) ||
-    (!startsWithPlus && digitsQuery === query && option.callingCode === query)
+    (startsWithPlus && option.dialCode === compactQuery) ||
+    (!startsWithPlus &&
+      digitsQuery === compactQuery &&
+      option.callingCode === compactQuery)
   ) {
     return isPrimaryCountryForCallingCode(option.country, option.callingCode)
       ? 1
@@ -163,10 +165,10 @@ function matchRank(
 
   if (
     name.includes(query) ||
-    (startsWithPlus && option.dialCode.startsWith(query)) ||
+    (startsWithPlus && option.dialCode.startsWith(compactQuery)) ||
     (!startsWithPlus &&
       digitsQuery.length > 0 &&
-      digitsQuery === query &&
+      digitsQuery === compactQuery &&
       option.callingCode.startsWith(digitsQuery))
   ) {
     return 5;
@@ -187,12 +189,19 @@ export function filterPhoneCountries(
   const query = foldSearchText(rawQuery);
   if (!query) return [...countries];
 
-  const startsWithPlus = query.startsWith('+');
-  const digitsQuery = query.replace(/\D/g, '');
+  const compactQuery = query.replace(/\s+/g, '');
+  const startsWithPlus = compactQuery.startsWith('+');
+  const digitsQuery = compactQuery.replace(/\D/g, '');
   const ranked: Array<{ option: PhoneCountryOption; rank: number }> = [];
 
   for (const option of countries) {
-    const rank = matchRank(option, query, digitsQuery, startsWithPlus);
+    const rank = matchRank(
+      option,
+      query,
+      compactQuery,
+      digitsQuery,
+      startsWithPlus
+    );
     if (rank !== undefined) ranked.push({ option, rank });
   }
 
@@ -247,6 +256,7 @@ export function parseExistingPhone(
   const country =
     parsed.country ??
     primaryCountryForCallingCode(parsed.countryCallingCode, fallbackCountry);
+  if (!country) return { country: fallbackCountry, national: trimmed };
 
   return {
     country,
@@ -258,14 +268,17 @@ export type PhoneInputResult = {
   country: PhoneCountryCode;
   value: string;
   switchedCountry: boolean;
+  strippedPrefix: boolean;
 };
 
 /**
  * Formats user typing or pasting into the phone input.
  *
- * - A leading `+` or `00` with a recognized calling code switches the picker
- *   to that country and leaves the remaining national digits formatted in the
- *   field.
+ * - A leading `+` or `00` with a recognized geographic calling code switches
+ *   the picker to that country and leaves the remaining national digits
+ *   formatted in the field.
+ * - Non-geographic international codes (such as `+800`) stay unstripped so
+ *   the number is never rewritten to another country.
  * - Backspacing a trailing formatting character (such as `)` in `(415)`) drops
  *   the preceding digit instead of trapping the cursor.
  * - Unexpected characters (such as letters) stay unformatted so submission
@@ -278,11 +291,21 @@ export function applyPhoneInput(
 ): PhoneInputResult {
   const trimmed = rawInput.trimStart();
   if (!trimmed) {
-    return { country: currentCountry, value: '', switchedCountry: false };
+    return {
+      country: currentCountry,
+      value: '',
+      switchedCountry: false,
+      strippedPrefix: false,
+    };
   }
 
   if (!PHONE_INPUT_CHARS.test(trimmed)) {
-    return { country: currentCountry, value: rawInput, switchedCountry: false };
+    return {
+      country: currentCountry,
+      value: rawInput,
+      switchedCountry: false,
+      strippedPrefix: false,
+    };
   }
 
   // Handle `+` or `00` international prefixes (typing or pasting).
@@ -298,27 +321,40 @@ export function applyPhoneInput(
       const nextCountry =
         ayt.getCountry() ??
         primaryCountryForCallingCode(callingCode, currentCountry);
-      const parsedNational = ayt.getNumber()?.nationalNumber;
-      const remaining =
-        parsedNational !== undefined
-          ? parsedNational
-          : extractDigits(international).slice(callingCode.length);
+      if (nextCountry) {
+        const parsedNational = ayt.getNumber()?.nationalNumber;
+        const remaining =
+          parsedNational !== undefined
+            ? parsedNational
+            : extractDigits(international).slice(callingCode.length);
 
-      return {
-        country: nextCountry,
-        value: formatLocalPhoneDigits(remaining, nextCountry),
-        switchedCountry: nextCountry !== currentCountry,
-      };
+        return {
+          country: nextCountry,
+          value: formatLocalPhoneDigits(remaining, nextCountry),
+          switchedCountry: nextCountry !== currentCountry,
+          strippedPrefix: true,
+        };
+      }
     }
 
-    // Still typing an international prefix (e.g. `+`, `+4`, `004`); keep it
-    // unformatted until a valid calling code is complete.
-    return { country: currentCountry, value: trimmed, switchedCountry: false };
+    // Still typing an international prefix (e.g. `+`, `+4`, `004`) or a
+    // non-geographic code (e.g. `+800`); keep it unformatted.
+    return {
+      country: currentCountry,
+      value: trimmed,
+      switchedCountry: false,
+      strippedPrefix: false,
+    };
   }
 
   // Preserve an in-progress `00` international exit prefix before digits arrive.
   if (trimmed.startsWith('00')) {
-    return { country: currentCountry, value: trimmed, switchedCountry: false };
+    return {
+      country: currentCountry,
+      value: trimmed,
+      switchedCountry: false,
+      strippedPrefix: false,
+    };
   }
 
   const digits = extractDigits(trimmed);
@@ -335,15 +371,22 @@ export function applyPhoneInput(
         country: currentCountry,
         value: formatLocalPhoneDigits(reduced, currentCountry),
         switchedCountry: false,
+        strippedPrefix: false,
       };
     }
-    return { country: currentCountry, value: rawInput, switchedCountry: false };
+    return {
+      country: currentCountry,
+      value: rawInput,
+      switchedCountry: false,
+      strippedPrefix: false,
+    };
   }
 
   return {
     country: currentCountry,
     value: formatLocalPhoneDigits(digits, currentCountry),
     switchedCountry: false,
+    strippedPrefix: false,
   };
 }
 
@@ -400,7 +443,7 @@ export function caretPositionAfterFormat(
   rawCaret: number | null,
   formatted: string
 ): number {
-  if (rawCaret === null) return formatted.length;
+  if (rawCaret === null || rawCaret >= raw.length) return formatted.length;
 
   let significantBefore = 0;
   for (let i = 0; i < Math.min(rawCaret, raw.length); i++) {

@@ -4,7 +4,7 @@ import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { selectTriggerClasses } from '@ui';
-import { createEffect, createMemo, createSignal, on, Show } from 'solid-js';
+import { createMemo, createSignal, Show } from 'solid-js';
 import { Virtualizer } from 'virtua/solid';
 import {
   filterPhoneCountries,
@@ -36,14 +36,10 @@ export function PhoneCountryPickerMobile(props: {
       props.countries[0]
   );
 
-  createEffect(
-    on(
-      () => props.open,
-      (open) => {
-        if (!open) setSearch('');
-      }
-    )
-  );
+  const close = () => {
+    setSearch('');
+    props.onOpenChange(false);
+  };
 
   return (
     <>
@@ -68,10 +64,7 @@ export function PhoneCountryPickerMobile(props: {
         <CaretDownIcon class="size-3 shrink-0 text-ink-extra-muted transition-transform group-data-expanded:rotate-180" />
       </button>
 
-      <PickerSheet.Root
-        open={props.open && !props.disabled}
-        onCancel={() => props.onOpenChange(false)}
-      >
+      <PickerSheet.Root open={props.open && !props.disabled} onCancel={close}>
         <MobileDrawer.Title class="px-6 pt-4 pb-3 text-lg font-semibold">
           {t('crm.phoneCountry')}
         </MobileDrawer.Title>
@@ -99,14 +92,14 @@ export function PhoneCountryPickerMobile(props: {
                   <MobileDrawer.Item
                     role="option"
                     aria-selected={option.country === props.country}
-                    aria-checked={option.country === props.country}
+                    class="aria-selected:bg-ink/8"
                     onPointerDown={(event: PointerEvent) =>
                       event.preventDefault()
                     }
                     onMouseDown={(event: MouseEvent) => event.preventDefault()}
                     onClick={() => {
                       props.onSelect(option.country);
-                      props.onOpenChange(false);
+                      close();
                     }}
                   >
                     <span class="min-w-0 flex-1 truncate">{option.name}</span>
@@ -114,7 +107,7 @@ export function PhoneCountryPickerMobile(props: {
                       {option.dialCode}
                     </span>
                     <Show when={option.country === props.country}>
-                      <CheckIcon class="size-4 shrink-0 text-accent" />
+                      <CheckIcon class="size-4 shrink-0 text-ink" />
                     </Show>
                   </MobileDrawer.Item>
                 )}

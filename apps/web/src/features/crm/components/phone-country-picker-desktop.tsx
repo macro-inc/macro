@@ -7,11 +7,10 @@ import { Combobox } from '@kobalte/core/combobox';
 import { Dropdown, MenuLayer, selectTriggerClasses } from '@ui';
 import {
   type Accessor,
-  createEffect,
   createMemo,
   createSignal,
-  on,
   onCleanup,
+  onMount,
   Show,
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
@@ -73,6 +72,82 @@ function CountryListbox() {
   );
 }
 
+function CountryPickerPopover(props: {
+  mount: HTMLElement | undefined;
+  search: string;
+  hasMatches: boolean;
+  onSearchChange(value: string): void;
+  onContentRef?(element: HTMLElement | undefined): void;
+  onInteractOutside(): void;
+  onCloseAutoFocus(event: Event): void;
+  onDismiss(target: 'number' | 'trigger'): void;
+}) {
+  let searchRef: HTMLInputElement | undefined;
+
+  onMount(() => {
+    queueMicrotask(() => searchRef?.focus());
+  });
+  onCleanup(() => {
+    props.onSearchChange('');
+    props.onContentRef?.(undefined);
+  });
+
+  return (
+    <Combobox.Portal mount={props.mount}>
+      <MenuLayer>
+        <Combobox.Content
+          ref={(element: HTMLElement) => props.onContentRef?.(element)}
+          as={Dropdown.ContentFrame}
+          // Delegated (not native `on:keydown`) so Kobalte's Combobox.Input
+          // runs first, then we stop keys before the enclosing EditorPopover menu.
+          onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
+          onInteractOutside={props.onInteractOutside}
+          onCloseAutoFocus={props.onCloseAutoFocus}
+          class="w-72 max-w-[calc(100vw-2rem)] overflow-hidden"
+        >
+          <div class="flex items-center gap-2 border-b border-edge-divider px-3 py-2">
+            <SearchIcon class="size-3.5 shrink-0 text-ink-muted" />
+            <Combobox.Input
+              ref={searchRef}
+              value={props.search}
+              autocomplete="off"
+              placeholder={t('crm.searchCountries')}
+              aria-label={t('crm.searchCountries')}
+              onKeyDown={(event: KeyboardEvent) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  event.stopImmediatePropagation();
+                  props.onDismiss('number');
+                  return;
+                }
+                if (event.key === 'Tab') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  props.onDismiss(event.shiftKey ? 'trigger' : 'number');
+                }
+              }}
+              class="min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder"
+            />
+          </div>
+          <Dropdown.GroupFrame>
+            <Show
+              when={props.hasMatches}
+              fallback={
+                <div class="px-2 py-3 text-center text-xs text-ink-muted">
+                  {t('crm.noMatchingCountries', { query: props.search })}
+                </div>
+              }
+            >
+              <CountryListbox />
+            </Show>
+          </Dropdown.GroupFrame>
+        </Combobox.Content>
+      </MenuLayer>
+    </Combobox.Portal>
+  );
+}
+
 /**
  * Desktop searchable country calling-code picker built on Kobalte Combobox and
  * the shared menu surface, matching `TimezoneSelect`.
@@ -88,8 +163,7 @@ export function PhoneCountryPickerDesktop(props: {
   onReturnFocus(): void;
 }) {
   let triggerRef: HTMLButtonElement | undefined;
-  let searchRef: HTMLInputElement | undefined;
-  let restoreNumberFocus = true;
+  let focusTarget: 'number' | 'trigger' | 'none' = 'number';
   const [search, setSearch] = createSignal('');
 
   const filtered = createMemo(() =>
@@ -101,27 +175,10 @@ export function PhoneCountryPickerDesktop(props: {
       props.countries[0]
   );
 
-  createEffect(
-    on(
-      () => props.open,
-      (open) => {
-        if (open) {
-          restoreNumberFocus = true;
-          queueMicrotask(() => searchRef?.focus());
-          return;
-        }
-        setSearch('');
-        props.onContentRef?.(undefined);
-      }
-    )
-  );
-
-  onCleanup(() => {
-    props.onContentRef?.(undefined);
-  });
-
   const setOpen = (next: boolean) => {
     const allowed = next && !props.disabled;
+    if (allowed) focusTarget = 'number';
+    if (!allowed) setSearch('');
     props.onOpenChange(allowed);
   };
 
@@ -148,13 +205,11 @@ export function PhoneCountryPickerDesktop(props: {
       onInputChange={setSearch}
       onChange={(option) => {
         if (!option || props.disabled) return;
-        restoreNumberFocus = true;
+        focusTarget = 'number';
         props.onSelect(option.country);
         setOpen(false);
       }}
-      onOpenChange={(next) => {
-        setOpen(next);
-      }}
+      onOpenChange={setOpen}
     >
       <Combobox.Control class="shrink-0">
         <Combobox.Trigger
@@ -172,9 +227,7 @@ export function PhoneCountryPickerDesktop(props: {
             }
             event.preventDefault();
             event.stopPropagation();
-            restoreNumberFocus = true;
             setOpen(true);
-            queueMicrotask(() => searchRef?.focus());
           }}
           class={selectTriggerClasses(
             'group w-auto shrink-0 gap-1 px-2.5 text-sm text-ink tabular-nums'
@@ -186,66 +239,28 @@ export function PhoneCountryPickerDesktop(props: {
       </Combobox.Control>
 
       <Show when={props.open && !props.disabled}>
-        <Combobox.Portal
+        <CountryPickerPopover
           mount={triggerRef?.closest<HTMLElement>('.portal-scope') ?? undefined}
-        >
-          <MenuLayer>
-            <Combobox.Content
-              ref={(element: HTMLElement) => props.onContentRef?.(element)}
-              as={Dropdown.ContentFrame}
-              // Delegated (not native `on:keydown`) so Kobalte's Combobox.Input
-              // runs first, then we stop keys before the enclosing EditorPopover menu.
-              onKeyDown={(event: KeyboardEvent) => event.stopPropagation()}
-              onInteractOutside={() => {
-                restoreNumberFocus = false;
-              }}
-              onCloseAutoFocus={(event) => {
-                event.preventDefault();
-                if (restoreNumberFocus) props.onReturnFocus();
-              }}
-              class="w-72 max-w-[calc(100vw-2rem)] overflow-hidden"
-            >
-              <div class="flex items-center gap-2 border-b border-edge-divider px-3 py-2">
-                <SearchIcon class="size-3.5 shrink-0 text-ink-muted" />
-                <Combobox.Input
-                  ref={searchRef}
-                  autocomplete="off"
-                  placeholder={t('crm.searchCountries')}
-                  aria-label={t('crm.searchCountries')}
-                  onKeyDown={(event: KeyboardEvent) => {
-                    if (event.key === 'Escape' && props.open) {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      event.stopImmediatePropagation();
-                      restoreNumberFocus = true;
-                      setOpen(false);
-                      return;
-                    }
-                    if (event.key === 'Tab' && props.open) {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      restoreNumberFocus = true;
-                      setOpen(false);
-                    }
-                  }}
-                  class="min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder"
-                />
-              </div>
-              <Dropdown.GroupFrame>
-                <Show
-                  when={filtered().length > 0}
-                  fallback={
-                    <div class="px-2 py-3 text-center text-xs text-ink-muted">
-                      {t('crm.noMatchingCountries', { query: search() })}
-                    </div>
-                  }
-                >
-                  <CountryListbox />
-                </Show>
-              </Dropdown.GroupFrame>
-            </Combobox.Content>
-          </MenuLayer>
-        </Combobox.Portal>
+          search={search()}
+          hasMatches={filtered().length > 0}
+          onSearchChange={setSearch}
+          onContentRef={props.onContentRef}
+          onInteractOutside={() => {
+            focusTarget = 'none';
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (focusTarget === 'trigger') {
+              triggerRef?.focus();
+            } else if (focusTarget === 'number') {
+              props.onReturnFocus();
+            }
+          }}
+          onDismiss={(target) => {
+            focusTarget = target;
+            setOpen(false);
+          }}
+        />
       </Show>
     </Combobox>
   );

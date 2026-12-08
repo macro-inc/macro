@@ -70,6 +70,7 @@ describe('getPhoneCountries and filterPhoneCountries', () => {
     );
     expect(filterPhoneCountries(countries, 'gb')[0]?.country).toBe('GB');
     expect(filterPhoneCountries(countries, '+44')[0]?.country).toBe('GB');
+    expect(filterPhoneCountries(countries, '+ 44')[0]?.country).toBe('GB');
     expect(filterPhoneCountries(countries, '44')[0]?.country).toBe('GB');
     expect(filterPhoneCountries(countries, '+1')[0]?.country).toBe('US');
     expect(
@@ -131,6 +132,7 @@ describe('toE164PhoneNumber', () => {
     expect(toE164PhoneNumber('', 'US')).toBeUndefined();
     expect(toE164PhoneNumber('12345', 'US')).toBeUndefined();
     expect(toE164PhoneNumber('415-555-0199 ext 12', 'US')).toBeUndefined();
+    expect(toE164PhoneNumber('415+5550199', 'US')).toBeUndefined();
     expect(toE164PhoneNumber('not a number', 'US')).toBeUndefined();
     expect(toE164PhoneNumber('1234567890123456', 'US')).toBeUndefined();
   });
@@ -144,16 +146,38 @@ describe('applyPhoneInput', () => {
       country: 'US',
       value: '(415) 555-0199',
       switchedCountry: false,
+      strippedPrefix: false,
     });
     expect(applyPhoneInput(`0${gb.nationalNumber}`, 'GB')).toEqual({
       country: 'GB',
       value: gb.formatNational(),
       switchedCountry: false,
+      strippedPrefix: false,
     });
     const withoutTrunk = applyPhoneInput(gb.nationalNumber, 'GB');
     expect(withoutTrunk.country).toBe('GB');
     expect(withoutTrunk.switchedCountry).toBe(false);
     expect(withoutTrunk.value).toContain(' ');
+  });
+
+  it('preserves non-geographic calling codes and rejects stray mid-string plus signs', () => {
+    const uifn = ['+', '800', '1234', '5678'].join('');
+    expect(applyPhoneInput(uifn, 'GB')).toEqual({
+      country: 'GB',
+      value: uifn,
+      switchedCountry: false,
+      strippedPrefix: false,
+    });
+    expect(parseExistingPhone(uifn, 'US')).toEqual({
+      country: 'US',
+      national: uifn,
+    });
+    expect(applyPhoneInput('415+5550199', 'US')).toEqual({
+      country: 'US',
+      value: '415+5550199',
+      switchedCountry: false,
+      strippedPrefix: false,
+    });
   });
 
   it('switches the country when pasting or typing + or 00 numbers', () => {
@@ -163,6 +187,7 @@ describe('applyPhoneInput', () => {
     const pastedGb = applyPhoneInput(gb.formatInternational(), 'US');
     expect(pastedGb.country).toBe('GB');
     expect(pastedGb.switchedCountry).toBe(true);
+    expect(pastedGb.strippedPrefix).toBe(true);
     expect(toE164PhoneNumber(pastedGb.value, pastedGb.country)).toBe(gb.number);
 
     const pastedGbWithTrunk = applyPhoneInput(
@@ -189,6 +214,7 @@ describe('applyPhoneInput', () => {
       country: 'CA',
       value: '(416) 555-0199',
       switchedCountry: true,
+      strippedPrefix: true,
     });
   });
 
@@ -197,36 +223,43 @@ describe('applyPhoneInput', () => {
       country: 'US',
       value: '+',
       switchedCountry: false,
+      strippedPrefix: false,
     });
     expect(applyPhoneInput('+4', 'US')).toEqual({
       country: 'US',
       value: '+4',
       switchedCountry: false,
+      strippedPrefix: false,
     });
     expect(applyPhoneInput('+42', 'US')).toEqual({
       country: 'US',
       value: '+42',
       switchedCountry: false,
+      strippedPrefix: false,
     });
     expect(applyPhoneInput('+420', 'US')).toEqual({
       country: 'CZ',
       value: '',
       switchedCountry: true,
+      strippedPrefix: true,
     });
     expect(applyPhoneInput('00', 'US')).toEqual({
       country: 'US',
       value: '00',
       switchedCountry: false,
+      strippedPrefix: false,
     });
     expect(applyPhoneInput('004', 'US')).toEqual({
       country: 'US',
       value: '004',
       switchedCountry: false,
+      strippedPrefix: false,
     });
     expect(applyPhoneInput('0044', 'US')).toEqual({
       country: 'GB',
       value: '',
       switchedCountry: true,
+      strippedPrefix: true,
     });
   });
 
@@ -235,12 +268,14 @@ describe('applyPhoneInput', () => {
       country: 'US',
       value: '41',
       switchedCountry: false,
+      strippedPrefix: false,
     });
     // Backspacing a separator in the middle keeps digits intact.
     expect(applyPhoneInput('(415) 5550199', 'US', '(415) 555-0199')).toEqual({
       country: 'US',
       value: '(415) 5550199',
       switchedCountry: false,
+      strippedPrefix: false,
     });
   });
 });
@@ -274,6 +309,7 @@ describe('parseExistingPhone and reformatPhoneForCountry', () => {
 
 describe('caretPositionAfterFormat', () => {
   it('tracks caret position across inserted formatting characters', () => {
+    expect(caretPositionAfterFormat('415', 3, '(415)')).toBe(5);
     expect(caretPositionAfterFormat('4155', 4, '(415) 5')).toBe(7);
     expect(
       caretPositionAfterFormat('(415) 555-0199', 4, '(415) 555-0199')

@@ -128,10 +128,11 @@ test.describe('CRM phone country picker (en-US default)', () => {
     await expect(search).toHaveCount(0);
     await expect(input).toBeFocused();
 
-    // Space opens picker; Escape closes it back to number field.
+    // Space opens picker with cleared search; Escape closes it back to number field.
     await trigger.focus();
     await page.keyboard.press('Space');
     await expect(search).toBeFocused();
+    await expect(search).toHaveValue('');
     await page.keyboard.press('Escape');
     await expect(search).toHaveCount(0);
     await expect(input).toBeFocused();
