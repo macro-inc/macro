@@ -1,0 +1,19 @@
+.github/services-config.json
+  s_615649c0b53a1a::t_5c4512870bb545 398
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0e9ee15af8bedfd442b72bb4ee04557c018fd9c4",
+  "prompts": {},
+  "sessions": {
+    "s_615649c0b53a1a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ae997f1d-03c4-4411-b981-bbd2923b20ad",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
