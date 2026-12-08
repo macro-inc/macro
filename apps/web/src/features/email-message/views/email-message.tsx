@@ -76,12 +76,23 @@ const DISCLOSURE_CARET =
 
 export function EmailMessageView(props: EmailMessageViewProps) {
   const [expandedHeader, setExpandedHeader] = createSignal(false);
-  const [showFullHTML, setShowFullHTML] = createSignal(false);
-  const [originalEmailExpanded, setOriginalEmailExpanded] = createSignal(false);
   const isBodyExpanded = () => props.isExpanded;
   const invitationGroups = createMemo(() =>
     groupCalendarInvitations(props.message.calendar_invitations ?? [])
   );
+  const hasInvitations = createMemo(() => invitationGroups().length > 0);
+  // The body's quoted-text toggle and the invitation disclosure live as long
+  // as the body does: collapsing, or a card taking its place, resets them.
+  const bodyState = createMemo(() => {
+    if (!isBodyExpanded()) return;
+    hasInvitations();
+    const [showFullHTML, setShowFullHTML] = createSignal(false);
+    const [originalOpen, setOriginalOpen] = createSignal(false);
+    return { showFullHTML, setShowFullHTML, originalOpen, setOriginalOpen };
+  });
+  const showFullHTML = () => bodyState()?.showFullHTML() ?? false;
+  const setShowFullHTML = (shown: boolean) =>
+    bodyState()?.setShowFullHTML(shown);
   // A calendar file whose event the message already shows opens as that
   // event; any other file, and a cloud reference with no bytes to download,
   // goes to the host.
@@ -131,7 +142,7 @@ export function EmailMessageView(props: EmailMessageViewProps) {
   const translationSource = (): TranslationSource | undefined => {
     const message = props.message;
     if (!message.db_id) return;
-    if (invitationGroups().length > 0 && !originalEmailExpanded()) return;
+    if (hasInvitations() && !bodyState()?.originalOpen()) return;
     const stored = { type: 'email' as const, id: message.db_id };
     if (message.body_macro) {
       if (showFullHTML()) return;
@@ -290,7 +301,7 @@ export function EmailMessageView(props: EmailMessageViewProps) {
               <details
                 class="group mb-3 border-t border-edge-muted"
                 onToggle={(event) =>
-                  setOriginalEmailExpanded(event.currentTarget.open)
+                  bodyState()?.setOriginalOpen(event.currentTarget.open)
                 }
               >
                 <summary class={DISCLOSURE_SUMMARY}>

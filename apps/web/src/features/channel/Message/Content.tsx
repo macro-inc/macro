@@ -100,7 +100,7 @@ export function Content(props: ContentProps) {
 
   const [markdownRoot, setMarkdownRoot] = createSignal<HTMLDivElement>();
 
-  createSearchHighlightOverlay({ root: markdownRoot, content, terms });
+  createSearchHighlightOverlay({ root: markdownRoot, content: shown, terms });
 
   const body = () => (
     <>

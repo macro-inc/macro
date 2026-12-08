@@ -6,8 +6,10 @@
  * only once the flag is on; while it is off every scope reads as untranslated,
  * so renderers show exactly what they showed before.
  */
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { useFeatureFlag, useOptionalPosthog } from '@app/lib/analytics/posthog';
 import { enableMessageTranslation } from '@core/constant/featureFlags';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { fromPromise } from 'neverthrow';
 import {
   createContext,
   createMemo,
@@ -32,17 +34,18 @@ let requested = false;
 /** Whether the feature module was asked for; it never is while the flag is off. */
 export const translationFeatureRequested = () => requested;
 
-function loadImplementation() {
+async function loadImplementation() {
   if (requested) return;
   requested = true;
-  import('./implementation').then(
-    (module) => setImplementation(() => module),
-    () =>
-      setTimeout(() => {
-        requested = false;
-        setRetries((count) => count + 1);
-      }, RETRY_MS)
-  );
+  const loaded = await fromPromise(import('./implementation'), () => undefined);
+  if (loaded.isOk()) {
+    setImplementation(() => loaded.value);
+    return;
+  }
+  setTimeout(() => {
+    requested = false;
+    setRetries((count) => count + 1);
+  }, RETRY_MS);
 }
 
 const UNTRANSLATED: Translation = {
@@ -84,14 +87,15 @@ export function TranslationProvider(props: {
   // The flag is read only for a translatable source, and the feature only
   // runs while it is on: no detection, no request, no feature code loaded.
   const active = createMemo(() => {
-    if (!eligible()) return;
+    // Without PostHog (a tree that never mounts it) the flag reads off.
+    if (!eligible() || !useOptionalPosthog()) return;
     const flag = useFeatureFlag(enableMessageTranslation);
     return createMemo(() => {
       if (!flag().enabled) return;
       const loaded = implementation();
       if (!loaded) {
         retries();
-        loadImplementation();
+        fireAndForget(loadImplementation(), 'message-translation');
         return;
       }
       return loaded.createScopeTranslation(source);

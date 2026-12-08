@@ -28,22 +28,23 @@ type RepliesProps = ParentProps<{
 
 /**
  * A grouped reply has no header for the Translate control, so while it is
- * offered it sits beside the body, with the timestamp.
+ * offered it sits beside the body, with the timestamp. The body stays mounted.
  */
-function ReplyContent(props: { grouped: boolean }) {
+function ReplyContentSlot(props: { grouped: boolean }) {
   const translation = useTranslation();
+  const beside = () => props.grouped && translation.visible();
   return (
-    <Show
-      when={props.grouped && translation.visible()}
-      fallback={<Message.Content />}
+    <Message.Slot
+      placement="content"
+      class={beside() ? 'flex items-start gap-3' : undefined}
     >
-      <div class="flex items-start gap-3 min-w-0">
-        <Message.Content class="min-w-0 flex-1" />
+      <Message.Content class={beside() ? 'min-w-0 flex-1' : undefined} />
+      <Show when={beside()}>
         <Message.Translation>
           <Message.Timestamp />
         </Message.Translation>
-      </div>
-    </Show>
+      </Show>
+    </Message.Slot>
   );
 }
 
@@ -165,11 +166,9 @@ export function Replies(props: RepliesProps) {
                           <Message.FromPill />
                         </Message.Slot>
                       </Show>
-                      <Message.Slot placement="content">
-                        <ReplyContent
-                          grouped={!!meta()?.isGroupedWithPrevious}
-                        />
-                      </Message.Slot>
+                      <ReplyContentSlot
+                        grouped={!!meta()?.isGroupedWithPrevious}
+                      />
                       <Message.Slot
                         placement="footer"
                         class="flex flex-col min-w-0"
