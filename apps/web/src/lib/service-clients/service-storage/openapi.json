@@ -75425,6 +75425,10 @@
                 "type": "boolean",
                 "description": "Whether the company is hidden from CRM listings. Soup filters\nthese out by default."
               },
+              "iconUrl": {
+                "type": ["string", "null"],
+                "description": "Logo URL resolved from the primary domain directory entry."
+              },
               "id": {
                 "type": "string",
                 "format": "uuid",

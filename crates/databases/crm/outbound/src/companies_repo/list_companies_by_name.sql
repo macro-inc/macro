@@ -130,6 +130,7 @@ SELECT
     d.created_at         AS "domain_created_at?",
     COALESCE(c.custom_name, dd.name) AS "display_name?",
     dd.description       AS "dir_description?",
+    dd.icon_url          AS "dir_icon_url?",
     uh."updatedAt"::timestamptz AS "viewed_at?"
 FROM page
 JOIN crm_companies c ON c.id = page.id

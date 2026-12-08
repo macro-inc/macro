@@ -463,6 +463,7 @@ export type CrmCompanyDomain = {
 export type CrmCompanyEntity = EntityBase & {
   type: 'crm_company';
   teamId: string;
+  iconUrl?: string | null;
   description?: string;
   /** Whether team-wide email visibility is enabled for this company.
    * `undefined` means not loaded — search results don't carry it; the

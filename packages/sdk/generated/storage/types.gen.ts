@@ -25089,6 +25089,10 @@ export type SoupCrmCompanySoupPropertiesField = {
      */
     hidden: boolean;
     /**
+     * Logo URL resolved from the primary domain directory entry.
+     */
+    iconUrl?: string | null;
+    /**
      * The id of the company.
      */
     id: string;
