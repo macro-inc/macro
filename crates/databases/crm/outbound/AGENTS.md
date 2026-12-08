@@ -4,46 +4,31 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Map
 
-- `call_link`: Postgres store linking archived call records to CRM records
+- `call_link`: Archived call-to-CRM record store
 - `companies_repo`: Postgres storage; live hint recovery and history jobs share
   eligibility reads, with write-time revalidation and distinct authority.
-- `email_policy`: Remote rollout gate for selective contribution authoring.
-- `multi_inbox`: Default-off rollout gate for secondary/shared-inbox enrollment.
-- `lookup`: Postgres implementation of the message store's CRM parent reader
-- `no_op_resolver`: Resolver stub for binaries that don't populate the CRM
-- `search_repo`: Postgres implementation of the CRM search repository
-- `phone_rollout`: Default-off global gate shared by manual and CSV phone writes.
-- `thread_exclusions`: Remote rollout gate for owner-managed thread-exclusion writes.
-- `record_visibility`: Primary-backed owner/provenance facts and private-record rollout gate.
-- `unfurl_resolver`: Unfurl-backed implementation of the company metadata resolver
-- `crm_trash`: The CRM Trash's expiry.
-- `record_merge`: Merges across every owner of rows that name the merged records.
-- `pipelines`: Atomic pipeline storage over the databases domain writer.
-- `email_rule_discovery`: Bounded live rule discovery for readers and owner authoring.
+- `email_policy` / `multi_inbox`: Rollout gates for selective contribution and secondary/shared-inbox enrollment.
+- `lookup` / `search_repo`: Message-store CRM parent reader and CRM search repo.
+- `no_op_resolver` / `unfurl_resolver`: Company metadata resolvers.
+- `phone_rollout` / `thread_exclusions` / `record_visibility`: Rollout gates and primary-backed visibility facts.
+- `crm_trash` / `record_merge` / `pipelines` / `email_rule_discovery`: Trash expiry, cross-owner merges, atomic pipelines, and bounded live-rule discovery.
 
 ## Boundaries
 
-  same-name mirror with exhaustive conversion to the canonical domain type.
 - SQL file paths are relative to this package; preserve SQL and fixture bytes.
-- `test_receipts` is test-only: it binds existing typed internal capabilities
-  through checked core factories using a fake entity-access port.
-- The repository tests compile the shared fixtures in
-  `../tests/support/company_test_fixtures.rs` under `cfg(test)`.
-- `test-utils` exposes the teardown pause point to the `crm_http` suite.
-- The same-family `crm_inbound` dev-dependency supplies the merge AI-tool tests.
+- `test_receipts` is test-only: binds internal capabilities via checked core factories.
+- Repo tests compile `../tests/support/company_test_fixtures.rs` under `cfg(test)`.
+- `test-utils` exposes the teardown pause point to `crm_http`; `crm_inbound` dev-dep supplies merge AI-tool tests.
 
 ## Storage invariants
 
-- `crm_contact_emails.team_id` is derived from its contact on every alias
-  insert/update, including merge reassignment. Contacts do not move between
-  teams; extend alias maintenance before introducing a contact-team writer.
-  Readers may switch to the scoped index only after the alias backfill deploys.
-- Active legacy sync-off writes also persist their domains in `crm_blocked_domains`;
-  unmarked archives still disable mail until activation in a later release.
-  Marked archive retries preserve their bit. Explicit writers clear
-  `archive_company_id`; restore removes only sourced rows. Populate archive provenance only after compatible
-  services deploy. Keep sync bits/union readers for contact-address vetoes.
-  Mailbox cleanup retains archives regardless of their sync bit; only an
-  admin-authorized removal may take archived records.
+- `crm_contact_emails.team_id` and `crm_contact_sources.team_id` are trigger-derived
+  from their contact on every insert/update (including merge reassignment). Contacts
+  never change teams; extend both triggers before adding a contact-team writer.
+- Active legacy sync-off writes persist domains in `crm_blocked_domains`; unmarked
+  archives disable mail until activation, marked retries preserve their bit, explicit
+  writers clear `archive_company_id`, and restore removes only sourced rows. Populate
+  archive provenance only after compatible services deploy; keep sync bits/union
+  readers for contact-address vetoes. Cleanup retains archives unless admin-removed.
 - Eight `crm_email_*` tables derive `member_user_id`/`shared_macro_id` FKs.
   Consent/work/previews/outbox key by `(team_id, link_id)` / `mailbox_link_id`.
