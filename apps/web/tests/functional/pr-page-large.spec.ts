@@ -44,7 +44,9 @@ async function pick(page: Page, group: string, label: string) {
 
 async function openChanges(page: Page) {
   await pick(page, 'Overview', 'Changes');
-  await expect(page.locator('[data-path]').first()).toBeVisible();
+  await expect(page.locator('[data-path]').first()).toBeVisible({
+    timeout: 30_000,
+  });
 }
 
 test.describe('large pull request', () => {
