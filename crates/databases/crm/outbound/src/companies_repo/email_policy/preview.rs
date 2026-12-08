@@ -175,12 +175,22 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
         let token = serde_json::to_value(&input.if_policy)
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let preview_id = Uuid::now_v7();
+        // Rolling-deploy bridge while crm_email_policy_previews_pkey (team_id, user_id) still exists.
+        sqlx::query!(
+            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2 AND link_id <> $3",
+            team,
+            user,
+            link
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
             r#"INSERT INTO crm_email_policy_previews
                (team_id,user_id,link_id,preview_id,context_id,consent_incarnation,policy_version,
                 definition,observed_token,observed_fingerprint,request_hash,expires_at,traceparent)
                VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now()+interval '5 minutes',$12)
-               ON CONFLICT(team_id,user_id) DO UPDATE SET link_id=EXCLUDED.link_id,preview_id=EXCLUDED.preview_id,
+               ON CONFLICT(team_id,link_id) DO UPDATE SET preview_id=EXCLUDED.preview_id,
                    context_id=EXCLUDED.context_id,consent_incarnation=EXCLUDED.consent_incarnation,policy_version=EXCLUDED.policy_version,
                    definition=EXCLUDED.definition,observed_token=EXCLUDED.observed_token,observed_fingerprint=EXCLUDED.observed_fingerprint,
                    request_hash=EXCLUDED.request_hash,status='pending',counts='{}',after_thread_id=NULL,scanned_threads=0,
@@ -264,13 +274,13 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let row=sqlx::query_as!(PreviewRow,
             r#"WITH claimed AS MATERIALIZED (
-                 SELECT team_id,user_id FROM crm_email_policy_previews
+                 SELECT team_id,link_id FROM crm_email_policy_previews
                  WHERE request_hash IS NOT NULL AND status IN ('pending','running') AND run_after<=now()
-                 ORDER BY run_after,team_id,user_id FOR UPDATE SKIP LOCKED LIMIT 1
+                 ORDER BY run_after,team_id,link_id FOR UPDATE SKIP LOCKED LIMIT 1
                )
                UPDATE crm_email_policy_previews p SET status='running',context_id=$1,
                    run_after=now()+interval '6 minutes',counts='{}',scanned_threads=0,after_thread_id=NULL,as_of=NULL
-               FROM claimed c WHERE p.team_id=c.team_id AND p.user_id=c.user_id
+               FROM claimed c WHERE p.team_id=c.team_id AND p.link_id=c.link_id
                RETURNING p.team_id,p.user_id,p.link_id,p.preview_id,p.context_id,p.definition,p.status,p.counts,
                    p.created_at,p.expires_at,p.as_of,p.scanned_threads,p.observed_token,p.observed_fingerprint,p.request_hash,p.traceparent"#,
             Uuid::now_v7()
@@ -323,9 +333,9 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let changed=sqlx::query!(
             r#"UPDATE crm_email_policy_previews SET status=$5::jsonb #>> '{}',counts=$6,scanned_threads=$7,as_of=$8
-               WHERE team_id=$1 AND user_id=$2 AND preview_id=$3 AND context_id=$4
+               WHERE team_id=$1 AND link_id=$9 AND user_id=$2 AND preview_id=$3 AND context_id=$4
                  AND status IN ('pending','running')"#,
-            job.team_id,job.user_id,job.view.preview_id,job.view.context_id,status,counts,view.scanned_threads,view.as_of
+            job.team_id,job.user_id,job.view.preview_id,job.view.context_id,status,counts,view.scanned_threads,view.as_of,job.link_id
         ).execute(&mut *tx).await.map_err(|e|CrmError::StorageLayerError(e.into()))?.rows_affected()>0;
         tx.commit()
             .await
