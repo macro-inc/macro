@@ -265,41 +265,56 @@ async fn observe_shared(
 }
 
 impl CompaniesRepositoryImpl {
-    /// Remove stale disabled pre-promotion `'member'` slot rows on `(team, link_id)`
-    /// before enrolling that promoted link under `owner_kind = 'shared'`.
-    pub(in crate::companies_repo) async fn clear_stale_member_slot_before_shared_enrollment(
+    /// Clears revoked per-link state left behind by a previous owner after a
+    /// mailbox was re-homed or promoted (`email_links.macro_id` changed,
+    /// triggering `email_links_revoke_crm_consent`). Call only after holding
+    /// `FOR SHARE` on `email_links` proving `(user, owner_kind)` currently owns
+    /// `link`. Because `crm_guard_email_consent_incarnation` keeps `(team_id,
+    /// user_id)` immutable, the current owner claims the link with a fresh row.
+    pub(in crate::companies_repo) async fn clear_superseded_link_state(
         conn: &mut PgConnection,
         team: Uuid,
         link: Uuid,
+        user: &str,
+        owner_kind: EmailConsentOwnerKind,
     ) -> Result<(), CrmError> {
+        let kind = owner_kind.as_db_str();
         sqlx::query!(
-            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2 AND owner_kind = 'member'",
+            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2 AND (user_id <> $3 OR owner_kind <> $4)",
             team,
-            link
+            link,
+            user,
+            kind
         )
         .execute(&mut *conn)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
-            "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2 AND owner_kind = 'member'",
+            "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2 AND (user_id <> $3 OR owner_kind <> $4)",
             team,
-            link
+            link,
+            user,
+            kind
         )
         .execute(&mut *conn)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
-            "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2 AND owner_kind = 'member'",
+            "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2 AND (user_id <> $3 OR owner_kind <> $4)",
             team,
-            link
+            link,
+            user,
+            kind
         )
         .execute(&mut *conn)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
-            "DELETE FROM crm_email_consent WHERE team_id = $1 AND link_id = $2 AND owner_kind = 'member' AND NOT enabled AND NOT selected_enabled",
+            "DELETE FROM crm_email_consent WHERE team_id = $1 AND link_id = $2 AND (user_id <> $3 OR owner_kind <> $4) AND NOT enabled AND NOT selected_enabled",
             team,
-            link
+            link,
+            user,
+            kind
         )
         .execute(&mut *conn)
         .await
@@ -314,6 +329,7 @@ impl CompaniesRepositoryImpl {
         owner_kind: EmailConsentOwnerKind,
         link: Uuid,
     ) -> Result<(), CrmError> {
+        Self::clear_superseded_link_state(&mut *conn, team, link, user, owner_kind).await?;
         let kind = owner_kind.as_db_str();
         sqlx::query!(
             r#"INSERT INTO crm_email_consent(team_id,user_id,owner_kind,link_id,consent_incarnation)
@@ -456,9 +472,6 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
             _ => return Ok(None),
         };
         if initialized_legacy {
-            if scope.owner_kind == EmailConsentOwnerKind::Shared {
-                Self::clear_stale_member_slot_before_shared_enrollment(&mut tx, team, link).await?;
-            }
             Self::initialize_policy_identity(
                 &mut tx,
                 team,

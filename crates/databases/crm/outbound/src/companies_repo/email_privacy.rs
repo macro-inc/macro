@@ -1377,11 +1377,21 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                         ));
                     }
                     if link_row.is_primary {
+                        Self::clear_superseded_link_state(
+                            &mut tx,
+                            team,
+                            link_id,
+                            user,
+                            EmailConsentOwnerKind::Member,
+                        )
+                        .await?;
                         let rows_affected = sqlx::query!(
                             r#"INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled)
                                VALUES ($1, $2, 'member', $3, TRUE)
                                ON CONFLICT (team_id, link_id) DO UPDATE SET
-                                 enabled = TRUE, updated_at = now()"#,
+                                 enabled = TRUE, updated_at = now()
+                               WHERE crm_email_consent.user_id = EXCLUDED.user_id
+                                 AND crm_email_consent.owner_kind = EXCLUDED.owner_kind"#,
                             team,
                             user,
                             link_id
@@ -1463,8 +1473,6 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                     if !options.allow_multi_inbox {
                         return Err(CrmError::MultiInboxUnavailable);
                     }
-                    Self::clear_stale_member_slot_before_shared_enrollment(&mut tx, team, link_id)
-                        .await?;
                     Self::initialize_policy_identity(
                         &mut tx,
                         team,
