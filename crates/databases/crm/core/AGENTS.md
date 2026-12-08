@@ -5,6 +5,8 @@ The domain: models, ports and services. No I/O. Family guide: [`crm`](../AGENTS.
 ## Map
 
 - `model`: Domain models for CRM records
+- `record_visibility`: Owner-only record policy and eligibility; authoring stays
+  unavailable until all readers, mail rules and lifecycle writers are deployed.
 - `email_privacy`: Individual mailbox consent and domain exclusions for CRM contributions.
 - `email_rules`: Bounded rule definitions and audit vocabulary for selected contribution.
 - `email_rule_discovery`: Bounded live-rule discovery shared by authoring and email reads.

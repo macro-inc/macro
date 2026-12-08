@@ -377,6 +377,42 @@ mailbox identities or message payloads.
 
 ## Rollout
 
+### Private record foundation
+
+Companies and contacts have a `visibility` field defaulting to `team`, a nullable
+`user_id` for private ownership, and nullable `created_by` provenance. Existing
+records remain Team; migration does not infer creators. A private record must
+name an owner. The team's unique domain reservation remains unchanged. A person's
+explicit setting is separate from an inherited private company, so restoring a
+company cannot publish an independently private person.
+
+Single-record, batch and import access checks enforce private ownership before
+archive role privileges. Admins and team owners have no private-record exception.
+CRM membership and viewing access remain required even for the private owner.
+The visibility domain service reads current membership, ownership and contribution
+source facts from the primary. Creator attribution or sole contribution supplies
+eligibility; another person's retained contribution or privately owned child vetoes
+it, including mail contributed by a former team member. A legacy record with neither creator attribution nor contributed mail has no
+eligible owner. Contributor provenance remains relevant after consent withdrawal
+while the source rows remain on the record.
+
+This is a staged foundation, not an available privacy control. The server's
+authoring boundary always refuses changes, even with `enable-crm-private-records`
+enabled; no transport mutation or storage mutation port is exposed. The remote
+flag has no local/dev default. Keep authoring closed until the remaining list,
+search, reference, feed, notification, realtime, cache, mail and membership-leave
+paths are complete. Creator attribution on new writes and the Team/Private UI
+ship with that completed flow. The eventual mail rule withholds the whole thread
+when any participant belongs to a private record, across every member's CRM copy;
+ordinary ownership of one's mailbox remains independent.
+
+The initial rollout is internal only. It depends on the full cache retirement and
+generation contract, including a store build for native clients. Older installed
+mobile builds can retain downloaded rows until their next full clear; do not
+widen the rollout beyond internal users before compatible store builds ship.
+
+### Email contribution rollout
+
 The policy repository stores a server-generated `consent_incarnation` for each
 consent lifetime. Inspection is side-effect free with the rollout flag on or off:
 no consent row, identity initialization or historical work is created. Flag-on

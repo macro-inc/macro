@@ -12,6 +12,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `no_op_resolver`: Resolver stub for binaries that don't populate the CRM
 - `search_repo`: Postgres implementation of the CRM search repository
 - `thread_exclusions`: Remote rollout gate for owner-managed thread-exclusion writes.
+- `record_visibility`: Primary-backed owner/provenance facts and private-record rollout gate.
 - `unfurl_resolver`: Unfurl-backed implementation of the company metadata resolver
 - `crm_trash`: The CRM Trash's expiry.
 - `record_merge`: Merges across every owner of rows that name the merged records.
