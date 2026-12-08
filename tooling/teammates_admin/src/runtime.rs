@@ -161,9 +161,10 @@ fn set_desired(choice: Choice, expected: Option<Version>) -> RuntimeCommand {
 
 /// Run one `runtime` subcommand.
 pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
-    let control_plane = ControlPlane::new(REQUEST_TIMEOUT, context.env)?;
+    let control_plane = || ControlPlane::new(REQUEST_TIMEOUT, context.env);
     match command {
         RuntimeCommandLine::Desired => {
+            let control_plane = control_plane()?;
             let outcome = runtime(&control_plane, RuntimeCommand::Desired {}).await?;
             context.print(&outcome, human)
         }
@@ -172,6 +173,8 @@ pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
             expected,
             yes,
         } => {
+            confirm::require_terminal(yes)?;
+            let control_plane = control_plane()?;
             let expected = match expected {
                 Some(Expected(expected)) => expected,
                 None => desired(&control_plane)
@@ -186,6 +189,7 @@ pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
                 .as_ref()
                 .map_or_else(|| "unset".to_owned(), ToString::to_string);
             confirm::confirmed(
+                context.env,
                 yes,
                 &format!("Move every computer from {from} to {to}"),
                 &to,
@@ -199,6 +203,7 @@ pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
             wait,
             yes,
         } => {
+            let control_plane = control_plane()?;
             let bundle: RuntimeBundle = serde_json::from_slice(&Zeroizing::new(
                 std::fs::read(request).map_err(Failure::failed)?,
             ))
@@ -209,6 +214,7 @@ pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
                 )
             })?;
             confirm::confirmed(
+                context.env,
                 yes,
                 &format!("Update computer {computer} to this build"),
                 &computer.to_string(),
@@ -222,25 +228,33 @@ pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
                 },
             )
             .await?;
+            if wait && let RuntimeOutcome::Recorded { id } = &outcome {
+                eprintln!("Waiting for runtime update {id}");
+                return wait_for(&control_plane, *id, context).await;
+            }
+
             context.print(&outcome, human)?;
             match outcome {
-                RuntimeOutcome::Recorded { id } if wait => {
-                    wait_for(&control_plane, id, context).await
-                }
                 RuntimeOutcome::Recorded { .. } => Ok(()),
                 RuntimeOutcome::NotFromBucket | RuntimeOutcome::Ineligible => Err(Failure::new(
                     Exit::Refused,
-                    rootcause::report!("computer {computer}'s update was not recorded"),
+                    rootcause::report!(
+                        "computer {computer}'s update was not recorded: {}",
+                        human(&outcome)
+                    ),
                 )),
                 other => Err(unexpected(&other)),
             }
         }
         RuntimeCommandLine::Status { id } => {
+            let control_plane = control_plane()?;
             let outcome = runtime(&control_plane, RuntimeCommand::Status { id }).await?;
             context.print(&outcome, human)
         }
         RuntimeCommandLine::Abandon { id, reason, yes } => {
+            let control_plane = control_plane()?;
             confirm::confirmed(
+                context.env,
                 yes,
                 &format!("Abandon runtime update {id}"),
                 &id.to_string(),
@@ -257,7 +271,9 @@ pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
             context.print(&outcome, human)
         }
         RuntimeCommandLine::ClearHold { id, yes } => {
+            let control_plane = control_plane()?;
             confirm::confirmed(
+                context.env,
                 yes,
                 &format!("Clear the operator hold of runtime update {id}"),
                 &id.to_string(),
@@ -269,20 +285,9 @@ pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
             .await?;
             context.print(&outcome, human)
         }
-        // `main` runs it before choosing an environment.
         #[cfg(feature = "release")]
-        RuntimeCommandLine::Publish(_) => Err(Failure::new(
-            Exit::Usage,
-            rootcause::report!("runtime publish runs without a control plane"),
-        )),
+        RuntimeCommandLine::Publish(args) => Box::pin(publish::run(args, context)).await,
     }
-}
-
-/// `runtime publish`: releases are build artifacts, so no environment or
-/// control plane is involved.
-#[cfg(feature = "release")]
-pub async fn release(args: publish::PublishArgs) -> Outcome {
-    publish::run(args).await.map_err(Into::into)
 }
 
 /// One runtime command's outcome.

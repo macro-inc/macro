@@ -28108,6 +28108,7 @@ version = "0.1.0"
 dependencies = [
  "agent_git_core",
  "agent_git_outbound",
+ "agent_mailbox_core",
  "axum",
  "chrono",
  "clap",
