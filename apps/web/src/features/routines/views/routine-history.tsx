@@ -262,6 +262,8 @@ function hasStepDetail(record: HistoryRecord): boolean {
   return Boolean(
     record.id &&
       !record.skipped &&
+      // A "Not started" record opens only when chosen, never by default.
+      !record.blocked &&
       (record.steps?.some((step) => step.kind !== 'agent' || step.error) ||
         // A run that failed before any step or session opens its reason.
         (failedRun(record) && record.error && !record.resource))
