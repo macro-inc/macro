@@ -7,10 +7,25 @@ import {
   signInWithCode,
 } from './fixture-page';
 
-test('a returning user signs in with an emailed code', async ({ page }) => {
+test('an emailed code submits at ten digits after stripping separators', async ({
+  page,
+}) => {
   await openFixture(page, '/?page=login');
   await page.getByRole('button', { name: 'Continue with email' }).click();
-  await signInWithCode(page, 'returning@acme.com', '424242');
+  await signInWithCode(page, 'returning@example.com', '01234-56789');
+  await expectLanded(page, '/');
+});
+
+test('a six-digit code can be submitted manually during the rollout', async ({
+  page,
+}) => {
+  await openFixture(page, '/?page=login', { code: '424242' });
+  await page.getByRole('button', { name: 'Continue with email' }).click();
+  await signInWithCode(page, 'returning@example.com', '424242');
+  expect(
+    (await fakeCalls(page)).filter((call) => call.startsWith('verify:'))
+  ).toEqual([]);
+  await page.getByRole('button', { name: 'Verify', exact: true }).click();
   await expectLanded(page, '/');
 });
 
@@ -19,13 +34,13 @@ test('email verification retries cleanup without reusing a consumed code', async
 }) => {
   await openFixture(page, '/?page=login&cleanupFailure=once');
   await page.getByRole('button', { name: 'Continue with email' }).click();
-  await signInWithCode(page, 'returning@example.com', '424242');
+  await signInWithCode(page, 'cleanup@example.com', '0123456789');
   await expect(
     page.getByRole('status', { name: 'Notifications' })
   ).toContainText('Local cleanup failed');
   const verify = page.getByRole('button', { name: 'Verify', exact: true });
   await expect(verify).toBeEnabled();
-  await expect(page.getByLabel('One-time code')).toHaveValue('424242');
+  await expect(page.getByLabel('One-time code')).toHaveValue('0123456789');
   await verify.click();
   await expect(
     page.getByRole('heading', { level: 1, name: 'Create your workspace' })
@@ -40,20 +55,20 @@ test('changing the email after cleanup failure starts fresh verification', async
 }) => {
   await openFixture(page, '/?page=login&cleanupFailure=once');
   await page.getByRole('button', { name: 'Continue with email' }).click();
-  await signInWithCode(page, 'first@example.com', '424242');
+  await signInWithCode(page, 'first@example.com', '0123456789');
   await expect(
     page.getByRole('status', { name: 'Notifications' })
   ).toContainText('Local cleanup failed');
   await page.getByRole('button', { name: 'Change email', exact: true }).click();
-  await signInWithCode(page, 'second@example.com', '424242');
+  await signInWithCode(page, 'second@example.com', '0123456789');
   await expect(
     page.getByRole('heading', { level: 1, name: 'Create your workspace' })
   ).toBeVisible();
   expect(
     (await fakeCalls(page)).filter((call) => call.startsWith('verify:'))
   ).toEqual([
-    'verify:first@example.com:424242',
-    'verify:second@example.com:424242',
+    'verify:first@example.com:0123456789',
+    'verify:second@example.com:0123456789',
   ]);
   expect((await fakeAuth(page)).user?.email).toBe('second@example.com');
 });
@@ -63,7 +78,7 @@ test('a wrong code can be corrected without starting over', async ({
 }) => {
   await openFixture(page, '/?page=login&verifyLatency=300');
   await page.getByRole('button', { name: 'Continue with email' }).click();
-  await signInWithCode(page, 'returning@acme.com', '111111');
+  await signInWithCode(page, 'returning@example.com', '1111111111');
   await expect(page.getByRole('alert')).toHaveText('Invalid code.');
   const code = page.getByLabel('One-time code');
   await expect(code).toHaveValue('');
@@ -72,8 +87,8 @@ test('a wrong code can be corrected without starting over', async ({
   await page.keyboard.press('Enter');
   expect(
     (await fakeCalls(page)).filter((call) => call.startsWith('verify:'))
-  ).toEqual(['verify:returning@acme.com:111111']);
-  await page.keyboard.type('424242');
+  ).toEqual(['verify:returning@example.com:1111111111']);
+  await page.keyboard.type('0123456789');
   await expectLanded(page, '/');
 });
 
@@ -81,28 +96,30 @@ test('a rate-limited code check says to wait instead of calling the code invalid
   page,
 }) => {
   await openFixture(page, '/?page=login', {
-    codeAttempts: { 'returning@acme.com': 5 },
+    codeAttempts: { 'returning@example.com': 5 },
   });
   await page.getByRole('button', { name: 'Continue with email' }).click();
-  await signInWithCode(page, 'returning@acme.com', '424242');
+  await signInWithCode(page, 'returning@example.com', '0123456789');
   await expect(page.getByRole('alert')).toHaveText(
     'Too many attempts. Wait a minute, then try again.'
   );
-  await expect(page.getByLabel('One-time code')).toHaveValue('424242');
+  await expect(page.getByLabel('One-time code')).toHaveValue('0123456789');
   await expect(page.getByRole('button', { name: 'Verify' })).toBeEnabled();
 });
 
 test('Google sign-in comes back with a session code the page redeems', async ({
   page,
 }) => {
-  await openFixture(page, '/?page=login', { ssoEmail: 'returning@acme.com' });
+  await openFixture(page, '/?page=login', {
+    ssoEmail: 'returning@example.com',
+  });
   await page.getByRole('button', { name: 'Continue with Google' }).click();
   await expectLanded(page, '/');
   const world = await fakeAuth(page);
   expect(Object.keys(world.sessionTokens)).toEqual([
     expect.stringMatching(/^google-/),
   ]);
-  expect(world.user?.email).toBe('returning@acme.com');
+  expect(world.user?.email).toBe('returning@example.com');
 });
 
 test('an expired session code leaves the visitor on sign-in', async ({
@@ -135,7 +152,7 @@ test('a new user who signs in by email continues into onboarding', async ({
 }) => {
   await openFixture(page, '/?page=login');
   await page.getByRole('button', { name: 'Continue with email' }).click();
-  await signInWithCode(page, 'fresh@acme.com', '424242');
+  await signInWithCode(page, 'fresh@example.com', '0123456789');
   await expect(
     page.getByRole('heading', { level: 1, name: 'Create your workspace' })
   ).toBeVisible();
@@ -185,7 +202,7 @@ test('a returning visitor on sign-up can switch to sign in', async ({
     page.getByRole('heading', { level: 1, name: 'Welcome to Macro' })
   ).toBeVisible();
   await page.getByRole('button', { name: 'Continue with email' }).click();
-  await signInWithCode(page, 'returning@acme.com', '424242');
+  await signInWithCode(page, 'returning@example.com', '0123456789');
   await expectLanded(page, '/');
 });
 

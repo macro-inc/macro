@@ -154,8 +154,11 @@ describe('sessionTokenParam', () => {
 });
 
 describe('isCompleteCode', () => {
-  it('accepts exactly six digits', () => {
+  it('accepts six to ten digits during the rollout', () => {
     expect(isCompleteCode('12345')).toBe(false);
     expect(isCompleteCode('123456')).toBe(true);
+    expect(isCompleteCode('012345678')).toBe(true);
+    expect(isCompleteCode('0123456789')).toBe(true);
+    expect(isCompleteCode('01234567890')).toBe(false);
   });
 });

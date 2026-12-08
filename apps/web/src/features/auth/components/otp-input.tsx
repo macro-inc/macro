@@ -7,6 +7,7 @@ import {
   onCleanup,
   onMount,
 } from 'solid-js';
+import { EMAIL_CODE_LENGTH } from '../core/email-code';
 
 /**
  * Segmented one-time-code input: one visible box per digit, backed by a
@@ -22,7 +23,7 @@ export function OtpInput(props: {
   onInput: (value: string) => void;
   onComplete?: (value: string) => void;
 }) {
-  const length = () => props.length ?? 6;
+  const length = () => props.length ?? EMAIL_CODE_LENGTH;
   let inputEl: HTMLInputElement | undefined;
   const [focused, setFocused] = createSignal(false);
 
@@ -56,8 +57,8 @@ export function OtpInput(props: {
 
   const activeIndex = () => Math.min(props.value.length, length() - 1);
 
-  // No native maxLength: it counts raw pasted characters, so "123 456"
-  // would truncate before the separator is stripped and drop a digit.
+  // Strip separators before limiting the length so formatted pastes keep
+  // every code character.
   const handleInput = (el: HTMLInputElement) => {
     const value = el.value.replace(/\D/g, '').slice(0, length());
     if (el.value !== value) el.value = value;
@@ -84,12 +85,12 @@ export function OtpInput(props: {
         aria-label="One-time code"
         class="absolute inset-0 z-10 size-full cursor-text opacity-0"
       />
-      <div class="flex justify-between gap-2">
+      <div class="flex gap-1 sm:gap-2">
         <Index each={Array.from({ length: length() })}>
           {(_, index) => (
             <div
               class={cn(
-                'flex h-13 flex-1 items-center justify-center rounded-2xl border bg-input text-lg font-medium tabular-nums text-ink transition-colors',
+                'flex h-13 min-w-0 flex-1 items-center justify-center rounded-xl border bg-input text-base font-medium tabular-nums text-ink transition-colors sm:rounded-2xl sm:text-lg',
                 focused() && index === activeIndex()
                   ? 'border-accent'
                   : 'border-edge'

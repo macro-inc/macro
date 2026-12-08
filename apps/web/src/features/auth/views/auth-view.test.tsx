@@ -153,21 +153,21 @@ describe('email sign-in', () => {
   it('sends a code, verifies it, and hands off to the signed-in view', async () => {
     const { fake, verified } = setup();
     click('Continue with email');
-    await typeEmail('returning@acme.com');
+    await typeEmail('returning@example.com');
     click('Continue');
-    await screen.findByText('returning@acme.com');
-    await typeCode('424242');
+    await screen.findByText('returning@example.com');
+    await typeCode('0123456789');
     await screen.findByTestId('signed-in');
     expect(screen.getByTestId('signed-in').textContent).toBe(
-      'returning@acme.com returning'
+      'returning@example.com returning'
     );
     expect(fake.calls()).toEqual(
       expect.arrayContaining([
         'pageView:login',
-        'sendCode:returning@acme.com',
-        'verify:returning@acme.com:424242',
+        'sendCode:returning@example.com',
+        'verify:returning@example.com:0123456789',
         'completeLogin',
-        'identify:macro|returning@acme.com',
+        'identify:macro|returning@example.com',
       ])
     );
     expect(fake.events()).toContainEqual({
@@ -180,12 +180,12 @@ describe('email sign-in', () => {
   it('keeps the verify step open on a wrong code', async () => {
     setup();
     click('Continue with email');
-    await typeEmail('returning@acme.com');
+    await typeEmail('returning@example.com');
     click('Continue');
-    await screen.findByText('returning@acme.com');
-    await typeCode('000000');
+    await screen.findByText('returning@example.com');
+    await typeCode('0000000000');
     await screen.findByText('Invalid code.');
-    await typeCode('424242');
+    await typeCode('0123456789');
     await screen.findByTestId('signed-in');
   });
 
@@ -193,39 +193,42 @@ describe('email sign-in', () => {
   it('checks each entered code once, even when Verify is tapped after a miss', async () => {
     const { fake } = setup();
     click('Continue with email');
-    await typeEmail('returning@acme.com');
+    await typeEmail('returning@example.com');
     click('Continue');
-    await screen.findByText('returning@acme.com');
-    for (const wrong of ['000000', '111111', '222222']) {
+    await screen.findByText('returning@example.com');
+    for (const wrong of ['0000000000', '1111111111', '2222222222']) {
       await typeCode(wrong);
       await screen.findByText('Invalid code.');
       expect(screen.getByLabelText(/code/i)).toHaveProperty('value', '');
       click(/^Verify/);
     }
-    await typeCode('424242');
+    await typeCode('0123456789');
     await screen.findByTestId('signed-in');
     expect(fake.calls().filter((call) => call.startsWith('verify:'))).toEqual([
-      'verify:returning@acme.com:000000',
-      'verify:returning@acme.com:111111',
-      'verify:returning@acme.com:222222',
-      'verify:returning@acme.com:424242',
+      'verify:returning@example.com:0000000000',
+      'verify:returning@example.com:1111111111',
+      'verify:returning@example.com:2222222222',
+      'verify:returning@example.com:0123456789',
     ]);
   });
 
   it('says to wait when code checks are rate-limited, and keeps the code to retry', async () => {
     const { fake } = setup({
-      world: { codeAttempts: { 'returning@acme.com': 5 } },
+      world: { codeAttempts: { 'returning@example.com': 5 } },
     });
     click('Continue with email');
-    await typeEmail('returning@acme.com');
+    await typeEmail('returning@example.com');
     click('Continue');
-    await screen.findByText('returning@acme.com');
-    await typeCode('424242');
+    await screen.findByText('returning@example.com');
+    await typeCode('0123456789');
     await screen.findByText(
       'Too many attempts. Wait a minute, then try again.'
     );
     expect(screen.queryByText('Invalid code.')).toBeNull();
-    expect(screen.getByLabelText(/code/i)).toHaveProperty('value', '424242');
+    expect(screen.getByLabelText(/code/i)).toHaveProperty(
+      'value',
+      '0123456789'
+    );
 
     fake.update((draft) => {
       draft.codeAttempts = {};
@@ -252,9 +255,9 @@ describe('email sign-in', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { fake } = setup();
     click('Continue with email');
-    await typeEmail('returning@acme.com');
+    await typeEmail('returning@example.com');
     click('Continue');
-    await screen.findByText('returning@acme.com');
+    await screen.findByText('returning@example.com');
     expect(
       screen.getByRole('button', { name: /Resend \(45\)/ })
     ).toHaveProperty('disabled', true);
@@ -262,7 +265,7 @@ describe('email sign-in', () => {
     click('Resend');
     await waitFor(() =>
       expect(
-        fake.calls().filter((c) => c === 'sendCode:returning@acme.com')
+        fake.calls().filter((c) => c === 'sendCode:returning@example.com')
       ).toHaveLength(2)
     );
   });
@@ -270,9 +273,9 @@ describe('email sign-in', () => {
   it('goes back from verify to the email step, and from there to the picker', async () => {
     setup();
     click('Continue with email');
-    await typeEmail('returning@acme.com');
+    await typeEmail('returning@example.com');
     click('Continue');
-    await screen.findByText('returning@acme.com');
+    await screen.findByText('returning@example.com');
     click('Change email');
     await screen.findByPlaceholderText('you@company.com');
     click('Back to sign in');
@@ -281,7 +284,7 @@ describe('email sign-in', () => {
 
   it('signs straight in from a dev persona link when the backend returns the code', async () => {
     setup({
-      initialEmail: 'returning@acme.com',
+      initialEmail: 'returning@example.com',
       autoStart: true,
       world: { autoCode: true },
     });
