@@ -107,7 +107,8 @@ authorization does not add apps outside that scope.
 
 ## Checking first-response latency
 
-From outside an editor, press `c`, then `a`, type a prompt, and press Enter.
+From outside an editor, press `c`, then `a` with search mode off (or choose Agent),
+type a prompt, and press Enter.
 Repeat with the default model and with an explicit model/effort selection.
 The first visible output and the first answer text should appear as they arrive;
 later chunks can arrive in batches. Reasoning or a tool row should not delay the
@@ -1930,7 +1931,7 @@ composer clear its width, and the panel's open state is remembered. In narrower
 panes, clicking outside the panel closes it.
 
 An agent session is `/app/agent/<uuid>`. The composer placeholder is
-**`Message the agent, @mention anything`**. Creating one (`c` then `a`, or
+**`Message the agent, @mention anything`**. Creating one (`c` then `a` with search mode off, or
 `Create` → `Agent`) leaves that composer focused. Type `/` to
 open sections for **Skills**, **Connections**, **Pull requests**, and **Commands**.
 Skills are available even before the connected agent advertises commands.
