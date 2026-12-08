@@ -193,6 +193,7 @@ partition counts and scaling limits stay the same.
 Round-robin uses the existing capacity without a cooperative-protocol migration.
 Cooperative-sticky could reduce partition movement, but mixing eager and
 cooperative strategies is unsupported; it needs a separately planned migration.
+Round-robin does not preserve existing assignments when membership changes.
 This change balances partition ownership, not event rate or handler cost, and
 cannot make more than six members process one six-partition topic at once.
 The shared `kafka_util` default stays unchanged for other services.
