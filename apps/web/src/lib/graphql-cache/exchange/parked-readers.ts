@@ -18,11 +18,17 @@ let shownQueued = false;
 /** Registers `live` as a reader of operation `key`; returns the release. */
 export function registerQueryReader(key: number, live: Reader): () => void {
   let set = readers.get(key);
-  if (!set) readers.set(key, (set = new Set()));
-  set.add(live);
+  if (!set) {
+    set = new Set();
+    readers.set(key, set);
+  }
+  // One entry per registration: readers in one pane (or outside any) share
+  // one `live` function, and one leaving must not drop the others.
+  const entry: Reader = () => live();
+  set.add(entry);
   const added = set;
   return () => {
-    added.delete(live);
+    added.delete(entry);
     if (added.size === 0 && readers.get(key) === added) readers.delete(key);
     // A parked reader leaving may leave only live ones.
     queryReadersShown();

@@ -190,4 +190,18 @@ describe('deferred query rereads', () => {
       releaseShown();
     }
   });
+
+  it('keeps a query live while another reader sharing its live function stays', () => {
+    const shared = () => true;
+    const releaseFirst = registerQueryReader(13, shared);
+    const releaseSecond = registerQueryReader(13, shared);
+    const releaseParked = registerQueryReader(13, () => false);
+    try {
+      releaseFirst();
+      expect(queryReadersParked(13)).toBe(false);
+    } finally {
+      releaseSecond();
+      releaseParked();
+    }
+  });
 });

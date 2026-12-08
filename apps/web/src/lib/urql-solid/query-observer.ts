@@ -203,6 +203,9 @@ export class QueryObserver<
       if (this.execution) {
         this.onEnd(this.execution, 'cancelled');
       }
+      // A disabled observer reads nothing: it holds no operation's rereads.
+      this.releaseReader?.();
+      this.releaseReader = undefined;
 
       this.setState({
         enabled: false,
