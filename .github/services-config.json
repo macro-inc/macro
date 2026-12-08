@@ -175,6 +175,13 @@
           "binaries": [
             "document_storage_service"
           ]
+        },
+        {
+          "identity": "slack-import-worker",
+          "doppler_project": "slack-import-worker",
+          "binaries": [
+            "slack_import_worker"
+          ]
         }
       ]
     },
@@ -272,6 +279,15 @@
       "stack_path": "infra/stacks/search-processing-service/**",
       "deploy_binaries": [
         "search_processing_service"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "search-processing-service",
+          "doppler_project": "search-processing-service",
+          "binaries": [
+            "search_processing_service"
+          ]
+        }
       ]
     },
     "search-upload": {
