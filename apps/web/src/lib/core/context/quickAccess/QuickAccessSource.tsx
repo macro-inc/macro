@@ -1342,7 +1342,7 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   refreshPermissions
                 ),
                 materializeCachedGraphqlChannels(rowHost, documents),
-                materializeCachedGraphqlCrmCompanies(rowHost, missing),
+                materializeCachedGraphqlCrmCompanies(rowHost, missing, signal),
                 materializeCachedGraphqlCrmContacts(rowHost, missing),
                 materializeCachedEmailItems(
                   {

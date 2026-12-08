@@ -5,11 +5,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { materializeCachedGraphqlCrmCompanies } from './graphql';
 
 const access = vi.hoisted(() => ({ allowed: true }));
+const hydration = vi.hoisted(() => ({ run: vi.fn() }));
+vi.mock('@service-storage/graphql-soup-fetch', () => ({
+  hydrateGraphqlSoup: hydration.run,
+}));
 vi.mock('@service-storage/crm-access-authority', () => ({
   crmAccessAllowed: () => access.allowed,
 }));
 beforeEach(() => {
   access.allowed = true;
+  hydration.run.mockReset().mockResolvedValue({ nextCursor: null });
 });
 
 const company: GraphqlCrmCompanyQuickAccessFieldsFragment = {
@@ -187,5 +192,132 @@ it.each([1000, 2000])(
     const updated = await materializeCachedGraphqlCrmCompanies(cache, hits);
     expect(updated[0].iconUrl).toBeNull();
     expect(requests.map((keys) => keys.length)).toEqual([50, 50]);
+  }
+);
+
+it('refreshes pre-upgrade company hits without scanning other companies', async () => {
+  const records = new Map<string, GraphqlCrmCompanyQuickAccessFieldsFragment>();
+  const requested: string[][] = [];
+  const cache: Pick<CacheHost, 'readRecordsByKeys'> = {
+    readRecordsByKeys: async ({ keys }) => {
+      requested.push(keys);
+      return {
+        revision: INITIAL_CACHE_REVISION,
+        records: keys.flatMap((recordKey) => {
+          const record = records.get(recordKey);
+          return record ? [{ recordKey, record }] : [];
+        }),
+      };
+    },
+  };
+  // Missing iconUrl makes the old record incomplete for the new selection.
+  hydration.run.mockImplementation(async (_document, { input }) => {
+    expect(input.initial.filters.crmCompanyFilter).toEqual({
+      literal: { id: 'company-1' },
+    });
+    expect(input.initial.limit).toBe(1);
+    records.set('GraphqlSoupCrmCompany:company-1', company);
+    return { nextCursor: null };
+  });
+  const hits = [hit('GraphqlSoupCrmCompany:company-1')];
+  expect(await materializeCachedGraphqlCrmCompanies(cache, hits)).toMatchObject(
+    [{ id: 'company-1', iconUrl: company.iconUrl }]
+  );
+  expect(await materializeCachedGraphqlCrmCompanies(cache, hits)).toHaveLength(
+    1
+  );
+  expect(hydration.run).toHaveBeenCalledTimes(1);
+  expect(requested).toEqual(Array(3).fill(['GraphqlSoupCrmCompany:company-1']));
+});
+
+it('keeps complete hits when an incomplete record cannot be refreshed', async () => {
+  hydration.run.mockRejectedValue(new Error('offline'));
+  expect(
+    await materializeCachedGraphqlCrmCompanies(host(), [
+      hit('GraphqlSoupCrmCompany:company-1'),
+      hit('GraphqlSoupCrmCompany:incomplete'),
+    ])
+  ).toMatchObject([{ id: 'company-1', iconUrl: company.iconUrl }]);
+});
+
+it('discards logo projections if access is lost while hydrating an old cache', async () => {
+  const cache = host();
+  cache.readRecordsByKeys.mockResolvedValueOnce({
+    revision: INITIAL_CACHE_REVISION,
+    records: [],
+  });
+  hydration.run.mockImplementation(async () => {
+    access.allowed = false;
+    return { nextCursor: null };
+  });
+  expect(
+    await materializeCachedGraphqlCrmCompanies(cache, [
+      hit('GraphqlSoupCrmCompany:company-1'),
+    ])
+  ).toEqual([]);
+  expect(cache.readRecordsByKeys).toHaveBeenCalledTimes(1);
+});
+
+it('does not fetch or return a cancelled search', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  expect(
+    await materializeCachedGraphqlCrmCompanies(
+      host(),
+      [hit('GraphqlSoupCrmCompany:company-1')],
+      controller.signal
+    )
+  ).toEqual([]);
+  expect(hydration.run).not.toHaveBeenCalled();
+});
+
+it.each([51, 500])(
+  'refreshes all %i incomplete hits in bounded batches, skipping complete hits',
+  async (count) => {
+    const returned = new Map<
+      string,
+      GraphqlCrmCompanyQuickAccessFieldsFragment
+    >([['GraphqlSoupCrmCompany:complete', company]]);
+    const batches: string[][] = [];
+    const cache: Pick<CacheHost, 'readRecordsByKeys'> = {
+      readRecordsByKeys: async ({ keys }) => ({
+        revision: INITIAL_CACHE_REVISION,
+        records: keys.flatMap((recordKey) => {
+          const record = returned.get(recordKey);
+          return record ? [{ recordKey, record }] : [];
+        }),
+      }),
+    };
+    type Filter = {
+      literal?: { id: string };
+      or?: { left: Filter; right: Filter };
+    };
+    function ids(filter: Filter): string[] {
+      return filter.literal
+        ? [filter.literal.id]
+        : filter.or
+          ? [...ids(filter.or.left), ...ids(filter.or.right)]
+          : [];
+    }
+    hydration.run.mockImplementation(async (_document, { input }) => {
+      const batch = ids(input.initial.filters.crmCompanyFilter);
+      expect(input.initial.limit).toBe(batch.length);
+      batches.push(batch);
+      for (const id of batch)
+        returned.set(`GraphqlSoupCrmCompany:${id}`, company);
+      return { nextCursor: null };
+    });
+    const missing = Array.from(
+      { length: count },
+      (_, index) => `company-${index}`
+    );
+    const result = await materializeCachedGraphqlCrmCompanies(cache, [
+      hit('GraphqlSoupCrmCompany:complete'),
+      ...missing.map((id) => hit(`GraphqlSoupCrmCompany:${id}`)),
+    ]);
+    expect(result).toHaveLength(count + 1);
+    expect(batches.length).toBe(Math.ceil(count / 50));
+    expect(batches.every((batch) => batch.length <= 50)).toBe(true);
+    expect(batches.flat().sort()).toEqual(missing.sort());
   }
 );
