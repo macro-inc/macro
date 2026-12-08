@@ -20,9 +20,14 @@ source: written
 
 ## Symptom
 
-A polled Tasks list filtered to one status went from ~0.1 s to 5–20 s per call
-for about 21 hours, reading 250k–790k buffers instead of ~60k, with the same
-rows returned.
+One Soup query shape (tasks created since a date, one status, newest first)
+went from ~0.1 s to 5–20 s per call for about 21 hours, reading 250k–790k
+buffers instead of ~60k, with the same rows returned. It comes from API callers
+using `macro.workspace.query` with `sortBy: 'recently_created'`, at a flat ~92
+calls an hour: scheduled code routines and scripts on user API keys, not the
+Tasks view. The slow calls in that window came mostly from one code routine run
+every 15 minutes and on each incoming email, and one external script on a
+10-minute schedule.
 
 ## Root cause
 
@@ -40,9 +45,9 @@ the stale-statistics plan dropped from 560k to 143k buffers.
 
 ## How it was found
 
-Investigating slow task sorts: database query metrics showed one Tasks query
+Investigating slow task sorts: database query metrics showed one query
 signature's buffers per call jump at a statistics refresh, with no deploy of
-Soup code.
+Soup code; request traces tied the slow calls to the API callers above.
 
 ## Prevention
 
