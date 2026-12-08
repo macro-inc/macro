@@ -1,0 +1,65 @@
+crates/ai/routines/routines/outbound/src/lib.rs
+  s_46b25d283ea5d8::t_aa45a65ffdb2d7 112-118
+  s_46b25d283ea5d8::t_097ae9edcbd9ed 176-185,193-197
+  s_46b25d283ea5d8::t_43efbdd91aab03 198-199
+crates/types/models/agent_attribution/src/cascade/test.rs
+  s_46b25d283ea5d8::t_bf24f21ca46ae5 82-85,88-90
+  s_46b25d283ea5d8::t_b5636ec28287f9 78-81,86-87,91-93
+crates/ai/routines/scheduled_action/inbound/src/axum_router.rs
+  s_46b25d283ea5d8::t_37eee4d5cf9cc6 457-458,460,528,650-652,664-680,862-866,879
+  s_46b25d283ea5d8::t_7dc98c59bdda07 459
+crates/types/models/agent_attribution/src/cascade.rs
+  s_46b25d283ea5d8::t_b5636ec28287f9 10-15,163-172
+  s_46b25d283ea5d8::t_2f594f4d4b32e7 173
+crates/ai/routines/routines/inbound/src/test.rs
+  s_46b25d283ea5d8::t_0e0a835164517f 1-91
+crates/ai/routines/routines/inbound/src/lib.rs
+  s_46b25d283ea5d8::t_aa45a65ffdb2d7 234-235
+  s_46b25d283ea5d8::t_b5636ec28287f9 25-28,31-49,101-103,105,265-267,269
+  s_46b25d283ea5d8::t_0e0a835164517f 314-316
+  s_46b25d283ea5d8::t_cd1350698744b4 104,268
+crates/ai/routines/routines/inbound/Cargo.toml
+  s_46b25d283ea5d8::t_0e0a835164517f 18-21
+  s_46b25d283ea5d8::t_aa45a65ffdb2d7 8
+crates/ai/routines/routines/outbound/src/test.rs
+  s_46b25d283ea5d8::t_097ae9edcbd9ed 519-569,571-581
+  s_46b25d283ea5d8::t_ec0d4f8bba208c 570
+services/agent_harness_service/src/lib.rs
+  s_46b25d283ea5d8::t_bf24f21ca46ae5 1117-1119
+crates/ai/routines/routines/outbound/Cargo.toml
+  s_46b25d283ea5d8::t_aa45a65ffdb2d7 8
+crates/ai/sessions/agent_inmem/inbound/src/rig_engine.rs
+  s_46b25d283ea5d8::t_1716cff0e5ec1b 91,115,119-129,450-451,464-480
+crates/ai/routines/scheduled_action/core/src/service/test.rs
+  s_46b25d283ea5d8::t_54d309d48c2856 611
+crates/types/models/agent_attribution/Cargo.toml
+  s_46b25d283ea5d8::t_b5636ec28287f9 10
+crates/ai/routines/scheduled_action/core/src/models.rs
+  s_46b25d283ea5d8::t_37eee4d5cf9cc6 296-301,322
+crates/ai/primitives/agent_tools/src/tool_context.rs
+  s_46b25d283ea5d8::t_1716cff0e5ec1b 2355
+.sqlx/query-ab5a5b2958e41c17c5a7cd6842aa0c9334b6055385f51ed8998356c3e4dffaf2.json
+  s_46b25d283ea5d8::t_3dc10649f3f03a 3,15
+Cargo.lock
+  s_46b25d283ea5d8::t_fffa4029ccc39c 23491,23495,23500,23509
+crates/ai/routines/routines/AGENTS.md
+  s_46b25d283ea5d8::t_d2a7d75fe8486e 14-16
+crates/ai/routines/scheduled_action/outbound/src/pg_event_run_repo/test.rs
+  s_46b25d283ea5d8::t_8d06b4b9164c45 1528-1535,1542-1549
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4f6deaeb9b462e6c70c071e5fac79e6bfd6c10a7",
+  "prompts": {},
+  "sessions": {
+    "s_46b25d283ea5d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6fbac81-eba5-4f01-b25c-110cb17aef21",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
