@@ -4085,6 +4085,21 @@
                 "enum": ["runtime_access_removed"]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A new member joined a team the recipient administers.",
+            "required": ["content", "tag"],
+            "properties": {
+              "content": {
+                "$ref": "#/components/schemas/TeamMemberJoinedMetadata",
+                "description": "A new member joined a team the recipient administers."
+              },
+              "tag": {
+                "type": "string",
+                "enum": ["team_member_joined"]
+              }
+            }
           }
         ],
         "description": "Mirrors [`model_notifications::NotificationEvent`] but uses `tag` / `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait."
@@ -4718,6 +4733,45 @@
           "taskName": {
             "type": ["string", "null"],
             "description": "The name of the task (optional)"
+          }
+        }
+      },
+      "TeamMemberJoinMethod": {
+        "type": "string",
+        "description": "How a new member joined a team.",
+        "enum": ["inviteAccepted", "domainAutoJoin", "inviteLink", "teamAgent"]
+      },
+      "TeamMemberJoinedMetadata": {
+        "type": "object",
+        "description": "A new member joined a team the recipient administers.",
+        "required": [
+          "teamId",
+          "teamName",
+          "memberId",
+          "memberName",
+          "joinMethod"
+        ],
+        "properties": {
+          "joinMethod": {
+            "$ref": "#/components/schemas/TeamMemberJoinMethod",
+            "description": "How the member joined."
+          },
+          "memberId": {
+            "type": "string",
+            "description": "The new member's Macro user identifier."
+          },
+          "memberName": {
+            "type": ["string", "null"],
+            "description": "The new member's display name, when available."
+          },
+          "teamId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The team the member joined."
+          },
+          "teamName": {
+            "type": "string",
+            "description": "The team's display name."
           }
         }
       },

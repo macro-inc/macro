@@ -580,6 +580,7 @@ members = [
   "services/email_service",
   "services/email_sfs_delete_service",
   "services/email_suppression_service",
+  "services/event_stream_service",
   "services/firecracker_guest_agent_service",
   "services/firecracker_host_service",
   "services/image_optimizer_service",

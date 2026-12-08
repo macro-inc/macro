@@ -1,0 +1,37 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/component: operator
+    app.kubernetes.io/instance: keda
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: keda-operator-minimal-cluster-role
+    app.kubernetes.io/part-of: keda-operator
+    app.kubernetes.io/version: 2.21.1
+    helm.sh/chart: keda-2.21.1
+  name: keda-operator-minimal-cluster-role
+rules:
+  - apiGroups:
+      - keda.sh
+    resources:
+      - clustertriggerauthentications
+      - clustertriggerauthentications/status
+    verbs:
+      - get
+      - list
+      - patch
+      - update
+      - watch
+  - apiGroups:
+      - eventing.keda.sh
+    resources:
+      - cloudeventsources
+      - cloudeventsources/status
+      - clustercloudeventsources
+      - clustercloudeventsources/status
+    verbs:
+      - get
+      - list
+      - patch
+      - update
+      - watch

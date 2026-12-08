@@ -1105,6 +1105,7 @@ pub async fn build(
         connectors_state,
         callbacks_state,
         connector_events: composed.connector_events.clone(),
+        client_jwks: composed.client_jwks.clone(),
         connectors: composed.connectors.clone(),
         granola_sync,
         import_service,

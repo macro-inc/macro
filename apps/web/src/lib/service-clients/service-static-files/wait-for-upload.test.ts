@@ -10,8 +10,8 @@ function metadata(isUploaded: boolean): FileMetadata {
     file_id: 'file-1',
     file_name: 'logo.png',
     is_uploaded: isUploaded,
-    last_accessed: '2026-12-08T00:00:00Z',
     owner_id: 'macro|user@example.com',
+    s3_key: 'file/file-1',
   };
 }
 

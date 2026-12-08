@@ -145,6 +145,18 @@ impl ConnectorAccess {
         Ok(answer.access_token)
     }
 
+    /// One real signed login: a client-credentials token for the catalog,
+    /// signed with Macro's client key (a fresh one each time, not the
+    /// cached token).
+    pub(crate) async fn check_login(&self) -> Result<(), Report> {
+        self.client()
+            .await?
+            .client_credentials(CATALOG_SCOPE)
+            .await
+            .map(|_| ())
+            .map_err(client_error)
+    }
+
     /// Every provider the connector lists, read at most once per
     /// [`CATALOG_TTL`]. A failed read is not kept.
     #[tracing::instrument(name = "connector.providers", skip_all, fields(cached = tracing::field::Empty), err)]

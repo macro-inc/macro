@@ -1,6 +1,6 @@
 //! `POST /connectors/events`: the connector service's pushed grant events,
 //! Security Event Tokens delivered per RFC 8935. Unauthenticated: each event
-//! is a JWS the service verifies against the connector's pinned keys.
+//! is a JWS the service verifies against the connector's keys, fetched from its `/jwks.json`.
 
 use axum::{
     Json, Router,

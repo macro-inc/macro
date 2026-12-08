@@ -1,0 +1,68 @@
+[package]
+default-run = "event_stream_service"
+edition = "2024"
+name = "event_stream_service"
+publish = false
+version = "0.1.0"
+
+[[bin]]
+name = "event_stream_service"
+path = "src/main.rs"
+
+[[bin]]
+name = "event_stream_service_doppler_config"
+path = "src/doppler_config.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+aws-sdk-secretsmanager = { workspace = true }
+aws-sdk-sqs = { workspace = true }
+axum = { workspace = true }
+datastore_env_vars = { workspace = true }
+doppler-config = { workspace = true }
+event_stream_core = { workspace = true }
+event_stream_inbound = { workspace = true }
+event_stream_outbound = { workspace = true }
+futures = { workspace = true }
+macro_auth = { workspace = true }
+macro_aws_config = { workspace = true }
+macro_config = { workspace = true }
+macro_cors = { workspace = true }
+macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
+macro_env_var = { workspace = true }
+macro_queues = { workspace = true }
+macro_tower_layers = { workspace = true }
+macro_user_id = { workspace = true }
+redis = { workspace = true }
+rootcause = { workspace = true }
+secretsmanager_client = { workspace = true }
+sqlx = { workspace = true }
+sqs_client = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tower = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
+agent_correlation_inbound = { workspace = true, default-features = false }
+agent_correlation_outbound = { workspace = true, default-features = false }
+bots_core = { workspace = true, default-features = false }
+bots_outbound = { workspace = true, default-features = false }
+contacts_core = { workspace = true }
+contacts_outbound = { workspace = true }
+entity_access_core = { workspace = true, default-features = true }
+entity_access_outbound = { workspace = true, default-features = true }
+feature_flags_core = { workspace = true, default-features = false }
+feature_flags_outbound = { workspace = true, default-features = false }
+github_core = { workspace = true, features = ["installation_claims", "sync"], default-features = false }
+github_outbound = { workspace = true, features = ["installation_claims", "sync"], default-features = false }
+macro_authorization_core = { workspace = true, default-features = false }
+macro_authorization_inbound = { workspace = true, default-features = false }
+macro_authorization_outbound = { workspace = true, features = ["postgres"], default-features = true }
+rate_limit_outbound = { workspace = true, default-features = false }
+team_agents_core = { workspace = true, default-features = false }
+team_agents_outbound = { workspace = true, default-features = false }
+webhook_core = { workspace = true, features = ["ingestion"], default-features = false }
+webhook_inbound = { workspace = true, features = ["consumer"], default-features = false }
+webhook_outbound = { workspace = true, default-features = false }

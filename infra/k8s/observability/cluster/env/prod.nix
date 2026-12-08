@@ -102,4 +102,22 @@
       ];
     };
   };
+
+  # ../aws settings and outputs (README "Forgejo").
+  macro.forgejo = {
+    hostname = "git.macro-internal.com";
+    targetGroup = "obs-k8s-forgejo";
+    # ../aws outputs forgejo_db_address and forgejo_db_secret_arn
+    # (`nix run .#tofu -- main output`), as `{ host; secretArn; }`. Forgejo
+    # runs 0 replicas, with nothing that needs AWS, while null.
+    database = null;
+  };
+  macro.forgejoRunners.privateCidrs = [
+    # The VPC (../aws), the cluster's Service range
+    # (`aws eks describe-cluster`: kubernetesNetworkConfig.serviceIpv4Cidr)
+    # and link-local.
+    "10.88.0.0/16"
+    "172.20.0.0/16"
+    "169.254.0.0/16"
+  ];
 }

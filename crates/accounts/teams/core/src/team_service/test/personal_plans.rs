@@ -136,6 +136,7 @@ async fn a_personal_plan_that_cannot_end_undoes_the_join() {
     let invite_id = uuid::Uuid::from_u128(91030);
     let repo = joining(team_id, invite_id, true);
     let rollbacks = repo.rollback_accept_calls.clone();
+    let notifications = repo.join_notifications.clone();
     let customer = MockCustomerRepository {
         fail_end_personal: true,
         ..paying_for_pro()
@@ -166,11 +167,158 @@ async fn a_personal_plan_that_cannot_end_undoes_the_join() {
         vec![(JOINER.to_string(), team_member_roles_to_remove())]
     );
     assert_eq!(*rollbacks.lock().unwrap(), 1);
+    assert!(notifications.lock().unwrap().is_empty());
     // The plan ends last, so the channels joined before it are left again.
     assert_eq!(
         *channel_leaves.lock().unwrap(),
         vec![(team_id, JOINER.to_string())]
     );
+}
+
+#[tokio::test]
+async fn an_outbox_failure_rolls_back_before_ending_the_personal_plan() {
+    let team_id = uuid::Uuid::from_u128(9106);
+    let invite_id = uuid::Uuid::from_u128(91060);
+    let mut repo = joining(team_id, invite_id, true);
+    repo.fail_join_notification_record = true;
+    let rollbacks = repo.rollback_accept_calls.clone();
+    let customer = paying_for_pro();
+    let personal = customer.personal_subscriptions.clone();
+    let service = service(
+        repo,
+        customer,
+        MockUserRolesAndPermissionsService::default(),
+        RecordingChannelService::default(),
+    );
+
+    service.join_team(&invite_id, &joiner()).await.unwrap_err();
+
+    assert_eq!(*rollbacks.lock().unwrap(), 1);
+    assert_eq!(
+        *personal.lock().unwrap(),
+        vec!["sub_personal".parse::<stripe::SubscriptionId>().unwrap()]
+    );
+}
+
+#[tokio::test]
+async fn an_outbox_confirmation_failure_keeps_the_admitted_membership_and_pending_record() {
+    let team_id = uuid::Uuid::from_u128(9107);
+    let invite_id = uuid::Uuid::from_u128(91070);
+    let mut repo = joining(team_id, invite_id, true);
+    repo.fail_join_notification_confirmation = true;
+    let rollbacks = repo.rollback_accept_calls.clone();
+    let notifications = repo.join_notifications.clone();
+    let customer = paying_for_pro();
+    let personal = customer.personal_subscriptions.clone();
+    let service = service(
+        repo,
+        customer,
+        MockUserRolesAndPermissionsService::default(),
+        RecordingChannelService::default(),
+    );
+
+    service.join_team(&invite_id, &joiner()).await.unwrap();
+
+    assert_eq!(*rollbacks.lock().unwrap(), 0);
+    assert!(personal.lock().unwrap().is_empty());
+    let notifications = notifications.lock().unwrap();
+    assert_eq!(notifications.len(), 1);
+    assert!(!notifications[0].confirmed);
+}
+
+#[tokio::test]
+async fn a_lost_database_reply_after_confirmation_does_not_undo_the_join() {
+    let team_id = uuid::Uuid::from_u128(9109);
+    let invite_id = uuid::Uuid::from_u128(91090);
+    let mut repo = joining(team_id, invite_id, true);
+    repo.stripe_customer_id = None;
+    repo.lose_join_notification_confirmation_reply = true;
+    let rollbacks = repo.rollback_accept_calls.clone();
+    let notifications = repo.join_notifications.clone();
+    let service = service(
+        repo,
+        MockCustomerRepository::default(),
+        MockUserRolesAndPermissionsService::default(),
+        RecordingChannelService::default(),
+    );
+
+    service.join_team(&invite_id, &joiner()).await.unwrap();
+
+    assert_eq!(*rollbacks.lock().unwrap(), 0);
+    let notifications = notifications.lock().unwrap();
+    assert_eq!(notifications.len(), 1);
+    assert!(notifications[0].confirmed);
+}
+
+#[tokio::test]
+async fn the_relay_waits_for_explicit_confirmation_and_keeps_the_id_on_retry() {
+    use crate::join_notification::{LeasedTeamJoinNotification, TeamJoinNotification};
+
+    let team_id = uuid::Uuid::from_u128(9108);
+    let invite_id = uuid::Uuid::from_u128(91080);
+    let repo = joining(team_id, invite_id, true);
+    let join = TeamJoinNotification {
+        id: uuid::Uuid::from_u128(91081),
+        team_id,
+        member_id: joiner(),
+        method: TeamMemberJoinMethod::DomainAutoJoin,
+        confirmed: false,
+        traceparent: None,
+    };
+    repo.record_member_join(&join).await.unwrap();
+    let customer = paying_for_pro();
+    let personal = customer.personal_subscriptions.clone();
+    let billing_changes = customer.ended_personal_calls.clone();
+    let make_claim = |join: TeamJoinNotification| LeasedTeamJoinNotification {
+        join,
+        lease_id: uuid::Uuid::from_u128(91082),
+        created_at: chrono::Utc::now(),
+    };
+    let mut service = service(
+        repo.clone(),
+        customer,
+        MockUserRolesAndPermissionsService::default(),
+        RecordingChannelService::default(),
+    );
+    let ingress = Arc::new(MockNotificationIngress::new(HashSet::from([0])));
+    service.notification_ingress = ingress.clone();
+
+    service
+        .deliver_join_notification(make_claim(join.clone()))
+        .await
+        .unwrap();
+    assert_eq!(personal.lock().unwrap().len(), 1);
+    assert!(ingress.recorded_requests.lock().unwrap().is_empty());
+
+    // An unrelated later cancellation must leave the notification held.
+    personal.lock().unwrap().clear();
+    service
+        .deliver_join_notification(make_claim(join.clone()))
+        .await
+        .unwrap();
+    assert!(ingress.recorded_requests.lock().unwrap().is_empty());
+
+    // A failed queue handoff leaves the same confirmed notification to retry.
+    repo.confirm_member_join(join.id).await.unwrap();
+    let ready = repo.join_notifications.lock().unwrap()[0].clone();
+    assert!(
+        service
+            .deliver_join_notification(make_claim(ready))
+            .await
+            .is_err()
+    );
+    let retry = repo.join_notifications.lock().unwrap()[0].clone();
+    assert!(retry.confirmed);
+
+    service
+        .deliver_join_notification(make_claim(retry))
+        .await
+        .unwrap();
+    assert!(billing_changes.lock().unwrap().is_empty());
+    assert!(repo.join_notifications.lock().unwrap().is_empty());
+    let sent = ingress.recorded_requests.lock().unwrap();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[0]["uuid_to_write"], sent[1]["uuid_to_write"]);
 }
 
 #[tokio::test]
