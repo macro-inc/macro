@@ -12,6 +12,7 @@ import threading
 import unittest
 from urllib.error import URLError
 
+from openbao_provisioning import provision_team
 from provision import HOSTNAME, HostedOpenBao, parse_connect
 
 
@@ -101,14 +102,16 @@ class SharedProvisioning(unittest.TestCase):
         self.assertIs(bootstrap.provision_team, provision.provision_team)
 
 
-class FakeOpenBao:
+class RecordingVault:
     """In-memory stand-in for the paths `provision_team` reads and writes."""
 
     def __init__(self):
-        self.namespaces, self.store, self.mounts, self.writes = set(), {}, {}, []
+        self.namespaces, self.store, self.mounts = set(), {}, {}
+        self.requests, self.writes = [], []
 
     def request(self, method, path, data=None, namespace=None, missing=False):
         from openbao_provisioning import OpenBaoRequestError
+        self.requests.append((method, namespace, path))
         key = (namespace, path)
         if method == "GET":
             if path == "sys/audit":
@@ -150,21 +153,21 @@ class CreateOnly(unittest.TestCase):
                               "issuer", ["ES256"], overwrite=False, **options)
 
     def test_lifecycle_role_precedes_the_namespace(self):
-        fake = FakeOpenBao()
+        fake = RecordingVault()
         result = self.provision(fake)
         self.assertEqual(result.created_pieces[:2], ["lifecycle role", "namespace"])
         self.assertEqual(fake.writes[0], (None, "auth/macro-lifecycle/role/team-00000000-0000-0000-0000-000000000001"))
 
     def test_deadline_stops_before_the_namespace(self):
         from openbao_provisioning import DeadlineExceeded
-        fake = FakeOpenBao()
+        fake = RecordingVault()
         with self.assertRaises(DeadlineExceeded):
             self.provision(fake, deadline=0)
         self.assertEqual(fake.namespaces, set())
         self.assertEqual(len(fake.writes), 1)
 
     def test_healthy_team_gets_no_writes(self):
-        fake = FakeOpenBao()
+        fake = RecordingVault()
         self.provision(fake)
         fake.writes.clear()
         self.assertFalse(self.provision(fake).created)
@@ -172,7 +175,7 @@ class CreateOnly(unittest.TestCase):
 
     def test_differing_piece_is_incompatible_and_unchanged(self):
         from openbao_provisioning import Incompatible
-        fake = FakeOpenBao()
+        fake = RecordingVault()
         self.provision(fake)
         namespace = "team-00000000-0000-0000-0000-000000000001"
         fake.store[(namespace, "sys/policies/acl/passwords-service")] = {"policy": "widened"}
@@ -184,7 +187,7 @@ class CreateOnly(unittest.TestCase):
 
     def test_legacy_lifecycle_role_is_ready_without_writes(self):
         from openbao_provisioning import legacy_lifecycle_role
-        fake = FakeOpenBao()
+        fake = RecordingVault()
         self.provision(fake)
         team = "00000000-0000-0000-0000-000000000001"
         fake.store[(None, f"auth/macro-lifecycle/role/team-{team}")] = {
@@ -202,8 +205,26 @@ class CreateOnly(unittest.TestCase):
         self.assertIn('"jwt_supported_algs" = [["RS256", "ES256"]]', policy)
         self.assertNotIn("sys/policies/acl/passwords-lifecycle", policy)
 
+    def test_missing_keys_or_unknown_algorithms_are_refused_before_any_request(self):
+        from openbao_provisioning import provision_team
+        key = "-----BEGIN PUBLIC KEY-----\nk\n"
+        for keys, algorithms in (([], ["ES256"]), ([key], []), ([key], ["HS256"])):
+            with self.subTest(keys=keys, algorithms=algorithms):
+                fake = RecordingVault()
+                with self.assertRaises(ValueError):
+                    provision_team(fake, "00000000-0000-0000-0000-000000000001", keys, "issuer", algorithms,
+                                   overwrite=True)
+                self.assertEqual(fake.requests, [])
+
 
 class RootBootstrap(unittest.TestCase):
+    public_key = (
+        "-----BEGIN PUBLIC KEY-----\n"
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAETVpqmhVInb0NTLPnEWlDJYK3TFk/\n"
+        "CF6TxJJrppV6hPsi5/t/yO4/1aFgdY2E0J8Lrf39gTXwyOExFFK1Aa2K2Q==\n"
+        "-----END PUBLIC KEY-----\n"
+    )
+
     def test_provisioner_mount_trusts_the_algorithms_it_is_given(self):
         from openbao_provisioning import bootstrap_root
         writes = {}
@@ -218,11 +239,27 @@ class RootBootstrap(unittest.TestCase):
                 writes[path] = data
                 return {}
 
-        key = "-----BEGIN PUBLIC KEY-----\nk\n-----END PUBLIC KEY-----\n"
-        self.assertTrue(bootstrap_root(Root(), [key], "issuer", ["RS256"], key, "issuer", ["RS256"]))
-        self.assertEqual(writes["auth/macro-provisioner/config"]["jwt_supported_algs"], ["RS256"])
-        with self.assertRaises(ValueError):
-            bootstrap_root(Root(), [key], "issuer", ["RS256"], key, "issuer")
+        key = self.public_key
+        self.assertTrue(bootstrap_root(Root(), [key], "issuer", ["ES256"], key, "issuer", ["ES256"]))
+        self.assertEqual(writes["auth/macro-provisioner/config"]["jwt_supported_algs"], ["ES256"])
+
+    def test_invalid_provisioner_options_are_refused_before_any_request(self):
+        from openbao_provisioning import bootstrap_root
+        key = self.public_key
+        for options in (
+            (key, "issuer", None),
+            (key, None, ["ES256"]),
+            (None, "issuer", ["ES256"]),
+            ("", "issuer", ["ES256"]),
+            ("invalid PEM", "issuer", ["ES256"]),
+            (key, " ", ["ES256"]),
+            (key, "issuer", ["HS256"]),
+        ):
+            with self.subTest(options=options):
+                fake = RecordingVault()
+                with self.assertRaises(ValueError):
+                    bootstrap_root(fake, [key], "issuer", ["ES256"], *options)
+                self.assertEqual(fake.requests, [])
 
 
 if __name__ == "__main__":

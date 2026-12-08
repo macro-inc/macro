@@ -28,8 +28,9 @@ Grant writes: `entity_access_management`; raw queries: `entity_access_db_utils`.
   to their own access change read uncached `get_current_*`. Route new errors
   through `anyhow_access_error` (it handles `Arc<sqlx::Error>`).
 - `EntityAccessServiceImpl::for_one_query` shares reads within one request only.
-- CRM receipts and audiences need current `team_user.crm_access` or an admin/owner role;
-  CRM denial removes only team grants.
+- CRM needs viewing access; denial removes only team grants. Single,
+  batch and import receipts enforce private ownership, including a contact's
+  parent, with no role bypass.
 - Access checks never follow merged CRM ids: call `current_entity_id` before
   authorization/writes; wrappers delegate alias lookups. Feeds use `visible_crm_history`.
   Panels use `visible_crm_history_sources`: authorize the exact current id before
@@ -41,9 +42,8 @@ Grant writes: `entity_access_management`; raw queries: `entity_access_db_utils`.
   edits, deletes and reactions keep the caller identity.
 - Resolve Soup call viewers via `get_call_list_viewers` + `CallListReach` (direct
   grants for standalone calls; direct/channel/team for channel and imported calls).
-- `OutsideTeamPeopleLookup` needs a document/project edit receipt and lists
-  up to 50 outsiders. Keep caps (200 named grants, 20 shared channels,
-  1,000 members/channel), account/team exclusions, read-only transaction and 5 s
-  timeout; apply caps before exclusions.
+- `OutsideTeamPeopleLookup` needs document/project Edit and lists up to 50
+  outsiders. Cap before exclusions: 200 grants, 20 channels, 1,000 members each.
+  Keep account/team exclusions, a read-only transaction and 5 s timeout.
 
 Rules: `.agents/rules/rust/security.md`; skill: `cloud-storage-hexagonal-architecture`.

@@ -750,9 +750,31 @@ Calendar button beside the switch, with a sample `23m` pill only while it is on.
 With `enable-calendar-tasks` (read with `enable-task-start-date` by
 `useCalendarTasksFlag`), a persisted collapsible `Tasks` section sits directly below
 the mini calendar, above Booking links: the viewer's open tasks (the Tasks view's
-My tasks, default statuses), soonest due first and undated last, five rows and then
-`More tasks`, which pages through the rest. The header's `Assigned to me` is a fixed
-label, not a menu. A row's circle completes the task (as the Tasks list does): it
+My tasks, default statuses) with a due date or planned time, plus tasks explicitly
+added to this list. Explicit additions come first, newest first, then automatic
+dated tasks soonest due first and planned-only tasks. Stable ID ties keep equal
+dates in the same order after refetch. Five rows show initially; Show more reveals
+and pages through the rest, and Show less folds it back.
+The header's `Assigned to me` is a fixed label. Its **+** opens **Search tasks**:
+it offers up to eight recent tasks in the existing Quick Access ranking, excluding
+listed tasks and tasks known to be completed or canceled. It reads the existing
+cache window without additional hydration or a new backend query; fewer or no suggestions
+are valid. Typing switches to indexed search of the viewer's open assigned tasks.
+Picking one adds it at the top without setting a due date or planning time.
+The existing Show more/Show less choice stays unchanged, and additions retain
+their saved order after reload or background refetch. Arrow keys move through results, Enter adds, and
+Escape closes and returns focus to the opener. With no matches the picker says
+**No tasks match**.
+An empty sidebar says **No tasks in this list**. Added undated, unplanned rows expose Remove
+on hover or keyboard focus (always on touch); this changes only list membership.
+The IDs persist per user in browser storage (`calendar-added-tasks:v1`), following
+the collapsed-section preference. They survive reloads on this browser. A saved
+task that gains a due date or planned time appears once in its saved position.
+Completed, canceled and inaccessible tasks stay out; reopening an added task brings
+it back. An explicitly chosen task stays even if not assigned to the viewer; the
+automatic dated list and typed search remain assigned-to-me.
+Planned membership follows the existing next-28-days planned marker window.
+On a phone, the menu's Tasks header opens the same picker in a sheet. A row's circle completes the task (as the Tasks list does): it
 ticks at once and the row stays until the list drops it (about a second), or
 unticks if the save is refused. When a row that holds keyboard focus leaves,
 focus moves to the next row's circle, else the previous row's, else the section
@@ -823,9 +845,7 @@ change stops the rest.
 Planning keeps `time.session.plan` with `time.surface=calendar.drag`; due-date
 drops trace as `calendar.task.drop_due` with the task id and day/time target.
 All of this is desktop-only and under `useCalendarSessionsFlag`; due-date drops
-remain available when the page's planned-session reads fail. The calendar browser suite's
-`sessions.browser.e2e.ts` exercises both choices, keyboard focus, dismissals,
-past time, replaced due dates, repeated planning, all-day and Month drops.
+remain available when the page's planned-session reads fail.
 A planned or missed block of
 an open task moves by drag (long press on touch), resizes by its edges, and
 Option-drag plans a copy; logged blocks and a closed task's blocks don't move. A
@@ -1125,9 +1145,7 @@ Scrolling to the end lists the next contacts below without clearing selections.
 An empty page reads on until a page matches or the directory ends; partial/offline caches are labeled
 rather than claiming no contacts exist. Adding a valid email clears the contact
 search. Typing keeps focus in the input as async rows arrive, and ArrowDown moves
-into the checkbox rows. Desktop/phone coverage uses the production filters and
-query/lookup state over stand-in services in
-`src/lib/core/internal/browser-test/playwright.config.ts`. Filter selections apply immediately, and only these filters
+into the checkbox rows. Filter selections apply immediately, and only these filters
 mark the filter button, not Exact mode. The calendar search page shows a
 hint while its field is empty; both it and the header search search from the
 first character, as every search does; searches show skeleton rows while loading. Empty results show an illustrated empty state. Result titles show a calendar-color
@@ -1261,8 +1279,7 @@ does not silently send the invitation from another connected inbox. While the
 viewer has no calendar to write to, the draft has no calendar row, its preview
 asks for none, and its notice drops `or choose another calendar` (`Reconnect
 it.`, `Wait for it to sync.`); the row comes back with the first writable
-calendar. The calendar suite's
-`draft.browser.e2e.ts` checks this on desktop and phone.
+calendar.
 Failed calendar or account queries show `Could not load your calendars.` with
 `Try again`, rather than offering consent or presenting the failure as backfill.
 
@@ -1340,8 +1357,7 @@ left edge with its first word or icon: a choice's label, Connect another
 account's plus icon, each busy calendar's checkbox. A row that is one button is
 a `CalendarSettingsButtonRow`, never a button inside a `CalendarSettingsRow`,
 whose padding would add to the button's, and its inset follows the root font
-size as the other rows' does (`settings-rows.browser.e2e.ts` in the calendar
-browser suite checks the edge at a 16px and a 24px root). While a persistent prompt
+size as the other rows' does. While a persistent prompt
 such as Enable notifications shows, both pages leave room under their last row
 for it, so that row scrolls above the prompt instead of sitting under it.
 
@@ -1363,32 +1379,21 @@ and switches only between the right and left side; when it doesn't fit below,
 it slides up to stay in the window instead of opening above the event. Sections
 that load after it opens (join requests) therefore never move it
 from below the event to above it. Check placement with an event low in a tall
-window, a short window, and a pending join request; the backend-free regression
-is `apps/web/src/features/calendar-view/browser-test/playwright.config.ts`.
+window, a short window, and a pending join request.
 The `Add guests` and `Forward invitation` editors in the attendees header open
 below their button, right-aligned with it, and move above it when they don't
 fit below, including when the picker's suggestions arrive after the editor
 opens; when neither side has room they slide over the button to stay in the
 window. The picker, the people chosen and the send button stay visible at every
-event position and window height. The same regression covers both editors in a
-tall and a short window (`?guests=add` or `?guests=forward`, with
-`?contacts=late` delivering the picker's contacts on
-`window.calendarPreview.deliverContacts()`) and their phone sheets. With `?addresses=long` it
-checks that a named guest's address and an address-only guest's address, neither with a space,
-wrap inside the popover and the phone drawer. With `?grid` a selectable week sits under the
-event, and a click on empty time with either editor open closes only the editor, the next only
-the details, and the third starts an event. CI runs it (`just test-calendar-details-browser`
-in `apps/web`) when calendar details or the calendar queries change; its `preview-adapters.tsx`
-stands in for those queries, so give it every export and callback argument the components use.
+event position and window height. Long guest addresses wrap inside the popover
+and the phone drawer. Clicking empty time with an editor open closes the
+editor. The next click closes the details, and the third starts an event.
 
-The same command runs the desktop header's case (`browser-test/header/`, its own
-Vite server, whose `stubs/` stand in for app state): in 1100–1920px windows,
-sidebar open or closed, the whole month and year sit on one row; paging through a
-year at narrow pane widths never changes the header's rows or height or moves the
-grid; the loading skeleton shows the header's title and takes as many rows,
-except within 8px of where the header changes either; a narrower pane never
-shows a label or longer title that a wider one dropped; and an open Search in a
-one-row pane hides the controls it covers.
+In 1100–1920px windows, the desktop header shows the whole month and year on one
+row whether the sidebar is open or closed. Paging through a year in a narrow
+pane keeps the header height and grid position stable. The loading skeleton
+shows the header's title and uses the same number of rows within 8px of the
+breakpoint. An open Search in a one-row pane hides the controls it covers.
 
 The `New event` composer (also opened by dragging a range on the grid) has an `Event kind`
 pill choosing between `Event` and `Out of office`. Picking `Out of office` hides the guests,

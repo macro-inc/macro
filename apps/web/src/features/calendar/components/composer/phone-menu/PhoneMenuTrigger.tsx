@@ -1,3 +1,4 @@
+import { sheetRowButtonClasses } from '@components/app/mobile/SheetRow';
 import CaretIcon from '@icon/system/regular/caret-down.svg';
 import { Button } from '@ui';
 import { createUniqueId, type JSX } from 'solid-js';
@@ -21,9 +22,11 @@ export function PhoneMenuTrigger(props: PhoneMenuTriggerProps) {
   return (
     <Button
       variant="row"
-      size="sheet-row"
+      size="lg"
       fullWidth
-      class="grid grid-cols-[18px_minmax(0,1fr)_16px] gap-x-3 px-3 text-left font-normal"
+      class={sheetRowButtonClasses(
+        'grid grid-cols-[18px_minmax(0,1fr)_16px] gap-x-3 px-3 text-left font-normal'
+      )}
       classList={{
         // A placeholder is tertiary text, as on the composer's other rows.
         'text-ink-extra-muted': props.placeholder,

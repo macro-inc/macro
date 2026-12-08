@@ -326,22 +326,39 @@ fn credentials_have_one_shape() {
 }
 
 #[test]
-fn a_guest_secret_travels_in_the_enrollment_and_only_there() {
+fn a_guest_secret_travels_in_an_agents_enrollment_and_only_there() {
     let secret = GuestSecret::generate();
     let raw = secret.expose().to_owned();
     assert!(is_lower_hex(&raw, 64));
     let mut enrollment = crate::fakes::enrollment(COMPUTER, true);
-    enrollment.guest_secret = Some(secret);
+    enrollment.claim = crate::enrollment::EnrollmentClaim::Agent {
+        guest_secret: secret,
+    };
 
     let json = serde_json::to_value(&enrollment).unwrap();
+    assert_eq!(json["role"], "agent");
     assert_eq!(json["guest_secret"], serde_json::json!(raw));
+    assert!(json.get("pairing_id").is_none());
+    assert!(json.get("device_secret").is_none());
     let read: crate::enrollment::Enrollment = serde_json::from_value(json).unwrap();
     assert_eq!(read, enrollment);
+    assert_eq!(read.pairing_id(), None);
     assert!(!format!("{enrollment:?}").contains(&raw));
 
-    enrollment.guest_secret = None;
-    let json = serde_json::to_value(&enrollment).unwrap();
+    // A person's enrollment carries its pairing, as macrod reads it, and no
+    // guest secret.
+    let person = crate::fakes::enrollment(COMPUTER, false);
+    let json = serde_json::to_value(&person).unwrap();
+    assert_eq!(json["role"], "person");
+    assert_eq!(json["device_secret"], "fixture-pairing-value");
     assert!(json.get("guest_secret").is_none());
+    let read: crate::enrollment::Enrollment = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(read, person);
+
+    // An agent's enrollment without its secret is not one.
+    let mut agent = serde_json::to_value(&enrollment).unwrap();
+    agent.as_object_mut().unwrap().remove("guest_secret");
+    assert!(serde_json::from_value::<crate::enrollment::Enrollment>(agent).is_err());
     assert!(serde_json::from_value::<GuestSecret>(serde_json::json!("not hex")).is_err());
 }
 
