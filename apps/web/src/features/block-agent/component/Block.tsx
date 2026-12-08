@@ -7,16 +7,15 @@ import {
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { useSplitRouter } from '@app/lib/split-router';
+import {
+  usePaneContext,
+  useSplitRouter,
+} from '@app/lib/split-router/solid/context';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { SidePanel, useSidePanel } from '@components/app/side-panel';
 import { SplitPanelContext } from '@components/app/split-layout/context';
-import { paneOf } from '@components/app/split-layout/layoutManager';
-import {
-  useCanAutofocusSplitContent,
-  useSplitPanelOrThrow,
-} from '@components/app/split-layout/layoutUtils';
+import { useCanAutofocusSplitContent } from '@components/app/split-layout/layoutUtils';
 import { useNavigatedFromJK } from '@components/app/useNavigatedFromJK';
 import { useBlockId } from '@core/block';
 import { LoadErrorPanel } from '@core/component/EntityLoadGate';
@@ -66,13 +65,13 @@ function AgentBlockHeader(props: {
 }) {
   const header = useAgentSessionHeader(props);
   const router = useSplitRouter();
-  const panel = useSplitPanelOrThrow();
+  const { pane } = usePaneContext();
   const { sessionId } = useAgentSession();
   const onDeleted = () => {
     const id = sessionId();
     if (!id) return;
     fireAndForget(
-      leaveDeletedAgentSession(router, id, paneOf(panel.handle.id)),
+      leaveDeletedAgentSession(router, id, pane()),
       'agent-session'
     );
   };

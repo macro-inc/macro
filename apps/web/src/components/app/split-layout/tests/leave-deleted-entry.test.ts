@@ -375,6 +375,29 @@ describe('deleting directly opened tasks', () => {
 });
 
 describe('leaving a deleted agent conversation', () => {
+  it('keeps a newer conversation when deletion finishes after navigating away', async () => {
+    const app = openApp('/agents', '/agents');
+    await app.open(`/agents/${deleted}`);
+    await app.open(`/agents/${other}`);
+
+    await leaveDeletedAgentSession(app.router, deleted, app.pane);
+
+    expect(app.shown()).toEqual([`agents:${other}`]);
+    expect(app.history()).toEqual(['view-agents', `agents:${other}`]);
+  });
+
+  it('lets navigation already in flight finish before removing a deleted conversation', async () => {
+    const app = openApp('/agents', '/agents');
+    await app.open(`/agents/${deleted}`);
+    const navigation = app.open(`/agents/${other}`);
+
+    await leaveDeletedAgentSession(app.router, deleted, app.pane);
+    await navigation;
+
+    expect(app.shown()).toEqual([`agents:${other}`]);
+    expect(app.history()).toEqual(['view-agents', `agents:${other}`]);
+  });
+
   it('closes a fresh conversation split beside Agents without reopening it', async () => {
     const app = openApp('/agents', '/agents');
     const beside = await app.openBeside(`/agents/${deleted}`);

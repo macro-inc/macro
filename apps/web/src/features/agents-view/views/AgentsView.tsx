@@ -8,7 +8,10 @@ import { IntegrationsPage } from '@app/features/settings/IntegrationsPage';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { TutorialPill } from '@app/features/video-tutorials';
-import { useSplitRouter } from '@app/lib/split-router';
+import {
+  usePaneContext,
+  useSplitRouter,
+} from '@app/lib/split-router/solid/context';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import {
   useGlobalBlockOrchestrator,
@@ -19,7 +22,6 @@ import { PreviewPanel } from '@components/app/PreviewPanel';
 import { previewBlockTarget } from '@components/app/previewTarget';
 import { useEntryState } from '@components/app/split-layout/entry-state';
 import { useSplitLayout } from '@components/app/split-layout/layout';
-import { paneOf } from '@components/app/split-layout/layoutManager';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { SplitPanel } from '@components/app/split-panel';
 import { ChatEmptyStateContext } from '@core/component/AI/component/message/EmptyChatState';
@@ -150,6 +152,7 @@ type AgentsViewProps = {
 function AgentsWorkspace(props: AgentsViewProps) {
   const panel = useSplitPanelOrThrow();
   const router = useSplitRouter();
+  const { pane } = usePaneContext();
   const fromWorkspaceDrawer = useWorkspaceDrawerEntry();
   const inlinePreviewLayout = useInlinePreviewLayout();
   const mobileLayout = () => !inlinePreviewLayout();
@@ -900,7 +903,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                     leaveDeletedAgentSession(
                                       router,
                                       conversation.id,
-                                      paneOf(panel.handle.id)
+                                      pane()
                                     ),
                                     'agents-view'
                                   )
