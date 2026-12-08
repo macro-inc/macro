@@ -65,6 +65,10 @@ export default defineConfig(async (environment) => {
             directory,
             'section-channels-picker/index.html'
           ),
+          settingsSearchTarget: resolve(
+            directory,
+            'settings-search-target/index.html'
+          ),
         },
       },
     },
