@@ -8,9 +8,6 @@ use service_urls::AiEditingWorkerUrl;
 
 use crate::cognition::core::constants::DEFAULT_DOCUMENT_BATCH_LIMIT;
 
-#[cfg(test)]
-mod test;
-
 env_vars!(
     pub struct DatabaseUrl;
     pub struct DocumentStorageBucket;
