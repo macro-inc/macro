@@ -1,0 +1,41 @@
+infra/k8s/observability/aws/flake.nix
+  s_88c70d9d0885b3::t_928ea03cb850e4 47
+infra/k8s/observability/aws/modules/forgejo-ssh.nix
+  s_88c70d9d0885b3::t_68f0cbee3a6ee1 1-156
+infra/k8s/observability/aws/modules/forgejo.nix
+  s_88c70d9d0885b3::t_92a332c4e8da03 46-47
+infra/k8s/observability/aws/modules/pod-identity.nix
+  s_88c70d9d0885b3::t_379fb015f60fea 135,159
+infra/k8s/observability/aws/settings.nix
+  s_88c70d9d0885b3::t_6890e1055ac87e 338-353
+infra/k8s/observability/cluster/env/prod.nix
+  s_88c70d9d0885b3::t_82fc194d9bb786 110-113
+infra/k8s/observability/cluster/manifests/prod/forgejo/Deployment-forgejo.yaml
+  s_88c70d9d0885b3::t_0c1c1ebef3ddc7 27
+infra/k8s/observability/cluster/manifests/prod/forgejo/NetworkPolicy-forgejo.yaml
+  s_88c70d9d0885b3::t_d427cb69502239 48-55
+infra/k8s/observability/cluster/manifests/prod/forgejo/Secret-forgejo-inline-config.yaml
+  s_88c70d9d0885b3::t_2ff6a863f08b77 21,34,52-53,61,64,69
+infra/k8s/observability/cluster/manifests/prod/forgejo/Service-forgejo-ssh.yaml
+  s_88c70d9d0885b3::t_43006513a631a6 1-25
+infra/k8s/observability/cluster/manifests/prod/forgejo/TargetGroupBinding-forgejo-ssh.yaml
+  s_88c70d9d0885b3::t_e81d7a63237fb5 1-12
+infra/k8s/observability/cluster/modules/forgejo.nix
+  s_88c70d9d0885b3::t_3a8ae3dc07b2d7 21-27,52-53,100-108,133-136,149-153,409-428,549-552,706-710,791-806
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0abfdd331bec3edc8351e7bd95b2cde36e226a95",
+  "prompts": {},
+  "sessions": {
+    "s_88c70d9d0885b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "104ec7dd-1eee-49b2-82c3-fa035c9e0e59",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
