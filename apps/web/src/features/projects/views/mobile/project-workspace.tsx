@@ -24,25 +24,35 @@ export function MobileProjectWorkspace(props: ProjectWorkspaceProps) {
   const [heading, setHeading] = createSignal<HTMLDivElement>();
   const [description, setDescription] = createSignal<HTMLDivElement>();
   const viewportSize = createElementSize(scroller);
-  const descriptionSize = createElementSize(description);
   const summarySize = createElementSize(summary);
   const headingSize = createElementSize(heading);
   const descriptionHeight = () => {
     const viewport = viewportSize.height;
-    const summary = summarySize.height;
-    const description = descriptionSize.height;
     const heading = headingSize.height;
-    if (!viewport || summary == null || description == null || heading == null)
+    const summaryElement = summary();
+    const descriptionElement = description();
+    // Only subscribes: any change in the summary, the description's included,
+    // reruns this. Its height is read below together with the description's.
+    if (
+      !viewport ||
+      summarySize.height == null ||
+      heading == null ||
+      !summaryElement ||
+      !descriptionElement
+    )
       return undefined;
-    // Remove the description from the measured summary, then reserve chrome,
-    // the Tasks heading, and 24px of the first row before choosing a line limit.
+    // The summary without its description, read from one layout. Separate
+    // observers report the summary and the description at different moments,
+    // and the line limit written between them made the pair disagree by the
+    // description's own change, so a collapsed description flipped between
+    // two limits every frame.
+    const otherSummary =
+      summaryElement.getBoundingClientRect().height -
+      descriptionElement.getBoundingClientRect().height;
+    // Reserve chrome, the Tasks heading, and 24px of the first row before
+    // choosing a line limit.
     return (
-      viewport -
-      (summary - description) -
-      heading -
-      FloatRegions.hostHeight() -
-      16 -
-      24
+      viewport - otherSummary - heading - FloatRegions.hostHeight() - 16 - 24
     );
   };
   return (
