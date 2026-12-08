@@ -9,8 +9,8 @@
 use std::collections::HashSet;
 
 use connectors_e2e::{
-    Account, ConnectStep, Connector, GITHUB_LINKED, MCP_SERVER_URL, NOTION_PAGE, Report,
-    Status, Suite, Target, app_key, skip,
+    Account, ConnectStep, Connector, GITHUB_LINKED, MCP_SERVER_URL, NOTION_PAGE, Report, Status,
+    Suite, Target, app_key, skip,
 };
 use rootcause::prelude::*;
 

@@ -56,9 +56,7 @@ pub(crate) fn resolve<Server>(
     for connection in connections {
         for key in identify(&connection, overlays) {
             let counts = match &key {
-                ConnectorKey::App(app) => {
-                    Some(connection.source) == counted_source(app, connector)
-                }
+                ConnectorKey::App(app) => Some(connection.source) == counted_source(app, connector),
                 ConnectorKey::Server(_) => connection.source == SourceKind::Native,
             };
             if !counts {
@@ -158,7 +156,10 @@ pub fn identify<Server>(
 
 /// The one source whose connection counts for `app` (the table above), or
 /// `None` when nothing serves it.
-pub(crate) fn counted_source(app: &ConnectorId, connector: &ConnectorSupport) -> Option<SourceKind> {
+pub(crate) fn counted_source(
+    app: &ConnectorId,
+    connector: &ConnectorSupport,
+) -> Option<SourceKind> {
     if *app == ConnectorId::github() {
         return Some(SourceKind::GithubLink);
     }
@@ -207,9 +208,15 @@ fn rank(status: Status) -> u8 {
 
 /// Whether `source` provides an API for `app` (rule 6): the connector where
 /// its catalog lists API access, native servers and the GitHub link never.
-fn source_provides_api(source: SourceKind, app: &ConnectorId, connector: &ConnectorSupport) -> bool {
+fn source_provides_api(
+    source: SourceKind,
+    app: &ConnectorId,
+    connector: &ConnectorSupport,
+) -> bool {
     match source {
-        SourceKind::ConnectV2 => connector.surfaces(app).is_some_and(|surfaces| surfaces.api()),
+        SourceKind::ConnectV2 => connector
+            .surfaces(app)
+            .is_some_and(|surfaces| surfaces.api()),
         SourceKind::Native | SourceKind::GithubLink => false,
     }
 }

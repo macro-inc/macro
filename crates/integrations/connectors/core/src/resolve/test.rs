@@ -3,9 +3,7 @@
 
 use super::*;
 use crate::catalog::Overlays;
-use crate::models::{
-    ApiRequest, ApiResponse, PermitRefused, Selection, ServerUrl, Upstream,
-};
+use crate::models::{ApiRequest, ApiResponse, PermitRefused, Selection, ServerUrl, Upstream};
 use crate::ports::{ApiConnection, GrantState, McpConnection};
 
 use std::sync::Arc;
@@ -403,10 +401,15 @@ fn rule4_an_overlay_under_the_alias_is_the_app() {
     // The row is Slack's, not a server added by URL, and only the
     // connector's connection counts for Slack.
     assert_eq!(
-        resolution.mcp.status(&server_key("https://mcp.slack.com/mcp")),
+        resolution
+            .mcp
+            .status(&server_key("https://mcp.slack.com/mcp")),
         Status::NotConnected
     );
-    assert_eq!(resolution.mcp.status(&app_key("slack")), Status::NotConnected);
+    assert_eq!(
+        resolution.mcp.status(&app_key("slack")),
+        Status::NotConnected
+    );
 }
 
 // Rule 5: a native row is an app only at that app's overlay URL.
@@ -482,7 +485,10 @@ fn shared_overlay_address_row_is_every_app_there_and_no_server() {
         resolution.mcp.status(&server_key(ATLASSIAN_SERVER)),
         Status::NotConnected
     );
-    assert_eq!(resolution.mcp.status(&app_key("jira")), Status::NotConnected);
+    assert_eq!(
+        resolution.mcp.status(&app_key("jira")),
+        Status::NotConnected
+    );
     assert_eq!(
         resolution.mcp.status(&app_key("confluence")),
         Status::NotConnected
@@ -540,11 +546,10 @@ fn rule6_the_api_comes_from_the_connection_that_counts() {
 fn rule7_selected_apps_reach_only_those_apps() {
     let url = "https://tools.example.com/mcp";
     let resolution = run(vec![
-            held(SourceKind::ConnectV2, app_key("linear")),
-            held(SourceKind::ConnectV2, app_key("asana")),
-            held(SourceKind::Native, server_key(url)),
-        ],
-    );
+        held(SourceKind::ConnectV2, app_key("linear")),
+        held(SourceKind::ConnectV2, app_key("asana")),
+        held(SourceKind::Native, server_key(url)),
+    ]);
     let scoped = resolution.mcp.scoped(&Selection::Apps(vec![app("linear")]));
 
     let keys: Vec<_> = scoped
@@ -566,8 +571,7 @@ fn rule7_selected_apps_reach_only_those_apps() {
 
 #[test]
 fn rule7_selected_app_not_connected_is_advertised_and_asks_to_connect() {
-    let resolution = run(vec![held(SourceKind::ConnectV2, app_key("linear"))],
-    );
+    let resolution = run(vec![held(SourceKind::ConnectV2, app_key("linear"))]);
     let scoped = resolution
         .mcp
         .scoped(&Selection::Apps(vec![app("linear"), app("notion")]));
@@ -584,8 +588,7 @@ fn rule7_selected_app_not_connected_is_advertised_and_asks_to_connect() {
 
 #[test]
 fn rule7_all_apps_still_gets_a_connect_prompt_for_an_unconnected_app() {
-    let resolution = run(vec![held(SourceKind::ConnectV2, app_key("linear"))],
-    );
+    let resolution = run(vec![held(SourceKind::ConnectV2, app_key("linear"))]);
     let scoped = resolution.mcp.scoped(&Selection::All);
 
     assert_eq!(scoped.destinations(), vec![app_key("linear")]);
@@ -598,10 +601,9 @@ fn rule7_all_apps_still_gets_a_connect_prompt_for_an_unconnected_app() {
 #[test]
 fn rule7_scoping_again_only_narrows() {
     let resolution = run(vec![
-            held(SourceKind::ConnectV2, app_key("linear")),
-            held(SourceKind::ConnectV2, app_key("asana")),
-        ],
-    );
+        held(SourceKind::ConnectV2, app_key("linear")),
+        held(SourceKind::ConnectV2, app_key("asana")),
+    ]);
     let scoped = resolution
         .mcp
         .scoped(&Selection::Apps(vec![app("linear")]))
@@ -620,10 +622,9 @@ fn rule7_scoping_again_only_narrows() {
 #[test]
 fn rule8_github_link_with_a_dead_token_needs_reauth() {
     let resolution = run(vec![unauthorized(held(
-            SourceKind::GithubLink,
-            app_key("github"),
-        ))],
-    );
+        SourceKind::GithubLink,
+        app_key("github"),
+    ))]);
 
     assert_eq!(
         resolution.mcp.status(&app_key("github")),

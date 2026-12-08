@@ -13,22 +13,20 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
 ## Gotchas
 
 - Consumers get only the three traits in `core/src/service.rs`, never a
-  public path to a source. Which source counts per app and `connect-v2` flag
-  is the pure table in `core/src/resolve.rs`; a new source gets its column
-  there, rule tests first.
-- `outbound/src/connect_v2_flag.rs` alone reads the `connect-v2` flag (ast-grep
-  `rust-connect-v2-flag-in-policy`; web: `useConnectV2Enabled`). Off, failed
-  or no `CONNECTOR_CLIENT_ID`: exactly the pre-flag sources. On: the
-  connector, the GitHub link and URL servers; Pipedream is not read
-  (`resolve::reads`) and its rows stay.
+  public path to a source. Which source counts per app is the pure table
+  in `core/src/resolve.rs`; a new source gets its column there, rule tests
+  first.
+- Third-party apps come only from the connector; Macro's own GitHub link and
+  servers added by URL are the other sources. Without `CONNECTOR_CLIENT_ID`
+  a deployment offers no third-party apps.
 - The connector source (`connector_client`) keeps `connector_connections`
   and KMS-sealed `connector_grants`; its calls are DPoP-signed per request
   (`RequestSigner`), and egress sends them only to the configured origin.
 - Every call to a user's server goes through `McpHttp`
   (`outbound/guarded_http.rs`), which refuses non-public addresses on the
   address actually connected to; the egress proxy shares it.
-- Call `build`/`compose` once per process: the flag, overlay and connector
-  catalog caches live in what it returns.
+- Call `build`/`compose` once per process: the overlay and connector catalog
+  caches live in what it returns.
 - Only a person in the app manages another account's connections; account
   managers, scoped runs and programs never do, and anyone else's account is
   404. `remove_all` serves internal callers only.

@@ -302,8 +302,7 @@ MACRO_LOCAL_CONNECTOR=~/connect just run_local --instance <name>
   copy and the `fake-vendor` feature (nothing in the checkout changes), and
   runs it as `connector` with its own Postgres and LocalStack KMS. The
   services get `CONNECTOR_CLIENT_ID`, the key, `CONNECTOR_GRANT_KMS_KEY_ID`
-  and the connector's URLs; `CONNECT_V2_LOCAL_ROLLOUT=true` puts every user
-  on the `connect-v2` flag (unset it to see the flag-off behaviour).
+  and the connector's URLs.
 - The connector's pages are `http://localhost:<connector port>` (the run's
   summary prints it), so consent from a browser on this machine.
 - By default it serves its fake vendor: connect **Fake App** in Settings →

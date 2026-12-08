@@ -473,8 +473,8 @@ async fn a_task_that_vanished_mid_read_is_a_counted_loss() {
 }
 
 /// The importer reads Asana only through a connection that gives API
-/// access: a disabled one, or Asana overlaid onto its vendor MCP server,
-/// reads nothing.
+/// access: a disabled one, or an old native row at Asana's overlaid vendor
+/// MCP server, reads nothing.
 #[tokio::test(start_paused = true)]
 async fn an_inventory_needs_a_connection_with_api_access() {
     let user = support::user();
@@ -488,7 +488,6 @@ async fn an_inventory_needs_a_connection_with_api_access() {
     ));
 
     let overlaid = FakeConnectors::new()
-        .with_catalog_app("asana")
         .with_overlay("asana", "https://mcp.asana.com/mcp")
         .with_connection(&user, FakeConnection::app("asana"));
     assert!(matches!(

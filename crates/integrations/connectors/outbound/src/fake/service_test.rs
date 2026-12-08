@@ -385,10 +385,7 @@ async fn only_the_connector_github_and_servers_by_url_count() {
         Status::Connected
     );
     for overlaid in ["stripe", "figma"] {
-        assert_eq!(
-            connections.status(&app_key(overlaid)),
-            Status::NotConnected
-        );
+        assert_eq!(connections.status(&app_key(overlaid)), Status::NotConnected);
     }
     assert_eq!(
         connections.status(&server_key(STRIPE_SERVER)),
@@ -611,7 +608,8 @@ async fn an_overlaid_app_the_connector_does_not_serve_is_not_connectable() {
 async fn connecting_goes_through_the_source_that_counts() {
     let world = World::new();
     let connectors = world.connectors();
-    let opened = |ConnectStep::OpenUrl(url): ConnectStep| url.query().unwrap_or_default().to_owned();
+    let opened =
+        |ConnectStep::OpenUrl(url): ConnectStep| url.query().unwrap_or_default().to_owned();
 
     let linear = connectors
         .start_connect(&user(), &app_key("linear"), ConnectingFor::Themselves)

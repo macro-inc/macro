@@ -9,13 +9,13 @@
 
 use crate::app_directory::connector::{ConnectorAppCatalog, ConnectorAppDirectory};
 use crate::app_directory::native::ShippedMetadata;
-use crate::github_link::GithubLinkSource;
-use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::connector::{
     ConnectorAccess, ConnectorCatalog as ConnectorServiceCatalog, ConnectorEvents, ConnectorSource,
     GrantsRepo, RedisFlows,
 };
 use crate::connector_connections::ConnectionsRepo;
+use crate::github_link::GithubLinkSource;
+use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
 use crate::mcp_runtime::RmcpRuntime;
 use crate::native::oauth::OAuthService;
@@ -172,9 +172,8 @@ pub fn compose(
     }
 
     let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
-    let catalog = connector.map(|access| {
-        Arc::new(ConnectorServiceCatalog(access)) as Arc<dyn ConnectorAppCatalog>
-    });
+    let catalog = connector
+        .map(|access| Arc::new(ConnectorServiceCatalog(access)) as Arc<dyn ConnectorAppCatalog>);
     let directory: Arc<dyn AppDirectory> = Arc::new(ConnectorAppDirectory::new(
         catalog,
         Arc::new(ShippedMetadata::load()?),

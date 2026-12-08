@@ -152,9 +152,7 @@ async fn start(source: &ConnectorSource, flows: &MemoryFlows, server: &MockServe
         .start_connect(&user(USER), &ConnectorKey::App(notion()))
         .await
         .unwrap();
-    let ConnectStep::OpenUrl(url) = step else {
-        panic!("the connector answers a page to open");
-    };
+    let ConnectStep::OpenUrl(url) = step;
     assert_eq!(url.path(), "/authorize");
     assert!(url.query().unwrap().contains("request_uri=urn"));
     let pushed = server

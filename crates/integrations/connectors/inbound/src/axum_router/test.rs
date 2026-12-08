@@ -145,7 +145,9 @@ async fn the_list_shows_what_the_user_holds_and_never_a_source() {
         .collect();
     keys.sort_unstable();
     let example = server_key("https://mcp.example.com/mcp");
-    let mut expected = vec!["app/figma", "app/github", "app/linear", example.as_str()];
+    // Figma's old native overlay row is neither an app the user holds nor a
+    // server added by URL: nothing serves Figma.
+    let mut expected = vec!["app/github", "app/linear", example.as_str()];
     expected.sort_unstable();
     assert_eq!(keys, expected);
 
@@ -165,11 +167,6 @@ async fn the_list_shows_what_the_user_holds_and_never_a_source() {
     assert_eq!(linear["api"], true);
     assert_eq!(linear["importAvailable"], true);
     assert_eq!(linear["target"], json!({"type": "app", "slug": "linear"}));
-
-    // An overlaid app reads as the app, not as the server behind it.
-    let figma = harness.find("owner", "app/figma").await.unwrap();
-    assert_eq!(figma["status"], "connected");
-    assert_eq!(figma["api"], false);
 
     let github = harness.find("owner", "app/github").await.unwrap();
     assert_eq!(github["status"], "needsReauth");
