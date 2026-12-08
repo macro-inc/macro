@@ -177,6 +177,7 @@ export function createProjectSources(
             id: string;
             name?: string;
             memberIds?: string[];
+            parentFolderId?: string | null;
           }) => throwOnErr(() => client.update(id, body)),
           onSuccess: (_result, { id }) => refresh([id]),
         }),
@@ -358,6 +359,14 @@ export function createProjectSources(
         },
         setMembers: async (id, memberIds) => {
           await update.mutateAsync({ id, memberIds });
+        },
+        moveToFolder: async (id, parentFolderId) => {
+          await update.mutateAsync({ id, parentFolderId });
+        },
+        ensureFolder: async (id) => {
+          const folderId = await throwOnErr(() => client.ensureFolder(id));
+          await refresh([id]);
+          return folderId;
         },
         delete: async (id) => {
           await removeOne.mutateAsync(id);
