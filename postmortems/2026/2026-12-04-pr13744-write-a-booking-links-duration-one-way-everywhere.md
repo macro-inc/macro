@@ -8,11 +8,8 @@ crates:
   - "web"
 paths:
   - "apps/docs/product/booking-links.mdx"
-  - "apps/web/AGENTS.md"
   - "apps/web/src/features/block-form/components/builder/booking-card.tsx"
   - "apps/web/src/features/block-form/components/builder/booking-link-dialog.tsx"
-  - "apps/web/src/features/scheduling/browser-test/booking-link-editor.browser.e2e.ts"
-  - "apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts"
   - "apps/web/src/features/scheduling/components/booking-card.tsx"
   - "apps/web/src/features/scheduling/components/booking-picker.tsx"
   - "apps/web/src/features/scheduling/components/booking-rule-sliders.tsx"
@@ -75,7 +72,7 @@ A dev walk of the booking link editor read the same link's duration in the list,
 
 ## Prevention
 
-`booking-link-editor.browser.e2e.ts` sets a link to 1 hour 15 minutes and expects `1h 15m` in the slider's tooltip (`1 hour, 15 minutes` for screen readers), its scale's `5m` and `8h`, the review, the list, the details and the booking page; Bookings to write a booking's length as `30m`; and a German browser's booking page to say `30 Min.`. `duration.test.ts` pins forms that read the same across the ICU versions Bun, Node and the browsers ship (German's narrow hour changed between them).
+`duration.test.ts` pins `formatDuration` across short and long forms (`5m`, `30m`, `1h`, `1h 15m`, `8h`, `1 hour, 15 minutes`, `30 minutes`) and locale outputs (`30 Min.` in German, `1h15m` in Japanese) that read the same across the ICU versions Bun, Node and browsers ship. (The unwired scheduling browser-test suite was removed in #14543; end-to-end rendering across the editor, list, details, Bookings and booking page is verified in the app.)
 
 ## Prior art
 
