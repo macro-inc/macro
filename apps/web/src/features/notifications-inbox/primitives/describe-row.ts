@@ -47,7 +47,10 @@ export type InboxCardDisplay = {
   body?: string;
 };
 
-type Names = Pick<NotificationsInboxContext, 'userName' | 'senderName'>;
+type Names = Pick<
+  NotificationsInboxContext,
+  'userName' | 'senderName' | 'memberEmail'
+>;
 
 /**
  * The name a row shows for who it is from. A row from no one in Macro names
@@ -137,6 +140,15 @@ export function describeInboxRow(
 ): InboxRowDisplay {
   const latest = row.content.notifications[0];
   if (!latest) return { action: '', subject: row.content.entity.name };
+  const metadata = latest.notification_metadata;
+  if (metadata.tag === 'team_member_joined') {
+    return {
+      action: t('notificationsInbox.memberJoined', {
+        member: joinedMemberName(metadata.content, names.memberEmail),
+      }),
+      subject: metadata.content.teamName,
+    };
+  }
   return describeNotification(row, latest, actorName(row, latest, names));
 }
 
@@ -212,12 +224,6 @@ function describeNotification(
     .with({ tag: 'password_access_requested' }, (metadata) => ({
       action: join(actor, 'requested access to'),
       subject: metadata.content.itemName,
-    }))
-    .with({ tag: 'team_member_joined' }, ({ content }) => ({
-      action: t('notificationsInbox.memberJoined', {
-        member: joinedMemberName(content),
-      }),
-      subject: content.teamName,
     }))
     .with({ tag: 'crm_email_sharing_changed' }, () => ({
       action: 'Your CRM email sharing changed',
@@ -429,6 +435,13 @@ export function describeInboxCard(
   if (!latest) return { who: entityName };
 
   const single = describeInboxRow(row, names);
+  if (row.type === 'team_member_joined') {
+    return {
+      who: single.action,
+      what: single.subject,
+      body: spokenText(latest),
+    };
+  }
   const metadata = latest.notification_metadata;
   const isStack = row.count > 1;
   const sender = senderOf(row, latest, names);
@@ -539,11 +552,6 @@ export function describeInboxCard(
       'access_removed',
       () => ({ who: single.action, what: single.subject })
     )
-    .with('team_member_joined', () => ({
-      who: single.action,
-      what: single.subject,
-      body: spoken,
-    }))
     .with('email_sharing_changed', 'other', () => ({
       who: single.action,
       body: single.subject,
@@ -606,15 +614,22 @@ export function describeStackItem(
   notification: UnifiedNotification,
   names: Names
 ): InboxStackItem {
+  const metadata = notification.notification_metadata;
+  if (metadata.tag === 'team_member_joined') {
+    return {
+      id: notification.id,
+      by: t('notificationsInbox.memberJoined', {
+        member: joinedMemberName(metadata.content, names.memberEmail),
+      }),
+      text: getNotificationContent(notification) ?? '',
+      at: new Date(notification.created_at),
+    };
+  }
   const sender = senderOf(row, notification, names);
   return {
     id: notification.id,
-    by: match(notification.notification_metadata.tag)
+    by: match(metadata.tag)
       .with('ping', () => pingedBy(sender))
-      .with(
-        'team_member_joined',
-        () => describeNotification(row, notification, sender).action
-      )
       // Its text already says "Reacted 👍 to: …".
       .with('channel_message_reaction', () => sender ?? UNKNOWN_SENDER_NAME)
       // From no one: it says what changed, as its row does.
@@ -623,10 +638,7 @@ export function describeStackItem(
         () => describeNotification(row, notification, sender).action
       )
       .otherwise(() => join(sender, stackVerb(notification))),
-    text:
-      notification.notification_metadata.tag === 'team_member_joined'
-        ? (getNotificationContent(notification) ?? '')
-        : describeNotification(row, notification, sender).subject,
+    text: describeNotification(row, notification, sender).subject,
     at: new Date(notification.created_at),
   };
 }

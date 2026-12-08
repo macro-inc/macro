@@ -28,7 +28,11 @@ import {
   getNotificationSenderAvatarUrl,
   UNKNOWN_SENDER_NAME,
 } from './notification-sender';
-import { joinedMemberName, teamJoinMethod } from './team-member-joined';
+import {
+  joinedMemberName,
+  type ResolveMemberEmail,
+  teamJoinMethod,
+} from './team-member-joined';
 import type { UnifiedNotification } from './types';
 
 /// the interface for a singular notification on this device
@@ -131,7 +135,8 @@ export async function toPlatformNotificationData(
   notification: UnifiedNotification,
   resolveUserName: UserNameResolver,
   resolveDocumentName: DocumentNameResolver,
-  resolveUserAvatar: UserAvatarResolver
+  resolveUserAvatar: UserAvatarResolver,
+  resolveMemberEmail?: ResolveMemberEmail
 ): Promise<PlatformNotificationData | null> {
   const accentColor = committedThemeAccent();
   const icon = getFaviconUrl(accentColor);
@@ -152,7 +157,7 @@ export async function toPlatformNotificationData(
   if (metadata.tag === 'team_member_joined') {
     return {
       title: t('notificationsInbox.memberJoinedTeam', {
-        member: joinedMemberName(metadata.content),
+        member: joinedMemberName(metadata.content, resolveMemberEmail),
         team: metadata.content.teamName,
       }),
       options: { body: teamJoinMethod(metadata.content), icon },
@@ -241,7 +246,7 @@ export async function maybeHandlePlatformNotification(
   notification: UnifiedNotification,
   notificationInterface: PlatformNotificationState,
   splitLayoutManager: SplitManager,
-  delivery: { silent?: boolean } = {}
+  delivery: { silent?: boolean; resolveMemberEmail?: ResolveMemberEmail } = {}
 ) {
   // Ignore notification types that should not show as browser notifications.
   // GitHub PR and routine run notifications should remain visible in-app, but
@@ -260,7 +265,8 @@ export async function maybeHandlePlatformNotification(
     notification,
     DefaultUserNameResolver,
     DefaultDocumentNameResolver,
-    DefaultUserAvatarResolver
+    DefaultUserAvatarResolver,
+    delivery.resolveMemberEmail
   );
 
   if (platformNotificationData) {

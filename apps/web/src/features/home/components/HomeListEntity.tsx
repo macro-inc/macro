@@ -6,6 +6,7 @@ import { groupChatName, isNamedForPeople } from '@channel/group-chat-name';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
+import { getShownEmailFor } from '@core/user/displayName';
 import { Entity, MaybeEntityRow } from '@entity';
 import type { BaseListEntityProps } from '@entity/composed/list-entity/shared';
 import { unreadFilterFn } from '@entity/utils/filter';
@@ -125,7 +126,7 @@ export function HomeListEntity(props: HomeListEntityProps) {
                   <Match when={teamJoin()}>
                     {(join) =>
                       t('notificationsInbox.memberJoinedTeam', {
-                        member: joinedMemberName(join()),
+                        member: joinedMemberName(join(), getShownEmailFor),
                         team: join().teamName,
                       })
                     }

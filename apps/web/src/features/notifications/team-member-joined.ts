@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
-import { getShownEmailFor } from '@core/user';
+import { tryMacroId } from '@core/user/macroId';
+import { shownEmail } from '@core/user/shown-email';
 import { match } from 'ts-pattern';
 import type { UnifiedNotification } from './types';
 
@@ -20,10 +21,17 @@ export function joinedTeamId(notification: UnifiedNotification) {
   }
 }
 
-export function joinedMemberName(content: TeamMemberJoinedContent) {
+export type ResolveMemberEmail = (memberId: string) => string | undefined;
+
+export function joinedMemberName(
+  content: TeamMemberJoinedContent,
+  resolveMemberEmail?: ResolveMemberEmail
+) {
+  const memberName = content.memberName?.trim();
+  if (memberName) return memberName;
+  const id = tryMacroId(content.memberId);
   return (
-    content.memberName?.trim() ||
-    getShownEmailFor(content.memberId) ||
+    (id && (shownEmail(id) ?? resolveMemberEmail?.(id))) ||
     t('notificationsInbox.unknownTeamMember')
   );
 }
