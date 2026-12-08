@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, jest, test } from 'bun:test';
 import { Macro } from '@macro-inc/sdk';
 import sharp from 'sharp';
 import { invoke } from '../../../../test/invoke.ts';
@@ -10,7 +10,7 @@ import {
   fetchAttachment,
   readCapped,
 } from '../attachment-fetch.ts';
-import { longEdge, sharpShrink } from '../image.ts';
+import { bounded, longEdge, sharpShrink } from '../image.ts';
 import { chatModule } from '../index.ts';
 
 const noShrink: Shrink = async (bytes) => ({
@@ -63,6 +63,31 @@ test('bytes that are no image throw', async () => {
   ).rejects.toBeDefined();
 });
 
+test('a fit that never finishes is reported as timed out', async () => {
+  jest.useFakeTimers();
+  try {
+    const shown = viewed(
+      { kind: 'image', bytes: new Uint8Array([1]) },
+      bounded(() => new Promise(() => {}))
+    );
+    jest.advanceTimersByTime(30_000);
+    expect(await shown).toEqual({
+      viewed: {
+        kind: 'not_viewable',
+        reason: 'the image took over 30s to fit',
+      },
+      outcome: 'timeout',
+    });
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a fit that finishes in time still returns the image', async () => {
+  const quick = await bounded(sharpShrink, 20_000)(await transparent());
+  expect(quick.mimeType).toBe('image/png');
+});
+
 test('an image is shown, with the untrusted note', async () => {
   const shown = await viewed(
     { kind: 'image', bytes: new Uint8Array([1]), name: 'a.png' },
@@ -87,8 +112,10 @@ test("an image that can't be decoded is said so", async () => {
       throw new Error('bad');
     }
   );
-  expect(shown.outcome).toBe('undecodable');
-  expect(shown.viewed.kind).toBe('not_viewable');
+  expect(shown).toEqual({
+    viewed: { kind: 'not_viewable', reason: "the image couldn't be decoded" },
+    outcome: 'undecodable',
+  });
 });
 
 test('text is wrapped as untrusted and cut at the limit', async () => {
@@ -478,7 +505,7 @@ const flakyImage = (record: {
   return { macro, ways, stop: () => files.stop(true) };
 };
 
-test("an image that fails once is downloaded again once its record says it is there, and one never uploaded is said so", async () => {
+test('an image that fails once is downloaded again once its record says it is there, and one never uploaded is said so', async () => {
   const recovers = flakyImage({ uploaded: true, secondTry: 'ok' });
   expect(
     await fetchAttachment(
@@ -492,7 +519,11 @@ test("an image that fails once is downloaded again once its record says it is th
 
   const stays = flakyImage({ uploaded: true, secondTry: 'fails' });
   expect(
-    await fetchAttachment(stays.macro, { type: 'static/image', id: 'i1' }, noEmail)
+    await fetchAttachment(
+      stays.macro,
+      { type: 'static/image', id: 'i1' },
+      noEmail
+    )
   ).toEqual({
     kind: 'unreachable',
     reason: 'the image could not be fetched from Macro',
@@ -506,7 +537,11 @@ test("an image that fails once is downloaded again once its record says it is th
 
   const never = flakyImage({ uploaded: false, secondTry: 'ok' });
   expect(
-    await fetchAttachment(never.macro, { type: 'static/image', id: 'i1' }, noEmail)
+    await fetchAttachment(
+      never.macro,
+      { type: 'static/image', id: 'i1' },
+      noEmail
+    )
   ).toEqual({
     kind: 'unreachable',
     reason: "the image's upload never finished, so Macro has no file to show",
