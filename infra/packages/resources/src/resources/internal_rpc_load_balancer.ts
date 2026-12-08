@@ -11,6 +11,16 @@ type InternalRpcLoadBalancerArgs = {
   tags: Record<string, string>;
 };
 
+/**
+ * How long a stopping task behind this endpoint has before SIGKILL. The RPC
+ * server drains accepted calls for up to 30 seconds after SIGTERM.
+ */
+export const INTERNAL_RPC_STOP_TIMEOUT_SECONDS = 40;
+
+// Outlasts the task's stop timeout, so the NLB never cuts a draining target's
+// connections before the task has finished with them.
+const DEREGISTRATION_DELAY_SECONDS = INTERNAL_RPC_STOP_TIMEOUT_SECONDS + 10;
+
 /** An internal TCP endpoint that leaves mTLS termination to the service. */
 export class InternalRpcLoadBalancer extends pulumi.ComponentResource {
   readonly targetGroup: aws.lb.TargetGroup;
@@ -86,7 +96,7 @@ export class InternalRpcLoadBalancer extends pulumi.ComponentResource {
         port,
         protocol: 'TCP',
         healthCheck: { protocol: 'TCP', port: 'traffic-port' },
-        deregistrationDelay: 35,
+        deregistrationDelay: DEREGISTRATION_DELAY_SECONDS,
         tags,
       },
       parent

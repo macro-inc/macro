@@ -21,17 +21,21 @@ key, and CA bundle via the existing Doppler sync.
    it `kms:GetPublicKey` and signing with `ECDSA_SHA_256`.
    [OpenBao deployment principal](../openbao/account.ts).
    [Pulumi TypeScript runtime guide](https://www.pulumi.com/docs/iac/languages-sdks/javascript/).
-1. Before deploying the gRPC-enabled authentication image in an environment,
-   run `pulumi up --stack dev` or `pulumi up --stack prod` from this
-   directory. The manual PKI apply writes the Doppler values. Wait for
-   Doppler to sync them to AWS Secrets Manager.
+1. Run `pulumi up --stack dev` or `pulumi up --stack prod` from this
+   directory, then wait for Doppler to sync the values to AWS Secrets
+   Manager. This manual apply must reach an environment before the
+   automatic deploy of any image that reads `INTERNAL_RPC_*` does: in dev,
+   before that change merges (Deploy on Push applies it); in prod, before
+   the release that carries it. Such a service fails startup without them.
 2. The authentication stack applies automatically in dev on merge through
    Deploy on Push and in prod at the next release. It provisions the
    internal NLB, its TCP target group and listener on 8445, the NLB security
    group and its rules, ingress on the auth task security group, and the
    private Route53 zone and alias record. The new auth task definition
-   causes a rolling redeploy. Targets stay unregistered while
-   `register_rpc_targets` is false, so this can happen before the PKI apply.
+   causes a rolling redeploy. This infrastructure alone may land before the
+   PKI apply: targets stay unregistered while `register_rpc_targets` is
+   false, and `register_rpc_targets` stays false in an environment until
+   step 1 has reached it.
 3. Deploy the authentication image that listens on TCP 8445. After the new
    tasks are ready, set `authentication-service:register_rpc_targets: true`
    in the corresponding stack YAML on a deployment ref that contains the
