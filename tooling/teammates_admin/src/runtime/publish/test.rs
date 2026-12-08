@@ -25,6 +25,8 @@ fn release_targets_only_the_shared_catalog() {
         "s3://macro-nix-cache?region=us-west-2",
         "s3://macro-nix-cache?region=us-east-1&region=us-west-2",
         "s3://macro-nix-cache?region=",
+        "s3://macro-nix-cache?region=us-east-1&endpoint=storage.example.invalid",
+        "s3://macro-nix-cache?region=us-east-1&endp%6fint=storage.example.invalid",
     ] {
         assert_eq!(
             target.verify_cache(url).unwrap_err().exit,

@@ -146,7 +146,8 @@ its computer) and `clear-hold <update id>` (clear the hold of one that ended
   refused if it changed since; a channel `edit` made from stale settings is
   refused the same way.
 - `update` reads its `{version, digest, url}` request file and keeps its contents
-  private. With `--wait`, it prints the final update outcome.
+  private. With `--wait`, it prints the final outcome of an accepted update
+  or the immediate refusal if the update was rejected.
 - `--env prod runtime publish` is available with the `release` feature. It
   plans a release to the shared catalog. Publishing requires `--bundle` and
   confirmation. The release workflow passes `--yes` for that step.

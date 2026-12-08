@@ -119,6 +119,7 @@ impl ReleaseTarget {
             || cache.password().is_some()
             || cache.port().is_some()
             || cache.fragment().is_some()
+            || cache.query_pairs().any(|(key, _)| key == "endpoint")
             || regions.next().is_none_or(|(_, value)| value != self.region)
             || regions.next().is_some()
         {

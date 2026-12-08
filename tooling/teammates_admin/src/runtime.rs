@@ -228,14 +228,13 @@ pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
                 },
             )
             .await?;
-            if !wait {
-                context.print(&outcome, human)?;
+            if wait && let RuntimeOutcome::Recorded { id } = &outcome {
+                eprintln!("Waiting for runtime update {id}");
+                return wait_for(&control_plane, *id, context).await;
             }
+
+            context.print(&outcome, human)?;
             match outcome {
-                RuntimeOutcome::Recorded { id } if wait => {
-                    eprintln!("Waiting for runtime update {id}");
-                    wait_for(&control_plane, id, context).await
-                }
                 RuntimeOutcome::Recorded { .. } => Ok(()),
                 RuntimeOutcome::NotFromBucket | RuntimeOutcome::Ineligible => Err(Failure::new(
                     Exit::Refused,
