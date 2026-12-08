@@ -135,6 +135,8 @@ export class PipelineEntry {
   }
 
   /**
+   * Set fields by name.
+   *
    * Set fields by name: a stage by its label, a person as `'me'` or an email,
    * `null` to empty. Pass `baseVersion` (from {@link CrmPipeline.find}) to
    * refuse the change if the pipeline changed since.

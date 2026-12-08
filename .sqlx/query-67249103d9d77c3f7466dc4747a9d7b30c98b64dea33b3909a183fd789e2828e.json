@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1 FROM team_join_notification_outbox\n                WHERE id = $1 AND lease_id = $2 AND available_at > now()\n                    AND confirmed\n            ) AS \"can_dispatch!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "can_dispatch!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "67249103d9d77c3f7466dc4747a9d7b30c98b64dea33b3909a183fd789e2828e"
+}

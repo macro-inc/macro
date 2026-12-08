@@ -1,6 +1,5 @@
 //! Part of `scheduled_action`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod agent_session_client;
 pub mod conn_gateway_live_updates;
 pub mod email_owner_inboxes;
 pub mod event_access;

@@ -58,12 +58,21 @@ async fn accepting_an_invite_names_the_joiner_and_the_roster() {
             make_team_member(team_id, MEMBER, TeamRole::Member),
         ]);
     let contacts_enqueuer = RecordingContactsEnqueuer::default();
+    let notifications = team_repository.join_notifications.clone();
 
     service(team_repository, &contacts_enqueuer)
         .join_team(&invite_id, &member)
         .await
         .unwrap();
 
+    let notifications = notifications.lock().unwrap();
+    assert_eq!(notifications.len(), 1);
+    assert_eq!(notifications[0].team_id, team_id);
+    assert_eq!(notifications[0].member_id, member);
+    assert_eq!(
+        notifications[0].method,
+        TeamMemberJoinMethod::InviteAccepted
+    );
     assert_eq!(
         *contacts_enqueuer.directory_changes.lock().unwrap(),
         roster_and_member_changes()
@@ -81,6 +90,7 @@ async fn joining_by_domain_names_the_joiner_and_the_roster() {
             make_team_member(team_id, MEMBER, TeamRole::Member),
         ]);
     let contacts_enqueuer = RecordingContactsEnqueuer::default();
+    let notifications = team_repository.join_notifications.clone();
 
     service(team_repository, &contacts_enqueuer)
         .try_join_team_by_domain(&member)
@@ -88,6 +98,12 @@ async fn joining_by_domain_names_the_joiner_and_the_roster() {
         .unwrap()
         .expect("the member should join the team");
 
+    let notifications = notifications.lock().unwrap();
+    assert_eq!(notifications.len(), 1);
+    assert_eq!(
+        notifications[0].method,
+        TeamMemberJoinMethod::DomainAutoJoin
+    );
     assert_eq!(
         *contacts_enqueuer.directory_changes.lock().unwrap(),
         roster_and_member_changes()
@@ -103,6 +119,7 @@ async fn a_rolled_back_join_names_nobody() {
         .with_team(team(team_id))
         .with_team_members(vec![make_team_member(team_id, TEAMMATE, TeamRole::Member)]);
     let contacts_enqueuer = RecordingContactsEnqueuer::default();
+    let notifications = team_repository.join_notifications.clone();
     let service = TeamServiceImpl::new(
         team_repository,
         MockCustomerRepository::default(),
@@ -119,6 +136,7 @@ async fn a_rolled_back_join_names_nobody() {
 
     service.join_team(&invite_id, &member).await.unwrap_err();
 
+    assert!(notifications.lock().unwrap().is_empty());
     assert!(
         contacts_enqueuer
             .directory_changes

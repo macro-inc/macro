@@ -2799,6 +2799,12 @@ Any conversation can switch to Neon or Carbon, including one another model
 replied in or one that was compacted. If a saved Neon or Carbon selection
 becomes unavailable, choose another model before sending.
 
+The catalog is off unless the `agent-harness-service` Doppler config sets
+both `ENABLE_GEMINI_4_MODELS=true` and `GOOGLE_GEMINI_FRONTIER_API_KEY`; it is
+always off locally. The service reads them only at startup, so restart it
+after changing either. When Neon or Carbon is missing from the picker, check
+those two values in that environment first.
+
 To verify, start a Macro conversation as a free user with a previously saved
 paid-model preference: the composer should show Gemini and send that model.
 In a live session, confirm the model options contain only Gemini. Backend tests

@@ -32,6 +32,17 @@ fn consumers_log_at_least_warnings_so_offset_resets_reach_their_context() {
 }
 
 #[test]
+fn every_consumer_batches_fetches_instead_of_answering_each_record() {
+    for config in [
+        grouped_config::<TestConsumerGroup>("broker:9092"),
+        ungrouped_config("broker:9092"),
+    ] {
+        assert_eq!(config.get("fetch.min.bytes"), Some(FETCH_MIN_BYTES));
+        assert_eq!(config.get("fetch.wait.max.ms"), Some(FETCH_WAIT_MAX_MS));
+    }
+}
+
+#[test]
 fn producer_config_uses_brokers_and_message_timeout() {
     let config = producer_config("broker-a:9092,broker-b:9092");
 

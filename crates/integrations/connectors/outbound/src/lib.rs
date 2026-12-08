@@ -10,6 +10,12 @@
 pub(crate) mod app_directory;
 /// Builds the services from configuration: the only constructor of the adapters.
 pub mod composition;
+/// The ConnectV2 rollout flag (`connect-v2`), read through a per-user cache.
+pub mod connect_v2_flag;
+/// The connector service (ConnectV2) as a source of connections.
+pub mod connector;
+/// The connector source's connection rows (`connector_connections`).
+pub(crate) mod connector_connections;
 /// A fake of the services over in-memory sources, for tests (feature `test-fakes`).
 #[cfg(any(test, feature = "test-fakes"))]
 pub mod fake;
@@ -27,3 +33,5 @@ pub(crate) mod native;
 pub(crate) mod overlays;
 /// Pipedream as a source of connections.
 pub(crate) mod pipedream;
+/// MCP over the connector's proxy, each request signed (DPoP) as it is sent.
+pub mod signed_mcp;

@@ -59,16 +59,19 @@ impl<M: MacroEventCollection> KafkaConsumerAdapter<Ungrouped, M> {
         })
     }
 
-    /// Creates an ungrouped adapter that assigns every topic in `M` from its
-    /// first record published at or after `since_ms` (Unix milliseconds), and
-    /// returns where each partition starts and ends; see
-    /// [`KafkaEventConsumer::assign_topics_since`].
+    /// Creates an ungrouped adapter that assigns `topics`, a subset of `M`'s,
+    /// from each partition's first record published at or after `since_ms`
+    /// (Unix milliseconds), and returns where each partition starts and ends;
+    /// see [`KafkaEventConsumer::assign_topics_since`]. A topic of `M` left
+    /// out is never fetched.
     pub fn since(
         consumer: KafkaEventConsumer<Ungrouped>,
+        topics: &[&str],
         since_ms: i64,
         metadata_timeout: Duration,
     ) -> Result<(Self, Vec<PartitionRange>), rootcause::Report> {
-        let ranges = consumer.assign_topics_since(M::topics(), since_ms, metadata_timeout)?;
+        check_subset::<M>(topics)?;
+        let ranges = consumer.assign_topics_since(topics, since_ms, metadata_timeout)?;
         Ok((
             KafkaConsumerAdapter {
                 inner: consumer,
@@ -78,19 +81,32 @@ impl<M: MacroEventCollection> KafkaConsumerAdapter<Ungrouped, M> {
         ))
     }
 
-    /// Creates an ungrouped adapter that assigns every topic in `M` at the
-    /// offset `position` gives for each partition, or at its end; see
-    /// [`KafkaEventConsumer::assign_topics_at`].
+    /// Creates an ungrouped adapter that assigns `topics`, a subset of `M`'s,
+    /// at the offset `position` gives for each partition, or at its end; see
+    /// [`KafkaEventConsumer::assign_topics_at`]. A topic of `M` left out is
+    /// never fetched.
     pub fn at(
         consumer: KafkaEventConsumer<Ungrouped>,
+        topics: &[&str],
         position: impl Fn(&str, i32) -> Option<i64>,
         metadata_timeout: Duration,
     ) -> Result<Self, rootcause::Report> {
-        consumer.assign_topics_at(M::topics(), position, metadata_timeout)?;
+        check_subset::<M>(topics)?;
+        consumer.assign_topics_at(topics, position, metadata_timeout)?;
         Ok(KafkaConsumerAdapter {
             inner: consumer,
             topics: PhantomData,
         })
+    }
+}
+
+/// Refuses topics outside `M`, whose records the adapter could not decode.
+fn check_subset<M: MacroEventCollection>(topics: &[&str]) -> Result<(), rootcause::Report> {
+    match topics.iter().find(|topic| !M::topics().contains(topic)) {
+        Some(topic) => Err(rootcause::report!(
+            "topic {topic} is not one of the collection's topics"
+        )),
+        None => Ok(()),
     }
 }
 

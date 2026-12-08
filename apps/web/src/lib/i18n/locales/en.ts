@@ -25,6 +25,8 @@ import commandMenu from './en/command-menu';
 import commands from './en/commands';
 import common from './en/common';
 import computers from './en/computers';
+import connectorCallback from './en/connector-callback';
+import connectorRemoval from './en/connector-removal';
 import create from './en/create';
 import crm from './en/crm';
 import crmRecord from './en/crm-record';
@@ -106,6 +108,8 @@ export default {
   accountManager,
   agentSetup,
   githubConnect,
+  connectorCallback,
+  connectorRemoval,
   agentWork,
   calendar,
   calendarPrompt,

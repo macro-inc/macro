@@ -21,6 +21,9 @@ async fn crm_edit_mutations_require_an_authenticated_actor() {
     let source = "71825bff-4ec8-4334-84a6-0bdf9fbc6b34";
     for field in [
         format!(
+            r#"setCrmCompanyLogo(input: {{companyId: "{company}", fileId: null}}) {{ companyId }}"#
+        ),
+        format!(
             r#"renameCrmCompany(input: {{companyId: "{company}", name: "New"}}) {{ companyId }}"#
         ),
         format!(
@@ -245,6 +248,7 @@ fn soup_crm_company(id: Uuid) -> SoupItem<()> {
         name: Some("Acme".to_string()),
         description: Some("Builds anvils.".to_string()),
         icon_url: Some("https://example.com/logo.png".to_string()),
+        custom_logo_file_id: None,
         email_sync: true,
         hidden: false,
         created_at: Default::default(),

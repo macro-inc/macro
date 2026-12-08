@@ -664,9 +664,11 @@ An event created from Home's **+ New** → Event opens the calendar on it once i
 details showing; events created inside the calendar stay where they were made.
 
 On phones, event details use inset round action buttons and a transparent RSVP
-footer. Answering a recurring invitation opens a rounded glass sheet: choose
-`This event` or `All events`, then `Save response`. Cancel or Close returns to
-the event details without sending a response.
+footer pinned above the bottom safe area while long details scroll behind it
+(events without RSVP keep the full scrolling body). Answering a recurring
+invitation opens a rounded glass sheet: choose `This event` or `All events`,
+then `Save response`. Cancel or Close returns to the event details without
+sending a response.
 
 While an event response saves, a small spinner appears beside `Going?` within
 the RSVP footer on desktop and mobile; the row and buttons stay in place.
@@ -1649,8 +1651,11 @@ cannot be fetched, no composer opens and a `Failed to forward event` toast shows
 answer the `.ics` route with an error.
 On desktop, every icon button in the details header (`Copy event`, `Download .ics`, `Forward
 by email`, `Edit event`, `Delete event`, `Close event details`) and in the guests row shows its
-name as a tooltip on hover, as does the close button of the recurring RSVP dialog. Touch
-devices show no tooltips; the phone drawer's buttons keep the same accessible names.
+name as a tooltip on hover, as does the close button of the recurring RSVP dialog. The desktop
+recurring RSVP dialog opens with focus on its selected scope option (`This event` by default)
+rather than its close button, so no tooltip covers the options and arrow keys plus Enter choose
+and confirm a scope. Touch devices show no tooltips; the phone drawer's buttons keep the same
+accessible names.
 
 With the `enable-calendar-team-ooo` flag on, teammates' Google Calendar out-of-office
 events overlay the grid as read-only chips titled `<name>: <event title>`.

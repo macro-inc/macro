@@ -139,6 +139,15 @@ macro_rules! public_event_registry {
             )*
         ];
 
+        /// Each union family's broker topic and the public events registered
+        /// under it, in declaration order. Families can share a topic.
+        pub const FAMILY_TOPICS: &[(&str, &[&str])] = &[
+            $( (
+                <<$topic as macro_event_broker_core::TopicEvent>::Topic as macro_event_topics::Topic>::TOPIC_STR,
+                &[$($name),+],
+            ), )+
+        ];
+
         /// Any public event deliverable by webhook or stream, as its payload
         /// (`event_type` and `metadata`); delivered inside the broker
         /// envelope. Endpoint validation additionally sends a
@@ -172,6 +181,15 @@ macro_rules! public_event_registry {
             }
         }
     };
+}
+
+/// The public events registered for the union families on `topic`; none for
+/// a topic outside the union.
+pub fn topic_events(topic: &str) -> impl Iterator<Item = &'static str> + '_ {
+    FAMILY_TOPICS
+        .iter()
+        .filter(move |(family_topic, _)| *family_topic == topic)
+        .flat_map(|(_, names)| names.iter().copied())
 }
 
 public_event_registry! {

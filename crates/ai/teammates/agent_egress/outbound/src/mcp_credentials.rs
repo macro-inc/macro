@@ -39,6 +39,26 @@ mod test;
 /// connections, within what the session's agent was given.
 pub struct ConnectorsMcpCredentials<Connections> {
     connections: Arc<Connections>,
+    connector: Option<ConnectorOrigin>,
+}
+
+/// The connector service's API origin as this process was configured with
+/// it: the only place a per-request signed upstream may go.
+#[derive(Clone, Debug)]
+pub struct ConnectorOrigin {
+    origin: url::Url,
+    local_cleartext: bool,
+}
+
+impl ConnectorOrigin {
+    /// The connector at `origin`; `local_cleartext` (gate it on
+    /// `ENVIRONMENT=local`) admits a local stack's http connector.
+    pub fn new(origin: url::Url, local_cleartext: bool) -> Self {
+        Self {
+            origin,
+            local_cleartext,
+        }
+    }
 }
 
 impl<Connections> ConnectorsMcpCredentials<Connections>
@@ -47,7 +67,18 @@ where
 {
     /// Build the adapter over the connectors service.
     pub fn new(connections: Arc<Connections>) -> Self {
-        Self { connections }
+        Self {
+            connections,
+            connector: None,
+        }
+    }
+
+    /// Reach the connector service at `connector`: its connections' upstreams
+    /// are signed per request. Without it they can't be reached.
+    #[must_use]
+    pub fn with_connector(mut self, connector: ConnectorOrigin) -> Self {
+        self.connector = Some(connector);
+        self
     }
 
     /// The owner's connections that can answer for `destination`, and the key
@@ -127,7 +158,9 @@ where
         let key = permitted.key().clone();
         let key = &key;
         match self.connections.upstream(permitted).await {
-            Ok(upstream) => upstream_call(upstream).map(McpResolution::Connected),
+            Ok(upstream) => {
+                upstream_call(upstream, self.connector.as_ref()).map(McpResolution::Connected)
+            }
             // The grant died between listing and reaching for it.
             Err(ConnectorsError::NeedsReauth(_)) => Ok(match key {
                 ConnectorKey::App(_) => McpResolution::NotConnected,
@@ -158,7 +191,9 @@ where
                 )),
             })?;
         match self.connections.upstream(permitted).await {
-            Ok(upstream) => upstream_call(upstream).map(McpResolution::Unconnected),
+            Ok(upstream) => {
+                upstream_call(upstream, self.connector.as_ref()).map(McpResolution::Unconnected)
+            }
             // Its source reaches it only through the owner's own connection.
             Err(
                 ConnectorsError::NotFound(_)
@@ -206,7 +241,21 @@ where
 /// The upstream as the proxy stamps it. Its constructors are what refuse a
 /// non-https endpoint, and they are the only way to pair a URL with a
 /// credential.
-fn upstream_call(upstream: Upstream) -> Result<UpstreamCall, EgressError> {
+fn upstream_call(
+    upstream: Upstream,
+    connector: Option<&ConnectorOrigin>,
+) -> Result<UpstreamCall, EgressError> {
+    if let Some(signer) = upstream.signer() {
+        let connector =
+            connector.ok_or_else(|| EgressError::InsecureUpstream(upstream.url().clone()))?;
+        return UpstreamCall::signed(
+            upstream.url().clone(),
+            signer.clone(),
+            &connector.origin,
+            connector.local_cleartext,
+        )
+        .map(|call| call.scoped_by(upstream.headers().clone()));
+    }
     let call = match upstream.bearer() {
         Some(bearer) => {
             UpstreamCall::bearer(upstream.url().clone(), BearerToken::new(bearer.to_owned()))?

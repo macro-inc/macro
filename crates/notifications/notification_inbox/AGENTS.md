@@ -14,6 +14,9 @@ the shared feed layer `crates/search/feeds/attention_feed`. A new notification k
 
 - Groups use `CandidateKeying::FiledEntity`: a channel's group holds its
   threads, so channel rows partition the channel's notifications.
+- Team joins stack on one row per team, so the existing per-row GraphQL
+  limit also bounds team-join previews in pages and live patches. The active
+  edge still reads the full stack for counts, seen, done and clear.
 - `place_event` is exhaustive on purpose. A ping never gets its own row type;
   it lands on its entity's row (`ping_slot`), so a new linkable entity kind
   needs a slot there. Add kinds Chat's sidebar shows to `unread_in_chat`.

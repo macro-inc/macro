@@ -764,13 +764,31 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                         "review your connected primary mailbox before contributing to CRM".into(),
                     ));
                 }
-                let changed = sqlx::query!(
-                    r#"INSERT INTO crm_email_consent (team_id, user_id, link_id, enabled)
-                       SELECT $1, $2, l.id, $3 FROM email_links l WHERE l.macro_id = $2 AND l.is_primary AND l.deleting_at IS NULL AND l.id = $4
-                       ON CONFLICT (team_id, user_id) DO UPDATE SET link_id = EXCLUDED.link_id,
-                         enabled = EXCLUDED.enabled, updated_at = now()"#, team, user, enabled, link_id
+                // Reclaim a re-homed link whose previous owner's consent was revoked
+                // by email_links_revoke_crm_consent. Contribution ownership is immutable,
+                // so clear the previous owner's disabled slot before claiming it for `user`.
+                Self::clear_superseded_link_state(&mut tx, team, link_id, user).await?;
+                // Rolling-deploy bridge while crm_email_consent_pkey (team_id, user_id)
+                // still exists: preserve single-primary replacement if a different
+                // link_id occupies the member's slot before running the per-link upsert.
+                let replaced = sqlx::query!(
+                    r#"UPDATE crm_email_consent
+                       SET link_id = $4, enabled = $3, updated_at = now()
+                       WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2 AND link_id <> $4"#,
+                    team, user, enabled, link_id
                 ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                if enabled && changed.rows_affected() == 0 {
+                let rows_affected = if replaced.rows_affected() > 0 {
+                    replaced.rows_affected()
+                } else {
+                    sqlx::query!(
+                        r#"INSERT INTO crm_email_consent (team_id, user_id, link_id, enabled)
+                           SELECT $1, $2, l.id, $3 FROM email_links l WHERE l.macro_id = $2 AND l.is_primary AND l.deleting_at IS NULL AND l.id = $4
+                           ON CONFLICT (team_id, link_id) DO UPDATE SET
+                             enabled = EXCLUDED.enabled, updated_at = now()
+                           WHERE crm_email_consent.user_id = EXCLUDED.user_id"#, team, user, enabled, link_id
+                    ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?.rows_affected()
+                };
+                if enabled && rows_affected == 0 {
                     return Err(CrmError::InvalidRequest(
                         "connect your email before contributing to CRM".into(),
                     ));

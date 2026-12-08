@@ -551,6 +551,7 @@ export function graphqlSoupEntity(
         ownerId: record.crmTeamId,
         description: record.description ?? undefined,
         iconUrl: record.iconUrl,
+        customLogoFileId: record.customLogoFileId,
         emailSync: record.emailSync,
         hidden: record.hidden,
         createdAt: record.createdAt,

@@ -351,7 +351,7 @@ where
             .lock_write(pipeline.id)
             .await
             .map_err(storage)?
-            .ok_or(PipelineError::NotFound)?;
+            .into_guard()?;
         // Read again after taking the lock: another first reader may have upgraded it.
         let fresh = self
             .repo

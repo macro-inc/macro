@@ -192,6 +192,8 @@ export function Notifications() {
                     <Show when={prefsReady()} fallback={<ToggleSkeleton />}>
                       <ToggleSwitch
                         size="md"
+                        label={event.label}
+                        labelClass="sr-only"
                         checked={isTypeEnabled(event.type)}
                         onChange={(enabled) => toggleType(event.type, enabled)}
                       />

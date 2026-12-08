@@ -11,15 +11,16 @@ use crate::approval::{
 };
 use crate::error::EgressError;
 use crate::model::{
-    EgressTarget, MAX_MCP_REQUEST_BYTES, McpCaller, McpDestination, McpResolution, ProxyRequest,
-    ProxyResponse, SessionToken, TOOLS_CALL_METHOD, UpstreamCall, answered_initialize,
-    calls_connect_tool, connect_prompt_listing, connected_since_listing_text, content_type,
-    disconnected_text, ensure_method_allowed, is_event_stream, json_rpc_method_not_found,
-    json_rpc_result, not_connected_text, peek_json_rpc, sanitize_request_headers,
-    sanitize_response_headers, tool_result_response,
+    ConnectorCall, EgressTarget, MAX_MCP_REQUEST_BYTES, McpCaller, McpDestination, McpResolution,
+    ProxyRequest, ProxyResponse, SessionToken, TOOLS_CALL_METHOD, UpstreamCall,
+    answered_initialize, calls_connect_tool, connect_prompt_listing, connected_since_listing_text,
+    content_type, disconnected_text, ensure_method_allowed, is_event_stream,
+    json_rpc_method_not_found, json_rpc_result, not_connected_text, peek_json_rpc,
+    sanitize_request_headers, sanitize_response_headers, tool_result_response,
 };
 use crate::observed_body::{ObservedBody, StreamIdentity};
 use crate::ports::{Forwarder, GithubTokens, McpCredentials, SessionAuthority};
+use connectors_core::models::RequestSigner;
 
 #[cfg(test)]
 mod test;
@@ -404,6 +405,8 @@ where
         // upstream sees is the one resolved for the owner, whatever the
         // sandbox sent.
         sanitize_request_headers(request.headers_mut());
+        // The connector's credential is signed per request, as it is sent.
+        let call_signer = call.signer().cloned();
         if let Some(authorization) = call.authorization().header_value()? {
             request.headers_mut().insert(AUTHORIZATION, authorization);
         }
@@ -446,6 +449,7 @@ where
                 Some((call, prompter))
             }) {
                 let forward = Arc::clone(&self.forward);
+                let signer = call_signer.clone();
                 let sessions = Arc::clone(&self.sessions);
                 let token = SessionToken::new(token.as_str());
                 let original_turn = grant.prompter.clone();
@@ -469,7 +473,9 @@ where
                                         "The original turn ended; this tool did not run.".into(),
                                     ));
                                 }
-                                let mut response = forward.forward(request).await?;
+                                let mut response =
+                                    sign_and_send(forward.as_ref(), signer.as_ref(), request)
+                                        .await?;
                                 sanitize_response_headers(response.headers_mut());
                                 Ok(response)
                             })
@@ -492,7 +498,8 @@ where
         let event_stream =
             matches!(target, EgressTarget::McpServer(_)) && *request.method() == Method::GET;
 
-        let mut response = self.forward.forward(request).await?;
+        let mut response =
+            sign_and_send(self.forward.as_ref(), call_signer.as_ref(), request).await?;
         sanitize_response_headers(response.headers_mut());
 
         let status = response.status();
@@ -729,6 +736,59 @@ async fn read_mcp_body(
         }
     }
     Ok((parts, bytes::Bytes::from(bytes)))
+}
+
+/// Send `request`, signed for the connector service when `signer` is given:
+/// the access token and a fresh DPoP proof go on as it is sent (a held call
+/// is signed when it is released), and a 401 the signer can recover from (a
+/// nonce demand, a refused token) is sent once more, signed anew. The body
+/// is read whole so it can be sent twice; MCP requests are small and
+/// already bounded by [`MAX_MCP_REQUEST_BYTES`].
+async fn sign_and_send<F: Forwarder + ?Sized>(
+    forward: &F,
+    signer: Option<&Arc<dyn RequestSigner>>,
+    request: ProxyRequest,
+) -> Result<ProxyResponse, EgressError> {
+    let Some(signer) = signer else {
+        return forward.forward(request).await;
+    };
+    let (parts, bytes) = read_mcp_body(request).await?;
+    let url = url::Url::parse(&parts.uri.to_string()).map_err(|error| {
+        EgressError::Internal(rootcause::report!("upstream uri is not a url: {error}"))
+    })?;
+    let mut retried = false;
+    loop {
+        let signed = signer
+            .headers(&parts.method, &url)
+            .await
+            .map_err(EgressError::Upstream)?;
+        let mut outgoing = http::Request::builder()
+            .method(parts.method.clone())
+            .uri(parts.uri.clone())
+            .version(parts.version)
+            .body(full_body(bytes.clone()))
+            .map_err(|error| {
+                EgressError::Internal(rootcause::report!("could not build the request: {error}"))
+            })?;
+        *outgoing.headers_mut() = parts.headers.clone();
+        outgoing.headers_mut().extend(signed);
+        outgoing.extensions_mut().insert(ConnectorCall);
+        let response = forward.forward(outgoing).await?;
+        signer.answered(response.status(), response.headers()).await;
+        if retried || response.status() != http::StatusCode::UNAUTHORIZED {
+            return Ok(response);
+        }
+        let challenge = response
+            .headers()
+            .get(http::header::WWW_AUTHENTICATE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_owned();
+        if !signer.recover(&url, &challenge).await {
+            return Ok(response);
+        }
+        retried = true;
+    }
 }
 
 fn full_body(bytes: bytes::Bytes) -> crate::model::ProxyBody {
