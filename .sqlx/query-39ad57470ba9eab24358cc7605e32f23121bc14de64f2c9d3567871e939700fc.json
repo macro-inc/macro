@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT hidden, visibility = 'private' AS \"is_private!\"\n                FROM crm_companies\n                WHERE id = $1\n                  AND team_id = $2\n                  AND ($3 OR hidden = FALSE)\n                  AND (visibility = 'team' OR user_id = $4)\n                FOR UPDATE\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hidden",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "is_private!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "39ad57470ba9eab24358cc7605e32f23121bc14de64f2c9d3567871e939700fc"
+}

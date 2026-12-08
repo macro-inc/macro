@@ -967,3 +967,156 @@ async fn private_contact_aliases_and_private_domains_stay_reserved_across_manual
     assert_eq!(fresh.company_id, Some(team_company));
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn company_scoped_create_refuses_archived_private_parent_even_for_owner_admin(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let admin = "macro|admin@example.com";
+    seed_team(&pool, team, owner).await?;
+    insert_user(&pool, admin).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let now = Utc::now();
+
+    // 1. Active private parent allows owner creation (including with include_hidden = true).
+    let private_company = insert_company(&pool, team, true, &["private.example.com"]).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+        private_company,
+        owner,
+    )
+    .execute(&pool)
+    .await?;
+    let replay_id = Uuid::now_v7();
+    let created = repo
+        .create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: private_company,
+                include_hidden: true,
+            },
+            Some("existing@private.example.com"),
+            "Existing Private Contact",
+            now,
+            ManualCreateOptions {
+                id: Some(replay_id),
+                actor: Some(owner),
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert_eq!(created.id, replay_id);
+    assert_eq!(created.company_id, Some(private_company));
+
+    // 2. Once archived, fresh inserts under the private parent are refused with
+    // CompanyHidden even when the owner acts with admin include_hidden = true.
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = TRUE WHERE id = $1",
+        private_company,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_contacts SET hidden = TRUE WHERE id = $1",
+        replay_id,
+    )
+    .execute(&pool)
+    .await?;
+
+    assert!(matches!(
+        repo.create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: private_company,
+                include_hidden: true,
+            },
+            Some("fresh@private.example.com"),
+            "Fresh Attempt",
+            now,
+            ManualCreateOptions {
+                actor: Some(owner),
+                ..Default::default()
+            },
+        )
+        .await,
+        Err(CrmError::CompanyHidden)
+    ));
+    let leaked: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_contacts WHERE company_id = $1 AND LOWER(email) = 'fresh@private.example.com'",
+    )
+    .bind(private_company)
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(leaked, 0);
+
+    // Replaying an already-committed contact ID under the now-archived private
+    // parent remains idempotent for the owner admin.
+    let replayed = repo
+        .create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: private_company,
+                include_hidden: true,
+            },
+            Some("existing@private.example.com"),
+            "Existing Private Contact",
+            now,
+            ManualCreateOptions {
+                id: Some(replay_id),
+                actor: Some(owner),
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert_eq!(replayed.id, replay_id);
+
+    // Another admin still gets 404 (CompanyNotFoundForTeam), never CompanyHidden.
+    assert!(matches!(
+        repo.create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: private_company,
+                include_hidden: true,
+            },
+            Some("other@private.example.com"),
+            "Other Admin Attempt",
+            now,
+            ManualCreateOptions {
+                actor: Some(admin),
+                ..Default::default()
+            },
+        )
+        .await,
+        Err(CrmError::CompanyNotFoundForTeam)
+    ));
+
+    // 3. Existing admin behavior for archived Team companies is preserved.
+    let archived_team = insert_company(&pool, team, true, &["archived-team.example.com"]).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = TRUE WHERE id = $1",
+        archived_team,
+    )
+    .execute(&pool)
+    .await?;
+    let team_contact = repo
+        .create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: archived_team,
+                include_hidden: true,
+            },
+            Some("person@archived-team.example.com"),
+            "Archived Team Contact",
+            now,
+            ManualCreateOptions {
+                actor: Some(admin),
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert_eq!(team_contact.company_id, Some(archived_team));
+    assert!(team_contact.hidden);
+    Ok(())
+}

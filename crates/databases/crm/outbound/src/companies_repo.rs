@@ -1948,7 +1948,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             // (`include_hidden = false`) — same 404 semantics as the reads.
             let company = sqlx::query!(
                 r#"
-                SELECT hidden
+                SELECT hidden, visibility = 'private' AS "is_private!"
                 FROM crm_companies
                 WHERE id = $1
                   AND team_id = $2
@@ -1981,6 +1981,12 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     return Ok(contact);
                 }
                 return Err(CrmError::ContactAlreadyExistsForCompany);
+            }
+
+            // Refuse fresh inserts under an archived private parent even when
+            // the owner is a team admin (`include_hidden = true`).
+            if company.hidden && company.is_private {
+                return Err(CrmError::CompanyHidden);
             }
 
             if let Some(email) = normalized_email.as_deref() {
