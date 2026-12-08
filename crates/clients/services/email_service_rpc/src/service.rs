@@ -28,7 +28,8 @@ pub trait RecentMail: Send + Sync + 'static {
 }
 
 /// Agent teammates' mailboxes, by the agent's user id. Reads never make a
-/// mailbox; every call is idempotent.
+/// mailbox; reads and [`Self::release`] are retried while the service is
+/// unreachable, while [`Self::provision`] is sent once per call.
 pub trait AgentMailboxes: Send + Sync + 'static {
     /// Why a request failed.
     type Error: CallError;
@@ -70,8 +71,8 @@ pub trait AgentMailboxes: Send + Sync + 'static {
         message_id: String,
     ) -> impl Future<Output = Result<IndexedMessage, Self::Error>> + Send;
 
-    /// Make the agent's mailbox now. `Unavailable` when it is not made yet:
-    /// it is retried in the background.
+    /// Make the agent's mailbox now (sent once per call). `Unavailable` when
+    /// it is not made yet: failures are recorded and retried in the background.
     fn provision(
         &self,
         agent: MacroUserIdStr<'static>,

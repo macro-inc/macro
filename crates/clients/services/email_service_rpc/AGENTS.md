@@ -22,8 +22,8 @@ RPC: [Typed RPC services](../../../../docs/development/rpc.md).
   `CallerService` and lists who may make each RPC; a new caller or RPC needs a
   row there. The Focus worker and the pub/sub workers share the email service's
   Doppler config and so its certificate: they call as `EmailService`.
-- `MailAdmin.Run` and `DraftReplies.DraftAhead` are not idempotent and use
-  `Idempotency::Once`; every other RPC is retried while the service is
+- `AgentMailboxes.Provision`, `MailAdmin.Run` and `DraftReplies.DraftAhead`
+  use `Idempotency::Once`; every other RPC is retried while the service is
   unreachable. A client deadline longer than 120 s outlives the server's
   connection-age grace and shutdown drain (`email_service::rpc`).
 - User ids are email addresses and messages are untrusted mail: no span or

@@ -7,12 +7,15 @@
 // whose URI SAN names the calling service. Each RPC lists the services that
 // may make it (`email_service_rpc::caller`).
 //
-// Errors: every error the service answers carries a `google.rpc.ErrorInfo`
-// detail whose `domain` is `email-service.macro.com` and whose `reason` is
-// the SDK's `ErrorCode` in UPPER_SNAKE_CASE (`NOT_FOUND`, `REFUSED`, ...);
-// the gRPC code alone is coarser.
+// Errors: every domain error the service answers carries a
+// `google.rpc.ErrorInfo` detail whose `domain` is `email-service.macro.com`
+// and whose `reason` is the SDK's `ErrorCode` in UPPER_SNAKE_CASE
+// (`NOT_FOUND`, `REFUSED`, ...); the gRPC code alone is coarser.
+// Certificate-policy refusals return bare `PERMISSION_DENIED` without
+// `ErrorInfo`.
 //
-// User ids carry an email address: no field here is ever logged.
+// User ids carry an email address: no user id or mail content field here is
+// ever logged.
 
 syntax = "proto3";
 
@@ -28,8 +31,9 @@ service RecentMail {
 }
 
 // Agent teammates' mailboxes: made when an agent is, deleted when it is
-// removed, and read (never made) for its team admins. Every call is
-// idempotent.
+// removed, and read (never made) for its team admins. Reads and Release are
+// idempotent and retried; Provision is sent once per call (failures are
+// recorded and retried in the background).
 service AgentMailboxes {
   // The agent's mailbox, if it has one, and where making it stands.
   rpc GetMailbox(AgentRequest) returns (GetMailboxResponse);
@@ -39,7 +43,8 @@ service AgentMailboxes {
   rpc GetMessage(MessageRequest) returns (GetMessageResponse);
   // A page of the mailbox index, newest first, without bodies.
   rpc ListIndexed(ListIndexedRequest) returns (ListIndexedResponse);
-  // One message from the mailbox index, with its body.
+  // One message from the mailbox index, with its body. Accepts opaque index
+  // message ids returned by ListIndexed (including `queued-<send_key>`).
   rpc GetIndexed(MessageRequest) returns (GetIndexedResponse);
   // Make the agent's mailbox now. A failure is recorded and retried in the
   // background.
@@ -148,7 +153,8 @@ message AgentRequest {
 
 message MessageRequest {
   string agent = 1;
-  // The provider's message id.
+  // The provider's message id (for GetMessage) or an opaque index message id
+  // returned by ListIndexed, including `queued-<send_key>` (for GetIndexed).
   string message_id = 2;
 }
 
@@ -262,6 +268,7 @@ message GetIndexedResponse {
 }
 
 message IndexedMessage {
+  // Opaque index message id (provider id or `queued-<send_key>`).
   string message_id = 1;
   optional string thread_id = 2;
   MessageDirection direction = 3;

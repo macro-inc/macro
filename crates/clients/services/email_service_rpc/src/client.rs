@@ -4,8 +4,8 @@
 //!
 //! The channel's mTLS certificate is the caller's identity. Every call
 //! carries a deadline, zstd compression, the caller's trace context and a
-//! `rpc.client` span (`macro_rpc::client`). Reads, `Provision` and `Release`
-//! are retried while the service cannot be reached; `MailAdmin.Run` and
+//! `rpc.client` span (`macro_rpc::client`). Reads and `Release` are retried
+//! while the service cannot be reached; `Provision`, `MailAdmin.Run` and
 //! `DraftReplies.DraftAhead` are sent once.
 
 use std::time::Duration;
@@ -250,7 +250,9 @@ impl AgentMailboxes for EmailRpcClient {
     async fn provision(&self, agent: MacroUserIdStr<'static>) -> Result<(), EmailRpcError> {
         unary(
             method(AGENT_MAILBOXES, "Provision"),
-            Idempotency::Idempotent,
+            // Retrying after a lost reply would increment failure backoff
+            // attempts; the background reconciler retries failures instead.
+            Idempotency::Once,
             MAILBOX_TIMEOUT,
             convert::agent_request(&agent),
             |request| {
