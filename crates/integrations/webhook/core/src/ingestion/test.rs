@@ -3446,15 +3446,31 @@ async fn a_topic_without_registered_public_events_is_always_wanted() {
 }
 
 /// A topic no webhook names an event of is still wanted while an MCP Events
-/// subscription may want one of its events, so its records are not skipped.
+/// subscription may want one of its events, so its records are not skipped;
+/// a topic none of whose events it may want is still skipped.
 #[tokio::test]
 async fn a_public_topic_an_mcp_subscription_may_want_is_wanted_without_a_webhook() {
+    #[derive(Clone)]
+    struct MayWant(&'static str);
+    impl McpEventFanout for MayWant {
+        async fn fan_out(
+            &self,
+            _event: &NormalizedWebhookEvent,
+            _audience: &[String],
+        ) -> Result<usize, McpSubscriptionError> {
+            Ok(0)
+        }
+        fn may_want(&self, event_name: &str) -> bool {
+            event_name == self.0
+        }
+    }
     let service = service(
         MockAccessService::with_users(Vec::new()),
         MockRepository::new(Vec::new()),
         MockEnqueuer::default(),
     )
     .with_interest(Arc::new(Names(&[])))
-    .with_mcp_fanout(RecordingMcpFanout::default());
-    assert!(service.wants_public_topic("macro.email").await.unwrap());
+    .with_mcp_fanout(MayWant("passwords.access_request.resolved"));
+    assert!(service.wants_public_topic("macro.passwords").await.unwrap());
+    assert!(!service.wants_public_topic("macro.email").await.unwrap());
 }
