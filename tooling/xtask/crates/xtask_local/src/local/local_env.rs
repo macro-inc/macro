@@ -923,16 +923,6 @@ impl BootStubEnv {
         // (`anthropic::Config::dangrously_try_from_env`); a dummy satisfies the
         // loader, real model calls just fail.
         env.insert("ANTHROPIC_API_KEY".into(), "local-anthropic-key".into());
-        // the harness cognition module's MCP provider registry requires the
-        // pre-registered OAuth creds (Slack + GitHub) at boot.
-        env.insert(
-            "SLACK_MCP_CLIENT_ID".into(),
-            "local-slack-mcp-client".into(),
-        );
-        env.insert(
-            "SLACK_MCP_CLIENT_SECRET".into(),
-            "local-slack-mcp-secret".into(),
-        );
         // agent_harness_service serves this at `/.well-known/openai-apps-challenge`;
         // only OpenAI's verifier reads it.
         env.insert(
@@ -1008,6 +998,16 @@ impl BootStubEnv {
         // the pixel is inert locally.
         env.insert("META_PIXEL_ID".into(), "local-meta-pixel".into());
         env.insert("META_ACCESS_TOKEN".into(), "local-meta-access-token".into());
+        // Internal-RPC credentials. The stack issues each service its own
+        // leaf at stack-up and sets it on that container (`internal_rpc`),
+        // which wins over these; they only satisfy the loaders' presence.
+        for var in [
+            super::internal_rpc::CERTIFICATE_VAR,
+            super::internal_rpc::PRIVATE_KEY_VAR,
+            super::internal_rpc::CA_BUNDLE_VAR,
+        ] {
+            env.insert(var.into(), "local-internal-rpc-issued-per-container".into());
+        }
     }
 }
 

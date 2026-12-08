@@ -863,6 +863,10 @@ instead. The host's image does not read this directory (`NOT_IMAGE_INPUTS` in
 Deploy Observability run; it ships with the cluster's rendered manifests (the
 cluster's README).
 
+The connector service (Macro Connect, in its own AWS account) has its own
+dashboard and rule group, "Connector", in `connector.nix`, which also lists
+how its OTel instruments are named in Mimir.
+
 Nix provisions the `Macro` dashboard folder, a dev telemetry dashboard, and a
 CloudWatch database/Lambda dashboard. CloudWatch reads native metrics in Virginia;
 it does not replicate their history to Ohio, so these panels depend on Virginia

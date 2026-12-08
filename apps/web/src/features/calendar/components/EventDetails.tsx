@@ -589,7 +589,6 @@ export function EventDetails(props: {
             </span>
             <div class="-my-1.5 min-w-0">
               <CalendarCallSummary
-                showMark={false}
                 flush
                 choice={meeting().kind}
                 call={meeting()}

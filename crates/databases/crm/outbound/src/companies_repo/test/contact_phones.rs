@@ -173,6 +173,120 @@ async fn phone_writes_refuse_other_teams_and_hidden_people_and_keep_import_sourc
     Ok(())
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn editing_first_phone_keeps_caller_order_and_appends_follow(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::contact_phones::{ContactPhonesRepository, PhoneSource};
+    use phone_number::PhoneNumber;
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, OWNER).await?;
+    let company = insert_company(&pool, team, true, &["order.example.com"]).await?;
+    let contact = insert_contact(&pool, company, "person@order.example.com").await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+
+    let first_old = PhoneNumber::parse("+1 202 555 0143").unwrap();
+    let second = PhoneNumber::parse("+1 202 555 0192").unwrap();
+    let first_edited = PhoneNumber::parse("+1 202 555 0195").unwrap();
+    let third = PhoneNumber::parse("+1 202 555 0177").unwrap();
+    let appended = PhoneNumber::parse("+1 202 555 0101").unwrap();
+
+    // Seed an initial manual number followed by a CSV-imported number.
+    repo.set_contact_phones(&team, &contact, &[first_old], false)
+        .await?;
+    assert_eq!(
+        repo.add_contact_phones(&team, &[(contact, second.clone())], PhoneSource::Csv, false)
+            .await?,
+        1
+    );
+
+    // Replacing the first number in place must keep it first (even though it
+    // sorts after the second lexicographically) and preserve the kept CSV source.
+    let edited = repo
+        .set_contact_phones(
+            &team,
+            &contact,
+            &[first_edited.clone(), second.clone()],
+            false,
+        )
+        .await?
+        .unwrap();
+    assert_eq!(
+        edited
+            .iter()
+            .map(|p| (p.phone.as_str(), p.source))
+            .collect::<Vec<_>>(),
+        vec![
+            ("+12025550195", PhoneSource::Manual),
+            ("+12025550192", PhoneSource::Csv),
+        ]
+    );
+    assert_eq!(
+        repo.get_contact_detail_for_team(&team, &contact, false)
+            .await?
+            .unwrap()
+            .contact
+            .phones,
+        ["+12025550195", "+12025550192"]
+    );
+    assert_eq!(
+        repo.get_contact_by_email_for_team(&team, "person@order.example.com", false)
+            .await?
+            .unwrap()
+            .phones,
+        ["+12025550195", "+12025550192"]
+    );
+    assert_eq!(
+        repo.list_contacts_for_company(&team, &company, false)
+            .await?[0]
+            .phones,
+        ["+12025550195", "+12025550192"]
+    );
+
+    // A replace of three numbers keeps the exact client order even when not
+    // sorted lexicographically.
+    let three = repo
+        .set_contact_phones(
+            &team,
+            &contact,
+            &[second.clone(), third.clone(), first_edited.clone()],
+            false,
+        )
+        .await?
+        .unwrap();
+    assert_eq!(
+        three.iter().map(|p| p.phone.as_str()).collect::<Vec<_>>(),
+        vec!["+12025550192", "+12025550177", "+12025550195"]
+    );
+
+    // Appending immediately after a replace places the new number last, even
+    // when it sorts lexicographically before existing numbers.
+    assert_eq!(
+        repo.add_contact_phones(
+            &team,
+            &[(contact, appended.clone())],
+            PhoneSource::Csv,
+            false
+        )
+        .await?,
+        1
+    );
+    let after_append = repo.contact_phones(&team, &contact, false).await?.unwrap();
+    assert_eq!(
+        after_append
+            .iter()
+            .map(|p| p.phone.as_str())
+            .collect::<Vec<_>>(),
+        vec![
+            "+12025550192",
+            "+12025550177",
+            "+12025550195",
+            "+12025550101"
+        ]
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn phone_rollout_uses_one_global_identity_and_fails_closed() {
     use crm_core::contact_phones::{

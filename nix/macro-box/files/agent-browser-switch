@@ -6,7 +6,8 @@
 #
 # It asks by writing <request>, which root's
 # `macro-agent-browser-switch.path` (`PathChanged`) answers by restarting
-# the browser; root reads nothing from it and never writes, renames or
+# the browser if it runs (one that hasn't started yet starts on what is
+# published then); root reads nothing from it and never writes, renames or
 # removes it, so the agent can only restart its own browser. From a
 # residential IP it asks at once: to direct (its forwarder is gone), and
 # to another country, whose exit already changed, so the browser's time

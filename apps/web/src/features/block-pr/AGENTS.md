@@ -23,7 +23,7 @@ components unrouted and agent-session Changes behavior independent.
 - Always render review threads fully expanded, including outdated comments; keep passive one-line metadata and file anchors above content.
 - Timeline entries mount only near the viewport; an entry the person pressed or focused stays mounted. Keep entry state that must outlive that in the page model.
 - Prefer current then original comment anchors, respect known diff sides and reject ambiguous hunks; reuse shared captured excerpts and DiffExcerpt instead of fetching another patch.
-- Render GitHub bodies through normalizeGithubMarkdown and StaticMarkdown; validate saved destinations with getAllowedHttpUrl.
+- Render GitHub bodies via normalizeGithubMarkdown/StaticMarkdown in `PrMarkdownContext`; validate saved destinations with getAllowedHttpUrl.
 
 ## Checks
 

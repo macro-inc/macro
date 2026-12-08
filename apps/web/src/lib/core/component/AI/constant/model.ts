@@ -33,7 +33,7 @@ export type TModel = Model;
 
 /**
  * Retired model ids and the model each one became. Mirrors the backend's
- * `chat::domain::models::RETIRED_MODELS`, which upgrades the same ids when a
+ * `agent_loop::current_model` (release channels), which upgrades the same ids when a
  * stale client sends one; this copy lets saved chats and drafts open on the
  * replacement instead of the default.
  */

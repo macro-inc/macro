@@ -14,6 +14,8 @@ steps to add one: [Typed RPC services](../../../../docs/development/rpc.md).
 - A unary deadline covers every attempt. A stream's `grpc-timeout` bounds the
   whole stream, so a long-lived stream sends none; the server's
   `request_timeout` caps only how long a call takes to start answering.
+  `caller_deadline` reads the deadline from when the call arrived, and
+  `bounded` drops the stream at that deadline even if the client stops reading.
 - tonic answers its own timeout `CANCELLED`; the deadline layer answers
   `DEADLINE_EXCEEDED`, and the client reads `CANCELLED` after its own deadline
   as a deadline too.
@@ -21,7 +23,10 @@ steps to add one: [Typed RPC services](../../../../docs/development/rpc.md).
   every call on one connection. `max_concurrent_streams` bounds a connection;
   a service bounds its own expensive work.
 - A stop drains connections: a stream that lasts as long as its caller wants
-  must end at `Draining` (`end_on_drain`), or the stop waits on it.
+  should end promptly at `Draining` (`end_on_drain`).
+  The server ends its built-in health watches and reflection streams on drain.
+  It drops any connection still open after `max_connection_age_grace`
+  (30 seconds by default). The same grace applies to aged connections.
 - `RpcServer::set_serving` reports a service's readiness on `grpc.health.v1`.
 - A bidirectional call's outgoing stream is wrapped `Sync`; tonic's call
   future is not provably `Send` otherwise.
@@ -31,3 +36,6 @@ steps to add one: [Typed RPC services](../../../../docs/development/rpc.md).
   nobody.
 - Keep `report_certificate_expiry`'s value for the service's life: dropping
   it stops the expiry gauge.
+- Load CA-signed credentials at service startup with
+  `tls::InternalRpcCredentials::load`. Use the `test-support` feature for a
+  scenario's in-memory CA and leaves.

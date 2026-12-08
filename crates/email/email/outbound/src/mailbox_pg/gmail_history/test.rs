@@ -38,6 +38,26 @@ async fn history_advancement_and_child_work_commit_atomically_and_reject_stale_r
     .await
     .unwrap();
     assert_eq!(cursor, "20");
+    let rows = sqlx::query_scalar!(
+        "SELECT payload FROM email_mailbox_lifecycle_outbox WHERE link_id=$1 ORDER BY id",
+        link
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 1);
+    let effect: InboxLifecycleEffect = serde_json::from_value(rows[0].clone()).unwrap();
+    assert!(
+        matches!(effect, InboxLifecycleEffect::GmailHistoryBatch { work: items } if items == work),
+        "expected a single batched effect preserving all items"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn history_commit_chunks_large_batches_and_omits_empty_work(db: PgPool) {
+    let (repo, link) = setup(&db).await;
+
+    repo.commit_history(link, "10", "15", &[]).await.unwrap();
     let count = sqlx::query_scalar!(
         "SELECT count(*) FROM email_mailbox_lifecycle_outbox WHERE link_id=$1",
         link
@@ -45,7 +65,54 @@ async fn history_advancement_and_child_work_commit_atomically_and_reject_stale_r
     .fetch_one(&db)
     .await
     .unwrap();
-    assert_eq!(count, Some(2));
+    assert_eq!(count, Some(0));
+
+    let total = GMAIL_HISTORY_BATCH_SIZE * 2 + 50;
+    let work: Vec<HistoryWork> = (0..total)
+        .map(|i| match i % 3 {
+            0 => HistoryWork::Upsert {
+                provider_id: format!("msg-{i}"),
+            },
+            1 => HistoryWork::Delete {
+                provider_id: format!("msg-{i}"),
+            },
+            _ => HistoryWork::Labels {
+                provider_id: format!("msg-{i}"),
+            },
+        })
+        .collect();
+
+    repo.commit_history(link, "15", "20", &work).await.unwrap();
+
+    let payloads = sqlx::query_scalar!(
+        "SELECT payload FROM email_mailbox_lifecycle_outbox WHERE link_id=$1 ORDER BY id",
+        link
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(payloads.len(), 3);
+
+    let mut chunks = Vec::new();
+    for payload in payloads {
+        match serde_json::from_value::<InboxLifecycleEffect>(payload).unwrap() {
+            InboxLifecycleEffect::GmailHistoryBatch { work } => chunks.push(work),
+            other => panic!("expected gmail_history_batch, got {other:?}"),
+        }
+    }
+    let expected_chunks: Vec<Vec<HistoryWork>> = work
+        .chunks(GMAIL_HISTORY_BATCH_SIZE)
+        .map(<[HistoryWork]>::to_vec)
+        .collect();
+    // Same-millisecond UUIDv7 ids can order arbitrarily, so compare chunks
+    // independently of row id order.
+    chunks.sort_by_key(|chunk| {
+        expected_chunks
+            .iter()
+            .position(|expected| expected == chunk)
+            .unwrap_or(usize::MAX)
+    });
+    assert_eq!(chunks, expected_chunks);
 }
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn failed_cursor_commit_rolls_back_every_journaled_child(db: PgPool) {

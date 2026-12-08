@@ -192,7 +192,8 @@ async fn send_chat_message_inner(
     // model retired still sends the old id, which runs on its replacement.
     // Enforce the user's entitlement here: free users get the free model;
     // professional users get everything.
-    let model = ai_chat_core::models::current_model(&request.model).to_owned();
+    let model =
+        agent_loop::current_model(&request.model, ai_chat_core::models::CHAT_MODELS).to_owned();
     if !model_access.has_access(&model) {
         return Err(ChatMessageError {
             error: format!("No access to model {model}"),

@@ -1,3 +1,5 @@
+import { DEFAULT_LANGUAGE } from '@app/lib/i18n';
+import { formatDuration } from '@core/util/duration';
 import CalendarBlank from '@icon/system/regular/calendar-blank.svg';
 import CalendarCheck from '@icon/system/regular/calendar-check.svg';
 import Copy from '@icon/system/regular/copy.svg';
@@ -160,7 +162,7 @@ export function EventReview(props: {
           </dl>
           <dl class="mt-1 grid gap-x-8 gap-y-3 sm:grid-cols-2">
             <ReviewValue label="Duration">
-              {describeBookingValue(props.draft.durationMinutes, MINUTE_UNITS)}
+              {formatDuration(props.draft.durationMinutes, DEFAULT_LANGUAGE)}
             </ReviewValue>
             <ReviewValue label="Status">
               {props.active && !props.draft.requiresConfirmation

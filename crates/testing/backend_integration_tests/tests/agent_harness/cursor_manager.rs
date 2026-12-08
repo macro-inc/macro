@@ -12,6 +12,7 @@ use agent_harness_outbound::cursor::{
     CURSOR_PROVIDER, CursorApiKeys, CursorContainerManager, keys::ResolvedCursorConfig,
     pipe::PipeSender,
 };
+use agent_session_core::agent_defaults::AgentDefaults;
 use agent_session_core::coding_preferences::CodingPreferences;
 use agent_session_core::error::Result as SessionResult;
 use agent_session_core::{
@@ -328,6 +329,21 @@ impl AgentSessionRepo for StubSessions {
         _preferences: CodingPreferences,
     ) -> SessionResult<()> {
         unimplemented!("coding preferences are read when a session opens")
+    }
+
+    async fn user_agent_defaults(
+        &self,
+        _owner: &MacroUserIdStr<'static>,
+    ) -> SessionResult<AgentDefaults> {
+        unimplemented!("conversation defaults are read by the composer")
+    }
+
+    async fn set_user_agent_defaults(
+        &self,
+        _owner: &MacroUserIdStr<'static>,
+        _defaults: AgentDefaults,
+    ) -> SessionResult<()> {
+        unimplemented!("conversation defaults are read by the composer")
     }
 
     async fn list_queued_actions(
