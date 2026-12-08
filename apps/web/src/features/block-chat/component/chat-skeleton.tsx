@@ -1,16 +1,27 @@
 import { Skeleton } from '@ui/components/Skeleton';
 
-/** An AI chat while it loads: messages above the composer. */
+/** A legacy chat while its messages and continuation panel load. */
 export function ChatSkeleton() {
   return (
     <Skeleton.Root
       label="Loading chat"
-      class="mx-auto flex size-full max-w-3xl flex-col justify-end overflow-hidden pb-3"
+      class="flex size-full min-h-0 flex-col justify-end overflow-hidden touch:pt-[calc(var(--mobile-content-inset-top,0)+0.5rem)] touch:pb-(--mobile-content-inset-bottom)"
     >
-      <Skeleton.List variant="message" count={4} />
-      <div class="px-3 pt-2">
-        <Skeleton.Box radius="xl" class="h-24 w-full" />
-      </div>
+      <span class="px-2">
+        <span class="mx-auto flex w-full max-w-3xl flex-col gap-4 px-2 py-4">
+          <Skeleton.Box radius="xl" class="h-9 w-2/5 self-end" />
+          <Skeleton.Text widths={['2/3', '2/5']} />
+        </span>
+      </span>
+      <span class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-3 touch:px-(--mobile-chrome-gutter) touch:pb-0">
+        <span class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-edge-muted px-4 py-3">
+          <Skeleton.Text
+            widths={['1/2', '4/5']}
+            class="min-w-0 flex-1 basis-60"
+          />
+          <Skeleton.Box radius="full" class="h-8 w-32" />
+        </span>
+      </span>
     </Skeleton.Root>
   );
 }

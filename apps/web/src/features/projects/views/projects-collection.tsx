@@ -553,7 +553,10 @@ export function ProjectsCollection(props: {
           when={ready()}
           fallback={
             <Show when={savedViews?.draft.view().kind === 'loading'}>
-              <ProjectRowsSkeleton label="Loading view" />
+              <ProjectRowsSkeleton
+                label="Loading view"
+                class="px-2 mobile:px-1"
+              />
             </Show>
           }
         >

@@ -7,6 +7,7 @@ import type {
 import { Skeleton } from '@ui';
 import { createSignal, type ParentProps, Suspense } from 'solid-js';
 import { createFocusRequest } from '../Thread/focus-request';
+import { ThreadRepliesContainer } from '../Thread/ThreadRepliesContainer';
 import { getVisibleReplyCount } from '../Thread/utils/thread-reply-indicator-helpers';
 import { StandaloneThreadContext } from './context';
 
@@ -20,7 +21,12 @@ export function Root(props: RootProps) {
   return (
     <Suspense
       fallback={
-        <Skeleton.List label="Loading thread" variant="message" count={2} />
+        <Skeleton.Root label="Loading thread" class="block">
+          <Skeleton.List variant="channel-message" count={1} />
+          <ThreadRepliesContainer>
+            <Skeleton.List variant="channel-message" count={1} />
+          </ThreadRepliesContainer>
+        </Skeleton.Root>
       }
     >
       <RootInner {...props} />

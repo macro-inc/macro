@@ -1,6 +1,10 @@
-import { Skeleton } from '@ui/components/Skeleton';
+import { SoupListSkeleton } from '@app/features/next-soup/soup-view/soup-list-skeleton';
 
-/** A folder before its contents load: its header and file rows. */
+/** A folder before its contents load, at the soup list's row geometry. */
 export function ProjectBlockSkeleton() {
-  return <Skeleton.Pane label="Loading folder" count={8} />;
+  return (
+    <div class="size-full overflow-hidden touch:pt-(--mobile-content-inset-top)">
+      <SoupListSkeleton label="Loading folder" count={6} />
+    </div>
+  );
 }

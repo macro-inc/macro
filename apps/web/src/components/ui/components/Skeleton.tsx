@@ -377,20 +377,40 @@ function Row(props: SkeletonRowProps) {
   );
 }
 
-export type SkeletonListVariant = 'nav' | 'entity' | 'message' | 'thread';
+export type SkeletonListVariant =
+  | 'nav'
+  | 'entity'
+  | 'message'
+  | 'channel-message'
+  | 'thread';
 
 export type SkeletonListProps = SkeletonPresetProps & {
   count?: number;
   variant?: SkeletonListVariant;
 };
 
-function MessageRow() {
+const MESSAGE_WIDTHS: readonly SkeletonWidth[] = ['2/3', '2/5', '3/4', '1/2'];
+
+function MessageRow(props: { index: number; channel: boolean }) {
   return (
-    <span class="flex gap-2 px-4 py-2">
-      <Circle size={8} />
-      <span class="flex min-w-0 flex-1 flex-col">
-        <Line size="sm" width={112} />
-        <Text lines={2} size="sm" />
+    <span
+      class={cn(
+        'flex gap-2',
+        props.channel
+          ? 'pt-(--regular-message-padding-t) pr-2 pb-2 pl-(--message-padding-x)'
+          : 'px-4 py-2'
+      )}
+    >
+      <Circle
+        size={8}
+        class={props.channel ? 'size-(--user-icon-width)' : undefined}
+      />
+      <span class="flex min-w-0 flex-1 flex-col gap-1">
+        <Line size="xs" width={props.index % 2 === 0 ? 96 : 72} />
+        <Line width={MESSAGE_WIDTHS[props.index % MESSAGE_WIDTHS.length]} />
+        <Show when={props.index % MESSAGE_WIDTHS.length === 2}>
+          <Line width="1/3" />
+        </Show>
       </span>
     </span>
   );
@@ -422,10 +442,15 @@ function List(props: SkeletonListProps) {
             when={variant() === 'nav' || variant() === 'entity'}
             fallback={
               <Show
-                when={variant() === 'message'}
+                when={
+                  variant() === 'message' || variant() === 'channel-message'
+                }
                 fallback={<ThreadRow index={index} />}
               >
-                <MessageRow />
+                <MessageRow
+                  index={index}
+                  channel={variant() === 'channel-message'}
+                />
               </Show>
             }
           >
@@ -601,7 +626,10 @@ function PageSheet() {
 
 /** A document in its reading column: title, property pills, paragraphs. */
 function DocPage(
-  props: SkeletonPresetProps & { variant?: SkeletonDocPageVariant }
+  props: SkeletonPresetProps & {
+    variant?: SkeletonDocPageVariant;
+    wide?: boolean;
+  }
 ) {
   const variant = () => props.variant ?? 'md';
   return (
@@ -612,17 +640,16 @@ function DocPage(
       class={cn('size-full min-h-0 overflow-hidden', props.class)}
     >
       <Show when={variant() === 'md'}>
-        <span class="mx-auto flex w-full max-w-3xl flex-col px-6 pt-10">
-          <Line size="title" width="1/2" />
-          <span class="mt-3 flex gap-2">
-            <Box radius="full" class="h-6 w-20" />
-            <Box radius="full" class="h-6 w-24" />
-            <Box radius="full" class="h-6 w-16" />
-          </span>
-          <span class="mt-6 flex flex-col gap-4">
-            <Text lines={4} size="base" />
-            <Text lines={3} size="base" />
-            <Text lines={4} size="base" />
+        <span class={cn('block', props.wide ? 'markdown-wide-gutter' : 'px-6')}>
+          <span
+            class={cn(
+              'mx-auto flex flex-col gap-3 pt-12 touch:pt-6',
+              !props.wide && 'markdown-reading-column'
+            )}
+          >
+            <Line size="title" width="2/5" />
+            <Text widths={['4/5', '3/4', '1/2']} />
+            <Text widths={['3/4', '2/5']} />
           </span>
         </span>
       </Show>

@@ -764,12 +764,12 @@ five to ten seconds after the reconnect, with no reload and without leaving
 Mail.
 
 When switching email tabs or inboxes, the list shows current-query cached results
-or a scoped `Loading email` spinner until they arrive—not the previous tab's rows
-under the new heading. Active searches also hide retained results and show loading
-while selected tag sets are pending. Background refreshes retain the current list.
+or a row skeleton while the new results load. Active searches also hide retained
+results and show the skeleton while selected tag sets are pending. Background
+refreshes retain the current list.
 
 While the search field has words the list shows only search states: no Watch
-tutorial row (nor with an `in:` alone), a spinner while the search runs (from the first character), and
+tutorial row (nor with an `in:` alone), a row skeleton while the search runs, and
 `No results` when nothing matches, naming the view an `in:` filter narrowed it
 to. `Load More` appears under result
 rows. A page that adds no row (an alias, saved view or client-side filter drops

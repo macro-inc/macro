@@ -212,8 +212,9 @@ Reuse `Button`, `Input`, `InputGroup`, `Tabs`, `ComposerSurface`, `menu-surface`
 `elevated-surface` instead of introducing one-off surface styling. Every menu,
 popover, floating toolbar, and editor panel (including the Figma, PowerPoint,
 and Photoshop editors) floats on `menu-surface`; dialogs open through `Dialog`.
-Loading states use the shared shimmer, and each view's skeleton shows the same
-one-row header as the loaded view, with its tabs and controls as placeholders.
+Loading states use the shared Skeleton, with content aligned to the loaded
+view. List view skeletons show the same one-row header, with tabs and controls
+as placeholders.
 Settings
 cards inherit `ComposerSurface` through `SettingsSurface`. Use the shared surface; do not
 add diagonal reflections, dark inset shading, or custom shadows.

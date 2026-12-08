@@ -89,7 +89,14 @@ function Sidebar(props: {
           />
         )}
       </Show>
-      {props.children ?? <Rows label={`Loading ${props.title}`} class="mt-3" />}
+      {props.children ?? (
+        <ViewSidebar.Content class="overflow-hidden">
+          <Rows
+            label={`Loading ${props.title}`}
+            class="gap-(--sidebar-row-gap)"
+          />
+        </ViewSidebar.Content>
+      )}
     </ViewShell.Aside>
   );
 }

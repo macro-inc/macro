@@ -2,9 +2,9 @@ import { ViewSkeleton } from '@app/components/view-shell/ViewSkeleton';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useNavigate } from '@app/lib/split-router';
 import { homeSplitRoute } from '@app/routes/routes';
-import { ChannelLoading } from '@channel/Channel/ChannelLoading';
 import { enableWhatsappLinked } from '@core/constant/featureFlags';
 import { lazy } from '@core/util/lazy';
+import { Skeleton } from '@ui';
 import { type JSX, onMount, Show, Suspense } from 'solid-js';
 import { ExternalChatHeader } from './components/chat-header';
 
@@ -21,8 +21,13 @@ export function ExternalChatSkeleton(props: { leading?: JSX.Element } = {}) {
         share={<ViewSkeleton.Control control="Share" />}
         details={<ViewSkeleton.Control control={1} />}
       />
-      <div class="flex min-h-0 flex-1 flex-col touch:[--mobile-content-inset-top:0px]">
-        <ChannelLoading />
+      <div class="flex min-h-0 flex-1 items-end justify-center overflow-hidden px-2 pb-4 touch:pb-(--mobile-content-inset-bottom)">
+        <Skeleton.List
+          label="Loading conversation"
+          variant="channel-message"
+          count={3}
+          class="macro-message-width"
+        />
       </div>
     </div>
   );

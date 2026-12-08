@@ -621,8 +621,9 @@ the shimmer.
   Changing the composer mode does not filter the sidebar.
   Selecting a row opens its own mode; Shift-click opens it in a new split.
   Switching conversations keeps the sidebar mounted (no reload or scroll reset)
-  and moves the selection at once; the pane shows a skeleton until the next
-  conversation has loaded. Verify by tagging the workspace and row nodes and
+  and moves the selection at once. While the next conversation loads, the
+  skeleton uses the transcript and composer widths of the session pane.
+  Verify by tagging the workspace and row nodes and
   checking they survive the click. Selecting the open conversation again does
   not remount it.
   Switching to **Agents**, **Routines**, or **Archived** changes only the destination,

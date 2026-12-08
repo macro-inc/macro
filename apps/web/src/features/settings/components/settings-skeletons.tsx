@@ -1,5 +1,6 @@
 import { Skeleton } from '@ui/components/Skeleton';
-import { For, Show } from 'solid-js';
+import { For, Show, useContext } from 'solid-js';
+import { SettingsPageLayout, SettingsSheetContext } from '../primitives';
 
 /**
  * Rows at the settings row geometry (56px, `px-4`): an optional leading icon
@@ -66,30 +67,21 @@ export function SettingsSelectSkeleton(props: { label: string }) {
 }
 
 /**
- * A settings page while it loads: the page column, its title, and two
- * section cards of rows.
+ * A settings page while it loads, in the same column as the content.
  */
 export function SettingsPageSkeleton(props: { label?: string }) {
+  const inSheet = useContext(SettingsSheetContext);
   return (
-    <Skeleton.Root
-      label={props.label ?? 'Loading settings'}
-      class="h-full min-h-0 overflow-hidden bg-panel"
-    >
-      <span class="mx-auto flex w-full max-w-[960px] flex-col px-12 pt-8 pb-24 touch:px-5 touch:pt-[calc(var(--mobile-content-inset-top,0px)+2rem)]">
-        <Skeleton.Line size="title" width={192} />
-        <span class="mt-6 flex flex-col gap-8">
-          <For each={[3, 2]}>
-            {(count) => (
-              <span class="flex flex-col">
-                <Skeleton.Line size="base" width={128} class="mb-2" />
-                <span class="rounded-xl border border-edge-muted">
-                  <SettingsRowsSkeleton count={count} control="toggle" />
-                </span>
-              </span>
-            )}
-          </For>
+    <SettingsPageLayout>
+      <Skeleton.Root label={props.label ?? 'Loading settings'}>
+        <Show when={!inSheet}>
+          <Skeleton.Line size="title" width={160} class="mb-6" />
+        </Show>
+        <Skeleton.Line size="base" width={112} class="mb-2" />
+        <span class="block rounded-xl border border-edge-muted">
+          <SettingsRowsSkeleton count={3} control="none" />
         </span>
-      </span>
-    </Skeleton.Root>
+      </Skeleton.Root>
+    </SettingsPageLayout>
   );
 }

@@ -36,7 +36,7 @@ import {
 } from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
 import { createEnterOwningControl } from '../util/createEnterOwningControl';
-import { markdownWideMode } from '../wide-mode';
+import { isMarkdownWide, markdownWideMode } from '../wide-mode';
 import { DocumentDiscussion } from './DocumentDiscussion';
 import { InlineTaskGithubPullRequests } from './InlineTaskGithubPullRequests';
 import { InlineTaskProperties } from './InlineTaskProperties';
@@ -149,8 +149,7 @@ export function Notebook(props: {
     return CommentLayoutMode.xs;
   });
 
-  const isWide = () => markdownWideMode() && !isMobile();
-  const columnLayout = () => `${layoutMode()}:${isWide()}`;
+  const columnLayout = () => `${layoutMode()}:${isMarkdownWide()}`;
 
   // Switching layout mode or wide mode resizes the text column and reflows the
   // document under an unchanged scrollTop; the first comment on a document
@@ -313,13 +312,13 @@ export function Notebook(props: {
     if (mode === CommentLayoutMode.md) return `${shared} px-8 ${gap}`;
     // Beside margin comments (or their rail) the margin below assumes a pane
     // holding only the text, so it would take width from the text instead.
-    if (!isWide() || mode === CommentLayoutMode.xs)
+    if (!isMarkdownWide() || mode === CommentLayoutMode.xs)
       return `${shared} px-6 ${gap}`;
     // Wide mode's margin grows with the pane up to 64px, room for the outline
     // in the left gutter. It never drops below the standard padding, and while
     // the pane is narrower than the standard column plus that margin the text
     // keeps the standard width, so the column only widens as the pane does.
-    return `${shared} px-[clamp(1.5rem,calc((100%_-_48rem)/2),4rem)] ${gap}`;
+    return `${shared} markdown-wide-gutter ${gap}`;
   });
 
   const contentDivClasses = createMemo(() => {
@@ -327,7 +326,7 @@ export function Notebook(props: {
     // A zero basis keeps WebKit from sizing the column by the max-content width
     // of its text, which it recomputes slowly for long unbroken runs.
     // Wide mode lifts the reading column's cap so it fills the pane.
-    const maxWidth = isWide() ? '' : 'max-w-3xl';
+    const maxWidth = isMarkdownWide() ? '' : 'markdown-reading-column';
     const shared = `grow basis-0 ${maxWidth} pt-12 touch:pt-6 min-w-0`;
     switch (mode) {
       case CommentLayoutMode.lg:

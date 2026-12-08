@@ -1,9 +1,11 @@
 import { Skeleton } from '@ui/components/Skeleton';
+import { cn } from '@ui/utils/classname';
 import { For, Match, Switch } from 'solid-js';
 import type { TasksViewState } from './types';
 
 const BAR_OFFSETS = ['8%', '22%', '4%', '34%', '16%', '28%'];
 const BAR_WIDTHS = ['30%', '18%', '42%', '24%', '36%', '20%'];
+const TASK_TITLE_WIDTHS = [144, 208, 128, 176, 112, 192];
 
 /** A timeline before its rows arrive: a label column and a bar per row. */
 export function GanttSkeleton(props: { label: string; rows?: number }) {
@@ -39,15 +41,35 @@ export function GanttSkeleton(props: { label: string; rows?: number }) {
   );
 }
 
-/** Task rows before the first page: checkbox, title and meta at the row height. */
-export function TaskRowsSkeleton(props: { label?: string; count?: number }) {
+/** Task rows before the first page, or inside the list once its frame exists. */
+export function TaskRowsSkeleton(props: { insideList?: boolean }) {
   return (
-    <Skeleton.List
-      label={props.label ?? 'Loading tasks'}
-      count={props.count ?? 8}
-      variant="entity"
-      class="min-h-0 flex-1 overflow-hidden px-2"
-    />
+    <Skeleton.Root
+      label="Loading tasks"
+      class={cn(
+        'min-h-0 flex-1 overflow-hidden',
+        !props.insideList && '@container/u-list pt-1 touch:pt-0'
+      )}
+    >
+      <div
+        class={cn(
+          !props.insideList && 'px-2 @min-[640px]/u-list:px-3 mobile:px-1'
+        )}
+      >
+        <For each={TASK_TITLE_WIDTHS}>
+          {(width) => (
+            <div class="mx-1 flex min-h-10 min-w-0 items-center gap-2 px-2 mobile:mx-0 mobile:min-h-11">
+              <Skeleton.Box radius="sm" class="size-4" />
+              <Skeleton.Circle size={4} />
+              <div class="min-w-0 flex-1">
+                <Skeleton.Line size="sm" width={width} class="max-w-full" />
+              </div>
+              <Skeleton.Line size="xs" width={40} />
+            </div>
+          )}
+        </For>
+      </div>
+    </Skeleton.Root>
   );
 }
 
