@@ -37,6 +37,31 @@ function equalSnapshot(value: unknown, previous: unknown): boolean {
 }
 
 /**
+ * Reconciles one projected value into a store of its own: while the source
+ * answers new objects with the same id, the result keeps its identity and
+ * only changed fields notify their readers.
+ */
+export function createProjectedValue<T, U>(
+  item: Accessor<T>,
+  project: (item: T) => U
+): Accessor<U> {
+  let previous: U | undefined;
+  const [state, setState] = createStore<{ value: U | undefined }>({
+    value: undefined,
+  });
+  createComputed(() => {
+    // Own the projection: reconciliation must never mutate a source query.
+    const next = snapshot(project(item()));
+    if (equalSnapshot(next, previous)) return;
+    previous = next;
+    untrack(() =>
+      setState('value', reconcile(next, { key: 'id', merge: true }))
+    );
+  });
+  return () => state.value as U;
+}
+
+/**
  * Tracks and reconciles each projected item independently, retaining keyed identity.
  *
  * Soup row projection over records a query has already read; it does not read
@@ -47,22 +72,9 @@ export function createKeyedProjection<T, K, U>(
   key: (item: T, index: number) => K,
   project: (item: T) => U
 ): Accessor<U[]> {
-  const cells = keyArray(items, key, (item) => {
-    let previous: U | undefined;
-    const [state, setState] = createStore<{ value: U | undefined }>({
-      value: undefined,
-    });
-    createComputed(() => {
-      // Own the projection: reconciliation must never mutate a source query.
-      const next = snapshot(project(item()));
-      if (equalSnapshot(next, previous)) return;
-      previous = next;
-      untrack(() =>
-        setState('value', reconcile(next, { key: 'id', merge: true }))
-      );
-    });
-    return () => state.value as U;
-  });
+  const cells = keyArray(items, key, (item) =>
+    createProjectedValue(item, project)
+  );
   return createMemo(() => cells().map((cell) => cell()), undefined, {
     equals: (previous, next) =>
       previous.length === next.length &&
