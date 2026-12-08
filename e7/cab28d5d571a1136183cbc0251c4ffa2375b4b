@@ -1,0 +1,21 @@
+crates/ai/routines/scheduled_action/outbound/src/pg_cascade.rs
+  s_46b25d283ea5d8::t_704142d840691e 470-475
+.sqlx/query-5924eccb0be3b0316b06c7105dc5b9319830a930b0f59ca8ad2503c383ce2387.json
+  s_46b25d283ea5d8::t_2e4ad41fe701a2 3,22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e7cab28d5d571a1136183cbc0251c4ffa2375b4b",
+  "prompts": {},
+  "sessions": {
+    "s_46b25d283ea5d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6fbac81-eba5-4f01-b25c-110cb17aef21",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
