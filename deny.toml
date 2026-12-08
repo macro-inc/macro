@@ -235,6 +235,7 @@ deny = [
     "calendar_service",          # HTTP server span export tests only (dev-dependency)
     "channels_inbound",          # Dev logging only
     "code_execution_outbound",   # Deno exit span field tests only (dev-dependency)
+    "connection_gateway",        # stale_connections CLI filters dependency logs and writes diagnostics to stderr
     "connection_gateway_client", # HTTP trace propagation wire tests only (dev-dependency)
     "connectors_outbound",       # Pipedream proxy span redaction tests only (dev-dependency)
     "macrod",                    # Standalone daemon logging setup
