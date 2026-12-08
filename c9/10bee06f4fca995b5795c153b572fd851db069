@@ -1,0 +1,23 @@
+apps/web/src/features/block-agent/state/pinned-prompt.test.ts
+  s_96e901cbaa7e23::t_b95da7da63a3e0 52-69
+apps/web/src/features/block-agent/state/pinned-prompt.ts
+  s_96e901cbaa7e23::t_c142c31c866afe 14-16,33-37
+apps/web/src/features/block-agent/ui/PinnedPrompt.tsx
+  s_96e901cbaa7e23::t_c142c31c866afe 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c910bee06f4fca995b5795c153b572fd851db069",
+  "prompts": {},
+  "sessions": {
+    "s_96e901cbaa7e23": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "999cb10e-568a-457c-a4a6-3190b44a8f81",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
