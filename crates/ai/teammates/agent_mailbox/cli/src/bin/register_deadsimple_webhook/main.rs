@@ -1,13 +1,14 @@
 //! Register the account-wide message.received webhook for one environment.
 
 mod inbound;
+mod outbound;
 
 use std::{
     io::{self, IsTerminal},
-    process::{Command, ExitCode},
+    process::ExitCode,
 };
 
-use agent_mailbox_outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
+use agent_mailbox_outbound::deadsimple::{DeadSimple, MailboxOwner};
 use clap::Parser;
 use service_urls::{DeadSimpleApiUrl, EmailServiceUrl};
 
@@ -57,7 +58,7 @@ async fn run(cli: Cli) -> Result<Outcome, &'static str> {
         return Ok(Outcome::Refused);
     }
 
-    let api_key = load_api_key(target.doppler_config)?;
+    let api_key = outbound::load_api_key(target.doppler_config)?;
     let provider = DeadSimple::new(
         target.provider.as_str(),
         api_key,
@@ -75,36 +76,4 @@ async fn run(cli: Cli) -> Result<Outcome, &'static str> {
         )
         .map_err(|_| "Could not write the registration result.")?;
     Ok(Outcome::Success)
-}
-
-fn load_api_key(config: &str) -> Result<ApiKey, &'static str> {
-    // Only the selected config is read. Capture both streams so even Doppler's
-    // error or debug output cannot reach the terminal.
-    let output = Command::new("doppler")
-        .args([
-            "secrets",
-            "get",
-            "DEADSIMPLE_API_KEY",
-            "--plain",
-            "--silent",
-            "--no-check-version",
-            "--project",
-            "email-service",
-            "--config",
-            config,
-        ])
-        .env_remove("DOPPLER_CONFIG")
-        .env_remove("DOPPLER_PROJECT")
-        .output()
-        .map_err(|_| "Could not run Doppler. Install the Doppler CLI and authenticate.")?;
-    if !output.status.success() {
-        return Err("Could not read DEADSIMPLE_API_KEY from the selected Doppler config.");
-    }
-
-    let value = String::from_utf8(output.stdout).map_err(|_| "Invalid provider API key.")?;
-    let key = value.trim_end_matches(['\r', '\n']);
-    if key.is_empty() || key.chars().any(char::is_whitespace) {
-        return Err("Invalid provider API key.");
-    }
-    Ok(ApiKey::new(key.to_owned()))
 }

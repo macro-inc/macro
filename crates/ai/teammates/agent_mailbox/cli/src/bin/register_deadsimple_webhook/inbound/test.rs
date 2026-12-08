@@ -234,3 +234,12 @@ fn existing_webhook_reports_reactivation_without_a_secret() {
     );
     assert_eq!(diagnostic, b"Turned deliveries back on.\n");
 }
+
+#[test]
+fn help_lists_the_target_and_approval_flags() {
+    let help = Cli::try_parse_from(["register", "--help"]).err().unwrap();
+    assert_eq!(help.kind(), ErrorKind::DisplayHelp);
+    let message = help.to_string();
+    assert!(message.contains("--env"));
+    assert!(message.contains("--yes"));
+}

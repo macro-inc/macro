@@ -26,7 +26,9 @@ macro_db_migrator = {workspace = true}
 macro_user_id = {workspace = true}
 model_user = {workspace = true}
 reqwest = {workspace = true, features = ["form", "hickory-dns", "json", "rustls"]}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
 sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
+tempfile = {workspace = true}
 tower = {workspace = true, features = ["util"]}
 urlencoding = {workspace = true}
 uuid = {workspace = true, features = ["fast-rng", "serde", "v4", "v5", "v7"]}

@@ -320,8 +320,10 @@ a webhook shows its signing secret:
 1. Run `tooling/scripts/register-deadsimple-webhook.sh <dev|prod> [--yes] [--json]`
    with an authenticated Doppler CLI. The command loads the provider key from
    `email-service` in the selected config (`dev` or `prd`) and uses that
-   deployment's email service URL. Production requires terminal confirmation
-   or explicit `--yes`. Refusal exits with status 3.
+   deployment's email service URL. It requires the canonical Doppler API
+   with TLS verification and checks the project and config reported in the
+   credential response. Production requires terminal confirmation or
+   explicit `--yes`. Refusal exits with status 3.
 2. Read the webhook result on stdout. A newly created webhook includes its
    one-time signing secret. A rerun reports the existing webhook and
    reactivates deliveries if they were off. `--json` emits one object with
