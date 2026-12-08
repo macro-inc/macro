@@ -25,7 +25,7 @@ pub async fn delete_document_by_id(
 /// Deletes the chunks of `document_id` other than the ones keyed by
 /// `node_ids`, the chunks a reindex just wrote; the parent stays.
 #[tracing::instrument(skip_all, fields(
-    document_id = %document_id, kept = node_ids.len(), routing = "document_id", refresh = false,
+    document_id = %document_id, kept = node_ids.len(), routing = "document_id", refresh = tracing::field::Empty,
     elapsed_ms = tracing::field::Empty, status = tracing::field::Empty,
     outcome = tracing::field::Empty, took = tracing::field::Empty,
     total = tracing::field::Empty, deleted = tracing::field::Empty,
@@ -51,6 +51,7 @@ pub async fn delete_document_chunks_except(
     // searchable at the next scheduled refresh, as with email cleanup.
     let started = std::time::Instant::now();
     let span = tracing::Span::current();
+    span.record("refresh", false);
     let operation = OpensearchOperation::DeleteStaleDocumentChunks;
     let result = async {
         let index = index_override.unwrap_or(SearchIndex::Documents.as_ref());
