@@ -1,3 +1,4 @@
+import { loadNextChannelFindPage } from '@app/features/channel/Channel/channel-find-query';
 import { type Accessor, createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createFindBarController } from './createFindBarController';
@@ -49,6 +50,44 @@ function findBar(pagination?: {
 }
 
 describe('createFindBarController', () => {
+  it('advances after channel pagination first joins a refresh without adding a page', async () => {
+    let refreshing = true;
+    let pageCount = 1;
+    let load = Promise.resolve();
+    const { controller, navigated, search, setMatches } = findBar({
+      hasNextPage: () => pageCount === 1,
+      loadNextPage: () => {
+        load = loadNextChannelFindPage({
+          get data() {
+            return { pageCount };
+          },
+          get hasNextPage() {
+            return pageCount === 1;
+          },
+          fetchNextPage: async () => {
+            if (refreshing) {
+              refreshing = false;
+              return;
+            }
+            pageCount++;
+            setMatches({ ...MATCHES, fix: [...MATCHES.fix, 'fix-5'] });
+          },
+        });
+        return load;
+      },
+    });
+    controller.open();
+    search('fix');
+    controller.next();
+    controller.next();
+    controller.next();
+    controller.next();
+    await load;
+
+    expect(controller.activeIndex()).toBe(5);
+    expect(navigated).toEqual(['fix-1', 'fix-2', 'fix-3', 'fix-4', 'fix-5']);
+  });
+
   it('waits at the loaded boundary and advances once when the requested page arrives', async () => {
     const [hasNextPage, setHasNextPage] = createSignal(true);
     let finishPage = () => {};

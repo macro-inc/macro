@@ -34,7 +34,9 @@ had no pending navigation intent to consume when that page arrived.
 
 Disable forward wrapping until pagination ends. At the loaded boundary, a
 scoped machine joins or starts the next page request and advances once when
-it completes. Repeated next actions are coalesced; editing, submitting,
+it completes. If that request joined a background refresh without adding a
+page, the channel loader requests the next page once more without cancelling
+the refresh. Repeated next actions are coalesced; editing, submitting,
 backward navigation, closing, and disposal cancel the pending advance.
 Unrequested result updates continue to preserve the current match.
 
@@ -47,7 +49,8 @@ to 1/69 before that page was released.
 ## Prevention
 
 The existing controller suite now covers page-boundary advancement, repeated
-next actions during loading, retry after unchanged results, cancellation,
+next actions during loading, joining a refresh without page progress,
+retry after unchanged results, cancellation,
 and wrapping after the final page. Boundary advancement and retry cases fail
 against the original controller.
 
