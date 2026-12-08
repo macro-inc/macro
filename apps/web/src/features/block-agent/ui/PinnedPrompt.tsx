@@ -21,7 +21,7 @@ export function PinnedPrompt(props: {
         <button
           type="button"
           data-pinned-prompt
-          aria-label={`Scroll to your prompt: ${props.text}`}
+          aria-label={`Scroll to the latest prompt: ${props.text}`}
           class="pointer-events-auto macro-message-width flex w-full min-w-0 items-center gap-2 rounded-full bg-surface border border-edge-muted shadow-lg px-3 py-1.5 text-sm text-ink-muted not-touch:hover:overlay-hover not-touch:active:overlay-active"
           onClick={() => props.onSelect()}
         >

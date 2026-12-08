@@ -11,8 +11,9 @@ import { notificationMessageParts } from './notification-message';
 
 /**
  * The newest prompt a person sent, flattened to one line. Event
- * notifications the harness wrote are skipped (nobody sent them), as are
- * prompts with no text (an attachment alone).
+ * notifications the harness wrote are skipped (nobody sent them). A prompt
+ * that is only attachments (a photo sent from a phone) reads as their names;
+ * a user message with neither text nor attachments is not a prompt.
  */
 export function latestPrompt(
   messages: readonly FoldedMessage[]
@@ -29,6 +30,11 @@ export function latestPrompt(
         .join('\n')
     );
     if (text) return { message, text };
+    const files = message.parts
+      .map((part) => (part.kind === 'attachment' ? part.name : ''))
+      .filter(Boolean)
+      .join(', ');
+    if (files) return { message, text: files };
   }
   return undefined;
 }

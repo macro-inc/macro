@@ -49,6 +49,24 @@ describe('latestPrompt', () => {
     expect(prompt?.message.turn).toBe(1);
   });
 
+  it('names the files of a prompt that is only attachments', () => {
+    const photo: FoldedMessage = {
+      ...message(2, person, ''),
+      parts: [
+        {
+          kind: 'attachment',
+          uri: 'https://example.com/a.png',
+          name: 'screenshot.png',
+          mimeType: 'image/png',
+          size: null,
+        },
+      ],
+    };
+    const prompt = latestPrompt([message(1, person, 'first ask'), photo]);
+    expect(prompt?.message.turn).toBe(2);
+    expect(prompt?.text).toBe('screenshot.png');
+  });
+
   it('has nothing to pin before anyone prompts', () => {
     expect(latestPrompt([message(1, agent, 'hello')])).toBeUndefined();
   });
