@@ -21,8 +21,16 @@ before treating a gap as unintentional. Layers: [`core`](core/AGENTS.md), [`inbo
 - `EventReference` rejects unknown keys, and one unreadable row fails a whole
   page of pending runs on an older replica. Write a new key only when set, and
   flag a new event name on only once every replica knows it.
-- Loop guards (`event_runs/admission.rs`): a routine's or its owner's agent's
-  writes never start it; automated events are capped (`AutomatedRunBudget`).
+- Cascades (`core/src/cascade.rs`):
+  a run's work carries `agent_attribution::Cascade` (token claim, envelope,
+  session source); intake never starts a routine already in the event's
+  chain (its own: silent; earlier: a "Not started" record), and caps depth
+  (5), runs one run starts (25), runs per chain (100) under the chain's
+  advisory lock, and agents'/routines' runs per routine per hour
+  (`automated_runs`, default 20). Lineage is `scheduled_action_cascade_run`.
+- A new event variant or producer is enabled for routines only once every
+  path that produces it stamps its envelope (build it in the request task,
+  `capture` spawns, `scope_event` in consumers that republish).
 - Only a person makes a routine write as its owner
   (`dangerously_operate_as_user`): programs get `OwnerIdentityNeedsPerson`, and
   model rewrites never touch such code.

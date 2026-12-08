@@ -11,6 +11,7 @@ mod test;
 
 mod agent_conversation;
 mod auto_archive;
+mod cascades;
 mod lineage;
 mod pull_request;
 mod queue;
@@ -454,6 +455,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
             mcp_servers,
             egress_token_hash,
             origin,
+            cascade,
             billing,
         } = params;
         let mcp_servers_json = serde_json::to_value(mcp_servers.servers())
@@ -483,7 +485,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
             return Err(AgentSessionError::UnknownOwner);
         }
 
-        let source_id = source::insert_source(&mut transaction, &origin).await?;
+        let source_id = source::insert_source(&mut transaction, &origin, cascade).await?;
         let (status, status_event_name) = status_columns(&SessionStatus::NoMessages);
         let conversation = sqlx::query_scalar!(
             "SELECT EXISTS (SELECT 1 FROM agent_conversation_sessions WHERE session_id = $1) AS \"exists!\"",

@@ -444,3 +444,33 @@ fn the_routine_behind_an_event_reaches_ingestion() {
     let unstamped = incoming_event(DeclaredMacroEvent::decode(&document(10)).unwrap());
     assert_eq!(unstamped.routine_id, None);
 }
+
+/// The run's cascade and the invocation behind an event reach ingestion
+/// from its envelope, so intake can tell which run caused it.
+#[test]
+fn the_cascade_behind_an_event_reaches_ingestion() {
+    let cascade = agent_attribution::Cascade::root(Uuid::from_u128(1), Uuid::from_u128(2))
+        .child(Uuid::from_u128(3), Uuid::from_u128(4))
+        .unwrap();
+    let correlation = Uuid::from_u128(5);
+    let mut posted = envelope("document.created");
+    posted["cascade"] = json!(cascade);
+    posted["agent_correlation_id"] = json!(correlation);
+    let message = message(
+        "macro.documents",
+        Some(serde_json::to_vec(&posted).unwrap()),
+        Some(ENTITY_ID.as_bytes().to_vec()),
+        10,
+    );
+
+    let event = incoming_event(DeclaredMacroEvent::decode(&message).unwrap());
+
+    assert_eq!(event.cascade, Some(cascade));
+    assert_eq!(event.agent_correlation_id, Some(correlation));
+    assert_eq!(
+        event.cause(),
+        scheduled_action_core::cascade::EventCause::Run(cascade)
+    );
+    let unstamped = incoming_event(DeclaredMacroEvent::decode(&document(10)).unwrap());
+    assert_eq!(unstamped.cascade, None);
+}

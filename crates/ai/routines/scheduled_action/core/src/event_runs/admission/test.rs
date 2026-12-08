@@ -271,6 +271,8 @@ async fn mentions_mail_and_calls_only_admit_their_recipient_even_when_others_hav
             event_id: generate_uuid_v7(),
             schema_version: 1,
             routine_id: None,
+            cascade: None,
+            agent_correlation_id: None,
             payload,
         };
         assert_eq!(
@@ -304,6 +306,8 @@ fn github_delivery(conclusion: &str, sender_type: &str) -> IncomingEvent {
         event_id: generate_uuid_v7(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: crate::event_trigger::EventPayload::Github(
             github_core::broker::GithubWebhookTopicEvent::Received(delivery),
         ),
@@ -418,6 +422,8 @@ async fn subscribed_github_events_admit_once_and_keep_the_payload_for_the_agent(
             event_id: generate_uuid_v7(),
             schema_version: 1,
             routine_id: None,
+            cascade: None,
+            agent_correlation_id: None,
             payload: crate::event_trigger::EventPayload::Github(
                 github_core::broker::GithubWebhookTopicEvent::Received(delivery),
             ),
@@ -458,6 +464,8 @@ fn received(owner: &MacroUserIdStr<'static>, link_id: Uuid) -> IncomingEvent {
         event_id: generate_uuid_v7(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: crate::event_trigger::EventPayload::Email(
             serde_json::from_value(json!({
                 "event_type":"email.message_received", "metadata": {
@@ -678,6 +686,8 @@ async fn a_routines_write_starts_other_routines_but_never_itself() {
     let service = service_for(&repo, AutomatedRunBudget::DEFAULT);
     let event = IncomingEvent {
         routine_id: Some(writer.action_id),
+        cascade: None,
+        agent_correlation_id: None,
         ..incoming()
     };
     assert_eq!(
@@ -714,6 +724,8 @@ async fn automated_changes_stop_starting_a_routine_once_it_used_its_budget() {
         );
         let stamped = IncomingEvent {
             routine_id: Some(generate_uuid_v7()),
+            cascade: None,
+            agent_correlation_id: None,
             ..incoming()
         };
         assert_eq!(
@@ -768,4 +780,291 @@ async fn the_budget_counts_only_runs_inside_its_window() {
 fn rand_suffix() -> u32 {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+mod cascades {
+    use super::*;
+    use crate::cascade::{BlockReason, CascadeLimits, CascadeVia, RunsPerHour};
+    use agent_attribution::Cascade;
+
+    /// An event a run of `routines`' last made, in a chain through them all.
+    fn stamped(routines: &[Uuid]) -> (IncomingEvent, Cascade) {
+        let mut cascade = Cascade::root(generate_uuid_v7(), routines[0]);
+        for routine in &routines[1..] {
+            cascade = cascade.child(generate_uuid_v7(), *routine).unwrap();
+        }
+        (
+            IncomingEvent {
+                cascade: Some(cascade),
+                ..incoming()
+            },
+            cascade,
+        )
+    }
+
+    fn service(
+        repo: &Arc<Repo>,
+        limits: CascadeLimits,
+    ) -> EventAdmissionService<Repo, Access, Delegates> {
+        EventAdmissionService::new(
+            repo.clone(),
+            Arc::new(Access::default()),
+            Arc::new(Delegates::default()),
+            10.try_into().unwrap(),
+        )
+        .with_limits(limits)
+    }
+
+    fn routines(repo: &Arc<Repo>, count: usize) -> Vec<EventActionConfiguration> {
+        let configurations: Vec<_> = (0..count).map(|_| configuration()).collect();
+        repo.0.lock().unwrap().configurations = configurations.clone();
+        configurations
+    }
+
+    #[tokio::test]
+    async fn a_run_s_change_never_restarts_its_own_routine_and_records_nothing() {
+        let repo = Arc::new(Repo::default());
+        let [a] = routines(&repo, 1).try_into().unwrap();
+        let (event, _) = stamped(&[a.action_id]);
+        assert_eq!(
+            service(&repo, CascadeLimits::DEFAULT)
+                .ingest(&event)
+                .await
+                .unwrap(),
+            EventIngestionResult::Admitted { inserted: 0 }
+        );
+        let state = repo.0.lock().unwrap();
+        assert!(state.pending.is_empty() && state.blocked.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_run_s_change_starts_another_routine_as_its_child() {
+        let repo = Arc::new(Repo::default());
+        let [a, b] = routines(&repo, 2).try_into().unwrap();
+        let (event, from_a) = stamped(&[a.action_id]);
+        assert_eq!(
+            service(&repo, CascadeLimits::DEFAULT)
+                .ingest(&event)
+                .await
+                .unwrap(),
+            EventIngestionResult::Admitted { inserted: 1 }
+        );
+        let state = repo.0.lock().unwrap();
+        assert_eq!(state.pending.len(), 1);
+        assert_eq!(state.pending[0].action_id, b.action_id);
+        assert_eq!(state.lineage.len(), 1);
+        assert_eq!(state.lineage[0].1.parent_run_id, from_a.run_id);
+        assert_eq!(state.lineage[0].1.cascade_id, from_a.id);
+    }
+
+    #[tokio::test]
+    async fn a_to_b_to_a_is_refused_at_the_repeat_with_a_record() {
+        let repo = Arc::new(Repo::default());
+        let [a, b] = routines(&repo, 2).try_into().unwrap();
+        // B's run, started by A's, makes a change A watches (and B too).
+        let (event, from_b) = stamped(&[a.action_id, b.action_id]);
+        assert_eq!(
+            service(&repo, CascadeLimits::DEFAULT)
+                .ingest(&event)
+                .await
+                .unwrap(),
+            EventIngestionResult::Admitted { inserted: 0 }
+        );
+        let state = repo.0.lock().unwrap();
+        assert!(state.pending.is_empty());
+        assert_eq!(state.blocked.len(), 1);
+        let refused = &state.blocked[0];
+        assert_eq!(refused.action_id, a.action_id);
+        assert_eq!(refused.reason, BlockReason::Cycle);
+        assert_eq!(refused.via, CascadeVia::Event);
+        assert_eq!(refused.parent.unwrap().parent_run_id, from_b.run_id);
+        assert_eq!(refused.limit, None);
+    }
+
+    #[tokio::test]
+    async fn a_longer_cycle_is_refused_and_others_in_the_event_still_run() {
+        let repo = Arc::new(Repo::default());
+        let [a, b, c, d] = routines(&repo, 4).try_into().unwrap();
+        let (event, _) = stamped(&[a.action_id, b.action_id, c.action_id]);
+        assert_eq!(
+            service(&repo, CascadeLimits::DEFAULT)
+                .ingest(&event)
+                .await
+                .unwrap(),
+            EventIngestionResult::Admitted { inserted: 1 }
+        );
+        let state = repo.0.lock().unwrap();
+        assert_eq!(state.pending[0].action_id, d.action_id);
+        let mut refused: Vec<_> = state
+            .blocked
+            .iter()
+            .map(|b| (b.action_id, b.reason))
+            .collect();
+        refused.sort();
+        let mut expected = vec![
+            (a.action_id, BlockReason::Cycle),
+            (b.action_id, BlockReason::Cycle),
+        ];
+        expected.sort();
+        assert_eq!(refused, expected);
+    }
+
+    #[tokio::test]
+    async fn a_chain_past_its_depth_is_refused() {
+        let repo = Arc::new(Repo::default());
+        let [a, b, c] = routines(&repo, 3).try_into().unwrap();
+        let limits = CascadeLimits {
+            max_depth: 1,
+            ..CascadeLimits::DEFAULT
+        };
+        // A (depth 0) → B (depth 1): B's change can't start C at depth 2.
+        let (event, _) = stamped(&[a.action_id, b.action_id]);
+        repo.0.lock().unwrap().configurations = vec![c.clone()];
+        assert_eq!(
+            service(&repo, limits).ingest(&event).await.unwrap(),
+            EventIngestionResult::Admitted { inserted: 0 }
+        );
+        let state = repo.0.lock().unwrap();
+        assert_eq!(state.blocked.len(), 1);
+        assert_eq!(state.blocked[0].reason, BlockReason::Depth);
+        assert_eq!(state.blocked[0].limit, Some(1));
+    }
+
+    #[tokio::test]
+    async fn one_run_starts_at_most_its_fan_out() {
+        let repo = Arc::new(Repo::default());
+        let [a, b] = routines(&repo, 2).try_into().unwrap();
+        repo.0.lock().unwrap().configurations = vec![b.clone()];
+        let limits = CascadeLimits {
+            max_fan_out: 2,
+            ..CascadeLimits::DEFAULT
+        };
+        let (_, from_a) = stamped(&[a.action_id]);
+        let service = service(&repo, limits);
+        for expected in [1, 1, 0, 0] {
+            let event = IncomingEvent {
+                cascade: Some(from_a),
+                ..incoming()
+            };
+            assert_eq!(
+                service.ingest(&event).await.unwrap(),
+                EventIngestionResult::Admitted { inserted: expected }
+            );
+        }
+        let state = repo.0.lock().unwrap();
+        assert_eq!(state.pending.len(), 2);
+        assert_eq!(state.blocked.len(), 2);
+        assert!(
+            state
+                .blocked
+                .iter()
+                .all(|b| b.reason == BlockReason::FanOut)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_diamond_is_not_a_cycle() {
+        let repo = Arc::new(Repo::default());
+        let [a, b, c] = routines(&repo, 3).try_into().unwrap();
+        repo.0.lock().unwrap().configurations = vec![b.clone()];
+        let service = service(&repo, CascadeLimits::DEFAULT);
+        // A → B, and A → C → B.
+        for path in [vec![a.action_id], vec![a.action_id, c.action_id]] {
+            let (event, _) = stamped(&path);
+            assert_eq!(
+                service.ingest(&event).await.unwrap(),
+                EventIngestionResult::Admitted { inserted: 1 }
+            );
+        }
+        assert!(repo.0.lock().unwrap().blocked.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_routine_that_takes_only_people_s_changes_skips_the_rest_silently() {
+        let repo = Arc::new(Repo::default());
+        let mut never = configuration();
+        never.automated_runs = Some(crate::cascade::AutomatedRuns::Never);
+        repo.0.lock().unwrap().configurations = vec![never];
+        let service = service(&repo, CascadeLimits::DEFAULT);
+        let (stamped, _) = stamped(&[generate_uuid_v7()]);
+        for event in [agent_update(None), stamped] {
+            assert_eq!(
+                service.ingest(&event).await.unwrap(),
+                EventIngestionResult::Admitted { inserted: 0 }
+            );
+        }
+        assert!(repo.0.lock().unwrap().blocked.is_empty());
+        assert_eq!(
+            service.ingest(&incoming()).await.unwrap(),
+            EventIngestionResult::Admitted { inserted: 1 }
+        );
+    }
+
+    #[tokio::test]
+    async fn a_routine_s_own_hourly_limit_replaces_the_default_and_refusals_are_recorded() {
+        let repo = Arc::new(Repo::default());
+        let mut routine = configuration();
+        routine.automated_runs = Some(crate::cascade::AutomatedRuns::PerHour {
+            runs: RunsPerHour::new(1).unwrap(),
+        });
+        repo.0.lock().unwrap().configurations = vec![routine.clone()];
+        let service = service(&repo, CascadeLimits::DEFAULT);
+        let expected = [1, 0];
+        for inserted in expected {
+            assert_eq!(
+                service.ingest(&agent_update(None)).await.unwrap(),
+                EventIngestionResult::Admitted { inserted }
+            );
+        }
+        let state = repo.0.lock().unwrap();
+        assert_eq!(state.blocked.len(), 1);
+        assert_eq!(state.blocked[0].reason, BlockReason::AutomatedBudget);
+        assert_eq!(state.blocked[0].limit, Some(1));
+        // An unstamped agent's change names no run.
+        assert_eq!(state.blocked[0].parent, None);
+    }
+
+    struct Sessions(SessionCause);
+
+    #[async_trait::async_trait]
+    impl CorrelationCascades for Sessions {
+        async fn session_cause(&self, _: Uuid) -> Result<SessionCause, Report> {
+            Ok(self.0)
+        }
+    }
+
+    /// An agent's unstamped change for the routine's owner: its session's
+    /// stored cascade decides. A routine run's session is that run's own
+    /// write (silent) or its chain's; a person's request starts the routine;
+    /// no known session, or no invocation, stays an own write.
+    #[tokio::test]
+    async fn an_unstamped_agent_change_for_the_owner_resolves_through_its_session() {
+        let owner = user();
+        let for_owner = |correlation: Option<Uuid>| IncomingEvent {
+            agent_correlation_id: correlation,
+            ..agent_update(Some(owner.as_ref()))
+        };
+        let run = |routine: Uuid| Cascade::root(generate_uuid_v7(), routine);
+        let cases = |a: Uuid, other: Uuid| {
+            vec![
+                (Some(generate_uuid_v7()), SessionCause::Person, 1),
+                (Some(generate_uuid_v7()), SessionCause::Run(run(a)), 0),
+                (Some(generate_uuid_v7()), SessionCause::Run(run(other)), 1),
+                (Some(generate_uuid_v7()), SessionCause::Unknown, 0),
+                (None, SessionCause::Person, 0),
+            ]
+        };
+        let probe = configuration();
+        for (correlation, cause, inserted) in cases(probe.action_id, generate_uuid_v7()) {
+            let repo = Arc::new(Repo::default());
+            repo.0.lock().unwrap().configurations = vec![probe.clone()];
+            let service = service(&repo, CascadeLimits::DEFAULT)
+                .with_session_cascades(Arc::new(Sessions(cause)));
+            assert_eq!(
+                service.ingest(&for_owner(correlation)).await.unwrap(),
+                EventIngestionResult::Admitted { inserted },
+                "{cause:?} {correlation:?}"
+            );
+        }
+    }
 }

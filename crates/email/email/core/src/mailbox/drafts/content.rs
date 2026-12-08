@@ -188,6 +188,7 @@ where
             references.push(parent.clone());
         }
         let request = SendRequest {
+            cascade_header: None,
             message_id: None,
             message: MessageToSend {
                 db_id: Some(lease.message_id),

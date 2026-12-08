@@ -156,7 +156,10 @@ where
             run_visibility: parent.run_visibility,
             description: definition.description.clone(),
             appearance: None,
-        };
+            automated_runs: None,
+            armed_by: None,
+        }
+        .armed_for(caller.cascade);
         let spawned = Spawned {
             appearance: definition.appearance.clone().unwrap_or_default(),
             checked,
@@ -168,11 +171,20 @@ where
         let outcome = match &saved {
             Ok(SavedAction::Created(_)) => "created",
             Ok(SavedAction::Updated(_)) => "updated",
-            Err(error) => match error.downcast_ref::<ActionPolicyError>() {
-                Some(ActionPolicyError::TooManySubRoutines) => "refused_cap",
-                Some(ActionPolicyError::RoutineLimitReached(_)) => "refused_limit",
-                Some(ActionPolicyError::NulCharacter(_)) => "refused_nul",
-                _ => "failed",
+            Err(error) => match error.downcast_ref::<crate::cascade::CascadeRefused>() {
+                Some(refused) => match refused.reason {
+                    crate::cascade::BlockReason::Cycle => "refused_cycle",
+                    crate::cascade::BlockReason::Depth => "refused_depth",
+                    crate::cascade::BlockReason::FanOut => "refused_fan_out",
+                    crate::cascade::BlockReason::CascadeSize => "refused_cascade_size",
+                    crate::cascade::BlockReason::AutomatedBudget => "refused_automated_budget",
+                },
+                None => match error.downcast_ref::<ActionPolicyError>() {
+                    Some(ActionPolicyError::TooManySubRoutines) => "refused_cap",
+                    Some(ActionPolicyError::RoutineLimitReached(_)) => "refused_limit",
+                    Some(ActionPolicyError::NulCharacter(_)) => "refused_nul",
+                    _ => "failed",
+                },
             },
         };
         span.record("routine.spawn.outcome", outcome);
@@ -360,6 +372,9 @@ where
                     run_visibility: child.run_visibility,
                     description: child.description.clone(),
                     appearance: None,
+                    automated_runs: child.automated_runs,
+                    // A parent's pause or resume keeps what armed it.
+                    armed_by: child.armed_by,
                 };
                 let child_id = child.id;
                 match self.replace_one(child, input, true, None).await {

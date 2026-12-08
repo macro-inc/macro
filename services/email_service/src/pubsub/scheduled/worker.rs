@@ -22,9 +22,11 @@ pub fn context(
     macro_event_broker: PubSubEventBroker,
     read_receipts: crate::composition::ReadReceipts,
     scheduled_queue: sqs_client::SQS,
+    cascade_header: Option<email_core::cascade_header::CascadeHeaderKey>,
 ) -> ScheduledContext {
     let adapter = crate::outbound::scheduled_delivery::ScheduledDeliveryAdapter {
         db: db.clone(),
+        cascade_header,
         forwarded_attachments: email_core::forwarded_attachments::ForwardedAttachmentService::new(
             crate::outbound::forwarded_attachments::PgForwardedAttachmentRepo(db),
         ),

@@ -112,6 +112,7 @@ async fn session(
     agent_session_core::ports::AgentSessionRepo::create(
         repo,
         CreateAgentSessionParams {
+            cascade: None,
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
             purpose: agent_session_core::model::SessionPurpose::Standalone,

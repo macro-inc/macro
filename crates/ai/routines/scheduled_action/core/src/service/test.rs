@@ -592,6 +592,8 @@ pub fn configuration(events: bool) -> ActionConfiguration {
         json!({"type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC"})
     };
     ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: "routine".into(),
         trigger: serde_json::from_value(trigger).unwrap(),
         kind: ActionKind::Agent,
@@ -606,6 +608,7 @@ pub fn configuration(events: bool) -> ActionConfiguration {
 /// Clients deployed before the activation endpoint send `enabled` with every update.
 fn update(config: ActionConfiguration) -> ActionConfigurationUpdate {
     ActionConfigurationUpdate {
+        automated_runs: None,
         name: config.name,
         trigger: config.trigger,
         kind: config.kind,
@@ -1065,7 +1068,7 @@ async fn nonowners_can_neither_read_nor_manage_routines() {
             ActionPolicyError::NotFound,
         );
         assert_policy(
-            svc.execute_action_now(owner_receipt(id)).await,
+            svc.execute_action_now(owner_receipt(id), None).await,
             ActionPolicyError::NotFound,
         );
         assert_policy(
@@ -1089,7 +1092,7 @@ async fn nonowners_can_neither_read_nor_manage_routines() {
     );
     assert!(svc.executor.calls.lock().unwrap().is_empty());
     assert_policy(
-        svc.execute_action_now(owner_receipt(generate_uuid_v7()))
+        svc.execute_action_now(owner_receipt(generate_uuid_v7()), None)
             .await,
         ActionPolicyError::NotFound,
     );
@@ -1147,7 +1150,9 @@ async fn disabled_manual_runs_work_for_both_variants_even_with_gate_off() {
             .await
             .unwrap();
         let id = action.id.unwrap();
-        svc.execute_action_now(owner_receipt(id)).await.unwrap();
+        svc.execute_action_now(owner_receipt(id), None)
+            .await
+            .unwrap();
         let after = svc.repo.get_action(&id).await.unwrap().unwrap();
         assert_eq!(after.configuration_revision, action.configuration_revision);
         assert_eq!(after.event_activated_at, action.event_activated_at);
@@ -1257,6 +1262,8 @@ fn claim_expiry_instant_still_blocks_replacement() {
         .expect("timestamp")
         .with_timezone(&Utc);
     let mut action = ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: Some(Uuid::from_u128(1)),
         owner: Owner::User(user()),
         name: config.name,
@@ -1328,6 +1335,8 @@ fn seeded(
 ) -> ScheduledAction {
     let config = configuration(events);
     ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: Some(Uuid::from_u128(id)),
         owner,
         name: name.to_owned(),
@@ -1729,6 +1738,8 @@ async fn a_past_once_time_is_due_on_save_but_never_rearmed_after_it_ran() {
 
 fn conditional_configuration() -> ActionConfiguration {
     ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         trigger: serde_json::from_value(json!({
             "type": "events",
             "filters": [{"events": ["email.message_received"], "condition": "Is this an invoice?"}]
@@ -1813,6 +1824,8 @@ pub fn program_configuration(
     steps: serde_json::Value,
 ) -> ActionConfiguration {
     ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         trigger: serde_json::from_value(trigger).unwrap(),
         task: json!({ "steps": steps }),
         ..configuration(true)
@@ -1840,6 +1853,8 @@ impl github_core::ports::GithubInstallationClaims for Linked {
 
 fn github_configuration(enabled: bool) -> ActionConfiguration {
     ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         trigger: serde_json::from_value(json!({
             "type": "events",
             "filters": [{"events": ["github"], "github": {"events": ["workflow_run"]}}]
@@ -1965,6 +1980,8 @@ async fn a_description_is_trimmed_kept_when_omitted_cleared_when_empty_and_bound
         .create_action(
             &user_principal(),
             ActionConfiguration {
+                automated_runs: None,
+                armed_by: None,
                 description: "  Label invoices.  ".into(),
                 ..configuration(false)
             },
@@ -1997,6 +2014,8 @@ async fn a_description_is_trimmed_kept_when_omitted_cleared_when_empty_and_bound
         svc.update_action(
             edit_receipt(id),
             update(ActionConfiguration {
+                automated_runs: None,
+                armed_by: None,
                 description: "a".repeat(MAX_DESCRIPTION_CHARS + 1),
                 ..configuration(false)
             }),
@@ -2029,6 +2048,8 @@ async fn an_update_that_changes_nothing_keeps_the_revision() {
         .update_action(
             edit_receipt(id),
             update(ActionConfiguration {
+                automated_runs: None,
+                armed_by: None,
                 name: "renamed".into(),
                 ..configuration(false)
             }),
@@ -2223,16 +2244,19 @@ async fn only_a_person_makes_a_routine_write_as_them() {
     let mut as_owner = as_macro.clone();
     as_owner.task["dangerously_operate_as_user"] = json!(true);
     let agent_program = RunCaller {
+        cascade: None,
         routine: None,
         correlation: None,
         requester: Requester::Program,
     };
     let routine_run = RunCaller {
+        cascade: None,
         routine: Some(Uuid::from_u128(9)),
         correlation: None,
         requester: Requester::Program,
     };
     let person = RunCaller {
+        cascade: None,
         routine: None,
         correlation: None,
         requester: Requester::Person,
@@ -2386,4 +2410,82 @@ async fn task_date_triggers_need_their_own_rollout() {
         .create_action(&user_principal(), config)
         .await
         .unwrap();
+}
+
+/// Run now from a routine run's request: a routine already in the run's
+/// chain is refused as a cycle (no run starts); another routine starts.
+#[tokio::test]
+async fn run_now_from_a_run_is_refused_for_a_routine_in_its_chain() {
+    let svc = service(true);
+    let action = svc
+        .create_action(&user_principal(), configuration(false))
+        .await
+        .unwrap();
+    let id = action.id.unwrap();
+    let in_chain = agent_attribution::Cascade::root(generate_uuid_v7(), id)
+        .child(generate_uuid_v7(), generate_uuid_v7())
+        .unwrap();
+    let error = svc
+        .execute_action_now(owner_receipt(id), Some(in_chain))
+        .await
+        .unwrap_err();
+    let refused = error
+        .downcast_ref::<crate::cascade::CascadeRefused>()
+        .unwrap();
+    assert_eq!(refused.reason, crate::cascade::BlockReason::Cycle);
+    assert_eq!(refused.code(), "cascade_cycle");
+    assert_eq!(refused.path, in_chain.path.as_slice());
+    assert!(svc.executor.calls.lock().unwrap().is_empty());
+
+    let elsewhere = agent_attribution::Cascade::root(generate_uuid_v7(), generate_uuid_v7());
+    svc.execute_action_now(owner_receipt(id), Some(elsewhere))
+        .await
+        .unwrap();
+    assert_eq!(svc.executor.calls.lock().unwrap().len(), 1);
+}
+
+/// A run that arms a once trigger past the chain's depth is refused, and
+/// nothing is saved; within it, the routine keeps the run that armed it.
+#[tokio::test]
+async fn arming_a_once_trigger_from_a_run_records_the_run_or_refuses_past_the_depth() {
+    let svc = service(true);
+    let once = |cascade| {
+        ActionConfiguration {
+            trigger: crate::event_trigger::ActionTrigger::Once {
+                at: Utc::now() + chrono::Duration::hours(1),
+            },
+            ..configuration(false)
+        }
+        .armed_for(cascade)
+    };
+    let shallow = agent_attribution::Cascade::root(generate_uuid_v7(), generate_uuid_v7());
+    let armed = svc
+        .create_action(&user_principal(), once(Some(shallow)))
+        .await
+        .unwrap();
+    assert_eq!(armed.armed_by, Some(shallow));
+    let mut deep = shallow;
+    for _ in 0..5 {
+        deep = deep.child(generate_uuid_v7(), generate_uuid_v7()).unwrap();
+    }
+    let error = svc
+        .create_action(&user_principal(), once(Some(deep)))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error
+            .downcast_ref::<crate::cascade::CascadeRefused>()
+            .unwrap()
+            .reason,
+        crate::cascade::BlockReason::Depth
+    );
+    // A schedule a run saves is not armed: each firing starts a chain.
+    let scheduled = svc
+        .create_action(
+            &user_principal(),
+            configuration(false).armed_for(Some(shallow)),
+        )
+        .await
+        .unwrap();
+    assert_eq!(scheduled.armed_by, None);
 }

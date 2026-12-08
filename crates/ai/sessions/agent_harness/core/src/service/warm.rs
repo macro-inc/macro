@@ -274,6 +274,7 @@ where
             .inner
             .sessions
             .create_session(CreateAgentSessionParams {
+                cascade: None,
                 purpose: match (warm, request.source) {
                     (true, _) => agent_session_core::model::SessionPurpose::Warm,
                     (false, SessionSource::Routine) => {

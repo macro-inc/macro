@@ -15,6 +15,8 @@ fn run() -> Uuid {
 
 fn child_of(parent: &ScheduledAction, name: &str, key: Option<&str>) -> ScheduledAction {
     ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         sub_routine: Some(SubRoutine {
             parent_id: parent.id.unwrap(),
             created_by_run_id: run(),
@@ -28,6 +30,8 @@ fn child_of(parent: &ScheduledAction, name: &str, key: Option<&str>) -> Schedule
 /// A one-time routine that already ran: nothing left to run.
 fn finished_once(parent: &ScheduledAction, name: &str) -> ScheduledAction {
     ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         trigger: ActionTrigger::Once {
             at: Utc.with_ymd_and_hms(2026, 1, 1, 9, 0, 0).unwrap(),
         },
@@ -146,6 +150,8 @@ async fn deleting_a_parent_removes_its_sub_routines_and_their_registrations(pool
     let kept = repo
         .create_action(
             ScheduledAction {
+                automated_runs: None,
+                armed_by: None,
                 appearance: appearance.clone(),
                 ..child_of(&parent, "kept", Some("kept"))
             },
@@ -243,6 +249,8 @@ async fn a_run_in_progress_is_found_by_its_routine_and_by_its_session(pool: PgPo
     let child = repo
         .create_action(
             ScheduledAction {
+                automated_runs: None,
+                armed_by: None,
                 sub_routine: Some(SubRoutine {
                     parent_id: id,
                     created_by_run_id: token.as_uuid(),

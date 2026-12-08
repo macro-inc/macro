@@ -254,6 +254,7 @@ async fn seed(args: &Args) -> Result<(), SeedError> {
     let session = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
             purpose: agent_session_core::model::SessionPurpose::Standalone,

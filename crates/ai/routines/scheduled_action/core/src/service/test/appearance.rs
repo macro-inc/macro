@@ -142,6 +142,8 @@ fn icon(name: &str) -> EntityAppearance {
 
 fn picking(appearance: EntityAppearance) -> ActionConfiguration {
     ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         appearance: Some(appearance),
         ..configuration(false)
     }
@@ -227,6 +229,8 @@ async fn an_agent_picks_again_on_change_but_never_over_the_owners_choice() {
         .update_action(
             edit_receipt(id),
             update(ActionConfiguration {
+                automated_runs: None,
+                armed_by: None,
                 name: "renamed".into(),
                 ..picking(icon(names[2]))
             }),

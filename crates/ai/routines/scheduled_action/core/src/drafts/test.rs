@@ -385,6 +385,8 @@ pub(super) fn agent_step() -> Value {
 /// A routine as `macro.routines.check` sends it.
 pub(super) fn configuration(name: &str, trigger: Value, steps: Value) -> ActionConfiguration {
     ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: name.into(),
         trigger: serde_json::from_value(trigger).unwrap(),
         kind: ActionKind::Agent,
@@ -758,6 +760,8 @@ async fn a_session_that_hands_nothing_back_says_the_draft_failed() {
 /// SDK still accepts.
 fn agent_task(name: &str, trigger: Value, task: Value) -> ActionConfiguration {
     ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         task,
         ..configuration(name, trigger, json!([]))
     }
@@ -1219,6 +1223,8 @@ async fn a_draft_keeps_the_look_ai_picked_from_macros_icons() {
             &rows,
             Box::new(move |_| {
                 vec![plain(ActionConfiguration {
+                    automated_runs: None,
+                    armed_by: None,
                     appearance: Some(picked.clone()),
                     ..configuration(
                         "Bug tasks",

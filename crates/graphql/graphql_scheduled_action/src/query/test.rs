@@ -123,6 +123,8 @@ fn routine(
     let event_activated_at =
         matches!(&trigger, ActionTrigger::Events { .. }).then(|| utc("2026-01-15T00:00:00Z"));
     ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: id.map(uuid),
         owner: Owner::User(viewer()),
         name: name.to_owned(),

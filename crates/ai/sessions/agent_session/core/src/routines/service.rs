@@ -23,11 +23,24 @@ pub struct RoutineSessionsService<Bots, Opener, External, Sessions, Controls, Ap
     sessions: Sessions,
     controls: Controls,
     apps: Apps,
+    cascades: Option<std::sync::Arc<dyn crate::cascades::SessionCascades>>,
 }
 
 impl<Bots, Opener, External, Sessions, Controls, Apps>
     RoutineSessionsService<Bots, Opener, External, Sessions, Controls, Apps>
 {
+    /// Keep a prepared session's routine cascade through `cascades`, so its
+    /// tokens sign it. Without it, a run's session starts no chain of its own
+    /// but its writes look unstamped.
+    #[must_use]
+    pub fn with_cascades(
+        mut self,
+        cascades: std::sync::Arc<dyn crate::cascades::SessionCascades>,
+    ) -> Self {
+        self.cascades = Some(cascades);
+        self
+    }
+
     /// Compose existing capabilities; no new runtime or persistence implementation.
     pub fn new(
         bots: Bots,
@@ -44,6 +57,7 @@ impl<Bots, Opener, External, Sessions, Controls, Apps>
             sessions,
             controls,
             apps,
+            cascades: None,
         }
     }
 }
@@ -220,6 +234,14 @@ where
             .is_some_and(|model| *model != session.model)
         {
             return Err(RoutineSessionError::ModelMismatch);
+        }
+        // Kept before the first prompt, so every token the session's work
+        // signs carries the run's cascade.
+        if let (Some(cascade), Some(cascades)) = (command.cascade, &self.cascades) {
+            cascades
+                .record(session.id.as_uuid(), cascade)
+                .await
+                .map_err(session_error)?;
         }
         Ok(PreparedRoutineSession {
             session_id: session.id,

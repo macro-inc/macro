@@ -20,6 +20,10 @@ context and re-exports these modules under their old paths.
   `crates/platform/telemetry/agent_correlation/AGENTS.md` for the lists and the tests that
   hold them).
 - `src/verb.rs`: closed SDK display-verb vocabulary.
+- `src/cascade.rs`: `Cascade { id, run_id, path }`, the routine run a piece
+  of work is part of and the chain of routines that led to it (at most
+  `MAX_CASCADE_PATH` routines); `context::scope_event` restores it in a
+  consumer.
 
 ## Boundaries
 

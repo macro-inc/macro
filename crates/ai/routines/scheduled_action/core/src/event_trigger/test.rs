@@ -41,6 +41,8 @@ fn incoming(name: &str, mut metadata: Value) -> IncomingEvent {
         event_id: Uuid::parse_str(EVENT_ID).unwrap(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload,
     }
 }
@@ -332,6 +334,8 @@ fn every_non_allowlisted_variant_is_rejected() {
             event_id: Uuid::parse_str(EVENT_ID).unwrap(),
             schema_version: 1,
             routine_id: None,
+            cascade: None,
+            agent_correlation_id: None,
             payload: EventPayload::Message(message_fact(name, metadata())),
         };
         assert_eq!(event.normalize(), Err(EventRejection::UnsupportedEvent));
@@ -556,6 +560,8 @@ fn property_event(name: &str, metadata: Value) -> IncomingEvent {
         event_id: Uuid::parse_str(EVENT_ID).unwrap(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: EventPayload::Property(
             serde_json::from_value(json!({
                 "event_type": name, "metadata": metadata
@@ -786,6 +792,8 @@ fn call_event(event_type: &str, participants: &[&str]) -> IncomingEvent {
         event_id: Uuid::parse_str(EVENT_ID).unwrap(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: EventPayload::Call(
             serde_json::from_value(json!({
                 "event_type": event_type, "metadata": {
@@ -856,6 +864,8 @@ fn email_receipts_keep_only_ids_and_exclude_spam_and_backfills() {
         event_id: Uuid::parse_str(EVENT_ID).unwrap(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: EventPayload::Email(
             serde_json::from_value(json!({
                 "event_type":"email.message_received", "metadata": {
@@ -929,6 +939,8 @@ fn github_deliveries_normalize_with_their_payload_and_reject_odd_names() {
         event_id: macro_uuid::generate_uuid_v7(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: EventPayload::Github(github_core::broker::GithubWebhookTopicEvent::Received(
             serde_json::from_value(json!({
                 "event": event,
@@ -1170,6 +1182,8 @@ fn received_in(inbox: &str) -> EventReference {
         event_id: Uuid::parse_str(EVENT_ID).unwrap(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: EventPayload::Email(
             serde_json::from_value(json!({
                 "event_type":"email.message_received", "metadata": {

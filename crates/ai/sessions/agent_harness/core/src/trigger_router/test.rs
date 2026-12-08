@@ -130,6 +130,7 @@ fn a_mention_for_our_bot_opens_a_session() {
         mentioned(BotId::TEST_A, ChannelSender::new_from_user(user())),
         runtime(AgentKind::InMemory),
         &links(),
+        None,
     )
     .expect("a mention for our bot should yield work");
 
@@ -161,7 +162,7 @@ fn a_threaded_mention_answers_into_its_thread() {
     ));
 
     let RoutedTrigger::Command(_, HarnessCommand::Open(open)) =
-        route_agent_trigger(event, runtime(AgentKind::InMemory), &links())
+        route_agent_trigger(event, runtime(AgentKind::InMemory), &links(), None)
             .expect("the mention should yield work")
     else {
         panic!("a new-session event should open");
@@ -176,6 +177,7 @@ fn a_foreign_bots_open_is_skipped() {
             mentioned(BotId::TEST_A, ChannelSender::new_from_user(user())),
             None,
             &links(),
+            None,
         )
         .unwrap_err(),
         Skipped::ForeignBot
@@ -185,7 +187,7 @@ fn a_foreign_bots_open_is_skipped() {
 #[test]
 fn an_unresolved_existing_session_is_treated_as_external() {
     assert!(matches!(
-        route_agent_trigger(channel_message(MACRO_CODER_BOT_ID), None, &links()),
+        route_agent_trigger(channel_message(MACRO_CODER_BOT_ID), None, &links(), None),
         Ok(RoutedTrigger::Announce(_, _))
     ));
 }
@@ -197,6 +199,7 @@ fn an_unattributed_bot_mention_is_skipped() {
             mentioned(BotId::TEST_A, ChannelSender::new_from_bot(BotId::TEST_B)),
             runtime(AgentKind::InMemory),
             &links(),
+            None,
         )
         .unwrap_err(),
         Skipped::MissingInvokingUser
@@ -212,6 +215,7 @@ fn any_user_mention_can_open_a_managed_agent() {
             mentioned(BotId::TEST_A, ChannelSender::new_from_user(user)),
             runtime(AgentKind::InMemory),
             &links(),
+            None,
         ),
         Ok(RoutedTrigger::Command(_, HarnessCommand::Open(_)))
     ));
@@ -223,6 +227,7 @@ fn a_managed_channel_message_forwards_to_its_session() {
         channel_message(MACRO_CODER_BOT_ID),
         runtime(AgentKind::SandboxedCoder),
         &links(),
+        None,
     )
     .expect("a channel event for our bot should yield work");
 
@@ -255,6 +260,7 @@ fn an_external_channel_message_announces_only() {
         channel_message(BotId::TEST_A),
         runtime(AgentKind::External),
         &links(),
+        None,
     )
     .expect("an external existing-session event should yield work");
 
@@ -284,7 +290,7 @@ fn an_unattributed_bot_external_channel_message_is_skipped() {
         },
     ));
     assert_eq!(
-        route_agent_trigger(event, runtime(AgentKind::External), &links()).unwrap_err(),
+        route_agent_trigger(event, runtime(AgentKind::External), &links(), None).unwrap_err(),
         Skipped::MissingInvokingUser
     );
 }
@@ -310,7 +316,7 @@ fn a_document_mention_opens_and_follows_up_on_its_document() {
             context: None,
         }));
     let RoutedTrigger::Command(_, HarnessCommand::Open(open)) =
-        route_agent_trigger(opened, runtime(AgentKind::InMemory), &links())
+        route_agent_trigger(opened, runtime(AgentKind::InMemory), &links(), None)
             .expect("a document mention for our bot should open")
     else {
         panic!("a new-session event should open");
@@ -327,7 +333,8 @@ fn a_document_mention_opens_and_follows_up_on_its_document() {
             context: None,
         }));
     let RoutedTrigger::Announce(session_id, prompt) =
-        route_agent_trigger(followed, None, &links()).expect("an external follow-up announces")
+        route_agent_trigger(followed, None, &links(), None)
+            .expect("an external follow-up announces")
     else {
         panic!("an external existing-session event should announce");
     };
@@ -354,7 +361,7 @@ fn assigning_a_managed_agent_opens_on_the_task_discussion() {
     let event = assigned_to_task();
     assert_eq!(agent_trigger_bot_id(&event), Some(BotId::TEST_A));
     let RoutedTrigger::Command(_, HarnessCommand::Open(open)) =
-        route_agent_trigger(event, runtime(AgentKind::InMemory), &links())
+        route_agent_trigger(event, runtime(AgentKind::InMemory), &links(), None)
             .expect("a managed assignment opens a session")
     else {
         panic!("an assignment should open a session");
@@ -402,7 +409,7 @@ fn an_assignment_with_context_prompts_with_instructions_and_carries_the_task() {
     let event = AgentTriggerTopicEvent::New(NewAgentSessionEvent::AssignedToTask(assigned));
 
     let RoutedTrigger::Command(_, HarnessCommand::Open(open)) =
-        route_agent_trigger(event, runtime(AgentKind::InMemory), &links())
+        route_agent_trigger(event, runtime(AgentKind::InMemory), &links(), None)
             .expect("a managed assignment opens a session")
     else {
         panic!("an assignment should open a session");
@@ -453,7 +460,7 @@ fn a_managed_follow_up_carries_its_context_to_delivery() {
         }));
 
     let RoutedTrigger::Command(_, HarnessCommand::Deliver(deliver)) =
-        route_agent_trigger(followed, runtime(AgentKind::InMemory), &links())
+        route_agent_trigger(followed, runtime(AgentKind::InMemory), &links(), None)
             .expect("a managed follow-up delivers")
     else {
         panic!("a managed follow-up should deliver");
@@ -464,8 +471,13 @@ fn a_managed_follow_up_carries_its_context_to_delivery() {
 #[test]
 fn assigning_an_external_agent_leaves_session_creation_to_its_runtime() {
     assert_eq!(
-        route_agent_trigger(assigned_to_task(), runtime(AgentKind::External), &links(),)
-            .unwrap_err(),
+        route_agent_trigger(
+            assigned_to_task(),
+            runtime(AgentKind::External),
+            &links(),
+            None,
+        )
+        .unwrap_err(),
         Skipped::ForeignBot,
     );
 }
@@ -489,10 +501,13 @@ fn task_discussion_followups_keep_the_managed_and_external_session_origin() {
             },
             context: None,
         }));
-    let RoutedTrigger::Command(session_id, HarnessCommand::Deliver(deliver)) =
-        route_agent_trigger(followed.clone(), runtime(AgentKind::InMemory), &links())
-            .expect("a managed follow-up delivers")
-    else {
+    let RoutedTrigger::Command(session_id, HarnessCommand::Deliver(deliver)) = route_agent_trigger(
+        followed.clone(),
+        runtime(AgentKind::InMemory),
+        &links(),
+        None,
+    )
+    .expect("a managed follow-up delivers") else {
         panic!("a managed follow-up should deliver");
     };
     assert_eq!(session_id, AgentSessionId::TEST_A);
@@ -506,7 +521,7 @@ fn task_discussion_followups_keep_the_managed_and_external_session_origin() {
     assert_eq!(origin.message_id, message_id);
 
     let RoutedTrigger::Announce(session_id, prompt) =
-        route_agent_trigger(followed, runtime(AgentKind::External), &links())
+        route_agent_trigger(followed, runtime(AgentKind::External), &links(), None)
             .expect("an external follow-up announces")
     else {
         panic!("an external follow-up should announce");
@@ -525,6 +540,7 @@ fn any_user_can_follow_up_to_their_cursor_session() {
             channel_message_from(bot_id::CURSOR_BOT_ID, ChannelSender::new_from_user(user)),
             runtime(AgentKind::Cursor),
             &links(),
+            None,
         ),
         Ok(RoutedTrigger::Command(_, HarnessCommand::Deliver(_)))
     ));
@@ -538,6 +554,7 @@ fn any_user_can_follow_up_to_a_coder_session() {
         channel_message_from(MACRO_CODER_BOT_ID, ChannelSender::new_from_user(user)),
         runtime(AgentKind::SandboxedCoder),
         &links(),
+        None,
     )
     .expect("channel users may follow up");
     assert!(matches!(
@@ -555,6 +572,7 @@ fn a_bot_authored_follow_up_to_a_managed_session_still_delivers() {
         ),
         runtime(AgentKind::SandboxedCoder),
         &links(),
+        None,
     )
     .expect("explicit bot mentions continue to reach managed sessions");
 
@@ -658,7 +676,7 @@ fn a_mention_with_attached_files_opens_with_them_as_prompt_attachments() {
             context: None,
         },
     ));
-    let routed = route_agent_trigger(event, runtime(AgentKind::InMemory), &links()).unwrap();
+    let routed = route_agent_trigger(event, runtime(AgentKind::InMemory), &links(), None).unwrap();
     let RoutedTrigger::Command(_, HarnessCommand::Open(open)) = routed else {
         panic!("a new-session event should open");
     };
@@ -695,7 +713,8 @@ fn a_managed_channel_message_with_files_delivers_them_as_prompt_attachments() {
             context: None,
         },
     ));
-    let routed = route_agent_trigger(event, runtime(AgentKind::SandboxedCoder), &links()).unwrap();
+    let routed =
+        route_agent_trigger(event, runtime(AgentKind::SandboxedCoder), &links(), None).unwrap();
     let RoutedTrigger::Command(_, HarnessCommand::Deliver(deliver)) = routed else {
         panic!("a managed existing-session event should deliver");
     };
@@ -723,7 +742,7 @@ fn a_mention_without_files_still_carries_the_thread_root_image() {
             context: Some(thread_root_image_context(ROOT_FILE)),
         },
     ));
-    let routed = route_agent_trigger(event, runtime(AgentKind::InMemory), &links()).unwrap();
+    let routed = route_agent_trigger(event, runtime(AgentKind::InMemory), &links(), None).unwrap();
     let RoutedTrigger::Command(_, HarnessCommand::Open(open)) = routed else {
         panic!("a new-session event should open");
     };
@@ -755,7 +774,7 @@ fn a_mention_image_is_listed_before_the_thread_root_and_deduped() {
             context: Some(context),
         },
     ));
-    let routed = route_agent_trigger(event, runtime(AgentKind::InMemory), &links()).unwrap();
+    let routed = route_agent_trigger(event, runtime(AgentKind::InMemory), &links(), None).unwrap();
     let RoutedTrigger::Command(_, HarnessCommand::Open(open)) = routed else {
         panic!("a new-session event should open");
     };
@@ -779,7 +798,8 @@ fn a_follow_up_sends_only_its_own_files_and_links_the_thread_in_context() {
             context: Some(thread_root_image_context(ROOT_FILE)),
         },
     ));
-    let routed = route_agent_trigger(event, runtime(AgentKind::SandboxedCoder), &links()).unwrap();
+    let routed =
+        route_agent_trigger(event, runtime(AgentKind::SandboxedCoder), &links(), None).unwrap();
     let RoutedTrigger::Command(_, HarnessCommand::Deliver(deliver)) = routed else {
         panic!("a managed existing-session event should deliver");
     };
@@ -815,7 +835,7 @@ fn thread_files_on_a_prompt_cap_at_eight() {
             context: Some(context),
         },
     ));
-    let routed = route_agent_trigger(event, runtime(AgentKind::InMemory), &links()).unwrap();
+    let routed = route_agent_trigger(event, runtime(AgentKind::InMemory), &links(), None).unwrap();
     let RoutedTrigger::Command(_, HarnessCommand::Open(open)) = routed else {
         panic!("a new-session event should open");
     };
@@ -838,7 +858,7 @@ fn conversation_messages_route_to_every_configured_runtime() {
         },
     ));
     assert_eq!(
-        route_agent_trigger(event.clone(), None, &links()).unwrap_err(),
+        route_agent_trigger(event.clone(), None, &links(), None).unwrap_err(),
         Skipped::ForeignBot,
     );
     for kind in [
@@ -846,7 +866,7 @@ fn conversation_messages_route_to_every_configured_runtime() {
         AgentKind::SandboxedCoder,
         AgentKind::External,
     ] {
-        let routed = route_agent_trigger(event.clone(), runtime(kind), &links()).unwrap();
+        let routed = route_agent_trigger(event.clone(), runtime(kind), &links(), None).unwrap();
         let RoutedTrigger::Command(id, HarnessCommand::ConversationMessage(open)) = routed else {
             panic!("a conversation message should reach its reserved session");
         };
@@ -867,7 +887,7 @@ fn a_conversation_message_without_files_still_carries_the_thread_root_image() {
             context: Some(thread_root_image_context(ROOT_FILE)),
         },
     ));
-    let routed = route_agent_trigger(event, runtime(AgentKind::InMemory), &links()).unwrap();
+    let routed = route_agent_trigger(event, runtime(AgentKind::InMemory), &links(), None).unwrap();
     let RoutedTrigger::Command(_, HarnessCommand::ConversationMessage(open)) = routed else {
         panic!("a conversation message should reach its reserved session");
     };
@@ -904,7 +924,7 @@ fn attributed_bot_mentions_keep_the_user_for_open_and_follow_up() {
             },
         ));
         let RoutedTrigger::Command(_, HarnessCommand::Open(open)) =
-            route_agent_trigger(open, runtime(kind), &links()).unwrap()
+            route_agent_trigger(open, runtime(kind), &links(), None).unwrap()
         else {
             panic!("expected an open");
         };
@@ -920,11 +940,29 @@ fn attributed_bot_mentions_keep_the_user_for_open_and_follow_up() {
             },
         ));
         let RoutedTrigger::Command(id, HarnessCommand::Deliver(deliver)) =
-            route_agent_trigger(follow_up, runtime(kind), &links()).unwrap()
+            route_agent_trigger(follow_up, runtime(kind), &links(), None).unwrap()
         else {
             panic!("expected a follow-up");
         };
         assert_eq!(id, AgentSessionId::TEST_A);
         assert_eq!(deliver.actor, Some(user()));
     }
+}
+
+/// A mention a routine run's change made opens a session that keeps the
+/// run's cascade, so the agent's work stays in the run's chain.
+#[test]
+fn a_mention_from_a_routine_run_opens_a_session_in_its_chain() {
+    let cascade = agent_attribution::Cascade::root(Uuid::from_u128(7), Uuid::from_u128(8));
+    let routed = route_agent_trigger(
+        mentioned(BotId::TEST_A, ChannelSender::new_from_user(user())),
+        runtime(AgentKind::InMemory),
+        &links(),
+        Some(cascade),
+    )
+    .unwrap();
+    let RoutedTrigger::Command(_, HarnessCommand::Open(open)) = routed else {
+        panic!("a new-session event should open");
+    };
+    assert_eq!(open.cascade, Some(cascade));
 }

@@ -17,14 +17,15 @@ use std::str::FromStr;
 
 use crate::stored_json::without_nul;
 use scheduled_action_core::appearance::{AppearanceChooser, AppearanceSet};
-use scheduled_action_core::event_runs::{ClaimToken, ConfigurationRevision};
+use scheduled_action_core::cascade::CascadeRefused;
+use scheduled_action_core::event_runs::{BlockedTrigger, ClaimToken, ConfigurationRevision};
 use scheduled_action_core::event_trigger::ActionTrigger;
 use scheduled_action_core::models::{
     ActionExecutionRecord, ActionKind, ActionPolicyError, AlreadyRunningError, CreatedRoutine,
     MAX_ACTION_TIME, MAX_ACTIVE_SUB_ROUTINES, RunHistory, RunningRun, Schedule, ScheduledAction,
     SubRoutine, SubRoutineKey,
 };
-use scheduled_action_core::ports::{ScheduledActionRepo, SubRoutines};
+use scheduled_action_core::ports::{CountedLaunch, ScheduledActionRepo, SubRoutines};
 use scheduled_action_core::routine_limit::RoutineLimit;
 
 mod sub_routines;
@@ -102,6 +103,8 @@ struct ActionRow {
     created_by_run_id: Option<Uuid>,
     child_key: Option<String>,
     paused_by_parent: bool,
+    automated_runs: Option<Value>,
+    cascade: Option<Value>,
 }
 
 impl TryFrom<ActionRow> for ScheduledAction {
@@ -162,6 +165,8 @@ impl TryFrom<ActionRow> for ScheduledAction {
             suggestion_id: row.suggestion_id,
             description: row.description,
             sub_routine,
+            automated_runs: row.automated_runs.map(serde_json::from_value).transpose()?,
+            armed_by: row.cascade.map(serde_json::from_value).transpose()?,
         })
     }
 }
@@ -289,6 +294,8 @@ async fn update_row(
             run_visibility = $15,
             description = $16,
             paused_by_parent = $17,
+            automated_runs = $19,
+            cascade = $20,
             created_by_run_id = CASE
                 WHEN parent_id IS NULL THEN created_by_run_id
                 ELSE COALESCE($18, created_by_run_id)
@@ -307,12 +314,13 @@ async fn update_row(
                   AND trigger_config IS NOT DISTINCT FROM $14
                   AND run_visibility = $15
                   AND description = $16
+                  AND automated_runs IS NOT DISTINCT FROM $19
               )
           )
         RETURNING id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                   updated_at, next_run_at, enabled, trigger_type, event_filters,
                   configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
-               description, parent_id, created_by_run_id, child_key, paused_by_parent
+               description, parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade
         "#,
         action.name,
         trigger.schedule,
@@ -335,6 +343,11 @@ async fn update_row(
             .as_ref()
             .is_some_and(|link| link.paused_by_parent),
         spawned_by,
+        action
+            .automated_runs
+            .map(serde_json::to_value)
+            .transpose()?,
+        action.armed_by.map(serde_json::to_value).transpose()?,
     )
     .fetch_optional(conn)
     .await?
@@ -373,14 +386,15 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
                  trigger_type, event_filters, configuration_revision, event_activated_at, trigger_config,
                  run_visibility, template_id, appearance, suggestion_id, description,
                  parent_id, created_by_run_id, child_key, paused_by_parent,
+                 automated_runs, cascade,
                  appearance_chosen_by_owner, appearance_changes_by_agent)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-                    $19, $20, $21, $22, $23, false, 0)
+                    $19, $20, $21, $22, $23, $24, $25, false, 0)
             RETURNING id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                       updated_at, next_run_at, enabled, trigger_type, event_filters,
                       configuration_revision, event_activated_at, trigger_config, run_visibility, template_id,
                       appearance AS "appearance: _", suggestion_id, description,
-                      parent_id, created_by_run_id, child_key, paused_by_parent
+                      parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade
             "#,
             id,
             owner,
@@ -405,6 +419,11 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             link.map(|link| link.created_by_run_id),
             link.and_then(|link| link.key.as_ref()).map(SubRoutineKey::as_str),
             link.is_some_and(|link| link.paused_by_parent),
+            action
+                .automated_runs
+                .map(serde_json::to_value)
+                .transpose()?,
+            action.armed_by.map(serde_json::to_value).transpose()?,
         )
         .fetch_one(&mut *tx)
         .await
@@ -454,7 +473,7 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                    updated_at, next_run_at, enabled, trigger_type, event_filters,
                    configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
-                   description, parent_id, created_by_run_id, child_key, paused_by_parent
+                   description, parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade
             FROM scheduled_action
             WHERE owner = $1
             "#,
@@ -472,7 +491,7 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                    updated_at, next_run_at, enabled, trigger_type, event_filters, trigger_config,
                    configuration_revision, event_activated_at, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
-                   description, parent_id, created_by_run_id, child_key, paused_by_parent
+                   description, parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade
             FROM scheduled_action
             WHERE id = ANY($1)
             "#,
@@ -490,7 +509,7 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                    updated_at, next_run_at, enabled, trigger_type, event_filters,
                    configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
-                   description, parent_id, created_by_run_id, child_key, paused_by_parent
+                   description, parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade
             FROM scheduled_action
             WHERE id = $1
             "#,
@@ -510,7 +529,7 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                    updated_at, next_run_at, enabled, trigger_type, event_filters,
                    configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
-                   description, parent_id, created_by_run_id, child_key, paused_by_parent
+                   description, parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade
             FROM scheduled_action
             WHERE enabled AND trigger_type IN ('cron', 'once', 'multiple') AND next_run_at IS NOT NULL
               AND (claimed IS NULL OR claimed < $1)
@@ -702,6 +721,87 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
         Ok(token)
     }
 
+    async fn claim_launched(
+        &self,
+        id: &Uuid,
+        revision: ConfigurationRevision,
+        expected_next_run_at: Option<chrono::DateTime<chrono::Utc>>,
+        launch: CountedLaunch,
+    ) -> Result<ClaimToken> {
+        let token = ClaimToken::generate();
+        let now = Utc::now();
+        let mut tx = self.pool.begin().await?;
+        let claimed = sqlx::query_scalar!(
+            r#"
+            UPDATE scheduled_action
+            SET claimed = $1, claim_token = $4, updated_at = now()
+            WHERE id = $2
+              AND configuration_revision = $5
+              AND next_run_at IS NOT DISTINCT FROM $6
+              AND (claimed IS NULL OR claimed < $3)
+            RETURNING id
+            "#,
+            now,
+            *id,
+            now - MAX_ACTION_TIME,
+            token.as_uuid(),
+            revision.get(),
+            expected_next_run_at,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if claimed.is_none() {
+            return Err(anyhow::Error::new(AlreadyRunningError { action_id: *id }));
+        }
+        // The row is locked by the claim; the chain's lock comes after it.
+        let counted = crate::pg_cascade::admit_counted(
+            &mut tx,
+            &launch.admission,
+            &launch.limits,
+            *id,
+            launch.via,
+            None,
+            Some(token.as_uuid()),
+        )
+        .await
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+        if let Err(reason) = counted {
+            tx.rollback().await?;
+            return Err(CascadeRefused {
+                reason,
+                path: launch.admission.path.as_slice().to_vec(),
+            }
+            .into());
+        }
+        tx.commit().await?;
+        Ok(token)
+    }
+
+    async fn record_blocked(&self, blocked: BlockedTrigger) -> Result<()> {
+        crate::pg_cascade::record_blocked(&self.pool, blocked)
+            .await
+            .map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    async fn run_chain(
+        &self,
+        action_id: &Uuid,
+        run_id: &Uuid,
+    ) -> Result<Option<scheduled_action_core::cascade::RunChain>> {
+        crate::pg_cascade::run_chain(&self.pool, *action_id, *run_id)
+            .await
+            .map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
+    async fn chain_routines(
+        &self,
+        ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, scheduled_action_core::cascade::ChainRoutine>> {
+        crate::pg_cascade::chain_routines(&self.pool, ids)
+            .await
+            .map_err(|error| anyhow::anyhow!("{error}"))
+    }
+
     async fn release_action(&self, id: &Uuid, token: ClaimToken) -> Result<()> {
         sqlx::query!(
             r#"
@@ -767,18 +867,19 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
     }
 
     async fn run_history(&self, action_id: &Uuid) -> Result<RunHistory> {
-        // Runs a trigger's condition skipped didn't run, so they don't count.
+        // Runs a trigger's condition skipped, or a cascade limit refused,
+        // didn't run, so they don't count.
         let row = sqlx::query!(
             r#"
             SELECT
                 (SELECT start_time FROM action_execution_record
-                 WHERE action_id = $1 AND NOT (result ? 'condition')
+                 WHERE action_id = $1 AND NOT (result ? 'condition') AND NOT (result ? 'blocked')
                  ORDER BY start_time DESC LIMIT 1) AS previous_at,
                 (SELECT is_success FROM action_execution_record
-                 WHERE action_id = $1 AND NOT (result ? 'condition')
+                 WHERE action_id = $1 AND NOT (result ? 'condition') AND NOT (result ? 'blocked')
                  ORDER BY start_time DESC LIMIT 1) AS previous_succeeded,
                 (SELECT max(start_time) FROM action_execution_record
-                 WHERE action_id = $1 AND is_success AND NOT (result ? 'condition'))
+                 WHERE action_id = $1 AND is_success AND NOT (result ? 'condition') AND NOT (result ? 'blocked'))
                     AS last_succeeded_at
             "#,
             action_id,

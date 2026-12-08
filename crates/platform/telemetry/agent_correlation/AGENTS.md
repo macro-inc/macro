@@ -37,6 +37,10 @@ refuse requests outside it (403) in code, not in the prompt. Layers: [`core`](co
   `by_program()` marks label events `automated`, so a routine's writes never
   start it again and programs' writes count against routines' automated run
   budget.
+- A signed `routine_cascade` claim becomes `Attribution.cascade`
+  (`current_cascade()`), stamped on `Event.cascade`; a malformed one is
+  dropped. Consumers that republish restore it with `scope_event`, never
+  `scope` (which clears routine and cascade).
 - Never check session state: accepted work can finish after a session ends.
 
 ## Checks

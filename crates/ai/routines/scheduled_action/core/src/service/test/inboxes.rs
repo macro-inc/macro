@@ -34,6 +34,8 @@ impl OwnerInboxes for Inboxes {
 
 fn picking(inboxes: &[&str]) -> ActionConfiguration {
     ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         trigger: serde_json::from_value(json!({
             "type": "events",
             "filters": [{"events": ["email.message_received"], "inboxes": inboxes}]
@@ -101,6 +103,8 @@ async fn an_inbox_disconnected_later_blocks_only_a_change_of_trigger() {
         .update_action(
             edit_receipt(id),
             update(ActionConfiguration {
+                automated_runs: None,
+                armed_by: None,
                 name: "renamed".into(),
                 ..picking(&[SHARED_WITH_ME])
             }),

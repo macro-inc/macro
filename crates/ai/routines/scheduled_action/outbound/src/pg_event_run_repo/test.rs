@@ -77,7 +77,7 @@ async fn setup(pool: &PgPool) -> (PgEventRunRepo, Uuid, EventReference) {
 
 async fn admit(repo: &PgEventRunRepo, action_id: Uuid, event: &EventReference) {
     assert_eq!(
-        repo.admit(action_id, ConfigurationRevision::INITIAL, event)
+        repo.admit(action_id, ConfigurationRevision::INITIAL, event, None)
             .await
             .unwrap(),
         AdmissionResult::Admitted,
@@ -145,8 +145,8 @@ async fn state(pool: &PgPool, key: EventRunKey) -> (String, Option<Value>, Optio
 async fn concurrent_duplicate_admission_and_cascade_cleanup(pool: PgPool) {
     let (repo, id, event) = setup(&pool).await;
     let (a, b) = tokio::join!(
-        repo.admit(id, ConfigurationRevision::INITIAL, &event),
-        repo.admit(id, ConfigurationRevision::INITIAL, &event),
+        repo.admit(id, ConfigurationRevision::INITIAL, &event, None),
+        repo.admit(id, ConfigurationRevision::INITIAL, &event, None),
     );
     let results = [a.unwrap(), b.unwrap()];
     assert!(results.contains(&AdmissionResult::Admitted));
@@ -158,7 +158,7 @@ async fn concurrent_duplicate_admission_and_cascade_cleanup(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(
-        repo.admit(id, ConfigurationRevision::INITIAL, &event)
+        repo.admit(id, ConfigurationRevision::INITIAL, &event, None)
             .await
             .unwrap(),
         AdmissionResult::AlreadyPresent
@@ -182,7 +182,7 @@ async fn concurrent_duplicate_admission_and_cascade_cleanup(pool: PgPool) {
         Some(0)
     );
     assert_eq!(
-        repo.admit(id, ConfigurationRevision::INITIAL, &event)
+        repo.admit(id, ConfigurationRevision::INITIAL, &event, None)
             .await
             .unwrap(),
         AdmissionResult::Ineligible
@@ -252,7 +252,7 @@ async fn candidates_exact_recheck_activation_and_keyset_pages(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(
-        repo.admit(null_ids, ConfigurationRevision::INITIAL, &event)
+        repo.admit(null_ids, ConfigurationRevision::INITIAL, &event, None)
             .await
             .unwrap(),
         AdmissionResult::Ineligible
@@ -344,6 +344,8 @@ async fn admission_skips_invalid_first_and_middle_pages_without_truncating_fanou
         event_id: generate_uuid_v7(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: EventPayload::Document(
             serde_json::from_value(json!({
                 "event_type": "document.updated", "metadata": {
@@ -402,6 +404,7 @@ fn invalid_configuration_classifications_do_not_include_persisted_content() {
             configuration_revision: 1,
             event_filters: json!([{"events": ["document.updated"]}]),
             event_activated_at: Utc::now(),
+            automated_runs: None,
         }
     }
     let mut owner = row();
@@ -545,7 +548,7 @@ async fn expired_started_is_interrupted_and_never_requeued(pool: PgPool) {
         .unwrap();
     assert_eq!(token, Some(newer.token.as_uuid()));
     assert_eq!(
-        repo.admit(id, ConfigurationRevision::INITIAL, &first)
+        repo.admit(id, ConfigurationRevision::INITIAL, &first, None)
             .await
             .unwrap(),
         AdmissionResult::AlreadyPresent
@@ -627,7 +630,7 @@ async fn revision_disable_and_cancellation_rechecks(pool: PgPool) {
     sqlx::query!("UPDATE scheduled_action SET configuration_revision = configuration_revision + 1 WHERE id = $1", id).execute(&pool).await.unwrap();
     assert!(claim(&repo, pending.clone()).await.is_none());
     assert_eq!(
-        repo.admit(id, ConfigurationRevision::INITIAL, &event)
+        repo.admit(id, ConfigurationRevision::INITIAL, &event, None)
             .await
             .unwrap(),
         AdmissionResult::Ineligible
@@ -642,7 +645,8 @@ async fn revision_disable_and_cancellation_rechecks(pool: PgPool) {
         repo.admit(
             id,
             ConfigurationRevision::INITIAL.next().unwrap(),
-            &next_event
+            &next_event,
+            None
         )
         .await
         .unwrap(),
@@ -794,7 +798,7 @@ async fn admission_waits_for_configuration_lock_and_rechecks_disable(pool: PgPoo
     let admitting_repo = repo.clone();
     let mut admitting = tokio::spawn(async move {
         admitting_repo
-            .admit(id, ConfigurationRevision::INITIAL, &event)
+            .admit(id, ConfigurationRevision::INITIAL, &event, None)
             .await
     });
     assert!(
@@ -976,13 +980,13 @@ async fn property_changes_match_general_selectors_without_duplicate_runs(pool: P
     assert_eq!(ids, expected);
     for action_id in expected {
         assert_eq!(
-            repo.admit(action_id, ConfigurationRevision::INITIAL, &event)
+            repo.admit(action_id, ConfigurationRevision::INITIAL, &event, None)
                 .await
                 .unwrap(),
             AdmissionResult::Admitted
         );
         assert_eq!(
-            repo.admit(action_id, ConfigurationRevision::INITIAL, &event)
+            repo.admit(action_id, ConfigurationRevision::INITIAL, &event, None)
                 .await
                 .unwrap(),
             AdmissionResult::AlreadyPresent
@@ -990,7 +994,7 @@ async fn property_changes_match_general_selectors_without_duplicate_runs(pool: P
     }
     for action_id in [other_task, priority] {
         assert_eq!(
-            repo.admit(action_id, ConfigurationRevision::INITIAL, &event)
+            repo.admit(action_id, ConfigurationRevision::INITIAL, &event, None)
                 .await
                 .unwrap(),
             AdmissionResult::Ineligible
@@ -1339,4 +1343,284 @@ async fn recent_admissions_count_runs_for_events_since_a_time_up_to_a_limit(pool
         4
     );
     assert_eq!(repo.recent_admissions(other, window, 10).await.unwrap(), 1);
+}
+
+mod cascades {
+    use super::*;
+    use agent_attribution::Cascade;
+    use scheduled_action_core::cascade::{
+        BlockReason, CascadeAdmission, CascadeLimits, CascadeVia,
+    };
+    use scheduled_action_core::event_runs::{BlockedTrigger, CountedAdmission};
+
+    fn counted(parent: &Cascade, limits: CascadeLimits) -> Option<CountedAdmission> {
+        Some(CountedAdmission {
+            admission: CascadeAdmission::of(parent),
+            limits,
+        })
+    }
+
+    /// A routine A's run, the parent of the runs tests admit.
+    async fn parent(pool: &PgPool) -> Cascade {
+        let a = action(pool, json!([{"events": ["document.updated"]}])).await;
+        Cascade::root(generate_uuid_v7(), a)
+    }
+
+    /// A run another run's change admits gets its lineage row; redelivery
+    /// writes it once; the claim gives it the run's id and returns the
+    /// parent, so the run continues the chain.
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn an_admitted_child_is_recorded_once_and_claimed_into_its_chain(pool: PgPool) {
+        let (repo, b, event) = setup(&pool).await;
+        let from_a = parent(&pool).await;
+        for _ in 0..2 {
+            repo.admit(
+                b,
+                ConfigurationRevision::INITIAL,
+                &event,
+                counted(&from_a, CascadeLimits::DEFAULT),
+            )
+            .await
+            .unwrap();
+        }
+        let rows = sqlx::query!(
+            "SELECT cascade_id, parent_run_id, depth, path, via, outcome, run_id FROM scheduled_action_cascade_run WHERE action_id = $1",
+            b,
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].cascade_id, from_a.id);
+        assert_eq!(rows[0].parent_run_id, from_a.run_id);
+        assert_eq!(rows[0].depth, 1);
+        assert_eq!(rows[0].path, vec![from_a.routine_id()]);
+        assert_eq!(rows[0].via, "event");
+        assert_eq!(rows[0].outcome, "admitted");
+        assert_eq!(rows[0].run_id, None);
+
+        let pending = repo.pending_runs(page(100)).await.unwrap().remove(0);
+        let claimed = claim(&repo, pending).await.unwrap();
+        assert_eq!(claimed.cascade, Some(CascadeAdmission::of(&from_a)));
+        let child = claimed
+            .cascade
+            .unwrap()
+            .child(claimed.token.as_uuid(), b)
+            .unwrap();
+        assert_eq!(child.id, from_a.id);
+        assert_eq!(child.depth(), 1);
+        let run_id = sqlx::query_scalar!(
+            "SELECT run_id FROM scheduled_action_cascade_run WHERE action_id = $1",
+            b
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(run_id, Some(claimed.token.as_uuid()));
+
+        // The chain reads from either run.
+        let chain = crate::pg_cascade::run_chain(&pool, b, claimed.token.as_uuid())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(chain.cascade_id, from_a.id);
+        assert_eq!(chain.root_routine_id, from_a.routine_id());
+        assert_eq!(chain.runs.len(), 1);
+        assert_eq!(chain.runs[0].action_id, b);
+        assert_eq!(chain.runs[0].blocked, None);
+        let from_root = crate::pg_cascade::run_chain(&pool, from_a.routine_id(), from_a.run_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(from_root.runs, chain.runs);
+        // A run id that isn't the routine's reads nothing.
+        assert_eq!(
+            crate::pg_cascade::run_chain(&pool, b, from_a.run_id)
+                .await
+                .unwrap(),
+            None
+        );
+    }
+
+    /// A run's change with no stamp claims into a chain of its own.
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn an_unstamped_run_has_no_parent(pool: PgPool) {
+        let (repo, id, event) = setup(&pool).await;
+        admit(&repo, id, &event).await;
+        let pending = repo.pending_runs(page(100)).await.unwrap().remove(0);
+        assert_eq!(claim(&repo, pending).await.unwrap().cascade, None);
+    }
+
+    /// Fan-out and chain size are counted under the chain's lock: two
+    /// concurrent admissions with one slot left admit exactly one.
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn concurrent_admissions_take_the_last_slot_once(pool: PgPool) {
+        let repo = PgEventRunRepo::new(pool.clone());
+        let from_a = parent(&pool).await;
+        let filters = json!([{"events": ["document.updated"]}]);
+        let (b, c) = (
+            action(&pool, filters.clone()).await,
+            action(&pool, filters).await,
+        );
+        let limits = CascadeLimits {
+            max_fan_out: 1,
+            ..CascadeLimits::DEFAULT
+        };
+        let (to_b, to_c) = (new_event(generate_uuid_v7()), new_event(generate_uuid_v7()));
+        let (first, second) = tokio::join!(
+            repo.admit(
+                b,
+                ConfigurationRevision::INITIAL,
+                &to_b,
+                counted(&from_a, limits)
+            ),
+            repo.admit(
+                c,
+                ConfigurationRevision::INITIAL,
+                &to_c,
+                counted(&from_a, limits)
+            ),
+        );
+        let mut results = [first.unwrap(), second.unwrap()];
+        results.sort_by_key(|result| matches!(result, AdmissionResult::Blocked(_)));
+        assert_eq!(
+            results,
+            [
+                AdmissionResult::Admitted,
+                AdmissionResult::Blocked(BlockReason::FanOut)
+            ]
+        );
+        assert_eq!(repo.pending_runs(page(100)).await.unwrap().len(), 1);
+
+        // The chain's size counts every run in it, whichever parent.
+        let sized = CascadeLimits {
+            max_runs: 2,
+            ..CascadeLimits::DEFAULT
+        };
+        let d = action(&pool, json!([{"events": ["document.updated"]}])).await;
+        let other_parent = from_a.child(generate_uuid_v7(), b).unwrap();
+        assert_eq!(
+            repo.admit(
+                d,
+                ConfigurationRevision::INITIAL,
+                &new_event(generate_uuid_v7()),
+                counted(&other_parent, sized),
+            )
+            .await
+            .unwrap(),
+            AdmissionResult::Blocked(BlockReason::CascadeSize)
+        );
+    }
+
+    fn blocked(
+        action_id: Uuid,
+        parent: Option<&Cascade>,
+        reason: BlockReason,
+        event: &EventReference,
+    ) -> BlockedTrigger {
+        BlockedTrigger {
+            action_id,
+            reason,
+            parent: parent.map(CascadeAdmission::of),
+            via: CascadeVia::Event,
+            event: Some(event.clone()),
+            limit: None,
+            at: Utc::now(),
+        }
+    }
+
+    async fn history(pool: &PgPool, action_id: Uuid) -> Vec<Value> {
+        sqlx::query_scalar!(
+            "SELECT result FROM action_execution_record WHERE action_id = $1 ORDER BY start_time",
+            action_id,
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    }
+
+    /// Refusals for one run, routine and reason fold into one lineage row and
+    /// one history record that counts them; a redelivered event counts once.
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn refusals_fold_and_a_redelivery_counts_once(pool: PgPool) {
+        let (repo, a, first) = setup(&pool).await;
+        let from_b = Cascade::root(generate_uuid_v7(), a)
+            .child(generate_uuid_v7(), generate_uuid_v7())
+            .unwrap();
+        let second = new_event(generate_uuid_v7());
+        for event in [&first, &first, &second, &second] {
+            repo.record_blocked(blocked(a, Some(&from_b), BlockReason::Cycle, event))
+                .await
+                .unwrap();
+        }
+        let rows = sqlx::query!(
+            "SELECT id, outcome, blocked_count, depth, run_id FROM scheduled_action_cascade_run WHERE action_id = $1",
+            a,
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].outcome, "cycle");
+        assert_eq!(rows[0].blocked_count, 1);
+        assert_eq!(rows[0].depth, 2);
+        assert_eq!(rows[0].run_id, None);
+        let records = history(&pool, a).await;
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0]["blocked"]["reason"], "cycle");
+        assert_eq!(records[0]["blocked"]["count"], 2);
+        assert_eq!(records[0]["blocked"]["path"], json!(from_b.path.as_slice()));
+        assert_eq!(
+            records[0]["blocked"]["caused_by"],
+            json!({ "routine_id": from_b.routine_id(), "run_id": from_b.run_id })
+        );
+        assert!(
+            records[0]["error"]
+                .as_str()
+                .unwrap()
+                .contains("already part of the chain")
+        );
+        let id = sqlx::query_scalar!(
+            "SELECT id FROM action_execution_record WHERE action_id = $1",
+            a
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(id, rows[0].id);
+
+        // The chain, read from the refusal's record, lists it.
+        let chain = crate::pg_cascade::run_chain(&pool, a, rows[0].id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(chain.cascade_id, from_b.id);
+        assert_eq!(chain.runs.len(), 1);
+        assert_eq!(chain.runs[0].blocked, Some(BlockReason::Cycle));
+        assert_eq!(chain.runs[0].blocked_count, 1);
+    }
+
+    /// Refusals with no run fold into one record per routine per hour.
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn unstamped_refusals_fold_per_hour(pool: PgPool) {
+        let (repo, a, event) = setup(&pool).await;
+        for _ in 0..3 {
+            repo.record_blocked(blocked(a, None, BlockReason::AutomatedBudget, &event))
+                .await
+                .unwrap();
+        }
+        let records = history(&pool, a).await;
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0]["blocked"]["reason"], "automated_budget");
+        assert_eq!(records[0]["blocked"]["count"], 3);
+        assert!(records[0]["blocked"].get("caused_by").is_none());
+        let lineage = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM scheduled_action_cascade_run WHERE action_id = $1"#,
+            a
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(lineage, 0);
+    }
 }

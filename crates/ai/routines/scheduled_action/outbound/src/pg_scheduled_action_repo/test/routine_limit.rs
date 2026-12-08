@@ -41,6 +41,8 @@ async fn an_active_create_at_the_limit_writes_nothing(pool: PgPool) {
     // A paused routine needs no slot, and other owners have their own.
     repo.create_action(
         ScheduledAction {
+            automated_runs: None,
+            armed_by: None,
             enabled: false,
             ..sample_action(user_owner(USER_A), "paused")
         },
@@ -60,6 +62,8 @@ async fn paused_and_finished_routines_do_not_count(pool: PgPool) {
     let repo = test_repo(pool.clone());
     repo.create_action(
         ScheduledAction {
+            automated_runs: None,
+            armed_by: None,
             enabled: false,
             ..sample_action(user_owner(USER_A), "paused")
         },
@@ -69,6 +73,8 @@ async fn paused_and_finished_routines_do_not_count(pool: PgPool) {
     .unwrap();
     repo.create_action(
         ScheduledAction {
+            automated_runs: None,
+            armed_by: None,
             next_run_at: None,
             ..sample_action(user_owner(USER_A), "finished one-off")
         },
@@ -116,6 +122,8 @@ async fn enabling_at_the_limit_leaves_the_routine_paused(pool: PgPool) {
     let paused = repo
         .create_action(
             ScheduledAction {
+                automated_runs: None,
+                armed_by: None,
                 enabled: false,
                 ..sample_action(user_owner(USER_A), "paused")
             },
@@ -130,6 +138,8 @@ async fn enabling_at_the_limit_leaves_the_routine_paused(pool: PgPool) {
     }
 
     let enabled = ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         enabled: true,
         configuration_revision: paused.configuration_revision.next().unwrap(),
         ..paused.clone()
@@ -151,6 +161,8 @@ async fn an_activation_waits_for_one_in_flight_and_then_counts_it(pool: PgPool) 
     let paused = repo
         .create_action(
             ScheduledAction {
+                automated_runs: None,
+                armed_by: None,
                 enabled: false,
                 ..sample_action(user_owner(USER_A), "paused")
             },

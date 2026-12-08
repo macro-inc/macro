@@ -13,6 +13,8 @@ fn check(ok: bool, failing: Vec<CheckedStepProblems>) -> RoutineCheck {
         },
         steps: failing,
         routine: ActionConfiguration {
+            automated_runs: None,
+            armed_by: None,
             name: " Bug tasks ".into(),
             trigger: serde_json::from_value(
                 json!({ "type": "once", "at": "2030-01-01T00:00:00Z" }),

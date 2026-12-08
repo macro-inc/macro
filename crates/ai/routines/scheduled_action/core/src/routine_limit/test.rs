@@ -11,6 +11,8 @@ use super::*;
 fn action(trigger: Value, enabled: bool, next_run: bool) -> ScheduledAction {
     let now = Utc::now();
     ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: None,
         owner: Owner::from_principal_str("macro|routine-owner@macro.com").unwrap(),
         name: "routine".into(),

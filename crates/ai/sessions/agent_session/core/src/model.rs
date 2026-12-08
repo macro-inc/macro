@@ -399,6 +399,10 @@ pub struct CreateAgentSessionParams {
     /// What opened the session, written with the session's row. `Unknown`
     /// writes nothing: an unclaimed warm session has no cause yet.
     pub origin: trigger_context::TriggerOrigin,
+    /// The routine run's cascade the session works in, written with its
+    /// source: a session a run's change opened (an @mention, a task
+    /// assignment) signs it on its tokens. Needs a known `origin`.
+    pub cascade: Option<agent_attribution::Cascade>,
     /// Whether the session's in-process turns are billed to its owner.
     pub billing: SessionBilling,
 }

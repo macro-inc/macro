@@ -425,6 +425,8 @@ impl ScheduledActionLiveUpdate for Live {
 
 fn action() -> ScheduledAction {
     ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: Some(generate_uuid_v7()),
         owner: Owner::User(MacroUserIdStr::parse_from_str(USER).unwrap()),
         name: "routine".into(),
@@ -476,6 +478,7 @@ fn event_run() -> ClaimedEventRun {
         traceparent: None,
     };
     ClaimedEventRun {
+        cascade: None,
         run: AuthorizedEventRun {
             access: crate::event_runs::EventAccessCapability::Document(
                 EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_authenticated_user(

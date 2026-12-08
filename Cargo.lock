@@ -977,6 +977,7 @@ version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
  "agent_api_keys_core",
+ "agent_attribution",
  "agent_egress_core",
  "agent_fold_core",
  "agent_runtime_protocol_core",
@@ -2016,12 +2017,14 @@ version = "0.1.0"
 dependencies = [
  "activity_core",
  "agent-client-protocol",
+ "agent_attribution",
  "agent_fold_core",
  "agent_runtime_protocol_core",
  "agent_session_id",
  "ai_admission",
  "ai_usage_core",
  "anyhow",
+ "async-trait",
  "bot_id",
  "bots_core",
  "chrono",
@@ -2128,6 +2131,7 @@ name = "agent_session_outbound"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
+ "agent_attribution",
  "agent_fold_core",
  "agent_loop",
  "agent_runtime_protocol_core",
@@ -2135,6 +2139,7 @@ dependencies = [
  "agent_session_inbound",
  "ai_usage_core",
  "anyhow",
+ "async-trait",
  "bot_id",
  "bots_core",
  "bots_outbound",
@@ -10889,6 +10894,7 @@ dependencies = [
  "filter_ast",
  "frecency_core",
  "futures",
+ "hmac 0.12.1",
  "html-escape",
  "ical",
  "imap_engine_core",
@@ -10898,6 +10904,7 @@ dependencies = [
  "macro_event_topics",
  "macro_user_id",
  "macro_uuid",
+ "nom 8.0.0",
  "opentelemetry",
  "opentelemetry_sdk",
  "pagination_types",
@@ -24068,6 +24075,7 @@ version = "0.1.0"
 dependencies = [
  "activity_core",
  "activity_outbound",
+ "agent_attribution",
  "agent_runtime_protocol_core",
  "agent_session_core",
  "ai_billing_core",
@@ -24123,6 +24131,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "trigger_context",
+ "uuid",
  "workspace-hack",
 ]
 

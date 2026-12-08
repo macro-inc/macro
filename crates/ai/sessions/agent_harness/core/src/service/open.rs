@@ -107,6 +107,7 @@ where
             .inner
             .sessions
             .create_session(CreateAgentSessionParams {
+                cascade: None,
                 billing: Default::default(),
                 purpose: agent_session_core::model::SessionPurpose::Standalone,
                 repo_branch: None,
@@ -353,6 +354,7 @@ where
             bot_id,
             runtime,
             origin,
+            cascade,
         } = command;
         let actor = origin.actor().clone();
         let announcement = origin.announcement();
@@ -481,6 +483,7 @@ where
         let session = self
             .sessions
             .create_session(CreateAgentSessionParams {
+                cascade,
                 billing: Default::default(),
                 purpose: if announcement.reply_placement == ReplyPlacement::Timeline {
                     agent_session_core::model::SessionPurpose::AgentDm

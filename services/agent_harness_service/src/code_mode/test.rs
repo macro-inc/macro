@@ -716,6 +716,7 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
             }),
             endpoints: SdkEndpoints::default(),
             scopes: Arc::new(Scopes(scope)),
+            cascades: Arc::new(Cascades(None)),
         }
         .issue(&identity, "fixture", CancellationToken::new())
         .await
@@ -740,6 +741,63 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
         .await
         .unwrap();
         assert_eq!(signed(&run.token).as_deref(), name, "MCP run {scope:?}");
+    }
+    // A routine run's session signs the run's cascade; a person's signs none.
+    let cascade = agent_attribution::Cascade::root(
+        macro_uuid::Uuid::from_u128(0xc1),
+        macro_uuid::Uuid::from_u128(0xc2),
+    );
+    for stored in [Some(cascade), None] {
+        let run = RunCredentials {
+            egress: EgressRollout::new(None),
+            signer: MacroApiTokenSigner::new(pool.clone(), "fixture", PRIVATE),
+            correlations: agent_correlation_outbound::PgCorrelationRepository(pool.clone()),
+            gate: Arc::new(Gate {
+                verdict: NativeToolVerdict::RunAs(owner.clone()),
+                calls: AtomicUsize::new(0),
+            }),
+            endpoints: SdkEndpoints::default(),
+            scopes: Arc::new(Scopes(None)),
+            cascades: Arc::new(Cascades(stored)),
+        }
+        .issue(&identity, "fixture", CancellationToken::new())
+        .await
+        .unwrap();
+        let JwtToken::MacroApiToken(token) = handler(
+            &JwtValidationArgs::testing_macro_token("fixture", PUBLIC),
+            &run.environment.token,
+        )
+        .unwrap() else {
+            panic!("a code-mode credential is a Macro API token");
+        };
+        assert_eq!(
+            token
+                .routine_cascade
+                .map(|claim| (claim.id, claim.run_id, claim.path)),
+            stored.map(|cascade| (cascade.id, cascade.run_id, cascade.path.as_slice().to_vec())),
+        );
+        // Session tokens never sign the routine: its spend stays the session's.
+        assert_eq!(token.routine_id, None);
+    }
+}
+
+/// Every session has `self.0`'s cascade.
+struct Cascades(Option<agent_attribution::Cascade>);
+
+#[async_trait]
+impl agent_session_core::cascades::SessionCascades for Cascades {
+    async fn record(
+        &self,
+        _: uuid::Uuid,
+        _: agent_attribution::Cascade,
+    ) -> agent_session_core::error::Result<()> {
+        Ok(())
+    }
+    async fn cascade(
+        &self,
+        _: uuid::Uuid,
+    ) -> agent_session_core::error::Result<Option<agent_attribution::Cascade>> {
+        Ok(self.0)
     }
 }
 

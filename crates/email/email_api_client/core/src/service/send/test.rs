@@ -247,6 +247,7 @@ async fn send_uses_send_cost_and_returns_ids_without_mutating_message() {
 
 fn send_request() -> SendRequest {
     SendRequest {
+        cascade_header: None,
         message_id: None,
         message: MessageToSend {
             db_id: None,

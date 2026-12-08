@@ -233,6 +233,39 @@ impl RequestSessions for CorrelationSessions {
     }
 }
 
+/// An agent's unstamped change resolved to its session's routine cascade:
+/// the code-mode invocation it was made in, then that session's source.
+struct SessionCauses {
+    correlations: agent_correlation_outbound::PgCorrelationRepository,
+    sessions: Arc<dyn agent_session_core::cascades::SessionCascades>,
+}
+
+#[async_trait::async_trait]
+impl scheduled_action_core::event_runs::admission::CorrelationCascades for SessionCauses {
+    async fn session_cause(
+        &self,
+        correlation: uuid::Uuid,
+    ) -> Result<scheduled_action_core::event_runs::admission::SessionCause, rootcause::Report> {
+        use agent_correlation_core::CorrelationRepository as _;
+        use scheduled_action_core::event_runs::admission::SessionCause;
+        let Some(found) = self.correlations.find(correlation).await.map_err(|error| {
+            rootcause::report!("could not read a code-mode invocation: {error}")
+        })?
+        else {
+            return Ok(SessionCause::Unknown);
+        };
+        let cascade = self
+            .sessions
+            .cascade(found.session_id)
+            .await
+            .map_err(|error| rootcause::report!("could not read a session's cascade: {error}"))?;
+        Ok(match cascade {
+            Some(cascade) => SessionCause::Run(cascade),
+            None => SessionCause::Person,
+        })
+    }
+}
+
 /// Paid plans, as AI billing sees them: a paid seat or an enterprise team.
 pub(crate) struct EntitlementPlans(
     pub(crate)  ai_billing_outbound::composition::PgEntitlementSource<
@@ -353,6 +386,7 @@ where
         let action = Self::action(run);
         self.sessions
             .prepare(PrepareRoutineSession {
+                cascade: None,
                 selection: ValidateRoutineSession {
                     owner: action.owner.clone(),
                     bot_id: action.bot_id,
@@ -685,6 +719,14 @@ where
         PgGithubInstallationClaims::new(db.clone()),
     ));
     let inbox_delegates = Arc::new(PgInboxDelegates::new(db.clone()));
+    let session_causes: Arc<dyn scheduled_action_core::event_runs::admission::CorrelationCascades> =
+        Arc::new(SessionCauses {
+            correlations: agent_correlation_outbound::PgCorrelationRepository(db.clone()),
+            sessions: Arc::new(agent_session_outbound::postgres::PgAgentSessionRepo::new(
+                db.clone(),
+                registrar.clone(),
+            )),
+        });
     let ai_admission = ai_billing_outbound::composition::pg_admission_service(
         db.clone(),
         teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
@@ -881,7 +923,8 @@ where
                 Arc::clone(&event_access),
                 Arc::clone(&inbox_delegates),
                 PageSize::try_from(ADMISSION_PAGE_SIZE).expect("valid admission bound"),
-            ),
+            )
+            .with_session_cascades(Arc::clone(&session_causes)),
             owner_zones,
             whole_days: properties_outbound::whole_day_dates::whole_day_dates(
                 matches!(config.environment, macro_env::Environment::Local),
@@ -904,7 +947,8 @@ where
                 Arc::clone(&event_access),
                 Arc::clone(&inbox_delegates),
                 PageSize::try_from(ADMISSION_PAGE_SIZE).expect("valid admission bound"),
-            );
+            )
+            .with_session_cascades(Arc::clone(&session_causes));
             let brokers = brokers.clone();
             let shutdown = intake_shutdown.clone();
             async move {

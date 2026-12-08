@@ -3,6 +3,10 @@
 use std::sync::Arc;
 
 use super::*;
+use crate::cascade::{
+    AutomatedRunBudget, BlockReason, CascadeAdmission, CascadeLimits, CascadeVerdict, CascadeVia,
+    EventCause, judge,
+};
 
 #[cfg(test)]
 mod test;
@@ -15,7 +19,8 @@ pub struct EventAdmissionService<R, A, D> {
     access: Arc<A>,
     delegates: Arc<D>,
     page_size: PageSize,
-    budget: AutomatedRunBudget,
+    limits: CascadeLimits,
+    sessions: Arc<dyn CorrelationCascades>,
 }
 
 impl<R, A, D> EventAdmissionService<R, A, D> {
@@ -25,37 +30,64 @@ impl<R, A, D> EventAdmissionService<R, A, D> {
             access,
             delegates,
             page_size,
-            budget: AutomatedRunBudget::DEFAULT,
+            limits: CascadeLimits::DEFAULT,
+            sessions: Arc::new(UnknownCorrelations),
         }
     }
 
-    /// Replace the automated run budget (tests use a small one).
+    /// Replace the cascade limits (tests use small ones).
+    #[must_use]
+    pub fn with_limits(mut self, limits: CascadeLimits) -> Self {
+        self.limits = limits;
+        self
+    }
+
+    /// Replace only the automated run budget (tests use a small one).
     #[must_use]
     pub fn with_automated_budget(mut self, budget: AutomatedRunBudget) -> Self {
-        self.budget = budget;
+        self.limits.automated = budget;
+        self
+    }
+
+    /// Resolve an agent's unstamped change to its session's cascade through
+    /// `sessions`. Without it, such a change never starts its owner's
+    /// routines, as before cascades.
+    #[must_use]
+    pub fn with_session_cascades(mut self, sessions: Arc<dyn CorrelationCascades>) -> Self {
+        self.sessions = sessions;
         self
     }
 }
 
-/// The loop guard between routines. A change an agent, a bot or a routine made
-/// (`IncomingEvent::automated`) starts a routine only while that routine has
-/// had fewer than `runs` runs for events published in the last `window`,
-/// whatever started them. Routines and agents that set each other off (A's
-/// agent posts where B listens, B's agent edits what A watches) run down to
-/// this rate and stop; a person's change always starts the routine.
+/// What a code-mode invocation's agent session says about the work it did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AutomatedRunBudget {
-    pub runs: u16,
-    pub window: chrono::Duration,
+pub enum SessionCause {
+    /// The invocation or its session is not known.
+    Unknown,
+    /// No routine run opened the session: a person asked their agent.
+    Person,
+    /// A routine run's work, by its stored cascade.
+    Run(agent_attribution::Cascade),
 }
 
-impl AutomatedRunBudget {
-    /// 20 runs an hour: well above what one person's work or a channel's agents
-    /// set off, well below a cycle running unattended.
-    pub const DEFAULT: Self = Self {
-        runs: 20,
-        window: chrono::Duration::hours(1),
-    };
+/// Resolves a code-mode invocation to its agent session's stored cascade.
+/// `async_trait` keeps it object-safe, so the service holds it as
+/// `Arc<dyn CorrelationCascades>`.
+#[async_trait::async_trait]
+pub trait CorrelationCascades: Send + Sync + 'static {
+    /// What the session of invocation `correlation` says caused its work.
+    async fn session_cause(&self, correlation: Uuid) -> Result<SessionCause, Report>;
+}
+
+/// Knows no invocation: an agent's unstamped change for a routine's owner
+/// stays an own write.
+struct UnknownCorrelations;
+
+#[async_trait::async_trait]
+impl CorrelationCascades for UnknownCorrelations {
+    async fn session_cause(&self, _: Uuid) -> Result<SessionCause, Report> {
+        Ok(SessionCause::Unknown)
+    }
 }
 
 /// Who an event is for. A received email is also for whoever its inbox is
@@ -64,6 +96,11 @@ impl AutomatedRunBudget {
 struct Audience<'a> {
     incoming: &'a IncomingEvent,
     delegates: Option<Vec<MacroUserIdStr<'static>>>,
+    /// The event's cause, classified once.
+    cause: EventCause,
+    /// The event's invocation resolved to its session, read once per event
+    /// and only for a candidate whose owner its agent acted for.
+    session: Option<SessionCause>,
 }
 
 impl<'a> Audience<'a> {
@@ -71,7 +108,38 @@ impl<'a> Audience<'a> {
         Self {
             incoming,
             delegates: None,
+            cause: incoming.cause(),
+            session: None,
         }
+    }
+
+    /// The event's cause for a routine of `owner`: an agent's unstamped
+    /// change for `owner` made in a code-mode invocation is its session's
+    /// (a routine run's, or a person's request). `None` when it stays an
+    /// agent's change for the owner that names no run: an own write, as
+    /// before cascades.
+    async fn cause_for(
+        &mut self,
+        owner: &MacroUserIdStr<'static>,
+        sessions: &dyn CorrelationCascades,
+    ) -> Result<Option<EventCause>, Report> {
+        let EventCause::Automated { correlation } = self.cause else {
+            return Ok(Some(self.cause.clone()));
+        };
+        if self.incoming.agent_acting_for() != Some(owner.as_ref()) {
+            return Ok(Some(self.cause.clone()));
+        }
+        let Some(correlation) = correlation else {
+            return Ok(None);
+        };
+        if self.session.is_none() {
+            self.session = Some(sessions.session_cause(correlation).await?);
+        }
+        Ok(match self.session {
+            Some(SessionCause::Run(cascade)) => Some(EventCause::Run(cascade)),
+            Some(SessionCause::Person) => Some(EventCause::Root),
+            Some(SessionCause::Unknown) | None => None,
+        })
     }
 
     async fn includes(
@@ -108,6 +176,8 @@ enum CandidateOutcome {
     OwnWrite,
     /// An automated change, and the routine used its automated run budget.
     OverBudget,
+    /// A cycle or a cascade limit refused it, with a record.
+    Blocked(BlockReason),
     /// Disabled, not for its owner, not theirs to see, or already admitted.
     Skipped,
 }
@@ -153,10 +223,18 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
         if !audience.includes(owner, self.delegates.as_ref()).await? {
             return Ok(CandidateOutcome::Skipped);
         }
-        let incoming = audience.incoming;
-        if incoming.routine_id == Some(configuration.action_id)
-            || incoming.agent_acting_for() == Some(owner.as_ref())
-        {
+        let action_id = configuration.action_id;
+        let Some(cause) = audience.cause_for(owner, self.sessions.as_ref()).await? else {
+            // An agent working for the owner, in no known session.
+            return Ok(CandidateOutcome::OwnWrite);
+        };
+        let budget = self.limits.automated_for(configuration.automated_runs);
+        if budget.is_none() && cause != EventCause::Root {
+            // The routine takes only people's changes.
+            return Ok(CandidateOutcome::FilteredOut);
+        }
+        let verdict = judge(&cause, action_id, &self.limits);
+        if verdict == CascadeVerdict::OwnWrite {
             return Ok(CandidateOutcome::OwnWrite);
         }
         let Some(access) = self.access.authorize(owner, event).await? else {
@@ -165,28 +243,96 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
         if AuthorizedEventRun::prepare(pending, &configuration, access).is_err() {
             return Ok(CandidateOutcome::Skipped);
         }
-        if incoming.automated() {
-            let since = Utc::now() - self.budget.window;
+        let parent = match verdict {
+            CascadeVerdict::Block(reason) => {
+                return self
+                    .refuse(
+                        action_id,
+                        reason,
+                        cause.cascade().map(CascadeAdmission::of),
+                        event,
+                        None,
+                    )
+                    .await;
+            }
+            CascadeVerdict::Continue(admission) => Some(admission),
+            CascadeVerdict::Root | CascadeVerdict::OwnWrite => None,
+        };
+        if cause != EventCause::Root
+            && let Some(budget) = budget
+        {
+            let since = Utc::now() - budget.window;
             let recent = self
                 .repository
-                .recent_admissions(configuration.action_id, since, self.budget.runs)
+                .recent_admissions(action_id, since, budget.runs)
                 .await?;
-            if recent >= self.budget.runs {
+            if recent >= budget.runs {
+                self.refuse(
+                    action_id,
+                    BlockReason::AutomatedBudget,
+                    parent,
+                    event,
+                    Some(u32::from(budget.runs)),
+                )
+                .await?;
                 return Ok(CandidateOutcome::OverBudget);
             }
         }
         let admitted = self
             .repository
             .admit(
-                configuration.action_id,
+                action_id,
                 configuration.revision,
                 &configuration.filters.run_event(event),
+                parent.map(|admission| CountedAdmission {
+                    admission,
+                    limits: self.limits,
+                }),
             )
             .await?;
+        if let AdmissionResult::Blocked(reason) = admitted {
+            return self.refuse(action_id, reason, parent, event, None).await;
+        }
         Ok(if admitted == AdmissionResult::Admitted {
             CandidateOutcome::Admitted
         } else {
             CandidateOutcome::Skipped
+        })
+    }
+
+    /// Record a trigger a cycle or a limit kept from starting a run of
+    /// `action_id`: the routine's history shows it, and the parent run's
+    /// chain lists it. One structured warning per refusal, inside the
+    /// admission span.
+    async fn refuse(
+        &self,
+        action_id: Uuid,
+        reason: BlockReason,
+        parent: Option<CascadeAdmission>,
+        event: &EventReference,
+        limit: Option<u32>,
+    ) -> Result<CandidateOutcome, Report> {
+        let limit = limit.or_else(|| reason.limit(&self.limits, self.limits.automated.runs));
+        tracing::warn!(
+            reason = %reason,
+            cascade.id = parent.map(|parent| parent.cascade_id.to_string()),
+            cascade.depth = parent.map(|parent| parent.depth()),
+            "a cascade limit kept a trigger from starting a routine"
+        );
+        self.repository
+            .record_blocked(BlockedTrigger {
+                action_id,
+                reason,
+                parent,
+                via: CascadeVia::Event,
+                event: Some(event.clone()),
+                limit,
+                at: Utc::now(),
+            })
+            .await?;
+        Ok(match reason {
+            BlockReason::AutomatedBudget => CandidateOutcome::OverBudget,
+            reason => CandidateOutcome::Blocked(reason),
         })
     }
 }
@@ -199,7 +345,11 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates> EventInges
     // `outside_inboxes` those of them only their picked inboxes did.
     // `own_writes` counts routines the event came from (their own run, or an
     // agent working for their owner) and `over_budget` those that used their
-    // automated run budget (`AutomatedRunBudget`). A failure
+    // automated run budget (`AutomatedRunBudget`); `blocked_*` count the
+    // routines a cycle or a cascade limit refused, with a record each.
+    // `cascade.id`/`cascade.depth` are the event's chain (its first run's id,
+    // not a routine's), `cascade.cause` how it was classed, and
+    // `unstamped_automated` flags an agent's change that names no run. A failure
     // marks the span as an error without its report, which can carry payloads
     // or database values (the Kafka consumer withholds it for the same reason).
     #[tracing::instrument(
@@ -211,7 +361,15 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates> EventInges
             outside_inboxes = tracing::field::Empty,
             own_writes = tracing::field::Empty,
             over_budget = tracing::field::Empty,
+            blocked_cycle = tracing::field::Empty,
+            blocked_depth = tracing::field::Empty,
+            blocked_fan_out = tracing::field::Empty,
+            blocked_cascade_size = tracing::field::Empty,
+            unstamped_automated = tracing::field::Empty,
             automated = tracing::field::Empty,
+            cascade.id = tracing::field::Empty,
+            cascade.depth = tracing::field::Empty,
+            cascade.cause = tracing::field::Empty,
             inserted = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
         )
@@ -243,7 +401,21 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
         let mut outside_inboxes = 0_usize;
         let mut own_writes = 0_usize;
         let mut over_budget = 0_usize;
-        tracing::Span::current().record("automated", incoming.automated());
+        let mut blocked = BlockedCounts::default();
+        let span = tracing::Span::current();
+        span.record("automated", incoming.automated());
+        let cause = &audience.cause;
+        span.record("cascade.cause", cause.kind());
+        if let Some(cascade) = cause.cascade() {
+            span.record("cascade.id", tracing::field::display(cascade.id));
+            span.record("cascade.depth", cascade.depth());
+        }
+        // An agent's change that names no run: a producer path the stamp
+        // missed shows up here.
+        span.record(
+            "unstamped_automated",
+            matches!(cause, EventCause::Automated { correlation: None }),
+        );
         loop {
             let candidates = self
                 .repository
@@ -259,6 +431,10 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
                 span.record("outside_inboxes", outside_inboxes);
                 span.record("own_writes", own_writes);
                 span.record("over_budget", over_budget);
+                span.record("blocked_cycle", blocked.cycle);
+                span.record("blocked_depth", blocked.depth);
+                span.record("blocked_fan_out", blocked.fan_out);
+                span.record("blocked_cascade_size", blocked.cascade_size);
                 span.record("inserted", inserted);
                 return Ok(EventIngestionResult::Admitted { inserted });
             };
@@ -283,10 +459,33 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
                     CandidateOutcome::OutsideInboxes => outside_inboxes += 1,
                     CandidateOutcome::OwnWrite => own_writes += 1,
                     CandidateOutcome::OverBudget => over_budget += 1,
+                    CandidateOutcome::Blocked(reason) => blocked.count(reason),
                     CandidateOutcome::Skipped => {}
                 }
             }
             after = Some(next_after);
+        }
+    }
+}
+
+/// Refusals by reason, for the admission span.
+#[derive(Default)]
+struct BlockedCounts {
+    cycle: usize,
+    depth: usize,
+    fan_out: usize,
+    cascade_size: usize,
+}
+
+impl BlockedCounts {
+    fn count(&mut self, reason: BlockReason) {
+        match reason {
+            BlockReason::Cycle => self.cycle += 1,
+            BlockReason::Depth => self.depth += 1,
+            BlockReason::FanOut => self.fan_out += 1,
+            BlockReason::CascadeSize => self.cascade_size += 1,
+            // Counted as over_budget.
+            BlockReason::AutomatedBudget => {}
         }
     }
 }

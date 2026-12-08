@@ -60,6 +60,8 @@ impl<Sessions: RoutineSessions> RoutineAgents for TargetRunner<Sessions> {
         let prepared = self
             .sessions
             .prepare(PrepareRoutineSession {
+                // The run's chain, kept on the session so its writes carry it.
+                cascade: action.id.map(|routine| handle.cascade_of(routine)),
                 billing: Default::default(),
                 instructions: None,
                 selection: ValidateRoutineSession {

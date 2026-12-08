@@ -342,6 +342,13 @@ where
                     received_at: event_received_at,
                     labels_gained: labels_gained.clone(),
                 })
+                // Mail a routine run sent from a Macro inbox stays in its
+                // chain, so a loop between two inboxes stops at its repeat.
+                .with_cascade(
+                    ctx.features
+                        .cascade_header
+                        .and_then(|key| key.from_headers(message.headers_json.as_ref())),
+                )
             }
             MessageSyncEventKind::Sent => EmailMacroEvent::message_sent(MessageSentMetadata {
                 link_id: link.id,

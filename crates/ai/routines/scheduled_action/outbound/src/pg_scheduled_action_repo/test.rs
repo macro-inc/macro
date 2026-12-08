@@ -108,6 +108,8 @@ pub(crate) fn sample_action(owner: Owner, name: &str) -> ScheduledAction {
         .next_run_after_now(timezone)
         .expect("schedule has a future firing");
     ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: None,
         owner,
         name: name.to_string(),
@@ -267,6 +269,8 @@ async fn update_action_changes_name_schedule_and_enabled(pool: PgPool) {
     let updated = repo
         .update_action(
             ScheduledAction {
+                automated_runs: None,
+                armed_by: None,
                 configuration_revision: created.configuration_revision.next().unwrap(),
                 name: "evening standup".to_string(),
                 trigger: ActionTrigger::Cron {
@@ -317,6 +321,8 @@ async fn replacement_is_fenced_against_claims_and_stale_revisions(pool: PgPool) 
     let disabled = repo
         .update_action(
             ScheduledAction {
+                automated_runs: None,
+                armed_by: None,
                 enabled: false,
                 configuration_revision: replacement.configuration_revision,
                 ..action
@@ -379,6 +385,8 @@ async fn claims_from_snapshots_older_than_a_pause_or_update_fail(pool: PgPool) {
     let paused = repo
         .update_action(
             ScheduledAction {
+                automated_runs: None,
+                armed_by: None,
                 enabled: false,
                 configuration_revision: polled.configuration_revision.next().unwrap(),
                 ..polled.clone()
@@ -402,6 +410,8 @@ async fn claims_from_snapshots_older_than_a_pause_or_update_fail(pool: PgPool) {
     let renamed = repo
         .update_action(
             ScheduledAction {
+                automated_runs: None,
+                armed_by: None,
                 name: "renamed".into(),
                 enabled: true,
                 configuration_revision: paused.configuration_revision.next().unwrap(),
@@ -578,6 +588,8 @@ fn event_action() -> ScheduledAction {
     ])
     .unwrap();
     ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         trigger: ActionTrigger::Events { filters },
         next_run_at: None,
         event_activated_at: Some(Utc::now()),
@@ -625,6 +637,8 @@ async fn event_round_trip_and_bookkeeping_does_not_advance_configuration(pool: P
     let updated = repo
         .update_action(
             ScheduledAction {
+                automated_runs: None,
+                armed_by: None,
                 trigger: ActionTrigger::Events {
                     filters: filters.clone(),
                 },
@@ -663,6 +677,8 @@ async fn lookup_update_and_delete_are_id_scoped(pool: PgPool) {
         let updated = repo
             .update_action(
                 ScheduledAction {
+                    automated_runs: None,
+                    armed_by: None,
                     owner: user_owner(USER_B),
                     name: "renamed".into(),
                     configuration_revision: loaded.configuration_revision.next().unwrap(),
@@ -679,6 +695,8 @@ async fn lookup_update_and_delete_are_id_scoped(pool: PgPool) {
         let stale = repo
             .update_action(
                 ScheduledAction {
+                    automated_runs: None,
+                    armed_by: None,
                     name: "stale".into(),
                     configuration_revision: loaded.configuration_revision.next().unwrap(),
                     ..updated.clone()
@@ -723,6 +741,8 @@ async fn trigger_transitions_replace_all_trigger_columns(pool: PgPool) {
     let event = repo
         .update_action(
             ScheduledAction {
+                automated_runs: None,
+                armed_by: None,
                 trigger: events.trigger,
                 next_run_at: None,
                 event_activated_at: events.event_activated_at,
@@ -746,6 +766,8 @@ async fn trigger_transitions_replace_all_trigger_columns(pool: PgPool) {
     let cron = repo
         .update_action(
             ScheduledAction {
+                automated_runs: None,
+                armed_by: None,
                 trigger: cron_config.trigger,
                 next_run_at: cron_config.next_run_at,
                 event_activated_at: None,
@@ -770,6 +792,8 @@ async fn polling_returns_only_enabled_unclaimed_cron_rows(pool: PgPool) {
     let repo = test_repo(pool);
     repo.create_action(event_action(), None).await.unwrap();
     let disabled = ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         enabled: false,
         ..sample_action(user_owner(USER_A), "disabled")
     };

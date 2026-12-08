@@ -11,6 +11,10 @@ use super::EmailApiError;
 #[cfg(test)]
 mod test;
 
+/// The header a routine run's mail carries its signed cascade in; checked
+/// by `email_core::cascade_header` on mail received.
+pub const CASCADE_HEADER: &str = "X-Macro-Cascade";
+
 /// Provider-neutral content and threading metadata for a message send.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SendRequest {
@@ -24,6 +28,10 @@ pub struct SendRequest {
     pub parent_message_id: Option<String>,
     /// Reply-chain identifiers, each bare or enclosed in angle brackets.
     pub references: Option<Vec<String>>,
+    /// The signed `X-Macro-Cascade` value, when a routine run's work sent
+    /// the message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cascade_header: Option<String>,
 }
 
 impl SendRequest {
@@ -43,6 +51,13 @@ impl SendRequest {
 
         if let Some(parent_message_id) = &self.parent_message_id {
             builder = builder.in_reply_to(threading_message_id(parent_message_id));
+        }
+        // The value is base64url and dots, so it needs no encoding.
+        if let Some(cascade) = &self.cascade_header {
+            builder = builder.header(
+                CASCADE_HEADER,
+                mail_builder::headers::raw::Raw::new(cascade.as_str()),
+            );
         }
         if let Some(references) = &self.references {
             builder = builder.references(MessageId::new_list(

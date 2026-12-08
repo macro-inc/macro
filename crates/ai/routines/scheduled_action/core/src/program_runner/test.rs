@@ -127,6 +127,8 @@ fn email() -> Value {
 
 pub(crate) fn action(task: Value) -> ScheduledAction {
     ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: Some(generate_uuid_v7()),
         owner: Owner::User(MacroUserIdStr::parse_from_str(OWNER).unwrap()),
         name: "routine".into(),
@@ -330,6 +332,8 @@ async fn a_scheduled_run_tells_the_agent_which_routine_fired_and_on_what_schedul
     let routine_id = Uuid::parse_str("01928f3e-6a2b-7c3d-8e4f-0123456789ab").unwrap();
     let scheduled_for = Utc.with_ymd_and_hms(2026, 10, 8, 13, 0, 0).unwrap();
     let action = ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: Some(routine_id),
         owner: Owner::User(dana()),
         name: "Morning digest".into(),
@@ -422,6 +426,8 @@ async fn a_task_status_change_hands_the_agent_the_task_instead_of_its_ids() {
     let routine_id = Uuid::parse_str("01928f3e-6a2b-7c3d-8e4f-0123456789ab").unwrap();
     let at = Utc.with_ymd_and_hms(2026, 10, 8, 13, 0, 0).unwrap();
     let action = ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: Some(routine_id),
         owner: Owner::User(dana()),
         name: "Review handoff".into(),
@@ -534,6 +540,8 @@ async fn a_manual_run_tells_the_agent_its_owner_started_it_and_hands_it_the_rout
     let routine_id = Uuid::parse_str("01928f3e-6a2b-7c3d-8e4f-0123456789ab").unwrap();
     let requested_at = Utc.with_ymd_and_hms(2026, 10, 8, 15, 30, 0).unwrap();
     let action = ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: Some(routine_id),
         owner: Owner::User(dana()),
         name: "Inbox triage".into(),
@@ -748,6 +756,7 @@ async fn code_steps_get_the_trigger_and_hand_their_output_to_later_steps() {
         Some(&crate::models::RunStart::Event {
             event: "email.message_received".into(),
             entity_id: run.pending.event.entity_id().map(|id| id.to_string()),
+            caused_by: None,
         })
     );
     assert_eq!(

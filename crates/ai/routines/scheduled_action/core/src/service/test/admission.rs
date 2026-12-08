@@ -17,7 +17,7 @@ async fn manual_admission_keeps_error_type_and_uses_stored_owner_without_gating_
         let id = action.id.unwrap();
         let stored_owner = user();
         let returned = service
-            .execute_action_now(owner_receipt(id))
+            .execute_action_now(owner_receipt(id), None)
             .await
             .unwrap_err();
         assert_eq!(returned.downcast_ref::<AiAdmissionError>(), Some(&error));

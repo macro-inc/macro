@@ -36,6 +36,7 @@ async fn builds_posts_and_returns_provider_ids() {
         .await;
 
     let request = SendRequest {
+        cascade_header: None,
         message_id: None,
         message: MessageToSend {
             db_id: None,
@@ -214,6 +215,7 @@ async fn a_non_ascii_sender_name_reaches_gmail_as_encoded_words() {
         .await;
     let name = "Zoë Ångström, \"Z\" 山田";
     let request = SendRequest {
+        cascade_header: None,
         message_id: None,
         message: MessageToSend {
             db_id: None,

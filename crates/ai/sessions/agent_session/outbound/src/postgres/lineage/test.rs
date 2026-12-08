@@ -15,6 +15,7 @@ async fn a_session_s_chain_keeps_its_root_and_depth(pool: PgPool) {
     let asked = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: TriggerOrigin::Requested { by: user() },
             ..new_session(bot, None, None)
         },
@@ -39,6 +40,7 @@ async fn a_session_s_chain_keeps_its_root_and_depth(pool: PgPool) {
     let child = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: TriggerOrigin::TaskAssigned {
                 by: Caller::Agent(AgentActor {
                     bot,
@@ -71,6 +73,7 @@ async fn a_routine_s_session_is_rooted_at_the_routine(pool: PgPool) {
     let fired = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: TriggerOrigin::Routine {
                 routine,
                 firing: RoutineCause::Scheduled,
@@ -98,6 +101,7 @@ async fn an_unattributed_agent_s_session_is_rooted_at_the_person_it_acted_for(po
     let session = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: TriggerOrigin::ProjectInherited {
                 by: Caller::Agent(AgentActor {
                     bot,
@@ -194,6 +198,7 @@ async fn a_teammate_s_chain_counts_the_teammate_as_its_first_agent(pool: PgPool)
     let assigned = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: TriggerOrigin::TaskAssigned {
                 by: Caller::Person {
                     user: teammate.clone(),
@@ -223,6 +228,7 @@ async fn a_teammate_s_chain_counts_the_teammate_as_its_first_agent(pool: PgPool)
     let child = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: TriggerOrigin::TaskAssigned {
                 by: Caller::Agent(AgentActor {
                     bot,
@@ -240,6 +246,7 @@ async fn a_teammate_s_chain_counts_the_teammate_as_its_first_agent(pool: PgPool)
     let unattributed = AgentSessionRepo::create(
         &repo,
         CreateAgentSessionParams {
+            cascade: None,
             origin: TriggerOrigin::TaskAssigned {
                 by: Caller::Agent(AgentActor {
                     bot,

@@ -63,6 +63,10 @@ pub struct PrepareRoutineSession {
     /// schedulers omit it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions: Option<String>,
+    /// The routine run's cascade the session works in, kept on its source so
+    /// its tokens sign it. Older schedulers omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cascade: Option<agent_attribution::Cascade>,
 }
 
 /// A verified, persisted session ready for its first prompt.

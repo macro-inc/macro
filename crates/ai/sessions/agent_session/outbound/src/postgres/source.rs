@@ -226,6 +226,7 @@ fn source_columns(origin: &TriggerOrigin) -> Option<(&'static str, SourceColumns
 pub(super) async fn insert_source(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     origin: &TriggerOrigin,
+    cascade: Option<agent_attribution::Cascade>,
 ) -> Result<Option<Uuid>> {
     let Some((kind, columns)) = source_columns(origin) else {
         return Ok(None);
@@ -244,10 +245,10 @@ pub(super) async fn insert_source(
         INSERT INTO agent_session_source (
             id, kind, actor_user_id, actor_bot_id, on_behalf_of_user_id, acting_session_id,
             root_user_id, root_routine_id, message_id, task_id, project_id, routine_id,
-            routine_firing, event_id, depth
+            routine_firing, event_id, cascade_id, cascade_run_id, cascade_path, depth
         )
         VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
             CASE
                 WHEN $6::uuid IS NOT NULL THEN COALESCE(
                     (
@@ -281,6 +282,9 @@ pub(super) async fn insert_source(
         columns.routine_id,
         columns.routine_firing,
         columns.event_id,
+        cascade.map(|cascade| cascade.id),
+        cascade.map(|cascade| cascade.run_id),
+        cascade.map(|cascade| cascade.path.as_slice().to_vec()) as Option<Vec<Uuid>>,
     )
     .execute(&mut **transaction)
     .await
@@ -294,7 +298,7 @@ pub(super) async fn link_source(
     session: AgentSessionId,
     origin: &TriggerOrigin,
 ) -> Result<()> {
-    let Some(source_id) = insert_source(transaction, origin).await? else {
+    let Some(source_id) = insert_source(transaction, origin, None).await? else {
         return Ok(());
     };
     sqlx::query!(

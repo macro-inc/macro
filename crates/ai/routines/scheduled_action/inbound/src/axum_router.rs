@@ -252,6 +252,10 @@ where
             post(execute_action::<S, Svc, Auth>),
         )
         .route(
+            "/scheduled-actions/{id}/runs/{run_id}/cascade",
+            get(get_run_cascade::<S, Svc, Auth>),
+        )
+        .route(
             "/scheduled-actions/{id}/stop",
             post(stop_run::<S, Svc, Auth>),
         )
@@ -406,7 +410,7 @@ where
         (status = 401, body = String),
         (status = 402, body = RoutineLimitErrorBody, description = "The owner's plan allows no more active routines"),
         (status = 403, body = String),
-        (status = 409, body = String, description = "The routine already has the most active sub-routines it can"),
+        (status = 409, body = String, description = "The routine already has the most active sub-routines it can; or, for a routine run's request arming a once trigger, a `CascadeRefusedBody` (code `cascade_cycle` or `cascade_limit`)"),
         (status = 500, body = String),
     )
 )]
@@ -450,6 +454,7 @@ where
                 routine: agent_attribution::context::current_routine(),
                 correlation: agent_attribution::context::current(),
                 requester: requester(user.as_ref().ok().map(|user| &user.authorization), &headers),
+                cascade: agent_attribution::context::current_cascade(),
             };
             let key = query
                 .key
@@ -490,7 +495,7 @@ where
         (status = 401, body = String),
         (status = 402, body = RoutineLimitErrorBody, description = "The owner's plan allows no more active routines"),
         (status = 403, body = String),
-        (status = 409, body = String, description = "The routine already has the most active sub-routines it can"),
+        (status = 409, body = String, description = "The routine already has the most active sub-routines it can; or, for a routine run's request arming a once trigger, a `CascadeRefusedBody` (code `cascade_cycle` or `cascade_limit`)"),
         (status = 500, body = String),
     )
 )]
@@ -517,6 +522,7 @@ where
         routine: agent_attribution::context::current_routine(),
         correlation: agent_attribution::context::current(),
         requester: requester(user.as_ref().ok().map(|user| &user.authorization), &headers),
+        cascade: agent_attribution::context::current_cascade(),
     };
     let saved = state
         .service
@@ -818,7 +824,7 @@ where
         (status = 400, body = String),
         (status = 401, body = String),
         (status = 404, body = String),
-        (status = 409, body = String, description = "Action is already running"),
+        (status = 409, body = CascadeRefusedBody, description = "Action is already running (a plain message), or, for a routine run's request, starting it would close a cycle or pass a chain limit"),
         (status = 402, body = AiAdmissionErrorBody, description = "AI allowance exhausted"),
         (status = 422, body = RoutineAppsErrorBody, description = "The routine's apps aren't all connected, or its agent can't use apps"),
         (status = 503, body = AiAdmissionErrorBody, description = "AI usage validation unavailable; retry later"),
@@ -837,11 +843,62 @@ where
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
+    // A routine run's request continues the run's chain; a person's starts
+    // a chain of its own.
     let execution = state
         .service
-        .execute_action_now(entity_access_receipt)
+        .execute_action_now(
+            entity_access_receipt,
+            agent_attribution::context::current_cascade(),
+        )
         .await?;
     Ok(Json(execution))
+}
+
+#[utoipa::path(
+    get,
+    path = "/scheduled-actions/{id}/runs/{run_id}/cascade",
+    tag = "scheduled actions",
+    operation_id = "get_scheduled_action_run_cascade",
+    description = "The chain of routines a run of this routine is part of: the chain's first run, and every run another run in it started or was kept from starting. Routines the reader doesn't own are named only by their owner.",
+    params(
+        ("id" = String, Path, description = "ID of the scheduled action"),
+        ("run_id" = String, Path, description = "ID of one of its runs: its history record's id"),
+    ),
+    responses(
+        (status = 200, body = scheduled_action_core::models::RunCascadeResponse),
+        (status = 401, body = String),
+        (status = 404, body = String, description = "No such routine, or the run is not one of its runs"),
+        (status = 500, body = String),
+    )
+)]
+pub async fn get_run_cascade<S, Svc, Auth>(
+    State(state): State<ScheduledActionRouterState<S, Svc, Auth>>,
+    ScheduledActionAccessExtractor {
+        entity_access_receipt,
+        ..
+    }: ScheduledActionAccessExtractor<ViewAccessLevel, Svc, Auth>,
+    Path(RunPath { run_id, .. }): Path<RunPath>,
+) -> Result<impl IntoResponse, ScheduledActionApiError>
+where
+    S: ScheduledActionService + Send + Sync + 'static,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    let chain = state
+        .service
+        .run_cascade(entity_access_receipt, run_id)
+        .await?;
+    Ok(Json(chain))
+}
+
+/// `/scheduled-actions/{id}/runs/{run_id}/...`
+#[derive(Debug, Deserialize)]
+pub struct RunPath {
+    /// The routine; read by the access extractor.
+    pub id: Uuid,
+    /// One of its runs.
+    pub run_id: Uuid,
 }
 
 #[utoipa::path(
@@ -1032,6 +1089,29 @@ pub struct RoutineLimitErrorBody {
     pub plan: PlanTier,
 }
 
+/// A routine run's request refused because it would close a cycle of
+/// routines or pass a chain limit: `cascade_cycle` or `cascade_limit`.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct CascadeRefusedBody {
+    /// Human-readable explanation.
+    pub error: String,
+    /// `cascade_cycle` or `cascade_limit`.
+    pub code: CascadeRefusedCode,
+    /// Which limit, or `cycle`.
+    pub reason: scheduled_action_core::cascade::BlockReason,
+    /// The chain's routines, first to the requesting run's.
+    #[schema(value_type = Vec<String>)]
+    pub path: Vec<Uuid>,
+}
+
+/// Stable codes for a refused launch.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CascadeRefusedCode {
+    CascadeCycle,
+    CascadeLimit,
+}
+
 /// Stable code clients match on, distinct from AI allowance codes.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -1055,6 +1135,25 @@ impl IntoResponse for ScheduledActionApiError {
         };
         if let Some(admission) = error.downcast_ref::<AiAdmissionError>() {
             return (*admission).into_response();
+        }
+        if let Some(refused) =
+            error.downcast_ref::<scheduled_action_core::cascade::CascadeRefused>()
+        {
+            return (
+                StatusCode::CONFLICT,
+                Json(CascadeRefusedBody {
+                    error: refused.to_string(),
+                    code: match refused.reason {
+                        scheduled_action_core::cascade::BlockReason::Cycle => {
+                            CascadeRefusedCode::CascadeCycle
+                        }
+                        _ => CascadeRefusedCode::CascadeLimit,
+                    },
+                    reason: refused.reason,
+                    path: refused.path.clone(),
+                }),
+            )
+                .into_response();
         }
         if let Some(policy) = error.downcast_ref::<ActionPolicyError>() {
             let status = match policy {

@@ -164,6 +164,7 @@ impl DraftMaterializer for Content {
         Ok(PreparedDraft {
             reply_to: None,
             request: SendRequest {
+                cascade_header: None,
                 message_id: None,
                 message: MessageToSend {
                     db_id: Some(lease.message_id),
