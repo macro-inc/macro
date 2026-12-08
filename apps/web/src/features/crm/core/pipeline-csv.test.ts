@@ -470,10 +470,15 @@ it('stops other phone workers before dispatching another batch after a fatal err
     new AbortController().signal
   );
   let settled = false;
-  const outcome = imported.catch((error: unknown) => {
-    settled = true;
-    return error;
-  });
+  const outcome = (async () => {
+    try {
+      await imported;
+    } catch (error) {
+      return error;
+    } finally {
+      settled = true;
+    }
+  })();
   await setImmediate();
   const settledBeforeDrain = settled;
   held.resolve();
