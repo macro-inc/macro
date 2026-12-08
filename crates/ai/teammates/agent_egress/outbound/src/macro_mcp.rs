@@ -548,6 +548,8 @@ impl SignedClaims {
                 path: cascade.path.as_slice().to_vec(),
             }),
             agent_scope: self.agent_scope.map(|scope| scope.as_str().to_owned()),
+            // Only the authentication service signs an artifact's credential.
+            artifact_id: None,
         }
     }
 }

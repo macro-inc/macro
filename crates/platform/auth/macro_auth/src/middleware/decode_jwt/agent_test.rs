@@ -19,6 +19,7 @@ fn signed_execution_token_preserves_owner_agent_and_lifetime() {
         routine_run: None,
         routine_cascade: None,
         agent_scope: None,
+        artifact_id: None,
     })
     .unwrap();
     let args = JwtValidationArgs {
@@ -95,6 +96,7 @@ fn signed_routine_token_carries_its_routine_and_rejects_a_forged_one() {
         routine_run: None,
         routine_cascade: None,
         agent_scope: None,
+        artifact_id: None,
     })
     .unwrap();
     let args = JwtValidationArgs {
@@ -128,6 +130,7 @@ fn signed_routine_token_carries_its_routine_and_rejects_a_forged_one() {
         routine_run: None,
         routine_cascade: None,
         agent_scope: None,
+        artifact_id: None,
     })
     .unwrap();
     let [header, _, signature]: [&str; 3] =
@@ -168,6 +171,7 @@ fn a_signed_scope_survives_decoding_and_cannot_be_dropped() {
             routine_run: None,
             routine_cascade: None,
             agent_scope: agent_scope.map(str::to_owned),
+            artifact_id: None,
         })
         .unwrap()
     };

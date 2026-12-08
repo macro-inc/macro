@@ -344,6 +344,7 @@ impl RoutineCredentials for SignedTokens {
                     }
                 }),
                 agent_scope: scope.map(|scope| scope.as_str().to_owned()),
+                artifact_id: None,
             },
         )
     }

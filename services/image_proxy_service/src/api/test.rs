@@ -479,6 +479,7 @@ fn agent_credential(scope: Option<&str>) -> String {
             routine_run: None,
             routine_cascade: None,
             agent_scope: scope.map(str::to_owned),
+            artifact_id: None,
         },
     )
     .unwrap()

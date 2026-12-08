@@ -72,6 +72,7 @@ fn token(agent: Option<Uuid>, routine: Option<Uuid>) -> String {
         routine_run: None,
         routine_cascade: None,
         agent_scope: None,
+        artifact_id: None,
     })
     .unwrap()
 }

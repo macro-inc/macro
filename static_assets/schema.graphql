@@ -11502,6 +11502,11 @@ type GraphqlSoupDocument implements GraphqlSoupEntity {
 	"""
 	dependentTasks: [GraphqlTaskDependencyState!]!
 	"""
+	States of the prerequisites in `taskDependencies.visibleBlockerIds`,
+	each authorized as its own state; ordinary documents return no states.
+	"""
+	blockerTasks: [GraphqlTaskDependencyState!]!
+	"""
 	User-visible display name.
 	"""
 	displayName: String

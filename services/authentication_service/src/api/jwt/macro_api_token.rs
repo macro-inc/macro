@@ -131,6 +131,7 @@ pub async fn handler(
                     path: cascade.path.as_slice().to_vec(),
                 }
             }),
+            artifact_id: None,
             agent_id: authorization
                 .authorization
                 .user
