@@ -16,10 +16,12 @@ import { contactCardDestinations } from './core/contact';
 
 /** CRM contact, profile, and calling actions; all require current CRM access. */
 export function createCrmUserCardActions(
-  email: Accessor<string | undefined>
+  email: Accessor<string | undefined>,
+  phoneNumbers: Accessor<{ enabled: boolean }> = useFeatureFlag(
+    enableCrmPhoneNumbers
+  )
 ): Accessor<UserCardAction[]> {
   const { openWithSplit } = useSplitLayout();
-  const phoneNumbers = useFeatureFlag(enableCrmPhoneNumbers);
   const currentTeamQuery = useCurrentTeamQuery(crmAccessAllowed);
   // Guarded reads: an unguarded `data` suspends whoever renders the card, and
   // a card that suspends takes its hover surface or sheet down with it.
