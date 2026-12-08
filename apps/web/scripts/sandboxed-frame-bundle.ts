@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { rolldown } from 'rolldown';
 import type { Plugin } from 'vite';
 
@@ -43,4 +44,19 @@ export function sandboxedFrameBundle(options: {
       }
     },
   };
+}
+
+/**
+ * The plugin for the Vitest configs. Without it the `virtual:sandboxed-frame/*`
+ * import in `vnc-frame/frame-code.ts` fails to resolve, and `vitest --changed`
+ * treats a module it can't load as changed: every test that reaches it ran on
+ * every pull request. Vitest's test selection doesn't follow the bundled files,
+ * so a change only to them (`frame-main.ts`) selects no tests; no unit test
+ * runs the bundle.
+ */
+export function sandboxedFrameBundleForTests(): Plugin {
+  return sandboxedFrameBundle({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    minify: false,
+  });
 }
