@@ -11,6 +11,7 @@ on:
       - crates/**
       - services/**
       - tooling/**
+      - infra/stacks/internal-pki/**
       - static_assets/**
       - nix/**
       - nix-support/**
