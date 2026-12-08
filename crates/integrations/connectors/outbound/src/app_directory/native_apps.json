@@ -1365,7 +1365,7 @@
   "hubspot": {
     "name": "HubSpot",
     "description": "CRM for contacts, companies, deals and marketing.",
-    "icon_url": null,
+    "icon_url": "https://www.hubspot.com/hubfs/HubSpot_Logos/HubSpot-Inversed-Favicon.png",
     "categories": [
       "Sales & CRM",
       "Marketing"
@@ -1824,7 +1824,7 @@
   "microsoft_teams": {
     "name": "Microsoft Teams",
     "description": "Chat, meetings and channels for teams in Microsoft 365.",
-    "icon_url": null,
+    "icon_url": "https://teams.microsoft.com/favicon.ico",
     "categories": [
       "Communication"
     ]
@@ -2865,7 +2865,7 @@
   "slack": {
     "name": "Slack",
     "description": "Team messaging for channels, direct messages and huddles.",
-    "icon_url": null,
+    "icon_url": "https://a.slack-edge.com/80588/marketing/img/meta/slack_hash_256.png",
     "categories": [
       "Communication"
     ]

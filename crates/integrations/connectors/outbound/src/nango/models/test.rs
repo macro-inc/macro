@@ -84,7 +84,10 @@ fn an_app_needs_an_https_api_base_and_a_plain_integration_key() {
         )
         .is_err()
     );
-    assert!(NangoConnectionId::parse("a/b").is_err());
+    for id in ["a/b", "a?b", "a#b", "a%2Fb", "a b"] {
+        assert!(NangoConnectionId::parse(id).is_err(), "{id}");
+    }
+    assert!(NangoConnectionId::parse("8b6c-41d2_x.y").is_ok());
     assert!(NangoConnectionId::parse("").is_err());
 }
 

@@ -12,6 +12,7 @@ fn client(server: &MockServer) -> NangoClient {
             secret_key: KEY.to_owned(),
             api_url: Url::parse(&server.uri()).unwrap(),
         },
+        Environment::Develop,
         VendorRedirects::new(AddressPolicy::AnyAddress).unwrap(),
     )
     .unwrap()
@@ -59,7 +60,11 @@ async fn a_connect_session_is_tagged_with_the_user_and_app_and_limited_to_its_in
         .and(path("/connect/sessions"))
         .and(header("authorization", format!("Bearer {KEY}").as_str()))
         .and(body_json(json!({
-            "tags": { "end_user_id": "macro|owner@example.com", "macro_app": "microsoft_teams" },
+            "tags": {
+                "end_user_id": "macro|owner@example.com",
+                "macro_app": "microsoft_teams",
+                "macro_env": "dev",
+            },
             "allowed_integrations": ["microsoft-teams"],
         })))
         .respond_with(ResponseTemplate::new(201).set_body_json(json!({
@@ -100,6 +105,7 @@ async fn connections_are_listed_by_tag_and_kept_to_the_apps_integration() {
         .and(path("/connections"))
         .and(query_param("tags[end_user_id]", "macro|owner@example.com"))
         .and(query_param("tags[macro_app]", "hubspot"))
+        .and(query_param("tags[macro_env]", "dev"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "connections": [
                 { "id": 1, "connection_id": "c1", "provider": "hubspot", "provider_config_key": "hubspot",
@@ -405,8 +411,21 @@ async fn a_failed_refresh_at_nango_needs_reauth_and_a_vendors_401_is_its_answer(
         .mount(&server)
         .await;
     Mock::given(method("GET"))
+        .and(path("/proxy/deleted"))
+        .respond_with(
+            ResponseTemplate::new(404)
+                .set_body_json(json!({ "error": { "code": "unknown_connection" } })),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
         .and(path("/proxy/vendor"))
         .respond_with(ResponseTemplate::new(401).set_body_json(json!({ "ok": false })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/proxy/missing"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({ "error": "not_found" })))
         .mount(&server)
         .await;
     let nango = client(&server);
@@ -415,6 +434,7 @@ async fn a_failed_refresh_at_nango_needs_reauth_and_a_vendors_401_is_its_answer(
     for url in [
         "https://slack.com/api/backoff",
         "https://slack.com/api/unknown",
+        "https://slack.com/api/deleted",
     ] {
         let error = nango.proxy(&slack, get(url)).await.unwrap_err();
         assert!(
@@ -427,6 +447,11 @@ async fn a_failed_refresh_at_nango_needs_reauth_and_a_vendors_401_is_its_answer(
         .await
         .unwrap();
     assert_eq!(vendor.status, StatusCode::UNAUTHORIZED);
+    let missing = nango
+        .proxy(&slack, get("https://slack.com/api/missing"))
+        .await
+        .unwrap();
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

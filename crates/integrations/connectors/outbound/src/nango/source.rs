@@ -3,7 +3,7 @@
 //! sessions (MCP).
 
 use crate::hosted_connections::Revocation;
-use crate::nango::api::{NangoClient, ProxyTarget};
+use crate::nango::api::{NangoClient, ProxyTarget, SessionRefused};
 use crate::nango::models::{
     AgentSession, ConnectSession, IntegrationKey, ListedConnection, NangoApp, NangoConnectionId,
     NangoRow,
@@ -153,13 +153,25 @@ impl NangoVendor for NangoClient {
 
 /// The agent sessions minted in this process, by connection: reused until
 /// shortly before they expire, so dialing and the egress proxy don't mint
-/// one per call.
+/// one per call. One mint per connection runs at a time, so callers arriving
+/// together on a cold cache share one session instead of leaking the rest.
 #[derive(Default)]
 pub(crate) struct SessionCache {
     sessions: Mutex<HashMap<NangoConnectionId, AgentSession>>,
+    minting: Mutex<HashMap<NangoConnectionId, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl SessionCache {
+    /// The gate one connection's mints go through.
+    fn gate(&self, connection: &NangoConnectionId) -> Arc<tokio::sync::Mutex<()>> {
+        self.minting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(connection.clone())
+            .or_default()
+            .clone()
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<NangoConnectionId, AgentSession>> {
         // A panic while the map was held leaves it whole: every write is one
         // insert or remove.
@@ -174,16 +186,33 @@ impl SessionCache {
             .cloned()
     }
 
-    /// Cache `session` for `connection`, sweeping out every expired one.
+    /// Cache `session` for `connection`, sweeping out every expired one
+    /// and the mint gates of connections with no session left.
     fn keep(&self, connection: NangoConnectionId, session: AgentSession, now: DateTime<Utc>) {
         let mut sessions = self.lock();
         sessions.retain(|_, cached| cached.expires_at > now);
         sessions.insert(connection, session);
+        self.minting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|held, gate| sessions.contains_key(held) || Arc::strong_count(gate) > 1);
     }
 
     /// Forget `connection`'s session, answering it so it can be ended.
     fn take(&self, connection: &NangoConnectionId) -> Option<AgentSession> {
         self.lock().remove(connection)
+    }
+
+    /// Forget `connection`'s session if it is still `refused`, leaving it to
+    /// expire: whoever else holds it (the egress proxy) keeps it until then.
+    fn forget(&self, connection: &NangoConnectionId, refused: &AgentSession) {
+        let mut sessions = self.lock();
+        if sessions
+            .get(connection)
+            .is_some_and(|cached| cached.session_id == refused.session_id)
+        {
+            sessions.remove(connection);
+        }
     }
 }
 
@@ -533,9 +562,18 @@ struct NangoAppConnection {
 }
 
 impl NangoAppConnection {
-    /// The cached agent session, or a new one.
+    /// The cached agent session, or a new one, minted once however many
+    /// callers ask at the same time.
     async fn session(&self) -> Result<AgentSession, Report> {
-        match self.sessions.fresh(&self.target.connection_id, Utc::now()) {
+        let connection = &self.target.connection_id;
+        if let Some(session) = self.sessions.fresh(connection, Utc::now()) {
+            return Ok(session);
+        }
+
+        let gate = self.sessions.gate(connection);
+        let _minting = gate.lock().await;
+        // Another caller may have minted while this one waited.
+        match self.sessions.fresh(connection, Utc::now()) {
             Some(session) => Ok(session),
             None => self.mint().await,
         }
@@ -563,25 +601,24 @@ impl NangoAppConnection {
 
 #[async_trait::async_trait]
 impl McpConnection<McpServer> for NangoAppConnection {
-    /// The cached session's server; one that no longer opens (ended, or
-    /// refused) is dropped and a new session minted, once.
+    /// The session's server. One Nango refuses (401 or 403: ended or
+    /// expired) is forgotten, never ended, and a new session minted, once;
+    /// any other failure leaves the session cached, since the egress proxy
+    /// may be using it.
     async fn dial(&self) -> Result<McpServer, Report> {
-        let Some(cached) = self.sessions.fresh(&self.target.connection_id, Utc::now()) else {
-            let session = self.mint().await?;
-            return self.vendor.dial(&session).await;
+        let session = self.session().await?;
+        let error = match self.vendor.dial(&session).await {
+            Ok(server) => return Ok(server),
+            Err(error) => error,
         };
-
-        match self.vendor.dial(&cached).await {
-            Ok(server) => Ok(server),
-            Err(error) => {
-                tracing::warn!(error = ?error, "a cached Nango agent session did not open; minting another");
-                if let Some(dropped) = self.sessions.take(&self.target.connection_id) {
-                    self.vendor.end_agent_session(&dropped.session_id).await;
-                }
-                let session = self.mint().await?;
-                self.vendor.dial(&session).await
-            }
+        if error.downcast_current_context::<SessionRefused>().is_none() {
+            return Err(error);
         }
+
+        tracing::warn!("Nango refused a cached agent session; minting another");
+        self.sessions.forget(&self.target.connection_id, &session);
+        let session = self.session().await?;
+        self.vendor.dial(&session).await
     }
 
     async fn upstream(&self) -> Result<Upstream, Report> {

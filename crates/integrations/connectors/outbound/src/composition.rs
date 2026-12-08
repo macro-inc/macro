@@ -274,7 +274,7 @@ pub fn compose(
             );
             let redirects =
                 VendorRedirects::new(AddressPolicy::for_environment(config.environment))?;
-            let client = NangoClient::new(settings.client, redirects)?;
+            let client = NangoClient::new(settings.client, config.environment, redirects)?;
             let source = NangoSource::new(Arc::new(client), NangoRepo::new(pool.clone()), apps)?;
             (Some(Arc::new(source)), allowlist)
         }

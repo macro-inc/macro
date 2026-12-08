@@ -48,6 +48,20 @@ Teams Graph scopes can need tenant admin consent; the HubSpot import reads
 contacts, companies and deals). An app that falls short is dropped from
 `NANGO_APPS` with no code change.
 
+## Turning it on
+
+- Set `NANGO_SECRET_KEY` in both Doppler projects (`agent-harness-service`
+  and `cloud-storage-service`) in the same change: with it in one only, the
+  harness and the document storage service disagree on which source counts.
+- With the defaults, Slack and HubSpot are `over_connector`. The moment the
+  key is set, a flag-on user's existing connector Slack or HubSpot connection
+  reads "not connected", and imports through it stop, until they connect the
+  app again through Nango. Their connector rows stay. If that is not wanted
+  yet, set `NANGO_APPS` with those apps `under_connector` first.
+- Connections are tagged `macro_env` (`local`, `dev`, `prod`), so a local
+  stack sharing Nango's `dev` environment with hosted dev never lists, or
+  deletes, hosted dev's connections.
+
 ## The allowlist (`NANGO_APPS`)
 
 Unset: the code's defaults (`nango::models::default_apps`). Set: a JSON
@@ -78,7 +92,11 @@ additions, plus their `tools.json` and `native_apps.json` entries.
 | Connect, list, delete, sessions, proxy | Spans `nango.connect_session`, `nango.list_connections`, `nango.delete_connection`, `nango.agent_session`, `nango.proxy`, by `app` / `integration` and `status` |
 | Sessions degraded to meta tools | Logs: `pinned tools refused; degraded to meta tools` |
 | Grants Nango can no longer refresh | `nango.proxy` errors with `NeedsReauth`; Nango answers 424 `connection_refresh_backoff` |
-| Rate limits | Nango answers 429 with `Retry-After` (200/min on Free, 1,000/min on pay-as-you-go, account-wide); callers pace on it |
+| Rate limits | Nango answers 429 with `Retry-After` (200/min on Free, 1,000/min on pay-as-you-go, account-wide); callers pace on it. A connect polls `complete` (one `GET /connections`) every 2 s for up to 10 minutes while its page is open |
+
+A connection always lists as connected: Macro learns that Nango can no
+longer refresh a grant only when a call through it is refused (no auth
+webhook yet), so the UI offers no reconnect until then.
 
 ## Billing hygiene
 

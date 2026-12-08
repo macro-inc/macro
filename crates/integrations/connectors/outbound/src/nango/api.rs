@@ -18,11 +18,14 @@ use connectors_core::models::{
 use connectors_core::ports::SourceRefusal;
 use http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use http_body_util::BodyExt as _;
+use macro_env::Environment;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::{McpServer, client_info};
 use rmcp::service::ServiceExt as _;
 use rmcp::transport::StreamableHttpClientTransport;
-use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
+use rmcp::transport::streamable_http_client::{
+    StreamableHttpClientTransportConfig, StreamableHttpError,
+};
 use rootcause::Report;
 use serde::Deserialize;
 use std::time::Duration;
@@ -35,6 +38,10 @@ mod test;
 pub(crate) const TAG_END_USER: &str = "end_user_id";
 /// The tag naming the Macro app a connection is for.
 pub(crate) const TAG_APP: &str = "macro_app";
+/// The tag naming the Macro environment (local, dev, prod) that made a
+/// connection: local stacks share Nango's `dev` environment with hosted dev,
+/// and completing a connect deletes the user's other connections it lists.
+pub(crate) const TAG_ENVIRONMENT: &str = "macro_env";
 /// How long an agent session lives.
 const SESSION_TTL: &str = "1d";
 /// The most of a proxied answer [`NangoClient::proxy`] reads.
@@ -82,16 +89,30 @@ pub(crate) struct ProxyTarget {
     pub(crate) api_base: Url,
 }
 
+/// Nango refused an agent session's MCP server (401 or 403): the session
+/// ended or expired, so a new one is needed.
+#[derive(Debug, thiserror::Error)]
+#[error("Nango refused the agent session")]
+pub(crate) struct SessionRefused;
+
 /// Nango's HTTP API.
 pub(crate) struct NangoClient {
     http: reqwest::Client,
+    /// MCP sessions: no overall timeout, since their event streams stay open.
+    mcp: reqwest::Client,
     config: NangoConfig,
+    environment: &'static str,
     redirects: VendorRedirects,
 }
 
 impl NangoClient {
-    /// A client over `config`, following vendor redirects with `redirects`.
-    pub(crate) fn new(config: NangoConfig, redirects: VendorRedirects) -> Result<Self, Report> {
+    /// A client over `config` for `environment`'s connections, following
+    /// vendor redirects with `redirects`.
+    pub(crate) fn new(
+        config: NangoConfig,
+        environment: Environment,
+        redirects: VendorRedirects,
+    ) -> Result<Self, Report> {
         // Redirects are never followed by reqwest: a vendor's redirect out
         // of the proxy goes through `redirects`, without the secret key.
         let http = reqwest::Client::builder()
@@ -99,10 +120,22 @@ impl NangoClient {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(Report::new)?;
+        let mcp = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(Report::new)?;
+        let environment = match environment {
+            Environment::Local => "local",
+            Environment::Develop => "dev",
+            Environment::Production => "prod",
+        };
 
         Ok(Self {
             http,
+            mcp,
             config,
+            environment,
             redirects,
         })
     }
@@ -148,7 +181,11 @@ impl NangoClient {
         app: &NangoApp,
     ) -> Result<ConnectSession, Report> {
         let body = serde_json::json!({
-            "tags": { TAG_END_USER: user.as_ref(), TAG_APP: app.app.as_str() },
+            "tags": {
+                TAG_END_USER: user.as_ref(),
+                TAG_APP: app.app.as_str(),
+                TAG_ENVIRONMENT: self.environment,
+            },
             "allowed_integrations": [app.integration_key.as_str()],
         });
         let response = self
@@ -181,6 +218,7 @@ impl NangoClient {
                 self.http.get(self.endpoint(&["connections"])?).query(&[
                     (format!("tags[{TAG_END_USER}]"), user.as_ref()),
                     (format!("tags[{TAG_APP}]"), app.app.as_str()),
+                    (format!("tags[{TAG_ENVIRONMENT}]"), self.environment),
                 ]),
                 "listing Nango connections",
             )
@@ -331,26 +369,21 @@ impl NangoClient {
         }
     }
 
-    /// Open an MCP session on `session`'s server.
+    /// Open an MCP session on `session`'s server. A 401 or 403 is
+    /// [`SessionRefused`]; any other failure is the handshake's.
     #[tracing::instrument(name = "nango.dial", skip_all, err)]
     pub(crate) async fn dial(&self, session: &AgentSession) -> Result<McpServer, Report> {
-        let mut auth = HeaderValue::from_str(&format!("Bearer {}", session.session_token))
-            .map_err(|_| rootcause::report!("the agent session token is not a header value"))?;
-        auth.set_sensitive(true);
-        let mut headers = HeaderMap::new();
-        headers.insert(header::AUTHORIZATION, auth);
+        let config = StreamableHttpClientTransportConfig::with_uri(session.mcp_url.as_str())
+            .auth_header(session.session_token.clone());
+        let transport = StreamableHttpClientTransport::with_client(self.mcp.clone(), config);
 
-        let client = reqwest::Client::builder()
-            .default_headers(headers)
-            .build()
-            .map_err(Report::new)?;
-        let config = StreamableHttpClientTransportConfig::with_uri(session.mcp_url.as_str());
-        let transport = StreamableHttpClientTransport::with_client(client, config);
-
-        client_info()
-            .serve(transport)
-            .await
-            .map_err(|error| rootcause::report!("the Nango MCP handshake failed: {error}"))
+        client_info().serve(transport).await.map_err(|error| {
+            if refused(&error) {
+                Report::new(SessionRefused).into_dynamic()
+            } else {
+                rootcause::report!("the Nango MCP handshake failed: {error}")
+            }
+        })
     }
 
     /// Call the app's API through Nango's proxy. A non-2xx answer from the
@@ -529,14 +562,37 @@ fn path_under(base: &Url, url: &Url) -> Option<Vec<String>> {
     Some(url_segments.split_off(base_segments.len()))
 }
 
+/// Whether an MCP handshake failed because the server refused the
+/// session's token (401 or 403), with or without a challenge.
+fn refused(error: &rmcp::service::ClientInitializeError) -> bool {
+    let rmcp::service::ClientInitializeError::TransportError { error, .. } = error else {
+        return false;
+    };
+    let Some(error) = error
+        .error
+        .downcast_ref::<StreamableHttpError<reqwest::Error>>()
+    else {
+        return false;
+    };
+
+    match error {
+        StreamableHttpError::AuthRequired(_) | StreamableHttpError::InsufficientScope(_) => true,
+        // rmcp reports a refusal without a challenge as `HTTP <status>: ...`.
+        StreamableHttpError::UnexpectedServerResponse(message) => {
+            message.starts_with("HTTP 401") || message.starts_with("HTTP 403")
+        }
+        _ => false,
+    }
+}
+
 /// Whether Nango's own answer says the connection's grant no longer works:
-/// a 424 (its refresh is backing off), or a 400 or 401 carrying one of its
-/// error codes for a dead connection. A vendor's own 401 is the vendor's
-/// answer.
+/// a 424 (its refresh is backing off), or a 400, 401 or 404 carrying one of
+/// its error codes for a dead or deleted connection. A vendor's own 401 or
+/// 404 is the vendor's answer.
 fn needs_reauth(status: StatusCode, body: &[u8]) -> bool {
     match status {
         StatusCode::FAILED_DEPENDENCY => true,
-        StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED => {
+        StatusCode::BAD_REQUEST | StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND => {
             error_code(body).is_some_and(|code| REAUTH_CODES.contains(&code.as_str()))
         }
         _ => false,

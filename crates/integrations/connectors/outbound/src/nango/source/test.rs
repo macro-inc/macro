@@ -31,6 +31,9 @@ struct FakeNango {
     session_life: Option<TimeDelta>,
     /// Whether deleting a connection fails, as Nango being down would.
     delete_down: bool,
+    /// Whether a session's server refuses its token (else it fails to open
+    /// for another reason).
+    dial_refused: bool,
     deleted: Mutex<Vec<String>>,
     minted: Mutex<Vec<Vec<String>>>,
     ended: Mutex<Vec<String>>,
@@ -105,7 +108,10 @@ impl NangoVendor for FakeNango {
     }
 
     async fn dial(&self, _session: &AgentSession) -> Result<McpServer, Report> {
-        Err(rootcause::report!("the session does not open"))
+        if self.dial_refused {
+            return Err(Report::new(SessionRefused).into_dynamic());
+        }
+        Err(rootcause::report!("the session's server did not answer"))
     }
 
     async fn proxy(
@@ -328,13 +334,35 @@ async fn a_session_near_its_expiry_is_minted_anew(pool: PgPool) {
     assert_eq!(vendor.minted(), 2);
 }
 
-/// A cached session that no longer opens is dropped and ended, and one new
-/// session is minted for one more try.
+/// A session Nango refuses is forgotten but never ended (the egress proxy
+/// may hold it), and one new session is minted for one more try.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("users"))
 )]
-async fn a_cached_session_that_wont_open_is_minted_anew_once(pool: PgPool) {
+async fn a_refused_session_is_minted_anew_once_and_never_ended(pool: PgPool) {
+    hold(&pool, "slack", "c1").await;
+    let vendor = Arc::new(FakeNango {
+        dial_refused: true,
+        ..FakeNango::default()
+    });
+    let nango = source(pool, vendor.clone());
+    let mcp = connection(&nango).await.mcp.unwrap();
+    mcp.upstream().await.unwrap();
+
+    assert!(mcp.dial().await.is_err());
+
+    assert_eq!(vendor.minted(), 2);
+    assert!(vendor.ended.lock().unwrap().is_empty());
+    assert_eq!(mcp.upstream().await.unwrap().bearer(), Some("token-c1-2"));
+}
+
+/// Any other dial failure (a timeout, a 5xx) keeps the cached session.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn a_dial_that_fails_otherwise_keeps_the_session(pool: PgPool) {
     hold(&pool, "slack", "c1").await;
     let vendor = Arc::new(FakeNango::default());
     let nango = source(pool, vendor.clone());
@@ -343,8 +371,9 @@ async fn a_cached_session_that_wont_open_is_minted_anew_once(pool: PgPool) {
 
     assert!(mcp.dial().await.is_err());
 
-    assert_eq!(vendor.minted(), 2);
-    assert_eq!(*vendor.ended.lock().unwrap(), ["s1"]);
+    assert_eq!(vendor.minted(), 1);
+    assert!(vendor.ended.lock().unwrap().is_empty());
+    assert_eq!(mcp.upstream().await.unwrap().bearer(), Some("token-c1-1"));
 }
 
 /// A row for an app no longer allowlisted provides nothing, but is listed so

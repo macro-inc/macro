@@ -157,8 +157,9 @@ impl IntegrationKey {
     }
 }
 
-/// A Nango connection id: non-empty, visible ASCII, so it is safe in a
-/// header and is always one path segment.
+/// A Nango connection id: non-empty visible ASCII with no `/`, `?`, `#` or
+/// `%`, so it is safe in a header and, escaped as a path segment, can only
+/// ever be that one segment.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct NangoConnectionId(String);
 
@@ -166,9 +167,9 @@ impl NangoConnectionId {
     /// `id`, if it can be a Nango connection id.
     pub(crate) fn parse(id: &str) -> Result<Self, Report> {
         let valid = !id.is_empty()
-            && id
-                .chars()
-                .all(|character| character.is_ascii_graphic() && character != '/');
+            && id.chars().all(|character| {
+                character.is_ascii_graphic() && !matches!(character, '/' | '?' | '#' | '%')
+            });
         if !valid {
             return Err(rootcause::report!("not a Nango connection id"));
         }
