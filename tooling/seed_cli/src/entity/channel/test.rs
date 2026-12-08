@@ -1,15 +1,20 @@
 use std::io::Write;
 
 use clap::Parser;
+use macro_user_id::user_id::MacroUserIdStr;
 use tempfile::NamedTempFile;
 
-use crate::Cli;
 use crate::config::SeedCliContext;
+use crate::inbound::Cli;
 use crate::service::auth::Auth;
 use crate::service::db::Db;
 use crate::service::s3::S3;
 
 use super::*;
+
+fn test_user_id(value: &str) -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from(value.to_owned()).unwrap()
+}
 
 // ── Parsing tests ──────────────────────────────────────────
 
@@ -29,7 +34,7 @@ fn parse_channel_create_minimal() {
     match cli.command {
         crate::entity::EntityCommand::Channel(args) => match args.command {
             ChannelCommand::Create(create) => {
-                assert_eq!(create.channel_owner, "macro|alice@example.com");
+                assert_eq!(create.channel_owner.as_ref(), "macro|alice@example.com");
                 assert!(matches!(create.channel_type, CliChannelType::Public));
                 assert!(create.channel_name.is_none());
                 assert!(create.channel_members.is_empty());
@@ -61,10 +66,14 @@ fn parse_channel_create_full() {
         crate::entity::EntityCommand::Channel(args) => match args.command {
             ChannelCommand::Create(create) => {
                 assert_eq!(create.channel_name.as_deref(), Some("general"));
-                assert_eq!(create.channel_owner, "macro|alice@example.com");
+                assert_eq!(create.channel_owner.as_ref(), "macro|alice@example.com");
                 assert!(matches!(create.channel_type, CliChannelType::Private));
                 assert_eq!(
-                    create.channel_members,
+                    create
+                        .channel_members
+                        .iter()
+                        .map(|member| member.as_ref())
+                        .collect::<Vec<_>>(),
                     vec!["macro|bob@example.com", "macro|charlie@example.com"]
                 );
             }
@@ -174,7 +183,7 @@ fn parse_channel_seed() {
     match cli.command {
         crate::entity::EntityCommand::Channel(args) => match args.command {
             ChannelCommand::Seed(seed) => {
-                assert_eq!(seed.user_id, "macro|alice@example.com");
+                assert_eq!(seed.user_id.as_ref(), "macro|alice@example.com");
             }
             other => panic!("expected Seed, got {other:?}"),
         },
@@ -196,6 +205,7 @@ fn mock_ctx(db: Db) -> SeedCliContext {
         fusionauth_client: Auth::default(),
         s3: S3::default(),
         doc_content: None,
+        proxy_port: crate::core::target::DEFAULT_PROXY_PORT,
     }
 }
 
@@ -224,9 +234,9 @@ async fn create_channel_success() {
     let args = ChannelArgs {
         command: ChannelCommand::Create(CreateArgs {
             channel_name: Some("general".to_string()),
-            channel_owner: "macro|alice@example.com".to_string(),
+            channel_owner: test_user_id("macro|alice@example.com"),
             channel_type: CliChannelType::Public,
-            channel_members: vec!["macro|bob@example.com".to_string()],
+            channel_members: vec![test_user_id("macro|bob@example.com")],
         }),
     };
 
@@ -246,9 +256,9 @@ async fn create_channel_without_name() {
     let args = ChannelArgs {
         command: ChannelCommand::Create(CreateArgs {
             channel_name: None,
-            channel_owner: "macro|alice@example.com".to_string(),
+            channel_owner: test_user_id("macro|alice@example.com"),
             channel_type: CliChannelType::DirectMessage,
-            channel_members: vec!["macro|bob@example.com".to_string()],
+            channel_members: vec![test_user_id("macro|bob@example.com")],
         }),
     };
 
@@ -267,7 +277,7 @@ async fn create_channel_db_failure_propagates_error() {
     let args = ChannelArgs {
         command: ChannelCommand::Create(CreateArgs {
             channel_name: Some("general".to_string()),
-            channel_owner: "macro|alice@example.com".to_string(),
+            channel_owner: test_user_id("macro|alice@example.com"),
             channel_type: CliChannelType::Public,
             channel_members: vec![],
         }),
@@ -307,7 +317,7 @@ async fn seed_creates_all_channels() {
         .returning(|opts| Ok(opts.channel_id));
 
     let args = SeedArgs {
-        user_id: "macro|alice@example.com".to_string(),
+        user_id: test_user_id("macro|alice@example.com"),
         file_path: None,
     };
 
@@ -345,7 +355,7 @@ async fn seed_sets_user_id_as_owner_and_appends_to_participants() {
         .returning(|opts| Ok(opts.channel_id));
 
     let args = SeedArgs {
-        user_id: "macro|alice@example.com".to_string(),
+        user_id: test_user_id("macro|alice@example.com"),
         file_path: None,
     };
 
@@ -381,7 +391,7 @@ async fn seed_does_not_duplicate_user_in_participants() {
         .returning(|opts| Ok(opts.channel_id));
 
     let args = SeedArgs {
-        user_id: "macro|alice@example.com".to_string(),
+        user_id: test_user_id("macro|alice@example.com"),
         file_path: None,
     };
 
@@ -397,7 +407,7 @@ async fn seed_empty_json_fails() {
     let mock_db = Db::default();
 
     let args = SeedArgs {
-        user_id: "macro|alice@example.com".to_string(),
+        user_id: test_user_id("macro|alice@example.com"),
         file_path: None,
     };
 
@@ -441,7 +451,7 @@ async fn seed_continues_on_failure() {
     });
 
     let args = SeedArgs {
-        user_id: "macro|alice@example.com".to_string(),
+        user_id: test_user_id("macro|alice@example.com"),
         file_path: None,
     };
 
