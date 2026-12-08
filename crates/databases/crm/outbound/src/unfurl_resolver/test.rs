@@ -249,7 +249,7 @@ async fn uploaded_company_logo_validation_checks_stored_raster_bytes() {
     use static_file_service_client::StaticFileServiceClient;
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
-        matchers::{method, path},
+        matchers::{body_bytes, header, method, path},
     };
 
     let mut encoded = std::io::Cursor::new(Vec::new());
@@ -258,12 +258,32 @@ async fn uploaded_company_logo_validation_checks_stored_raster_bytes() {
         .unwrap();
     let png = encoded.into_inner();
     let file_id = uuid::Uuid::from_u128(0x88);
+    let copied_id = uuid::Uuid::from_u128(0x99);
     let file_path = format!("/file/{file_id}");
 
     let storage = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path(file_path.as_str()))
-        .respond_with(ResponseTemplate::new(200).set_body_bytes(png))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(png.clone()))
+        .expect(1)
+        .mount(&storage)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/internal/file"))
+        .and(header("x-internal-macro-user-id", "macro|user@example.com"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": copied_id.to_string(),
+            "upload_url": format!("{}/upload-copy", storage.uri()),
+            "file_location": format!("{}/file/{copied_id}", storage.uri()),
+        })))
+        .expect(1)
+        .mount(&storage)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/upload-copy"))
+        .and(header("content-type", "image/png"))
+        .and(body_bytes(png))
+        .respond_with(ResponseTemplate::new(200))
         .expect(1)
         .mount(&storage)
         .await;
@@ -272,10 +292,12 @@ async fn uploaded_company_logo_validation_checks_stored_raster_bytes() {
         "http://127.0.0.1:9",
     )
     .unwrap();
-    images
-        .validate_uploaded_image(file_id, "image/png")
+    let stored_id = images
+        .copy_uploaded_image("macro|user@example.com", file_id, "image/png")
         .await
         .unwrap();
+    assert_eq!(stored_id, copied_id);
+    assert_ne!(stored_id, file_id);
 
     for body in [
         b"<html>not an image</html>".to_vec(),
@@ -297,8 +319,18 @@ async fn uploaded_company_logo_validation_checks_stored_raster_bytes() {
         )
         .unwrap();
         assert!(matches!(
-            images.validate_uploaded_image(file_id, "image/png").await,
+            images
+                .copy_uploaded_image("macro|user@example.com", file_id, "image/png")
+                .await,
             Err(crm_core::model::CrmError::InvalidRequest(_))
         ));
+        let writes: Vec<_> = storage
+            .received_requests()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|req| req.method == wiremock::http::Method::PUT)
+            .collect();
+        assert!(writes.is_empty());
     }
 }

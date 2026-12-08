@@ -59,8 +59,8 @@ impl crm_core::company_logo::CompanyLogoImages for LogoImages {
             uploaded: true,
         }))
     }
-    async fn validate_uploaded_image(&self, _: Uuid, _: &str) -> Result<(), CrmError> {
-        Ok(())
+    async fn copy_uploaded_image(&self, _: &str, id: Uuid, _: &str) -> Result<Uuid, CrmError> {
+        Ok(id)
     }
     async fn copy_public_image(&self, _: &str, _: &str) -> Result<Uuid, CrmError> {
         Ok(Uuid::from_u128(77))
@@ -544,7 +544,7 @@ impl crm_core::company_logo::CompanyLogoImages for DemotingLogoImages {
     ) -> Result<Option<crm_core::company_logo::CompanyLogoFile>, CrmError> {
         unreachable!("this test imports a public image")
     }
-    async fn validate_uploaded_image(&self, _: Uuid, _: &str) -> Result<(), CrmError> {
+    async fn copy_uploaded_image(&self, _: &str, _: Uuid, _: &str) -> Result<Uuid, CrmError> {
         unreachable!("this test imports a public image")
     }
     async fn copy_public_image(&self, owner: &str, _: &str) -> Result<Uuid, CrmError> {

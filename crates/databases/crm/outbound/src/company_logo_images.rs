@@ -95,8 +95,13 @@ impl CompanyLogoImages for StaticCompanyLogoImages {
             }))
     }
 
-    #[tracing::instrument(name = "crm.logo.validate_upload", skip_all, fields(file_id = %id), err)]
-    async fn validate_uploaded_image(&self, id: Uuid, content_type: &str) -> Result<(), CrmError> {
+    #[tracing::instrument(name = "crm.logo.copy_upload", skip_all, fields(file_id = %id), err)]
+    async fn copy_uploaded_image(
+        &self,
+        owner: &str,
+        id: Uuid,
+        content_type: &str,
+    ) -> Result<Uuid, CrmError> {
         let normalized_type = content_type
             .split(';')
             .next()
@@ -122,7 +127,12 @@ impl CompanyLogoImages for StaticCompanyLogoImages {
                     CrmError::StorageLayerError(error)
                 }
             })?;
-        validate_logo_image_bytes(bytes, &normalized_type).await
+        validate_logo_image_bytes(bytes.clone(), &normalized_type).await?;
+        let stored = self
+            .files
+            .put_named_bytes_for_user(owner, "company-logo", bytes, &normalized_type)
+            .await?;
+        Uuid::parse_str(&stored.id).map_err(|error| CrmError::StorageLayerError(error.into()))
     }
 
     #[tracing::instrument(name = "crm.logo.import", skip_all, err)]

@@ -37,8 +37,13 @@ pub trait CompanyLogoImages: std::fmt::Debug + Send + Sync {
     /// Look up an uploaded file without disclosing its metadata to the caller.
     async fn file(&self, id: Uuid) -> Result<Option<CompanyLogoFile>, CrmError>;
 
-    /// Verify that a caller-uploaded static file decodes as the declared raster logo format.
-    async fn validate_uploaded_image(&self, id: Uuid, content_type: &str) -> Result<(), CrmError>;
+    /// Validate a caller-uploaded static file and copy its verified bytes under a new id.
+    async fn copy_uploaded_image(
+        &self,
+        owner: &str,
+        id: Uuid,
+        content_type: &str,
+    ) -> Result<Uuid, CrmError>;
 
     /// Fetch an allowed image and store its bytes under a new caller-owned id.
     async fn copy_public_image(&self, owner: &str, url: &str) -> Result<Uuid, CrmError>;
@@ -94,10 +99,13 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> CrmServiceImpl<CR, R> 
                         "use a PNG, JPEG, GIF or WebP logo".into(),
                     ));
                 }
-                logo_images
-                    .validate_uploaded_image(id, &file.content_type)
-                    .await?;
-                Some(id)
+                // Copy validated bytes to a fresh server-created id so the caller's still-valid
+                // presigned upload URL cannot overwrite what the company references.
+                Some(
+                    logo_images
+                        .copy_uploaded_image(actor.as_ref(), id, &file.content_type)
+                        .await?,
+                )
             }
             CompanyLogoUpdate::PublicUrl(url) => {
                 Some(images()?.copy_public_image(actor.as_ref(), &url).await?)

@@ -130,7 +130,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * All domains associated with the company, primary first.
+   * Company domains, primary first.
    *
    * @readonly
    */
@@ -140,7 +140,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * The contacts attached to this company (hidden ones filtered for non-admins).
+   * Company contacts (hidden omitted for non-admins).
    *
    * @readonly
    */
@@ -162,8 +162,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   });
 
   /**
-   * Hide the company from CRM listings: disables email sync and soft-hides
-   * its contacts. Reversible with {@link unhide}.
+   * Hide company, disable email sync, and hide contacts. Reversible with {@link unhide}.
    *
    * @write
    * @idempotent
@@ -173,7 +172,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * Un-hide the company, restoring it and its contacts to CRM listings.
+   * Restore company and contacts to CRM listings.
    * Email sync resumes unless a company domain is blocked for the team;
    * earlier mail is gathered using existing personal email-sharing consent.
    *
@@ -194,7 +193,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * Enable or disable team-wide email sync for this company. Rejects with 409
+   * Toggle team email sync for this company. Rejects with 409
    * when enabling on a hidden company — {@link unhide} first.
    *
    * @write
@@ -225,9 +224,8 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * Set the logo.
+   * Set logo from a PNG/JPEG/GIF/WebP (<= 2 MiB) you uploaded via `macro.images.upload()`.
    *
-   * Use a PNG, JPEG, GIF or WebP (at most 2 MiB) uploaded by you with macro.images.upload().
    * Replaces the automatic domain logo for the whole team.
    * @write
    * @idempotent
@@ -256,10 +254,9 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * Import a logo.
+   * Import a public PNG/JPEG/GIF/WebP logo (<= 2 MiB).
    *
-   * Copies a PNG, JPEG, GIF or WebP (at most 2 MiB) into Macro.
-   * Available in MCP and code mode without local file access.
+   * Copies the image into Macro; available in MCP and code mode without local file access.
    * @write
    * @openworld
    */

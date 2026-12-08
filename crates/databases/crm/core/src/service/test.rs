@@ -1613,9 +1613,14 @@ impl crate::company_logo::CompanyLogoImages for LogoImages {
         }))
     }
 
-    async fn validate_uploaded_image(&self, _: uuid::Uuid, _: &str) -> Result<(), CrmError> {
+    async fn copy_uploaded_image(
+        &self,
+        _: &str,
+        _: uuid::Uuid,
+        _: &str,
+    ) -> Result<uuid::Uuid, CrmError> {
         if self.valid_bytes {
-            Ok(())
+            Ok(uuid::Uuid::from_u128(33))
         } else {
             Err(CrmError::InvalidRequest("invalid logo image".into()))
         }
@@ -1694,7 +1699,7 @@ async fn company_logo_requires_owned_completed_raster_image_and_can_reset() {
     assert_eq!(
         *repo.logo_writes.lock().unwrap(),
         [
-            Some(uuid::Uuid::from_u128(3)),
+            Some(uuid::Uuid::from_u128(33)),
             Some(uuid::Uuid::from_u128(42)),
             None
         ]
