@@ -1241,7 +1241,6 @@ dependencies = [
  "computer_id",
  "computer_screen_core",
  "computer_screen_outbound",
- "computer_wake_client",
  "connection_gateway",
  "connection_gateway_client",
  "connectors_core",
@@ -7524,26 +7523,6 @@ dependencies = [
  "strum 0.27.2",
  "thiserror 2.0.18",
  "utoipa",
-]
-
-[[package]]
-name = "computer_wake_client"
-version = "0.1.0"
-dependencies = [
- "axum",
- "macro_auth",
- "macro_tower_layers",
- "macro_user_id",
- "reqwest 0.13.4",
- "serde",
- "serde_json",
- "service_urls",
- "strum 0.27.2",
- "thiserror 2.0.18",
- "tokio",
- "tracing",
- "url",
- "workspace-hack",
 ]
 
 [[package]]
