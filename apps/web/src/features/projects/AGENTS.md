@@ -44,7 +44,5 @@ Tasks, Time), and creation from task pickers. They live in the Tasks workspace.
 From `apps/web`:
 
 - `bun run test src/features/projects src/features/tasks-view src/features/saved-views src/components/app/mobile`
-- `bunx playwright test --config src/features/projects/browser-test/create-from-picker/playwright.config.ts`
-- `bunx playwright test --config src/features/projects/browser-test/tasks-header/playwright.config.ts`
 
 Docs: `docs/agent-guide/tasks.md`, `docs/guides/project-templates.md`.

@@ -55982,6 +55982,75 @@ export const getItemsSoupResponse = zod
                 )
                 .and(
                   zod.object({
+                    appearance: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            color: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'gray',
+                                    'red',
+                                    'tomato',
+                                    'orange',
+                                    'amber',
+                                    'yellow',
+                                    'green',
+                                    'teal',
+                                    'blue',
+                                    'indigo',
+                                    'purple',
+                                    'pink',
+                                  ])
+                                  .describe(
+                                    'Named tint keys from the shared tag color palette.'
+                                  ),
+                              ])
+                              .optional(),
+                            icon: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['macro']),
+                                        name: zod
+                                          .string()
+                                          .describe(
+                                            'Catalog name without the SVG extension.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A stable name from Macro's original, distinct icon catalog."
+                                      ),
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['emoji']),
+                                        value: zod
+                                          .string()
+                                          .describe(
+                                            'Unicode emoji text, not markup or a URL.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'A single native emoji, including skin-tone and joined sequences.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    "The source of an entity's custom icon."
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            "An entity's optional icon and tint overrides; absent values retain type defaults."
+                          ),
+                      ])
+                      .optional(),
                     createdAt: zod.iso
                       .datetime({})
                       .describe('The time the project was created'),
@@ -55990,6 +56059,12 @@ export const getItemsSoupResponse = zod
                       .nullish()
                       .describe('The time the project was deleted'),
                     id: zod.uuid().describe('The id of the project'),
+                    initiativeId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Linked initiative (user-facing Project) id when this folder backs a Project.'
+                      ),
                     name: zod.string().describe('The name of the project'),
                     ownerId: zod.string().describe('The owner of the project'),
                     parentId: zod
@@ -56353,9 +56428,21 @@ export const getItemsSoupResponse = zod
                     createdAt: zod.iso
                       .datetime({})
                       .describe('Creation timestamp.'),
+                    folderId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Backing Drive folder id (`\"Project\".id`), when provisioned.'
+                      ),
                     id: zod.uuid().describe('Initiative identifier.'),
                     name: zod.string().describe('Initiative display name.'),
                     ownerId: zod.string().describe('Initiative owner.'),
+                    parentFolderId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Immediate parent Drive folder id (`\"Project\".parentId`), when nested.'
+                      ),
                     updatedAt: zod.iso
                       .datetime({})
                       .describe('Last modification timestamp.'),
@@ -62136,6 +62223,75 @@ export const postItemsSoupResponse = zod
                 )
                 .and(
                   zod.object({
+                    appearance: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            color: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'gray',
+                                    'red',
+                                    'tomato',
+                                    'orange',
+                                    'amber',
+                                    'yellow',
+                                    'green',
+                                    'teal',
+                                    'blue',
+                                    'indigo',
+                                    'purple',
+                                    'pink',
+                                  ])
+                                  .describe(
+                                    'Named tint keys from the shared tag color palette.'
+                                  ),
+                              ])
+                              .optional(),
+                            icon: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['macro']),
+                                        name: zod
+                                          .string()
+                                          .describe(
+                                            'Catalog name without the SVG extension.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A stable name from Macro's original, distinct icon catalog."
+                                      ),
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['emoji']),
+                                        value: zod
+                                          .string()
+                                          .describe(
+                                            'Unicode emoji text, not markup or a URL.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'A single native emoji, including skin-tone and joined sequences.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    "The source of an entity's custom icon."
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            "An entity's optional icon and tint overrides; absent values retain type defaults."
+                          ),
+                      ])
+                      .optional(),
                     createdAt: zod.iso
                       .datetime({})
                       .describe('The time the project was created'),
@@ -62144,6 +62300,12 @@ export const postItemsSoupResponse = zod
                       .nullish()
                       .describe('The time the project was deleted'),
                     id: zod.uuid().describe('The id of the project'),
+                    initiativeId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Linked initiative (user-facing Project) id when this folder backs a Project.'
+                      ),
                     name: zod.string().describe('The name of the project'),
                     ownerId: zod.string().describe('The owner of the project'),
                     parentId: zod
@@ -62507,9 +62669,21 @@ export const postItemsSoupResponse = zod
                     createdAt: zod.iso
                       .datetime({})
                       .describe('Creation timestamp.'),
+                    folderId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Backing Drive folder id (`\"Project\".id`), when provisioned.'
+                      ),
                     id: zod.uuid().describe('Initiative identifier.'),
                     name: zod.string().describe('Initiative display name.'),
                     ownerId: zod.string().describe('Initiative owner.'),
+                    parentFolderId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Immediate parent Drive folder id (`\"Project\".parentId`), when nested.'
+                      ),
                     updatedAt: zod.iso
                       .datetime({})
                       .describe('Last modification timestamp.'),
@@ -67616,6 +67790,75 @@ export const postItemsSoupAstResponse = zod
                 )
                 .and(
                   zod.object({
+                    appearance: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            color: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'gray',
+                                    'red',
+                                    'tomato',
+                                    'orange',
+                                    'amber',
+                                    'yellow',
+                                    'green',
+                                    'teal',
+                                    'blue',
+                                    'indigo',
+                                    'purple',
+                                    'pink',
+                                  ])
+                                  .describe(
+                                    'Named tint keys from the shared tag color palette.'
+                                  ),
+                              ])
+                              .optional(),
+                            icon: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['macro']),
+                                        name: zod
+                                          .string()
+                                          .describe(
+                                            'Catalog name without the SVG extension.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A stable name from Macro's original, distinct icon catalog."
+                                      ),
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['emoji']),
+                                        value: zod
+                                          .string()
+                                          .describe(
+                                            'Unicode emoji text, not markup or a URL.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'A single native emoji, including skin-tone and joined sequences.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    "The source of an entity's custom icon."
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            "An entity's optional icon and tint overrides; absent values retain type defaults."
+                          ),
+                      ])
+                      .optional(),
                     createdAt: zod.iso
                       .datetime({})
                       .describe('The time the project was created'),
@@ -67624,6 +67867,12 @@ export const postItemsSoupAstResponse = zod
                       .nullish()
                       .describe('The time the project was deleted'),
                     id: zod.uuid().describe('The id of the project'),
+                    initiativeId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Linked initiative (user-facing Project) id when this folder backs a Project.'
+                      ),
                     name: zod.string().describe('The name of the project'),
                     ownerId: zod.string().describe('The owner of the project'),
                     parentId: zod
@@ -67987,9 +68236,21 @@ export const postItemsSoupAstResponse = zod
                     createdAt: zod.iso
                       .datetime({})
                       .describe('Creation timestamp.'),
+                    folderId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Backing Drive folder id (`\"Project\".id`), when provisioned.'
+                      ),
                     id: zod.uuid().describe('Initiative identifier.'),
                     name: zod.string().describe('Initiative display name.'),
                     ownerId: zod.string().describe('Initiative owner.'),
+                    parentFolderId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Immediate parent Drive folder id (`\"Project\".parentId`), when nested.'
+                      ),
                     updatedAt: zod.iso
                       .datetime({})
                       .describe('Last modification timestamp.'),
@@ -73560,6 +73821,75 @@ export const postItemsSoupAstGroupedResponse = zod
                       )
                       .and(
                         zod.object({
+                          appearance: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .object({
+                                  color: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'gray',
+                                          'red',
+                                          'tomato',
+                                          'orange',
+                                          'amber',
+                                          'yellow',
+                                          'green',
+                                          'teal',
+                                          'blue',
+                                          'indigo',
+                                          'purple',
+                                          'pink',
+                                        ])
+                                        .describe(
+                                          'Named tint keys from the shared tag color palette.'
+                                        ),
+                                    ])
+                                    .optional(),
+                                  icon: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .union([
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['macro']),
+                                              name: zod
+                                                .string()
+                                                .describe(
+                                                  'Catalog name without the SVG extension.'
+                                                ),
+                                            })
+                                            .describe(
+                                              "A stable name from Macro's original, distinct icon catalog."
+                                            ),
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['emoji']),
+                                              value: zod
+                                                .string()
+                                                .describe(
+                                                  'Unicode emoji text, not markup or a URL.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'A single native emoji, including skin-tone and joined sequences.'
+                                            ),
+                                        ])
+                                        .describe(
+                                          "The source of an entity's custom icon."
+                                        ),
+                                    ])
+                                    .optional(),
+                                })
+                                .describe(
+                                  "An entity's optional icon and tint overrides; absent values retain type defaults."
+                                ),
+                            ])
+                            .optional(),
                           createdAt: zod.iso
                             .datetime({})
                             .describe('The time the project was created'),
@@ -73568,6 +73898,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .nullish()
                             .describe('The time the project was deleted'),
                           id: zod.uuid().describe('The id of the project'),
+                          initiativeId: zod
+                            .uuid()
+                            .nullish()
+                            .describe(
+                              'Linked initiative (user-facing Project) id when this folder backs a Project.'
+                            ),
                           name: zod
                             .string()
                             .describe('The name of the project'),
@@ -73935,11 +74271,23 @@ export const postItemsSoupAstGroupedResponse = zod
                           createdAt: zod.iso
                             .datetime({})
                             .describe('Creation timestamp.'),
+                          folderId: zod
+                            .uuid()
+                            .nullish()
+                            .describe(
+                              'Backing Drive folder id (`\"Project\".id`), when provisioned.'
+                            ),
                           id: zod.uuid().describe('Initiative identifier.'),
                           name: zod
                             .string()
                             .describe('Initiative display name.'),
                           ownerId: zod.string().describe('Initiative owner.'),
+                          parentFolderId: zod
+                            .uuid()
+                            .nullish()
+                            .describe(
+                              'Immediate parent Drive folder id (`\"Project\".parentId`), when nested.'
+                            ),
                           updatedAt: zod.iso
                             .datetime({})
                             .describe('Last modification timestamp.'),
@@ -79028,6 +79376,75 @@ export const postItemsSoupAstGroupedResponse = zod
                       )
                       .and(
                         zod.object({
+                          appearance: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .object({
+                                  color: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'gray',
+                                          'red',
+                                          'tomato',
+                                          'orange',
+                                          'amber',
+                                          'yellow',
+                                          'green',
+                                          'teal',
+                                          'blue',
+                                          'indigo',
+                                          'purple',
+                                          'pink',
+                                        ])
+                                        .describe(
+                                          'Named tint keys from the shared tag color palette.'
+                                        ),
+                                    ])
+                                    .optional(),
+                                  icon: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .union([
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['macro']),
+                                              name: zod
+                                                .string()
+                                                .describe(
+                                                  'Catalog name without the SVG extension.'
+                                                ),
+                                            })
+                                            .describe(
+                                              "A stable name from Macro's original, distinct icon catalog."
+                                            ),
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['emoji']),
+                                              value: zod
+                                                .string()
+                                                .describe(
+                                                  'Unicode emoji text, not markup or a URL.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'A single native emoji, including skin-tone and joined sequences.'
+                                            ),
+                                        ])
+                                        .describe(
+                                          "The source of an entity's custom icon."
+                                        ),
+                                    ])
+                                    .optional(),
+                                })
+                                .describe(
+                                  "An entity's optional icon and tint overrides; absent values retain type defaults."
+                                ),
+                            ])
+                            .optional(),
                           createdAt: zod.iso
                             .datetime({})
                             .describe('The time the project was created'),
@@ -79036,6 +79453,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .nullish()
                             .describe('The time the project was deleted'),
                           id: zod.uuid().describe('The id of the project'),
+                          initiativeId: zod
+                            .uuid()
+                            .nullish()
+                            .describe(
+                              'Linked initiative (user-facing Project) id when this folder backs a Project.'
+                            ),
                           name: zod
                             .string()
                             .describe('The name of the project'),
@@ -79403,11 +79826,23 @@ export const postItemsSoupAstGroupedResponse = zod
                           createdAt: zod.iso
                             .datetime({})
                             .describe('Creation timestamp.'),
+                          folderId: zod
+                            .uuid()
+                            .nullish()
+                            .describe(
+                              'Backing Drive folder id (`\"Project\".id`), when provisioned.'
+                            ),
                           id: zod.uuid().describe('Initiative identifier.'),
                           name: zod
                             .string()
                             .describe('Initiative display name.'),
                           ownerId: zod.string().describe('Initiative owner.'),
+                          parentFolderId: zod
+                            .uuid()
+                            .nullish()
+                            .describe(
+                              'Immediate parent Drive folder id (`\"Project\".parentId`), when nested.'
+                            ),
                           updatedAt: zod.iso
                             .datetime({})
                             .describe('Last modification timestamp.'),
