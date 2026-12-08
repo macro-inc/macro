@@ -2097,6 +2097,14 @@ fn property_literal_predicate(
         Some(et) => format!("AND ep_prop.entity_type = '{et}'"),
         None => String::new(),
     };
+    // An option's rows are every entity that holds it, across all viewers, and
+    // Postgres estimates them ~100x low: planned as a semi-join, the Tasks list
+    // read every task in the database with the option, as the `?|` form in
+    // `option_membership_predicate` once did. Probe it per candidate, on every arm.
+    let probe = match value {
+        PropertyMatchValue::SelectOption(_) => PropertyProbe::PerCandidate,
+        PropertyMatchValue::EntityRef(_) | PropertyMatchValue::DateRange(_) => probe,
+    };
     format!(
         r#"EXISTS (
             SELECT 1 FROM entity_properties ep_prop
