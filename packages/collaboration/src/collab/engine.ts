@@ -315,8 +315,13 @@ export class SyncEngine<S extends GenericRootSchema, D> {
 
     if (stateUpdate.metadata.direction === SyncDirection.TO_LORO) return;
     if (stateUpdate.metadata.tags?.includes(LoroStateTag.Initialize)) return;
+    // Reconcile to the newest state when the lock is ours: a write queued
+    // ahead may have changed it since this update was emitted (a held mirror
+    // catches up as a write reads it, emitting state from before the write).
     this.syncLock.runExclusive(() =>
-      this.bindings.onRemoteState(stateUpdate.state)
+      this.bindings.onRemoteState(
+        this.loroManager.state?.state ?? stateUpdate.state
+      )
     );
   }
 

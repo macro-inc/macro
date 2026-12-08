@@ -282,7 +282,8 @@ export class Mirror<S extends SchemaType> {
 
     if (this.holdingRemoteReads) {
       // The doc keeps every change; only reading it into state waits.
-      const stale = (this.staleRoots ??= new Set());
+      this.staleRoots ??= new Set();
+      const stale = this.staleRoots;
       for (const change of event.events) {
         const root = change.path[0];
         if (typeof root === 'string') stale.add(root);
