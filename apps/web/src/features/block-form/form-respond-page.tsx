@@ -10,10 +10,17 @@ import { TraceFlow, usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Eye from '@icon/system/regular/eye.svg';
+import { Telemetry } from '@macro-inc/observability';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { Button, Layer } from '@ui';
-import { Show } from 'solid-js';
+import { createSignal, onCleanup, Show } from 'solid-js';
 import { FormProvider } from './context/form-context';
+import {
+  DEMO_BOOKING_TARGET,
+  DEMO_FORM_ID,
+  demoBookingGuest,
+  qualifiesForDemo,
+} from './core/demo-request';
 import { createAppFormContext } from './form-context-production';
 import { SignInToRespond } from './sign-in-to-respond';
 import { FormLoadFailureView, FormSkeleton } from './views/form-page-view';
@@ -40,12 +47,52 @@ function FormRespondContent(props: { formId: string }) {
   const userId = useUserId();
   const [searchParams] = useSearchParams();
   const preview = () => searchParams.preview === 'true';
+  const [bookingOffer, setBookingOffer] = createSignal<{
+    target: typeof DEMO_BOOKING_TARGET;
+    guest: NonNullable<ReturnType<typeof demoBookingGuest>>;
+  }>();
   const context = createAppFormContext({
     openRelated: (destination) =>
       navigate(`/database/${destination.databaseId}`),
     openChannel: (channelId) => navigate(`/channel/${channelId}`),
     openCalendarSettings: () => navigate('/scheduling'),
   });
+  if (props.formId === DEMO_FORM_ID) {
+    let active = true;
+    onCleanup(() => {
+      active = false;
+    });
+    const submit = context.responses.submit;
+    context.responses.submit = (id, answers) => {
+      if (id !== DEMO_FORM_ID) return submit(id, answers);
+      setBookingOffer(undefined);
+      const trace = Telemetry.captureContext();
+      return submit(id, answers).map(async (outcome) => {
+        if (
+          !active ||
+          preview() ||
+          outcome.kind !== 'submitted' ||
+          outcome.booking
+        ) {
+          return outcome;
+        }
+        const details = demoBookingGuest(answers);
+        if (!details) return outcome;
+
+        // Save every request first so a visitor can still get follow-up if they cannot book.
+        const eligible = await trace.run(() =>
+          Telemetry.span('form.demo.eligibility', async (span) => {
+            span.setAttr('form.id', id);
+            return qualifiesForDemo(answers);
+          })
+        );
+        if (eligible && active && !preview()) {
+          setBookingOffer({ target: DEMO_BOOKING_TARGET, guest: details });
+        }
+        return outcome;
+      });
+    };
+  }
   const source = context.createFormSource(() => props.formId);
   usePending('form.detail', () => !source.detail() && !source.failure());
   return (
@@ -97,6 +144,7 @@ function FormRespondContent(props: { formId: string }) {
                       detail={detail()}
                       refetch={source.refetch}
                       compact={false}
+                      bookingOffer={bookingOffer()}
                     />
                   }
                 >
@@ -125,7 +173,13 @@ function FormRespondContent(props: { formId: string }) {
                     }
                   />
                 </Show>
-                <Show when={!preview() && detail().form.audience === 'public'}>
+                <Show
+                  when={
+                    !bookingOffer() &&
+                    !preview() &&
+                    detail().form.audience === 'public'
+                  }
+                >
                   <Show when={!userId()}>
                     <p class="mx-auto mb-6 max-w-3xl px-6 text-center text-xs text-ink-muted">
                       You’re responding anonymously.{' '}
@@ -160,7 +214,9 @@ export function FormRespondPage(props: { formId: string }) {
         'form.preview': searchParams.preview === 'true',
       }}
     >
-      <FormRespondContent formId={props.formId} />
+      <Show when={props.formId} keyed>
+        {(formId) => <FormRespondContent formId={formId} />}
+      </Show>
     </TraceFlow>
   );
 }

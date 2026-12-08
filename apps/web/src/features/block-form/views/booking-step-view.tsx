@@ -1,4 +1,8 @@
-import { BookingPicker } from '@app/features/scheduling/components/booking-picker';
+import {
+  type BookingGuestDetails,
+  BookingPicker,
+} from '@app/features/scheduling/components/booking-picker';
+import { usePending } from '@app/observability/flow';
 import Check from '@icon/system/regular/check-circle.svg';
 import Eye from '@icon/system/regular/eye.svg';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -13,11 +17,16 @@ import type { UnlockedBooking } from '../core/form-model';
  * but never books.
  */
 export function BookingStepView(props: {
-  booking: UnlockedBooking;
+  booking: Pick<UnlockedBooking, 'title' | 'description' | 'target'>;
   preview: boolean;
+  guest?: BookingGuestDetails;
 }) {
   const context = useFormContext();
   const event = context.booking.createEvent(() => props.booking.target);
+  usePending(
+    'form.booking.event',
+    () => event.value() === undefined && !event.failure()
+  );
   const source = context.booking.createSource();
   return (
     <section
@@ -32,7 +41,9 @@ export function BookingStepView(props: {
             class="flex items-center gap-2 rounded-lg border border-edge-muted bg-panel px-3 py-2 text-sm text-ink"
           >
             <Check class="size-4 shrink-0 text-success" aria-hidden="true" />
-            Your response is saved. Choose a time to finish.
+            {props.guest
+              ? 'Your request is saved. Pick a time or we’ll follow up.'
+              : 'Your response is saved. Choose a time to finish.'}
           </p>
         }
       >
@@ -57,7 +68,9 @@ export function BookingStepView(props: {
             role="alert"
             class="rounded-xl border border-edge bg-surface px-4 py-3 text-sm text-ink"
           >
-            The calendar couldn’t be loaded. Reload the page to try again.
+            {props.guest
+              ? 'The calendar couldn’t be loaded. We’ll follow up by email.'
+              : 'The calendar couldn’t be loaded. Reload the page to try again.'}
           </p>
         </Match>
         <Match when={event.value() === null}>
@@ -79,6 +92,7 @@ export function BookingStepView(props: {
                 profile={read().profile}
                 event={read().event}
                 source={source}
+                guest={props.guest}
                 preview={props.preview}
                 onReceipt={context.booking.openReceipt}
               />

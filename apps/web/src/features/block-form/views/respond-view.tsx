@@ -1,4 +1,5 @@
-import { usePending } from '@app/observability/flow';
+import type { BookingGuestDetails } from '@app/features/scheduling/components/booking-picker';
+import { TraceFlow, usePending } from '@app/observability/flow';
 import {
   startUiOperation,
   type UiOperation,
@@ -33,7 +34,11 @@ import {
 import { useFormContext } from '../context/form-context';
 import { brandingStyle } from '../core/branding';
 import { questionNumbers } from '../core/form-layout';
-import type { FormCellValue, FormDetail } from '../core/form-model';
+import type {
+  FormBookingTarget,
+  FormCellValue,
+  FormDetail,
+} from '../core/form-model';
 import { formAvailability, shortDate } from '../core/form-status';
 import { resolvedWidget } from '../core/question-types';
 import { createRespond } from '../primitives/create-respond';
@@ -58,6 +63,8 @@ export function RespondView(props: {
   refetch: () => Promise<boolean>;
   /** Open the Responses table, offered when the form shares its responses. */
   onOpenResponses?: () => void;
+  /** A public booking link offered by the host after a successful response. */
+  bookingOffer?: { target: FormBookingTarget; guest: BookingGuestDetails };
 }) {
   const context = useFormContext();
   // One per mount: a form can show as a page and a card at once.
@@ -277,6 +284,26 @@ export function RespondView(props: {
                   </Button>
                 }
               />
+            )}
+          </Match>
+          <Match
+            when={respond.view().kind === 'confirmation' && props.bookingOffer}
+          >
+            {(offer) => (
+              <TraceFlow
+                name="form.booking"
+                attributes={{ 'form.id': form().id }}
+              >
+                <BookingStepView
+                  booking={{
+                    title: 'Book a time',
+                    description: '',
+                    target: offer().target,
+                  }}
+                  guest={offer().guest}
+                  preview={false}
+                />
+              </TraceFlow>
             )}
           </Match>
           <Match

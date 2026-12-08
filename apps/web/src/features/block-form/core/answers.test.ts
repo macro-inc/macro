@@ -7,9 +7,15 @@ import {
   nextStep,
   previousSectionIndex,
   questionSectionIndices,
+  type SubmittedAnswer,
   sectionProblems,
   submissionAnswers,
 } from './answers';
+import {
+  DEMO_WORK_EMAIL_QUESTION_ID,
+  demoBookingGuest,
+  qualifiesForDemo,
+} from './demo-request';
 import type {
   FormCellValue,
   FormColumn,
@@ -22,6 +28,66 @@ const TEAM = 'column-team';
 const DIET = 'column-diet';
 const CONTRACTOR = 'option-contractor';
 const EMPLOYEE = 'option-employee';
+
+describe('demo request', () => {
+  const answers: SubmittedAnswer[] = [
+    {
+      question: '01a25289-ca76-744c-aa09-b215b74c810e',
+      value: {
+        type: 'options',
+        value: [{ id: '01a25289-9e72-7599-97ab-3345c6556842' }],
+      },
+    },
+    {
+      question: '01a25284-076d-7778-ac4e-dec1b91de390',
+      value: {
+        type: 'options',
+        value: [{ id: '01a25284-06a2-72dc-a346-30d2addb8c2c' }],
+      },
+    },
+    {
+      question: DEMO_WORK_EMAIL_QUESTION_ID,
+      value: { type: 'text', value: 'guest@demo.test' },
+    },
+    {
+      question: '01a256b4-b789-75bf-a44c-8de4620ce2be',
+      value: { type: 'text', value: 'Demo Guest' },
+    },
+    {
+      question: '01a256b4-b789-75bf-a44c-93dfdaba8237',
+      value: { type: 'text', value: 'A shared inbox' },
+    },
+  ];
+  const reachable = async () =>
+    Response.json({
+      Status: 0,
+      Answer: [{ type: 15, data: '10 mx.demo.test.' }],
+    });
+
+  it('offers booking for an eligible request and carries all earlier booking fields', async () => {
+    expect(await qualifiesForDemo(answers, reachable)).toBe(true);
+    expect(demoBookingGuest(answers)).toEqual({
+      name: 'Demo Guest',
+      email: 'guest@demo.test',
+      answers: { '7e6d1d9b-8ec6-496e-8d22-186bdc646d88': 'A shared inbox' },
+    });
+  });
+
+  it('leaves a personal address, an ineligible request or a failed lookup for review', async () => {
+    const personal: SubmittedAnswer[] = answers.map((answer) =>
+      answer.question === DEMO_WORK_EMAIL_QUESTION_ID
+        ? { ...answer, value: { type: 'text', value: 'guest@example.com' } }
+        : answer
+    );
+    expect(await qualifiesForDemo(personal, reachable)).toBe(false);
+    expect(await qualifiesForDemo(answers.slice(1), reachable)).toBe(false);
+    expect(
+      await qualifiesForDemo(answers, async () => {
+        throw new Error('Lookup offline');
+      })
+    ).toBe(false);
+  });
+});
 
 const layout: FormLayout = {
   sections: [

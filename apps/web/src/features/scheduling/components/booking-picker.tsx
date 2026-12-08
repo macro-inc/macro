@@ -15,7 +15,12 @@ import {
   Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
-import type { BookingReceipt, PublicEvent, PublicProfile } from '../core/types';
+import type {
+  BookingReceipt,
+  BookingRequest,
+  PublicEvent,
+  PublicProfile,
+} from '../core/types';
 import {
   type BookingFlowError,
   type BookingSource,
@@ -89,6 +94,11 @@ function utcDay(day: Date) {
   return new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()));
 }
 
+export type BookingGuestDetails = Pick<
+  BookingRequest,
+  'name' | 'email' | 'answers'
+>;
+
 /**
  * Books one event: date and time selection, attendee details, and submission.
  * Sized by its own container, so it fits a page card or a form column.
@@ -98,6 +108,7 @@ export function BookingPicker(props: {
   event: PublicEvent;
   source: BookingSource;
   onReceipt: (receipt: BookingReceipt) => void;
+  guest?: BookingGuestDetails;
   /** Shows real availability but never books: an author's preview. */
   preview?: boolean;
 }) {
@@ -210,10 +221,15 @@ export function BookingPicker(props: {
     const sentFrom = document.activeElement;
     const booking = event();
     setHeld(booking);
+    const guest = props.guest;
+    const prefilled = booking.questions.flatMap(({ id }) => {
+      const answer = guest?.answers[id];
+      return answer ? [[id, answer]] : [];
+    });
     await flow.submit(booking.id, {
-      name: name(),
-      email: email(),
-      answers: answers(),
+      name: guest?.name ?? name(),
+      email: guest?.email ?? email(),
+      answers: { ...Object.fromEntries(prefilled), ...answers() },
       timeZone: zone(),
     });
     const receipt = flow.receipt();
@@ -356,32 +372,50 @@ export function BookingPicker(props: {
                     >
                       {t('bookingPage.yourDetails')}
                     </h3>
-                    <p class="mt-1 text-sm text-ink-muted">
-                      {t('bookingPage.detailsHint')}
-                    </p>
+                    <Show
+                      when={props.guest}
+                      fallback={
+                        <p class="mt-1 text-sm text-ink-muted">
+                          {t('bookingPage.detailsHint')}
+                        </p>
+                      }
+                    >
+                      {(guest) => (
+                        <p class="mt-1 break-words text-sm text-ink-muted">
+                          <span class="block">{guest().name}</span>
+                          <span class="block">{guest().email}</span>
+                        </p>
+                      )}
+                    </Show>
                   </div>
-                  <Field label={t('bookingPage.name')}>
-                    <TextInput
-                      class={phoneTapSize}
-                      required
-                      disabled={locked()}
-                      autocomplete="name"
-                      value={name()}
-                      onInput={(e) => setName(e.currentTarget.value)}
-                    />
-                  </Field>
-                  <Field label={t('bookingPage.email')}>
-                    <TextInput
-                      class={phoneTapSize}
-                      type="email"
-                      disabled={locked()}
-                      required
-                      autocomplete="email"
-                      value={email()}
-                      onInput={(e) => setEmail(e.currentTarget.value)}
-                    />
-                  </Field>
-                  <For each={event().questions}>
+                  <Show when={!props.guest}>
+                    <Field label={t('bookingPage.name')}>
+                      <TextInput
+                        class={phoneTapSize}
+                        required
+                        disabled={locked()}
+                        autocomplete="name"
+                        value={name()}
+                        onInput={(e) => setName(e.currentTarget.value)}
+                      />
+                    </Field>
+                    <Field label={t('bookingPage.email')}>
+                      <TextInput
+                        class={phoneTapSize}
+                        type="email"
+                        disabled={locked()}
+                        required
+                        autocomplete="email"
+                        value={email()}
+                        onInput={(e) => setEmail(e.currentTarget.value)}
+                      />
+                    </Field>
+                  </Show>
+                  <For
+                    each={event().questions.filter(
+                      ({ id }) => !props.guest?.answers[id]
+                    )}
+                  >
                     {(q) => (
                       <Field label={`${q.label}${q.required ? ' *' : ''}`}>
                         <TextArea

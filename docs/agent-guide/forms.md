@@ -233,6 +233,12 @@ pass. A form with only a booking step still offers **Continue to booking** and
 waits for server acceptance. Preview can show real slots, but its booking button
 is disabled.
 
+The homepage's **Request demo** opens the public demo form. It validates the
+work email and saves the request before checking whether to offer a time.
+Eligible visitors choose a time with their name, email, and current tools
+already filled in. Other visitors see the form's confirmation. The team can
+follow up on any saved request, including when a visitor cannot find a time.
+
 In a message or document, a form card fills in place; a poll card shows one
 bar per option, your vote marked, and "N votes · one vote each". An anonymous
 poll says "Anonymous poll: votes aren't linked to people"; once you vote it
