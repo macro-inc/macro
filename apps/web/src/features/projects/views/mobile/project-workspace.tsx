@@ -21,10 +21,12 @@ import { MobileProjectFilesSection } from './project-files-section';
 export function MobileProjectWorkspace(props: ProjectWorkspaceProps) {
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
   const [summary, setSummary] = createSignal<HTMLDivElement>();
+  const [files, setFiles] = createSignal<HTMLDivElement>();
   const [heading, setHeading] = createSignal<HTMLDivElement>();
   const [description, setDescription] = createSignal<HTMLDivElement>();
   const viewportSize = createElementSize(scroller);
   const summarySize = createElementSize(summary);
+  const filesSize = createElementSize(files);
   const headingSize = createElementSize(heading);
   const descriptionHeight = () => {
     const viewport = viewportSize.height;
@@ -50,7 +52,10 @@ export function MobileProjectWorkspace(props: ProjectWorkspaceProps) {
       summaryElement.getBoundingClientRect().height -
       descriptionElement.getBoundingClientRect().height;
     // Reserve chrome, the Tasks heading, and 24px of the first row before
-    // choosing a line limit.
+    // choosing a line limit. When the Files section sits in between, its
+    // heading is as tall as the Tasks heading, so this leaves it peeking
+    // instead. Its file list is left out on purpose: the limit would pin at
+    // its minimum and re-clamp as the list loads or a subfolder opens.
     return (
       viewport - otherSummary - heading - FloatRegions.hostHeight() - 16 - 24
     );
@@ -92,10 +97,13 @@ export function MobileProjectWorkspace(props: ProjectWorkspaceProps) {
                 </div>
               </ProjectSummary>
             </div>
-            <MobileProjectFilesSection
-              project={props.project}
-              commands={props.commands}
-            />
+            {/* Measured even when the flag hides the section: it is 0 high then. */}
+            <div ref={setFiles}>
+              <MobileProjectFilesSection
+                project={props.project}
+                commands={props.commands}
+              />
+            </div>
             <section aria-label={t('nav.tasks')}>
               <div ref={setHeading} class="flex h-14 items-center gap-2 px-4">
                 <ProjectProgress project={props.project} size="md" />
@@ -118,7 +126,10 @@ export function MobileProjectWorkspace(props: ProjectWorkspaceProps) {
                 <TasksContent
                   scrollContainer={scroller()}
                   scrollStart={
-                    (summarySize.height ?? 0) + (headingSize.height ?? 0) + 4
+                    (summarySize.height ?? 0) +
+                    (filesSize.height ?? 0) +
+                    (headingSize.height ?? 0) +
+                    4
                   }
                 />
               </Show>
