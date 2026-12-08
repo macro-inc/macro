@@ -41,8 +41,19 @@ if [ -z "${WASM_PKG_CACHE_DIR:-}" ] && [ -z "${CI:-}" ]; then
   WASM_PKG_CACHE_DIR="$HOME/.cache/macro-local/wasm-pkgs"
 fi
 
-key="$(bun "$(dirname "$0")/wasm-cache-key.ts" "$package" -- "$@")"
+key_of_sources() {
+  bun "$(dirname "$0")/wasm-cache-key.ts" "$package" -- "$@"
+}
+key="$(key_of_sources "$@")"
 key_file="$out_dir/input-key.txt"
+
+# A source edited while the build ran leaves output that matches neither key:
+# record and store it only when the sources still have the key it started from.
+built_from_key() {
+  [ "$(key_of_sources "$@")" = "$key" ] && return 0
+  echo "$package: sources changed during the build; the next run rebuilds it"
+  return 1
+}
 
 if [ "$(cat "$key_file" 2>/dev/null)" = "$key" ]; then
   echo "$package: up to date ($key)"
@@ -53,16 +64,18 @@ rm -f "$key_file"
 
 if [ -z "${WASM_PKG_CACHE_DIR:-}" ]; then
   "$@"
-  echo "$key" > "$key_file"
+  if built_from_key "$@"; then echo "$key" > "$key_file"; fi
   exit 0
 fi
 
 entry="$WASM_PKG_CACHE_DIR/$package-$key"
 
+# Fails, leaving no key file, when the copy does: a parallel build's prune can
+# remove an entry while it is read.
 restore() {
   rm -rf "$out_dir"
   mkdir -p "$(dirname "$out_dir")"
-  cp -a "$1" "$out_dir"
+  cp -a "$1" "$out_dir" || return 1
   echo "$key" > "$key_file"
 }
 
@@ -85,11 +98,13 @@ store_locally() {
   touch -c "$entry"
 }
 
-if [ -d "$entry" ]; then
-  echo "$package: unchanged inputs, reusing the cached wasm package ($key)"
-  restore "$entry"
-  touch "$entry"
-  exit 0
+# Touched first, so a parallel build's prune does not count it as unused.
+if [ -d "$entry" ] && touch "$entry" 2>/dev/null; then
+  if restore "$entry"; then
+    echo "$package: unchanged inputs, reusing the cached wasm package ($key)"
+    exit 0
+  fi
+  echo "$package: could not copy the cached wasm package, building ($key)"
 fi
 
 # The HTTP cache uses the remote sccache credentials the job configured; forks
@@ -121,6 +136,9 @@ if [ -n "$remote" ]; then
 fi
 
 "$@"
+if ! built_from_key "$@"; then
+  exit 0
+fi
 echo "$key" > "$key_file"
 
 if [ -n "$remote" ]; then

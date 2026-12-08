@@ -215,12 +215,19 @@ describe('wasmCacheKey', () => {
     const root = workspace(BASE_FILES);
     const base = wasmCacheKey(root, 'engine', BUILD, {});
 
+    // `a.rs` sorts before the tracked lib.rs; git lists untracked files first.
     writeFileSync(join(root, 'crates/engine/src/draw.rs'), 'pub fn line() {}\n');
+    writeFileSync(join(root, 'crates/engine/src/a.rs'), 'pub fn dot() {}\n');
     const untracked = wasmCacheKey(root, 'engine', BUILD, {});
     expect(untracked).not.toBe(base);
+    spawnSync('git', ['add', '-A'], { cwd: root });
+    expect(wasmCacheKey(root, 'engine', BUILD, {})).toBe(untracked);
+    spawnSync('git', ['reset', '-q', '--', 'crates/engine/src/a.rs'], { cwd: root });
+    rmSync(join(root, 'crates/engine/src/a.rs'));
 
+    const staged = wasmCacheKey(root, 'engine', BUILD, {});
     writeFileSync(join(root, 'crates/engine/src/draw.rs'), 'pub fn circle() {}\n');
-    expect(wasmCacheKey(root, 'engine', BUILD, {})).not.toBe(untracked);
+    expect(wasmCacheKey(root, 'engine', BUILD, {})).not.toBe(staged);
 
     rmSync(join(root, 'crates/engine/src/draw.rs'));
     expect(wasmCacheKey(root, 'engine', BUILD, {})).toBe(base);

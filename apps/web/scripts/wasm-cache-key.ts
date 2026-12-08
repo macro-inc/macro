@@ -215,7 +215,9 @@ export function wasmCacheKey(
 
   // Files the checkout has but git does not track yet count too: a new module
   // is compiled before it is committed. A tracked file deleted from the
-  // checkout is not read by the build, so it is left out.
+  // checkout is not read by the build, so it is left out. git lists untracked
+  // files before tracked ones, so the list is sorted: staging a file must not
+  // change the key.
   const files = git(root, [
     'ls-files',
     '-z',
@@ -232,7 +234,8 @@ export function wasmCacheKey(
     'static_assets',
   ])
     .split('\0')
-    .filter((file) => file !== '');
+    .filter((file) => file !== '')
+    .sort();
   for (const file of files) {
     // Symlinks (the CLAUDE.md links) count by target, as git stores them.
     const path = join(root, file);
