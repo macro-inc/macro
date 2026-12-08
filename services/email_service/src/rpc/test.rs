@@ -22,11 +22,12 @@ fn every_draft_outcome_keeps_its_meaning() {
         draft_outcome(DraftReplyOutcome::Created(SavedReplyDraft {
             draft_id,
             thread_id: Uuid::now_v7(),
-        })),
+        }))
+        .unwrap(),
         DraftAheadOutcome::Created { draft_id }
     );
     assert_eq!(
-        draft_outcome(DraftReplyOutcome::Existing { draft_id: None }),
+        draft_outcome(DraftReplyOutcome::Existing { draft_id: None }).unwrap(),
         DraftAheadOutcome::Existing { draft_id: None }
     );
     for (reason, expected) in [
@@ -35,15 +36,20 @@ fn every_draft_outcome_keeps_its_meaning() {
         (SkipReason::ThreadHasDraft, DraftSkipReason::ThreadHasDraft),
     ] {
         assert_eq!(
-            draft_outcome(DraftReplyOutcome::Skipped(reason)),
+            draft_outcome(DraftReplyOutcome::Skipped(reason)).unwrap(),
             DraftAheadOutcome::Skipped(expected)
         );
     }
+    let rewritten = draft_outcome(DraftReplyOutcome::Rewritten("secret reply".to_owned()))
+        .expect_err("draft-ahead never produces an inline rewrite");
+    assert_eq!(rewritten.code, ErrorCode::Internal);
+    assert_eq!(rewritten.message, "internal");
 }
 
 #[test]
 fn a_draft_failure_answers_its_code() {
     for (error, code) in [
+        (DraftReplyError::InvalidInput, ErrorCode::InvalidRequest),
         (DraftReplyError::Disabled, ErrorCode::Forbidden),
         (DraftReplyError::ThreadNotFound, ErrorCode::NotFound),
         (DraftReplyError::NothingToReply, ErrorCode::Refused),

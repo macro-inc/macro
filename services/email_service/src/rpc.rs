@@ -11,7 +11,9 @@ use std::time::Duration;
 
 use anyhow::Context;
 use chrono::Utc;
-use email_core::draft_reply::{DraftReplyError, DraftReplyOutcome, DraftReplyTrigger, SkipReason};
+use email_core::draft_reply::{
+    DraftReplyError, DraftReplyInput, DraftReplyOutcome, DraftReplyTrigger, SkipReason,
+};
 use email_core::recent_inbox::{DEFAULT_SNIPPET_CHARS, WindowRead};
 use email_service_rpc::api::{
     DraftAheadOutcome, DraftSkipReason, MacroUserIdStr, RecentInboxMessagesResponse, RecentRead,
@@ -119,6 +121,7 @@ impl email_service_rpc::RecentMail for EmailRpc {
 fn draft_error(error: DraftReplyError) -> ErrorResponse {
     let message = error.to_string();
     let code = match error {
+        DraftReplyError::InvalidInput => ErrorCode::InvalidRequest,
         DraftReplyError::Disabled => ErrorCode::Forbidden,
         DraftReplyError::ThreadNotFound => ErrorCode::NotFound,
         DraftReplyError::NothingToReply | DraftReplyError::Refused => ErrorCode::Refused,
@@ -133,8 +136,8 @@ fn draft_error(error: DraftReplyError) -> ErrorResponse {
     ErrorResponse::new(code, message)
 }
 
-fn draft_outcome(outcome: DraftReplyOutcome) -> DraftAheadOutcome {
-    match outcome {
+fn draft_outcome(outcome: DraftReplyOutcome) -> Result<DraftAheadOutcome, ErrorResponse> {
+    Ok(match outcome {
         DraftReplyOutcome::Created(saved) => DraftAheadOutcome::Created {
             draft_id: saved.draft_id,
         },
@@ -144,7 +147,11 @@ fn draft_outcome(outcome: DraftReplyOutcome) -> DraftAheadOutcome {
             SkipReason::DailyCap => DraftSkipReason::DailyCap,
             SkipReason::ThreadHasDraft => DraftSkipReason::ThreadHasDraft,
         }),
-    }
+        DraftReplyOutcome::Rewritten(_) => {
+            tracing::error!("draft-ahead unexpectedly produced an inline rewrite outcome");
+            return Err(ErrorResponse::new(ErrorCode::Internal, "internal"));
+        }
+    })
 }
 
 impl email_service_rpc::DraftReplies for EmailRpc {
@@ -157,10 +164,16 @@ impl email_service_rpc::DraftReplies for EmailRpc {
         thread_id: Uuid,
     ) -> Result<DraftAheadOutcome, ErrorResponse> {
         self.draft_replies
-            .draft(owner, thread_id, DraftReplyTrigger::Ahead, Utc::now())
+            .draft(
+                owner,
+                thread_id,
+                DraftReplyTrigger::Ahead,
+                Utc::now(),
+                DraftReplyInput::default(),
+            )
             .await
-            .map(draft_outcome)
             .map_err(draft_error)
+            .and_then(draft_outcome)
     }
 }
 
