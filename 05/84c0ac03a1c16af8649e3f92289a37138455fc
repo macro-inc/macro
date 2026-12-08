@@ -1,0 +1,19 @@
+crates/platform/events/event_stream/inbound/src/stream_consumer.rs
+  s_ed919f1d2ce430::t_8a01955a515cf1 201-205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0584c0ac03a1c16af8649e3f92289a37138455fc",
+  "prompts": {},
+  "sessions": {
+    "s_ed919f1d2ce430": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52fafcac-5391-483c-a5d1-3349a208f371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
