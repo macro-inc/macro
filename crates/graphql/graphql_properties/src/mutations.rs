@@ -1,7 +1,8 @@
-use async_graphql::{Context, ID, Object};
+use async_graphql::{Context, ErrorExtensions, ID, Object};
 use entity_access_core::ports::EntityAccessService;
 use graphql_common::{GraphqlCacheDeletion, GraphqlPropertyEntityType, parse_id};
 use macro_user_id::user_id::MacroUserIdStr;
+use properties_core::PropertiesErr;
 use properties_core::model::EntityPropertyOptionUpdate;
 use properties_types::api::requests::SetPropertyValue;
 use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
@@ -9,14 +10,19 @@ use properties_types::shared::{DateRange, EntityReference};
 use std::{marker::PhantomData, sync::Arc};
 use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
-use {entity_access_core::models::EditAccessLevel, entity_access_core::models::ViewAccessLevel};
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::EditAccessLevel,
+    entity_access_core::models::ViewAccessLevel,
+};
 use {properties_core::PropertiesService, properties_core::managed::ManagedTeamDefinitions};
 
-use crate::catalog::PropertyCatalogWriter;
+use crate::catalog::{PropertyCatalogWriter, properties_error};
 use crate::objects::GraphqlProperty;
 
 #[cfg(test)]
 mod delete_test;
+#[cfg(test)]
+mod refusal_test;
 
 /// Mutation root for entity property writes.
 #[derive(Default)]
@@ -608,6 +614,53 @@ impl GraphqlDateRangeInput {
     }
 }
 
+/// A property writer's failure as a GraphQL error. A properties-domain
+/// refusal (one agent per Assignees, an agent the writer may not use, a
+/// required property) keeps its message and `extensions.code`, as catalog
+/// writes do; a denied edit is `FORBIDDEN`. Nothing quotes the report's
+/// source locations or tracing spans.
+fn writer_error(report: rootcause::Report) -> async_graphql::Error {
+    if let Some(err) = report.downcast_current_context::<PropertiesErr>() {
+        return properties_error(err);
+    }
+    match report.downcast_current_context::<AccessError>() {
+        Some(err @ (AccessError::Unauthorized | AccessError::UnauthorizedWithMessage(_))) => {
+            let message = err.to_string();
+            async_graphql::Error::new(message)
+                .extend_with(|_, extensions| extensions.set("code", "FORBIDDEN"))
+        }
+        Some(_) => {
+            tracing::error!(error = ?report, "property write failed");
+            async_graphql::Error::new("property write failed")
+                .extend_with(|_, extensions| extensions.set("code", "INTERNAL"))
+        }
+        None => async_graphql::Error::new(report.format_current_context().to_string()),
+    }
+}
+
+/// [`writer_error`] for a write that may touch a task: a dependency refusal
+/// or blocked completion keeps the task-dependency error codes (and the
+/// rejected task's id) the client reacts to.
+fn task_writer_error(report: rootcause::Report, task_id: Option<Uuid>) -> async_graphql::Error {
+    let dependency = report.iter_reports().any(|report| {
+        matches!(
+            report.downcast_current_context::<PropertiesErr>(),
+            Some(
+                PropertiesErr::TaskCompletionBlocked
+                    | PropertiesErr::DependencyContended
+                    | PropertiesErr::DependencyCycle
+                    | PropertiesErr::DependencySelfReference
+                    | PropertiesErr::DependencyAccessDenied
+                    | PropertiesErr::DependencyOptionDeltaUnsupported
+            )
+        )
+    });
+    if dependency {
+        return crate::task_dependencies::task_property_error(report, task_id);
+    }
+    writer_error(report)
+}
+
 /// An RFC 3339 date-time.
 fn parse_date(value: &str) -> async_graphql::Result<chrono::DateTime<chrono::Utc>> {
     chrono::DateTime::parse_from_rfc3339(value)
@@ -721,7 +774,7 @@ where
         writer
             .delete_entity_property(entity_type.into_model(), entity_id, assignment_id)
             .await
-            .map_err(|err| async_graphql::Error::new(err.to_string()))?;
+            .map_err(writer_error)?;
         Ok(GraphqlCacheDeletion::new(
             "GraphqlProperty",
             entity_property_id,
@@ -805,7 +858,7 @@ where
                 )
                 .await
         }
-        .map_err(|error| crate::task_dependencies::task_property_error(error, task_id))?;
+        .map_err(|error| task_writer_error(error, task_id))?;
 
         Ok(GraphqlProperty::new(property))
     }
@@ -817,8 +870,7 @@ where
         ctx: &Context<'_>,
         input: SetEntityPropertyInput,
     ) -> async_graphql::Result<TaskPropertyEffects> {
-        use crate::task_dependencies::TaskDependencyLoader;
-        use async_graphql::dataloader::DataLoader;
+        use crate::task_dependencies::TaskDependencyDataLoader;
         if input.entity_type != GraphqlPropertyTargetEntityType::Document {
             return Err(async_graphql::Error::new("Expected a task document"));
         }
@@ -836,7 +888,7 @@ where
                 "Expected a task dependency or Status property",
             ));
         }
-        let loader = ctx.data::<DataLoader<TaskDependencyLoader>>()?;
+        let loader = ctx.data::<TaskDependencyDataLoader>()?;
         let before = loader
             .load_one(task_id)
             .await
@@ -896,8 +948,7 @@ where
         .map_err(|error| crate::task_dependencies::task_property_error(error, Some(task_id)))?;
         ids.extend(mutation.affected_task_ids);
         let property = mutation.property;
-        let effects =
-            crate::task_dependencies::load_task_property_effects(loader, task_id, ids).await;
+        let effects = crate::task_dependencies::load_task_property_effects(ctx, task_id, ids).await;
         let (tasks, effects_complete) = match effects {
             Ok(tasks) => (tasks, true),
             Err(error) => {
@@ -934,7 +985,7 @@ where
                 updates,
             )
             .await
-            .map_err(|error| crate::task_dependencies::task_property_error(error, task_id))?;
+            .map_err(|error| task_writer_error(error, task_id))?;
 
         Ok(properties.into_iter().map(GraphqlProperty::new).collect())
     }

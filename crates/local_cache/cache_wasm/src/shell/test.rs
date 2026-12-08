@@ -1790,6 +1790,7 @@ async fn a_confirmed_response_that_does_not_normalize_retires_the_write() {
             JsValue::UNDEFINED,
             JsValue::UNDEFINED,
             test_generation(&engine).await,
+            JsValue::UNDEFINED,
         ))
         .await,
     );

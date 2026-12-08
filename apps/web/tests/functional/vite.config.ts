@@ -48,6 +48,8 @@ export default defineConfig(async (environment) => {
             'optimistic-mutations/index.html'
           ),
           whatsappLinked: resolve(directory, 'whatsapp-linked/index.html'),
+          prPageLarge: resolve(directory, 'pr-page-large/index.html'),
+          changesPaneLarge: resolve(directory, 'changes-pane-large/index.html'),
         },
       },
     },

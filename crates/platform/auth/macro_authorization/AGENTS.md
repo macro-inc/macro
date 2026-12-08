@@ -17,10 +17,12 @@ an entity is an entity-access receipt in the calling domain, not this crate. Lay
   that only ask a program to confirm use `is_agent_run`, which leaves owner
   routine steps alone. The program header alone never holds.
 - A routine step running as its owner signs only `routine_id`: never test
-  `agent_id` alone for "is this a person".
+  `agent_id` alone for "is this a person". An artifact's page signs
+  `artifact_id`, which `attribution()` reads first as `Artifact`; both
+  `is_program_run` and `is_agent_run` count it.
 - Use `AccountHolderOrInternal` on anything that mints credentials, changes
   sign-in, deletes the account or changes its managers: it excludes account
-  managers and scoped Macro API tokens.
+  managers and scoped Macro API tokens (`agent_scope` or `artifact_id`).
 - Read the credential only through
   `macro_auth::credential::request_credential`. Conflicting explicit
   credentials are 400 `conflicting_credentials`; an ambient cookie beside
