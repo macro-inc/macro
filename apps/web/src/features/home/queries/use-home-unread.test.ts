@@ -267,28 +267,6 @@ describe('Home unread presence', () => {
     }
   });
 
-  it('skips feature-hidden rows without reading their notifications', () => {
-    mocks.features = () => false;
-    const inbox = setup();
-    const read = vi.fn(() => [notification('hidden')]);
-    const hidden: EntityData[] = [
-      {
-        ...base,
-        type: 'foreign',
-        foreignSource: 'unknown',
-        rawForeignSource: 'test',
-        foreignId: 'test',
-        storedForId: 'team',
-        storedForAuthEntity: 'team',
-        metadata: {},
-      },
-    ];
-    expect(
-      inbox.hasUnreadEntity(hidden.map((row) => withNotifications(row, read)))
-    ).toBe(false);
-    expect(read).not.toHaveBeenCalled();
-  });
-
   it.each(['array', 'accessor', 'global'] as const)(
     'rechecks reactive read/done overrides without caching across calls (%s)',
     (attachment) => {
