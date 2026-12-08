@@ -74,6 +74,7 @@ import {
   on,
   onCleanup,
   type Setter,
+  untrack,
 } from 'solid-js';
 import { FLUSH_COLLABORATION_COMMAND } from './flush';
 
@@ -128,6 +129,20 @@ export const FORCE_SYNC_COMMAND = createCommand<void>('FORCE_SYNC_COMMAND');
  * standalone collab surface — via `syncSource`/`sourceReady`/`canEdit`
  * accessors instead of block-scoped signals.
  */
+/**
+ * Whether a document's mirror holds remote reads: only while its tab is
+ * parked, and only when this user can't edit it. An editable document's
+ * editor can write while parked (background updates: a renamed mention, a
+ * finished upload), and a write is the editor's whole state, so an editor
+ * behind the doc would delete the remote edits it hadn't read.
+ */
+export function holdsRemoteReads(document: {
+  live: boolean;
+  canEdit: boolean;
+}): boolean {
+  return !document.live && !document.canEdit;
+}
+
 export function CollabProvider(props: CollabProviderProps) {
   const [didFirstSync, setDidFirstSync] = createSignal(false);
   const loroManager = props.loroManager;
@@ -221,10 +236,15 @@ export function CollabProvider(props: CollabProviderProps) {
     awareness: awareness,
   });
 
-  // A background desktop tab keeps applying remote updates to the Loro doc,
-  // but reads it into state, and reconciles the editor, once when it shows.
+  // A background desktop tab keeps applying remote updates to the Loro doc;
+  // a document this user can't edit reads them into state, and reconciles
+  // the editor, once when it shows. See `holdsRemoteReads`.
   const paneLive = usePaneLive();
-  createEffect(() => loroManager.holdRemoteReads(!paneLive()));
+  createEffect(() =>
+    loroManager.holdRemoteReads(
+      holdsRemoteReads({ live: paneLive(), canEdit: !readOnly() })
+    )
+  );
 
   // A background desktop tab keeps the document mounted: collaborators would
   // keep seeing this user's cursor in a document they aren't looking at.
@@ -352,6 +372,9 @@ export function CollabProvider(props: CollabProviderProps) {
   function localCursorUpdate():
     | { awareness: LexicalSelectionAwareness; format: number }
     | undefined {
+    // A parked tab withdrew this user's cursor; a background write (a
+    // mention renamed, an upload finished) must not publish it again.
+    if (!untrack(shown)) return;
     if (!loroManager) {
       console.error(
         'tried to convert selection to cursor, but no loro manager'
