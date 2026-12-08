@@ -1,13 +1,17 @@
 import { type Entry, usePane, useSplitRouter } from '@app/lib/split-router';
 import { createComputed, on, onCleanup, useContext } from 'solid-js';
 import { SplitLayoutContext } from './context';
+import type { SplitContent } from './layoutManager';
 import { useSplitPanelOrThrow } from './layoutUtils';
 import { splitContentFromLocation } from './split-router/legacy-route';
 import { viewRestorationKey } from './view-restoration-key';
 import type { RetainedViewState } from './view-state';
 
 /** Opt this view into resuming its last location and captured entry-state slices. */
-export function useViewRestoration(key?: string): void {
+export function useViewRestoration(
+  key?: string,
+  options?: { shouldCapture?: (content: SplitContent) => boolean }
+): void {
   const layout = useContext(SplitLayoutContext);
   if (!layout) throw new Error('View restoration requires SplitLayoutProvider');
   const { handle } = useSplitPanelOrThrow();
@@ -18,6 +22,7 @@ export function useViewRestoration(key?: string): void {
   function capture(entry: Entry): RetainedViewState | undefined {
     const content = handle.content();
     if (content.type !== 'component') return;
+    if (options?.shouldCapture && !options.shouldCapture(content)) return;
     handle.captureEntryState();
     return {
       location: entry.location,

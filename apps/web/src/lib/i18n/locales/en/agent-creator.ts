@@ -61,6 +61,8 @@ export default {
   worksOnItsOwn:
     'It works on its own; it asks you only when a person must act (a CAPTCHA, a missing login).',
   back: 'Back',
+  cancel: 'Cancel',
+  close: 'Close',
   next: 'Next',
   saving: 'Saving…',
   add: 'Add agent',

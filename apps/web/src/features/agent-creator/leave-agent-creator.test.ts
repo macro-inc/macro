@@ -1,0 +1,143 @@
+import { agentDmRouteId } from '@app/features/agents-view/core/route';
+import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import { describe, expect, it, vi } from 'vitest';
+import { canDismissAgentCreator } from './core/add-state';
+import {
+  leaveAgentCreator,
+  shouldCaptureAgentsRoute,
+} from './leave-agent-creator';
+
+function fakeHandle(canGoBack: boolean) {
+  return {
+    canGoBack: () => canGoBack,
+    goBack: vi.fn(),
+    replace: vi.fn(),
+    close: vi.fn(),
+  };
+}
+
+describe('canDismissAgentCreator', () => {
+  it('blocks dismissal only while an add request is in flight', () => {
+    expect(canDismissAgentCreator({ kind: 'editing' })).toBe(true);
+    expect(canDismissAgentCreator({ kind: 'adding' })).toBe(false);
+    expect(canDismissAgentCreator({ kind: 'no_room' })).toBe(true);
+    expect(canDismissAgentCreator({ kind: 'no_computer' })).toBe(true);
+    expect(
+      canDismissAgentCreator({ kind: 'refused', reason: 'unavailable' })
+    ).toBe(true);
+    expect(
+      canDismissAgentCreator({
+        kind: 'added',
+        agent: {
+          userId: 'macro|ada@agents.macro.invalid',
+          teamId: 'team-1',
+          name: 'Ada',
+          jobDescription: '',
+          personality: '',
+          computerId: 'comp-1',
+          status: 'provisioning',
+          createdAt: '2026-12-08T00:00:00Z',
+        },
+      })
+    ).toBe(true);
+  });
+});
+
+describe('shouldCaptureAgentsRoute', () => {
+  it('excludes ephemeral agent draft routes from view restoration', () => {
+    expect(
+      shouldCaptureAgentsRoute({
+        type: 'component',
+        id: agentDmRouteId('agent-draft-123'),
+      })
+    ).toBe(false);
+    expect(
+      shouldCaptureAgentsRoute({
+        type: 'component',
+        id: agentDmRouteId('channel-real-dm'),
+      })
+    ).toBe(true);
+    expect(shouldCaptureAgentsRoute({ type: 'component', id: 'agents' })).toBe(
+      true
+    );
+  });
+});
+
+describe('leaveAgentCreator', () => {
+  it('dismisses the draft and leaves the Agents workspace DM route', () => {
+    const draftId = 'agent-draft-1';
+    const handle = fakeHandle(true);
+    const dismissDraft = vi.fn();
+    const leaveAgents = vi.fn();
+    const content: SplitContent = {
+      type: 'component',
+      id: agentDmRouteId(draftId),
+    };
+
+    leaveAgentCreator({ draftId, content, handle, dismissDraft, leaveAgents });
+
+    expect(dismissDraft).toHaveBeenCalledWith(draftId);
+    expect(leaveAgents).toHaveBeenCalledWith(handle);
+    expect(handle.close).not.toHaveBeenCalled();
+  });
+
+  it('goes back when leaving a standalone channel split with history', () => {
+    const draftId = 'agent-draft-2';
+    const handle = fakeHandle(true);
+    const dismissDraft = vi.fn();
+    const leaveAgents = vi.fn();
+
+    leaveAgentCreator({
+      draftId,
+      content: { type: 'channel', id: draftId },
+      handle,
+      dismissDraft,
+      leaveAgents,
+    });
+
+    expect(dismissDraft).toHaveBeenCalledWith(draftId);
+    expect(handle.goBack).toHaveBeenCalledTimes(1);
+    expect(handle.close).not.toHaveBeenCalled();
+    expect(leaveAgents).not.toHaveBeenCalled();
+  });
+
+  it('closes a standalone channel split when nothing is behind it', () => {
+    const draftId = 'agent-draft-3';
+    const handle = fakeHandle(false);
+    const dismissDraft = vi.fn();
+    const leaveAgents = vi.fn();
+
+    leaveAgentCreator({
+      draftId,
+      content: { type: 'channel', id: draftId },
+      handle,
+      dismissDraft,
+      leaveAgents,
+    });
+
+    expect(dismissDraft).toHaveBeenCalledWith(draftId);
+    expect(handle.close).toHaveBeenCalledTimes(1);
+    expect(handle.goBack).not.toHaveBeenCalled();
+    expect(leaveAgents).not.toHaveBeenCalled();
+  });
+
+  it('only dismisses the draft when hosted inside another view such as Chat', () => {
+    const draftId = 'agent-draft-4';
+    const handle = fakeHandle(true);
+    const dismissDraft = vi.fn();
+    const leaveAgents = vi.fn();
+
+    leaveAgentCreator({
+      draftId,
+      content: { type: 'component', id: 'channels' },
+      handle,
+      dismissDraft,
+      leaveAgents,
+    });
+
+    expect(dismissDraft).toHaveBeenCalledWith(draftId);
+    expect(handle.goBack).not.toHaveBeenCalled();
+    expect(handle.close).not.toHaveBeenCalled();
+    expect(leaveAgents).not.toHaveBeenCalled();
+  });
+});

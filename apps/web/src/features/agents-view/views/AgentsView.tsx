@@ -54,6 +54,7 @@ import '../agents-view.css';
 
 import {
   agentDraft,
+  dismissAgentDraft,
   isAgentDraftId,
   openAgentDraftId,
 } from '@app/features/agent-creator/primitives/agent-drafts';
@@ -608,6 +609,10 @@ function AgentsWorkspace(props: AgentsViewProps) {
           onOpenChannel={teammateDm.show}
           // The creator is the new teammate's DM, beside the sidebar.
           onInvite={() => teammateDm.show(openAgentDraftId())}
+          onDismissDraft={(draftId) => {
+            dismissAgentDraft(draftId);
+            if (props.dmChannelId === draftId) leaveAgentsPage(panel.handle);
+          }}
           onOpenTeammate={teammateDm.openTeammate}
         />
       }

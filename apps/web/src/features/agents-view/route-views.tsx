@@ -7,6 +7,7 @@ import {
 } from '@components/app/split-layout/split-router/app-route-shell';
 import { useViewRestoration } from '@components/app/split-layout/view-restoration';
 import { createEffect, Match, on, Switch } from 'solid-js';
+import { shouldCaptureAgentsRoute } from '../agent-creator/leave-agent-creator';
 import {
   agentDraft,
   isAgentDraftId,
@@ -23,7 +24,7 @@ import { AgentsView } from './views/AgentsView';
 export const AgentsRouteView = withAuth(() => {
   const panel = useSplitPanelOrThrow();
   const inlinePreviewLayout = useInlinePreviewLayout();
-  useViewRestoration();
+  useViewRestoration(undefined, { shouldCapture: shouldCaptureAgentsRoute });
   const requested = () => {
     const content = panel.handle.content();
     if (content.type === 'component' && content.id === 'routines') return;

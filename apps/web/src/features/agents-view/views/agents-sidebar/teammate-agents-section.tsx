@@ -205,6 +205,7 @@ function AgentDraftRow(props: {
   draft: AgentDraft;
   active: boolean;
   onOpen: () => void;
+  onDismiss: () => void;
 }) {
   const name = () => props.draft.name.trim() || t('agentCreator.newAgent');
   return (
@@ -242,8 +243,11 @@ function AgentDraftRow(props: {
           <ViewSidebar.Control
             aria-label={t('teamAgents.railDismissDraft', { name: name() })}
             tooltip={t('teamAgents.railDismissDraft', { name: name() })}
-            class="opacity-0 transition-opacity group-hover/teammate-row:opacity-100 group-focus-within/teammate-row:opacity-100 focus-visible:opacity-100 touch:opacity-100"
-            onClick={() => dismissAgentDraft(props.draft.id)}
+            class={cn(
+              'transition-opacity group-hover/teammate-row:opacity-100 group-focus-within/teammate-row:opacity-100 focus-visible:opacity-100 touch:opacity-100',
+              props.active ? 'opacity-100' : 'opacity-0'
+            )}
+            onClick={() => props.onDismiss()}
           >
             <XIcon class="size-3.5 touch:size-4" />
           </ViewSidebar.Control>
@@ -279,6 +283,8 @@ export type TeammateAgentsSectionProps = {
   onOpenChannel: (channelId: string) => void;
   /** Opens the agent creator. */
   onInvite: () => void;
+  /** Dismisses an unsaved draft row (leaves the draft route when active). */
+  onDismissDraft?: (draftId: string) => void;
   /** Opens the DM with a teammate that has none yet. */
   onOpenTeammate: (agentUserId: string) => void;
 };
@@ -477,6 +483,11 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
                   }
                   onOpen={() =>
                     props.onOpenChannel(draft.channelId ?? draft.id)
+                  }
+                  onDismiss={() =>
+                    props.onDismissDraft
+                      ? props.onDismissDraft(draft.id)
+                      : dismissAgentDraft(draft.id)
                   }
                 />
               )}
