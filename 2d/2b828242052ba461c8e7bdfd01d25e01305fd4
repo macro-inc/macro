@@ -1,0 +1,154 @@
+packages/sdk/src/utils/verbs.ts
+  s_ccd962cf7952bc::t_132b2a2f62da4c 84
+crates/ai/sessions/agent_session/outbound/src/postgres/test/session_task.rs
+  s_ccd962cf7952bc::t_47c29bfd99fa7e 3,85-155
+services/agent_harness_service/src/api/swagger.rs
+  s_ccd962cf7952bc::t_8ff018b84aaf31 112-114,221,318-319
+  s_ccd962cf7952bc::t_293f1747877167 111
+apps/web/src/features/block-agent/views/mobile/agent-session-header.tsx
+  s_ccd962cf7952bc::t_f4d2fce7ffd4d1 7,44-45
+  s_ccd962cf7952bc::t_1380bca51b988e 46
+crates/ai/sessions/agent_session/core/src/session_project/test.rs
+  s_ccd962cf7952bc::t_c0c91656a57e62 1-239
+services/agent_harness_service/src/internal_mcp/test.rs
+  s_ccd962cf7952bc::t_1786484d227f3f 136-138,152-180,301,317,394,464-480
+  s_ccd962cf7952bc::t_f1484ccad4d01d 481
+apps/web/src/features/block-agent/component/sidepanel/AgentSidePanelSections.tsx
+  s_ccd962cf7952bc::t_f4d2fce7ffd4d1 33,128-131
+  s_ccd962cf7952bc::t_2dfd608822f645 132-134
+crates/ai/sessions/agent_session/core/src/lib.rs
+  s_ccd962cf7952bc::t_46d584ae1c73a3 41-42
+crates/ai/sessions/agent_session/inbound/src/toolset/context.rs
+  s_ccd962cf7952bc::t_22ba122b024691 6-7,17-18
+apps/web/src/features/agents-view/components/AgentSessionPane.tsx
+  s_ccd962cf7952bc::t_c244c7720d7b63 7
+  s_ccd962cf7952bc::t_f4d2fce7ffd4d1 310-311
+  s_ccd962cf7952bc::t_1235ecb28d9147 312
+crates/ai/sessions/agent_session/outbound/src/postgres/session_project.rs
+  s_ccd962cf7952bc::t_e2926588fe26ac 1-35
+crates/ai/sessions/agent_session/inbound/src/axum_router/test.rs
+  s_ccd962cf7952bc::t_3967a85c0ddd76 252,298,531
+packages/sdk/specs/agent-harness.json
+  s_ccd962cf7952bc::t_70e371c1094e45 2718-2808,6120-6124,8401-8412,8430-8444
+  s_ccd962cf7952bc::t_56b869010d1485 8445
+services/agent_harness_service/src/lib.rs
+  s_ccd962cf7952bc::t_8ff018b84aaf31 1077-1094,1117,2608-2615,2828
+crates/ai/sessions/agent_session/core/src/testing.rs
+  s_ccd962cf7952bc::t_3adc0ccbe95aba 298,1321
+crates/ai/sessions/agent_harness/outbound/src/lib.rs
+  s_ccd962cf7952bc::t_8edca4e503dbe5 29
+packages/sdk/src/entities/agent-sessions/agent-session.ts
+  s_ccd962cf7952bc::t_83f38a5b5e2f30 26,173-180,541-557
+  s_ccd962cf7952bc::t_fba5744bee8ed7 558-560
+crates/ai/sessions/agent_session/core/src/model.rs
+  s_ccd962cf7952bc::t_46d584ae1c73a3 473-474
+apps/web/src/features/block-agent/views/agent-session-header.tsx
+  s_ccd962cf7952bc::t_f4d2fce7ffd4d1 15,57-58
+  s_ccd962cf7952bc::t_00f7e126d31bb0 59
+crates/ai/sessions/agent_session/inbound/src/toolset/link_project.rs
+  s_ccd962cf7952bc::t_22ba122b024691 1-53
+crates/ai/sessions/agent_trigger/core/src/service/test.rs
+  s_ccd962cf7952bc::t_3967a85c0ddd76 117
+crates/ai/sessions/agent_session/inbound/src/toolset/mod.rs
+  s_ccd962cf7952bc::t_22ba122b024691 5,16
+crates/ai/sessions/agent_harness/outbound/Cargo.toml
+  s_ccd962cf7952bc::t_8edca4e503dbe5 66
+packages/sdk/generated/agent-harness/types.gen.ts
+  s_ccd962cf7952bc::t_70e371c1094e45 721-724,2426-2435,2451-2464,5142-5168
+  s_ccd962cf7952bc::t_a154b33a790484 5169
+crates/ai/sessions/agent_session/inbound/src/axum_router/project.rs
+  s_ccd962cf7952bc::t_114688c94a9a6b 1-133
+packages/sdk/src/macro.ts
+  s_ccd962cf7952bc::t_83f38a5b5e2f30 555
+services/agent_harness_service/src/internal_mcp.rs
+  s_ccd962cf7952bc::t_1786484d227f3f 34-36,52,105,344
+crates/testing/backend_integration_tests/tests/agent_harness/cursor_manager.rs
+  s_ccd962cf7952bc::t_7afd25606bd693 146
+crates/ai/sessions/agent_harness/outbound/src/session_projects.rs
+  s_ccd962cf7952bc::t_630229e456351f 1-91
+packages/sdk/generated/agent-harness/index.ts
+  s_ccd962cf7952bc::t_70e371c1094e45 4
+docs/agent-guide/channels.md
+  s_ccd962cf7952bc::t_f8e1b71bfb8e26 1115-1120
+crates/ai/sessions/agent_harness/outbound/src/routing/test.rs
+  s_ccd962cf7952bc::t_3967a85c0ddd76 169
+crates/ai/sessions/agent_session/core/src/session_project.rs
+  s_ccd962cf7952bc::t_46d584ae1c73a3 39-41,200
+  s_ccd962cf7952bc::t_926ca32a82732f 1-38,42-199,201-214
+packages/sdk/generated/agent-harness/sdk.gen.ts
+  s_ccd962cf7952bc::t_70e371c1094e45 5,602-608
+  s_ccd962cf7952bc::t_0d1a18e14fe710 609-616
+apps/web/src/features/block-agent/component/AgentProjectChip.tsx
+  s_ccd962cf7952bc::t_fa920780ed17b9 1-87
+crates/ai/sessions/agent_session/inbound/src/axum_router/test/task.rs
+  s_ccd962cf7952bc::t_7cf542b47bfded 2,160-239
+crates/ai/sessions/agent_session/outbound/src/postgres.rs
+  s_ccd962cf7952bc::t_7589feb1511d64 18,348,403,518,697,807,851,888,927
+services/agent_harness_service/src/api.rs
+  s_ccd962cf7952bc::t_8ff018b84aaf31 115,184,345-350,519
+crates/macro_db/macro_db_client/migrations/20261208162332_agent_session_initiative_id.sql
+  s_ccd962cf7952bc::t_bca7a8f0e7ab6f 1-10
+crates/ai/sessions/agent_session/inbound/src/axum_router.rs
+  s_ccd962cf7952bc::t_114688c94a9a6b 101-103,684-685,774
+crates/ai/sessions/agent_harness/outbound/src/session_projects/test.rs
+  s_ccd962cf7952bc::t_8edca4e503dbe5 1-21
+packages/sdk/tests/agent-sessions.test.ts
+  s_ccd962cf7952bc::t_83f38a5b5e2f30 779-803
+crates/macro_db/macro_db_client/migrations/20261208162333_agent_session_initiative_id_index.sql
+  s_ccd962cf7952bc::t_958b26720745ba 4-5
+  s_ccd962cf7952bc::t_673eca97182748 1-3,6-7
+packages/sdk/src/entities/agent-sessions/namespace.ts
+  s_ccd962cf7952bc::t_83f38a5b5e2f30 45
+.sqlx/query-24d10f2048a7a97196001688a5c5156985323898928c7d56c0a6dcf9df433c5c.json
+  s_ccd962cf7952bc::t_063fcdb7cc2d0f 3,78-82,87,92,97,102,107,112,117,122,127,132,137,142,147,152,157,162,167,172,177,202,225
+.sqlx/query-419ab49e81fe927011a88d5cf2bb63513e42ae614aac9e09dc35c5adf656a2a5.json
+  s_ccd962cf7952bc::t_73e0f232fed06c 3,78-82,87,92,97,102,107,112,117,122,127,132,137,142,147,152,157,162,167,172,177,202,225
+.sqlx/query-57b3be2ef66b8cf02790d42f768b6306c4e6413f146f3a37d68b749a69c54dea.json
+  s_ccd962cf7952bc::t_509ead5729be2d 3,78-82,87,92,97,102,107,112,117,122,127,132,137,142,147,152,157,162,167,172,177,202,225
+.sqlx/query-90aa4a05d3dff311d84709fecf7ed72b875fe9350142e995f958f005b3eea477.json
+  s_ccd962cf7952bc::t_e14461ed56a4ce 1-24
+.sqlx/query-b696783abe27706910dd2e2a170de179a79a36c3c05f23027c6a280005c34a18.json
+  s_ccd962cf7952bc::t_a52a1b9b96dc19 3,78-82,87,92,97,102,107,112,117,122,127,132,137,142,147,152,157,162,167,172,177,224,247
+.sqlx/query-dbef5784d064aed60ff338b2b8956dedf19cf647651fa9287a3b97fb1dba5b57.json
+  s_ccd962cf7952bc::t_8fc40d9d2adcf7 3,78-82,87,92,97,102,107,112,117,122,127,132,137,142,147,152,157,162,167,172,177,203,226
+.sqlx/query-fb9c753f6def3e9e52bf05611802f3018d4bf1d35d2b28b7e86c6e067d1256bc.json
+  s_ccd962cf7952bc::t_71ca9f9c72b792 3,78-82,87,92,97,102,107,112,117,122,127,132,137,142,147,152,157,162,167,172,177,184,203,226
+Cargo.lock
+  s_ccd962cf7952bc::t_6e44f3e9396bed 1120
+apps/web/src/lib/service-clients/service-agent-harness/generated/client.ts
+  s_ccd962cf7952bc::t_bf3a19071822a0 63,65,3265-3344
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/agentSessionResponse.ts
+  s_ccd962cf7952bc::t_c2fa7c4f9c5950 13,64-65
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/agentSessionResponseProjectId.ts
+  s_ccd962cf7952bc::t_4d19f91b4fde42 1-11
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/index.ts
+  s_ccd962cf7952bc::t_b45abc7b4e59c7 107,333,336
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/linkProjectRequest.ts
+  s_ccd962cf7952bc::t_e132dbe0082169 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/linkedProjectResponse.ts
+  s_ccd962cf7952bc::t_17ca221f730316 1-16
+apps/web/src/lib/service-clients/service-agent-harness/openapi.json
+  s_ccd962cf7952bc::t_5a1eff21ac1590 2718-2808,6120-6124,8401-8412,8430-8445
+crates/macro_db/macro_db_client/migrations/20261208162334_validate_agent_session_initiative_id.sql
+  s_ccd962cf7952bc::t_9d7a685d802f57 1-5
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_ccd962cf7952bc::t_791258d406dcb2 14
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_ccd962cf7952bc::t_ffa0aa5d33fe23 47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2d2b828242052ba461c8e7bdfd01d25e01305fd4",
+  "prompts": {},
+  "sessions": {
+    "s_ccd962cf7952bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "42d506a4-16fc-4eac-8c8e-17f906ecc439",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
