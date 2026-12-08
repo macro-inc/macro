@@ -41,6 +41,8 @@ type Props = {
   resolveSingleEntity?: boolean;
   /** Omit the resolved entity icon when the caller renders it separately. */
   hideIcon?: boolean;
+  /** Render the user's full display name instead of first name alone. */
+  fullUserName?: boolean;
 };
 
 /**
@@ -142,6 +144,7 @@ function PropertyTextValue(props: Props & { userId?: string }) {
           id={id}
           fallback={props.fallback}
           class={props.class}
+          fullName={props.fullUserName}
         />
       )}
     </Show>
@@ -164,8 +167,10 @@ function UserPropertyText(props: {
   id: string;
   fallback?: JSX.Element;
   class?: string;
+  fullName?: boolean;
 }) {
-  const { shortName: text } = usePropertyUserDisplay(() => props.id);
+  const display = usePropertyUserDisplay(() => props.id);
+  const text = () => (props.fullName ? display.name() : display.shortName());
 
   return (
     <Show when={text()} fallback={props.fallback ?? null}>

@@ -499,7 +499,8 @@ remain usable. Wait for named conversation buttons before selecting a session;
 the placeholders are decorative and cannot be focused. Reduced motion disables
 the shimmer.
 
-- On desktop the Agents sidebar lists the team's agent teammates in an
+- On desktop the Agents sidebar lists the agent teammates the viewer owns (their
+  creator while still on the team, else the team's owner) in an
   **Agents** section above the conversation lists (behind
   `enable-agent-teammates`): each row shows the teammate's face with a status
   badge (working, waiting on you, online, setting up, setup failed, offline,
@@ -523,8 +524,8 @@ the shimmer.
   last DM. The section's count leaves out agents not added yet. On a
   phone the section heads the Agents list and its rows and `+` open the DM,
   or the creator, as a page; for a viewer who can invite, that `+` is the
-  list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
-  not in Chat.
+  list's one create control (no **New agent** bubble beside it). Owned teammates' DMs are listed here,
+  while Chat's lists omit agent teammates' DMs.
 
 - If session creation fails, the session view shows **Unable to start this agent**
   with the service's reason. Repository access requires a GitHub connection to
