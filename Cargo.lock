@@ -11252,7 +11252,6 @@ dependencies = [
  "email_types",
  "macro_db_migrator",
  "sqlx",
- "tokio",
  "tracing",
  "uuid",
  "workspace-hack",
