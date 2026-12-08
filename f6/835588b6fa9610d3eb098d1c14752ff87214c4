@@ -1,0 +1,125 @@
+crates/ai/teammates/agent_egress/outbound/src/macro_mcp.rs
+  s_46b25d283ea5d8::t_561568349660db 273-275,295,298-308,525-534,542
+crates/ai/sessions/agent_session/outbound/src/postgres/source/test.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 33,90,167,202,223,233,243,260
+crates/ai/sessions/agent_session/cli/src/bin/seed_jsonl.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 257
+crates/ai/sessions/agent_harness/core/src/trigger_router/test.rs
+  s_46b25d283ea5d8::t_4dbb9598c8f0a9 165,190,293,319,364,412,463,524,679,745,777,838,861,869,890,927,943
+  s_46b25d283ea5d8::t_0f7be7c252d28d 133,180,202,218,230,263,336-337,474-480,504-510,543,557,575,716-717,801-802,951-967
+  s_46b25d283ea5d8::t_e119becadba915 968
+crates/ai/sessions/agent_session/core/src/model.rs
+  s_46b25d283ea5d8::t_d077b7bb03fe4f 402-405
+services/agent_harness_service/src/code_mode/test.rs
+  s_46b25d283ea5d8::t_0f7be7c252d28d 774-776
+  s_46b25d283ea5d8::t_f78a0b48e817d5 719,745-773,777-801
+crates/ai/sessions/agent_harness/core/src/testing/bench.rs
+  s_46b25d283ea5d8::t_2351b3dbe12b2d 90
+crates/ai/sessions/agent_harness/core/src/trigger_router.rs
+  s_46b25d283ea5d8::t_2351b3dbe12b2d 63,87,111,151
+crates/ai/sessions/agent_session/core/src/routines/service.rs
+  s_46b25d283ea5d8::t_61790371fc5d4d 26,32-43,60,238-244
+  s_46b25d283ea5d8::t_807900c2987f0b 245
+services/agent_harness_service/src/lib.rs
+  s_46b25d283ea5d8::t_f78a0b48e817d5 1017
+  s_46b25d283ea5d8::t_3ca49c0d0109a3 2450,2475-2476
+  s_46b25d283ea5d8::t_2351b3dbe12b2d 3195-3200
+  s_46b25d283ea5d8::t_561568349660db 631-632
+crates/ai/sessions/agent_session/outbound/src/postgres/test.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 124,1116,1434,1449,1463
+crates/ai/sessions/agent_session/core/Cargo.toml
+  s_46b25d283ea5d8::t_dce922ed86a99d 31-32
+crates/ai/sessions/agent_session/outbound/src/postgres/cascades/test.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 17
+  s_46b25d283ea5d8::t_60ddac4a4029fd 1-16,18-29,36-53
+  s_46b25d283ea5d8::t_0f7be7c252d28d 30-35
+crates/ai/sessions/agent_session/inbound/src/axum_router/test/read.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 16
+crates/ai/sessions/agent_session/outbound/src/postgres/source.rs
+  s_46b25d283ea5d8::t_d077b7bb03fe4f 229,248,251,285-287,301
+crates/ai/sessions/agent_session/outbound/src/postgres/test/follower.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 117,143
+crates/ai/sessions/agent_session/inbound/src/axum_router/test/log_credentials.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 183
+crates/ai/sessions/agent_harness/core/src/service/test.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 222
+crates/macro_db/macro_db_client/migrations/20261207233940_validate_agent_session_source_cascade.sql
+  s_46b25d283ea5d8::t_059200673fbe7b 1-4
+crates/ai/sessions/agent_trigger/core/src/sources.rs
+  s_46b25d283ea5d8::t_24457912f6e635 37-55,95,123
+crates/ai/sessions/agent_harness/core/src/service/test/quota.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 115
+crates/types/models/agent_attribution/AGENTS.md
+  s_46b25d283ea5d8::t_d8effdb5be1ecf 23-26
+crates/ai/sessions/agent_session/outbound/Cargo.toml
+  s_46b25d283ea5d8::t_88d0411f67d9bc 20-21
+crates/ai/sessions/agent_session/core/src/lib.rs
+  s_46b25d283ea5d8::t_0f7be7c252d28d 12
+services/agent_trigger_service/src/main.rs
+  s_46b25d283ea5d8::t_24457912f6e635 402,405
+crates/ai/sessions/agent_session/core/src/cascades.rs
+  s_46b25d283ea5d8::t_dce922ed86a99d 1-26
+crates/ai/sessions/agent_session/core/src/coding_agents.rs
+  s_46b25d283ea5d8::t_fca0527692755b 241-242
+crates/ai/sessions/agent_session/core/src/routines/models.rs
+  s_46b25d283ea5d8::t_61790371fc5d4d 66-69
+crates/ai/sessions/agent_harness/core/src/service/warm.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 277
+crates/ai/sessions/agent_session/outbound/src/postgres/lineage/test.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 18,43,76,104,201,231,249
+crates/ai/sessions/agent_harness/core/src/service/open.rs
+  s_46b25d283ea5d8::t_2351b3dbe12b2d 357,486
+  s_46b25d283ea5d8::t_568b208f505c5c 110
+crates/ai/sessions/agent_session/core/src/routines/service/test.rs
+  s_46b25d283ea5d8::t_16510479e04fc8 282,676
+crates/ai/sessions/agent_inmem/outbound/src/manager/test.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 319,471,579,739,818,885,1080,1214,1503,1725,1864
+crates/ai/sessions/agent_harness/core/src/service/test/fanout.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 91
+crates/ai/sessions/agent_harness/core/src/service/test/reopen.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 11
+crates/ai/sessions/agent_harness/core/src/service/test/runtime_access.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 22
+crates/ai/sessions/agent_harness/core/Cargo.toml
+  s_46b25d283ea5d8::t_24457912f6e635 11
+crates/ai/suggestions/suggestion_generation/core/src/service.rs
+  s_46b25d283ea5d8::t_16510479e04fc8 1311
+crates/macro_db/macro_db_client/migrations/20261207233939_agent_session_source_cascade.sql
+  s_46b25d283ea5d8::t_059200673fbe7b 1-15
+crates/ai/sessions/agent_harness/core/src/model.rs
+  s_46b25d283ea5d8::t_2351b3dbe12b2d 162-165
+services/agent_harness_service/src/trigger.rs
+  s_46b25d283ea5d8::t_24457912f6e635 380-388,391-401
+crates/ai/sessions/agent_harness/core/src/ports/test.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 33
+services/agent_harness_service/src/routine_sessions.rs
+  s_46b25d283ea5d8::t_3ca49c0d0109a3 43,62-63
+crates/ai/sessions/agent_session/outbound/src/postgres.rs
+  s_46b25d283ea5d8::t_5fafde1dd5d435 14
+  s_46b25d283ea5d8::t_d077b7bb03fe4f 458,488
+crates/ai/sessions/agent_session/outbound/src/postgres/test/user_cleanup.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 23
+crates/ai/sessions/agent_inmem/outbound/src/manager/test/summary.rs
+  s_46b25d283ea5d8::t_568b208f505c5c 114
+services/agent_harness_service/src/code_mode.rs
+  s_46b25d283ea5d8::t_f78a0b48e817d5 113-115,243-252,279
+crates/ai/sessions/agent_session/outbound/src/postgres/cascades.rs
+  s_46b25d283ea5d8::t_0f7be7c252d28d 55-56,60-61
+  s_46b25d283ea5d8::t_5fafde1dd5d435 1-54,57-59,62-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f6835588b6fa9610d3eb098d1c14752ff87214c4",
+  "prompts": {},
+  "sessions": {
+    "s_46b25d283ea5d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6fbac81-eba5-4f01-b25c-110cb17aef21",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
