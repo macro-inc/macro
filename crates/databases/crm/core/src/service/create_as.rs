@@ -65,9 +65,11 @@ where
                 domain.as_deref(),
                 name,
                 Utc::now(),
-                id,
-                import,
-                access.member_user(),
+                crate::companies_repo::ManualCreateOptions {
+                    id,
+                    import,
+                    actor: access.member_user(),
+                },
             )
             .await
     }
@@ -92,15 +94,19 @@ where
         let include_hidden = access.include_hidden();
         self.companies_repository
             .create_contact_for_company_with_id(
-                &team_id,
-                &company_id,
+                crate::companies_repo::ContactCompanyTarget {
+                    team_id,
+                    company_id,
+                    include_hidden,
+                },
                 email.as_deref(),
                 name,
                 Utc::now(),
-                include_hidden,
-                id,
-                import,
-                access.member_user(),
+                crate::companies_repo::ManualCreateOptions {
+                    id,
+                    import,
+                    actor: access.member_user(),
+                },
             )
             .await
     }
@@ -142,9 +148,11 @@ where
                     email.as_deref(),
                     name,
                     Utc::now(),
-                    id,
-                    import,
-                    access.member_user(),
+                    crate::companies_repo::ManualCreateOptions {
+                        id,
+                        import,
+                        actor: access.member_user(),
+                    },
                 )
                 .await;
         };
@@ -158,9 +166,11 @@ where
                 company_address,
                 name,
                 Utc::now(),
-                id,
-                import,
-                access.member_user(),
+                crate::companies_repo::ManualCreateOptions {
+                    id,
+                    import,
+                    actor: access.member_user(),
+                },
             )
             .await
     }

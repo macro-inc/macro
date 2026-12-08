@@ -445,6 +445,14 @@ impl CrmService for FakeCrm {
         unimplemented!("FakeCrm.get_company_by_domain")
     }
 
+    async fn resolve_visible_company_domains(
+        &self,
+        _access: &CrmTeamReceipt<MemberTeamRole>,
+        _domains: &[String],
+    ) -> Result<std::collections::HashMap<String, uuid::Uuid>, CrmError> {
+        unimplemented!("FakeCrm.resolve_visible_company_domains")
+    }
+
     async fn get_company_for_team(
         &self,
         _access: &CrmCompanyReceipt<ViewAccessLevel>,

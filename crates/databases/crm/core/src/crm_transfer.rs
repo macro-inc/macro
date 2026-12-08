@@ -121,6 +121,24 @@ fn email_domain(email: &str) -> Option<&str> {
     email.split_once('@').map(|(_, domain)| domain)
 }
 
+/// Distinct domains an import will resolve against the team's companies.
+fn requested_domains(record_type: PipelineRecordType, rows: &[RecordRow]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut domains = Vec::new();
+    for row in rows {
+        let domain = match record_type {
+            PipelineRecordType::Company => Some(row.key.as_str()),
+            PipelineRecordType::Contact => email_domain(&row.key),
+        };
+        if let Some(domain) = domain
+            && seen.insert(domain)
+        {
+            domains.push(domain.to_owned());
+        }
+    }
+    domains
+}
+
 /// What an import resolves its rows to; a generic pipeline tracks nothing.
 fn tracked_record_type(overview: &PipelineOverview) -> Result<PipelineRecordType, TransferError> {
     let pipeline = &overview.pipeline.pipeline;
@@ -273,10 +291,6 @@ where
         domain: &str,
     ) -> Result<Found, TransferError> {
         if let Some(id) = domains.get(domain) {
-            return Ok(Ok((id, false)));
-        }
-        if let Some(id) = self.records.company_by_domain(viewer, domain).await? {
-            domains.insert(domain, id);
             return Ok(Ok((id, false)));
         }
         Ok(
@@ -656,7 +670,9 @@ where
             ));
         }
         tracing::info!(rows = parsed.rows.len(), "importing companies");
-        let domains = SharedDomains::new(HashMap::new());
+        let requested = requested_domains(PipelineRecordType::Company, &parsed.rows);
+        let domains =
+            SharedDomains::new(self.records.company_domains_for(viewer, &requested).await?);
         let companies = unique_companies(&parsed.rows);
         let results = self.companies(viewer, &companies, &domains).await?;
         let mut created = 0;
@@ -751,7 +767,9 @@ where
             ));
         }
         tracing::info!(rows = parsed.rows.len(), "importing pipeline entries");
-        let domains = SharedDomains::new(HashMap::new());
+        let requested = requested_domains(record_type, &parsed.rows);
+        let domains =
+            SharedDomains::new(self.records.company_domains_for(viewer, &requested).await?);
         let mut outcome = self
             .fill(
                 viewer,

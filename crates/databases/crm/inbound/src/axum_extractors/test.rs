@@ -619,6 +619,14 @@ impl CrmService for FakeCrmService {
         panic!("unexpected get_company_by_domain call")
     }
 
+    async fn resolve_visible_company_domains(
+        &self,
+        _access: &CrmTeamReceipt<MemberTeamRole>,
+        _domains: &[String],
+    ) -> Result<std::collections::HashMap<String, uuid::Uuid>, CrmError> {
+        panic!("unexpected resolve_visible_company_domains call")
+    }
+
     async fn get_company_for_team(
         &self,
         _access: &CrmCompanyReceipt<ViewAccessLevel>,

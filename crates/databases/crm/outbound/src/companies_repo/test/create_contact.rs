@@ -1,7 +1,7 @@
 use super::helpers::*;
 use crate::companies_repo::CompaniesRepositoryImpl;
 use chrono::Utc;
-use crm_core::companies_repo::CompaniesRepository;
+use crm_core::companies_repo::{CompaniesRepository, ContactCompanyTarget, ManualCreateOptions};
 use crm_core::model::CrmError;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
@@ -18,26 +18,32 @@ async fn manual_contact_replay_stays_scoped_to_its_company(pool: PgPool) -> anyh
     let now = Utc::now();
     let (first, replay) = tokio::try_join!(
         repo.create_contact_for_company_with_id(
-            &team_id,
-            &company,
+            ContactCompanyTarget {
+                team_id,
+                company_id: company,
+                include_hidden: false,
+            },
             None,
             "Contact",
             now,
-            false,
-            Some(id),
-            None,
-            None,
+            ManualCreateOptions {
+                id: Some(id),
+                ..Default::default()
+            },
         ),
         repo.create_contact_for_company_with_id(
-            &team_id,
-            &company,
+            ContactCompanyTarget {
+                team_id,
+                company_id: company,
+                include_hidden: false,
+            },
             None,
             "Contact",
             now,
-            false,
-            Some(id),
-            None,
-            None,
+            ManualCreateOptions {
+                id: Some(id),
+                ..Default::default()
+            },
         ),
     )?;
     assert_eq!(first.id, id);
@@ -45,15 +51,18 @@ async fn manual_contact_replay_stays_scoped_to_its_company(pool: PgPool) -> anyh
     assert_eq!(replay.company_id, Some(company));
     assert!(matches!(
         repo.create_contact_for_company_with_id(
-            &team_id,
-            &other,
+            ContactCompanyTarget {
+                team_id,
+                company_id: other,
+                include_hidden: false,
+            },
             None,
             "Contact",
             now,
-            false,
-            Some(id),
-            None,
-            None,
+            ManualCreateOptions {
+                id: Some(id),
+                ..Default::default()
+            },
         )
         .await,
         Err(CrmError::ContactAlreadyExistsForCompany)
@@ -582,9 +591,11 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_contact(
         None,
         "Imported",
         now,
-        Some(reservation.record_id),
-        mark.clone(),
-        None,
+        ManualCreateOptions {
+            id: Some(reservation.record_id),
+            import: mark.clone(),
+            actor: None,
+        },
     )
     .await?;
     sqlx::query!(
@@ -600,9 +611,11 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_contact(
             None,
             "Imported",
             now,
-            Some(reservation.record_id),
-            mark,
-            None,
+            ManualCreateOptions {
+                id: Some(reservation.record_id),
+                import: mark,
+                actor: None,
+            },
         )
         .await;
 

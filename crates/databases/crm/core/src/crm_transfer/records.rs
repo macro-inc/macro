@@ -55,7 +55,9 @@ impl<Crm: CrmService, Access: EntityAccessService> CrmTransferRecords<Crm, Acces
 /// A refusal the user can fix by changing the row, as opposed to a failure.
 fn refusal(error: CrmError) -> Result<Created, TransferError> {
     match error {
-        CrmError::CompanyDomainPrivate => Ok(Created::Refused(error.to_string())),
+        CrmError::CompanyDomainPrivate | CrmError::Contended => {
+            Ok(Created::Refused(error.to_string()))
+        }
         CrmError::CompanyAlreadyExistsForTeam | CrmError::ContactAlreadyExistsForCompany => {
             Ok(Created::Exists)
         }
@@ -81,19 +83,16 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
         Ok(self.crm.import_contact_phones(&team, phones).await?)
     }
 
-    async fn company_by_domain(
+    async fn company_domains_for(
         &self,
         viewer: &Viewer,
-        domain: &str,
-    ) -> Result<Option<Uuid>, TransferError> {
+        domains: &[String],
+    ) -> Result<std::collections::HashMap<String, Uuid>, TransferError> {
         let team = self.team(viewer).await?;
         Ok(self
             .crm
-            .get_company_by_domain(&team, domain)
-            .await?
-            // Imports never match archived companies, including for admins.
-            .filter(|record| !record.company.hidden)
-            .map(|record| record.company.id))
+            .resolve_visible_company_domains(&team, domains)
+            .await?)
     }
 
     async fn create_company(

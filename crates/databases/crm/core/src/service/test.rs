@@ -213,24 +213,18 @@ impl CompaniesRepository for StubRepo {
         _domain: Option<&str>,
         _name: &str,
         _now: DateTime<Utc>,
-        _id: Option<uuid::Uuid>,
-        _import: Option<crate::import_requests::ImportMark>,
-        _actor: Option<&str>,
+        _options: crate::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!()
     }
 
     async fn create_contact_for_company_with_id(
         &self,
-        _team_id: &uuid::Uuid,
-        _company_id: &uuid::Uuid,
+        _target: crate::companies_repo::ContactCompanyTarget,
         email: Option<&str>,
         _name: &str,
         _now: DateTime<Utc>,
-        _include_hidden: bool,
-        _id: Option<uuid::Uuid>,
-        _import: Option<crate::import_requests::ImportMark>,
-        _actor: Option<&str>,
+        _options: crate::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmContact, CrmError> {
         self.created_contact_emails
             .lock()
@@ -289,9 +283,7 @@ impl CompaniesRepository for StubRepo {
         _email: Option<&str>,
         _name: &str,
         _now: DateTime<Utc>,
-        _id: Option<uuid::Uuid>,
-        _import: Option<crate::import_requests::ImportMark>,
-        _actor: Option<&str>,
+        _options: crate::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -302,9 +294,7 @@ impl CompaniesRepository for StubRepo {
         _email: &str,
         _name: &str,
         _now: DateTime<Utc>,
-        _id: Option<uuid::Uuid>,
-        _import: Option<crate::import_requests::ImportMark>,
-        _actor: Option<&str>,
+        _options: crate::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -589,6 +579,15 @@ impl CompaniesRepository for StubRepo {
         _include_hidden: bool,
         _actor: Option<&str>,
     ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn find_visible_company_ids_by_domains(
+        &self,
+        _team_id: &uuid::Uuid,
+        _domains: &[String],
+        _actor: Option<&str>,
+    ) -> Result<std::collections::HashMap<String, uuid::Uuid>, CrmError> {
         unimplemented!()
     }
 

@@ -466,9 +466,11 @@ member's private company domain, even if the team blocks mail from that domain;
 it never falls back to creating an unfiled Team person there. A company created
 implicitly by a manual person receives that same creator attribution. Natural-key
 lookups apply contact and parent ownership before returning data or counting
-ambiguous matches. CSV imports resolve only each requested domain, rather than
-preloading the whole team's domain map; a private-domain refusal skips that row
-and leaves unrelated valid rows importable.
+ambiguous matches. Manual creation bounds its privacy-lock wait and returns a
+retryable contention error rather than a server error. CSV imports resolve only
+the requested domains in batched, ownership-filtered lookups rather than
+preloading the whole team's domain map; invalid, private, or contended domains
+are refused per row and leave unrelated valid rows importable.
 
 This is a staged foundation, not an available privacy control. The server's
 authoring boundary always refuses changes, even with `enable-crm-private-records`
@@ -489,7 +491,9 @@ presence check skips the veto for teams with no private records; it never trusts
 the client flag. Population writes hold the privacy lock through their gated
 scan and commit. High-volume histories with private co-participants still need
 bounded eligibility work before private authoring can be enabled; the population
-statement timeout remains 15 seconds. Mailbox cleanup retains
+statement timeout remains 15 seconds. If a single-thread CRM access check hits
+its 15-second statement timeout, only the CRM grant is denied; share-link,
+direct, and project grants resolved in parallel still stand. Mailbox cleanup retains
 private records and the people of private companies. Trash restore preserves
 stored visibility and ownership; older snapshots default to Team. Deleted creator
 attribution restores as unknown, while a missing private owner fails the restore

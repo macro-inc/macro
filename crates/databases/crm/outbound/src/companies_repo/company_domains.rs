@@ -1,6 +1,5 @@
 use super::CompaniesRepositoryImpl;
 use crm_core::{
-    companies_repo::CompaniesRepository,
     company_domains::{
         CompanyDomainEdit, CompanyDomainEditor, CompanyDomainUpdate, LockedCompanyDomains,
     },
@@ -191,13 +190,18 @@ impl CompaniesRepositoryImpl {
             Self::schedule_contribution_history(&mut tx, *team_id, None).await?;
         }
 
+        // Read inside the locked transaction so a concurrent flip to private
+        // cannot slip between commit and hydration.
+        let updated =
+            Self::read_company_in_tx(&mut tx, team_id, company_id, include_hidden, true, actor)
+                .await?
+                .ok_or(CrmError::CompanyNotFoundForTeam)?;
+
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        self.get_company_for_team(team_id, company_id, include_hidden, false)
-            .await?
-            .ok_or(CrmError::CompanyNotFoundForTeam)
+        Ok(updated)
     }
 
     /// The team's company other than `company_id` that tracks `domain`, named

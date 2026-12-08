@@ -492,7 +492,10 @@ async fn private_company_manual_people_respect_reservation_and_creator(pool: PgP
     fixtures("fixtures/private_previews.sql")
 )]
 async fn private_people_create_replays_require_both_owners(pool: PgPool) {
-    use crm_core::{companies_repo::CompaniesRepository, model::CrmError};
+    use crm_core::{
+        companies_repo::{CompaniesRepository, ContactCompanyTarget, ManualCreateOptions},
+        model::CrmError,
+    };
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let team = Uuid::from_u128(10);
@@ -510,9 +513,11 @@ async fn private_people_create_replays_require_both_owners(pool: PgPool) {
                     None,
                     "[dev-verify] Replay",
                     now,
-                    Some(Uuid::from_u128(id)),
-                    None,
-                    actor,
+                    ManualCreateOptions {
+                        id: Some(Uuid::from_u128(id)),
+                        import: None,
+                        actor,
+                    },
                 )
                 .await;
             assert!(
@@ -522,15 +527,19 @@ async fn private_people_create_replays_require_both_owners(pool: PgPool) {
         }
         let result = repo
             .create_contact_for_company_with_id(
-                &team,
-                &Uuid::from_u128(102),
+                ContactCompanyTarget {
+                    team_id: team,
+                    company_id: Uuid::from_u128(102),
+                    include_hidden: true,
+                },
                 None,
                 "[dev-verify] Replay",
                 now,
-                true,
-                Some(Uuid::from_u128(1002)),
-                None,
-                actor,
+                ManualCreateOptions {
+                    id: Some(Uuid::from_u128(1002)),
+                    import: None,
+                    actor,
+                },
             )
             .await;
         assert!(
@@ -546,9 +555,11 @@ async fn private_people_create_replays_require_both_owners(pool: PgPool) {
                 None,
                 "[dev-verify] Replay",
                 now,
-                Some(Uuid::from_u128(id)),
-                None,
-                owner,
+                ManualCreateOptions {
+                    id: Some(Uuid::from_u128(id)),
+                    import: None,
+                    actor: owner,
+                },
             )
             .await
             .unwrap();
@@ -560,9 +571,11 @@ async fn private_people_create_replays_require_both_owners(pool: PgPool) {
             None,
             "[dev-verify] Replay",
             now,
-            Some(Uuid::from_u128(1006)),
-            None,
-            owner,
+            ManualCreateOptions {
+                id: Some(Uuid::from_u128(1006)),
+                import: None,
+                actor: owner,
+            },
         )
         .await;
     assert!(matches!(result, Err(CrmError::ContactNotFoundForTeam)));

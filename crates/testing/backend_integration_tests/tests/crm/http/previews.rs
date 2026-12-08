@@ -799,18 +799,24 @@ async fn private_csv_lookup_refuses_private_and_archived_domains_without_abortin
             pool.clone(),
         ))),
     );
+    // Passes CSV's syntax check (labels <= 63 chars) but exceeds RFC's 253-char limit.
+    let overlong = format!("{}.example.com", vec!["a".repeat(55); 5].join("."));
+    let requested = vec![
+        "private.example.com".to_owned(),
+        "team.example.com".to_owned(),
+        overlong.clone(),
+    ];
     for actor in OTHER_VIEWERS {
         let viewer = Viewer {
             user_id: MacroUserIdStr::parse_from_str(actor).unwrap().into_owned(),
             acting_bot: None,
         };
-        assert_eq!(
-            records
-                .company_by_domain(&viewer, "private.example.com")
-                .await
-                .unwrap(),
-            None
-        );
+        let found = records
+            .company_domains_for(&viewer, &requested)
+            .await
+            .unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found.get("team.example.com").copied(), Some(ids(&[102])[0]));
         assert!(matches!(
             records
                 .create_company(&viewer, "[dev-verify] conflict", "private.example.com")
@@ -818,14 +824,34 @@ async fn private_csv_lookup_refuses_private_and_archived_domains_without_abortin
                 .unwrap(),
             Created::Refused(_)
         ));
-        assert_eq!(
+        assert!(matches!(
             records
-                .company_by_domain(&viewer, "team.example.com")
+                .create_company(&viewer, "[dev-verify] overlong", &overlong)
                 .await
                 .unwrap(),
-            Some(ids(&[102])[0])
-        );
+            Created::Refused(_)
+        ));
     }
+    let owner_viewer = Viewer {
+        user_id: MacroUserIdStr::parse_from_str(RECORD_OWNER)
+            .unwrap()
+            .into_owned(),
+        acting_bot: None,
+    };
+    let owner_found = records
+        .company_domains_for(&owner_viewer, &requested)
+        .await
+        .unwrap();
+    assert_eq!(owner_found.len(), 2);
+    assert_eq!(
+        owner_found.get("private.example.com").copied(),
+        Some(ids(&[101])[0])
+    );
+    assert_eq!(
+        owner_found.get("team.example.com").copied(),
+        Some(ids(&[102])[0])
+    );
+
     sqlx::query!(
         "UPDATE crm_companies SET hidden=true WHERE id=$1",
         ids(&[102])[0]
@@ -838,12 +864,19 @@ async fn private_csv_lookup_refuses_private_and_archived_domains_without_abortin
             user_id: MacroUserIdStr::parse_from_str(actor).unwrap().into_owned(),
             acting_bot: None,
         };
-        assert_eq!(
-            records
-                .company_by_domain(&viewer, "team.example.com")
-                .await
-                .unwrap(),
-            None
-        );
+        let found = records
+            .company_domains_for(&viewer, &requested)
+            .await
+            .unwrap();
+        assert!(found.is_empty(), "{actor}: {found:?}");
     }
+    let owner_after_archive = records
+        .company_domains_for(&owner_viewer, &requested)
+        .await
+        .unwrap();
+    assert_eq!(owner_after_archive.len(), 1);
+    assert_eq!(
+        owner_after_archive.get("private.example.com").copied(),
+        Some(ids(&[101])[0])
+    );
 }

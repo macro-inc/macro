@@ -513,6 +513,16 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         domain: &str,
     ) -> impl Future<Output = Result<Option<CrmCompanyWithContacts>, CrmError>> + Send;
 
+    /// Resolve the valid domains in `domains` to visible, non-archived company
+    /// IDs for `access`'s team. Invalid domains are skipped rather than failing
+    /// the batch, so callers (such as CSV import) can refuse individual rows.
+    /// Private companies match only their owner, regardless of team role.
+    fn resolve_visible_company_domains(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        domains: &[String],
+    ) -> impl Future<Output = Result<std::collections::HashMap<String, uuid::Uuid>, CrmError>> + Send;
+
     /// Fetch the company addressed by `access`, hydrated with all
     /// domains, the primary domain's directory metadata, and, when
     /// `include_contacts`, the company's full contact list. The receipt's role decides whether a
@@ -1827,6 +1837,34 @@ where
             .await
     }
 
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), domain_count = domains.len()), err)]
+    async fn resolve_visible_company_domains(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        domains: &[String],
+    ) -> Result<std::collections::HashMap<String, uuid::Uuid>, CrmError> {
+        access.check_access(&self.companies_repository).await?;
+        let mut seen = std::collections::HashSet::with_capacity(domains.len());
+        let mut normalized = Vec::with_capacity(domains.len());
+        for domain in domains {
+            if let Ok(clean) = normalize_company_domain(domain)
+                && seen.insert(clean.clone())
+            {
+                normalized.push(clean);
+            }
+        }
+        if normalized.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        self.companies_repository
+            .find_visible_company_ids_by_domains(
+                &access.team_id(),
+                &normalized,
+                access.member_user(),
+            )
+            .await
+    }
+
     #[tracing::instrument(skip(self, access), err)]
     async fn get_company_for_team(
         &self,
@@ -2377,6 +2415,14 @@ impl CrmService for NoOpCrmService {
         _domain: &str,
     ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
         Ok(None)
+    }
+
+    async fn resolve_visible_company_domains(
+        &self,
+        _access: &CrmTeamReceipt<MemberTeamRole>,
+        _domains: &[String],
+    ) -> Result<std::collections::HashMap<String, uuid::Uuid>, CrmError> {
+        Ok(std::collections::HashMap::new())
     }
 
     async fn get_contact_by_email(

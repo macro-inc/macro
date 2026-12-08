@@ -242,6 +242,8 @@ struct Records {
     ambiguous_contacts: HashSet<String>,
     unavailable_contacts: HashSet<String>,
     private_domains: HashSet<String>,
+    contended_domains: HashSet<String>,
+    domain_batches: Mutex<Vec<Vec<String>>>,
     companies_created: Mutex<Vec<String>>,
     contacts_created: Mutex<Vec<(Uuid, String)>>,
     phones: Mutex<Vec<(Uuid, phone_number::PhoneNumber)>>,
@@ -262,12 +264,16 @@ impl TransferRecords for Records {
         Ok(phones.len() as u64)
     }
 
-    async fn company_by_domain(
+    async fn company_domains_for(
         &self,
         _: &Viewer,
-        domain: &str,
-    ) -> Result<Option<Uuid>, TransferError> {
-        Ok(self.domains.get(domain).copied())
+        domains: &[String],
+    ) -> Result<HashMap<String, Uuid>, TransferError> {
+        self.domain_batches.lock().unwrap().push(domains.to_vec());
+        Ok(domains
+            .iter()
+            .filter_map(|domain| self.domains.get(domain).map(|id| (domain.clone(), *id)))
+            .collect())
     }
 
     async fn create_company(
@@ -278,6 +284,12 @@ impl TransferRecords for Records {
     ) -> Result<Created, TransferError> {
         if self.private_domains.contains(domain) {
             return Ok(Created::Refused(CrmError::CompanyDomainPrivate.to_string()));
+        }
+        if self.contended_domains.contains(domain) {
+            return Ok(Created::Refused(CrmError::Contended.to_string()));
+        }
+        if domain.len() > 253 {
+            return Ok(Created::Refused("domain is too long".into()));
         }
         if domain == "gmail.com" {
             return Ok(Created::Refused(
@@ -953,16 +965,24 @@ async fn csv_phone_columns_remain_pipeline_fields_when_rollout_is_off() {
 
 #[tokio::test]
 async fn private_domain_refusal_keeps_other_csv_rows_importable() {
+    let overlong = format!("{}.example.com", "a".repeat(250));
     let service = CrmTransferServiceImpl::new(
         Arc::new(Workflows::new(overview(PipelineRecordType::Company))),
         Records {
             private_domains: HashSet::from(["private.example.com".to_owned()]),
+            contended_domains: HashSet::from(["busy.example.com".to_owned()]),
             ..Records::default()
         },
         Files {
             file: Some(CsvFile {
                 name: "[dev-verify] companies".into(),
-                text: "Company,Domains\n[dev-verify] withheld,private.example.com\n[dev-verify] visible,team.example.com\n".into(),
+                text: format!(
+                    "Company,Domains\n\
+                     [dev-verify] withheld,private.example.com\n\
+                     [dev-verify] overlong,{overlong}\n\
+                     [dev-verify] busy,busy.example.com\n\
+                     [dev-verify] visible,team.example.com\n"
+                ),
             }),
             ..Files::default()
         },
@@ -972,10 +992,14 @@ async fn private_domain_refusal_keeps_other_csv_rows_importable() {
         .await
         .unwrap();
     assert_eq!((result.created, result.existing), (1, 0));
-    assert_eq!(result.failed.len(), 1);
-    assert_eq!(result.failed[0].key, "private.example.com");
+    assert_eq!(result.failed.len(), 3);
+    let failed_keys: Vec<&str> = result.failed.iter().map(|r| r.key.as_str()).collect();
+    assert!(failed_keys.contains(&"private.example.com"));
+    assert!(failed_keys.contains(&overlong.as_str()));
+    assert!(failed_keys.contains(&"busy.example.com"));
     assert_eq!(
         *service.records.companies_created.lock().unwrap(),
         ["team.example.com"]
     );
+    assert_eq!(service.records.domain_batches.lock().unwrap().len(), 1);
 }

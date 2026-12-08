@@ -1,7 +1,7 @@
 use super::helpers::*;
 use crate::companies_repo::CompaniesRepositoryImpl;
 use chrono::Utc;
-use crm_core::companies_repo::CompaniesRepository;
+use crm_core::companies_repo::{CompaniesRepository, ContactCompanyTarget, ManualCreateOptions};
 use crm_core::model::CrmError;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
@@ -20,18 +20,20 @@ async fn manual_company_replays_by_record_id(pool: PgPool) -> anyhow::Result<()>
             Some("example.com"),
             "Company",
             now,
-            Some(id),
-            None,
-            None,
+            ManualCreateOptions {
+                id: Some(id),
+                ..Default::default()
+            },
         ),
         repo.create_company_for_team_with_id(
             &team_id,
             Some("example.com"),
             "Company",
             now,
-            Some(id),
-            None,
-            None,
+            ManualCreateOptions {
+                id: Some(id),
+                ..Default::default()
+            },
         ),
     )?;
     assert_eq!(first.company.id, id);
@@ -381,9 +383,11 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_record(
         None,
         "Imported",
         now,
-        Some(reservation.record_id),
-        mark.clone(),
-        None,
+        ManualCreateOptions {
+            id: Some(reservation.record_id),
+            import: mark.clone(),
+            actor: None,
+        },
     )
     .await?;
     sqlx::query!(
@@ -399,9 +403,11 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_record(
             None,
             "Imported",
             now,
-            Some(reservation.record_id),
-            mark,
-            None,
+            ManualCreateOptions {
+                id: Some(reservation.record_id),
+                import: mark,
+                actor: None,
+            },
         )
         .await;
 
@@ -433,9 +439,11 @@ async fn manual_company_replay_cannot_reveal_another_members_private_record(
         None,
         "[dev-verify] Private replay",
         Utc::now(),
-        Some(id),
-        None,
-        Some(owner),
+        ManualCreateOptions {
+            id: Some(id),
+            import: None,
+            actor: Some(owner),
+        },
     )
     .await?;
     sqlx::query!(
@@ -452,9 +460,11 @@ async fn manual_company_replay_cannot_reveal_another_members_private_record(
                 None,
                 "[dev-verify] Retry",
                 Utc::now(),
-                Some(id),
-                None,
-                actor,
+                ManualCreateOptions {
+                    id: Some(id),
+                    import: None,
+                    actor,
+                },
             )
             .await,
             Err(CrmError::CompanyNotFoundForTeam)
@@ -466,9 +476,11 @@ async fn manual_company_replay_cannot_reveal_another_members_private_record(
             None,
             "[dev-verify] Retry",
             Utc::now(),
-            Some(id),
-            None,
-            Some(owner),
+            ManualCreateOptions {
+                id: Some(id),
+                import: None,
+                actor: Some(owner),
+            },
         )
         .await?;
     assert_eq!(replay.company.id, id);
@@ -476,5 +488,97 @@ async fn manual_company_replay_cannot_reveal_another_members_private_record(
         .fetch_one(&pool)
         .await?;
     assert_eq!(creator.as_deref(), Some(owner));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn manual_creation_returns_contended_while_exclusive_privacy_lock_is_held(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    seed_team(&pool, team, owner).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let now = Utc::now();
+    let existing = repo
+        .create_company_for_team_with_id(
+            &team,
+            Some("existing.example.com"),
+            "[dev-verify] Existing",
+            now,
+            ManualCreateOptions {
+                actor: Some(owner),
+                ..Default::default()
+            },
+        )
+        .await?;
+
+    let mut holder = pool.begin().await?;
+    CompaniesRepositoryImpl::lock_email_privacy(&mut holder, team, true).await?;
+
+    let (company_res, contact_res, domain_contact_res, company_contact_res) = tokio::join!(
+        repo.create_company_for_team_with_id(
+            &team,
+            Some("busy.example.com"),
+            "[dev-verify] Busy",
+            now,
+            ManualCreateOptions {
+                actor: Some(owner),
+                ..Default::default()
+            },
+        ),
+        repo.create_contact_for_team_with_id(
+            &team,
+            Some("busy-team@example.com"),
+            "[dev-verify] Busy Team",
+            now,
+            ManualCreateOptions {
+                actor: Some(owner),
+                ..Default::default()
+            },
+        ),
+        repo.create_contact_for_email_domain_with_id(
+            &team,
+            "busy-domain@busy.example.com",
+            "[dev-verify] Busy Domain",
+            now,
+            ManualCreateOptions {
+                actor: Some(owner),
+                ..Default::default()
+            },
+        ),
+        repo.create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: existing.company.id,
+                include_hidden: false,
+            },
+            Some("busy-company@existing.example.com"),
+            "[dev-verify] Busy Company",
+            now,
+            ManualCreateOptions {
+                actor: Some(owner),
+                ..Default::default()
+            },
+        ),
+    );
+    holder.commit().await?;
+
+    assert!(
+        matches!(company_res, Err(CrmError::Contended)),
+        "create_company: {company_res:?}"
+    );
+    assert!(
+        matches!(contact_res, Err(CrmError::Contended)),
+        "create_contact_for_team: {contact_res:?}"
+    );
+    assert!(
+        matches!(domain_contact_res, Err(CrmError::Contended)),
+        "create_contact_for_email_domain: {domain_contact_res:?}"
+    );
+    assert!(
+        matches!(company_contact_res, Err(CrmError::Contended)),
+        "create_contact_for_company: {company_contact_res:?}"
+    );
     Ok(())
 }
