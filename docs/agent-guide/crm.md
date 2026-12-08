@@ -769,6 +769,21 @@ pasted into an editor it becomes a pipeline mention (see
 [CRM pipeline mentions](documents.md#crm-pipeline-mentions)). On mobile, team
 access is in the **Team** tab.
 
+Company pipelines include the read-only **Last Interaction** date field in their
+schema, table, Sort and Filter controls. Existing company pipelines acquire it
+once on opening; it is appended after their current columns. It matches Companies:
+the latest eligible incoming or outgoing CRM email interaction, initially the
+creation time for a manually created company. It does not track pipeline edits,
+tasks, notes or calls. Renaming preserves its values; deleting keeps it removed.
+Choose descending for newest first; the default sort is unchanged. Contact and
+generic pipelines do not acquire this field. Record access controls the values:
+without full company access, including hidden and private restrictions, they are
+blank and behave as empty during server-side filtering and sorting before paging.
+A failed legacy-schema upgrade leaves the pipeline readable and retries on a later
+read. Verify that two simultaneous first opens create just one column. Activity
+sort/filter projection shares a 15-second request budget and fails the query on
+overrun rather than returning a partially sorted or filtered page.
+
 A **Generic** pipeline needs no company or contact. It starts like a new database,
 with one optional **Name** text column and no Stage, Owner or Revenue. Name is an
 ordinary column, so it can be renamed, retyped or deleted; add any columns and
@@ -875,6 +890,20 @@ the current browser, separately for each pipeline. Choose a sort from **Sort**
 or a table column's menu, leave through Home and reopen Customers, then reload:
 the property and direction stay selected. Another pipeline keeps its own settings.
 Named table and board views retain their shared settings through the same walk.
+Ask Macro's `ListPipelines` includes saved view IDs, names and current sort keys.
+`EditPipeline.viewSort` replaces one named view's sort using existing field names;
+`sort: []` clears it. A sort-only edit preserves filters, layout and board grouping.
+Deleting fields or options in the same edit still cleans their references; sorting
+by a field being deleted is refused before any changes. Only a pipeline editor
+can make this shared change. A concurrent table change is refused
+so an older filter cannot overwrite a newer one; reread before retrying.
+All records has no server-side saved-view ID. A null `viewId` is refused with a
+message to choose or create a named view in the app; the agent must explain that
+it cannot change the browser's personal setting. Verify the returned saved sort,
+reopen the named view, and check both the order and its unchanged filter.
+
+For SDK/code-mode calls, list `(await pipeline.table()).views()`, read each view's `detail()` to choose the named view, and call `pipeline.setViewSort(view, [{ field: "Stage", direction: "descending" }])`. Pass `[]` to clear it; read `view.detail()` afterwards to confirm. All records is a personal browser preference and has no saved view handle.
+
 A board can move a
 card to another group from its card menu or by dragging, which sets the row's
 grouping cell. Stored boards restore card order after a reload and keep each

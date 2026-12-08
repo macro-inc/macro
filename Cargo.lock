@@ -1636,8 +1636,10 @@ dependencies = [
  "futures",
  "genai_telemetry",
  "jsonschema",
+ "lru 0.16.4",
  "macro_env_var",
  "macro_user_id",
+ "macro_uuid",
  "non_empty",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -1649,6 +1651,7 @@ dependencies = [
  "serde_json",
  "service_urls",
  "sha2 0.10.9",
+ "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
@@ -1724,11 +1727,14 @@ dependencies = [
  "model_user",
  "reqwest 0.13.4",
  "rootcause",
+ "serde",
  "serde_json",
  "service_urls",
  "sqlx",
+ "tempfile",
  "tokio",
  "tower 0.5.3",
+ "tracing-subscriber",
  "urlencoding",
  "uuid",
  "workspace-hack",
@@ -2689,6 +2695,7 @@ name = "ai_chat_core"
 version = "0.1.0"
 dependencies = [
  "activity_core",
+ "agent_loop",
  "ai_toolset",
  "anyhow",
  "async-trait",
@@ -6140,6 +6147,7 @@ dependencies = [
  "calendar_scheduling_outbound",
  "chrono",
  "connection_gateway_client",
+ "doppler-config",
  "email_api_client_core",
  "email_api_client_outbound",
  "email_db_client",
@@ -7538,27 +7546,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "connect_client"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "macro_tower_layers",
- "reqwest 0.13.4",
- "rootcause",
- "serde",
- "serde_json",
- "strum 0.27.2",
- "thiserror 2.0.18",
- "tokio",
- "tracing",
- "url",
- "utoipa",
- "wiremock",
- "workspace-hack",
- "zeroize",
-]
-
-[[package]]
 name = "connection_core"
 version = "0.1.0"
 dependencies = [
@@ -7646,13 +7633,23 @@ name = "connection_gateway_client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
+ "axum",
  "connection_gateway_models",
  "entity_kind",
+ "futures",
  "macro_tower_layers",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "reqwest 0.13.4",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "urlencoding",
+ "wiremock",
  "workspace-hack",
 ]
 
@@ -7767,10 +7764,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
- "connect_client",
  "connectors_core",
- "feature_flags_core",
- "feature_flags_outbound",
  "futures",
  "http 1.4.0",
  "macro_db_migrator",
@@ -7950,12 +7944,10 @@ dependencies = [
  "futures",
  "macro_db_client",
  "macro_db_migrator",
- "macro_tower_layers",
  "macro_user_id",
  "non_empty",
  "opentelemetry",
  "opentelemetry_sdk",
- "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
@@ -7964,7 +7956,6 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
- "urlencoding",
  "uuid",
  "wiremock",
  "workspace-hack",
@@ -9121,13 +9112,22 @@ name = "databases_cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "aws-sdk-secretsmanager",
+ "base64 0.22.1",
  "clap",
+ "databases_core",
  "databases_outbound",
- "datastore_env_vars",
- "macro_entrypoint",
+ "macro_aws_config",
+ "macro_env",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "tokio",
  "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
  "workspace-hack",
 ]
 
@@ -10292,6 +10292,8 @@ name = "documents_cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "aws-sdk-s3",
+ "aws-sdk-secretsmanager",
  "clap",
  "documents_core",
  "documents_outbound",
@@ -10299,6 +10301,7 @@ dependencies = [
  "lexical_client",
  "macro_aws_config",
  "macro_entrypoint",
+ "macro_env",
  "macro_env_var",
  "macro_event_broker_core",
  "macro_event_broker_inbound",
@@ -10311,6 +10314,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
  "workspace-hack",
 ]
 
@@ -11276,6 +11280,7 @@ dependencies = [
  "macro_user_id",
  "rootcause",
  "serde",
+ "serde_json",
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
@@ -13664,6 +13669,7 @@ dependencies = [
  "macro_event_broker_core",
  "macro_event_topics",
  "macro_user_id",
+ "nom 8.0.0",
  "pagination_types",
  "rootcause",
  "serde",
@@ -13671,6 +13677,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "upstream_error",
  "url",
  "utoipa",
  "uuid",
@@ -13692,6 +13699,7 @@ dependencies = [
  "model_error_response",
  "serde",
  "tracing",
+ "upstream_error",
  "utoipa",
  "uuid",
  "workspace-hack",
@@ -18232,11 +18240,14 @@ dependencies = [
 name = "macro_rpc"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "chrono",
  "futures",
  "http 1.4.0",
+ "http-body 1.0.1",
  "hyper 1.9.0",
  "hyper-util",
+ "macro_config",
  "macro_tower_layers",
  "nom 8.0.0",
  "opentelemetry",
@@ -18246,6 +18257,7 @@ dependencies = [
  "prost-types 0.14.3",
  "rcgen",
  "rustls",
+ "serde_json",
  "strum 0.27.2",
  "sync_wrapper",
  "thiserror 2.0.18",
@@ -19661,6 +19673,7 @@ dependencies = [
  "aws-sdk-sns",
  "aws-sdk-sqs",
  "chrono",
+ "connection_gateway_client",
  "cowlike",
  "entity_kind",
  "futures",
@@ -19679,7 +19692,6 @@ dependencies = [
  "pagination_types",
  "rate_limit_outbound",
  "redis",
- "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
@@ -19767,6 +19779,7 @@ dependencies = [
  "channels_core",
  "channels_outbound",
  "chrono",
+ "connection_gateway_client",
  "crm_core",
  "crm_outbound",
  "datastore_env_vars",
@@ -25688,6 +25701,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 name = "slack_import_worker"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "aws-sdk-s3",
  "aws-sdk-sqs",
  "bot_id",
@@ -25696,6 +25710,7 @@ dependencies = [
  "channels_outbound",
  "chrono",
  "datastore_env_vars",
+ "doppler-config",
  "entity_access_core",
  "entity_access_outbound",
  "import_core",
@@ -27944,16 +27959,27 @@ name = "teammate_dm_backfill"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "aws-sdk-secretsmanager",
+ "base64 0.22.1",
  "channels_core",
  "channels_outbound",
- "datastore_env_vars",
- "macro_entrypoint",
+ "clap",
+ "macro_aws_config",
+ "macro_env",
  "macro_user_id",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
  "sqlx",
+ "stripe_provider",
+ "strum 0.27.2",
  "teams_core",
  "teams_outbound",
  "tokio",
  "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
  "workspace-hack",
 ]
 
@@ -31953,9 +31979,14 @@ name = "xtask_doppler_bins"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "doppler-config",
  "guppy",
+ "rcgen",
+ "rustls",
  "serde",
  "serde_json",
+ "tokio",
+ "x509-parser",
  "xtask_graph",
 ]
 

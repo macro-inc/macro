@@ -23,8 +23,17 @@ Diffs over 500 rows (`needsLineWindowing`) render through Pierre's
 shorter diffs stay plain, since the virtualizer re-measures every connected
 file on each resize. A line reveal into a row not drawn yet scrolls to Pierre's
 estimated offset (`PierreFileDiff`'s `ref` handle) and centres the row once it
-renders. Pierre still highlights a whole file on the main thread when it first
-renders. `DiffExcerpt` windows a long hunk inside its own scroll box.
+renders. Long diffs highlight in a worker (`pierre/diff-workers.ts`), in the
+stack and in `DiffExcerpt`, which windows a long hunk inside its own scroll box:
+the rows paint as plain text, then repaint with the same tokens the main thread
+would produce. The stack holds the pool while it has a long diff, and a long body
+shows its skeleton until the pool is ready; a line jump into it waits for the
+body. If the pool fails, or a worker cannot load and it does not start within
+10 s, long diffs highlight on the main thread. The pool caches a few results by
+diff object, so a released long body that returns paints highlighted at once.
+Each excerpt hunk is cropped once per parsed file (`captured-diff-excerpt.ts`),
+so comments on one hunk share a single highlight. Highlighting only the visible
+lines would be wrong, since a grammar's state carries from one line to the next.
 Selecting a file keeps its header aligned while queued diffs or asynchronous
 highlighting change earlier card heights. Wheel, pointer, and keyboard interaction
 release the anchor so manual scrolling and review-note editing remain unrestricted.
@@ -35,7 +44,8 @@ that release; an initial pending selection still waits for its file card.
 `create-diff-reveal.ts` owns viewport observation, body release and
 file-card registration; scroll anchoring stays in `Stack` and also reacts to
 later highlighting. `Stack` times a jump to a file or line as the `diff.jump`
-UI operation, and a windowed diff's render as `diff.render`.
+UI operation, and a windowed or worker-highlighted diff's render as
+`diff.render`, with the worker's highlight as its `diff.highlight` child.
 Both queues are scoped to their respective Solid owners. A host that animates
 an exit retains those owners until the visual exit completes.
 Annotation roots inherit the mounting Solid owner so deferred Pierre callbacks

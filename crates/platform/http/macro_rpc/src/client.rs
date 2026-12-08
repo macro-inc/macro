@@ -24,7 +24,7 @@ use tonic::{Request, Response, Status, Streaming};
 use tracing::Instrument;
 use zeroize::Zeroizing;
 
-use crate::deadline::bounded;
+use crate::deadline::{MAX_GRPC_TIMEOUT, bounded, instant_after};
 use crate::error::{ErrorCodes, RpcError, never_reached};
 use crate::telemetry::{InjectTraceContext, client_span, record_client_status};
 
@@ -209,7 +209,7 @@ where
     Answered: Future<Output = Result<Response<Answer>, Status>>,
 {
     let span = client_span(method.service, method.method);
-    let deadline = Instant::now() + timeout;
+    let deadline = instant_after(timeout);
     let attempts = async {
         let mut backoff = FIRST_BACKOFF;
         let mut attempt = 1;
@@ -220,8 +220,13 @@ where
                 let status = Status::deadline_exceeded("the client's deadline passed");
                 return (attempt, Err(status));
             }
-            let remaining = deadline.saturating_duration_since(Instant::now());
             let mut request = Request::new(message.clone());
+            let now = Instant::now();
+            if now >= deadline {
+                let status = Status::deadline_exceeded("the client's deadline passed");
+                return (attempt, Err(status));
+            }
+            let remaining = deadline.duration_since(now);
             request.set_timeout(remaining);
             let status = match tokio::time::timeout_at(deadline, call(request)).await {
                 Ok(Ok(response)) => return (attempt, Ok(response.into_inner())),
@@ -231,7 +236,7 @@ where
             let retry = idempotency == Idempotency::Idempotent
                 && attempt < ATTEMPTS
                 && never_reached::<Codes>(&status)
-                && Instant::now() + backoff < deadline;
+                && instant_after(backoff) < deadline;
             if !retry {
                 return (attempt, Err(status));
             }
@@ -281,11 +286,11 @@ where
     // only ever polled through `&mut`, so the wrapper costs nothing.
     let mut request = Request::new(SyncStream::new(outgoing));
     if let Some(deadline) = deadline {
-        request.set_timeout(deadline.saturating_duration_since(Instant::now()));
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        request.set_timeout(remaining.min(MAX_GRPC_TIMEOUT));
     }
-    let start_deadline = deadline.map_or(Instant::now() + start_timeout, |deadline| {
-        deadline.min(Instant::now() + start_timeout)
-    });
+    let start_deadline = instant_after(start_timeout);
+    let start_deadline = deadline.map_or(start_deadline, |deadline| deadline.min(start_deadline));
     let deadline_passed = move || deadline.is_some_and(|deadline| Instant::now() >= deadline);
     // Never started past the deadline (`timeout_at` would still take an
     // answer that is ready at once).

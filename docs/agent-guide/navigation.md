@@ -15,9 +15,10 @@ split has no room to divide. Its tooltip is “New split” and displays the
 registered new-split shortcut (`\`). The icon before it, “New split below”
 (`|`), opens the default page stacked below the active split.
 
-## Desktop tabs (macOS, `enable-desktop-tabs` flag)
+## Desktop tabs (macOS and Linux, `enable-desktop-tabs` flag)
 
-The title bar's center holds browser-style tabs; each tab is a whole split
+The title bar's center holds browser-style tabs on macOS; on Linux the same
+strip is its own row under the native title bar. Each tab is a whole split
 layout. Tabs you have visited stay mounted in the background: switching back
 is instant and keeps scroll, selection, and editor state, each split keeps
 its back/forward history, and stacked splits come back stacked at the sizes
@@ -31,7 +32,10 @@ the only tab, as in a browser; `Shift+Cmd+W` also closes the active tab but
 never the window. `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle, as do
 `Opt+Cmd+→` / `Opt+Cmd+←`, also from text fields and editors;
 `Cmd+1`–`Cmd+8` jump to that tab and `Cmd+9` to the last. The AI and PSD editors
-keep their own `Cmd+1` and `Cmd+7` while they have focus.
+keep their own `Cmd+1` and `Cmd+7` while they have focus. On Linux, Ctrl
+replaces Cmd (`Ctrl+Alt+←/→` for the arrows, which some window managers keep
+for workspaces); `Ctrl+W` closes the active tab but never the window, since
+there is no app menu, and does nothing with one tab.
 Labels truncate at about 288px.
 Cmd+click (Ctrl elsewhere) on anything that navigates opens the destination in
 a background tab; adding Shift also switches to it. Every menu that offers
@@ -41,14 +45,20 @@ a new tab and switches to it; in Cmd+K, `Cmd+Enter` does the same for the
 selected item. Tabs are not draggable.
 Tabs persist per user and restore on launch. Call pages (`/app/meet/...`) keep
 the strip although they hide the rest of the app chrome; switching tabs there
-leaves the call running in the background. In the browser and on other
-platforms the strip does not render.
+leaves the call running in the background. In the browser and on Windows
+the strip does not render.
 
 The same entity can be open in several tabs. Selecting or opening something a
 background tab shows opens it in the current tab, with no toast and no switch,
 and each tab keeps its own instance, scroll, and history. Within one tab an
 entity still has one split: opening it again focuses that split, while
 Cmd+click or **Open in new tab** on it opens another instance in a new tab.
+
+Deleting a project, document, or task removes it from Back and Forward in
+parked tabs as well as the active tab. A parked split currently showing the
+deleted item returns to its preceding page, or its list when nothing came
+before it; it stays in its tab. The active tab and its focus stay unchanged.
+Browser Back and Forward also skip the deleted item.
 
 Reference captures (browser fixture with the desktop gates forced):
 [a three-split tab beside a second tab](media/desktop-tabs/three-split-tab.png)

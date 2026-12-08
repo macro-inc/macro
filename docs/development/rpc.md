@@ -49,7 +49,25 @@ a layer-4 load balancer, set `max_connection_age` so connections re-spread.
 An aged connection is dropped `max_connection_age_grace` (30 s by default)
 after its GOAWAY, streams in flight included, and `bidirectional` does not
 reopen a stream: a service with long-lived streams sets the grace to cover
-them, or its client reopens (and resumes) a stream the drop ends.
+them, or its client reopens (and resumes) a stream the drop ends. Server
+shutdown uses the same grace to bound how long a connection can stay open,
+including when a client stops reading responses.
+
+## Deploy an internal service
+
+Add the service identity to the [internal PKI stack](../../infra/stacks/internal-pki/README.md)
+and to the local issuer in `xtask_local::local::internal_rpc`. A deployed service
+loads its identity at startup with `macro_rpc::tls::InternalRpcCredentials`.
+The Doppler CI job uses a direct runtime dependency on a `*_rpc` crate to find
+the credential owner and verify its leaf in both environments. A transitive
+dependency alone does not identify which binary loads credentials. For
+multi-service tests, enable `macro_rpc`'s `test-support` feature and issue each
+service a leaf from one `InternalRpcAuthority` per scenario.
+
+Serve through `InternalRpcLoadBalancer` on a dedicated port and allow ingress
+from the caller task security groups. Deploy the listener and register it as a
+healthy target before switching callers. The existing transport stays
+available through the transition.
 
 ## Add an RPC
 

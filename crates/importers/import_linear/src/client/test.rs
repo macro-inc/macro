@@ -93,9 +93,9 @@ async fn an_unreadable_node_is_reported_without_losing_its_neighbors() {
 #[tokio::test(start_paused = true)]
 async fn an_inventory_needs_a_connection_with_api_access() {
     let user = support::user();
+    // An overlaid app counts through its vendor's MCP server, tools only.
     let tools_only = FakeConnectors::new()
-        .with_connect_app("linear", false)
-        .with_macro_connect_enabled(&user)
+        .with_overlay("linear", "https://mcp.linear.app/mcp")
         .with_connection(&user, FakeConnection::app("linear"));
     let connections = LinearConnections::new(Arc::new(tools_only.build()));
     assert!(matches!(

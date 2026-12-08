@@ -155,23 +155,12 @@ fn app_of(key: &ConnectorKey) -> Result<&ConnectorId, Report> {
 pub(crate) struct PipedreamSource {
     vendor: Arc<dyn PipedreamVendor>,
     repo: HostedRepo,
-    /// Revokes a Macro Connect grant a completed Pipedream connection
-    /// replaced; `None` where Connect is not configured.
-    connect_grants: Option<Arc<dyn RevokeGrant>>,
 }
 
 impl PipedreamSource {
     /// A source over `vendor` and the Pipedream rows of `repo`.
-    pub(crate) fn new(
-        vendor: Arc<dyn PipedreamVendor>,
-        repo: HostedRepo,
-        connect_grants: Option<Arc<dyn RevokeGrant>>,
-    ) -> Self {
-        Self {
-            vendor,
-            repo,
-            connect_grants,
-        }
+    pub(crate) fn new(vendor: Arc<dyn PipedreamVendor>, repo: HostedRepo) -> Self {
+        Self { vendor, repo }
     }
 
     fn connection(&self, row: HostedRow) -> Result<SourceConnection<McpServer>, Report> {
@@ -329,7 +318,6 @@ impl Source<McpServer> for PipedreamSource {
         };
         revoke_replaced(user, &kept, replaced, |provider| match provider {
             Provider::Pipedream => Some(self.vendor.clone() as Arc<dyn RevokeGrant>),
-            Provider::Connect => self.connect_grants.clone(),
         })
         .await;
 

@@ -48,6 +48,17 @@ export function hasOverlayTitleBar(): boolean {
   return isPlatform('desktop') && osType() === 'macos';
 }
 
+/**
+ * Whether this build can show desktop window tabs; the flag still decides per
+ * user. macOS draws the strip in its overlay title bar, Linux in a row under
+ * the native one (`DesktopTabRow`).
+ */
+export function desktopTabsSupported(): boolean {
+  if (!isPlatform('desktop')) return false;
+  const os = osType();
+  return os === 'macos' || os === 'linux';
+}
+
 export function getNativeMobilePlatform() {
   const platform = getPlatform();
   return isMobilePlatform(platform) ? platform : undefined;

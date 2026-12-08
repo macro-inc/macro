@@ -786,7 +786,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         notification_ingress_service,
         connection_repo: MockConnectionRepo::new(),
         connection_gateway_client: Arc::new(
-            notification_outbound::websocket::ConnectionGatewayClient::new(
+            connection_gateway_client::ConnectionGatewayClient::new(
                 "testing".to_string(),
                 "http://localhost".to_string(),
             ),
@@ -880,8 +880,6 @@ fn test_connectors(pool: sqlx::PgPool) -> connectors_outbound::composition::Comp
             ),
             mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::empty(),
             pipedream: None,
-            connect: None,
-            feature_flags: None,
         },
         pool,
         Arc::new(redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url")),

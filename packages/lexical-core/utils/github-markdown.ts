@@ -7,11 +7,15 @@
  * it does on GitHub. Fenced code and code spans are left untouched.
  */
 
+import { inlineImageTag } from './media';
+
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 const PLACEHOLDER = (index: number) => `\uE000${index}\uE001`;
 const PLACEHOLDER_PATTERN = /\uE000(\d+)\uE001/g;
 /** Marks where a decorative image was dropped, so its spacing goes with it. */
 const DROPPED = '\uE002';
+/** Starts the title that carries an `<img>`'s width and height, `{w}x{h}`. */
+const SIZE = '\uE003';
 
 /** Images this small are icons: GitHub draws them inline beside text. */
 const ICON_MAX_PX = 32;
@@ -40,7 +44,7 @@ const ALERT_LABELS: Record<string, string> = {
 
 /** Tags that only group blocks; each becomes a paragraph break. */
 const BLOCK_WRAPPER_TAGS =
-  'dl|dd|dt|div|p|center|section|article|header|footer|figure|figcaption|ul|ol|table|thead|tbody|tfoot|h[1-6]';
+  'dl|dd|dt|div|p|center|section|article|header|footer|figure|figcaption|ul|ol|table|thead|tbody|tfoot|tr|th|td|caption|h[1-6]';
 /** Tags that only style or group inline text, without a Markdown equivalent. */
 const INLINE_WRAPPER_TAGS =
   'span|small|big|font|abbr|cite|dfn|var|mark|picture|source';
@@ -78,34 +82,185 @@ function escapeLinkText(text: string): string {
   return text.replace(/[[\]]/g, '\\$&');
 }
 
+/** Percent-encodes what ends a Markdown destination; `encodeURIComponent` keeps parentheses. */
 function escapeUrl(url: string): string {
-  return url.replace(/[\s()]/g, encodeURIComponent);
+  return url.replace(
+    /[\s()]/g,
+    (char) =>
+      `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
+  );
 }
 
-/** An `<img>` as Markdown: its alt text when it is an icon, else an image. */
+/** A positive pixel size attribute, as GitHub reads `width="600"`. */
+function pixelSize(attributes: string, name: string): number | undefined {
+  const value = attribute(attributes, name)?.trim() ?? '';
+  if (!/^\d+(?:px)?$/i.test(value)) return undefined;
+  const size = Number.parseInt(value, 10);
+  return size > 0 ? size : undefined;
+}
+
+/**
+ * An `<img>` as Markdown: its alt text when it is an icon, else an image. A
+ * width or height rides in a marked title until {@link inlineImages} sees
+ * whether the image stands on its own line.
+ */
 function imageTag(attributes: string): string {
   const src = attribute(attributes, 'src');
   const alt = attribute(attributes, 'alt')?.trim() ?? '';
   if (!src || isDecorativeSource(src) || isIconSized(attributes)) {
     return alt || DROPPED;
   }
-  return `![${escapeLinkText(alt)}](${escapeUrl(src)})`;
+  const width = pixelSize(attributes, 'width');
+  const height = pixelSize(attributes, 'height');
+  const size =
+    width || height ? ` "${SIZE}${width ?? ''}x${height ?? ''}"` : '';
+  return `![${escapeLinkText(alt)}](${escapeUrl(src)}${size})`;
+}
+
+/** The width and height a marked title carries, as `{w}x{h}`. */
+function titleSize(title: string | undefined): {
+  width?: number;
+  height?: number;
+} {
+  if (!title?.startsWith(SIZE)) return {};
+  const [width, height] = title
+    .slice(SIZE.length)
+    .split('x')
+    .map((side) => (side ? Number(side) : undefined));
+  return { width, height };
 }
 
 /**
- * Our image transformer reads only an image on a line of its own, so an image
- * among other text becomes its alt text (a badge) or a link to it.
+ * An image the author sized, in the `<m-image>` form the constrained image
+ * transformer reads: shown at most that size and never enlarged, with its box
+ * reserved while it loads when both sides are known.
  */
-function inlineImages(line: string): string {
-  const imageOnly = /^\s*!\[[^\]]*\]\([^)]*\)\s*$/.test(line);
+function sizedImage(
+  alt: string,
+  src: string,
+  size: { width?: number; height?: number }
+): string {
+  const { width, height } = size;
+  const data = JSON.stringify({
+    url: src,
+    alt,
+    srcType: 'url',
+    width: width && height ? width : 0,
+    height: width && height ? height : 0,
+    constrainedWidth: width,
+    constrainedHeight: height,
+  });
+  // `<` can't close the element early from inside the alt text.
+  return `<m-image>${data.replace(/</g, '\\u003c')}</m-image>`;
+}
+
+/**
+ * An image on a line of its own stays a Markdown image (or a sized
+ * `<m-image>`), which imports as a block. One among other text, in a link or
+ * in a table row becomes an `<m-inline-image>`, which imports in place, so it
+ * shows where GitHub shows it. A decorative badge becomes its alt text.
+ */
+function inlineImages(line: string, saved: string[]): string {
+  // Alt text may hold escaped brackets, as `imageTag` writes them.
+  const imageOnly = /^\s*!\[(?:\\.|[^\]\\])*\]\([^)]*\)\s*$/.test(line);
   return line.replace(
-    /!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g,
-    (image, alt: string, src: string) => {
+    /!\[((?:\\.|[^\]\\])*)\]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)/g,
+    (image, alt: string, src: string, title: string | undefined) => {
       if (isDecorativeSource(src)) return alt;
-      if (imageOnly) return image;
-      return `[${alt || src}](${src})`;
+      // Unescape what `imageTag` and table cells escaped: a tag keeps them
+      // literal, and the table splitter does not unescape inside a tag.
+      // A code span in an attribute was saved behind a placeholder; put it back
+      // before the fields go into a tag's JSON, which escapes it there.
+      const restore = (value: string) =>
+        value.replace(
+          PLACEHOLDER_PATTERN,
+          (_placeholder, index: string) => saved[Number(index)] ?? ''
+        );
+      // Restore first: a table cell escaped the pipes of the spans it holds.
+      const plainAlt = restore(alt).replace(/\\([[\]|])/g, '$1');
+      const url = restore(src).replace(/\\\|/g, '|');
+      const size = titleSize(title);
+      if (!imageOnly) {
+        return inlineImageTag({
+          url,
+          alt: plainAlt,
+          constrainedWidth: size.width,
+          constrainedHeight: size.height,
+        });
+      }
+      if (title?.startsWith(SIZE)) return sizedImage(plainAlt, url, size);
+      return image;
     }
   );
+}
+
+/** Content a pipe-table cell can't hold on one line: the table stays HTML. */
+const BLOCK_CELL_CONTENT =
+  /<(?:details|summary|hr|pre|table|blockquote|h[1-6])\b|(?:^|\n)\s*\|/i;
+
+/**
+ * One table cell's HTML as pipe-table cell text: its blocks and line breaks
+ * become `\n`, which the table importer turns back into lines, and its pipes
+ * are escaped, so the row stays on one line. Code spans already saved get
+ * their pipes escaped too; the splitter unescapes them inside code.
+ */
+function tableCellText(content: string, saved: string[]): string {
+  for (const [, index] of content.matchAll(PLACEHOLDER_PATTERN)) {
+    const span = saved[Number(index)];
+    if (span !== undefined)
+      saved[Number(index)] = span.replace(/(?<!\\)\|/g, '\\|');
+  }
+  return content
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<li(?:\s[^>]*)?>/gi, '\n- ')
+    .replace(/<\/li\s*>/gi, '\n')
+    .replace(
+      new RegExp(`</?(?:${BLOCK_WRAPPER_TAGS})(?:\\s[^>]*)?/?>`, 'gi'),
+      '\n'
+    )
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\\n')
+    .replace(/(?<!\\)\|/g, '\\|');
+}
+
+/** The parts of `html` after each opening `tag`, each cut at its closing tag. */
+function elementBodies(html: string, tag: string): string[] {
+  // Split, not a lazy match, so a missing closing tag costs no backtracking.
+  return html
+    .split(new RegExp(`<(?:${tag})(?:\\s[^>]*)?>`, 'i'))
+    .slice(1)
+    .map((part) => part.split(new RegExp(`</(?:${tag})\\s*>`, 'i'))[0] ?? '');
+}
+
+/**
+ * An HTML `<table>` as a pipe table, so its cells, images included, import
+ * as a table. The first row is the header, as GitHub draws it. A table
+ * without rows, or with a cell holding blocks or another table, is left for
+ * the block rewriting below.
+ */
+function pipeTable(content: string, saved: string[]): string | undefined {
+  const rows = elementBodies(content, 'tr')
+    .map((row) => elementBodies(row, 'th|td'))
+    .filter((cells) => cells.length > 0);
+  if (
+    rows.some((cells) => cells.some((cell) => BLOCK_CELL_CONTENT.test(cell)))
+  ) {
+    return undefined;
+  }
+  const [header, ...body] = rows.map((cells) =>
+    cells.map((cell) => tableCellText(cell, saved))
+  );
+  if (!header) return undefined;
+  const columns = Math.max(header.length, ...body.map((cells) => cells.length));
+  const line = (cells: string[]) =>
+    `| ${Array.from({ length: columns }, (_, index) => cells[index] ?? '').join(' | ')} |`;
+  return [
+    line(header),
+    line(Array.from({ length: columns }, () => '---')),
+    ...body.map(line),
+  ].join('\n');
 }
 
 /** Wraps `content` in a Markdown delimiter, keeping its edge spaces outside. */
@@ -173,6 +328,12 @@ function convertHtml(prose: string, saved: string[]): string {
     return PLACEHOLDER(saved.length - 1);
   });
   text = pairedTag(text, 'ins', (content) => `<u>${content}</u>`);
+  text = pairedTag(text, 'table', (content, attributes) => {
+    const table = pipeTable(content, saved);
+    return table
+      ? `\n\n${table}\n\n`
+      : `<table${attributes}>${content}</table>`;
+  });
 
   return (
     text
@@ -207,7 +368,7 @@ function convertHtml(prose: string, saved: string[]): string {
   );
 }
 
-function convertLines(text: string): string {
+function convertLines(text: string, saved: string[]): string {
   return (
     text
       .split('\n')
@@ -224,7 +385,7 @@ function convertLines(text: string): string {
         // A lone `<br>` is spacing between blocks, not a line break.
         if (/^\s*(?:<br\s*\/?>\s*)+$/i.test(line)) return '';
         if (/^\s*$/.test(line)) return '';
-        return inlineImages(line);
+        return inlineImages(line, saved);
       })
       .join('\n')
       // Removals leave runs of blank lines; one separates blocks.
@@ -244,7 +405,10 @@ function protectCodeSpans(prose: string, saved: string[]): string {
 }
 
 function convertProse(prose: string, saved: string[]): string {
-  return convertLines(convertHtml(protectCodeSpans(prose, saved), saved));
+  return convertLines(
+    convertHtml(protectCodeSpans(prose, saved), saved),
+    saved
+  );
 }
 
 /**

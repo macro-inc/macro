@@ -1,4 +1,5 @@
 import { MobileFilterDrawer, ViewSidebar } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import { useAddInboxFlow } from '@core/email-link';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -15,6 +16,7 @@ import {
   cn,
   Dropdown,
   pressHandlers,
+  Tooltip,
 } from '@ui';
 import { createMemo, For, type JSX, Show } from 'solid-js';
 import { fromInboxOptions } from '../../email-compose/core/email-sender';
@@ -59,6 +61,17 @@ function useInboxSelection() {
     }));
   });
   const inboxes = () => options().filter((option) => !option.aliasAddress);
+  // Disconnected inboxes whose data is still being deleted: listed with their
+  // state, never selectable.
+  const removing = createMemo((): InboxOption[] =>
+    linksQuery.isSuccess
+      ? (linksQuery.data?.removing ?? []).map((link) => ({
+          id: link.id,
+          label: link.email_address,
+          photoUrl: link.photo_url ?? undefined,
+        }))
+      : []
+  );
   const soleInbox = () => (inboxes().length === 1 ? inboxes()[0] : undefined);
 
   const isAll = () => state.inboxIds === undefined && !state.aliasFilter;
@@ -88,9 +101,22 @@ function useInboxSelection() {
     };
   };
 
+  /** The selected inbox, or the only one while all are shown. */
+  const shownOption = () =>
+    selectedOption() ?? (isAll() ? soleInbox() : undefined);
+  const label = () => {
+    const sole = selectedOption();
+    if (sole) return sole.label;
+    if (isAll()) return t('viewMenus.allInboxes');
+    const count = state.inboxIds?.length ?? 0;
+    if (count === 0) return t('viewMenus.noInboxes');
+    return t('viewMenus.inboxCount', { count });
+  };
+
   return {
     options,
-    soleInbox,
+    removing,
+    shownOption,
     hasMultipleInboxes,
     addInbox: () => fireAndForget(addInbox(), 'add-inbox'),
     isAll,
@@ -125,14 +151,10 @@ function useInboxSelection() {
         });
       else setInboxIds([option.id]);
     },
-    label: () => {
-      const sole = selectedOption();
-      if (sole) return sole.label;
-      if (isAll()) return 'All inboxes';
-      const count = state.inboxIds?.length ?? 0;
-      if (count === 0) return 'No inboxes';
-      return count === 1 ? '1 inbox' : `${count} inboxes`;
-    },
+    /** What the pickers name: the shown inbox, the selection, or that none is connected. */
+    shownLabel: () =>
+      shownOption()?.label ??
+      (options().length ? label() : t('emailAccounts.noInboxesConnected')),
   };
 }
 
@@ -160,20 +182,59 @@ function InboxOptionAvatar(props: { option: InboxOption; class?: string }) {
 function InboxOptionLabel(props: { option: InboxOption }) {
   const title = () =>
     props.option.aliasOf
-      ? `${props.option.label}, alias of ${props.option.aliasOf}`
+      ? t('emailAccounts.addressAliasOf', {
+          address: props.option.label,
+          inbox: props.option.aliasOf,
+        })
       : props.option.label;
   return (
     <span class="flex min-w-0 flex-1 items-baseline gap-1.5" title={title()}>
       <span class="truncate">{props.option.label}</span>
       <Show when={props.option.aliasAddress}>
-        <span class="shrink-0 text-xs text-ink-muted">
-          Alias
-          <Show when={props.option.aliasOf}>
-            {(inbox) => <span class="sr-only"> of {inbox()}</span>}
-          </Show>
-        </span>
+        <Show
+          when={props.option.aliasOf}
+          fallback={
+            <span class="shrink-0 text-xs text-ink-muted">
+              {t('emailAccounts.alias')}
+            </span>
+          }
+        >
+          {(inbox) => (
+            <span class="shrink-0 text-xs text-ink-muted">
+              <span aria-hidden="true">{t('emailAccounts.alias')}</span>
+              <span class="sr-only">
+                {t('emailAccounts.aliasOf', { inbox: inbox() })}
+              </span>
+            </span>
+          )}
+        </Show>
       </Show>
     </span>
+  );
+}
+
+function RemovingInboxMenuItems(props: {
+  selection: ReturnType<typeof useInboxSelection>;
+}) {
+  return (
+    <For each={props.selection.removing()}>
+      {(option) => (
+        <Tooltip label={option.label} class="w-full" tabIndex={0}>
+          <Dropdown.Item disabled>
+            <span
+              aria-hidden="true"
+              class="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4"
+            >
+              <InboxOptionAvatar option={option} />
+            </span>
+            <span class="min-w-0 flex-1 truncate">{option.label}</span>
+            <span class="shrink-0 text-xs text-ink-muted">
+              {t('emailAccounts.removing')}
+            </span>
+          </Dropdown.Item>
+        </Tooltip>
+      )}
+    </For>
   );
 }
 
@@ -200,18 +261,14 @@ function InboxAccountGroup(props: {
   class?: string;
 }) {
   const selection = props.selection;
-  const selectedOption = () =>
-    selection.selectedOption() ??
-    (selection.isAll() ? selection.soleInbox() : undefined);
-  const label = () =>
-    selectedOption()?.label ??
-    (selection.options().length ? selection.label() : 'No inboxes connected');
+  const selectedOption = selection.shownOption;
+  const label = selection.shownLabel;
 
   return (
     <ViewSidebar.Section
       id="accounts"
-      label="Accounts"
-      aria-label="Email accounts"
+      label={t('emailAccounts.accounts')}
+      aria-label={t('emailAccounts.emailAccounts')}
       pinned
       class={cn(
         'shrink-0 rounded-xl border border-edge-button bg-control not-touch:elevated p-1',
@@ -220,15 +277,18 @@ function InboxAccountGroup(props: {
     >
       <ViewSidebar.SectionHeader>
         <h2 class="px-2 pt-1 pb-1.5 text-xs font-medium text-ink-muted">
-          Accounts
+          {t('emailAccounts.accounts')}
         </h2>
       </ViewSidebar.SectionHeader>
       <Dropdown placement="bottom-start">
         <Dropdown.Trigger
           variant="ghost"
           size="md"
-          disabled={selection.options().length === 0}
-          aria-label={`Select inbox: ${label()}`}
+          disabled={
+            selection.options().length === 0 &&
+            selection.removing().length === 0
+          }
+          aria-label={t('emailAccounts.selectInbox', { inbox: label() })}
           title={label()}
           class="w-full min-w-0 justify-start gap-2 rounded-lg px-2 text-ink"
         >
@@ -258,7 +318,7 @@ function InboxAccountGroup(props: {
                   value={ALL_INBOXES_ID}
                   icon={<AllInboxesAvatar options={selection.options()} />}
                 >
-                  All inboxes
+                  {t('viewMenus.allInboxes')}
                 </InboxRadioItem>
               </Show>
               <For each={selection.options()}>
@@ -272,6 +332,7 @@ function InboxAccountGroup(props: {
                 )}
               </For>
             </Dropdown.RadioGroup>
+            <RemovingInboxMenuItems selection={selection} />
           </Dropdown.Group>
         </Dropdown.Content>
       </Dropdown>
@@ -283,7 +344,7 @@ function InboxAccountGroup(props: {
           onClick={selection.addInbox}
         >
           <PlusIcon class="size-4" />
-          Connect another account
+          {t('viewMenus.connectAnotherAccount')}
         </Button>
       </div>
     </ViewSidebar.Section>
@@ -300,7 +361,7 @@ function InboxAccountList(props: {
       class={cn('flex shrink-0 flex-col gap-(--sidebar-row-gap)', props.class)}
     >
       <ViewSidebar.Nav
-        aria-label="Inboxes"
+        aria-label={t('viewMenus.inboxes')}
         class="max-h-[calc(4*var(--sidebar-row-height)+3*var(--sidebar-row-gap))] overflow-y-auto overscroll-none touch:max-h-[calc(11rem+3*var(--sidebar-row-gap))]"
       >
         <Show when={selection.hasMultipleInboxes()}>
@@ -317,7 +378,7 @@ function InboxAccountList(props: {
                 <CheckIcon class="size-4 text-accent" />
               </Show>
             </ViewSidebar.Icon>
-            <span class="truncate">All inboxes</span>
+            <span class="truncate">{t('viewMenus.allInboxes')}</span>
           </ViewSidebar.Item>
         </Show>
         <For each={selection.options()}>
@@ -343,12 +404,36 @@ function InboxAccountList(props: {
             </ViewSidebar.Item>
           )}
         </For>
+        <For each={selection.removing()}>
+          {(option) => (
+            <Tooltip
+              label={option.label}
+              class="w-full"
+              tabIndex={isTouchDevice() ? undefined : 0}
+            >
+              <ViewSidebar.Item
+                disabled
+                class="touch:h-auto touch:min-h-11 touch:py-2"
+              >
+                <ViewSidebar.Icon>
+                  <InboxOptionAvatar option={option} class="size-5" />
+                </ViewSidebar.Icon>
+                <span class="min-w-0 flex-1 truncate touch:whitespace-normal touch:break-all">
+                  {option.label}
+                </span>
+                <span class="shrink-0 text-xs">
+                  {t('emailAccounts.removing')}
+                </span>
+              </ViewSidebar.Item>
+            </Tooltip>
+          )}
+        </For>
       </ViewSidebar.Nav>
       <ViewSidebar.Item {...pressHandlers(selection.addInbox)}>
         <ViewSidebar.Icon>
           <PlusIcon class="size-4" />
         </ViewSidebar.Icon>
-        <span class="truncate">Connect another account</span>
+        <span class="truncate">{t('viewMenus.connectAnotherAccount')}</span>
       </ViewSidebar.Item>
     </div>
   );
@@ -381,12 +466,14 @@ export function EmailInboxFilter(props: { class?: string }) {
             props.class
           )}
         >
-          <span class="shrink-0">from</span>
+          <span class="shrink-0">{t('emailAccounts.fromInbox')}</span>
           <Dropdown placement="bottom-start">
             <Dropdown.Trigger
               variant="ghost"
               size="sm"
-              aria-label={`Switch inbox: ${selected().label}`}
+              aria-label={t('emailAccounts.switchInbox', {
+                inbox: selected().label,
+              })}
               class="max-w-[min(16rem,30cqw)] text-sm font-semibold tracking-[-0.03em] text-ink @max-[720px]/view-shell:h-8 @max-[480px]/view-shell:max-w-[min(16rem,60cqw)]"
             >
               <span class="truncate">{selected().label}</span>
@@ -405,7 +492,7 @@ export function EmailInboxFilter(props: { class?: string }) {
                     value={ALL_INBOXES_ID}
                     icon={<AllInboxesAvatar options={selection.options()} />}
                   >
-                    All inboxes
+                    {t('viewMenus.allInboxes')}
                   </InboxRadioItem>
                   <For each={selection.options()}>
                     {(option) => (
@@ -434,10 +521,10 @@ export function EmailInboxFilter(props: { class?: string }) {
 export function EmailInboxMenu(props: { class?: string; grouped?: boolean }) {
   const selection = useInboxSelection();
 
-  const radioValue = () => {
-    if (selection.isAll()) return ALL_INBOXES_ID;
-    return selection.selectedOption()?.id ?? '';
-  };
+  const radioValue = () =>
+    selection.shownOption()?.id ??
+    (selection.isAll() && selection.hasMultipleInboxes() ? ALL_INBOXES_ID : '');
+  const label = selection.shownLabel;
 
   const onRadioChange = (value: string) => {
     if (value === ALL_INBOXES_ID) selection.selectAll();
@@ -445,14 +532,16 @@ export function EmailInboxMenu(props: { class?: string; grouped?: boolean }) {
   };
 
   return (
-    <Show when={selection.hasMultipleInboxes()}>
+    <Show
+      when={selection.hasMultipleInboxes() || selection.removing().length > 0}
+    >
       <Dropdown placement="bottom-end">
         <Dropdown.Trigger
           as={props.grouped ? ButtonGroup.Button : Button}
           variant="ghost"
           size="icon-md"
-          aria-label={`Inbox: ${selection.label()}`}
-          tooltip={selection.label()}
+          aria-label={t('emailAccounts.currentInbox', { inbox: label() })}
+          tooltip={label()}
           class={cn('shrink-0', props.class)}
         >
           <span
@@ -460,7 +549,7 @@ export function EmailInboxMenu(props: { class?: string; grouped?: boolean }) {
             class="inline-flex size-4 shrink-0 items-center justify-center"
           >
             <Show
-              when={selection.selectedOption()}
+              when={selection.shownOption()}
               fallback={<AllInboxesAvatar options={selection.options()} />}
             >
               {(option) => <InboxOptionAvatar option={option()} />}
@@ -470,12 +559,14 @@ export function EmailInboxMenu(props: { class?: string; grouped?: boolean }) {
         <Dropdown.Content class="min-w-56">
           <Dropdown.Group>
             <Dropdown.RadioGroup value={radioValue()} onChange={onRadioChange}>
-              <InboxRadioItem
-                value={ALL_INBOXES_ID}
-                icon={<AllInboxesAvatar options={selection.options()} />}
-              >
-                All inboxes
-              </InboxRadioItem>
+              <Show when={selection.hasMultipleInboxes()}>
+                <InboxRadioItem
+                  value={ALL_INBOXES_ID}
+                  icon={<AllInboxesAvatar options={selection.options()} />}
+                >
+                  {t('viewMenus.allInboxes')}
+                </InboxRadioItem>
+              </Show>
               <For each={selection.options()}>
                 {(option) => (
                   <InboxRadioItem
@@ -487,6 +578,7 @@ export function EmailInboxMenu(props: { class?: string; grouped?: boolean }) {
                 )}
               </For>
             </Dropdown.RadioGroup>
+            <RemovingInboxMenuItems selection={selection} />
           </Dropdown.Group>
           <Dropdown.Group>
             <Dropdown.Item closeOnSelect onSelect={selection.addInbox}>
@@ -496,7 +588,7 @@ export function EmailInboxMenu(props: { class?: string; grouped?: boolean }) {
               >
                 <PlusIcon class="size-4" />
               </span>
-              <span class="flex-1">Connect another account</span>
+              <span class="flex-1">{t('viewMenus.connectAnotherAccount')}</span>
             </Dropdown.Item>
           </Dropdown.Group>
         </Dropdown.Content>
@@ -538,17 +630,17 @@ export function EmailInboxDrawerSection(props: { value: string }) {
     <Show when={selection.hasMultipleInboxes()}>
       <MobileFilterDrawer.Section
         value={props.value}
-        label="Inbox"
+        label={t('emailAccounts.inbox')}
         activeCount={selection.isAll() ? 0 : 1}
       >
-        <div role="group" aria-label="Inbox">
+        <div role="group" aria-label={t('emailAccounts.inbox')}>
           <MobileFilterDrawer.Option
             selectionMode="multiple"
             checked={selection.isAll()}
             onChange={selection.selectAll}
             icon={<TrayIcon class="size-4" />}
           >
-            All inboxes
+            {t('viewMenus.allInboxes')}
           </MobileFilterDrawer.Option>
           <For each={selection.options()}>
             {(option) => (
