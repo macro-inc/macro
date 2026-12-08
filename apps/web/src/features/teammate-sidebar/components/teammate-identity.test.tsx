@@ -94,9 +94,10 @@ it('puts the role back on Escape', async () => {
 });
 
 describe('TeammateActionsMenu', () => {
-  it('offers Rename, Change role, and Remove agent actions', async () => {
+  it('offers Rename, Change role, Change voice, Clone brain, and Remove agent actions', async () => {
     const onRename = vi.fn();
     const onChangeRole = vi.fn();
+    const onChangeVoice = vi.fn();
     const onRemove = vi.fn();
 
     render(() => (
@@ -109,8 +110,13 @@ describe('TeammateActionsMenu', () => {
         menu={
           <TeammateActionsMenu
             name="Atlas"
+            cloneBrain={{
+              userId: 'macro|atlas@agents.macro.invalid',
+              name: 'Atlas',
+            }}
             onRename={onRename}
             onChangeRole={onChangeRole}
+            onChangeVoice={onChangeVoice}
             onRemove={onRemove}
           />
         }
@@ -137,9 +143,17 @@ describe('TeammateActionsMenu', () => {
     await choose('Change role');
     expect(onChangeRole).toHaveBeenCalledOnce();
 
+    await choose('Change voice');
+    expect(onChangeVoice).toHaveBeenCalledOnce();
+
     await choose('Remove agent');
     expect(onRemove).toHaveBeenCalledOnce();
 
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    expect(
+      await waitFor(() => screen.getByRole('menuitem', { name: 'Clone brain' }))
+    ).toBeTruthy();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getAllByRole('group')).toHaveLength(2);
   });
 });

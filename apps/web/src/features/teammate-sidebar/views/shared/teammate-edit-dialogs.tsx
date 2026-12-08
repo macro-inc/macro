@@ -1,25 +1,28 @@
-import {
-  MAX_NAME_CHARS,
-  MAX_PROFILE_CHARS,
-} from '@app/features/agent-creator/core/character';
+import { MAX_AGENT_NAME_CHARS } from '@app/features/agent-creator/core/agent-draft';
+import { MAX_PROFILE_CHARS } from '@app/features/agent-creator/core/character';
+import { CloneBrainDropdownItem } from '@app/features/settings/components/clone-brain-item';
+import type { CloneBrainAgent } from '@app/features/settings/primitives/clone-brain';
 import { RemoveTeamAgentMenuItem } from '@app/features/settings/views/remove-team-agent';
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import PencilLineIcon from '@icon/system/regular/pencil-line.svg';
 import PencilSimpleIcon from '@icon/system/regular/pencil-simple.svg';
+import WaveformIcon from '@icon/system/regular/waveform.svg';
 import { ActionDialogShell, Button, Dialog, Dropdown, TextField } from '@ui';
 import { createSignal, onCleanup, Show, untrack } from 'solid-js';
 
 /**
  * The teammate's ⋯ menu in the sidebar head, for the team's owners and admins:
- * Rename and Change role in the first group, and destructive Remove agent in
- * its own separated group.
+ * Rename, Change role, Change voice and Clone brain in the first group, and
+ * destructive Remove agent in its own separated group.
  */
 export function TeammateActionsMenu(props: {
   name: string;
+  cloneBrain: CloneBrainAgent;
   onRename: () => void;
   onChangeRole: () => void;
+  onChangeVoice: () => void;
   onRemove: () => void;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
@@ -34,7 +37,7 @@ export function TeammateActionsMenu(props: {
         <DotsThreeIcon class="size-4" />
       </Dropdown.Trigger>
       <Dropdown.Content
-        class="min-w-48 max-w-64"
+        class="min-w-48 max-w-80"
         onCloseAutoFocus={props.onCloseAutoFocus}
       >
         <Dropdown.Group>
@@ -46,6 +49,11 @@ export function TeammateActionsMenu(props: {
             <PencilSimpleIcon class="size-4 shrink-0" />
             {t('teammateSidebar.changeRole')}
           </Dropdown.Item>
+          <Dropdown.Item onSelect={props.onChangeVoice}>
+            <WaveformIcon class="size-4 shrink-0" />
+            {t('teamAgents.changeVoice')}
+          </Dropdown.Item>
+          <CloneBrainDropdownItem agent={props.cloneBrain} />
         </Dropdown.Group>
         <Dropdown.Group>
           <RemoveTeamAgentMenuItem onSelect={props.onRemove} />
@@ -95,7 +103,7 @@ function RenameTeammateForm(props: {
   const canSubmit = () =>
     !pending() &&
     trimmed().length > 0 &&
-    Array.from(trimmed()).length <= MAX_NAME_CHARS &&
+    Array.from(trimmed()).length <= MAX_AGENT_NAME_CHARS &&
     trimmed() !== initial.trim();
 
   const submit = async (event: SubmitEvent) => {
@@ -150,7 +158,7 @@ function RenameTeammateForm(props: {
               <TextField.Label>{t('teammateSidebar.rename')}</TextField.Label>
               <TextField.Input
                 placeholder={t('teammateSidebar.namePlaceholder')}
-                maxLength={MAX_NAME_CHARS}
+                maxLength={MAX_AGENT_NAME_CHARS}
                 readOnly={pending()}
                 onFocus={(event) => event.currentTarget.select()}
               />

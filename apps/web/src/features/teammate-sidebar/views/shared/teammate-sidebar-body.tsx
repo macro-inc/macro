@@ -1,3 +1,4 @@
+import { AgentVoiceDialog } from '@app/features/settings/components/agent-voice-dialog';
 import {
   notRunningLabel,
   teamAgentRunState,
@@ -152,16 +153,55 @@ function DraftTeammateBody(props: { draft: TeammateDraft }) {
 }
 
 type TeammateMenuAction = {
-  kind: 'rename' | 'role' | 'remove';
+  kind: 'rename' | 'role' | 'voice' | 'remove';
   agent: TeamAgent;
 };
+
+function TeammateMenuDialogs(props: {
+  action: TeammateMenuAction | undefined;
+  agent: TeamAgent;
+  onClose: () => void;
+  onSaveName: (name: string, target?: TeamAgent) => Promise<void>;
+  onSaveRole: (role: string, target?: TeamAgent) => Promise<void>;
+}) {
+  const target = () => props.action?.agent ?? props.agent;
+
+  return (
+    <>
+      <RenameTeammateDialog
+        open={props.action?.kind === 'rename'}
+        name={target().name}
+        onClose={props.onClose}
+        onSave={(name) => props.onSaveName(name, props.action?.agent)}
+      />
+      <ChangeTeammateRoleDialog
+        open={props.action?.kind === 'role'}
+        name={target().name}
+        role={target().jobDescription}
+        onClose={props.onClose}
+        onSave={(role) => props.onSaveRole(role, props.action?.agent)}
+      />
+      <AgentVoiceDialog
+        teamId={target().teamId}
+        agent={props.action?.kind === 'voice' ? props.action.agent : undefined}
+        onClose={props.onClose}
+      />
+      <RemoveTeamAgentDialog
+        agent={props.action?.kind === 'remove' ? props.action.agent : undefined}
+        onClose={props.onClose}
+      />
+    </>
+  );
+}
 
 function AgentTeammateBody(props: { agent: TeamAgent }) {
   const sidebar = useTeammateSidebarOrThrow();
   const editing = createTeammateEdits(() => props.agent);
   const isTeamAdmin = useIsTeamAdmin();
-  // Captures the teammate targeted when opening Rename, Change role or Remove.
+  const canManage = () => isTeamAdmin(props.agent.teamId);
+  // Captures the teammate targeted when opening Rename, Change role, Change voice or Remove.
   const [menuAction, setMenuAction] = createSignal<TeammateMenuAction>();
+  const activeMenuAction = () => (canManage() ? menuAction() : undefined);
   const listening = createBefore(
     () => props.agent.activity?.listeningUntil ?? undefined
   );
@@ -201,14 +241,21 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
         tone={status().tone}
         edits={editing.edits()}
         menu={
-          isTeamAdmin(props.agent.teamId) ? (
+          canManage() ? (
             <TeammateActionsMenu
               name={props.agent.name}
+              cloneBrain={{
+                userId: props.agent.userId,
+                name: props.agent.name,
+              }}
               onRename={() =>
                 setMenuAction({ kind: 'rename', agent: props.agent })
               }
               onChangeRole={() =>
                 setMenuAction({ kind: 'role', agent: props.agent })
+              }
+              onChangeVoice={() =>
+                setMenuAction({ kind: 'voice', agent: props.agent })
               }
               onRemove={() =>
                 setMenuAction({ kind: 'remove', agent: props.agent })
@@ -237,24 +284,12 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
         onClose={editing.closeFace}
         onSave={editing.saveFace}
       />
-      <RenameTeammateDialog
-        open={menuAction()?.kind === 'rename'}
-        name={menuAction()?.agent.name ?? props.agent.name}
+      <TeammateMenuDialogs
+        action={activeMenuAction()}
+        agent={props.agent}
         onClose={() => setMenuAction(undefined)}
-        onSave={(name) => editing.saveName(name, menuAction()?.agent)}
-      />
-      <ChangeTeammateRoleDialog
-        open={menuAction()?.kind === 'role'}
-        name={menuAction()?.agent.name ?? props.agent.name}
-        role={menuAction()?.agent.jobDescription ?? props.agent.jobDescription}
-        onClose={() => setMenuAction(undefined)}
-        onSave={(role) => editing.saveRole(role, menuAction()?.agent)}
-      />
-      <RemoveTeamAgentDialog
-        agent={
-          menuAction()?.kind === 'remove' ? menuAction()?.agent : undefined
-        }
-        onClose={() => setMenuAction(undefined)}
+        onSaveName={editing.saveName}
+        onSaveRole={editing.saveRole}
       />
       <nav
         aria-label={t('teammateSidebar.panes')}
