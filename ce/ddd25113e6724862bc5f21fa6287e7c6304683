@@ -1,0 +1,21 @@
+docs/agent-guide/settings.md
+  s_ddd049938c3cb3::t_0afedad58fa53a 969-977
+docs/development/running-locally.md
+  s_ddd049938c3cb3::t_c1b851122c1350 289-318
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ceddd25113e6724862bc5f21fa6287e7c6304683",
+  "prompts": {},
+  "sessions": {
+    "s_ddd049938c3cb3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e2bcae4-2204-4169-85b3-5f86c941c33c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
