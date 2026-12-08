@@ -89,6 +89,7 @@ import {
   recentLauncherBlocks,
   sortLauncherBlocks,
 } from './core/launcher-history';
+import { takePendingCreateMenuSearch } from './core/pending-create-menu-search';
 import { createCallCommand } from './create-call-command';
 import { MobileCreateSheet } from './mobile/MobileCreateSheet';
 import type { CreatableBlock, CreatableName, OpenCreatedItem } from './types';
@@ -1090,19 +1091,6 @@ export const [createMenuOpen, setCreateMenuOpen] = createControlledOpenSignal(
 );
 
 const [createMenuLayoutMounts, setCreateMenuLayoutMounts] = createSignal(0);
-let pendingCreateMenuSearch = '';
-
-export function clearPendingCreateMenuSearch() {
-  pendingCreateMenuSearch = '';
-}
-
-export function bufferCreateMenuSearchKey(key: string) {
-  if (key === 'Backspace') {
-    pendingCreateMenuSearch = pendingCreateMenuSearch.slice(0, -1);
-  } else if (key.length === 1 && key !== '/') {
-    pendingCreateMenuSearch += key;
-  }
-}
 
 /**
  * Whether the desktop create menu is open but its lazily loaded layout has not
@@ -1405,8 +1393,7 @@ export const LauncherShell = (
 
   onMount(() => {
     if (!ref) return;
-    setSearchQuery(pendingCreateMenuSearch);
-    clearPendingCreateMenuSearch();
+    setSearchQuery(takePendingCreateMenuSearch());
     attachHotkeys(ref);
     queueMicrotask(() => {
       if (searchMode()) {

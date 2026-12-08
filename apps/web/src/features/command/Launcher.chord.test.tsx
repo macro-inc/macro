@@ -222,7 +222,7 @@ it('types shift and a letter after c into the search box in search mode', async 
   expect(input instanceof HTMLInputElement && input.value).toBe('E');
 });
 
-it('keeps keys typed before the launcher mounts without running shortcuts', async () => {
+it('runs no shortcut for a key pressed before the launcher has mounted, in search mode', async () => {
   const { createEmail, dialog, goTo, markDone, page, setLayoutLoaded } =
     renderHarness();
   setLayoutLoaded(false);
@@ -262,17 +262,14 @@ it('keeps keys typed before the launcher mounts without running shortcuts', asyn
   press('g');
   expectNothingRan();
 
-  press('Backspace');
-  press('G', true);
-
-  // Only this opening's text survives, and typing continues after mount.
+  // Once the layout mounts, letters type into its search box.
   setLayoutLoaded(true);
   await vi.waitFor(() =>
     expect(document.activeElement).toBeInstanceOf(HTMLInputElement)
   );
   type('e');
   const input = document.activeElement;
-  expect(input instanceof HTMLInputElement && input.value).toBe('eGe');
+  expect(input instanceof HTMLInputElement && input.value).toBe('ege');
   expect(createEmail).not.toHaveBeenCalled();
 });
 

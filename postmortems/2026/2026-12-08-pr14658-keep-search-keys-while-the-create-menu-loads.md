@@ -9,6 +9,8 @@ paths:
   - "apps/web/src/features/command/Launcher.tsx"
   - "apps/web/src/features/command/create-menu-commands.ts"
   - "apps/web/src/features/command/Launcher.chord.test.tsx"
+  - "apps/web/src/features/command/core/pending-create-menu-search.ts"
+  - "apps/web/src/features/command/core/pending-create-menu-search.test.ts"
 severity: user-facing
 source: written
 ---
@@ -43,10 +45,11 @@ took focus only after the lazy layout loaded, and its value was empty.
 
 ## Prevention
 
-The existing delayed-layout chord regression now checks the buffered text,
-Shift, Backspace, continued typing after mount, and clearing between openings.
-It fails against the preceding implementation. Search-mode-off shortcuts and
-underlying-view shortcut suppression remain covered.
+Pure buffer tests cover case, Backspace, command exclusion, one-time consumption,
+and clearing between openings. The existing delayed-layout chord regression
+still covers shortcut suppression and continued typing after mount; its text
+expectation fails against the preceding implementation. Search-mode-off
+shortcuts remain covered.
 
 ## Prior art
 

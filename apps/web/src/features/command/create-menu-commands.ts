@@ -6,6 +6,8 @@ import { createComputed, onCleanup } from 'solid-js';
 import {
   bufferCreateMenuSearchKey,
   clearPendingCreateMenuSearch,
+} from './core/pending-create-menu-search';
+import {
   createMenuLayoutPending,
   createMenuOpen,
   launcherSearchMode,
