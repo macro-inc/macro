@@ -1,7 +1,7 @@
 # External Secrets Operator copies keys of the Secrets Manager secret into
 # Kubernetes Secrets. Its role (Pod Identity, service account
-# `external-secrets/external-secrets`) reads only that secret and Grafana's
-# RDS-managed database secret.
+# `external-secrets/external-secrets`) reads only that secret, Grafana's and
+# Forgejo's RDS-managed database secrets and the secrets under `forgejo/`.
 #
 # An app reads a key with an ExternalSecret in its own namespace:
 #
@@ -53,13 +53,22 @@ in
             # No auth block: the controller's Pod Identity credentials.
           };
           # Only ExternalSecrets in these namespaces may use it: the
-          # observability workloads, and Argo CD's Google client
-          # (modules/platform/argocd.nix). Argo CD controls the cluster anyway.
+          # observability workloads, Argo CD's Google client
+          # (modules/platform/argocd.nix), and Forgejo's `forgejo/*` secrets:
+          # the server, its runners, KEDA's API token (KEDA reads Secrets
+          # only in its own namespace) and the node Alloy's copy of the
+          # metrics token (modules/forgejo.nix). Argo CD controls the cluster
+          # anyway; the operator's role decides which secrets any of them
+          # can read (../aws/).
           conditions = [
             {
               namespaces = [
                 "observability"
                 "argocd"
+                "alloy"
+                "forgejo"
+                "forgejo-runners"
+                "keda"
               ];
             }
           ];

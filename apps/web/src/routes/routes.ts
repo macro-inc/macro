@@ -192,6 +192,17 @@ export const githubConnectRoute = defineRoute({
   externalSearch: '*',
 });
 
+/**
+ * Where the connector service sends the browser back after consent: the one
+ * redirect URI registered for Macro's client. Its query is the OAuth
+ * response, taken out of the address bar at startup.
+ */
+export const connectorCallbackRoute = defineRoute({
+  id: 'connector-callback',
+  path: 'connectors/callback',
+  externalSearch: '*',
+});
+
 export const loginRoute = defineRoute({
   id: 'login',
   path: 'login',
@@ -444,13 +455,16 @@ export const driveSplitRoute = defineRoute({
 
 export const settingsRoute = defineRoute({
   id: 'settings',
-  path: 'settings/:tab?',
-  params: z.object({
-    tab: z
-      .string()
-      .refine((tab) => settingsSlugToTab(tab) !== undefined)
-      .default(settingsTabToSlug('Account')),
-  }),
+  path: 'settings/:tab?/:teamId?',
+  params: z
+    .object({
+      tab: z
+        .string()
+        .refine((tab) => settingsSlugToTab(tab) !== undefined)
+        .default(settingsTabToSlug('Account')),
+      teamId: z.string().uuid().optional(),
+    })
+    .refine(({ tab, teamId }) => !teamId || tab === 'team-members'),
   claim: () => ({ namespace: 'component', id: 'settings' }),
   externalSearch: ['pair', 'createAgent'],
 });

@@ -164,15 +164,14 @@ impl Surfaces {
     }
 
     /// The same surfaces, their API connection naming the vendor account it
-    /// reads when `names` (Pipedream's does; Macro Connect's does not).
+    /// reads when `names` (Pipedream's does).
     pub const fn naming_account(mut self, names: bool) -> Self {
         self.api_names_account = self.api && names;
         self
     }
 
     /// The same surfaces, their API connection downloading file contents
-    /// byte for byte when `downloads` (Pipedream's does; Macro Connect's
-    /// does not).
+    /// byte for byte when `downloads` (Pipedream's does).
     pub const fn downloading(mut self, downloads: bool) -> Self {
         self.api_downloads = self.api && downloads;
         self
@@ -228,6 +227,43 @@ pub enum ConnectingFor {
     ManagedAccount,
 }
 
+/// What removing a connection did at the vendor, where its source can tell.
+/// Deleting Macro's row never revokes access by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum VendorRevocation {
+    /// The vendor ended the grant.
+    Revoked,
+    /// Nothing could be sent: the vendor may still list access.
+    NotRevocable,
+    /// The vendor refused or couldn't be reached: it may still list access.
+    Failed,
+}
+
+/// Where an OAuth authorization server sent the browser back after a
+/// connect (RFC 6749 §4.1.2, RFC 9207): the web app's callback page posts it
+/// as it arrived.
+#[derive(Clone)]
+pub struct ConnectRedirect {
+    /// The flow's one-time `state`.
+    pub state: String,
+    /// The authorization code, on success.
+    pub code: Option<String>,
+    /// The issuer that answered (RFC 9207).
+    pub iss: Option<String>,
+    /// The error code, on failure (`access_denied`).
+    pub error: Option<String>,
+}
+
+impl fmt::Debug for ConnectRedirect {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ConnectRedirect")
+            .field("iss", &self.iss)
+            .field("error", &self.error)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Who is adding a server by URL, which decides the destinations allowed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddedBy {
@@ -247,6 +283,7 @@ pub struct Connector {
     status: Status,
     connectable: bool,
     surfaces: Surfaces,
+    needs_more_access: bool,
 }
 
 impl Connector {
@@ -264,7 +301,22 @@ impl Connector {
             status,
             connectable,
             surfaces,
+            needs_more_access: false,
         }
+    }
+
+    /// The same connector, marked as needing more access when `needs`: a
+    /// call was refused for a scope its grant lacks, and connecting again
+    /// steps it up. It stays usable meanwhile.
+    #[must_use]
+    pub fn needing_more_access(mut self, needs: bool) -> Self {
+        self.needs_more_access = needs;
+        self
+    }
+
+    /// Whether connecting again would grant access a call was refused for.
+    pub fn needs_more_access(&self) -> bool {
+        self.needs_more_access
     }
 
     /// The app or server.
@@ -427,15 +479,14 @@ impl ApiHandle {
     }
 
     /// Whether the source names the vendor credential, so a later resolution
-    /// can be compared with [`Self::uses_same_credential`]. Macro Connect does
-    /// not: two resolutions of one Connect grant never compare equal.
+    /// can be compared with [`Self::uses_same_credential`]. Without one, two
+    /// resolutions of one grant never compare equal.
     pub fn has_credential_identity(&self) -> bool {
         self.connection.credential_identity().is_some()
     }
 
     /// Whether the connection downloads file contents byte for byte
-    /// ([`ApiConnectionsService::call_bytes`](crate::ApiConnectionsService::call_bytes));
-    /// Macro Connect's does not.
+    /// ([`ApiConnectionsService::call_bytes`](crate::ApiConnectionsService::call_bytes)).
     pub fn downloads_bytes(&self) -> bool {
         self.connection.downloads_bytes()
     }
@@ -574,6 +625,9 @@ pub(crate) struct Resolved<Server> {
     pub(crate) status: Status,
     pub(crate) surfaces: Surfaces,
     pub(crate) mcp: Option<McpHandle<Server>>,
+    /// A call was refused for a scope the grant lacks: connecting again
+    /// steps it up.
+    pub(crate) needs_more_access: bool,
 }
 
 // Clone and Debug written out so they do not require `Server: Clone + Debug`.
@@ -585,6 +639,7 @@ impl<Server> Clone for Resolved<Server> {
             status: self.status,
             surfaces: self.surfaces,
             mcp: self.mcp.clone(),
+            needs_more_access: self.needs_more_access,
         }
     }
 }
@@ -598,6 +653,7 @@ impl<Server> fmt::Debug for Resolved<Server> {
             .field("status", &self.status)
             .field("surfaces", &self.surfaces)
             .field("mcp", &self.mcp)
+            .field("needs_more_access", &self.needs_more_access)
             .finish()
     }
 }
@@ -764,6 +820,42 @@ pub struct Upstream {
     url: Url,
     bearer: Option<String>,
     headers: http::HeaderMap,
+    signer: Option<Arc<dyn RequestSigner>>,
+}
+
+/// Signs each request to an upstream that no fixed bearer can authorize:
+/// the connector service, whose tokens are DPoP-bound (RFC 9449), so every
+/// request carries its own proof.
+///
+/// `#[async_trait]`: held as `Arc<dyn RequestSigner>`.
+#[async_trait::async_trait]
+pub trait RequestSigner: Send + Sync {
+    /// What the signer signs for (a grant id), never secret: two signers
+    /// with the same identity authorize the same requests, so a session may
+    /// be shared between them and no other.
+    fn identity(&self) -> &str;
+
+    /// The `Authorization` and proof headers for one `method` request to
+    /// `url`. Never logged: they hold the access token.
+    async fn headers(
+        &self,
+        method: &http::Method,
+        url: &Url,
+    ) -> Result<http::HeaderMap, rootcause::Report>;
+
+    /// After `url` answered 401 with `www_authenticate`: whether one retry,
+    /// signed anew, may succeed (a fresh nonce is in hand, or the refused
+    /// token was dropped).
+    async fn recover(&self, url: &Url, www_authenticate: &str) -> bool;
+
+    /// Every answer a signed request got, so the signer can learn what it
+    /// says about its credential (the connector naming a grant that needs
+    /// reauthorizing). Never fails the request.
+    async fn answered(&self, _status: http::StatusCode, _headers: &http::HeaderMap) {}
+
+    /// A signed request failed where its answer couldn't be read (an MCP
+    /// client hides it), so the signer may check its credential itself.
+    async fn failed(&self) {}
 }
 
 impl Upstream {
@@ -774,7 +866,24 @@ impl Upstream {
             url,
             bearer,
             headers,
+            signer: None,
         }
+    }
+
+    /// The upstream at `url` whose every request `signer` signs, with the
+    /// extra `headers` that address it.
+    pub fn signed(url: Url, signer: Arc<dyn RequestSigner>, headers: http::HeaderMap) -> Self {
+        Self {
+            url,
+            bearer: None,
+            headers,
+            signer: Some(signer),
+        }
+    }
+
+    /// The per-request signer, for an upstream no fixed bearer authorizes.
+    pub fn signer(&self) -> Option<&Arc<dyn RequestSigner>> {
+        self.signer.as_ref()
     }
 
     /// The upstream MCP endpoint.
@@ -800,6 +909,7 @@ impl fmt::Debug for Upstream {
             .debug_struct("Upstream")
             .field("url", &self.url)
             .field("bearer", &self.bearer.as_ref().map(|_| "<redacted>"))
+            .field("signed", &self.signer.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -959,6 +1069,14 @@ pub enum ConnectorsError {
     /// The display name is empty.
     #[error("the name is empty")]
     EmptyName,
+    /// A connect redirect names no flow this user started (unknown,
+    /// expired or already finished).
+    #[error("no such connect flow")]
+    UnknownConnect,
+    /// The authorization server refused the connect, or its redirect does
+    /// not check out.
+    #[error("the connect was refused: {0}")]
+    RefusedConnect(String),
     /// A source's store or vendor failed.
     #[error("connectors internal error: {0:?}")]
     Internal(rootcause::Report),
@@ -972,3 +1090,33 @@ impl From<rootcause::Report> for ConnectorsError {
 
 /// The result of a connectors service call.
 pub type Result<T, E = ConnectorsError> = std::result::Result<T, E>;
+
+/// One public key Macro signs with as the connector service's OAuth client
+/// (an RFC 7517 JWK, EC P-256), as `GET /connectors/jwks.json` publishes
+/// it. Only public members exist here.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct ClientJwk {
+    /// `EC`.
+    pub kty: String,
+    /// `P-256`.
+    pub crv: String,
+    /// The x coordinate, base64url.
+    pub x: String,
+    /// The y coordinate, base64url.
+    pub y: String,
+    /// The bare KMS key id, exactly as the signer names it in its tokens.
+    pub kid: String,
+    /// `sig`.
+    #[serde(rename = "use")]
+    pub key_use: String,
+    /// `ES256`.
+    pub alg: String,
+}
+
+/// Every key Macro may sign with as the connector's client, current and
+/// rotating, which the connector reads from its `jwks_uri`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct ClientJwks {
+    /// The keys.
+    pub keys: Vec<ClientJwk>,
+}

@@ -1,6 +1,8 @@
 //! The service's composition root: reads config and wires every adapter and
 //! domain service into the HTTP server.
 
+mod team_join_notifications;
+
 use analytics_client::{
     AnalyticsClient, AnalyticsClientConfig, GoogleAnalyticsConfig, MetaConfig, PostHogConfig,
 };
@@ -778,6 +780,9 @@ async fn run_server() -> anyhow::Result<()> {
         .with_allowlist(config.computer_rollout_allowlist()?);
     let computer_repo = hosted_runtimes_outbound::pg::PgComputerRepo::new(db.clone());
     let teams_service = Arc::new(teams_service_impl);
+    let team_join_notifications = config
+        .team_join_notification_delivery
+        .then(|| tokio::spawn(team_join_notifications::run(teams_service.clone())));
     let computer_service = Arc::new(
         hosted_runtimes_core::service::ComputerService::new(
             computer_repo.clone(),
@@ -1158,6 +1163,10 @@ async fn run_server() -> anyhow::Result<()> {
 
     grant_cleanup.abort();
     let _ = grant_cleanup.await;
+    if let Some(worker) = team_join_notifications {
+        worker.abort();
+        let _ = worker.await;
+    }
     identity_link_release.abort();
     let _ = identity_link_release.await;
     // A sweep interrupted here leaves nothing half done: each settlement

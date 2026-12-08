@@ -96,7 +96,16 @@ async fn walk_matching(
     let mut cursor = None;
     for _ in 0..20 {
         let page = repo
-            .list_companies_for_soup(team, VIEWER, &[], None, search, sort, cursor, limit)
+            .list_companies_for_soup(
+                team,
+                VIEWER,
+                &[],
+                CrmCompanyHiddenFilter::VisibleOnly,
+                search,
+                sort,
+                cursor,
+                limit,
+            )
             .await?;
         seen.extend(ids(&page));
         let Some(last) = page.last() else {
@@ -149,7 +158,7 @@ async fn list_for_soup_includes_companies_without_legacy_settings(
             &team,
             "macro|owner@test.com",
             &[],
-            None,
+            CrmCompanyHiddenFilter::VisibleOnly,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -176,7 +185,16 @@ async fn list_for_soup_includes_companies_when_legacy_flag_off(pool: PgPool) -> 
     let repo = CompaniesRepositoryImpl::new(pool);
     for sort in ALL_SORTS {
         let result = repo
-            .list_companies_for_soup(&team, owner, &[], None, None, sort, None, 100)
+            .list_companies_for_soup(
+                &team,
+                owner,
+                &[],
+                CrmCompanyHiddenFilter::VisibleOnly,
+                None,
+                sort,
+                None,
+                100,
+            )
             .await?;
         assert_eq!(result.len(), 2, "{sort:?}");
     }
@@ -202,7 +220,7 @@ async fn list_for_soup_excludes_hidden_rows(pool: PgPool) -> anyhow::Result<()> 
             &team,
             "macro|owner@test.com",
             &[],
-            None,
+            CrmCompanyHiddenFilter::VisibleOnly,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -240,7 +258,7 @@ async fn list_for_soup_returns_hidden_when_hidden_true(pool: PgPool) -> anyhow::
             &team,
             "macro|owner@test.com",
             &[],
-            Some(true),
+            CrmCompanyHiddenFilter::HiddenOnly,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -248,18 +266,14 @@ async fn list_for_soup_returns_hidden_when_hidden_true(pool: PgPool) -> anyhow::
         )
         .await?;
     let ids: Vec<Uuid> = hidden_only.iter().map(|c| c.company.id).collect();
-    assert_eq!(
-        ids,
-        vec![hidden],
-        "hidden=Some(true) must return only hidden rows"
-    );
+    assert_eq!(ids, vec![hidden], "HiddenOnly must return only hidden rows");
 
     let visible_only_explicit = repo
         .list_companies_for_soup(
             &team,
             "macro|owner@test.com",
             &[],
-            Some(false),
+            CrmCompanyHiddenFilter::VisibleOnly,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -270,7 +284,7 @@ async fn list_for_soup_returns_hidden_when_hidden_true(pool: PgPool) -> anyhow::
     assert_eq!(
         ids,
         vec![visible],
-        "hidden=Some(false) must behave the same as None (visible only)",
+        "VisibleOnly must return only visible rows",
     );
     Ok(())
 }
@@ -301,7 +315,7 @@ async fn list_for_soup_hydrates_name_and_description_from_directory(
             &team,
             "macro|owner@test.com",
             &[],
-            None,
+            CrmCompanyHiddenFilter::VisibleOnly,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -345,7 +359,7 @@ async fn list_for_soup_returns_none_for_negative_cache_directory_row(
             &team,
             "macro|owner@test.com",
             &[],
-            None,
+            CrmCompanyHiddenFilter::VisibleOnly,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -373,7 +387,7 @@ async fn list_for_soup_filters_by_company_ids_when_non_empty(pool: PgPool) -> an
             &team,
             "macro|owner@test.com",
             &[wanted],
-            None,
+            CrmCompanyHiddenFilter::VisibleOnly,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -402,7 +416,7 @@ async fn list_for_soup_does_not_leak_other_team_rows(pool: PgPool) -> anyhow::Re
             &team_b,
             "macro|b@test.com",
             &[],
-            None,
+            CrmCompanyHiddenFilter::VisibleOnly,
             None,
             CrmCompanyListSort::UpdatedAt,
             None,
@@ -455,7 +469,7 @@ async fn list_for_soup_paginates_past_cursor(pool: PgPool) -> anyhow::Result<()>
                 &team,
                 "macro|owner@test.com",
                 &[],
-                None,
+                CrmCompanyHiddenFilter::VisibleOnly,
                 None,
                 CrmCompanyListSort::UpdatedAt,
                 cursor,
@@ -541,7 +555,7 @@ async fn list_for_soup_pagination_breaks_ties_on_id(pool: PgPool) -> anyhow::Res
                 &team,
                 "macro|owner@test.com",
                 &[],
-                None,
+                CrmCompanyHiddenFilter::VisibleOnly,
                 None,
                 CrmCompanyListSort::UpdatedAt,
                 cursor,
@@ -678,7 +692,7 @@ async fn list_for_soup_viewed_sorts_use_only_this_users_company_views(
             &team,
             VIEWER,
             &[],
-            None,
+            CrmCompanyHiddenFilter::VisibleOnly,
             None,
             CrmCompanyListSort::ViewedAt,
             None,
@@ -702,7 +716,7 @@ async fn list_for_soup_viewed_sorts_use_only_this_users_company_views(
             &team,
             VIEWER,
             &[],
-            None,
+            CrmCompanyHiddenFilter::VisibleOnly,
             None,
             CrmCompanyListSort::ViewedAt,
             Some(CrmCompanySoupCursor {
@@ -733,7 +747,16 @@ async fn list_for_soup_viewed_sorts_use_only_this_users_company_views(
     for sort in ALL_SORTS {
         for company_ids in [&[][..], &all[..]] {
             let page = repo
-                .list_companies_for_soup(&team, VIEWER, company_ids, None, None, sort, None, 100)
+                .list_companies_for_soup(
+                    &team,
+                    VIEWER,
+                    company_ids,
+                    CrmCompanyHiddenFilter::VisibleOnly,
+                    None,
+                    sort,
+                    None,
+                    100,
+                )
                 .await?;
             let got: HashMap<Uuid, Option<DateTime<Utc>>> =
                 page.iter().map(|c| (c.company.id, c.viewed_at)).collect();
@@ -802,7 +825,7 @@ async fn list_for_soup_viewed_updated_interleaves_views_and_interactions(
                     &team,
                     VIEWER,
                     &subset,
-                    None,
+                    CrmCompanyHiddenFilter::VisibleOnly,
                     None,
                     sort,
                     cursor.clone(),
@@ -855,9 +878,10 @@ async fn list_for_soup_hidden_filter_applies_to_every_sort(pool: PgPool) -> anyh
     let repo = CompaniesRepositoryImpl::new(pool);
     for sort in ALL_SORTS {
         for (filter, want) in [
-            (None, &visible),
-            (Some(false), &visible),
-            (Some(true), &hidden),
+            (CrmCompanyHiddenFilter::VisibleOnly, &visible),
+            (CrmCompanyHiddenFilter::HiddenOnly, &hidden),
+            // Empty company_ids browse branches never leak archived rows even on IncludeHidden.
+            (CrmCompanyHiddenFilter::IncludeHidden, &visible),
         ] {
             let page = repo
                 .list_companies_for_soup(&team, VIEWER, &[], filter, None, sort, None, 100)
@@ -903,10 +927,22 @@ async fn list_for_soup_explicit_ids_preserve_set_semantics_and_visibility(
             .take(request_size)
             .collect::<Vec<_>>();
         for sort in ALL_SORTS {
-            for (hidden_filter, expected) in [
-                (None, visible),
-                (Some(false), visible),
-                (Some(true), hidden),
+            let include_hidden_expected =
+                if request_size > 500 && !matches!(sort, CrmCompanyListSort::Name { .. }) {
+                    // The >500 list_companies_for_soup branch stays active-only
+                    // (`COALESCE($5, FALSE)`) so large saved lists preserve the
+                    // `crm_companies_team_hidden_id_idx` index path.
+                    vec![visible]
+                } else {
+                    vec![visible, hidden]
+                };
+            for (hidden_filter, mut expected) in [
+                (CrmCompanyHiddenFilter::VisibleOnly, vec![visible]),
+                (CrmCompanyHiddenFilter::HiddenOnly, vec![hidden]),
+                (
+                    CrmCompanyHiddenFilter::IncludeHidden,
+                    include_hidden_expected,
+                ),
             ] {
                 let page = repo
                     .list_companies_for_soup(
@@ -920,16 +956,20 @@ async fn list_for_soup_explicit_ids_preserve_set_semantics_and_visibility(
                         100,
                     )
                     .await?;
+                let mut got = ids(&page);
+                got.sort();
+                expected.sort();
                 assert_eq!(
-                    ids(&page),
-                    [expected],
+                    got, expected,
                     "{sort:?} hidden={hidden_filter:?} request_size={request_size}"
                 );
-                assert_eq!(
-                    page[0].company.domains.len(),
-                    1,
-                    "duplicate IDs do not repeat domains"
-                );
+                for row in &page {
+                    assert_eq!(
+                        row.company.domains.len(),
+                        1,
+                        "duplicate IDs do not repeat domains"
+                    );
+                }
             }
         }
     }
@@ -1005,7 +1045,7 @@ async fn name_sort_orders_companies_by_the_name_the_list_shows(pool: PgPool) -> 
                 &team,
                 VIEWER,
                 &[unnamed, beta, alpha],
-                None,
+                CrmCompanyHiddenFilter::VisibleOnly,
                 None,
                 sort,
                 None,
@@ -1025,7 +1065,7 @@ async fn name_sort_orders_companies_by_the_name_the_list_shows(pool: PgPool) -> 
             &team,
             VIEWER,
             &[delta],
-            None,
+            CrmCompanyHiddenFilter::VisibleOnly,
             None,
             CrmCompanyListSort::Name { ascending: true },
             None,
@@ -1116,8 +1156,18 @@ async fn search_keeps_each_sort_and_its_paging(pool: PgPool) -> anyhow::Result<(
         }
     }
     // View times first; unviewed companies only on a first page, newest id first.
-    let first_page =
-        |sort| repo.list_companies_for_soup(&team, VIEWER, &[], None, search, sort, None, 100);
+    let first_page = |sort| {
+        repo.list_companies_for_soup(
+            &team,
+            VIEWER,
+            &[],
+            CrmCompanyHiddenFilter::VisibleOnly,
+            search,
+            sort,
+            None,
+            100,
+        )
+    };
     assert_eq!(
         ids(&first_page(CrmCompanyListSort::ViewedAt).await?),
         [zenith, tools, listed, labs]
@@ -1130,11 +1180,29 @@ async fn search_keeps_each_sort_and_its_paging(pool: PgPool) -> anyhow::Result<(
     // An explicit list and the hidden companies are searched too.
     for sort in ALL_SORTS {
         let page = repo
-            .list_companies_for_soup(&team, VIEWER, &[labs, bolt], None, search, sort, None, 100)
+            .list_companies_for_soup(
+                &team,
+                VIEWER,
+                &[labs, bolt],
+                CrmCompanyHiddenFilter::VisibleOnly,
+                search,
+                sort,
+                None,
+                100,
+            )
             .await?;
         assert_eq!(ids(&page), [labs], "{sort:?} explicit ids");
         let page = repo
-            .list_companies_for_soup(&team, VIEWER, &[], Some(true), search, sort, None, 100)
+            .list_companies_for_soup(
+                &team,
+                VIEWER,
+                &[],
+                CrmCompanyHiddenFilter::HiddenOnly,
+                search,
+                sort,
+                None,
+                100,
+            )
             .await?;
         assert_eq!(ids(&page), [hidden], "{sort:?} hidden");
     }
@@ -1147,6 +1215,14 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
 ) -> anyhow::Result<()> {
     let team = Uuid::now_v7();
     seed_team(&pool, team, VIEWER).await?;
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member')",
+        team,
+        VIEWER
+    )
+    .execute(&pool)
+    .await?;
+
     let logo = insert_company(
         &pool,
         team,
@@ -1166,7 +1242,16 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     for sort in ALL_SORTS {
         let records = repo
-            .list_companies_for_soup(&team, VIEWER, &[], None, None, sort, None, 100)
+            .list_companies_for_soup(
+                &team,
+                VIEWER,
+                &[],
+                CrmCompanyHiddenFilter::VisibleOnly,
+                None,
+                sort,
+                None,
+                100,
+            )
             .await?;
         assert_eq!(records.len(), 3);
         assert_eq!(
@@ -1189,6 +1274,54 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
             );
         }
     }
+    let custom = Uuid::from_u128(77);
+    repo.set_company_custom_logo(&team, &logo, Some(custom), VIEWER, false)
+        .await?;
+    for sort in ALL_SORTS {
+        let records = repo
+            .list_companies_for_soup(
+                &team,
+                VIEWER,
+                &[logo],
+                CrmCompanyHiddenFilter::IncludeHidden,
+                None,
+                sort,
+                None,
+                100,
+            )
+            .await?;
+        assert_eq!(records[0].custom_logo_file_id, Some(custom));
+        assert!(
+            records[0]
+                .icon_url
+                .as_ref()
+                .unwrap()
+                .ends_with(&format!("/file/{custom}"))
+        );
+    }
+    let detail = repo
+        .get_company_for_team(&team, &logo, false, false)
+        .await?
+        .unwrap();
+    assert_eq!(detail.custom_logo_file_id, Some(custom));
+    assert!(
+        detail
+            .icon_url
+            .unwrap()
+            .ends_with(&format!("/file/{custom}"))
+    );
+    repo.set_company_custom_logo(&team, &logo, None, VIEWER, false)
+        .await?;
+    let automatic = repo
+        .get_company_for_team(&team, &logo, false, false)
+        .await?
+        .unwrap();
+    assert_eq!(
+        automatic.icon_url.as_deref(),
+        Some("https://example.com/primary.png")
+    );
+    assert_eq!(automatic.custom_logo_file_id, None);
+
     // A secondary domain's logo must not fill a missing primary-domain logo.
     sqlx::query!(
         "UPDATE crm_domain_directory SET icon_url = NULL WHERE domain = 'logo.example.com'"
@@ -1197,7 +1330,16 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
     .await?;
     for sort in ALL_SORTS {
         let records = repo
-            .list_companies_for_soup(&team, VIEWER, &[logo], None, None, sort, None, 100)
+            .list_companies_for_soup(
+                &team,
+                VIEWER,
+                &[logo],
+                CrmCompanyHiddenFilter::VisibleOnly,
+                None,
+                sort,
+                None,
+                100,
+            )
             .await?;
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].icon_url, None);

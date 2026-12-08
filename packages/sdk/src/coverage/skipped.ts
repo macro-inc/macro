@@ -210,6 +210,7 @@ export const cognitionExcluded = [
   'addConnectorServer',
   'browseConnectorCatalog',
   'completeConnectorConnect',
+  'finishConnectorCallback',
   'connectorOauthCallback',
   'connectorOauthClientMetadata',
   'listConnectors',
@@ -454,6 +455,8 @@ export const storageExcluded = [
   'getDocumentLocationV3',
   'getDocumentProcessingResult',
   'getDocumentViewsHandler',
+  // Image bytes for the web app's `<img>` tags on a pull request page.
+  'getGithubPullRequestImage',
   'getHistoryHandler',
   'getInstructionsHandler',
   'getItemsSoup',

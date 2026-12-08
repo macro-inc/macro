@@ -150,7 +150,7 @@ export const enableEntityAppearance = defineFlag({
   default: onInDev,
 });
 
-/** Browser-style tabs in the macOS desktop title bar; each tab holds a split layout. */
+/** Browser-style window tabs in the macOS and Linux desktop apps; each tab holds a split layout. */
 export const enableDesktopTabs = defineFlag({
   key: 'enable-desktop-tabs',
   env: 'ENABLE_DESKTOP_TABS',
@@ -188,6 +188,16 @@ export const enableComposerAutoMode = defineFlag({
   default: onInDev,
 });
 
+/**
+ * Lets people choose the agent and model new conversations start on, in Agent
+ * settings and from the model selector's card. Off, saved defaults are ignored.
+ */
+export const enableConversationDefaults = defineFlag({
+  key: 'enable-conversation-defaults',
+  env: 'ENABLE_CONVERSATION_DEFAULTS',
+  default: onInDev,
+});
+
 /** Shows the Reviews shortcut in Tasks; copied Reviews links remain accessible. */
 export const enableTasksReviews = defineFlag({
   key: 'enable-tasks-reviews',
@@ -212,6 +222,13 @@ export const enableGantt = defineFlag({
   key: 'enable-gantt',
   env: 'ENABLE_GANTT',
   default: LOCAL_ONLY || undefined,
+});
+
+/** Tree layout in Tasks: each subtask nests under its parent task. */
+export const enableTaskTree = defineFlag({
+  key: 'enable-task-tree',
+  env: 'ENABLE_TASK_TREE',
+  default: onInDev,
 });
 
 /**
@@ -1221,4 +1238,17 @@ export const enableWholeDayDates = defineFlag({
 export const pipedreamOutageBanner = defineFlag({
   key: 'pipedream-outage-banner',
   env: 'PIPEDREAM_OUTAGE_BANNER',
+});
+
+/**
+ * ConnectV2: a user's third-party apps come from the connector service and
+ * Macro's own integrations only (no Pipedream catalog, no native overlays).
+ * The server applies it to what a user has and what the catalog lists; the
+ * web reads it only through `useConnectV2Enabled` in lib/queries/connectors
+ * to lay out Settings → Integrations. Off by default; PostHog turns it on.
+ * Override locally with VITE_CONNECT_V2=true.
+ */
+export const connectV2 = defineFlag({
+  key: 'connect-v2',
+  env: 'CONNECT_V2',
 });

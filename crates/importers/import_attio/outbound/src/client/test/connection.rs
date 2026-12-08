@@ -399,20 +399,21 @@ async fn a_records_refusal_without_object_configuration_names_that_scope() {
     );
 }
 
-/// Attio counted through Macro Connect for `user`, which names no credential.
-fn connected_through_connect(fake: FakeConnectors) -> FakeConnectors {
-    fake.with_connect_app(ATTIO_APP, true)
-        .with_macro_connect_enabled(&user())
-        .with_connection(
-            &user(),
-            FakeConnection::app(ATTIO_APP).with_account("first"),
-        )
+/// Attio connected for `user` through a source whose credential names no
+/// account, so an account switch cannot be told apart.
+fn connected_naming_no_account(fake: FakeConnectors) -> FakeConnectors {
+    fake.with_catalog_app(ATTIO_APP).with_connection(
+        &user(),
+        FakeConnection::app(ATTIO_APP)
+            .with_account("first")
+            .naming_no_account(),
+    )
 }
 
 #[tokio::test]
-async fn a_macro_connect_attio_connection_is_refused_before_anything_is_read() {
+async fn a_connection_naming_no_account_is_refused_before_anything_is_read() {
     for switched in [false, true] {
-        let fake = connected_through_connect(FakeConnectors::new());
+        let fake = connected_naming_no_account(FakeConnectors::new());
         let attio = connections(Arc::new(fake.build()));
         if switched {
             fake.accounts().switch(&user(), ATTIO_APP, "second");

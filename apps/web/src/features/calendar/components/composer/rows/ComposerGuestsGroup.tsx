@@ -72,7 +72,7 @@ export function ComposerGuestsGroup(
   const closed = () => {
     setOpen(false);
     const restoreFocus = !pressedOutside;
-    if (hasComposerGuests(model.guests.selected, model.guests.organizer?.email))
+    if (hasComposerGuests(model.guests.shown, model.guests.organizer?.email))
       return restoreFocus;
     props.onEmptyClose?.(restoreFocus);
     return props.onEmptyClose === undefined && restoreFocus;
@@ -140,7 +140,7 @@ export function ComposerGuestsGroup(
           </Show>
         </Dropdown>
       </Show>
-      <ComposerGuestRows selected={model.guests.selected} />
+      <ComposerGuestRows selected={model.guests.shown} />
       <Show
         when={
           hasComposerGuests(
@@ -151,11 +151,8 @@ export function ComposerGuestsGroup(
       >
         <ComposerGuestPermissions {...model.guestPolicy} />
       </Show>
-      <Show when={model.guests.guestListHidden}>
-        <p class="text-xs text-ink-muted">{t('calendar.guestListHidden')}</p>
-      </Show>
-      <Show when={model.guests.readOnlyReason}>
-        {(reason) => <p class="text-xs text-ink-muted">{reason()}</p>}
+      <Show when={model.guests.note}>
+        {(note) => <p class="text-xs text-ink-muted">{note()}</p>}
       </Show>
     </div>
   );

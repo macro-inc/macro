@@ -1103,6 +1103,10 @@ export type ToolFieldType =
   | 'relation'
   | 'formula';
 /**
+ * A sort direction. Empty cells sort last either way.
+ */
+export type SortDirection = 'ascending' | 'descending';
+/**
  * When a routine runs. Combine any schedules with any activity triggers.
  */
 export type RoutineTrigger =
@@ -4849,10 +4853,6 @@ export type ProjectItemType = 'document' | 'project' | 'chat';
  */
 export type RenameableEntityType = 'project' | 'chat';
 /**
- * A sort direction. Empty cells sort last either way.
- */
-export type SortDirection = 'ascending' | 'descending';
-/**
  * A layout as an op asks for it: a board or timeline may leave its title
  * out.
  */
@@ -4969,6 +4969,27 @@ export type UserToolResponseForSendEmailResponse =
   | 'Rejected'
   | {
       UserAction: SendEmailResponse;
+    };
+/**
+ * Choose an uploaded image, copy a public image, or restore the automatic logo.
+ */
+export type SetCompanyLogoRequest =
+  | {
+      /**
+       * The uploaded static image's id.
+       */
+      fileId: string;
+      source: 'file';
+    }
+  | {
+      /**
+       * Public HTTP(S) image URL. The server copies the bytes into static storage.
+       */
+      url: string;
+      source: 'public_url';
+    }
+  | {
+      source: 'automatic';
     };
 export type ToolEntityType =
   | 'document'
@@ -6443,7 +6464,7 @@ export interface ConfigureAgent {
    */
   harnessId?: string | null;
   /**
-   * Model id the agent's new sessions should use, as the runtime names it (e.g. `claude-sonnet-4-5`). Valid ids depend on the runtime. Omit to keep the current model.
+   * Model id the agent's new sessions should use, as the runtime names it (e.g. `claude-sonnet-5-5`). Valid ids depend on the runtime. Omit to keep the current model.
    */
   defaultModel?: string | null;
   /**
@@ -7104,9 +7125,13 @@ export interface CrmCompanySearchResponseItem {
    */
   description?: string | null;
   /**
-   * Logo URL resolved from the primary domain directory entry.
+   * Effective logo URL: custom static image, otherwise the primary domain logo.
    */
   iconUrl?: string | null;
+  /**
+   * Custom static image id, absent for an automatic logo.
+   */
+  customLogoFileId?: string | null;
   /**
    * Whether the company is hidden from CRM listings.
    */
@@ -8683,6 +8708,10 @@ export interface ToolPipeline {
    */
   fields: ToolField[];
   /**
+   * Saved views and current sort, shared by everyone using the view. All records is browser-local.
+   */
+  views: PipelineSavedView[];
+  /**
    * Its version now; pass as `baseVersion` to refuse an update if the
    * pipeline changed in between.
    */
@@ -8718,6 +8747,33 @@ export interface ToolField {
    * For monetary amounts, the field that stores this entry's currency code.
    */
   currencyField?: string | null;
+}
+/**
+ * A named view the pipeline's editors can sort for everyone using it.
+ */
+export interface PipelineSavedView {
+  /**
+   * Pass as viewId when changing this view's sort.
+   */
+  id: string;
+  /**
+   * Its name.
+   */
+  name: string;
+  /**
+   * Its current sort keys, first key first; empty uses the table's order.
+   */
+  sort: PipelineSortField[];
+}
+/**
+ * One field in a saved view's sort, first key first.
+ */
+export interface PipelineSortField {
+  /**
+   * An existing field name from the pipeline's fields, ignoring case.
+   */
+  field: string;
+  direction: SortDirection;
 }
 /**
  * Create a project — shown as a folder in the app UI. Documents, email threads, and other projects can be placed inside it.
@@ -9644,7 +9700,7 @@ export interface NewColumnDraft {
   options?: QuestionOption[];
 }
 /**
- * Change a CRM pipeline itself: rename it, share it with the team or make it private (owner only), add, rename or remove fields, and add, rename or remove stages and other select options. Stages are the options of the Stage field: to add a stage use addOptions on "Stage"; to rename one use renameOptions. Removing a field deletes its values from every entry, and removing a stage or option empties it on the entries holding it, so do that only when the user asked. New options go after the existing ones. Field changes apply together, all or nothing. Returns the pipeline with its fields as they are now.
+ * Change a CRM pipeline itself, including the sort of a saved view: rename it, share it with the team or make it private (owner only), add, rename or remove fields, and add, rename or remove stages and other select options. Stages are the options of the Stage field: to add a stage use addOptions on "Stage"; to rename one use renameOptions. Removing a field deletes its values from every entry, and removing a stage or option empties it on the entries holding it, so do that only when the user asked. New options go after the existing ones. Field changes apply together, all or nothing. Use viewSort with a saved view id from ListPipelines and existing field names to replace its sort, first key first; an empty sort clears it. Filters and layout stay unchanged. This changes the named view for everyone using it. All records is personal to the browser and cannot be sorted by this tool: say so plainly, and ask the user to choose or create a named view in the app. Do not claim All records changed. Returns the pipeline with its fields and saved views as they are now; check the returned sort before saying it saved.
  */
 export interface EditPipeline {
   /**
@@ -9683,6 +9739,10 @@ export interface EditPipeline {
    * Stages or other select options to delete.
    */
   removeOptions?: ToolRemoveOption[];
+  /**
+   * Replace the complete sort of one saved view, for everyone using it. Get its viewId and existing field names from ListPipelines. Empty sort clears it. All records (null viewId) cannot be changed here.
+   */
+  viewSort?: PipelineViewSortRequest | null;
 }
 /**
  * A field to rename.
@@ -9739,6 +9799,20 @@ export interface ToolRemoveOption {
    * The option to delete.
    */
   label: string;
+}
+/**
+ * Replace a saved view's sort; filters and layout stay as they are.
+ */
+export interface PipelineViewSortRequest {
+  /**
+   * A saved view id from the pipeline's views. Null means All records,
+   * which is browser-local and is refused with instructions to choose a named view.
+   */
+  viewId?: string | null;
+  /**
+   * The complete sort, first key first. An empty list clears it.
+   */
+  sort: PipelineSortField[];
 }
 /**
  * The pipeline after the change.
@@ -11010,6 +11084,14 @@ export interface GetCompanyResponse {
    * Short company description, when resolved.
    */
   description?: string | null;
+  /**
+   * Effective company logo URL.
+   */
+  iconUrl?: string | null;
+  /**
+   * Custom static image id, absent for an automatic logo.
+   */
+  customLogoFileId?: string | null;
   /**
    * The company's email domains, primary domain first.
    */
@@ -13510,7 +13592,7 @@ export interface NotificationItem {
   senderId?: string | null;
 }
 /**
- * List the user's CRM pipelines (deal pipelines, sales pipelines, hiring or partner pipelines) with their stages and fields. A pipeline holds entries (deals); each entry tracks one CRM company or contact and has its own fields, such as Stage, Outcome, Owner, Revenue and Revenue currency. Outcome is Open, Won, Lost or Declined independently of Stage: Declined is a deal the team turned down, closed but not lost, so leave it out of lost counts and win rates; monetary amounts use their paired currency field (USD by default). A generic pipeline has no `tracks`: its entries are free-form rows of fields, with no company or contact. Each pipeline lists its id, whether it tracks companies or contacts, the user's access, and its fields in order with their types; a select field lists its options, so Stage lists the pipeline's stages from first to last. Call this first whenever the user talks about deals, a pipeline, a stage, or moving a company or contact along, then use FindPipelineEntries, AddToPipeline and UpdatePipelineEntries with the returned pipelineId and field names. When the user names no pipeline and there is exactly one, use it; when several could match, ask which one.
+ * List the user's CRM pipelines (deal pipelines, sales pipelines, hiring or partner pipelines) with their stages and fields. A pipeline holds entries (deals); each entry tracks one CRM company or contact and has its own fields, such as Stage, Outcome, Owner, Revenue and Revenue currency. Outcome is Open, Won, Lost or Declined independently of Stage: Declined is a deal the team turned down, closed but not lost, so leave it out of lost counts and win rates; monetary amounts use their paired currency field (USD by default). A generic pipeline has no `tracks`: its entries are free-form rows of fields, with no company or contact. Each pipeline lists its id, whether it tracks companies or contacts, the user's access, and its fields in order with their types; a select field lists its options, so Stage lists the pipeline's stages from first to last. Call this first whenever the user talks about deals, a pipeline, a stage, or moving a company or contact along, then use FindPipelineEntries, AddToPipeline and UpdatePipelineEntries with the returned pipelineId and field names. Use EditPipeline with a returned saved view id to change its sort for everyone using that view. All records is a personal browser setting and is not a saved view; explain that limitation instead of claiming to change it. When the user names no pipeline and there is exactly one, use it; when several could match, ask which one.
  */
 export type ListPipelines = {};
 /**
@@ -16768,6 +16850,25 @@ export interface SendEmail {
    * uploaded file the user can view; together they may total 18 MB.
    */
   attachments?: EmailAttachment[];
+}
+/**
+ * Change a CRM company's logo. Use public_url to copy a public PNG, JPEG, GIF or WebP image (at most 2 MiB) into Macro storage; the image is not hotlinked. Use file for a completed static image upload you own, or automatic to reset to the company's resolved domain logo. Anyone who can edit the company may change its logo.
+ */
+export interface SetCompanyLogo {
+  /**
+   * Company id from ListCompanies or GetCompany.
+   */
+  companyId: string;
+  logo: SetCompanyLogoRequest;
+}
+/**
+ * Acknowledges the company whose logo changed.
+ */
+export interface SetCompanyLogoResponse {
+  /**
+   * The company id, resolved through any merge alias.
+   */
+  companyId: string;
 }
 /**
  * Set or update a property value on an entity. Tasks are targeted as entity_type='document'. Projects in the Tasks UI are entity_type='initiative'; entity_type='project' still means a folder. Initiatives share the Assignees, Status, Priority, Start Date and Due Date definitions below and their clearing behavior. Project Status accepts only Not Started (00000001-0000-0000-0002-000000000001), In Progress (...0002), and Completed (...0004); In Review and Canceled are task-only options. Provide the property_definition_id and exactly one value field matching the property's data type.

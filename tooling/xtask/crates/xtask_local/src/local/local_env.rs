@@ -235,6 +235,8 @@ impl LocalEnv {
     pub fn boot_stub_env(&self) -> BTreeMap<String, String> {
         let mut env = BTreeMap::new();
         self.boot_stubs.write(&mut env);
+        // Blank, so a developer's process env can turn the connector on.
+        env.extend(super::connector::defaults());
         env
     }
 }
@@ -831,6 +833,7 @@ impl BootStubEnv {
         // Local stacks run a computer fleet, so the agents worker that takes
         // back agent teammates of released computers is on.
         env.insert("COMPUTERS_AGENT_EFFECTS".into(), "true".into());
+        env.insert("TEAM_JOIN_NOTIFICATION_DELIVERY".into(), "false".into());
         // authentication_service's third-party OAuth/Stripe config. The Google
         // pair is the client the stack's Gmail emulator is given (see
         // google_emulator.rs); the FusionAuth kickstart only creates the
@@ -923,16 +926,6 @@ impl BootStubEnv {
         // (`anthropic::Config::dangrously_try_from_env`); a dummy satisfies the
         // loader, real model calls just fail.
         env.insert("ANTHROPIC_API_KEY".into(), "local-anthropic-key".into());
-        // the harness cognition module's MCP provider registry requires the
-        // pre-registered OAuth creds (Slack + GitHub) at boot.
-        env.insert(
-            "SLACK_MCP_CLIENT_ID".into(),
-            "local-slack-mcp-client".into(),
-        );
-        env.insert(
-            "SLACK_MCP_CLIENT_SECRET".into(),
-            "local-slack-mcp-secret".into(),
-        );
         // agent_harness_service serves this at `/.well-known/openai-apps-challenge`;
         // only OpenAI's verifier reads it.
         env.insert(

@@ -318,7 +318,7 @@ unified diff with **Back to conversation**; returning preserves the unsent draft
 The phone collection uses one measured floating header and one vertical list scroller. The scroller reserves the island row with top padding. Waiting on you, Favorites, and Conversations each contain their own normal in-flow heading and rows. Headings scroll with their sections instead of sticking over list content. Archived uses the same structure, with its heading immediately below the islands. Section gaps and padding own the spacing; the embedded empty panel does not add another scroller or top inset. All phone list headings and row-leading slots share the 24px line, including Waiting, Favorites, Conversations, and Archived. The rows share a fixed-width leading slot, so their icons and title text align.
 The phone list shows startable custom agents as bubbles, followed by the Waiting on you and Favorites cards, then the **Conversations** section and its remaining rows. The hamburger opens the shell's left navigation drawer with Conversations, Archived, an Agents row with New agent, and routines with their schedules and New routine. Custom agents appear only in the bubbles, not as drawer rows. Choosing a destination closes the drawer. The Agents roster and Routines list keep the hamburger when opened from this drawer; external links and other entry points retain Back. This choice follows the current history entry on Back and Forward. Archived keeps the hamburger, has no bubbles or Back button, and retains the dock and accessory composer. Conversation and archive totals appear only after all pages load. Empty views use the shared AI illustration without search or filter controls; **Start a conversation** focuses the existing composer. Tap a bubble to focus that composer with its agent selected. Long-press a row for entity actions; the quiet shared touch highlight spans the full row rather than a bright title-only button. Use the Agents composer or global create menu to start
 a conversation. Returning to the list and reopening the composer preserves the
-draft, attachments, agent, model, repository, and branch. Tap the model pill to open its card. Thinking and Speed change there without dismissal; tap the name to open the agent/model sheet. The sheet lists recent agent bubbles, Auto, Recent, Suggested, and More models. Suggested excludes Auto and Recent and appears only for matching frontier models. More models pushes a complete provider catalog in the same sheet. An agent card has a Model row that opens its runtime's models without changing the agent. Picking closes the sheet; Back returns to the card. Search filters all available models and agent names. Unavailable agents retain their existing connection action.
+draft, attachments, agent, model, repository, and branch. Tap the model pill to open its card. Thinking and Speed change there without dismissal; tap the name to open the agent/model sheet. The sheet lists recent agent bubbles, Auto, Recent, Suggested, and More models. Suggested has one row per model line (Opus, Sonnet, GPT Astra, ...) under its newest release's name, excludes Auto and Recent, and follows that line to newer releases; picking a release in More models pins it. More models pushes a complete provider catalog in the same sheet. An agent card has a Model row that opens its runtime's models without changing the agent. Picking closes the sheet; Back returns to the card. Search filters all available models and agent names. Unavailable agents retain their existing connection action.
 
 The floating mobile composer appears only on **Agents**; Home and other views
 keep their New action or their own reply/comment composer.
@@ -499,7 +499,8 @@ remain usable. Wait for named conversation buttons before selecting a session;
 the placeholders are decorative and cannot be focused. Reduced motion disables
 the shimmer.
 
-- On desktop the Agents sidebar lists the team's agent teammates in an
+- On desktop the Agents sidebar lists the agent teammates the viewer owns (their
+  creator while still on the team, else the team's owner) in an
   **Agents** section above the conversation lists (behind
   `enable-agent-teammates`): each row shows the teammate's face with a status
   badge (working, waiting on you, online, setting up, setup failed, offline,
@@ -523,8 +524,8 @@ the shimmer.
   last DM. The section's count leaves out agents not added yet. On a
   phone the section heads the Agents list and its rows and `+` open the DM,
   or the creator, as a page; for a viewer who can invite, that `+` is the
-  list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
-  not in Chat.
+  list's one create control (no **New agent** bubble beside it). Owned teammates' DMs are listed here,
+  while Chat's lists omit agent teammates' DMs.
 
 - If session creation fails, the session view shows **Unable to start this agent**
   with the service's reason. Repository access requires a GitHub connection to
@@ -701,7 +702,7 @@ the shimmer.
   **Auto** (sparkle, the sidebar's Agents icon) hides the agent, model, effort, and speed controls. On send, the
   input is briefly blocked (“Choosing Chat or Code…”) while `POST /agent-mode-choice` on the
   agent harness asks Cloudflare's Clef Flash whether the prompt needs a coding agent. Code
-  starts the user's most recently used coding agent (else the first that can start) with its default model and
+  starts the user's saved coding default (else the most recently used coding agent, else the first that can start) with the default's model or the agent's own and
   **Auto-detect** for the repository, not the saved default; Chat starts the chat agent with the same
   model Chat mode would use. If no coding agent can start, the prompt goes to Chat
   without asking; any failure or a 3s timeout also falls back to Chat. The session opens
@@ -716,7 +717,32 @@ the shimmer.
   over 200ms, with reduced-motion preferences respected. **Agent** and **Send**
   sit inside the input on the right.
   The unified trigger shows its provider or agent icon and name, a Thinking level only when it differs from the model default, and an accent speed glyph for Fast or Ultrafast. An agent's non-default model appears separately in muted text, followed by a pin when kept. Routine configuration always retains its model label.
-- When Auto is the selected model, tap its trigger to open the model list directly (the model sheet on phone). Picking a real model restores the card on the next open. Other models open their card first. This behavior is shared by Home, the full and compact Agents composers, and session composers. On desktop the card and model menu open 6px below the trigger, end-aligned, and flip above only when space requires it. Phone popovers and sheets retain their existing placement. Tap the name to reach search, recent agent bubbles, Auto, Recent models, Suggested, and More models. Suggested uses only fixed frontier matches, excludes Auto and Recent, shows at most five models, and hides when empty. Recent remembers five unique models per signed-in user. See all opens the full existing agent groups. More models opens an in-place complete provider page on desktop and the same pushed page inside the phone sheet. Search covers the full catalog. Desktop search takes focus; ArrowDown/ArrowUp enter matching rows. Escape returns directly to the card, then dismisses it. On desktop, picking returns to the card; on phone it closes the sheet. An agent's Model row opens a separate provider-grouped page without changing the agent; a single-model runtime keeps a fixed row.
+- **Defaults** (`enable-conversation-defaults`). A user can save one Chat and
+  one Code default, each a model (on Macro, or on the row's agent) or an agent
+  (which fixes where it runs, on its own model), from Settings → Agents →
+  Defaults or from the selector card. A default's model is saved as its
+  release channel (`channel:<id>`), so it follows the line's newest release: a
+  new conversation starts on the model the channel resolves to then, and the
+  Defaults picker leads with the channels (Suggested) under the model each runs
+  on now. Only a model outside every channel is saved as its id. A model id
+  saved before this (one since retired read through `RETIRED_MODELS` first)
+  reads as its channel. New conversations on the Agents
+  page, Home, the phone composer and Cmd+K start on the mode's default, and
+  replace the remembered last agent, last Macro model and kept pin while one is
+  saved; with none saved those still decide. A pick in the selector lasts one
+  conversation: after a send the next one starts on the default again. The
+  card's last row (new-conversation hosts only, not session composers,
+  Cmd+K or routines) reads `Use this for every new chat?` with **Set as
+  default** when none is saved, `Your default` with **Change** (Settings →
+  Agents → Defaults) on it, and `Default: <name>` with **Use default** and **Set as
+  default** after a swap. A default that can't start falls back for the
+  conversation and says why under the composer and in the card: an agent
+  deleted or unshared (Macro, or the last agent used), an agent whose machine
+  or Cursor is unavailable, or a model the catalog no longer lists or the plan
+  doesn't include (the agent's own model, with **Upgrade** for a paid model).
+  Saving: `GET`/`PUT /agent-defaults` on the agent harness; the selector traces
+  it as `agents.model_selector.set_default`.
+- When Auto is the selected model, tap its trigger to open the model list directly (the model sheet on phone). Picking a real model restores the card on the next open. Other models open their card first. This behavior is shared by Home, the full and compact Agents composers, and session composers. On desktop the card and model menu open 6px below the trigger, end-aligned, and flip above only when space requires it. Phone popovers and sheets retain their existing placement. Tap the name to reach search, recent agent bubbles, Auto, Recent models, Suggested, and More models. Suggested shows one row per release channel in the catalog, named after its newest model, excludes Auto and Recent, lists every line the catalog has, and hides when empty; a Suggested pick follows the channel to newer releases at send time, and a pick in More models pins that release. A running session stays on its model: on an older release its own row is checked and the channel row offers the newer one. Recent remembers five unique models per signed-in user. See all opens the full existing agent groups. More models opens an in-place complete provider page on desktop and the same pushed page inside the phone sheet. Search covers the full catalog, with matching channel rows first. Desktop search takes focus; ArrowDown/ArrowUp enter matching rows. Escape returns directly to the card, then dismisses it. On desktop, picking returns to the card (a host that opens on the list, Settings → Agents → Defaults, closes instead); on phone it closes the sheet. An agent's Model row opens a separate page without changing the agent: the runtime's release channels under Suggested (Cursor's Opus, Sonnet, Sol, ... under their newest names), then every release grouped by provider. A channel pick checks only its Suggested row and a pinned release only its own row; a search lists the matching channels before the matching releases. A channel the runtime's list cannot resolve, because the list failed to load, does not send. A single-model runtime keeps a fixed row.
   The popover is the card surface, without a second padded frame. Card content has 8px padding on desktop and 12px on phone, with 8px between the name row and fields. The Model-row and Speed controls match the name button's height, horizontal padding, text and icon sizing. Agent Model rows keep a 6px left inset on desktop or 10px on phone and no right inset; Thinking label rows keep the matching inset on both sides; the visible slider spans the content edges, while its own container padding bounds the thumb's travel. The phone thumb retains an invisible 44px hit target. Provider logos sit one spacing step closer to names than Thinking levels, and names and Thinking values share their type size. Desktop selection pages use 400px width and a content-sized, capped scroll region.
   Search is separated from the first section by a parent-owned 24px desktop gap or 16px phone gap. The search input fills its field on desktop and phone with normal text line-height. The phone search row does not initiate sheet dragging, so tapping, focusing, and selecting text keep the sheet open. Empty search shows a centered search icon, **No matches for “query”**, and a **Clear search** pill on every selection page. The pill clears the query and restores field focus; ArrowDown reaches it and Enter activates it. The phone card unmounts while its sheet is open, so keyboard viewport changes cannot reposition a hidden card. Navigation, hidden or detached triggers, outside taps, and Escape dismiss the selector; its portals retain the list composer's expanded interaction state. Open selector controls own keyboard dismissal, so touching their portaled card, sheet, or search does not blur the editor through the composer's outside-touch handler. The composer stays expanded through the closing transition and final focus handoff; afterward it remains expanded only if focus returns inside it. Repository, branch, and Add controls use the same focus-scope lifetime, including overlapping settings handoffs.
   Auto has its own heading-free section between the agents and model groups, including on More models, agent-model pages, and matching search results. Every section groups its heading and rows in one container; parent gaps provide 24px from the agents' names to Auto and 16px between model sections, without child layout margins. Each row in More models carries its provider logo; provider headings are text-only. Agent identities reuse the Agents view's circular, surface-1 avatars with muted glyphs. Returning from a phone sheet waits until its closing focus trap retires before showing the card again.
@@ -759,7 +785,13 @@ the shimmer.
   A check identifies the selected model, including a configured default.
   Escape returns directly to the card, then dismisses it.
   Disconnected Cursor offers **Connect Cursor**, opening Settings → Agents → Machines.
-  An unavailable paired machine retains its connection action and Offline badge.
+  An unavailable paired machine retains its connection action and Offline badge;
+  its Model row lists the catalog the machine last reported, which a release
+  channel resolves against and which never retires a kept model.
+  On a paired machine, Claude Code's aliases (`opus[1m]`, `sonnet`, `haiku`)
+  are the channels' rows and are sent as they are, named for the release
+  their description gives ("Opus 5 (1M context)"); `default` is not a
+  channel. Codex's slugs (`gpt-6-astra`) follow their channel by version.
   The same badge appears in the `@` menu, where offline agents cannot be mentioned at all
   (clicking or pressing Enter leaves the menu open and inserts nothing).
   The built-in sandbox and paired macrod machines are not offered here.
@@ -2620,8 +2652,9 @@ Every model control — production chat, the agent composer, running sessions,
 and the default-model fields in Settings — is the same `ModelCatalogPicker`: a
 searchable popover on desktop and a searchable `Choose a model` bottom sheet on
 touch devices, both with **Suggested** first and the complete provider catalog
-behind **More models**. Tapping or choosing a model applies it and closes the
-menu. Locked models stay listed, dimmed with a lock, and open the upgrade flow.
+behind **More models**. Its Suggested lists the newest release of each model
+line in the catalog; a default saved in Settings is that concrete release.
+Tapping or choosing a model applies it and closes the menu. Locked models stay listed, dimmed with a lock, and open the upgrade flow.
 
 On phones, the chat model control appears as a provider icon while the software
 keyboard is open. Its accessible name is `Choose model, <model name>`.
@@ -2765,6 +2798,12 @@ Google for paid Macro users. Carbon becomes eligible on December 1, 2026 UTC.
 Any conversation can switch to Neon or Carbon, including one another model
 replied in or one that was compacted. If a saved Neon or Carbon selection
 becomes unavailable, choose another model before sending.
+
+The catalog is off unless the `agent-harness-service` Doppler config sets
+both `ENABLE_GEMINI_4_MODELS=true` and `GOOGLE_GEMINI_FRONTIER_API_KEY`; it is
+always off locally. The service reads them only at startup, so restart it
+after changing either. When Neon or Carbon is missing from the picker, check
+those two values in that environment first.
 
 To verify, start a Macro conversation as a free user with a previously saved
 paid-model preference: the composer should show Gemini and send that model.
@@ -3063,7 +3102,7 @@ tasks · 3 projects", "Jira import finished"). The row never shows the
 report's error text. The row stays on one line and
 truncates on phones.
 
-The desktop Agents sidebar New menu offers Conversation, Work agent, Coding agent, and Routine, with short descriptions. Conversation opens the existing composer; Work agent and Coding agent open the agent editor with that kind preselected, including when a runtime setup page was previously open. Routine opens its unsaved composer. Canceling creation returns to the existing management flow.
+The desktop Agents sidebar New menu offers Conversation, Work agent, Coding agent, and Routine. Conversation opens the existing composer; Work agent and Coding agent open the agent editor with that kind preselected, including when a runtime setup page was previously open. Routine opens its unsaved composer. Canceling creation returns to the existing management flow.
 
 
 ## Explicit memory and activity

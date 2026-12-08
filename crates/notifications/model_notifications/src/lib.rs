@@ -28,7 +28,8 @@ pub use metadata::{
     NotificationTitle, PasswordAccessRequestedMetadata, PingAgent, PingMessage, PingMetadata,
     ReminderMetadata, RepliedToDocumentCommentThreadMetadata, RequestedAccessLevel,
     RoutineRunFinishedMetadata, RoutineRunOutcome, RuntimeAccessRemovedMetadata, StoppedAgent,
-    TaskAssignedMetadata, channel_message_without_reply_quotes,
+    TaskAssignedMetadata, TeamMemberJoinMethod, TeamMemberJoinedMetadata,
+    channel_message_without_reply_quotes,
 };
 pub use unsubscribe::UserUnsubscribe;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -272,6 +273,8 @@ define_notif_event!(
         /// A runtime's owner removed the user's access to it, and agents of
         /// theirs living there stopped.
         RuntimeAccessRemoved(RuntimeAccessRemovedMetadata),
+        /// A new member joined a team the recipient administers.
+        TeamMemberJoined(TeamMemberJoinedMetadata),
     }
 );
 
@@ -313,6 +316,7 @@ impl NotificationTitle for NotifEvent {
             NotifEvent::NewEmail(new_email_metadata) => new_email_metadata.format_title(sender_id),
             NotifEvent::InboxReauthRequired(m) => m.format_title(sender_id),
             NotifEvent::CrmEmailSharingChanged(m) => m.format_title(sender_id),
+            NotifEvent::TeamMemberJoined(m) => m.format_title(sender_id),
             NotifEvent::InviteToTeam(_) => Err(report!("not implemented")),
             NotifEvent::TaskAssigned(task_assigned_metadata) => {
                 task_assigned_metadata.format_title(sender_id)
@@ -391,6 +395,7 @@ impl NotificationTitle for NotifEvent {
             NotifEvent::NewEmail(new_email_metadata) => new_email_metadata.format_body(sender_id),
             NotifEvent::InboxReauthRequired(m) => m.format_body(sender_id),
             NotifEvent::CrmEmailSharingChanged(m) => m.format_body(sender_id),
+            NotifEvent::TeamMemberJoined(m) => m.format_body(sender_id),
             NotifEvent::InviteToTeam(_) => Err(report!("not implemented")),
             NotifEvent::TaskAssigned(task_assigned_metadata) => {
                 task_assigned_metadata.format_body(sender_id)

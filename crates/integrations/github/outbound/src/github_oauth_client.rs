@@ -1,14 +1,14 @@
 //! Github Oauth Client implementation of the [`GithubOauth`] port.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use reqwest::{
-    StatusCode,
-    header::{HeaderMap, RETRY_AFTER},
-};
-use upstream_error::{UpstreamError, UpstreamFailure};
+use reqwest::{StatusCode, header::HeaderMap};
+use upstream_error::UpstreamFailure;
 
 use super::pull_request_metadata::fetch_pull_request_metadata;
+use super::throttling::{
+    response_text, throttling, transport_error, unexpected, unexpected_response, upstream,
+};
 
 use github_core::{
     models::{
@@ -28,86 +28,8 @@ mod merge_options;
 mod test;
 
 const GITHUB_API_BASE_URL: &str = "https://api.github.com";
-/// GitHub's name in error messages users see.
-const GITHUB: &str = "GitHub";
 const USER_AGENT: &str = "Macro-Auth-Service";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-
-fn upstream(failure: UpstreamFailure) -> GithubError {
-    GithubError::Upstream(UpstreamError {
-        service: GITHUB,
-        failure,
-    })
-}
-
-/// A request that got no usable answer from GitHub.
-fn transport_error(error: reqwest::Error) -> GithubError {
-    tracing::error!(error=?error, "request to github failed");
-    upstream(UpstreamFailure::from_transport(&error))
-}
-
-/// GitHub throttling. A 429, or a 403 that carries `Retry-After`, exhausts
-/// `x-ratelimit-remaining` (primary limit), or says it hit a secondary rate
-/// limit, which GitHub may send without either header; any other 403 is a
-/// real refusal.
-/// See https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
-fn throttling(status: StatusCode, headers: &HeaderMap, body: &str) -> Option<UpstreamFailure> {
-    let quota_exhausted = headers
-        .get("x-ratelimit-remaining")
-        .is_some_and(|remaining| remaining == "0");
-    let throttled = status == StatusCode::TOO_MANY_REQUESTS
-        || (status == StatusCode::FORBIDDEN
-            && (headers.contains_key(RETRY_AFTER)
-                || quota_exhausted
-                || body.to_ascii_lowercase().contains("secondary rate limit")));
-    // `x-ratelimit-reset` is when the primary quota refills, so it only says
-    // when to retry once that quota is spent.
-    throttled.then(|| UpstreamFailure::RateLimited {
-        retry_after: upstream_error::retry_after(headers)
-            .or_else(|| quota_exhausted.then(|| rate_limit_reset(headers)).flatten()),
-    })
-}
-
-/// How long until `x-ratelimit-reset`, a Unix time in seconds.
-fn rate_limit_reset(headers: &HeaderMap) -> Option<Duration> {
-    let reset: u64 = headers
-        .get("x-ratelimit-reset")?
-        .to_str()
-        .ok()?
-        .parse()
-        .ok()?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
-    Some(Duration::from_secs(reset.saturating_sub(now)))
-}
-
-/// A response the call did not expect: GitHub throttling or failing is
-/// upstream; anything else is ours to look into.
-async fn unexpected_response(response: reqwest::Response, context: &str) -> GithubError {
-    let status = response.status();
-    let headers = response.headers().clone();
-    let body = response_text(response).await;
-    unexpected(status, &headers, body, context)
-}
-
-/// [`unexpected_response`] for a call that already read the body.
-fn unexpected(status: StatusCode, headers: &HeaderMap, body: String, context: &str) -> GithubError {
-    let failure = throttling(status, headers, &body)
-        .or_else(|| UpstreamFailure::from_status(status, headers));
-    match failure {
-        Some(failure) => {
-            tracing::error!(status=%status, body=%body, context, "github is failing");
-            upstream(failure)
-        }
-        None => GithubError::Internal(anyhow::anyhow!("{context} (status {status}): {body}")),
-    }
-}
-
-async fn response_text(response: reqwest::Response) -> String {
-    response
-        .text()
-        .await
-        .unwrap_or_else(|_| "unknown error".to_string())
-}
 
 /// Github email information from /user/emails endpoint
 #[derive(Debug, serde::Deserialize)]

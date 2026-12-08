@@ -823,6 +823,20 @@ impl CompaniesRepositoryImpl {
         .map_err(|e| CrmError::StorageLayerError(e.into()))
     }
 
+    /// Apply a 15 s transaction-local statement timeout only when the caller
+    /// has not set one, preserving any explicit caller timeout.
+    pub(super) async fn set_default_statement_timeout(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ) -> Result<(), CrmError> {
+        sqlx::query!(
+            "SELECT set_config('statement_timeout', CASE WHEN current_setting('statement_timeout') = '0' THEN '15s' ELSE current_setting('statement_timeout') END, true)"
+        )
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(())
+    }
+
     /// Hold the existing team alive through manual or consented email writes.
     /// A create that finds it gone refuses with [`team_gone`].
     /// Record availability is independent of mailbox contribution consent.
@@ -2285,10 +2299,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        sqlx::query!("SET LOCAL statement_timeout = '15s'")
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::set_default_statement_timeout(&mut tx).await?;
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
 
         if !email_sync {
@@ -2393,10 +2404,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        sqlx::query!("SET LOCAL statement_timeout = '15s'")
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::set_default_statement_timeout(&mut tx).await?;
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
         if hidden {
             let preserves_email = sqlx::query_scalar!(
@@ -2476,14 +2484,6 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         } else {
-            // Bound the new team history work while preserving a caller's timeout.
-            sqlx::query!(
-                "SELECT set_config('statement_timeout', CASE WHEN current_setting('statement_timeout') = '0' THEN '15s' ELSE current_setting('statement_timeout') END, true)"
-            )
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
             // Serialize with additive deal copies before taking the company row lock.
             sqlx::query!("SELECT pg_advisory_xact_lock(1413824845, 2)")
                 .execute(&mut *tx)
@@ -2620,6 +2620,41 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             return Err(CrmError::CompanyNotFoundForTeam);
         }
 
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, fields(%company_id), err)]
+    async fn set_company_custom_logo(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        file_id: Option<uuid::Uuid>,
+        actor: &str,
+        include_hidden: bool,
+    ) -> Result<(), CrmError> {
+        let updated = sqlx::query_scalar!(
+            r#"
+            UPDATE crm_companies
+            SET custom_logo_file_id = $3
+            WHERE id = $1 AND team_id = $2
+              AND EXISTS (
+                  SELECT 1 FROM team_user
+                  WHERE team_id = $2 AND user_id = $4
+                    AND (crm_access OR team_role <> 'member')
+                    AND (NOT crm_companies.hidden OR ($5 AND team_role <> 'member'))
+              )
+            RETURNING id
+            "#,
+            company_id,
+            team_id,
+            file_id,
+            actor,
+            include_hidden,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| CrmError::StorageLayerError(error.into()))?;
+        updated.ok_or(CrmError::CompanyNotFoundForTeam)?;
         Ok(())
     }
 
@@ -2893,7 +2928,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         team_id: &uuid::Uuid,
         user_id: &str,
         company_ids: &[uuid::Uuid],
-        hidden: Option<bool>,
+        hidden: crm_core::companies_repo::CrmCompanyHiddenFilter,
         search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
@@ -2924,11 +2959,13 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // pg_soup_repo/expanded/by_cursor.rs. NULL = first page.
         let cursor_ts = cursor.as_ref().map(|c| c.last_sort_ts);
         let cursor_id = cursor.as_ref().map(|c| c.last_id.to_string());
+        let hidden_param = hidden.as_sql_param();
 
         // Rows arrive contiguous per company with the primary domain first.
-        // `$5` (`hidden`) defaults to visible-only when `NULL`; the
-        // admin/owner role check for `Some(true)` is enforced upstream
-        // in soup's axum router.
+        // `$5` (`hidden_param`): `Some(false)` = active only, `Some(true)` =
+        // archived only, `None` = both on explicit-id branches (browse branches
+        // always default `NULL` to `FALSE`). Admin/owner role checks are
+        // enforced upstream in `CrmService::list_companies_for_soup`.
         let query = sqlx::query_file_as!(
             CompanySoupRow,
             "src/companies_repo/list_companies_for_soup.sql",
@@ -2936,7 +2973,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             company_ids,
             limit,
             sort_method_str,
-            hidden,
+            hidden_param,
             cursor_ts,
             cursor_id,
             user_id,
@@ -2969,7 +3006,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?
         };
 
-        Ok(fold_company_soup_rows(rows))
+        fold_company_soup_rows(rows)
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -3343,14 +3380,12 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .begin()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        sqlx::query!("SET LOCAL statement_timeout = '15s'")
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::set_default_statement_timeout(&mut tx).await?;
         let rows = sqlx::query!(
             r#"
             SELECT
                 c.id                AS "company_id!",
+                c.custom_logo_file_id AS "custom_logo_file_id?",
                 c.team_id           AS "company_team_id!",
                 c.email_sync        AS "company_email_sync!",
                 c.hidden            AS "company_hidden!",
@@ -3383,7 +3418,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 d.domain            AS "domain?",
                 d.created_at        AS "domain_created_at?",
                 COALESCE(c.custom_name, dd.name) AS "display_name?",
-                dd.description      AS "dir_description?"
+                dd.description      AS "dir_description?",
+                dd.icon_url         AS "dir_icon_url?"
             FROM crm_companies c
             LEFT JOIN crm_domains d ON d.company_id = c.id
             LEFT JOIN crm_domain_directory dd
@@ -3416,6 +3452,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // the directory.
         let name = first.display_name.clone();
         let description = first.dir_description.clone();
+        let custom_logo_file_id = first.custom_logo_file_id;
+        let icon_url = company_logo_url(custom_logo_file_id, first.dir_icon_url.clone())?;
 
         let mut company = CrmCompany {
             id: first.company_id,
@@ -3454,6 +3492,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         };
 
         Ok(Some(CrmCompanyWithContacts {
+            icon_url,
+            custom_logo_file_id,
             company,
             name,
             description,
@@ -3652,5 +3692,24 @@ fn team_gone<Mark>(import: Option<&Mark>) -> CrmError {
     match import {
         Some(_) => CrmError::ImportTeamChanged,
         None => CrmError::CrmDisabledForTeam,
+    }
+}
+
+/// Resolve only after company access has admitted the row. Static image bytes
+/// use the same unguessable-id model as channel and profile pictures.
+pub(crate) fn company_logo_url(
+    file_id: Option<uuid::Uuid>,
+    automatic: Option<String>,
+) -> Result<Option<String>, CrmError> {
+    match file_id {
+        Some(id) => {
+            let base = service_urls::StaticFilePublicUrl::new()
+                .map_err(|error| CrmError::StorageLayerError(error.into()))?;
+            Ok(Some(format!(
+                "{}/file/{id}",
+                base.as_ref().trim_end_matches('/')
+            )))
+        }
+        None => Ok(automatic),
     }
 }

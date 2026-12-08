@@ -10,6 +10,7 @@
 
 use super::*;
 use ai_toolset::{RequestSchema, SearchableTool, ToolResult, ToolSetError};
+use futures::StreamExt as _;
 use std::pin::Pin;
 use std::sync::Mutex;
 use {

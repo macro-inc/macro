@@ -2,6 +2,7 @@ use super::*;
 use agent_session_core::model::{SessionStatus, session_owner_user};
 use axum::body::Body;
 use axum::http::{Request, header};
+use bot_id::BotId;
 use chrono::Utc;
 use rootcause::Report;
 use std::sync::{Arc, Mutex};
@@ -1787,6 +1788,7 @@ async fn an_external_open_carries_its_instructions() {
     );
 }
 
+mod agent_defaults;
 mod coding_preferences;
 mod log_credentials;
 mod owned_purge;

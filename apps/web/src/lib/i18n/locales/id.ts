@@ -420,12 +420,6 @@ export default {
     guideProject: 'Kelompokkan tugas terkait untuk tujuan bersama.',
     guideTag:
       'Beri label pada pekerjaan agar dapat diatur dan difilter di semua proyek.',
-    guideConversation: 'Mulai percakapan dengan agen yang sudah ada.',
-    guideWorkAgent:
-      'Buat asisten dengan petunjuk dan akses ke ruang kerja Macro Anda.',
-    guideCodingAgent:
-      'Buat agen yang bekerja di harness coding yang terhubung.',
-    guideRoutine: 'Siapkan agen untuk berjalan sesuai jadwal berulang.',
     guideCompany:
       'Lacak organisasi, orang-orangnya, dan hubungan Anda dengannya.',
     guideContact:
@@ -912,7 +906,6 @@ export default {
     findATime: 'Cari waktu untuk bertemu',
     chooseMeeting: 'Pilih rapat',
     noEvents: 'Tidak ada acara yang dapat dipesan saat ini.',
-    minutes: { other: '{{count}} menit' },
     macroCall: 'Panggilan Macro',
     videoMeeting: 'Rapat video',
     meeting: 'Rapat',

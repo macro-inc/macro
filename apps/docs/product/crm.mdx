@@ -20,9 +20,11 @@ Members who opt in feed the same Customers. Two people emailing someone at one c
 
 ## Companies and people
 
-Companies show their website logo when available, with a building icon when it is missing or cannot load.
+Companies show their website logo when available, with a building icon when it is missing or cannot load. To change it, open the company, press its logo, and choose **Upload logo** or **Replace logo**. Choose **Reset to automatic** to use its website logo again. Anyone who can edit the company can change its logo for the team.
 
-**Companies** lists every visible company and its **Last Interaction**. A company's deals, each with its stage, owner, and revenue, are its entries in [pipelines](#pipelines). Earlier company deal values move into your team's **Company deals** pipeline. Until copied, you can still read them on the company. Archived companies keep those values private until you restore them.
+Through MCP, ask your agent to set the company's logo from a public image URL or reset it to automatic. Logos can be PNG, JPG, WebP, or GIF images up to 2 MiB; URL imports save a copy in Macro. With the SDK, call `company.setLogoFromUrl(url)` or `company.resetLogo()`. For a local image, upload it with `macro.images.upload(bytes, { fileName, contentType })`, then pass the returned image to `company.setLogo(image)`.
+
+**Companies** lists every visible company and its **Last Interaction**. A company's deals, each with its stage, owner, and revenue, are its entries in [pipelines](#pipelines). Earlier company deal values move into your team's **Company deals** pipeline. Until copied, the company shows them read-only under **Properties**. Archived companies keep those values private until you restore them.
 
 **Settings → CRM → Default stages for new pipelines** lists the stages a new pipeline starts with. An admin can **Customize** them: rename a stage, drag it into a new order, **Add** one, or delete one. **Reset to defaults** goes back to Macro's stages. These changes never reach a pipeline you already created. To change a pipeline's stages, edit its **Stage** field.
 
@@ -34,7 +36,7 @@ A company's or person's page has **Ask Macro**, **Share**, and **Copy link** in 
 
 To keep a person's LinkedIn profile with them, open the person and press **Add LinkedIn** under **Record details**, then paste their profile link, such as `linkedin.com/in/name`. The **LinkedIn** button at the top of their page then opens the profile, and so does **Open LinkedIn** when you hover their name or email address elsewhere in Macro. Only profile links are accepted, not company pages or other sites. **Edit LinkedIn** and **Remove LinkedIn** are beside the link.
 
-To add a phone number, open **Record details** and press **Add phone**. Include the country code. You can add up to ten numbers, edit them, or remove them. **Call** beside a number in the person's header or hover card opens your device's calling app. On a phone, open **Show details** to edit numbers. Merging people keeps their distinct phone numbers.
+To add a phone number, open **Record details** and press **Add phone**. Choose a country code if needed (it defaults to your region), then type the local number, or paste an international number starting with `+` or `00` to switch the country automatically. You can add up to ten numbers, edit them, or remove them. **Call** beside a number in the person's header or hover card opens your device's calling app. On a phone, open **Show details** to edit numbers. Merging people keeps their distinct phone numbers.
 
 Contact CSV imports recognize **Phone**, **Phone number**, **Mobile**, **Mobile phone**, **Work phone**, and **Telephone**. These columns fill the person's numbers; separate several numbers with semicolons. Include country codes. An invalid number is left out.
 
@@ -84,7 +86,11 @@ A sales pipeline moves companies from a first conversation to a demo to a custom
 
 **Pipelines** in the sidebar lists the ones you can open. **New pipeline** sets the name, whether it tracks **Companies** or **Contacts**, and **Share with my team**. **Create pipeline** adds it. **Add deal** adds a company. **Add contact** adds a person. **Table** is the other layout. Cells, columns, and views work the same way as in a database.
 
-Use **Sort** or a table column's menu to choose the order. **All records** keeps your filters and sort for that pipeline in the current browser when you leave and come back, including after a reload. Named views save their settings for everyone who can open the pipeline.
+Use **Sort** or a table column's menu to choose the order. **All records** keeps your filters and sort for that pipeline in the current browser when you leave and come back, including after a reload. Named views save their settings for everyone who can open the pipeline. If a view is busy, a notice asks you to try again in a moment. Ask Macro can change or clear the sort of a named view you can edit, using the fields already in that pipeline. Tell it which pipeline and view to change. This keeps the view's filters and layout, and changes its order for everyone using it. Ask Macro cannot change your personal **All records** settings; choose or create a named view first.
+
+Company pipelines include **Last Interaction**, matching the Companies list. It tracks the latest eligible incoming or outgoing email interaction recorded by CRM. A manually created company starts with its creation time until a later email updates it. This does not track pipeline edits, tasks, notes, or calls. Choose **Sort → Last Interaction → Descending** for newest first, or use the field in **Filter**.
+
+Existing company pipelines gain this column when opened. Its values are read-only; you can rename or delete the column. Deleting it keeps it removed. When you cannot open a company record, its value is blank and sorting and filtering treat it as empty.
 
 To tell apart several deals for the same company, add a **Projects** column: **Add column**, then **Change type → Projects**. Each deal's **Project** then picks one of your task projects, and the company's **Pipelines** card shows it too. The project lists the deal under **Referenced by**. No pipeline gets the column until someone adds it.
 
@@ -94,7 +100,7 @@ Company and person headers show **Team**: everyone on your team with CRM access 
 
 An admin or owner can **Archive** a company or person. Archived records leave members' lists and search; admins and owners can find them with the **Archived** filter. Archiving a company also archives its people and stops its email sharing. **Restore** brings back the company and all its people, including people archived individually. Email sharing resumes unless a company domain is blocked for the team.
 
-**Blocked domains** in **Settings → CRM** keeps threads with those domains or their subdomains out of everyone's shared email. Any member can add a domain; only admins and owners can remove one. An archived company's domain offers **Open company** so an admin can restore it first. A company with blocked email shows **Email blocked**; select it to open CRM settings. A person with a legacy email exclusion also shows **Email blocked**. That exclusion stays scoped to the person’s addresses and does not block everyone using the same email provider. **My blocked domains** applies only to your mailbox; a teammate's copy can still be shared. One blocked participant excludes the whole thread, including past and future messages.
+**Blocked domains** in **Settings → CRM** keeps threads with those domains or their subdomains out of everyone's shared email. Any member can add a domain; only admins and owners can remove one. An archived company's domain offers **Open company** so an admin can restore it first. A company with blocked email shows **Email blocked**; select it to open **Settings → CRM → Blocked domains**, with the add field ready. A person with a legacy email exclusion also shows **Email blocked**. That exclusion stays scoped to the person’s addresses and does not block everyone using the same email provider. **My blocked domains** applies only to your mailbox; a teammate's copy can still be shared. One blocked participant excludes the whole thread, including past and future messages.
 
 @mentioning a company or contact does not share it. See [Mentions](/concepts/mentions#what-happens-when-you-mention).
 

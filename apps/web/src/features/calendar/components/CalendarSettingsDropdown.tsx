@@ -135,13 +135,30 @@ export function createCalendarSettingsControls() {
   };
 }
 
-type CalendarSettingsControls = ReturnType<
-  typeof createCalendarSettingsControls
->;
+export interface CalendarSettingsMenuControls {
+  calendarView: {
+    displaySettings: {
+      showWeekends: boolean;
+      weekStartsOn: CalendarWeekStart;
+      timeFormat: CalendarTimeFormat;
+    };
+  };
+  weekStartLabel: () => string;
+  timeFormatLabel: () => string;
+  changeShowWeekends: (showWeekends: boolean) => void;
+  changeWeekStartsOn: (weekStartsOn: CalendarWeekStart) => void;
+  changeTimeFormat: (timeFormat: CalendarTimeFormat) => void;
+  accounts: () => CalendarAccount[];
+  runAccountAction: (account: CalendarAccount) => void;
+  connectAnotherAccount: () => void;
+  turnOffTarget: () => TurnOffCalendarTarget | null;
+  clearTurnOffTarget: () => void;
+}
 
 function DesktopCalendarSettings(props: {
-  controls: CalendarSettingsControls;
+  controls: CalendarSettingsMenuControls;
   sidebar?: boolean;
+  triggerRef?: (element: HTMLButtonElement) => void;
 }) {
   const controls = props.controls;
   const calendarView = controls.calendarView;
@@ -149,6 +166,7 @@ function DesktopCalendarSettings(props: {
   return (
     <Dropdown placement={props.sidebar ? 'top-end' : 'bottom-end'}>
       <Dropdown.Trigger
+        ref={props.triggerRef}
         variant="ghost"
         size={props.sidebar ? 'md' : 'icon-lg'}
         class={
@@ -310,15 +328,27 @@ function DesktopCalendarSettings(props: {
  * Calendar display settings menu. The turn-off confirmation lives outside the
  * menu so it survives the menu closing on select.
  */
-export function CalendarSettingsDropdown(props: { sidebar?: boolean }) {
-  const controls = createCalendarSettingsControls();
+export function CalendarSettingsDropdown(props: {
+  sidebar?: boolean;
+  /** Override for tests; production callers read from calendar contexts. */
+  controls?: CalendarSettingsMenuControls;
+}) {
+  const controls = props.controls ?? createCalendarSettingsControls();
+  let trigger: HTMLButtonElement | undefined;
 
   return (
     <>
-      <DesktopCalendarSettings controls={controls} sidebar={props.sidebar} />
+      <DesktopCalendarSettings
+        controls={controls}
+        sidebar={props.sidebar}
+        triggerRef={(element) => {
+          trigger = element;
+        }}
+      />
       <TurnOffCalendarDialog
         target={controls.turnOffTarget()}
         onClose={controls.clearTurnOffTarget}
+        returnFocus={() => trigger}
       />
     </>
   );
