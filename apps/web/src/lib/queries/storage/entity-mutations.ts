@@ -236,28 +236,42 @@ export async function trashEntity(
   onDeletion?: OnSoupDeletion,
   trace?: TraceContext
 ) {
+  const session = queryAccountSession();
+  const generation = cacheSessionGeneration.capture();
+  const isCurrent = () =>
+    session === queryAccountSession() &&
+    cacheSessionGeneration.isCurrent(generation);
   try {
     await deleteEntity(entity, trashGraphqlEntity, onDeletion, trace);
   } catch (error) {
-    if (!(await forgetRefusedMissingDocument(entity, error, onDeletion)))
+    if (
+      !(await forgetRefusedMissingDocument(
+        entity,
+        error,
+        onDeletion,
+        isCurrent
+      ))
+    )
       throw error;
   }
 }
 
+/** Only for the account and cache that sent the trash: a sign-out or account
+ * switch while it ran leaves the refusal for the caller. */
 async function forgetRefusedMissingDocument(
   entity: EntityRefInput,
   error: unknown,
-  onDeletion: OnSoupDeletion | undefined
+  onDeletion: OnSoupDeletion | undefined,
+  isCurrent: () => boolean
 ): Promise<boolean> {
-  if (entity.type !== 'DOCUMENT') return false;
+  if (entity.type !== 'DOCUMENT' || !isCurrent()) return false;
   const refused = [...MISSING_DOCUMENT_CODES, ...REFUSED_DOCUMENT_CODES].some(
     (code) => thrownResultErrorHasCode(error, code)
   );
   if (!refused) return false;
   const access = await readDocumentDeleteAccess(String(entity.id));
-  return (
-    access.kind === 'missing' && (await forgetMissingEntity(entity, onDeletion))
-  );
+  if (access.kind !== 'missing' || !isCurrent()) return false;
+  return forgetMissingEntity(entity, onDeletion);
 }
 
 const MISSING_DOCUMENT_CODES = new Set(['NOT_FOUND', 'GONE']);

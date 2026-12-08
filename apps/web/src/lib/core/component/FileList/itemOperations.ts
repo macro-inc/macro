@@ -127,6 +127,7 @@ export async function deleteItem(
     // row first also proves the session is still signed in.
     if (access.kind === 'refused' && !(await removeHistoryItem(itemType, id)))
       return false;
+    if (session !== queryAccountSession()) return false;
     const forgotten = await forgetMissingEntity(
       { type: 'DOCUMENT', id },
       onGraphqlDeletion
