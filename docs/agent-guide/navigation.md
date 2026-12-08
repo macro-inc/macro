@@ -1772,10 +1772,10 @@ only ran its agent opens its session when clicked or on Enter; Shift opens it
 in another split. **Back to routines** returns to the list in the same pane.
 
 The apps chip in New routine (**Add apps**) and **Add connection** under
-**Connections** on a routine's page open the app picker: search the Pipedream catalog and pick the apps the
+**Connections** on a routine's page open the app picker: search the available app catalog and pick the apps the
 routine's **Ask AI** step needs, on top of the agent's own. Each picked app
 shows **Connected**, or **Not connected** with a **Connect** button that opens
-Pipedream Connect, for the routine owner. Until every listed app is connected
+browser consent for the routine owner. Until every listed app is connected
 the composer names the rest (**Connect Notion, which this routine requires.**)
 and Overview does not save; the server rejects the save too. A run whose app
 was disconnected later fails before a session opens, and the failed run in

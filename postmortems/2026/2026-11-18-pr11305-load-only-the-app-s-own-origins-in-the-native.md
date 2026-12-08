@@ -7,7 +7,6 @@ crates:
   - "web"
 paths:
   - "apps/web/AGENTS.md"
-  - "apps/web/src/lib/core/pipedream/connect-ui.ts"
   - "apps/web/tauri/navigation_plugin/src/lib.rs"
   - "apps/web/tauri/navigation_plugin/src/tests.rs"
   - "apps/web/tauri/src-tauri/src/lib.rs"
@@ -15,10 +14,13 @@ paths:
   - "apps/web/tauri/src-tauri/tauri.android.conf.json"
   - "apps/web/tauri/src-tauri/tauri.ios.conf.json"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
 # fix(desktop): load only the app's own origins in the native webviews
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#11305](https://github.com/macro-inc/macro/pull/11305), merged 2026-11-18.
 
@@ -32,7 +34,7 @@ The Tauri navigation plugin allowed an exception for the connection page, and th
 
 ## Fix
 
-Limit native webview navigation to app-owned origins. Use the system browser for the connector flow in `lib/core/pipedream/connect-ui.ts`.
+Limit native webview navigation to app-owned origins. Use the system browser for the connector flow in the retired connector’s `connect-ui.ts`.
 
 ## How it was found
 

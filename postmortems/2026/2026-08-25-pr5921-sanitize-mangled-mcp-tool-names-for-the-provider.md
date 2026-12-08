@@ -5,21 +5,20 @@ date: 2026-08-25
 area: "mcp"
 crates:
   - "mcp_client"
-  - "pipedream_mcp"
   - "src"
 paths:
   - "Cargo.lock"
   - "crates/mcp_client/Cargo.toml"
   - "crates/mcp_client/src/domain/service/toolset.rs"
   - "crates/mcp_client/src/domain/service/toolset/test.rs"
-  - "crates/pipedream_mcp/Cargo.toml"
-  - "crates/pipedream_mcp/src/domain/service/toolset.rs"
-  - "crates/pipedream_mcp/src/domain/service/toolset/test.rs"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
 # fix(mcp): sanitize mangled MCP tool names for the provider pattern
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#5921](https://github.com/macro-inc/macro/pull/5921), merged 2026-08-25.
 

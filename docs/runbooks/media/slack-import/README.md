@@ -8,7 +8,6 @@ Captured from the local web app on October 9, 2026.
 - [Flow recording](slack-import-flow.mp4): the chooser, archive upload, back navigation,
   and channel-only authorization handoff.
 
-The recording stops at Pipedream authorization. Live Slack discovery and import
-are not demonstrated: the development connection requires a signed-in Pipedream
-account. The automated Connections tests cover authorization completion,
+The recording stops at hosted authorization. Live Slack discovery and import
+are not demonstrated: the development connection requires a signed-in account. The automated Connections tests cover authorization completion,
 discovery, and submitting only selected channels.

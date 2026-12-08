@@ -38,8 +38,7 @@ python tooling/scripts/consolidate-agent-config.py --config dev --apply
 The same script accepts `--config prd` for an explicitly authorized production
 cutover. It keeps existing harness keys, including explicit empty values, fills missing integration values,
 and preserves the original public MCP and integration callback origins.
-It restores the existing Pipedream webhook URL from the cognition config, including
-its secret query parameter. Public URLs do not change when the process moves.
+Public URLs do not change when the process moves.
 Preserve the preview SSH host key and MCP credential encryption key; replacing
 them breaks pinned clients and stored credentials.
 The cognition CloudFront signer setting must retain its Secrets Manager

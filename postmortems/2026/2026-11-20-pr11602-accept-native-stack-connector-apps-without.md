@@ -1,6 +1,6 @@
 ---
 pr: 11602
-title: "fix(agents): accept native-stack connector apps without Pipedream"
+title: "fix(agents): accept native-stack connector apps without the hosted connector provider"
 date: 2026-11-20
 area: "agents"
 crates:
@@ -15,24 +15,27 @@ paths:
   - "crates/bots/src/domain/service.rs"
   - "services/document_storage_service/src/server.rs"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
-# fix(agents): accept native-stack connector apps without Pipedream
+# fix(agents): accept native-stack connector apps without the hosted connector provider
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#11602](https://github.com/macro-inc/macro/pull/11602), merged 2026-11-20.
 
 ## Symptom
 
-Saving an agent with a specific native connector app could return HTTP 503 on a host without Pipedream configuration.
+Saving an agent with a specific native connector app could return HTTP 503 on a host without the hosted connector provider configuration.
 
 ## Root cause
 
-The app catalog verified every selected slug against Pipedream, including native connector overlays.
+The app catalog verified every selected slug against the hosted connector provider, including native connector overlays.
 
 ## Fix
 
-Check the overlay catalog first in `mcp_app_catalog.rs` and verify remaining slugs through Pipedream. Wire the overlay lookup into document storage and the ConfigureAgent tool.
+Check the overlay catalog first in `mcp_app_catalog.rs` and verify remaining slugs through the hosted connector provider. Wire the overlay lookup into document storage and the ConfigureAgent tool.
 
 ## How it was found
 

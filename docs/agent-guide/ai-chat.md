@@ -82,19 +82,17 @@ load, and a turn stopped before the agent said anything show no time.
 ## Connecting an app from an agent session
 
 When existing tools cannot handle a request, agent sessions can use
-`DiscoverConnectors` to search Pipedream by app name and inspect an app's actual
-tool list. Expand the discovery row to see the results. An app name alone does
-not establish that the requested action is supported.
+`DiscoverConnectors` to search the available catalog by app name and inspect
+an app's actual tool list. Expand the discovery row to see the results. An app name alone does
+not establish that the requested action is supported. With `macro-connect` on,
+the catalog includes the connector service's apps and native integrations; with
+it off, only native integrations are available.
 
 For a suitable unconnected app, the assistant offers **Connect <app>**. Clicking
 it asks the server how to connect (`POST /connectors/app/{slug}/connect`) and
-follows the answer: the embedded connect dialog over the agent transcript on
-web, or a consent page in a new tab, and the session continues once the server
-records the connection. In
-native apps, consent opens in the system browser, which returns to Macro on its
-own after authorization (**Return to Macro** is the fallback link). The waiting
-dialog's **Done** asks the server to record an account the flow created, and callbacks
-from canceled or expired attempts cannot resume the agent. After the
+opens the returned consent URL in a browser tab on web or the system browser
+in native apps. The session continues once the server records the connection;
+canceled or expired attempts cannot resume the agent. After the
 backend verifies and registers the connection, the agent session sends a visible
 continuation message in the same conversation. Before that message reaches the
 agent, the harness hands the live session its permitted connector servers again
@@ -558,8 +556,8 @@ the shimmer.
 
   To recreate Slack channels, open **Settings → Integrations → Slack → Import
   channels** (or **Connections → Slack** from the Agents workspace). The card
-  appears only for a connected, enabled Pipedream Slack account. Click **Find
-  channels** (or **Refresh** on subsequent visits), then wait for discovery and
+  appears only for a connected, enabled Slack account with import support.
+  Click **Find channels** (or **Refresh** on subsequent visits), then wait for discovery and
   member checks to update live. Search by name, purpose, or Slack channel id;
   archived channels stay hidden until **Show archived** is checked. Select
   individual channels or **Select all visible**, then click **Import 1 channel**
@@ -890,8 +888,7 @@ the shimmer.
   Coding agents show **Describe what you want to build**; phones keep the short
   **Message Macro AI** placeholder. Type `@` for
   mentions and `/` for skills and connections. The **Connections** section lists enabled native
-  servers and Pipedream connectors, preferring the native connection when both
-  provide the same tools. Selecting one inserts its name as plain text
+  servers and available connected apps. Selecting one inserts its name as plain text
   (`Linear MCP `) to steer the model toward those tools. Loading and failed
   connection reads have distinct states; disabled connections are omitted.
   See the slash menu on [desktop](media/ai-chat/slash-connections-desktop.png)
@@ -2742,8 +2739,9 @@ agent's instructions or settings on the user's behalf. `ListAgents` returns ever
 agent the user can manage with its current instructions, runtime, model, channel
 scope, connected apps, permission choice, and coding/chat mode; `ConfigureAgent`
 patches only the fields it is given. Code mode hides both; the skill there
-uses `macro.agents.list()` and `Agent.update()` in `ExecuteCode`. A selected MCP app slug must be a real
-Pipedream app; an invented slug is rejected and the agent is left unchanged.
+uses `macro.agents.list()` and `Agent.update()` in `ExecuteCode`. A selected MCP
+app slug must belong to an available catalog app; an invented slug is rejected
+and the agent is left unchanged.
 Instructions are replaced whole, so the skill
 has the agent edit the current text and send the complete result. Changes reach
 sessions opened afterwards; running sessions keep the instructions they started

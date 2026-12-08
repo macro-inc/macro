@@ -20,15 +20,17 @@ paths:
   - "crates/connectors/src/domain/resolve.rs"
   - "crates/connectors/src/domain/service.rs"
   - "crates/connectors/src/lib.rs"
-  - "crates/connectors/src/outbound/pipedream/api.rs"
   - "crates/github/src/domain/service/link.rs"
   - "crates/github/src/outbound/pg_github_repo.rs"
   - "services/authentication_service/src/api/internal/github_access_token.rs"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
 # fix(agents): look up the GitHub link only for GitHub MCP requests
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#12134](https://github.com/macro-inc/macro/pull/12134), merged 2026-11-25.
 

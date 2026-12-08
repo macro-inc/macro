@@ -15,7 +15,7 @@ memory).
 | --- | --- | --- |
 | Account, seat, invite | `crates/ai/teammates/team_agents`, auth service `/team_agents` | The agent's Macro user, its team seat (included, not billed), its API key, and the invite UI under Settings → Team. Its computer is free too (teams on a paid plan only); its AI usage is billed as before. |
 | Email mailbox | `crates/ai/teammates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; new mail wakes the agent (`mail.received`, waking a hibernated computer); deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
-| Connected apps | `crates/integrations/connectors` in document cognition | Held under the agent's own account; each is removed when the agent is removed, before it leaves the team: Pipedream and Connect grants are revoked (a refusal fails the removal for a retry), a GitHub link is unlinked, a native server's stored tokens are deleted. |
+| Connected apps | `crates/integrations/connectors` in document cognition | Held under the agent's own account; each is removed when the agent is removed, before it leaves the team: Connector grants are revoked (a refusal fails the removal for a retry), a GitHub link is unlinked, a native server's stored tokens are deleted. |
 | Computer | `crates/ai/teammates/hosted_runtimes` (#10186) | Buys and runs the computer. A computer linked to an agent (`agent_user_id`) is created from the agent image (`macro-box-agent`, `macro.box.agentMode`). |
 | Enrollment | `crates/ai/teammates/hosted_runtimes` + `crates/ai/teammates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and its Anthropic gateway access. The key and repo token rotate with each generation. |
 | Repository | `crates/ai/teammates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). Deleted when the agent is removed; the account stays deactivated. |
@@ -179,7 +179,8 @@ updater refuses (`liveBehaviorDiffersFromHead`).
 
 ## Connected apps
 
-A teammate's owner connects apps (the connector catalog: Pipedream) and remote MCP servers for it in Macro, through
+A teammate's owner connects apps (the connector service's catalog, plus
+Macro's own integrations) and remote MCP servers for it in Macro, through
 `/teammates/{account}/connectors` (the `/connectors` routes, for an account
 its inviter manages while they are on its team; never a program, and never
 the teammate itself, which `/connectors` refuses). The connections are stored under the teammate's own

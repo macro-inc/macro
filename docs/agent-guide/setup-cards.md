@@ -14,8 +14,11 @@ The button opens a dialog listing that category's apps (Files: Notion, Google
 Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, ClickUp,
 GitHub, Trello, monday.com; Customers: HubSpot, Attio, Salesforce, Close,
 Airtable). A disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
-server's answer: a consent page in a new tab (the row flips to connected when
-the app regains focus) or the embedded connect dialog inside the import dialog.
+server's consent URL in a browser tab, or the system browser in native apps.
+The row flips to connected when the app regains focus. With `macro-connect` on,
+the catalog includes the connector service's apps and native integrations; with
+it off, only native integrations are available. Apps absent from the catalog
+are unavailable.
 GitHub links the Macro GitHub account. A connected row shows a check and, when
 the server says its connection can be imported from (`importAvailable`),
 **Import** (`Import from <App>`). The ClickUp row shows only while the
@@ -36,11 +39,10 @@ the server says its connection can be imported from (`importAvailable`),
   importer (`ImportFromAttio`) with “Import my Attio CRM into Macro.”, read
   through Attio's REST API on the user's Attio connection: companies, people, and deals in one
   "Attio deals" pipeline (deals only when the workspace turned them on).
-  Connecting Attio goes through Pipedream, and only a connection naming its
-  Attio account offers Import: the import checks it still reads the same
-  Attio account before staging. An Attio connection made through
-  Attio's own MCP server before that shows as a custom server and does not
-  count for Attio. Asana opens the
+  Attio is offered when the connector service supports it, and only a
+  connection that names its Attio account offers Import: the import checks it
+  still reads the same Attio account before staging. A custom MCP server does
+  not count as an Attio app connection. Asana opens the
   workspace importer (`ImportFromAsana`) the same way only for users with
   `enable-asana-import` on (off everywhere, dev included); for everyone else
   its row stays an agent-led import through Asana's connector tools. With the

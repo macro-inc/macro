@@ -419,10 +419,10 @@ beside it opens the new channel dialog instead. The card is
 the shared connector-import card (see
 [Import from connected apps](setup-cards.md#import-from-connected-apps)) and is
 visible to team admins and owners when Slack archive import is enabled. It
-opens the shared import dialog: a **Slack** row connects through Pipedream,
+opens the shared import dialog: a **Slack** row connects through the available connector,
 then **Import from Slack** hands channel picking to an agent chat in a split,
 and **Import with history** closes it and opens the archive upload below. Without
-an available Slack connector (Slack's Pipedream app is dev-only), the card opens
+an available Slack connector, the card opens
 the archive upload directly. **Dismiss import from slack** hides the card for
 that user on every device (see
 [Dismissing cards](setup-cards.md#dismissing-cards)); successful archive imports (including partial
@@ -435,7 +435,7 @@ The dialog offers **Import with history** (recommended) and **Import channels
 without history**. The first needs a ZIP export provided by a Slack workspace
 owner or admin; its upload screen links to Slack's export instructions. Files
 and attachments are excluded. The second opens a dedicated channel import flow:
-it reuses an enabled Pipedream Slack connection or requests authorization, then
+it reuses an enabled Slack connection with import support or requests authorization, then
 automatically discovers public channels. Select channels and click **Import N
 channels** to create their names and matching Macro teammates. It requires no
 Slack admin role, but workspace app-approval policies still apply. Neither method

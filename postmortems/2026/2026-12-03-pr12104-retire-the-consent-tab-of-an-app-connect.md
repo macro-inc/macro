@@ -7,15 +7,16 @@ crates:
   - "web"
 paths:
   - "apps/web/AGENTS.md"
-  - "apps/web/src/lib/core/pipedream/oauth-popup.test.ts"
-  - "apps/web/src/lib/core/pipedream/oauth-popup.ts"
   - "apps/web/src/lib/queries/connectors/connect.test.ts"
   - "apps/web/src/lib/queries/connectors/connect.ts"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
 # fix(connectors): retire the consent tab of an app connect
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#12104](https://github.com/macro-inc/macro/pull/12104), merged 2026-12-03.
 
@@ -37,7 +38,7 @@ An end-to-end run left the tab open, and a Chromium reproduction recorded `Secur
 
 ## Prevention
 
-`apps/web/src/lib/core/pipedream/oauth-popup.test.ts` and `apps/web/src/lib/queries/connectors/connect.test.ts` cover opener selection and tab retirement.
+The retired connector’s `oauth-popup.test.ts` and `apps/web/src/lib/queries/connectors/connect.test.ts` cover opener selection and tab retirement.
 
 ## Prior art
 

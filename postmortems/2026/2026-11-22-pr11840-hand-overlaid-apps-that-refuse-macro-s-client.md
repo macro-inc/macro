@@ -1,6 +1,6 @@
 ---
 pr: 11840
-title: "fix(connectors): hand overlaid apps that refuse Macro's client back to Pipedream"
+title: "fix(connectors): hand overlaid apps that refuse Macro's client back to the hosted connector provider"
 date: 2026-11-22
 area: "connectors"
 crates:
@@ -10,10 +10,13 @@ paths:
   - "crates/connectors/src/outbound/overlays/test.rs"
   - "crates/macro_db_client/migrations/20261122192418_overlays_that_refuse_registration.sql"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
-# fix(connectors): hand overlaid apps that refuse Macro's client back to Pipedream
+# fix(connectors): hand overlaid apps that refuse Macro's client back to the hosted connector provider
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#11840](https://github.com/macro-inc/macro/pull/11840), merged 2026-11-22.
 

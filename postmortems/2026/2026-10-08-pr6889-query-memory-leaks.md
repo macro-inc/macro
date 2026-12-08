@@ -66,7 +66,6 @@ paths:
   - "apps/web/src/lib/queries/messages/timeline.ts"
   - "apps/web/src/lib/queries/notification/user-notifications.ts"
   - "apps/web/src/lib/queries/onboarding.ts"
-  - "apps/web/src/lib/queries/pipedream-connectors.ts"
   - "apps/web/src/lib/queries/preview/preview.ts"
   - "apps/web/src/lib/queries/properties/definitions.ts"
   - "apps/web/src/lib/queries/properties/entity.ts"
@@ -96,10 +95,13 @@ paths:
   - "apps/web/src/lib/queries/team/teams.ts"
   - "apps/web/src/lib/queries/user-api-keys/user-api-keys.ts"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
 # fix: query memory leaks
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#6889](https://github.com/macro-inc/macro/pull/6889), merged 2026-10-08.
 

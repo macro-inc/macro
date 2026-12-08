@@ -8,7 +8,6 @@ crates:
   - "import"
   - "mcp_select"
   - "mcp_service"
-  - "pipedream_mcp"
   - "src"
 paths:
   - "Cargo.lock"
@@ -18,18 +17,19 @@ paths:
   - "crates/import/src/domain/service/test.rs"
   - "crates/mcp_select/src/lib.rs"
   - "crates/mcp_select/src/test.rs"
-  - "crates/pipedream_mcp/src/domain/ports.rs"
-  - "crates/pipedream_mcp/src/outbound/api.rs"
   - "deny.toml"
   - "docs/AGENT_GUIDE/surfaces.md"
   - "services/mcp_service/Cargo.toml"
   - "services/mcp_service/src/config.rs"
   - "services/mcp_service/src/context.rs"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
 # fix(import): restore Notion and Linear tools in agent contexts
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#7913](https://github.com/macro-inc/macro/pull/7913), merged 2026-10-12.
 
