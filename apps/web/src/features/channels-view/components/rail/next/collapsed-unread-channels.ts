@@ -3,11 +3,12 @@ import {
   soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { isChannelEntity } from '@entity';
+import { type ChannelEntity, isChannelEntity } from '@entity';
 import { registerChannelListNotificationRefresh } from '@queries/channel/by-ids';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
-import { type Accessor, createEffect, on } from 'solid-js';
+import { keepEqualItems } from '@core/util/compareUtils';
+import { type Accessor, createEffect, createMemo, on } from 'solid-js';
 import { channelTypesShownBy } from '../../../core/channel-types';
 
 const UNREAD_CHANNEL_FILTERS = defineQueryFilters({
@@ -87,6 +88,13 @@ export function useCollapsedUnreadChannels(
       { defer: true }
     )
   );
-  return () =>
-    queryReadyGate(query) ? query.data.entities.filter(isChannelEntity) : [];
+  // Several of the rail's lists read this; filter once per page change.
+  return createMemo<readonly ChannelEntity[]>(
+    (previous) =>
+      keepEqualItems(
+        previous,
+        queryReadyGate(query) ? query.data.entities.filter(isChannelEntity) : []
+      ),
+    []
+  );
 }

@@ -1,4 +1,4 @@
-export function setEquals<T>(a: Set<T>, b: Set<T>): boolean {
+export function setEquals<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
   if (a.size !== b.size) return false;
   for (const item of a.values()) {
     if (!b.has(item)) return false;
@@ -123,4 +123,23 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 
   // Primitives that aren't equal (already handled by ===)
   return false;
+}
+
+/**
+ * Keep the previous object for each item whose ID and value are unchanged,
+ * and the previous list when no item changed. Lists rebuilt from several
+ * sources often hold equal copies of the same records; keeping the objects
+ * lets readers that compare by identity skip unchanged items.
+ */
+export function keepEqualItems<T extends { id: string }>(
+  previous: readonly T[],
+  next: readonly T[]
+): readonly T[] {
+  if (previous === next) return previous;
+  const previousById = new Map(previous.map((item) => [item.id, item]));
+  const items = next.map((item) => {
+    const kept = previousById.get(item.id);
+    return kept !== undefined && deepEqual(kept, item) ? kept : item;
+  });
+  return arrayEquals(items, previous) ? previous : items;
 }

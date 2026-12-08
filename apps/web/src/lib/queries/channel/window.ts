@@ -1,4 +1,8 @@
-import { arrayEquals } from '@core/util/compareUtils';
+import {
+  arrayEquals,
+  keepEqualItems,
+  setEquals,
+} from '@core/util/compareUtils';
 import { type ChannelEntity, isChannelEntity } from '@entity';
 import {
   type Accessor,
@@ -189,7 +193,7 @@ type WindowChunk = {
 
 export type ChannelWindowResult = {
   /** Records of the window's IDs, kept current while they are in it. */
-  channels: Accessor<ChannelEntity[]>;
+  channels: Accessor<readonly ChannelEntity[]>;
   /**
    * The last record of each ID that left a chunk, newest first and at most a
    * thousand, so a row that scrolled away keeps its place, and one moving to
@@ -407,26 +411,44 @@ export function useChannelWindow(
 
   onCleanup(disposeAll);
 
-  const channels = createMemo(() =>
-    chunks().flatMap((chunk) => chunk.channels())
+  // Each lookup writes its records to the cache, which re-emits every chunk
+  // and the lists that share those channels. Keep the previous records,
+  // lists and sets while their values hold, so readers rerun only on change.
+  const channels = createMemo<readonly ChannelEntity[]>(
+    (previous) =>
+      keepEqualItems(
+        previous,
+        chunks().flatMap((chunk) => chunk.channels())
+      ),
+    []
   );
   const liveIds = createMemo(
-    () => new Set(chunks().flatMap((chunk) => chunk.ids()))
+    () => new Set(chunks().flatMap((chunk) => chunk.ids())),
+    new Set(),
+    { equals: setEquals }
   );
   // Rows read these once each, so each set is built once per change.
   const pendingIds = createMemo<ReadonlySet<string>>(
-    () => new Set(chunks().flatMap((chunk) => chunk.pending()))
+    () => new Set(chunks().flatMap((chunk) => chunk.pending())),
+    new Set(),
+    { equals: setEquals }
   );
   const failedIds = createMemo<ReadonlySet<string>>(
-    () => new Set(chunks().flatMap((chunk) => chunk.failed()))
+    () => new Set(chunks().flatMap((chunk) => chunk.failed())),
+    new Set(),
+    { equals: setEquals }
   );
-  const unavailableIds = createMemo<ReadonlySet<string>>(() => {
-    const live = liveIds();
-    return new Set([
-      ...chunks().flatMap((chunk) => chunk.missing()),
-      ...retainedMissing().filter((id) => !live.has(id)),
-    ]);
-  });
+  const unavailableIds = createMemo<ReadonlySet<string>>(
+    () => {
+      const live = liveIds();
+      return new Set([
+        ...chunks().flatMap((chunk) => chunk.missing()),
+        ...retainedMissing().filter((id) => !live.has(id)),
+      ]);
+    },
+    new Set(),
+    { equals: setEquals }
+  );
   return {
     channels,
     // A record goes once a settled lookup no longer returns its channel.
@@ -436,7 +458,7 @@ export function useChannelWindow(
       return retainedRows().filter(
         (row) => !returned.has(row.id) && !unavailable.has(row.id)
       );
-    }),
+    }, [], { equals: arrayEquals }),
     pendingIds,
     failedIds,
     unavailableIds,
