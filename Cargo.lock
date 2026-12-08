@@ -6141,6 +6141,7 @@ dependencies = [
  "calendar_scheduling_outbound",
  "chrono",
  "connection_gateway_client",
+ "doppler-config",
  "email_api_client_core",
  "email_api_client_outbound",
  "email_db_client",
@@ -18258,6 +18259,7 @@ dependencies = [
  "http 1.4.0",
  "hyper 1.9.0",
  "hyper-util",
+ "macro_config",
  "macro_tower_layers",
  "nom 8.0.0",
  "opentelemetry",
@@ -18267,6 +18269,7 @@ dependencies = [
  "prost-types 0.14.3",
  "rcgen",
  "rustls",
+ "serde_json",
  "strum 0.27.2",
  "sync_wrapper",
  "thiserror 2.0.18",
@@ -25709,6 +25712,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 name = "slack_import_worker"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "aws-sdk-s3",
  "aws-sdk-sqs",
  "bot_id",
@@ -25717,6 +25721,7 @@ dependencies = [
  "channels_outbound",
  "chrono",
  "datastore_env_vars",
+ "doppler-config",
  "entity_access_core",
  "entity_access_outbound",
  "import_core",
@@ -31974,9 +31979,14 @@ name = "xtask_doppler_bins"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "doppler-config",
  "guppy",
+ "rcgen",
+ "rustls",
  "serde",
  "serde_json",
+ "tokio",
+ "x509-parser",
  "xtask_graph",
 ]
 
