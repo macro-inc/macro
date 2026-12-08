@@ -16,6 +16,7 @@ import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import {
   DIFFS_TAG_NAME,
+  type FileDiffMetadata,
   type FileDiffOptions,
   Virtualizer,
 } from '@pierre/diffs';
@@ -238,12 +239,17 @@ function Stack(props: DiffListProps) {
   // A long diff takes seconds to highlight, so a worker does it: the stack
   // holds the shared pool while it has one, and a long body waits for the
   // pool to start, then highlights in it, or on the main thread if it failed.
-  const hasLongDiff = createMemo(() =>
-    view
-      .entries()
-      .some(
-        (entry) => entry.diff !== undefined && needsLineWindowing(entry.diff)
-      )
+  // Once held, the pool stays for the stack's life: a new patch empties the
+  // entries until it is parsed, which must not restart the workers.
+  const hasLongDiff = createMemo<boolean>(
+    (held) =>
+      held ||
+      view
+        .entries()
+        .some(
+          (entry) => entry.diff !== undefined && needsLineWindowing(entry.diff)
+        ),
+    false
   );
   const diffWorkers = createMemo(() =>
     hasLongDiff() ? useDiffViewWorkers() : undefined
@@ -253,10 +259,12 @@ function Stack(props: DiffListProps) {
     const state = diffWorkers()?.();
     return state?.kind === 'ready' ? state.pool : undefined;
   };
+  const diffWaitsForWorkers = (diff: FileDiffMetadata) =>
+    workersStarting() && needsLineWindowing(diff);
   const waitsForWorkers = (path: string) => {
     if (!workersStarting()) return false;
     const diff = view.entries().find((entry) => entry.file.path === path)?.diff;
-    return diff !== undefined && needsLineWindowing(diff);
+    return diff !== undefined && diffWaitsForWorkers(diff);
   };
   const diffHandles = new Map<string, PierreFileDiffHandle>();
   let anchoredPath: string | undefined;
@@ -282,6 +290,8 @@ function Stack(props: DiffListProps) {
   const checkJump = () => {
     if (!jump || !anchoredPath || !diffReveal.visible(anchoredPath)) return;
     if (props.reveal?.()?.path === anchoredPath) return;
+    // A long body's skeleton is not the file yet; its render resizes the card.
+    if (waitsForWorkers(anchoredPath)) return;
     endJump();
   };
   onCleanup(() => endJump('cancelled'));
@@ -640,7 +650,7 @@ function Stack(props: DiffListProps) {
                           <Show when={entry.diff}>
                             {(diff) => (
                               <Show
-                                when={!waitsForWorkers(path())}
+                                when={!diffWaitsForWorkers(diff())}
                                 fallback={<BodySkeleton path={path()} />}
                               >
                                 <PierreFileDiff
