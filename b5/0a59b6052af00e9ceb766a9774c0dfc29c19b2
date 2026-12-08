@@ -1,0 +1,19 @@
+Cargo.lock
+  s_02b491a4e3be3f::t_bc240c5b11fe26 7819-7820
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b50a59b6052af00e9ceb766a9774c0dfc29c19b2",
+  "prompts": {},
+  "sessions": {
+    "s_02b491a4e3be3f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fccfe8c9-364c-48d7-b09b-8aa6b5b4464a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
