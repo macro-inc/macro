@@ -1,6 +1,6 @@
 ---
 pr: 14886
-title: "fix(event-stream): stop DSS consumers fetching and decoding unused Kafka topics"
+title: "fix(event-stream): stop fetching unused Kafka topics and move event streams out of DSS"
 date: 2026-12-08
 area: "event-stream"
 crates:
@@ -27,7 +27,7 @@ severity: internal
 source: written
 ---
 
-# fix(event-stream): stop DSS consumers fetching and decoding unused Kafka topics
+# fix(event-stream): stop fetching unused Kafka topics and move event streams out of DSS
 
 [#14886](https://github.com/macro-inc/macro/pull/14886).
 
@@ -41,7 +41,7 @@ Document-storage service CPU rose about 1.8x when the release with #10696 rolled
 
 ## Fix
 
-The live stream consumer assigns only the topics its switches leave on and reassigns when one flips (a topic switched off forgets its position). Every consumer sets `fetch.min.bytes` 64 KiB and `fetch.wait.max.ms` 100. Webhook ingestion skips, before decoding, records of topics ingested only as public events when no webhook names any of their events, and commits skipped offsets in batches.
+The live stream consumer assigns only the topics its switches leave on and reassigns when one flips (a topic switched off forgets its position). Every consumer sets `fetch.min.bytes` 64 KiB and `fetch.wait.max.ms` 100. Webhook ingestion skips, before decoding, records of topics ingested only as public events when no webhook names any of their events, and commits skipped offsets in batches. The live stream endpoints and both consumers moved from the document-storage service into their own `event_stream_service` (two tasks), routed from the gateway's `/dss/events/*` paths, so their Kafka work no longer loads document storage.
 
 ## How it was found
 
