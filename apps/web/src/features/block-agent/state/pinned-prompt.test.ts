@@ -1,0 +1,72 @@
+import type { FoldedMessage } from '@service-agent-fold/generated/types';
+import { describe, expect, it } from 'vitest';
+import { isAboveView, latestPrompt } from './pinned-prompt';
+
+const message = (
+  turn: number,
+  author: FoldedMessage['author'],
+  text: string
+): FoldedMessage => ({
+  agentSessionId: '019a0000-0000-7000-8000-000000000001',
+  key: `${turn}:${author.kind}`,
+  turn,
+  author,
+  parts: text ? [{ kind: 'text', text }] : [],
+  requestId: null,
+  stop: null,
+  pending: false,
+  segments: [],
+  phase: null,
+  postedAt: null,
+});
+
+const person = { kind: 'user' as const, userId: 'macro|owner@example.com' };
+const nobody = { kind: 'user' as const, userId: null };
+const agent = { kind: 'agent' as const };
+
+describe('latestPrompt', () => {
+  it('returns the newest prompt as one plain line', () => {
+    const prompt = latestPrompt([
+      message(1, person, 'first ask'),
+      message(1, agent, 'answer'),
+      message(2, person, '**Fix** the\n\n- login `bug`'),
+      message(2, agent, 'working on it'),
+    ]);
+    expect(prompt?.message.turn).toBe(2);
+    expect(prompt?.text).toBe('Fix the login bug');
+  });
+
+  it('skips notifications nobody sent and prompts without text', () => {
+    const prompt = latestPrompt([
+      message(1, person, 'the real ask'),
+      message(
+        2,
+        nobody,
+        '<system_notification source="github">CI passed</system_notification>'
+      ),
+      message(3, person, ''),
+    ]);
+    expect(prompt?.message.turn).toBe(1);
+  });
+
+  it('has nothing to pin before anyone prompts', () => {
+    expect(latestPrompt([message(1, agent, 'hello')])).toBeUndefined();
+  });
+});
+
+describe('isAboveView', () => {
+  const keys = ['a', 'b', 'c'];
+
+  it('is true once the view starts below the prompt', () => {
+    expect(isAboveView(keys, 'a', 'b')).toBe(true);
+  });
+
+  it('is false while the prompt is the first visible row or below it', () => {
+    expect(isAboveView(keys, 'b', 'b')).toBe(false);
+    expect(isAboveView(keys, 'c', 'a')).toBe(false);
+  });
+
+  it('is false without a laid-out view', () => {
+    expect(isAboveView(keys, 'a', undefined)).toBe(false);
+  });
+});

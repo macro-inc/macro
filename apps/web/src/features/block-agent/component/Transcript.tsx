@@ -22,7 +22,9 @@ import { SessionEventRow } from '../components/session-event-row';
 import { useAgentSession } from '../context/AgentSessionContext';
 import type { AgentMessageTarget } from '../core/search-location';
 import { isLiveTurn, liveTurnMessage } from '../state/live-turn';
+import { isAboveView, latestPrompt } from '../state/pinned-prompt';
 import { timelineNotifications } from '../state/session-notifications';
+import { PinnedPrompt } from '../ui/PinnedPrompt';
 import { WorkingLine } from '../ui/WorkingLine';
 import { Message } from './AgentMessage';
 import { ReplyToSelection } from './ReplyToSelection';
@@ -110,6 +112,25 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
       ...(runtimeRefusal() ? [refusalKey()] : []),
     ];
   });
+  // The prompt the reply below answers, pinned once it scrolls out of view so
+  // a long reply never sends the reader hunting back up for what they asked.
+  const prompt = createMemo(() => {
+    const latest = latestPrompt(messages());
+    if (!latest) return undefined;
+    const { message, text } = latest;
+    return { key: `${message.agentSessionId}:${message.key}`, text };
+  });
+  const pinnedPrompt = () => {
+    const current = prompt();
+    const state = scrollState();
+    if (!current || !state?.didInitialScroll) return undefined;
+    return isAboveView(keys(), current.key, state.visibleRange?.first)
+      ? current
+      : undefined;
+  };
+  // Below the floating mobile header, where the transcript's own inset starts.
+  const pinnedTop = () =>
+    isTouchDevice() ? (splitPanel?.contentOffsetTop() ?? 0) + 8 : 8;
   let positionedTarget: AgentMessageTarget | undefined;
   // Navigation is an external effect. Wait for both log hydration and the
   // virtual list's layout; subsequent live folds must not repeat the jump.
@@ -219,8 +240,24 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
           </Show>
         )}
       </ThreadList>
+      <Show when={pinnedPrompt()}>
+        {(pinned) => (
+          <PinnedPrompt
+            text={pinned().text}
+            top={pinnedTop()}
+            onSelect={() => {
+              setHighlightedId(undefined);
+              navigation()?.scrollToMessage(pinned().key, {
+                align: 'start',
+                userIntent: 'up',
+              });
+            }}
+          />
+        )}
+      </Show>
       <ScrollToBottomOverlay
         scrollState={scrollState}
+        desktopTop={pinnedPrompt() ? 56 : undefined}
         onScrollToBottom={(behavior) => {
           setHighlightedId(undefined);
           navigation()?.scrollToLatest(behavior);

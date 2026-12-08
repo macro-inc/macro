@@ -21,6 +21,8 @@ export function shouldShowScrollToBottomButton(
 type ScrollToBottomOverlayProps = {
   scrollState: Accessor<ThreadListScrollState | undefined>;
   onScrollToBottom: (behavior?: ScrollBehavior) => void;
+  /** Desktop pill's distance from the top, below a pinned banner. */
+  desktopTop?: number;
 };
 
 export function ScrollToBottomOverlay(props: ScrollToBottomOverlayProps) {
@@ -37,7 +39,8 @@ export function ScrollToBottomOverlay(props: ScrollToBottomOverlayProps) {
           fallback={
             <button
               type="button"
-              class="absolute top-4 left-1/2 -translate-x-1/2 z-10 rounded-full px-3 py-1.5 text-xs bg-surface border border-edge-muted shadow-lg not-touch:hover:overlay-hover not-touch:active:overlay-active"
+              class="absolute left-1/2 -translate-x-1/2 z-10 rounded-full px-3 py-1.5 text-xs bg-surface border border-edge-muted shadow-lg not-touch:hover:overlay-hover not-touch:active:overlay-active"
+              style={{ top: `${props.desktopTop ?? 16}px` }}
               onClick={() => {
                 props.onScrollToBottom();
               }}
