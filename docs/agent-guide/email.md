@@ -1660,7 +1660,10 @@ deletion. The composer must explain that it kept the newer text, and the thread
 must have one replacement draft after reopening. If the saved file was only
 available on the deleted draft, its chip disappears and the composer asks for
 the file again. If the original composer still has the bytes, the replacement
-uploads them again.
+uploads them again. Repeat with a draft present in the thread snapshot but
+missing from the separate draft lookup: the reply still opens from the snapshot,
+and a replacement save must show the same notices and reconcile its files.
+An explicitly queued draft's first server save must not show a replacement notice.
 
 A completed discard must not resurrect on reload. Nor may one cut short:
 discard while a slow save is still on its way, close the tab at once and
