@@ -22,6 +22,7 @@ lookup failures stop creation. Starter-task editing, lists, and sections are cur
 
 **Save project as template** in the project title menu captures the current
 project and its open tasks. Existing dates become relative calendar-day rules.
+A loading toast shows while the capture request and field catalog load together.
 Capture rejects more than 100 open tasks rather than truncating the list.
 
 ## Dates
@@ -62,7 +63,9 @@ property configuration. Task-template references use `crates/projects/templates/
   Lists return up to 100 records in creation order; pass the last ID as `after`
   to continue. Personal and team branches use separate bounded index walks.
 - `POST /project_templates/capture/{initiative_id}` accepts `{ "timeZone": "UTC" }`
-  and returns a configuration through a view receipt and owning services.
+  and returns a configuration through a view receipt and owning services. It
+  checks every task's access in one bulk query and reads task bodies from the
+  editing worker eight at a time.
 - `POST /project_templates/apply` accepts template ID/revision, `creationId`,
   project input, `timeZone`, and explicit `clearedPropertyIds`.
 

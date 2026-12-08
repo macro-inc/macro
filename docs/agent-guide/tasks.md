@@ -133,7 +133,8 @@ The date popover uses one flat searchable list of fixed dates and relative rules
 Start and due stay adjacent on one row without duplicates and show only their values once set. Start rules read Immediately, Day after, 3 days after, or 1 week after; due rules read Start + 2 weeks or Start + 3 days. Full rules stay in tooltips. When used, Relative to start, and Fixed date group headers make rule types explicit, with muted resolved dates. Date menus name their target property on desktop and phone; unset pills use standard dimmed property placeholders. Custom date and Clear date stay pinned below scrolling options. Current values retain their checkmark. Deletion removes cached choices immediately and restores them on error.
 
 The project title menu's **Save project as template** captures its fields and
-current open tasks, converting dates to offsets. More than 100 open tasks fails
+current open tasks, converting dates to offsets. A loading toast appears at once
+and clears when the editor opens. More than 100 open tasks fails
 without truncation. A partial creation reopens the failed draft with progress and
 read-only fields; **Retry creation** finishes the same project without duplicate
 starters, including after its template is deleted. **Clear Draft** explicitly
