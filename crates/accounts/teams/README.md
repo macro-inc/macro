@@ -122,13 +122,17 @@ after a successful or permanent result and retries transient failures. A missed
 publish can leave a team without DMs until `backfill_teammate_dms` runs.
 
 ```bash
-just crates/accounts/teams/backfill_teammate_dms_local
 just crates/accounts/teams/backfill_teammate_dms_dev
-just crates/accounts/teams/backfill_teammate_dms_prod
+just crates/accounts/teams/backfill_teammate_dms_prod --json
+just crates/accounts/teams/backfill_teammate_dms_prod --execute
 ```
 
-The CLI pages every team and ensures the full teammate DM clique. It is
-idempotent. Prod asks you to type `prod backfill` before it writes.
+The CLI previews every team's roster by default and counts the distinct
+teammate pairs it would check. `--execute` creates missing DMs idempotently
+after prompting on stderr with the resolved environment, database host, and
+database name. Type `yes` at the prompt, or pass `--execute --yes` for an
+approved unattended write. See the [backfill CLI guide](../../../tooling/teammate_dm_backfill/AGENTS.md)
+for credentials, output, and exit codes.
 
 Consumers must tolerate unknown `event_type` values and unknown metadata fields
 so new event variants and additive fields remain forward compatible. Consumers
