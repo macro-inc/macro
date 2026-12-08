@@ -144,13 +144,12 @@ async fn provider_ids_cannot_change_the_request_path() {
 }
 
 /// Sync reads Granola only through a connection that gives API access; a
-/// user on Macro Connect, which holds Granola as tools only, has none.
+/// tools-only connection (the vendor's MCP server) has none.
 #[tokio::test]
 async fn without_api_access_nothing_is_called() {
     let user = connection().user_id;
     let fake = FakeConnectors::new()
-        .with_connect_app("granola", false)
-        .with_macro_connect_enabled(&user)
+        .with_overlay("granola", "https://mcp.granola.ai/mcp")
         .with_connection(&user, FakeConnection::app("granola"));
     let adapter = GranolaApi(Arc::new(fake.build()));
     assert!(

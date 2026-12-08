@@ -55,6 +55,10 @@ pub(crate) struct FakeRow {
     /// The vendor account its credential is for, as `credential_identity`
     /// reports it.
     pub(crate) account: String,
+    /// Whether `credential_identity` names `account` at all.
+    pub(crate) names_account: bool,
+    /// Whether its API can carry raw bodies (`downloads_bytes`).
+    pub(crate) downloads_bytes: bool,
 }
 
 /// Answers an API call from what it asks for, as a model of a vendor API.
@@ -89,6 +93,8 @@ impl FakeRow {
             in_turn: Arc::default(),
             responder: None,
             account: DEFAULT_ACCOUNT.to_owned(),
+            names_account: true,
+            downloads_bytes: true,
         }
     }
 }
@@ -144,10 +150,8 @@ impl FakeSource {
                 response: row.response.clone(),
                 in_turn: row.in_turn.clone(),
                 responder: row.responder.clone(),
-                // Macro Connect names no credential, as `ConnectApp` does not.
-                account: (row.source != SourceKind::Connect).then(|| row.account.clone()),
-                // Nor does it carry raw bodies.
-                downloads: row.source != SourceKind::Connect,
+                account: row.names_account.then(|| row.account.clone()),
+                downloads: row.downloads_bytes,
                 store: self.store.clone(),
             }) as Arc<dyn ApiConnection>
         });
@@ -200,7 +204,7 @@ impl FakeSource {
     }
 
     fn is_hosted(kind: SourceKind) -> bool {
-        matches!(kind, SourceKind::Pipedream | SourceKind::Connect)
+        kind == SourceKind::Pipedream
     }
 }
 
@@ -298,8 +302,8 @@ impl Source<McpServer> for FakeSource {
             return Err(rootcause::Report::new(SourceRefusal::Unsupported(key)).into_dynamic());
         };
 
-        // Pipedream and Connect share one table keyed by user and app, so
-        // connecting through one replaces the other's row.
+        // Hosted sources share one table keyed by user and app, so
+        // connecting through one replaces another's row.
         let mut store = lock(&self.store);
         store.rows.retain(|row| {
             let same_slot = row.user == *user && row.key == key;

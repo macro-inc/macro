@@ -10564,7 +10564,7 @@ export type EditPdfPlaceableCommentAnchorRequest = {
 };
 
 /**
- * Changes to a pipeline's name, sharing, fields and options, applied
+ * Changes to a pipeline's name, sharing, fields, options and saved-view sort, applied
  * together.
  */
 export type EditPipelineRequest = {
@@ -10597,6 +10597,7 @@ export type EditPipelineRequest = {
      */
     renameOptions?: Array<OptionRename>;
     sharing?: null | PipelineSharing;
+    viewSort?: null | PipelineViewSortRequest;
 };
 
 /**
@@ -20838,6 +20839,10 @@ export type PipelineFields = AccessiblePipeline & {
      * Its table's version when read.
      */
     version: number;
+    /**
+     * Named views and their current sort; All records is browser-local.
+     */
+    views: Array<PipelineSavedView>;
 };
 
 /**
@@ -20934,9 +20939,56 @@ export type PipelineRecordPreviewsRequest = {
 export type PipelineRecordType = 'company' | 'contact';
 
 /**
+ * A named view the pipeline's editors can sort for everyone using it.
+ */
+export type PipelineSavedView = {
+    /**
+     * Pass as viewId when changing this view's sort.
+     */
+    id: string;
+    /**
+     * Its name.
+     */
+    name: string;
+    /**
+     * Its current sort keys, first key first; empty uses the table's order.
+     */
+    sort: Array<PipelineSortField>;
+};
+
+/**
  * Initial sharing, or the desired team grant. Individual ownership is preserved.
  */
 export type PipelineSharing = 'private' | 'team';
+
+/**
+ * One field in a saved view's sort, first key first.
+ */
+export type PipelineSortField = {
+    /**
+     * Ascending puts earliest/smallest first; descending puts newest/largest first.
+     */
+    direction: SortDirection;
+    /**
+     * An existing field name from the pipeline's fields, ignoring case.
+     */
+    field: string;
+};
+
+/**
+ * Replace a saved view's sort; filters and layout stay as they are.
+ */
+export type PipelineViewSortRequest = {
+    /**
+     * The complete sort, first key first. An empty list clears it.
+     */
+    sort: Array<PipelineSortField>;
+    /**
+     * A saved view id from the pipeline's views. Null means All records,
+     * which is browser-local and is refused with instructions to choose a named view.
+     */
+    viewId?: string | null;
+};
 
 /**
  * What a placeholder inserted on a slide layout holds (PowerPoint's Slide

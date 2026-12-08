@@ -17,12 +17,8 @@ pub mod fake;
 pub(crate) mod github_link;
 /// Address-guarded HTTP clients for user-chosen servers.
 pub mod guarded_http;
-/// The table both hosted sources keep their connections in.
+/// The table hosted sources keep their connections in.
 pub(crate) mod hosted_connections;
-/// Macro Connect as a source of connections.
-pub(crate) mod macro_connect;
-/// The Macro Connect rollout flag, read through a per-user cache.
-pub mod macro_connect_flag;
 /// The rmcp client the connectors dial with, and a user's MCP tools.
 pub mod mcp_runtime;
 /// MCP servers users connect to directly by URL.

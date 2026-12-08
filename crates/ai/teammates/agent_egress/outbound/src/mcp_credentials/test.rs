@@ -130,15 +130,12 @@ async fn a_listed_pipedream_app_the_owner_cannot_use_is_addressed_unconnected() 
 }
 
 /// A listed app whose counted source reaches it only through the owner's
-/// own connection (an overlaid app's server, Connect for a flagged owner)
-/// resolves as not connected: the proxy answers with the connect prompt.
+/// own connection (an overlaid app's server, the GitHub link) resolves as
+/// not connected: the proxy answers with the connect prompt.
 #[tokio::test]
 async fn a_listed_app_only_a_connection_reaches_resolves_as_not_connected() {
-    let fake = connectors()
-        .with_overlay("stripe", "https://mcp.stripe.com")
-        .with_connect_app("granola", false)
-        .with_macro_connect_enabled(&owner());
-    for slug in ["stripe", "granola"] {
+    let fake = connectors().with_overlay("stripe", "https://mcp.stripe.com");
+    for slug in ["stripe", "github"] {
         let resolution = resolve(&fake, &apps(&[slug]), &app(slug))
             .await
             .expect("resolved");
@@ -471,14 +468,12 @@ async fn an_unconnected_pipedream_app_lists_upstream_and_calls_flow_once_connect
 /// no such tool, and the app's own tools go through.
 #[tokio::test]
 async fn an_app_only_a_connection_reaches_answers_with_a_connect_prompt() {
-    let fake = connectors()
-        .with_connect_app("granola", false)
-        .with_macro_connect_enabled(&owner());
+    let fake = connectors();
     let (proxy, forwarded, services) = proxy_over(Selection::All, &fake);
 
     let initialize = send(
         &proxy,
-        app("granola"),
+        app("github"),
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#,
     )
     .await
@@ -486,29 +481,29 @@ async fn an_app_only_a_connection_reaches_answers_with_a_connect_prompt() {
     let initialize = body_json(initialize).await;
     assert_eq!(initialize["result"]["protocolVersion"], "2025-03-26");
 
-    let listing = send(&proxy, app("granola"), TOOLS_LIST)
+    let listing = send(&proxy, app("github"), TOOLS_LIST)
         .await
         .expect("answered");
     let listing = body_json(listing).await;
     assert_eq!(listing["result"]["tools"][0]["name"], CONNECT_TOOL_NAME);
 
-    let call = send(&proxy, app("granola"), &connect_tool_call())
+    let call = send(&proxy, app("github"), &connect_tool_call())
         .await
         .expect("answered");
     let call = body_json(call).await;
     let text = call["result"]["content"][0]["text"].as_str().expect("text");
-    assert!(text.contains(r#""appSlug":"granola""#), "{text}");
+    assert!(text.contains(r#""appSlug":"github""#), "{text}");
     assert!(forwarded.lock().expect("lock").is_none());
 
     connectors_core::service::ConnectionManagementService::complete_connect(
         services.as_ref(),
         &owner(),
-        &ConnectorId::parse("granola").expect("a valid slug"),
+        &ConnectorId::parse("github").expect("a valid slug"),
     )
     .await
     .expect("connected");
 
-    let call = send(&proxy, app("granola"), &connect_tool_call())
+    let call = send(&proxy, app("github"), &connect_tool_call())
         .await
         .expect("answered");
     let call = body_json(call).await;
@@ -516,7 +511,7 @@ async fn an_app_only_a_connection_reaches_answers_with_a_connect_prompt() {
     assert!(text.contains("is connected now"), "{text}");
     assert!(forwarded.lock().expect("lock").is_none());
 
-    let call = send(&proxy, app("granola"), TOOLS_CALL)
+    let call = send(&proxy, app("github"), TOOLS_CALL)
         .await
         .expect("forwarded");
     assert_eq!(call.status(), StatusCode::ACCEPTED);

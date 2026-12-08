@@ -105,10 +105,9 @@ async fn without_a_usable_connection_with_api_access_there_is_no_notion() {
     let native_server = FakeConnectors::new()
         .with_catalog_app("notion")
         .with_connection(&user, FakeConnection::server("https://mcp.notion.com/mcp"));
-    // A flagged user's tools-only Connect app has no API.
+    // An overlaid app counts through its vendor's MCP server: tools only.
     let tools_only = FakeConnectors::new()
-        .with_connect_app("notion", false)
-        .with_macro_connect_enabled(&user)
+        .with_overlay("notion", "https://mcp.notion.com/mcp")
         .with_connection(&user, FakeConnection::app("notion"));
 
     for fake in [
@@ -121,13 +120,10 @@ async fn without_a_usable_connection_with_api_access_there_is_no_notion() {
         assert!(connections(&fake).for_user(&user).await.unwrap().is_none());
     }
 
-    // A flagged user's Connect app with API access reaches Notion.
-    let connect = FakeConnectors::new()
-        .with_connect_app("notion", true)
-        .with_macro_connect_enabled(&user)
-        .with_connection(&user, FakeConnection::app("notion"));
+    // A connection with API access reaches Notion.
+    let connected = FakeConnectors::new().with_connection(&user, FakeConnection::app("notion"));
     assert!(
-        connections(&connect)
+        connections(&connected)
             .for_user(&user)
             .await
             .unwrap()
