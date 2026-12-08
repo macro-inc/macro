@@ -1,0 +1,201 @@
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_64fbd6955726cf::t_4932fcd5e8c229 1235-1247
+packages/sdk/generated/cognition/index.ts
+  s_88c70d9d0885b3::t_27dfc9d931fd76 4
+apps/web/src/routes/routes.ts
+  s_b1bcff03fca57c::t_b9ab3a03efa7c0 195-205
+packages/sdk/generated/cognition/sdk.gen.ts
+  s_88c70d9d0885b3::t_d56c7a8bb4c3b6 5,291-299
+  s_88c70d9d0885b3::t_428539246ff1d3 300-302
+  s_ddd049938c3cb3::t_008bade6e4c99e 303-307
+apps/web/src/features/settings/connections/provider-meta.tsx
+  s_48f6692d685305::t_dc441779f12d79 31-43
+packages/sdk/src/coverage/skipped.ts
+  s_1cc69024e0baa4::t_8a178e34a8eb38 213
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequest.ts
+  s_1cc69024e0baa4::t_552a31ecd2f3b9 1-24
+apps/web/src/lib/core/connectors/capture-callback.ts
+  s_5d1882011a9f38::t_59682dcf12a828 1-5
+rules/ast-grep/ts-connection-state-through-connectors-queries.yml
+  s_ddd049938c3cb3::t_5a763156c5f021 6,15-17,35-40
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/removedConnector.ts
+  s_1cc69024e0baa4::t_d96807418471d2 1-14
+apps/web/src/lib/core/connectors/connector-callback.ts
+  s_5d1882011a9f38::t_1be85c52e00d4c 1-74
+apps/web/src/lib/queries/connectors/catalog.ts
+  s_64fbd6955726cf::t_870ee99b63228a 63-64,66-82,88,94-95
+packages/sdk/generated/cognition/types.gen.ts
+  s_88c70d9d0885b3::t_d0b656ec381406 1065-1087,2207-2213,2965-2971,3739-3766,3830,5073
+apps/web/src/lib/queries/connectors/connect-v2.ts
+  s_64fbd6955726cf::t_5deffdcdee8fde 1-14
+apps/web/src/lib/queries/connectors/connectors.test.tsx
+  s_e3cf0b1cc9d353::t_64d444c1c34c03 25-30,191,207-240,278
+apps/web/src/lib/queries/connectors/index.ts
+  s_85650436f7b340::t_3172eb86c9f8a4 8,10
+  s_ddd049938c3cb3::t_fbfac647151e8f 12
+apps/web/src/features/settings/connections/integrations-view.tsx
+  s_099fba25aca65c::t_947edef91045a9 48
+  s_48f6692d685305::t_6893642984505e 61-65,248-254,266,270,273-282,288
+  s_e3cf0b1cc9d353::t_b8d9a25d5fc798 16
+  s_ddd049938c3cb3::t_05109a33b8e849 33
+apps/web/src/features/settings/connections/connector-callback-page.tsx
+  s_5d1882011a9f38::t_9dd3c7c9809f82 1-88
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_ddd049938c3cb3::t_8fb4c9df722a7a 1214-1282,1379-1387,3481-3489,6179-6201,7863-7879,9147-9151
+apps/web/src/index.tsx
+  s_85650436f7b340::t_2a9c819b6f2a95 1-3
+apps/web/src/routes/pages.tsx
+  s_b1bcff03fca57c::t_a426efb8bc9f2b 96-106
+apps/web/src/vite-env.d.ts
+  s_64fbd6955726cf::t_0c56fb4a2d1ebb 53
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/removedConnectorVendorRevoke.ts
+  s_1cc69024e0baa4::t_050d0ca12bc36c 1-9
+packages/sdk/specs/cognition.json
+  s_88c70d9d0885b3::t_ccc61ddd2685ee 1214-1282,1379-1387,3481-3489,6179-6201,7863-7879,9147-9151
+rules/ast-grep/tsx-connection-state-through-connectors-queries.yml
+  s_ddd049938c3cb3::t_70fc98baa65f60 6,15-17,35-40
+apps/web/src/lib/i18n/locales/en/connector-callback.ts
+  s_5d1882011a9f38::t_25d775556170a5 1-7
+rules/ast-grep-tests/__snapshots__/ts-connection-state-through-connectors-queries-snapshot.yml
+  s_1cc69024e0baa4::t_cbad44dca93e4b 160-171
+rules/ast-grep-tests/__snapshots__/tsx-connection-state-through-connectors-queries-snapshot.yml
+  s_1cc69024e0baa4::t_3f1151d1042970 160-171
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequestCode.ts
+  s_1cc69024e0baa4::t_8b4c2858557f98 1-11
+rules/ast-grep-tests/tsx-connection-state-through-connectors-queries-test.yml
+  s_ddd049938c3cb3::t_7b16c19ba37601 3-4,17-18
+apps/web/src/lib/i18n/locales/en/connector-removal.ts
+  s_5d1882011a9f38::t_48f1d654896da8 1-8
+rules/ast-grep-tests/ts-connection-state-through-connectors-queries-test.yml
+  s_ddd049938c3cb3::t_7bd29ad6621ff2 3-4,17-18
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequestIss.ts
+  s_1cc69024e0baa4::t_1554b9a7f2a6aa 1-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/index.ts
+  s_ddd049938c3cb3::t_1221c63cd65a72 168-171,313-314,454
+apps/web/src/routes/app-router-view.tsx
+  s_85650436f7b340::t_90b20372c404e7 107,148,320-322
+  s_85650436f7b340::t_08d02597c0ec25 323
+apps/web/src/lib/i18n/locales/en.ts
+  s_85650436f7b340::t_8c2dd81f6517fb 28-29,111-112
+apps/web/src/lib/service-clients/service-cognition/client.ts
+  s_099fba25aca65c::t_a0d34b7b83c908 22,28,221-232,243-244,248-251
+apps/web/src/lib/queries/connectors/connect.ts
+  s_85650436f7b340::t_e1e2dd23b0032b 313-339
+apps/web/src/lib/service-clients/service-cognition/generated/client.ts
+  s_ddd049938c3cb3::t_199e42602b3c43 38,65,1417-1491,1568-1570,1598,4028-4030,4059
+apps/web/src/features/settings/connections/integrations-view.test.tsx
+  s_a6eb170bb30103::t_7c4f91e28e2e12 29,58,87,426-446
+  s_a6eb170bb30103::t_6e34ed63b12130 447-448
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequestError.ts
+  s_1cc69024e0baa4::t_b5ffa3228041ec 1-11
+apps/web/src/lib/core/connectors/connector-callback.test.ts
+  s_5d1882011a9f38::t_eeba6a38d1f3c3 1-56
+apps/web/src/lib/queries/connectors/mutations.ts
+  s_85650436f7b340::t_059474f6e92a44 1-2,12,15,92-93,96,99-100,104-126,157
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/vendorRevoke.ts
+  s_f036eea722c8f1::t_ca7f66a2372a76 1-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eb9009d6a2938409e7fcaddbe118931fc7f32d9d",
+  "prompts": {},
+  "sessions": {
+    "s_099fba25aca65c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dea7a9b1-7002-4523-b6ec-420e0adbc9b3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_1cc69024e0baa4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4f7cefa-f0ff-4daa-975f-332789aee290",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_48f6692d685305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "773ef45e-7e7b-4b78-929f-8173fe7c4cfc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5d1882011a9f38": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99e010f5-32a5-4e71-867a-34828b4ffc4c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_64fbd6955726cf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a3f1e589-f2bb-425b-8783-09c6114eeda7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_85650436f7b340": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "921c0435-1cb8-45b1-bec5-0691908a42db",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_88c70d9d0885b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "104ec7dd-1eee-49b2-82c3-fa035c9e0e59",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_a6eb170bb30103": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d7004bc2-df73-4855-ab21-a851b957ef3e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b1bcff03fca57c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22bda3c6-952c-4652-a475-8f4c719be639",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ddd049938c3cb3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e2bcae4-2204-4169-85b3-5f86c941c33c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e3cf0b1cc9d353": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63330637-b028-45da-a0a4-c834be6bccbc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f036eea722c8f1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4716f732-960f-4ddd-a159-cac51a828f72",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
