@@ -29,7 +29,12 @@ export async function leaveDeletedTasks(
           {
             location: {
               ...entry.location,
-              route: { matches: entry.location.route.matches.slice(0, -1) },
+              route: {
+                matches: [
+                  entry.location.route.matches[0],
+                  ...entry.location.route.matches.slice(1, -1),
+                ],
+              },
             },
           },
           { replace: true }
