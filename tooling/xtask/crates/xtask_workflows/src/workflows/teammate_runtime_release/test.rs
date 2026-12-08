@@ -302,7 +302,7 @@ fn the_plan_evaluates_the_derivation_and_asks_the_cli_without_building() {
     assert_eq!(
         cli_log(&fixture),
         vec![format!(
-            "runtime publish --source {FIRST_SHA} --drv {FIRST_DRV} --template-contract {contract}"
+            "--env prod runtime publish --source {FIRST_SHA} --drv {FIRST_DRV} --template-contract {contract}"
         )]
     );
     assert_eq!(nix_calls(&fixture, "eval"), 1);
@@ -350,7 +350,7 @@ fn the_publish_step_builds_and_hands_the_cli_the_bundle() {
         cli_log(&fixture),
         vec![
             format!(
-                "runtime publish --source {FIRST_SHA} --drv {FIRST_DRV} --template-contract {contract} --bundle {}",
+                "--env prod runtime publish --source {FIRST_SHA} --drv {FIRST_DRV} --template-contract {contract} --bundle {} --yes",
                 fixture.root.join("artifact").display()
             ),
             "manifest.json".to_owned(),
