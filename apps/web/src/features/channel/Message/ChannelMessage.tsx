@@ -151,18 +151,16 @@ function RegularMessageLayout(props: {
           classList={{ 'flex-wrap': !narrow, 'min-h-6': narrow }}
         >
           <div class="flex items-baseline gap-1 min-w-0">
-            {/* Beside the inline actions the name gives way first (it takes
-                only the room left, up to its own width), then the time,
-                whose tooltip keeps the full date. */}
-            <Message.SenderName
-              class={narrow ? 'min-w-0 grow basis-0 max-w-max' : undefined}
-            />
+            {/* Beside the inline actions the time and edited mark give way
+                first (the time's tooltip keeps the full date); the name
+                truncates only once they are gone. */}
+            <Message.SenderName class={narrow ? 'min-w-0' : undefined} />
             <Message.AgentBadge />
             <Message.Timestamp
-              class={narrow ? 'min-w-0 truncate' : 'shrink-0'}
+              class={narrow ? 'min-w-0 truncate shrink-100' : 'shrink-0'}
             />
             <Message.EditedIndicator
-              class={narrow ? 'min-w-0 truncate' : 'shrink-0'}
+              class={narrow ? 'min-w-0 truncate shrink-100' : 'shrink-0'}
             />
           </div>
           <Message.AgentSessionLink class="ml-auto" />

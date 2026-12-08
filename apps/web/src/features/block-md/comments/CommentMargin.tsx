@@ -181,6 +181,9 @@ export const CommentMargin = (props: { wideEnough: boolean }) => {
                             layout={layout()}
                             isActive={isThreadActive(thread())}
                             highlight={cardHighlight(thread())}
+                            // The margin sits 24px from the text, less than
+                            // the nudge: the colored edge marks it instead.
+                            shiftWhenActive={false}
                           />
                         </Show>
                       </div>

@@ -257,6 +257,12 @@ export function Thread(props: {
   handleMouseDown?: (e: MouseEvent) => void;
   /** Ties the card to its anchored text; see `ThreadCard`. */
   highlight?: ThreadCardHighlight;
+  /**
+   * Nudge the active card toward its text (default). Turn it off where the
+   * gap between text and margin is narrower than the nudge, or the active
+   * card would cover the text beside it.
+   */
+  shiftWhenActive?: boolean;
 }) {
   let measureContainerRef!: HTMLDivElement;
 
@@ -283,7 +289,7 @@ export function Thread(props: {
         comment={props.comment}
         isActive={props.isActive}
         theme={props.theme}
-        shifted={props.isActive}
+        shifted={props.isActive && props.shiftWhenActive !== false}
         highlight={props.highlight}
       />
     </MeasureContainer>

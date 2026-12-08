@@ -7,13 +7,14 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ReplyIcon from '@icon/system/regular/arrow-bend-up-left.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
+import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import TaskIcon from '@icon/system/regular/list-checks.svg';
 import EditIcon from '@icon/system/regular/pencil-simple.svg';
 import AddEmojiIcon from '@icon/system/regular/smiley.svg';
 import StarIcon from '@icon/system/regular/sparkle.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
-import { type ButtonSize, CopyButton, cn, Toolbar } from '@ui';
+import { CopyButton, cn, Dropdown, Toolbar } from '@ui';
 import {
   type Component,
   createSignal,
@@ -67,20 +68,23 @@ type ActionMenuProps = {
   showTimestamp?: boolean;
   /**
    * Sit in a narrow card's header row at 24px, after the sender line, rather
-   * than float over the row and cover it. Quick reactions give their room to
-   * the sender name; the picker stays.
+   * than float over the row and cover it. Only the reaction picker and Reply
+   * stay out; every other action moves into a "More actions" menu so the
+   * sender name keeps its room.
    */
   inline?: boolean;
 };
 
+const isCopyAction = (action: ActionItem) =>
+  action.id === 'copy-link' || action.id === 'copy-message-text';
+
 function ActionButton(props: {
   action: ActionItem;
-  size?: ButtonSize;
+  size?: 'icon-xs';
   onClick: JSX.EventHandlerUnion<HTMLButtonElement, MouseEvent>;
   onPointerDown?: JSX.EventHandlerUnion<HTMLButtonElement, PointerEvent>;
 }) {
-  const copy = () =>
-    props.action.id === 'copy-link' || props.action.id === 'copy-message-text';
+  const copy = () => isCopyAction(props.action);
   const icon = () =>
     renderIcon(
       props.action.icon,
@@ -108,12 +112,13 @@ function ActionMenuContent(props: ActionMenuProps) {
   const actions = useMessageActions();
   const actionMenuVisibility = useMessageActionMenuVisibility();
   const [emojiMenuOpen, setEmojiMenuOpen] = createSignal(false);
+  const [moreMenuOpen, setMoreMenuOpen] = createSignal(false);
   let selectedReplyText: string | undefined;
   let renderedReplyText: string | undefined;
 
   const handleEmojiMenuOpenChange = (isOpen: boolean) => {
     setEmojiMenuOpen(isOpen);
-    actionMenuVisibility.setPersistent(isOpen);
+    actionMenuVisibility.setPersistent(isOpen || moreMenuOpen());
   };
 
   onCleanup(() => actionMenuVisibility.setPersistent(false));
@@ -189,45 +194,101 @@ function ActionMenuContent(props: ActionMenuProps) {
   const visibleOther = otherActions.filter((item) => item.onClick);
   const visibleActions = [...visibleCompose, ...visibleOther];
 
-  const buttonSize = (): ButtonSize | undefined =>
-    props.inline ? 'icon-xs' : undefined;
+  // A copy action returns its handler's result so the button can show
+  // whether the copy worked; the rest run and forget.
+  const runAction = (action: ActionItem, event?: MessageActionEvent) => {
+    if (isCopyAction(action)) {
+      return action.onClick?.({ message: message(), event });
+    }
+    const target =
+      event?.currentTarget instanceof HTMLElement
+        ? event.currentTarget
+        : undefined;
+    let selectedText: string | undefined;
+    let renderedText: string | undefined;
+    if (action.id === 'reply') {
+      selectedText =
+        selectedReplyText ??
+        (target ? getSelectedMessageText(target, message().id) : undefined);
+      renderedText =
+        renderedReplyText ??
+        (target
+          ? getRenderedMessageReplyText(target, message().id)
+          : undefined);
+    }
+    selectedReplyText = undefined;
+    renderedReplyText = undefined;
+    fireAndForget(
+      action.onClick?.({
+        message: message(),
+        event,
+        selectedText,
+        renderedText,
+      }),
+      'channel-message-actions'
+    );
+  };
+
+  // Reply reads the selection on pointer down, before the click clears it.
+  const captureReplyText = (action: ActionItem, event: PointerEvent) => {
+    if (action.id !== 'reply' || !(event.currentTarget instanceof HTMLElement))
+      return;
+    selectedReplyText = getSelectedMessageText(
+      event.currentTarget,
+      message().id
+    );
+    renderedReplyText = getRenderedMessageReplyText(
+      event.currentTarget,
+      message().id
+    );
+  };
+
+  const actionButton = (action: ActionItem) => (
+    <ActionButton
+      action={action}
+      size={props.inline ? 'icon-xs' : undefined}
+      onPointerDown={(event) => captureReplyText(action, event)}
+      onClick={(event) => runAction(action, event)}
+    />
+  );
+
+  const reactionPicker = () => (
+    <EmojiReactionPopover
+      placement="left"
+      open={emojiMenuOpen()}
+      onOpenChange={handleEmojiMenuOpenChange}
+      onEmojiSelect={(emoji) => {
+        handleReaction(emoji);
+      }}
+      trigger={renderIcon(AddEmojiIcon, 'size-4')}
+      triggerProps={{
+        'aria-label': 'More reactions',
+        variant: 'ghost',
+        size: props.inline ? 'icon-xs' : 'icon-sm',
+      }}
+    />
+  );
 
   const buttons = () => (
     <>
       <Show when={hasReactAction()}>
         <Toolbar.Group>
-          <Show when={!props.inline}>
-            <For each={QUICK_REACTION_EMOJIS}>
-              {(emoji) => (
-                <Toolbar.Button
-                  onClick={(event) => {
-                    recordEmojiUsage(emoji);
-                    handleReaction(emoji, event);
-                  }}
-                  aria-label={`React ${emoji}`}
-                  data-message-action="react-quick"
-                  data-emoji={emoji}
-                >
-                  <span class="text-base my-0">{emoji}</span>
-                </Toolbar.Button>
-              )}
-            </For>
-          </Show>
-
-          <EmojiReactionPopover
-            placement="left"
-            open={emojiMenuOpen()}
-            onOpenChange={handleEmojiMenuOpenChange}
-            onEmojiSelect={(emoji) => {
-              handleReaction(emoji);
-            }}
-            trigger={renderIcon(AddEmojiIcon, 'size-4')}
-            triggerProps={{
-              'aria-label': 'More reactions',
-              variant: 'ghost',
-              size: buttonSize() ?? 'icon-sm',
-            }}
-          />
+          <For each={QUICK_REACTION_EMOJIS}>
+            {(emoji) => (
+              <Toolbar.Button
+                onClick={(event) => {
+                  recordEmojiUsage(emoji);
+                  handleReaction(emoji, event);
+                }}
+                aria-label={`React ${emoji}`}
+                data-message-action="react-quick"
+                data-emoji={emoji}
+              >
+                <span class="text-base my-0">{emoji}</span>
+              </Toolbar.Button>
+            )}
+          </For>
+          {reactionPicker()}
         </Toolbar.Group>
         <Show when={visibleActions.length > 0}>
           <Toolbar.Divider />
@@ -236,20 +297,7 @@ function ActionMenuContent(props: ActionMenuProps) {
 
       <Show when={visibleCompose.length > 0}>
         <Toolbar.Group>
-          <For each={visibleCompose}>
-            {(action) => (
-              <ActionButton
-                action={action}
-                size={buttonSize()}
-                onClick={(event) => {
-                  fireAndForget(
-                    action.onClick?.({ message: message(), event }),
-                    'channel-message-actions'
-                  );
-                }}
-              />
-            )}
-          </For>
+          <For each={visibleCompose}>{actionButton}</For>
         </Toolbar.Group>
       </Show>
       <Show when={visibleCompose.length > 0 && visibleOther.length > 0}>
@@ -257,64 +305,89 @@ function ActionMenuContent(props: ActionMenuProps) {
       </Show>
       <Show when={visibleOther.length > 0}>
         <Toolbar.Group>
-          <For each={visibleOther}>
-            {(action) => (
-              <ActionButton
-                action={action}
-                size={buttonSize()}
-                onPointerDown={(event) => {
-                  if (action.id !== 'reply') return;
-                  selectedReplyText = getSelectedMessageText(
-                    event.currentTarget,
-                    message().id
-                  );
-                  renderedReplyText = getRenderedMessageReplyText(
-                    event.currentTarget,
-                    message().id
-                  );
-                }}
-                onClick={(event) => {
-                  if (
-                    action.id === 'copy-link' ||
-                    action.id === 'copy-message-text'
-                  ) {
-                    return action.onClick?.({
-                      message: message(),
-                      event,
-                    });
-                  }
-                  const selectedText =
-                    action.id === 'reply'
-                      ? (selectedReplyText ??
-                        getSelectedMessageText(
-                          event.currentTarget,
-                          message().id
-                        ))
-                      : undefined;
-                  selectedReplyText = undefined;
-                  const renderedText =
-                    action.id === 'reply'
-                      ? (renderedReplyText ??
-                        getRenderedMessageReplyText(
-                          event.currentTarget,
-                          message().id
-                        ))
-                      : undefined;
-                  renderedReplyText = undefined;
-                  fireAndForget(
-                    action.onClick?.({
-                      message: message(),
-                      event,
-                      selectedText,
-                      renderedText,
-                    }),
-                    'channel-message-actions'
-                  );
-                }}
-              />
-            )}
-          </For>
+          <For each={visibleOther}>{actionButton}</For>
         </Toolbar.Group>
+      </Show>
+    </>
+  );
+
+  const inlineReply = visibleOther.filter((action) => action.id === 'reply');
+  const overflowActions = visibleActions.filter(
+    (action) => action.id !== 'reply'
+  );
+
+  // An action that moves focus (Edit opens its editor) keeps it; only a menu
+  // dismissed without a choice hands focus back to its trigger.
+  let choseFromMoreMenu = false;
+  const handleMoreMenuOpenChange = (isOpen: boolean) => {
+    if (isOpen) choseFromMoreMenu = false;
+    setMoreMenuOpen(isOpen);
+    actionMenuVisibility.setPersistent(isOpen || emojiMenuOpen());
+  };
+
+  const inlineButtons = () => (
+    <>
+      <Show when={hasReactAction()}>{reactionPicker()}</Show>
+      <For each={inlineReply}>{actionButton}</For>
+      <Show when={overflowActions.length > 0}>
+        <Dropdown
+          open={moreMenuOpen()}
+          onOpenChange={handleMoreMenuOpenChange}
+          placement="bottom-end"
+        >
+          <Dropdown.Trigger
+            variant="ghost"
+            size="icon-xs"
+            aria-label="More actions"
+            data-message-action="more"
+            tooltip="More actions"
+          >
+            {renderIcon(DotsThreeIcon, 'size-4')}
+          </Dropdown.Trigger>
+          <Dropdown.Content
+            class="min-w-40"
+            onCloseAutoFocus={(event: Event) => {
+              if (choseFromMoreMenu) event.preventDefault();
+            }}
+          >
+            <Dropdown.Group>
+              <For each={overflowActions}>
+                {(action) => {
+                  const icon = renderIcon(
+                    action.icon,
+                    cn('size-4 shrink-0', action.class)
+                  );
+                  return (
+                    <Show
+                      when={isCopyAction(action)}
+                      fallback={
+                        <Dropdown.Item
+                          class={action.class}
+                          data-message-action={action.id}
+                          onSelect={() => {
+                            choseFromMoreMenu = true;
+                            runAction(action);
+                          }}
+                        >
+                          {icon}
+                          <span class="flex-1">{action.label}</span>
+                        </Dropdown.Item>
+                      }
+                    >
+                      <Dropdown.CopyItem
+                        icon={icon}
+                        data-message-action={action.id}
+                        onCopy={() => runAction(action)}
+                      >
+                        <span class="flex-1">{action.label}</span>
+                      </Dropdown.CopyItem>
+                    </Show>
+                  );
+                }}
+              </For>
+            </Dropdown.Group>
+          </Dropdown.Content>
+        </Dropdown>
       </Show>
     </>
   );
@@ -353,7 +426,7 @@ function ActionMenuContent(props: ActionMenuProps) {
           class={cn('flex shrink-0 items-center gap-0.5', props.class)}
           onClick={(event) => event.stopPropagation()}
         >
-          {buttons()}
+          {inlineButtons()}
         </div>
       </Show>
     </Show>
