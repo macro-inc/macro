@@ -1,6 +1,6 @@
 //! Compose routine operations from the same session, harness, and persona capabilities.
 
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{future::Future, io, sync::Arc, time::Duration};
 
 use bots_core::models::AgentMcpServer;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -28,9 +28,42 @@ use {
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_COMMAND_BYTES: usize = 1024 * 1024;
 
-/// In-process wrapper over [`RoutineSessions`] that preserves the per-operation
-/// deadlines, tracing spans, and non-replayable prompt timeout semantics.
+/// Counting sink that stops once serialized JSON exceeds `limit` bytes,
+/// avoiding allocating a buffer for oversized commands.
+struct BoundedCounter {
+    len: usize,
+    limit: usize,
+}
+
+impl io::Write for BoundedCounter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.len = self.len.saturating_add(buf.len());
+        if self.len > self.limit {
+            return Err(io::Error::other("command exceeds size limit"));
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn exceeds_command_limit(command: &impl serde::Serialize) -> bool {
+    let mut counter = BoundedCounter {
+        len: 0,
+        limit: MAX_COMMAND_BYTES,
+    };
+    serde_json::to_writer(&mut counter, command).is_err()
+}
+
+/// In-process wrapper over [`RoutineSessions`] that enforces per-operation
+/// deadlines, rejects oversized prompt commands before dispatch, maps prompt
+/// timeouts to [`RoutineSessionError::PromptDeliveryUnknown`], and continues
+/// the caller's trace under a content-free `routine_session` child span
+/// (without the removed loopback HTTP span or headers).
 #[derive(Clone)]
 pub struct BoundedRoutineSessions<S> {
     inner: S,
@@ -86,6 +119,11 @@ impl<S: RoutineSessions> RoutineSessions for BoundedRoutineSessions<S> {
         &self,
         command: PromptRoutineSession,
     ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+        // Reject oversized commands before dispatching so huge saved task
+        // instructions or trigger context never reach runtime admission.
+        if command.prompt.len() >= MAX_COMMAND_BYTES || exceeds_command_limit(&command) {
+            return Err(RoutineSessionError::InvalidCommand);
+        }
         // Cancellation of a timed-out future cannot undo already-admitted work:
         // report delivery as unknown so callers never replay the prompt.
         Self::run(

@@ -264,3 +264,118 @@ async fn bounded_routine_sessions_enforce_deadlines_without_prompt_replay() {
     );
     assert_eq!(start.elapsed(), SNAPSHOT_TIMEOUT);
 }
+
+#[derive(Default)]
+struct CountingRoutineSessions {
+    prompts: std::sync::atomic::AtomicUsize,
+}
+
+impl RoutineSessions for CountingRoutineSessions {
+    async fn validate(
+        &self,
+        _: ValidateRoutineSession,
+    ) -> Result<ValidatedRoutineSession, RoutineSessionError> {
+        Ok(ValidatedRoutineSession { managed: true })
+    }
+
+    async fn prepare(
+        &self,
+        command: PrepareRoutineSession,
+    ) -> Result<PreparedRoutineSession, RoutineSessionError> {
+        Ok(PreparedRoutineSession {
+            session_id: command.session_id,
+        })
+    }
+
+    async fn prompt(
+        &self,
+        command: PromptRoutineSession,
+    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+        self.prompts
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(RoutinePromptAccepted {
+            action_id: command.action.action_id,
+            queued: false,
+        })
+    }
+
+    async fn status(
+        &self,
+        _: RoutineSessionAction,
+    ) -> Result<RoutineActionStatus, RoutineSessionError> {
+        Ok(RoutineActionStatus::Succeeded)
+    }
+
+    async fn cancel(&self, _: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+        Ok(())
+    }
+}
+
+/// Oversized prompt commands (> 1 MiB) are rejected with `InvalidCommand`
+/// before reaching the inner service, without echoing prompt content.
+#[tokio::test]
+async fn oversized_prompt_is_rejected_without_dispatch_or_content_in_error() {
+    use std::sync::atomic::Ordering;
+
+    let inner = Arc::new(CountingRoutineSessions::default());
+    let bounded = BoundedRoutineSessions::new(Arc::clone(&inner));
+    let secret = "secret-routine-prompt-content";
+    let mut huge_prompt = String::from(secret);
+    huge_prompt.push_str(&"x".repeat(MAX_COMMAND_BYTES));
+
+    let error = bounded
+        .prompt(PromptRoutineSession {
+            action: sample_action(),
+            prompt: huge_prompt,
+            context: None,
+            withhold_content: false,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error, RoutineSessionError::InvalidCommand);
+    assert!(!error.to_string().contains(secret));
+    assert_eq!(inner.prompts.load(Ordering::SeqCst), 0);
+
+    // Oversized serialized trigger context is rejected by the same 1 MiB cap.
+    let error = bounded
+        .prompt(PromptRoutineSession {
+            action: sample_action(),
+            prompt: "short prompt".into(),
+            context: Some(trigger_context::TriggerContext::Routine(
+                trigger_context::RoutineContext {
+                    routine_id: uuid::Uuid::nil(),
+                    name: "Oversized context".into(),
+                    owner: trigger_context::ContextPerson {
+                        id: owner().to_string(),
+                        name: "owner".into(),
+                        email: None,
+                    },
+                    instructions: format!("{secret}{}", "y".repeat(MAX_COMMAND_BYTES)),
+                    triggers: Vec::new(),
+                    firing: trigger_context::RoutineFiring::Manual {
+                        requested_at: chrono::DateTime::UNIX_EPOCH,
+                    },
+                },
+            )),
+            withhold_content: false,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error, RoutineSessionError::InvalidCommand);
+    assert!(!error.to_string().contains(secret));
+    assert_eq!(inner.prompts.load(Ordering::SeqCst), 0);
+
+    // A normal-sized prompt still dispatches to the inner service.
+    let action = sample_action();
+    let accepted = bounded
+        .prompt(PromptRoutineSession {
+            action: action.clone(),
+            prompt: "normal prompt".into(),
+            context: None,
+            withhold_content: false,
+        })
+        .await
+        .unwrap();
+    assert_eq!(accepted.action_id, action.action_id);
+    assert_eq!(inner.prompts.load(Ordering::SeqCst), 1);
+}
