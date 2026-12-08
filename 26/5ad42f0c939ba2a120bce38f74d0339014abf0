@@ -1,0 +1,227 @@
+Cargo.toml
+  s_85650436f7b340::t_d659d542cdc4ea 387,743,1156
+apps/web/src/features/settings/connections/connector-callback-page.tsx
+  s_5d1882011a9f38::t_9dd3c7c9809f82 1-88
+apps/web/src/index.tsx
+  s_85650436f7b340::t_2a9c819b6f2a95 1-3
+apps/web/src/lib/core/connectors/capture-callback.ts
+  s_5d1882011a9f38::t_59682dcf12a828 1-5
+apps/web/src/lib/core/connectors/connector-callback.test.ts
+  s_5d1882011a9f38::t_eeba6a38d1f3c3 1-56
+apps/web/src/lib/core/connectors/connector-callback.ts
+  s_5d1882011a9f38::t_1be85c52e00d4c 1-74
+apps/web/src/lib/i18n/locales/en.ts
+  s_85650436f7b340::t_8c2dd81f6517fb 28-29,111-112
+apps/web/src/lib/i18n/locales/en/connector-callback.ts
+  s_5d1882011a9f38::t_25d775556170a5 1-7
+apps/web/src/lib/i18n/locales/en/connector-removal.ts
+  s_5d1882011a9f38::t_48f1d654896da8 1-8
+apps/web/src/lib/queries/connectors/connect.ts
+  s_85650436f7b340::t_e1e2dd23b0032b 313-339
+apps/web/src/lib/queries/connectors/index.ts
+  s_85650436f7b340::t_3172eb86c9f8a4 8,10
+apps/web/src/lib/queries/connectors/mutations.ts
+  s_85650436f7b340::t_059474f6e92a44 1-2,12,15,92-93,96,99-100,104-126,157
+apps/web/src/routes/app-router-view.tsx
+  s_85650436f7b340::t_90b20372c404e7 107,148,320-323
+apps/web/src/routes/pages.tsx
+  s_b1bcff03fca57c::t_a426efb8bc9f2b 96-106
+apps/web/src/routes/routes.ts
+  s_b1bcff03fca57c::t_b9ab3a03efa7c0 195-205
+crates/ai/teammates/agent_egress/core/src/model.rs
+  s_1cc69024e0baa4::t_549ebdd0a2b6df 26,31,173,186-189,207-208,227,1035-1068,1151-1154,1221-1223,1288-1294
+crates/ai/teammates/agent_egress/core/src/service.rs
+  s_ccd962cf7952bc::t_bd13e2b6c9a30c 14,23,408-409,452,476-478,501-502,741-793
+crates/ai/teammates/agent_egress/core/src/service/test.rs
+  s_9a0d71cef00c98::t_a8a5dfbcf5fcc8 1931
+crates/ai/teammates/agent_egress/core/src/service/test/connector.rs
+  s_5d1882011a9f38::t_d6dbd8e22bf9f8 1-188
+crates/ai/teammates/agent_egress/outbound/src/actor_mcp.rs
+  s_ccd962cf7952bc::t_1fc25c99fbd660 4,20-23,45-47,60-65,69,82-91,96-98,105-109,140-159
+crates/ai/teammates/agent_egress/outbound/src/forwarder.rs
+  s_ccd962cf7952bc::t_8d68d8b47c7882 12,19-21,49-62,72-77,87-94
+crates/ai/teammates/agent_egress/outbound/src/mcp_credentials.rs
+  s_ccd962cf7952bc::t_f8d15ba99e70ce 42-61,70-81,161,192,240-254
+crates/integrations/connector_client/AGENTS.md
+  s_5d1882011a9f38::t_ab2da808988fb6 1-30
+crates/integrations/connector_client/CLAUDE.md
+  s_5d1882011a9f38::t_46e7ea3a2f3f1f 1
+crates/integrations/connector_client/Cargo.toml
+  s_5d1882011a9f38::t_8aa016e4684bd9 1-32
+crates/integrations/connector_client/src/client.rs
+  s_5d1882011a9f38::t_449e74b9eabbe6 1-760
+crates/integrations/connector_client/src/client/test.rs
+  s_5d1882011a9f38::t_3042ade0c8ecef 1-495
+crates/integrations/connector_client/src/jose.rs
+  s_5d1882011a9f38::t_ee23df6475ff8e 1-136
+crates/integrations/connector_client/src/jose/test.rs
+  s_5d1882011a9f38::t_b11733642034d8 1-52
+crates/integrations/connector_client/src/lib.rs
+  s_5d1882011a9f38::t_482c3853871cec 1-146
+crates/integrations/connector_client/src/proofs.rs
+  s_5d1882011a9f38::t_a9a42bd80fe957 1-186
+crates/integrations/connector_client/src/proxy.rs
+  s_5d1882011a9f38::t_5aa1cb4db2b1fd 1-166
+crates/integrations/connector_client/src/proxy/test.rs
+  s_5d1882011a9f38::t_5d03bfca825cae 1-181
+crates/integrations/connector_client/src/set.rs
+  s_5d1882011a9f38::t_eee3ac9e0f0147 1-213
+crates/integrations/connector_client/src/set/test.rs
+  s_5d1882011a9f38::t_9aa971728083cd 1-119
+crates/integrations/connector_client/src/signer.rs
+  s_5d1882011a9f38::t_5f8c7d07b51c73 1-118
+crates/integrations/connector_client/src/wire.rs
+  s_5d1882011a9f38::t_4c4ca21c55ee84 1-413
+crates/integrations/connectors/inbound/src/axum_router.rs
+  s_3e671906bcfeef::t_f4610476d78681 10-11,211-214,255-257,263-264,578-640,709,724,740,745,748-750
+crates/integrations/connectors/inbound/src/axum_router/test.rs
+  s_3e671906bcfeef::t_c5af2d2569ad5c 281,293,301,351,360,452
+crates/integrations/connectors/inbound/src/connector_events.rs
+  s_5d1882011a9f38::t_4f6b1cba890066 1-87
+crates/integrations/connectors/inbound/src/connector_events/test.rs
+  s_5d1882011a9f38::t_2e49bc9d46ae2d 1-70
+crates/integrations/connectors/inbound/src/dto.rs
+  s_3e671906bcfeef::t_8ebff77de896f5 411-485
+crates/integrations/connectors/inbound/src/dto/test.rs
+  s_3e671906bcfeef::t_de3c472872c455 198-213
+crates/integrations/connectors/inbound/src/lib.rs
+  s_3e671906bcfeef::t_541d793c681337 12-13
+crates/integrations/connectors/inbound/src/managed.rs
+  s_3e671906bcfeef::t_cb61be001c3ddf 329,344
+crates/integrations/connectors/inbound/src/managed/test.rs
+  s_3e671906bcfeef::t_4ff675cab47168 140
+crates/integrations/connectors/outbound/fixtures/connector_users.sql
+  s_5d1882011a9f38::t_8bdab47b6c5b10 1-4
+crates/integrations/connectors/outbound/src/connector.rs
+  s_5d1882011a9f38::t_e67fb0afa05c10 1-96
+crates/integrations/connectors/outbound/src/connector/access.rs
+  s_5d1882011a9f38::t_ea4df8ed9bfd4c 1-257
+crates/integrations/connectors/outbound/src/connector/apps.rs
+  s_5d1882011a9f38::t_e7f39f402aa28d 1-126
+crates/integrations/connectors/outbound/src/connector/apps/test.rs
+  s_5d1882011a9f38::t_42bde0745127f8 1-109
+crates/integrations/connectors/outbound/src/connector/connection.rs
+  s_5d1882011a9f38::t_034c328273f60b 1-295
+crates/integrations/connectors/outbound/src/connector/events.rs
+  s_5d1882011a9f38::t_921c3df881bcfa 1-72
+crates/integrations/connectors/outbound/src/connector/events/test.rs
+  s_5d1882011a9f38::t_d9c72187096f4b 1-119
+crates/integrations/connectors/outbound/src/connector/flows.rs
+  s_5d1882011a9f38::t_509dc5995f3ffa 1-124
+crates/integrations/connectors/outbound/src/connector/grants.rs
+  s_5d1882011a9f38::t_61a161badb9458 1-297
+crates/integrations/connectors/outbound/src/connector/grants/test.rs
+  s_5d1882011a9f38::t_da40a0a2b2fb7c 1-156
+crates/integrations/connectors/outbound/src/connector/signing.rs
+  s_5d1882011a9f38::t_eae1eac5c386c2 1-108
+crates/integrations/connectors/outbound/src/connector/source.rs
+  s_5d1882011a9f38::t_5415f07a147f5b 1-534
+crates/integrations/connectors/outbound/src/connector/source/test.rs
+  s_5d1882011a9f38::t_9f88d733e169a7 1-706
+crates/integrations/connectors/outbound/src/connector_connections.rs
+  s_5d1882011a9f38::t_afc8b55d12b35a 1-257
+crates/integrations/connectors/outbound/src/connector_connections/test.rs
+  s_5d1882011a9f38::t_a8877823dea6df 1-49
+crates/integrations/connectors/outbound/src/signed_mcp.rs
+  s_5d1882011a9f38::t_5404d22b160084 1-224
+crates/macro_db/macro_db_client/migrations/20261208160000_create_connector_grants.sql
+  s_5d1882011a9f38::t_7357991a138a40 1-23
+crates/macro_db/macro_db_client/migrations/20261208160100_create_connector_connections.sql
+  s_5d1882011a9f38::t_133ff47f1643f8 1-15
+crates/platform/auth/macro_kms/src/aws.rs
+  s_ccd962cf7952bc::t_85418cc4d09c61 8,36-81
+crates/platform/config/service_urls/src/endpoints.rs
+  s_ccd962cf7952bc::t_be50376b6faf05 105-124,536-539,603-604,647-648
+crates/platform/config/service_urls/src/test.rs
+  s_ccd962cf7952bc::t_66d3eb7d068a14 855-860
+infra/packages/shared/src/service_urls.ts
+  s_ccd962cf7952bc::t_7a05888426f56f 30-31,72-73,105-106
+tooling/xtask/crates/xtask_local/Cargo.toml
+  s_9a0d71cef00c98::t_4f412c8164952c 14-16
+tooling/xtask/crates/xtask_local/src/local.rs
+  s_9a0d71cef00c98::t_ac226adf87bf42 25,1942-1950
+tooling/xtask/crates/xtask_local/src/local/connector.rs
+  s_9a0d71cef00c98::t_875719f101f28c 1-471
+tooling/xtask/crates/xtask_local/src/local/connector/test.rs
+  s_9a0d71cef00c98::t_9a75655b2f09fe 1-85
+tooling/xtask/crates/xtask_local/src/local/env_layer.rs
+  s_9a0d71cef00c98::t_258c0ce2ff5f25 206-212
+tooling/xtask/crates/xtask_local/src/local/gen_compose.rs
+  s_9a0d71cef00c98::t_e8768c13796f2e 101-103,119,283-289
+tooling/xtask/crates/xtask_local/src/local/local_env.rs
+  s_9a0d71cef00c98::t_4d407552001daa 238-239
+tooling/xtask/crates/xtask_local/src/local/localstack.rs
+  s_9a0d71cef00c98::t_41d14bcc199fc5 108-115
+tooling/xtask/crates/xtask_local/src/local/resources.rs
+  s_9a0d71cef00c98::t_ce49c89db2e4be 67-73
+tooling/xtask/crates/xtask_local/src/local/stack.rs
+  s_9a0d71cef00c98::t_3a19b41cdccc7c 542-544
+tooling/xtask/crates/xtask_local/src/local/summary.rs
+  s_9a0d71cef00c98::t_f9e8f547c92dc8 192-196
+tooling/xtask/crates/xtask_ports/src/layout.rs
+  s_9a0d71cef00c98::t_e4ef47ceaf0da2 135-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "265ad42f0c939ba2a120bce38f74d0339014abf0",
+  "prompts": {},
+  "sessions": {
+    "s_1cc69024e0baa4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4f7cefa-f0ff-4daa-975f-332789aee290",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_3e671906bcfeef": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "34210026-1ce0-4c37-9b26-211ab1227951",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5d1882011a9f38": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99e010f5-32a5-4e71-867a-34828b4ffc4c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_85650436f7b340": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "921c0435-1cb8-45b1-bec5-0691908a42db",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_9a0d71cef00c98": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d9be2c9-81aa-44ac-8254-2570acd78f5b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b1bcff03fca57c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22bda3c6-952c-4652-a475-8f4c719be639",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ccd962cf7952bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "42d506a4-16fc-4eac-8c8e-17f906ecc439",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
