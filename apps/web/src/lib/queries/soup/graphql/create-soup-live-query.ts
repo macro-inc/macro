@@ -1652,6 +1652,19 @@ export function createSoupLiveQuery(
       baselineInputKey() === inputKey() &&
       baselineCurrent() &&
       query.data !== undefined,
+    shownSource: () => {
+      if (
+        readChain() !== undefined &&
+        baselineInputKey() === inputKey() &&
+        baselineCurrent() &&
+        query.data !== undefined
+      )
+        return 'page' as const;
+      // An empty local answer still waiting for the server shows nothing yet.
+      return displayLocalProjection() && !isLoading()
+        ? ('local' as const)
+        : undefined;
+    },
     isLoading,
     isFetching: () => query.isFetching,
     isFetchingNextPage: () =>

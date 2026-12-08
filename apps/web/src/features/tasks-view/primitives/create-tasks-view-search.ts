@@ -1,8 +1,10 @@
 import { normalizeFacetSelection } from '@app/features/soup/filters/facets';
+import { beginInteraction } from '@app/observability/flow';
 import { type Accessor, createEffect, on } from 'solid-js';
 import { produce, type SetStoreFunction, type Store } from 'solid-js/store';
 import { isTaskDateSort, TASK_DEFAULT_GROUP_BY } from '../constants';
 import { DEFAULT_TASK_FACET_SELECTION } from '../filters/task-facets';
+import { taskSoupSortMethod } from '../queries/task-query';
 import type { TasksTabSearchParams } from '../tasks-tab-search';
 import type { TaskSortId, TasksTab, TasksViewState } from '../types';
 
@@ -198,10 +200,37 @@ export function createTasksViewSearch(options: {
     const toggled = current?.id === id ? !current.reversed : false;
     reversed = !isTaskDateSort(id) && (reversed ?? toggled);
 
-    options.setState('sort', [{ id, reversed }]);
-    if (!options.enabled) return;
-
-    options.setSearch({ sort: id, sortReversed: reversed ? 'true' : 'false' });
+    const apply = () => {
+      options.setState('sort', [{ id, reversed }]);
+      if (!options.enabled) return;
+      options.setSearch({
+        sort: id,
+        sortReversed: reversed ? 'true' : 'false',
+      });
+    };
+    // Only list rows wait for a new order (`TaskList`): an unchanged order, a
+    // board or a timeline would time nothing but the click.
+    const listed = state.layout === 'list' || state.layout === 'tree';
+    const unchanged =
+      current?.id === id && Boolean(current.reversed) === reversed;
+    if (!listed || unchanged) {
+      apply();
+      return;
+    }
+    // Joined by the list's rows flow, so it lasts until rows in the new order
+    // are on screen.
+    const interaction = beginInteraction('tasks.sort', {
+      attributes: {
+        'tasks.sort.id': id,
+        'tasks.sort.reversed': reversed,
+        'soup.sort.method': taskSoupSortMethod(id),
+      },
+    });
+    try {
+      apply();
+    } finally {
+      interaction.end();
+    }
   };
 
   return { setState, setPrimarySort };

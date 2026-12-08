@@ -393,12 +393,14 @@ describe('createGraphqlSoupItemsQuery', () => {
         await ready.promise;
         expect(source.data()).toEqual([]);
         expect(source.hasPageData()).toBe(false);
+        expect(source.shownSource()).toBe(online ? undefined : 'local');
         expect(source.isLoading()).toBe(online);
         fake.executions[0].next(
           graphqlSoupPage({ items: [], next_cursor: null })
         );
         expect(source.isLoading()).toBe(false);
         expect(source.hasPageData()).toBe(true);
+        expect(source.shownSource()).toBe('page');
         expect(source.data()).toEqual([]);
       } finally {
         dispose();
@@ -429,10 +431,12 @@ describe('createGraphqlSoupItemsQuery', () => {
       setLimit(2);
       expect(source.data()?.map(({ id }) => id)).toEqual(['one']);
       expect(source.hasPageData()).toBe(false);
+      expect(source.shownSource()).toBeUndefined();
       fake.executions[1].next(
         graphqlSoupPage({ items: [], next_cursor: null })
       );
       expect(source.hasPageData()).toBe(true);
+      expect(source.shownSource()).toBe('page');
       expect(source.data()).toEqual([]);
     } finally {
       dispose();

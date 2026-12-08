@@ -53,6 +53,9 @@ export type GraphqlSoupItemsQueryOptions = SoupLiveQueryOptions & {
   insertFilter?: SoupEntityFilter;
 };
 
+/** What a Soup list's shown rows came from (`GraphqlSoupItemsQuery.shownSource`). */
+export type SoupShownSource = 'local' | 'page';
+
 export type GraphqlSoupItemsQuery = {
   groupedPaging?: GroupedSoupPaging;
   /** Cache writes keep this list current. Grouped lists leave it out. */
@@ -72,6 +75,12 @@ export type GraphqlSoupItemsQuery = {
   isFetching: Accessor<boolean>;
   /** Excludes partial local predicate snapshots with no cached or fetched page. */
   hasPageData: Accessor<boolean>;
+  /**
+   * What the rows shown for the current input came from: a cached or fetched
+   * `page`, or the cache's `local` evaluation alone; none while the list still
+   * shows another input's rows or nothing. Grouped lists report pages only.
+   */
+  shownSource?: Accessor<SoupShownSource | undefined>;
   isFetchingNextPage: Accessor<boolean>;
   /** The current error came from loading a continuation page. */
   isFetchNextPageError: Accessor<boolean>;

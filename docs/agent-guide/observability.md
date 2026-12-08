@@ -471,9 +471,16 @@ spans, whose `resource_name` is the method and whose path is `@http.url`. The
 | `app.boot` | `boot` | `observability/boot.ts` | The innermost view it opened |
 | `navigation` | `navigation` | split-router commit (`runner.ts`) | The innermost view it opened; none when it opened no view |
 | `view.<route id>` | `view` | `RouteView` in `split-router/solid/outlet.tsx`; a root only when no navigation is open, otherwise a phase of it | Its route |
-| Other `<TraceFlow>` roots (`quick_access.results`, `doc.editor` after the view settled) | `view` | `TraceFlow` | Last opened view |
-| `quick_access.open`, `quick_access.input`, `channel.tab`, `form.tab`, `email.tab`, `email.attachment.open`, `list.open`, `calendar.event.open` | `interaction` | `beginInteraction` | Last opened view, or the innermost view it opened |
+| Other `<TraceFlow>` roots (`quick_access.results`, `doc.editor` after the view settled, `tasks.rows` when a task list's order changes with no interaction open) | `view` | `TraceFlow` | Last opened view |
+| `quick_access.open`, `quick_access.input`, `channel.tab`, `form.tab`, `email.tab`, `email.attachment.open`, `list.open`, `calendar.event.open`, `tasks.sort` | `interaction` | `beginInteraction` | Last opened view, or the innermost view it opened |
 | `database.cell.editor.open`, `database.cell.commit`, `form.submit`, `message.send`, `email.send`, `input.typing_burst` | `interaction` | `startUiOperation` | Last opened view |
+
+`tasks.sort` (a list or tree task list's sort change: `tasks.sort.id`,
+`soup.sort.method`) lasts until rows in the new order are on screen: its `tasks.rows` phase
+waits in `tasks.rows.order` and records where those rows came from as
+`soup.sort.source` (`local`, `page`, `search`, `error`, `idle`). Without a
+`tasks.rows.order` child, the rows were already there (`tasks.rows.order.waited:false`).
+A task list's view load also waits for its first rows in `tasks.rows`.
 
 `urql.reconcile` and `graphql_cache.ipc.request` are perf-class spans that are
 not flows (no `flow.kind`); `app.runtime.sample` is a point sample.

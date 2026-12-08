@@ -150,6 +150,18 @@ type TaskSoupSort = Pick<
   'sortMethod' | 'sortPropertyDefinitionId' | 'sortDirection'
 >;
 
+/** The Soup sort method a task sort reads with. */
+export function taskSoupSortMethod(
+  sort: TaskSortId
+): NonNullable<TaskSoupSort['sortMethod']> {
+  return match(sort)
+    .with('updated_at', () => 'UPDATED_AT' as const)
+    .with('created_at', () => 'CREATED_AT' as const)
+    .with('viewed_at', () => 'VIEWED_AT' as const)
+    .with('title', () => 'NAME' as const)
+    .otherwise(() => 'PROPERTY' as const);
+}
+
 /** The page order a task list asks for. */
 function taskSoupSort(options: BuildTaskQueryOptions): TaskSoupSort {
   const primarySort = options.sort[0];
@@ -168,14 +180,8 @@ function taskSoupSort(options: BuildTaskQueryOptions): TaskSoupSort {
   ) {
     sortDirection = sortDirection === 'ASC' ? 'DESC' : 'ASC';
   }
-  const sortMethod = match(featureSort)
-    .with('updated_at', () => 'UPDATED_AT' as const)
-    .with('created_at', () => 'CREATED_AT' as const)
-    .with('viewed_at', () => 'VIEWED_AT' as const)
-    .with('title', () => 'NAME' as const)
-    .otherwise(() => 'PROPERTY' as const);
   return {
-    sortMethod,
+    sortMethod: taskSoupSortMethod(featureSort),
     sortPropertyDefinitionId: propertySort?.propertyDefinitionId,
     sortDirection,
   };

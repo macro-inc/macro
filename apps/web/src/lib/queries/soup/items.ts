@@ -16,7 +16,10 @@ import type { SoupProjection } from './graphql/create-soup-live-query';
 import type { SoupEntityRef } from './graphql/entity-input';
 import { UnsupportedGraphqlSoupError } from './graphql/filter-ast';
 import { createGraphqlGroupedSoupItemsQuery } from './graphql/grouped-items';
-import { createGraphqlSoupItemsQuery } from './graphql/items';
+import {
+  createGraphqlSoupItemsQuery,
+  type SoupShownSource,
+} from './graphql/items';
 import {
   reportUntranslatableSoupList,
   type UntranslatableSoupListError,
@@ -93,6 +96,8 @@ function feedInsertFilter(
     (!insertFilter || insertFilter(entity));
 }
 
+export type { SoupShownSource };
+
 /** Stable query surface over the flat and grouped urql-solid Soup lists. */
 export type SoupItemsQuery = {
   readonly groupedPaging?: import('./graphql/create-grouped-soup-live-query').GroupedSoupPaging;
@@ -114,6 +119,8 @@ export type SoupItemsQuery = {
   readonly hasNextPage: boolean;
   /** A cached or fetched page answered; a local predicate alone is not a page. */
   readonly hasPageData: boolean;
+  /** What the rows shown for the current input came from; none while waiting. */
+  readonly shownSource?: SoupShownSource;
   readonly cacheStatus?: PredicateQueryStatus;
   /** GraphQL reads used by revalidation subscribers. */
   readonly revalidationQueries?: readonly QueryRevalidation[];
@@ -279,6 +286,13 @@ export function useSoupItemsQuery(
     },
     get hasPageData() {
       return query().hasPageData();
+    },
+    get shownSource() {
+      const current = query();
+      return (
+        current.shownSource?.() ??
+        (current.hasPageData() ? ('page' as const) : undefined)
+      );
     },
     get isPending() {
       if (inputError()) return false;

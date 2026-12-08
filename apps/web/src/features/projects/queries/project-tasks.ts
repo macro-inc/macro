@@ -30,6 +30,7 @@ export function createProjectTasksDataSource(
     isLoading: () =>
       project.loading() || (Boolean(project.project()) && source.isLoading()),
     error: () => project.error() ?? source.error(),
+    orderSource: () => (project.error() ? 'error' : source.orderSource?.()),
     refresh: async () => {
       await project.refresh();
       if (project.project()) await source.refresh();

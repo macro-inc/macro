@@ -18,6 +18,7 @@ import {
   removeValue,
   toggleValue,
 } from '@app/lib/signals/store-array-updaters';
+import { TraceFlow, useFlow, usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -45,6 +46,8 @@ import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity'
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { Button, EmptyStatePanel } from '@ui';
 import {
+  type Accessor,
+  createComputed,
   createEffect,
   createMemo,
   createSignal,
@@ -61,7 +64,10 @@ import {
   DEFAULT_TASKS_LIST_STATE,
   type TasksListStateSnapshot,
 } from '../../persistence';
-import type { TasksDataSourceItem } from '../../queries/use-tasks-query';
+import type {
+  TaskOrderSource,
+  TasksDataSourceItem,
+} from '../../queries/use-tasks-query';
 import {
   openSubtaskComposer,
   subtaskComposerContext,
@@ -115,6 +121,42 @@ export type TaskListProps = {
   stickyInset?: number;
 };
 
+/**
+ * Opens a `tasks.rows` flow for each order the list shows and holds it until
+ * rows in that order are on screen, so a sort change's `tasks.sort`
+ * interaction lasts until then. The flow records where those rows came from.
+ */
+function TaskRowsFlow(props: {
+  order: Accessor<string>;
+  source: Accessor<TaskOrderSource | undefined>;
+}) {
+  return (
+    <Show when={props.order()} keyed>
+      <TraceFlow name="tasks.rows">
+        <TaskRowsPending source={props.source} />
+      </TraceFlow>
+    </Show>
+  );
+}
+
+function TaskRowsPending(props: {
+  source: Accessor<TaskOrderSource | undefined>;
+}) {
+  const flow = useFlow();
+  // The first source only: a server page that later replaces a local answer
+  // does not change how this order first appeared. A computation, so it runs
+  // before the phase below releases the flow and its span ends.
+  createComputed(
+    on(props.source, (source, _previous, recorded?: boolean) => {
+      if (recorded || !source) return recorded;
+      flow.span.setAttr('soup.sort.source', source);
+      return true;
+    })
+  );
+  usePending('tasks.rows.order', () => props.source() === undefined);
+  return null;
+}
+
 export function TaskList(props: TaskListProps) {
   const panel = useSplitPanelOrThrow();
   const layout = useSplitLayout();
@@ -135,6 +177,7 @@ export function TaskList(props: TaskListProps) {
     filterByAssignee,
     filterByProject,
   } = tasksView;
+  const sortOrder = createMemo(() => JSON.stringify(state.sort[0] ?? null));
   const forceEmptyState = useDebugSetting(
     DEBUG_SETTING_KEYS.FORCE_EMPTY_STATES
   );
@@ -559,6 +602,10 @@ export function TaskList(props: TaskListProps) {
               : `${timestampHeaderWidth()}px`,
         }}
       >
+        <TaskRowsFlow
+          order={sortOrder}
+          source={() => (source.orderSource ? source.orderSource() : 'idle')}
+        />
         <Show
           when={
             source.dependencyLoad?.error() &&

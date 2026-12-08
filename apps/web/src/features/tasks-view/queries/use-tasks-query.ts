@@ -29,7 +29,11 @@ import { createTaskDependencyStatesSource } from '@property/queries/task-depende
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
-import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
+import {
+  type SoupEntityFilter,
+  type SoupShownSource,
+  useSoupItemsQuery,
+} from '@queries/soup/items';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { mapGraphqlProperties } from '@service-storage/graphql-soup';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
@@ -131,7 +135,19 @@ export type TasksDataSource = ListDataSource<TasksDataSourceItem> & {
    * A task in two groups has one position per group.
    */
   treeMeta?: (rowId: string) => TaskTreeRowMeta | undefined;
+  /**
+   * What the rows shown in the list's current order came from; none while it
+   * still shows another order's rows, or no rows yet.
+   */
+  orderSource?: Accessor<TaskOrderSource | undefined>;
 };
+
+/**
+ * What a task list's rows came from: the cache's `local` evaluation, a cached
+ * or fetched `page`, a text `search` (which keeps its own order), an `error`,
+ * or `idle` on a projects tab, which lists no tasks.
+ */
+export type TaskOrderSource = SoupShownSource | 'search' | 'error' | 'idle';
 
 /** What the rows are built from: one task list, or one task list per group. */
 type TaskRowSource =
@@ -709,8 +725,23 @@ export function useTasksDataSource(
     return query.isPending || !facetOptionsReady();
   };
 
+  const orderSource = (): TaskOrderSource | undefined => {
+    if (isProjectTab(state.tab)) return 'idle';
+    // Until its saved view, tags, or project load, the list waits to read.
+    if (!facetOptionsReady()) return undefined;
+    if (search.isSearching()) {
+      // A CRM list reruns its sorted search: wait for the new order.
+      const waiting =
+        options.crm && (search.isSettling() || search.isFetching());
+      return waiting ? undefined : 'search';
+    }
+    if (query.error) return 'error';
+    return query.shownSource;
+  };
+
   return {
     items,
+    orderSource,
     boardRows,
     boardLoading,
     groupError: (id) => groupQueryFor(id)?.error(),
