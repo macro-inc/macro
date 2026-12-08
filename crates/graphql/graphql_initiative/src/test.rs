@@ -88,6 +88,28 @@ impl SoupEntityEdges for TestSoupEdges {
     type Notification = String;
     type NotificationFilter = String;
     type ActivityEvent = String;
+    type TaskDependencyState = bool;
+
+    async fn resolve_task_dependencies(
+        _ctx: &Context<'_>,
+        _task_id: uuid::Uuid,
+    ) -> async_graphql::Result<Option<bool>> {
+        Ok(None)
+    }
+
+    async fn resolve_dependent_tasks(
+        _ctx: &Context<'_>,
+        _task_id: uuid::Uuid,
+    ) -> async_graphql::Result<Vec<bool>> {
+        Ok(vec![])
+    }
+
+    async fn resolve_blocker_tasks(
+        _ctx: &Context<'_>,
+        _task_id: uuid::Uuid,
+    ) -> async_graphql::Result<Vec<bool>> {
+        Ok(vec![])
+    }
     type EmailThreadEdges = TestEmailThreadEdges;
     type CrmRecordEdges = TestEmailThreadEdges;
     type AgentSessionEdges = TestAgentSessionEdges;
@@ -214,6 +236,8 @@ fn detail() -> InitiativeDetail {
         user_access_level: AccessLevel::Edit,
         created_at: chrono::Utc::now(),
         updated_at: chrono::Utc::now(),
+        folder_id: None,
+        parent_folder_id: None,
     }
 }
 
@@ -304,6 +328,12 @@ impl InitiativeApi for RecordingApi {
         Box::pin(async move {
             self.record(&user, "ensure_description_surface")?;
             Ok(())
+        })
+    }
+    fn ensure_folder(&self, user: MacroUserIdStr<'static>, id: Uuid) -> ApiFuture<'_, Uuid> {
+        Box::pin(async move {
+            self.record(&user, "ensure_folder")?;
+            Ok(id)
         })
     }
     fn summarize<'a>(&'a self, _read: &'a InitiativeRead) -> ApiFuture<'a, InitiativePageRow> {
@@ -711,4 +741,32 @@ async fn detail_loaders_isolate_viewers_failures_and_subsequent_reads() {
         response.data.into_json().unwrap()["user"]["initiative"]["taskCount"],
         4
     );
+}
+
+#[tokio::test]
+async fn ensure_initiative_folder_returns_folder_id_and_enforces_access() {
+    let api = Arc::new(RecordingApi::default());
+    let schema = schema(api.clone());
+    let query = format!("mutation {{ ensureInitiativeFolder(initiativeId: \"{PROJECT_ID}\") }}");
+    let response = schema.execute(Request::new(&query).data(user())).await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data.into_json().unwrap()["ensureInitiativeFolder"],
+        PROJECT_ID
+    );
+    assert_eq!(*api.calls.lock().unwrap(), vec!["ensure_folder"]);
+
+    let denied_api = Arc::new(RecordingApi {
+        denied: true,
+        ..Default::default()
+    });
+    let denied_schema = schema_with_readers(
+        denied_api,
+        RecordingSoupService::replica(),
+        RecordingSoupService::empty(),
+    );
+    let denied = denied_schema
+        .execute(Request::new(&query).data(user()))
+        .await;
+    assert_eq!(denied.errors.len(), 1);
 }

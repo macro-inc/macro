@@ -535,7 +535,14 @@
             }
           },
           "400": {
-            "description": "Invalid request, a property is not multi-select, or an option does not belong to its property"
+            "description": "Invalid request, invalid options, or DEPENDENCY_OPTION_DELTA_UNSUPPORTED for Blocked by/Blocking. Use PUT /properties/entities/{entity_type}/{entity_id}/{property_id} with add_ids/remove_ids for dependencies.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
             "description": "No edit access to the entity"
@@ -599,7 +606,7 @@
             "description": "Invalid request or entity type"
           },
           "403": {
-            "description": "No edit access to the entity"
+            "description": "Insufficient access to the entity or changed task dependencies"
           },
           "404": {
             "description": "Entity or property not found"
@@ -790,7 +797,14 @@
             }
           },
           "400": {
-            "description": "Invalid request, the property is not multi-select, or an option does not belong to the property"
+            "description": "Invalid request, invalid options, or DEPENDENCY_OPTION_DELTA_UNSUPPORTED for Blocked by/Blocking. Use PUT /properties/entities/{entity_type}/{entity_id}/{property_id} with add_ids/remove_ids for dependencies.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthenticated"
@@ -946,6 +960,73 @@
           },
           "500": {
             "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/properties/task_settings": {
+      "get": {
+        "tags": ["properties_inbound::task_settings"],
+        "summary": "Read the authenticated user's personal and current-team completion policies.",
+        "operationId": "get_task_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "500": {
+            "description": ""
+          }
+        }
+      },
+      "patch": {
+        "tags": ["properties_inbound::task_settings"],
+        "summary": "Update the selected policy after domain authorization and scope checks.",
+        "operationId": "patch_task_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchTaskSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          },
+          "500": {
+            "description": ""
           }
         }
       }
@@ -1489,6 +1570,23 @@
             "type": "string",
             "format": "uuid",
             "description": "The team label every entity carrying `option_id` is retagged with."
+          }
+        }
+      },
+      "PatchTaskSettingsRequest": {
+        "type": "object",
+        "description": "Setting write scoped to the controller the user last viewed.",
+        "required": ["scope", "prevent_completing_blocked_tasks"],
+        "properties": {
+          "prevent_completing_blocked_tasks": {
+            "type": "boolean"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/TaskSettingsScope"
+          },
+          "team_id": {
+            "type": ["string", "null"],
+            "format": "uuid"
           }
         }
       },
@@ -2178,6 +2276,22 @@
         "type": "object",
         "description": "Type-safe request for setting entity property values.",
         "properties": {
+          "add_ids": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Task dependencies to add to the currently stored relationships."
+          },
+          "remove_ids": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Task dependencies to remove from the currently stored relationships."
+          },
           "value": {
             "oneOf": [
               {
@@ -2411,6 +2525,54 @@
             "$ref": "#/components/schemas/TagScope"
           }
         }
+      },
+      "TaskCompletionSettings": {
+        "type": "object",
+        "description": "A policy and the caller's edit capability.",
+        "required": ["prevent_completing_blocked_tasks", "scope", "can_edit"],
+        "properties": {
+          "can_edit": {
+            "type": "boolean"
+          },
+          "prevent_completing_blocked_tasks": {
+            "type": "boolean"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/TaskSettingsScope"
+          },
+          "team_id": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "team_name": {
+            "type": ["string", "null"]
+          }
+        }
+      },
+      "TaskSettings": {
+        "type": "object",
+        "description": "Both policies available to the authenticated user.",
+        "required": ["personal"],
+        "properties": {
+          "personal": {
+            "$ref": "#/components/schemas/TaskCompletionSettings"
+          },
+          "team": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaskCompletionSettings"
+              }
+            ]
+          }
+        }
+      },
+      "TaskSettingsScope": {
+        "type": "string",
+        "description": "The account or team that controls one completion policy.",
+        "enum": ["personal", "team"]
       },
       "UpdatePropertyOptionRequest": {
         "type": "object",

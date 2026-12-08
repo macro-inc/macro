@@ -1,5 +1,6 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { CrmContact } from './core/contact';
 import {
   useQuickAccessCrmCompaniesQuery,
   useQuickAccessCrmContactsQuery,
@@ -11,7 +12,10 @@ const state = vi.hoisted(() => ({
   companyOptions: undefined as (() => { enabled: boolean }) | undefined,
   contactOptions: undefined as (() => { enabled: boolean }) | undefined,
   lookupOptions: undefined as (() => { enabled: boolean }) | undefined,
-  contact: { id: 'contact' } as { id: string; linkedinUrl?: string | null },
+  contact: { id: 'contact' } as Pick<
+    CrmContact,
+    'id' | 'linkedinUrl' | 'phones'
+  >,
 }));
 vi.mock('@service-storage/crm-access-authority', () => ({
   crmAccessAllowed: () => state.allowed(),
@@ -104,7 +108,10 @@ it('removes the user-card action and disables its contact lookup on live denial'
     dispose = cleanup;
     const [allowed, setAllowed] = createSignal(true);
     state.allowed = allowed;
-    const actions = createCrmUserCardActions(() => 'person@example.com');
+    const actions = createCrmUserCardActions(
+      () => 'person@example.com',
+      () => ({ enabled: false })
+    );
     const ids = () => actions().map((action) => action.id);
     expect(ids()).toEqual(['open-contact']);
     expect(state.lookupOptions?.().enabled).toBe(true);
@@ -125,7 +132,10 @@ it('offers Open LinkedIn after Open contact only for a contact with a profile th
       id: 'contact',
       linkedinUrl: 'https://www.linkedin.com/in/example-person',
     };
-    const actions = createCrmUserCardActions(() => 'person@example.com');
+    const actions = createCrmUserCardActions(
+      () => 'person@example.com',
+      () => ({ enabled: false })
+    );
     const ids = () => actions().map((action) => action.id);
     expect(ids()).toEqual(['open-contact', 'open-linkedin']);
     setAllowed(false);
@@ -136,7 +146,37 @@ it('offers Open LinkedIn after Open contact only for a contact with a profile th
     dispose = cleanup;
     state.allowed = () => true;
     state.contact = { id: 'contact', linkedinUrl: null };
-    const actions = createCrmUserCardActions(() => 'person@example.com');
+    const actions = createCrmUserCardActions(
+      () => 'person@example.com',
+      () => ({ enabled: false })
+    );
     expect(actions().map((action) => action.id)).toEqual(['open-contact']);
+  });
+});
+
+it('keeps calling actions behind both live rollout and CRM access', () => {
+  createRoot((cleanup) => {
+    dispose = cleanup;
+    const [allowed, setAllowed] = createSignal(true);
+    const [enabled, setEnabled] = createSignal(false);
+    state.allowed = allowed;
+    state.contact = {
+      id: 'contact',
+      phones: [{ phone: '+12025550143', formatted: '+1 202-555-0143' }],
+    };
+    const actions = createCrmUserCardActions(
+      () => 'person@example.com',
+      () => ({ enabled: enabled() })
+    );
+    const ids = () => actions().map((action) => action.id);
+    expect(ids()).toEqual(['open-contact']);
+    setEnabled(true);
+    expect(ids()).toEqual(['open-contact', 'call-1']);
+    setAllowed(false);
+    expect(ids()).toEqual([]);
+    setAllowed(true);
+    expect(ids()).toEqual(['open-contact', 'call-1']);
+    setEnabled(false);
+    expect(ids()).toEqual(['open-contact']);
   });
 });

@@ -65,8 +65,9 @@ async fn team_member_grant_lands_on_team_owner_once() {
         note: "refund".to_string(),
     };
 
-    let (target, inserted) = service.grant(&member, &grant).await.unwrap();
-    let (_, retried) = service.grant(&member, &grant).await.unwrap();
+    let target = service.target(&member).await.unwrap();
+    let inserted = service.grant(&target, &grant).await.unwrap();
+    let retried = service.grant(&target, &grant).await.unwrap();
 
     assert_eq!(
         target,
@@ -94,13 +95,7 @@ async fn free_user_grant_is_refused() {
         OneEntitlement(Entitlement::personal(user.clone(), PlanTier::Free)),
         RecordingRepo::default(),
     );
-    let grant = CreditGrant {
-        id: Uuid::parse_str("019a0f6e-0000-7000-8000-000000000002").unwrap(),
-        amount_cents: NonZeroU32::new(1500).unwrap(),
-        note: "refund".to_string(),
-    };
-
-    let result = service.grant(&user, &grant).await;
+    let result = service.target(&user).await;
 
     assert!(matches!(result, Err(BillingError::FreePlan)));
     assert!(service.repo.booked.lock().unwrap().is_empty());

@@ -30,7 +30,7 @@
               ]
             },
             "ready": {
-              "description": "False until all protected snapshots have been retired durably.",
+              "description": "False until the first proof for this account. Earlier builds also\nwrote it false, with the new policy, while a cleanup ran.",
               "type": "boolean"
             }
           },
@@ -104,7 +104,7 @@
           ]
         },
         "ready": {
-          "description": "False until all protected snapshots have been retired durably.",
+          "description": "False until the first proof for this account. Earlier builds also\nwrote it false, with the new policy, while a cleanup ran.",
           "type": "boolean"
         }
       },
@@ -114,6 +114,154 @@
         "ready"
       ],
       "title": "CacheAuthority",
+      "type": "object"
+    },
+    "TaskDependencyRecipe": {
+      "$defs": {
+        "TaskDependencyChange": {
+          "description": "Only dependency and completion assignments affect the reciprocal graph.",
+          "oneOf": [
+            {
+              "description": "Replace the edited task's prerequisites.",
+              "properties": {
+                "kind": {
+                  "const": "dependsOn",
+                  "type": "string"
+                },
+                "targetIds": {
+                  "description": "Complete authored prerequisite set.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "targetIds"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Replace the edited task's dependents.",
+              "properties": {
+                "kind": {
+                  "const": "blocking",
+                  "type": "string"
+                },
+                "targetIds": {
+                  "description": "Complete authored dependent set.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "targetIds"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Add and remove prerequisites without replacing concurrent relationships.",
+              "properties": {
+                "addIds": {
+                  "description": "Explicitly selected task IDs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "dependsOnDelta",
+                  "type": "string"
+                },
+                "removeIds": {
+                  "description": "Explicitly deselected task IDs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "addIds",
+                "removeIds"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Add and remove dependents without replacing concurrent relationships.",
+              "properties": {
+                "addIds": {
+                  "description": "Explicitly selected task IDs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "kind": {
+                  "const": "blockingDelta",
+                  "type": "string"
+                },
+                "removeIds": {
+                  "description": "Explicitly deselected task IDs.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "addIds",
+                "removeIds"
+              ],
+              "type": "object"
+            },
+            {
+              "description": "Replace the edited task's status options.",
+              "properties": {
+                "kind": {
+                  "const": "status",
+                  "type": "string"
+                },
+                "optionIds": {
+                  "description": "Complete authored option set.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "kind",
+                "optionIds"
+              ],
+              "type": "object"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "description": "One task property assignment, without copied neighborhood records.",
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/TaskDependencyChange",
+          "description": "Authored property assignment."
+        },
+        "taskId": {
+          "description": "Edited task's stable ID.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "taskId",
+        "change"
+      ],
+      "title": "TaskDependencyRecipe",
       "type": "object"
     }
   }

@@ -2,13 +2,15 @@
 //! (`docs/design/teammates-control-plane.md`, "The teammate guest daemon").
 //! It runs as root, claims this computer's credential with its enrollment's
 //! one-time secret, and holds one socket to the harness, on which it serves
-//! `agent.*`, `runtime.*`, `screen.*`, `clipboard.check` and `home.rebuild`.
+//! `agent.*`, `runtime.*`, `screen.*`, `clipboard.check`, `home.rebuild` and
+//! `browser.*` (the browser network's lease, whose forwarder it runs).
 //! It is the harness's only way onto an agent computer besides the fleet's
 //! root exec (the screen's stream, restarting the daemon): agent computers
 //! run no macrod.
 
 mod agent;
 mod agent_home;
+mod browser;
 mod claim;
 mod commands;
 mod enrollment;
@@ -30,6 +32,7 @@ use tokio_util::sync::CancellationToken;
 
 use agent::{AgentConfig, AgentEnvironment, SystemctlUnit};
 use agent_home::{AgentHome, AgentHomeConfig, SystemctlHomeManager};
+use browser::{Boottime, BrowserConfig, BrowserNetwork, BrowserTiming, Events, SystemctlForwarder};
 use commands::Commands;
 use enrollment::{EnrollmentSource, GuestEnrollment};
 use hello::Machine;
@@ -69,6 +72,9 @@ pub struct ServeArgs {
     /// rebuild, as the image writes them.
     #[arg(long)]
     agent_home: PathBuf,
+    /// The browser network's forwarder unit and files, as the image writes them.
+    #[arg(long)]
+    browser_network: PathBuf,
 }
 
 /// `guest recover-runtime`.
@@ -97,21 +103,34 @@ async fn serve(args: ServeArgs) -> Result<(), rootcause::Report> {
     let unit = Box::new(SystemctlUnit(agent.agent_unit.clone()));
     let home = AgentHomeConfig::load(&args.agent_home)?;
     let home_manager = Box::new(SystemctlHomeManager(home.home_rebuild_unit.clone()));
+    let browser = BrowserConfig::load(&args.browser_network)?;
+    let forwarder = Arc::new(SystemctlForwarder(browser.unit.clone()));
     let transaction = TransactionConfig::load(&args.runtime_transaction)?;
     let recovery = TransactionConfig::load(&args.runtime_transaction)?.transaction()?;
     let bundle_origin = transaction.paths.bundle_origin.clone();
     let state = StateDirectory::new(args.state);
+    let events = Arc::new(Events::default());
+    let browser = BrowserNetwork::spawn(
+        browser,
+        forwarder,
+        Box::new(Boottime),
+        Arc::clone(&events),
+        BrowserTiming::default(),
+    )?;
+    let machine = Machine::new(home.clone());
     let commands = Commands::new(
         transaction.transaction()?,
         AgentEnvironment::new(agent, unit),
         AgentHome::new(home, home_manager),
+        browser,
+        events,
         state.clone(),
     );
     let daemon = Daemon::new(
         args.from,
         state,
         bundle_origin,
-        Machine::default(),
+        machine,
         commands,
         Timing::DEFAULT,
     )?;

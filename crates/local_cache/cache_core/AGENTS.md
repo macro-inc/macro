@@ -1,9 +1,8 @@
 # cache-core
 
-The web client's normalized GraphQL cache engine: a pure, natively tested core shared by
-every storage backend and host (web, Tauri, mobile). `src/engine.rs` (`CacheEngine`) is
+The normalized GraphQL cache engine shared by web, Tauri and mobile. `src/engine.rs` (`CacheEngine`) is
 the entry point; `tests/` is the spec, one file per concern. Storage →
-`crates/client/cache-turso`; wasm host → `crates/client/cache-wasm`; Soup projection
+`crates/local_cache/cache_turso`; wasm host → `crates/local_cache/cache_wasm`; Soup projection
 policy → `crates/local_cache/soup_filter_cache_adapter`.
 
 ## Recipes
@@ -22,6 +21,8 @@ policy → `crates/local_cache/soup_filter_cache_adapter`.
 
 ## Gotchas
 
+- Atomically clear content and persist the ready denial marker; keep commands, readable identity/recovery data and bounded edit fences; retire overlays and finish closed markers before reads.
+- Keep optional v3 task recipes for old hosts; clear them on overlay retirement without dropping queued commands. Registered replay adapters repair missing-parent patches; generic patches stay strict. Keep task semantics in the Soup adapter.
 - `src/schema_change/unrecorded.schema` never changes once shipped; a new store of derived
   rows adds its fields to `src/schema_change/inputs.rs`
   ([schema changes](../../clients/AGENTS.md#schema-changes)).

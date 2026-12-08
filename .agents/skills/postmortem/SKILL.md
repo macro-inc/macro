@@ -23,12 +23,16 @@ Copy [postmortems/TEMPLATE.md](../../../postmortems/TEMPLATE.md) to
 today's date and fix the number and name once it is opened.
 
 - Frontmatter: `area` is the PR title's scope, `paths` the files changed
-  (`git diff --name-only origin/main`), `source: written`.
+  (`git diff --name-only origin/main`), `source: written`. Replace every
+  placeholder, including the `#0` link. Keep today's `date` at merge; no merge
+  date goes in the file.
 - Root cause: the actual cause, not the symptom restated.
 - Prevention: the test or check that now fails on this bug. If none, say why.
 - Prior art: the subagent's lines, or `None found.`
 - A few lines per section. No people, customers, or support links (git skill,
   Privacy).
+- `just checks` validates the name and frontmatter (`postmortem_files.py`) and,
+  with `PR_TITLE`, `PR_NUMBER` and `PR_BASE` set, that a fix PR adds its file.
 
 ## 3. Backfill
 

@@ -1,8 +1,10 @@
 # Firecracker computers
 
 The **Firecracker computer alerts** Datadog dashboard is linked from each alert.
-Monitors are defined in `infra/stacks/monitoring/monitors/firecracker.ts`.
-They cover production hosts only; the monitoring stack is manual. Creating a
+Monitors are defined in `infra/stacks/monitoring/monitors/firecracker.ts`,
+once per environment: the `[PROD]` monitors notify GoAlert as below, and the
+`[DEV]` copies (dashboard **Firecracker computer alerts (dev)**) stay in
+Datadog and notify no one. The monitoring stack is deployed by hand. Creating a
 monitor definition does not deploy it or install its telemetry producer.
 
 Production inspection and intervention require explicit authorization for the
@@ -57,6 +59,29 @@ alerts when a previously seen host disappears; it cannot discover a host that
 has never exported. Validate new hosts before admitting purchases. During
 approved host retirement, mute that host's health group through the retirement
 window, then verify the group has aged out.
+
+### The Ubuntu dev host
+
+The dev host `microvm-demo-1` runs Ubuntu, not the NixOS module, so its
+telemetry is installed by hand to match the module's `services.datadog-agent`:
+
+- The Datadog agent 7 package from `apt.datadoghq.com`, with
+  `/etc/datadog-agent/datadog.yaml` setting `site: us5.datadoghq.com`,
+  `hostname: microvm-demo-1`, `env: dev`, APM, and the OTLP gRPC receiver on
+  `127.0.0.1:4317` for metrics and traces. Its API key is the AWS Secrets
+  Manager secret `datadog-api-key`, also kept at
+  `/var/lib/macro/datadog-api-key` (root, 0400).
+- `conf.d/journald.d/conf.yaml` ships the `firecracker-host` and `alloy-fch`
+  units' journals as `service:firecracker-host`; `dd-agent` is in
+  `systemd-journal`.
+- The drop-in `firecracker-host.service.d/telemetry.conf` sets
+  `ENVIRONMENT=dev` (with `local` the agent exports nothing), `DD_ENV=dev`,
+  `DD_SERVICE=firecracker-host`, `OTEL_EXPORTER_OTLP_ENDPOINT` and
+  `OTEL_RESOURCE_ATTRIBUTES=host.name=microvm-demo-1`. Removing it and
+  restarting `firecracker-host` (its VMs keep running) stops the export.
+
+Check it with `datadog-agent status` (API key valid, OTLP collector running)
+and `max:firecracker_host.ready{env:dev,service:firecracker-host} by {host}`.
 
 ## Host agent down
 
@@ -135,6 +160,26 @@ window, then verify the group has aged out.
    clone enrolls with a fresh identity. A ready golden with the same key is
    reused; changing an image requires its new versioned key. Restore purchase
    eligibility only after these checks.
+
+## Pool full of old goldens
+
+Each golden is a few GiB of the host's pool, one per image and shape. The
+harness's goldens prune (every 10 minutes, span `computer.goldens.prune`, one
+`computer.goldens.prune_host` child per host) deletes a golden only when its
+image is not a family's desired image, the release published before it, a
+release published after it or the open image upgrade's, and the host reports
+no clones (spare disk sets don't count; they go with the golden), no
+computers on its image and shape and no build under way. A family with no
+desired image, or whose desired or previous release is older than the newest
+50 releases, keeps every golden of its image directory. The host checks again on every delete and answers
+`goldenInUse` instead (`zfs destroy` without `-R`), so a refusal in the logs
+(`the host kept a golden still in use`) is harmless. To see what holds a
+golden, or to delete one by hand once nothing does:
+
+```sh
+firecracker-host client --endpoint <endpoint.toml> golden-usage
+firecracker-host client --endpoint <endpoint.toml> delete-golden --image <image> --vcpus <count> --memory-mib <mib>
+```
 
 ## Host out of memory
 
@@ -342,8 +387,7 @@ the agent. The command prints whether the guest installed it and fails if not.
 - The agent's previous API key keeps working until the agent reports online
   with the new one (`team_agents.agent_online`, field `retired_keys`), so a
   redelivery that never arrives leaves the agent's Macro access as it was.
-  Its repository token and the computer's browser network key are single
-  credentials and are replaced at once: if the command says the environment
+  Its repository token is a single credential and is replaced at once: if the command says the environment
   was not handed over, run it again once macrod is back.
 - A conflict means the computer can't take it now: not running, macrod not
   connected (hibernated computers wake on a prompt), a move, image upgrade
@@ -360,7 +404,7 @@ the agent. The command prints whether the guest installed it and fails if not.
 ## Grow a host's storage pool
 
 The pool `tank` takes the host's whole durable disk (`<host>-durable`,
-`/dev/disk/by-id/google-durable`) with `autoexpand=on`, so it grows online
+`/dev/disk/by-id/google-<host>-durable` on a metal shape) with `autoexpand=on`, so it grows online
 when the disk does: no restart, no detach, computers keep running. Growing the
 disk and changing its performance both write production infrastructure and
 need approval.
@@ -376,7 +420,7 @@ need approval.
    gcloud compute disks resize <host>-durable --size <GB> --zone <zone>
    ```
 
-3. On the host, `lsblk /dev/disk/by-id/google-durable` shows the new size.
+3. On the host, `lsblk /dev/disk/by-id/google-<host>-durable` shows the new size.
    ZFS sees it and, with `autoexpand=on`, rewrites its own partition table and
    grows the pool by itself. If `lsblk` still shows the old size, rescan the
    NVMe controller (`echo 1 | sudo tee /sys/class/nvme/<nvmeN>/rescan_controller`).

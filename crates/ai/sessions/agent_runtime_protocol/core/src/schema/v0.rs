@@ -133,22 +133,6 @@ pub const RUNTIME_ACCEPTS_HEADER: &str = "x-macro-runtime-accepts";
 /// The [`RUNTIME_ACCEPTS_HEADER`] entry for [`ToRuntimeMessage::AgentsChanged`].
 pub const ACCEPTS_AGENTS_CHANGED: &str = "agents-changed";
 
-/// The [`RUNTIME_ACCEPTS_HEADER`] entry for [`ToRuntimeMessage::ApplyAgent`]:
-/// a runtime that doesn't list it can't run an agent teammate.
-pub const ACCEPTS_APPLY_AGENT: &str = "apply-agent";
-
-/// The [`RUNTIME_ACCEPTS_HEADER`] entry of a computer whose image keeps the
-/// browser network's key from its agent (installs
-/// [`BROWSER_NETWORK_KEY_VARIABLE`] apart from the agent's environment). Only such a runtime's [`ToRuntimeMessage::ApplyAgent`]
-/// carries the variable: an older image would hand it to the agent.
-pub const ACCEPTS_BROWSER_NETWORK_KEY: &str = "browser-network-key";
-
-/// The variable of an agent's environment sent only to a runtime that
-/// lists [`ACCEPTS_BROWSER_NETWORK_KEY`]: the agent harness adds it from the
-/// enrollment's own `browser_network_key` field (`hosted_runtimes`'
-/// `AgentEnrollment`), which never travels in the environment.
-pub const BROWSER_NETWORK_KEY_VARIABLE: &str = "MACRO_BROWSER_NETWORK_KEY";
-
 /// Agent Service to Agent Runtime traffic on the logical protocol stream.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -169,57 +153,6 @@ pub enum ToRuntimeMessage {
     /// once rather than at its next poll. Runtimes that do not serve
     /// triggers ignore it.
     AgentsChanged,
-    /// Run this agent teammate on the computer: write its environment where
-    /// the guest's agent service reads it, which (re)starts the agent. Sent
-    /// to a warm pool computer a purchase took for an agent; the agent's own
-    /// online report, not a reply, confirms it.
-    ApplyAgent {
-        /// The agent's environment.
-        environment: AgentEnvironment,
-        /// W3C context of the computer's setup, so the agent's start joins
-        /// its trace. Absent from older services.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        traceparent: Option<String>,
-    },
-}
-
-/// An agent teammate's environment: credentials and addresses, one variable
-/// each. Debug shows only the names.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
-#[serde(transparent)]
-pub struct AgentEnvironment(
-    #[specta(type = std::collections::HashMap<String, String>)]
-    pub  std::collections::BTreeMap<String, String>,
-);
-
-impl AgentEnvironment {
-    /// Take the variable `name` out, wiping its value. Whether it was there.
-    pub fn withhold(&mut self, name: &str) -> bool {
-        match self.0.remove(name) {
-            Some(mut value) => {
-                zeroize::Zeroize::zeroize(&mut value);
-                true
-            }
-            None => false,
-        }
-    }
-}
-
-/// The values are credentials: wiped from memory when dropped.
-impl Drop for AgentEnvironment {
-    fn drop(&mut self) {
-        for value in self.0.values_mut() {
-            zeroize::Zeroize::zeroize(value);
-        }
-    }
-}
-
-impl std::fmt::Debug for AgentEnvironment {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AgentEnvironment")
-            .field("names", &self.0.keys().collect::<Vec<_>>())
-            .finish()
-    }
 }
 
 /// Agent Runtime to Agent Service traffic on the logical protocol stream.

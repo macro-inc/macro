@@ -19,6 +19,7 @@ import type {
   EmailLine,
   Line,
 } from '../../behavior/capabilities/chat/macro.ts';
+import type { Fetched } from '../../behavior/capabilities/chat/attachment.ts';
 import type { Priority } from '../../behavior/capabilities/jobs/digest.ts';
 
 /** A message in the fixture's Macro, with where it is. */
@@ -50,6 +51,8 @@ export type Seed = {
   readonly channels: readonly Channel[];
   readonly messages: readonly Message[];
   readonly email: Readonly<Record<string, readonly EmailLine[]>>;
+  /** What a message's other attachments come to when fetched, by id (an image Macro won't hand over, say). */
+  readonly attachments?: Readonly<Record<string, Fetched>>;
   /** The agent's own mailbox: mail in it by message id. */
   readonly inbox: Readonly<Record<string, EmailLine>>;
   readonly handed: readonly Handed[];

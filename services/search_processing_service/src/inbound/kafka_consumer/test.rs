@@ -900,6 +900,7 @@ fn message_event_cases() -> Vec<(MessageTopicEvent, MessageEventDescription)> {
     let channel = MessageParent::Channel(CHANNEL_ID);
     let document = MessageParent::parse("document", "doc-1").unwrap();
     let posted = |parent: MessageParent| MessagePostedMetadata {
+        silent: false,
         parent,
         message_id: MESSAGE_ID,
         thread_id: None,
@@ -940,6 +941,7 @@ fn message_event_cases() -> Vec<(MessageTopicEvent, MessageEventDescription)> {
                 thread_id: None,
                 root_id: MESSAGE_ID,
                 sender: sender.clone(),
+                triggered_by: None,
                 content: "hello @bot".to_string(),
                 mentioned: messages_core::models::SimpleMention {
                     entity_type: "bot".to_string(),
@@ -991,6 +993,7 @@ fn message_event_cases() -> Vec<(MessageTopicEvent, MessageEventDescription)> {
         ),
         (
             MessageTopicEvent::AttachmentCreated(MessageAttachmentCreatedMetadata {
+                triggered_by: None,
                 parent: channel.clone(),
                 message_id: MESSAGE_ID,
                 thread_id: None,
@@ -1047,6 +1050,7 @@ fn document_event_cases() -> Vec<(DocumentTopicEvent, DocumentEventDescription)>
         ),
         (
             DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+                is_task: None,
                 appearance_change: None,
                 document_id: DOCUMENT_ID.to_string(),
                 owner: owner.clone(),
@@ -1068,6 +1072,7 @@ fn document_event_cases() -> Vec<(DocumentTopicEvent, DocumentEventDescription)>
         ),
         (
             DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+                is_task: None,
                 appearance_change: None,
                 document_id: DOCUMENT_ID.to_string(),
                 owner: owner.clone(),

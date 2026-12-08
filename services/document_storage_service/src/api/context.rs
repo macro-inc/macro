@@ -346,6 +346,13 @@ pub(crate) type PropertiesService = PropertiesServiceImpl<
 pub(crate) type PropertiesHandlerState =
     PropertiesRouterState<PropertiesService, EntityAccessService, AuthorizationService>;
 
+/// Standalone task settings router with its own properties-domain service.
+pub(crate) type TaskSettingsHandlerState =
+    properties_inbound::task_settings::TaskSettingsRouterState<
+        properties_outbound::task_settings::PgTaskSettingsRepository,
+        AuthorizationService,
+    >;
+
 /// Type alias for the entity access service.
 pub(crate) type EntityAccessService = EntityAccessServiceImpl<PgAccessRepository>;
 
@@ -458,6 +465,44 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
             .set_entity_property(&entity_access_receipt, property_definition_id, value)
             .await
             .map(|_| ())
+            .map_err(Into::into)
+    }
+
+    async fn check_new_task_assignees(
+        &self,
+        principal: &model_owner::CreationPrincipal,
+        value: &properties_types::api::requests::SetPropertyValue,
+    ) -> Result<(), documents_core::models::DocumentError> {
+        use documents_core::models::DocumentError;
+        use properties_core::PropertiesService as _;
+
+        match self
+            .properties
+            .check_new_entity_assignees(principal.user(), properties_types::EntityType::Task, value)
+            .await
+        {
+            Ok(()) => Ok(()),
+            Err(properties_core::PropertiesErr::Validation(reason)) => {
+                Err(DocumentError::BadRequest(reason))
+            }
+            Err(error) => Err(DocumentError::Internal(error.into())),
+        }
+    }
+
+    async fn attach_entity_property(
+        &self,
+        principal: &model_owner::CreationPrincipal,
+        entity_id: &str,
+        property_definition_id: uuid::Uuid,
+    ) -> anyhow::Result<()> {
+        use properties_core::PropertiesService as _;
+
+        let entity_access_receipt =
+            task_property_edit_receipt(self.entity_access_service.as_ref(), principal, entity_id)
+                .await?;
+        self.properties
+            .attach_entity_property(&entity_access_receipt, property_definition_id)
+            .await
             .map_err(Into::into)
     }
 
@@ -1189,6 +1234,11 @@ pub(crate) struct ApiContext {
     >,
     pub system_properties_service: Arc<SystemPropertiesService>,
     pub properties_service: Arc<PropertiesService>,
+    /// Authenticated task completion settings, independent of the generic properties service.
+    pub task_settings_state: TaskSettingsHandlerState,
+    /// Dependency storage shared by request-scoped loaders and realtime fanout.
+    pub task_dependency_repository:
+        properties_outbound::task_dependency_state::PgTaskDependencyStateRepository,
     pub opensearch_client: Arc<OpensearchClient>,
     pub authorization_state: MacroAuthorizationState<AuthorizationService>,
     pub jwt_validation_args: JwtValidationArgs,

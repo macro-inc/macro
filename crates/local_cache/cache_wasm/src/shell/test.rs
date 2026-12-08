@@ -13,6 +13,7 @@ mod agent_sessions;
 mod hydration_scope;
 mod mail_projection;
 mod people;
+mod prepared_write;
 mod queue_salvage;
 mod schema_change;
 mod schema_cost;
@@ -1528,6 +1529,7 @@ async fn optimistic_v2_patch_is_filterable_after_enqueue_reopen_and_rollback() {
             js(serde_json::json!({"draftRevision": 10})),
             JsValue::UNDEFINED,
             test_generation(&engine).await,
+            JsValue::UNDEFINED,
         ))
         .await,
     );
@@ -1673,6 +1675,7 @@ async fn queue_and_optimistic_layers_survive_preserve_reopen_in_id_order() {
             JsValue::UNDEFINED,
             JsValue::UNDEFINED,
             test_generation(&engine).await,
+            JsValue::UNDEFINED,
         ))
         .await,
     );
@@ -1698,6 +1701,7 @@ async fn queue_and_optimistic_layers_survive_preserve_reopen_in_id_order() {
             JsValue::UNDEFINED,
             JsValue::UNDEFINED,
             test_generation(&engine).await,
+            JsValue::UNDEFINED,
         ))
         .await,
     );
@@ -1786,6 +1790,7 @@ async fn a_confirmed_response_that_does_not_normalize_retires_the_write() {
             JsValue::UNDEFINED,
             JsValue::UNDEFINED,
             test_generation(&engine).await,
+            JsValue::UNDEFINED,
         ))
         .await,
     );
@@ -1861,6 +1866,7 @@ async fn optimistic_commit_reports_affected_ops_and_rejects_settled_or_malformed
             JsValue::UNDEFINED,
             JsValue::UNDEFINED,
             test_generation(&engine).await,
+            JsValue::UNDEFINED,
         ))
         .await,
     );
@@ -1964,6 +1970,7 @@ async fn destroy_recovery_wipes_records_and_queue() {
         JsValue::UNDEFINED,
         JsValue::UNDEFINED,
         test_generation(&engine).await,
+        JsValue::UNDEFINED,
     ))
     .await;
     resolved(engine.close()).await;
@@ -2186,6 +2193,7 @@ async fn storage_reset_errors_latch_and_block_hot_read_write_and_control_methods
         JsValue::UNDEFINED,
         JsValue::UNDEFINED,
         test_generation(&engine).await,
+        JsValue::UNDEFINED,
     ))
     .await;
     assert_reset_required(engine.bound_identity()).await;
@@ -2308,6 +2316,7 @@ async fn physical_reset_serializes_recreates_and_preserves_interner_registration
         JsValue::UNDEFINED,
         JsValue::UNDEFINED,
         test_generation(&engine).await,
+        JsValue::UNDEFINED,
     ))
     .await;
 
@@ -2431,6 +2440,7 @@ async fn every_method_rejects_after_consuming_close() {
         JsValue::UNDEFINED,
         JsValue::UNDEFINED,
         None,
+        JsValue::UNDEFINED,
     ))
     .await;
     assert_closed(engine.inspect_query_variants(
@@ -2792,6 +2802,7 @@ async fn queue_mutation(engine: &CacheEngine, uuid: &str) {
         JsValue::UNDEFINED,
         JsValue::UNDEFINED,
         test_generation(engine).await,
+        JsValue::UNDEFINED,
     ))
     .await;
 }
@@ -2994,6 +3005,7 @@ async fn calendar_ranges_report_gaps_watermarks_and_uncertain_events_across_the_
         JsValue::UNDEFINED,
         js(serde_json::json!(["GraphqlCalendarEvent:e1"])),
         test_generation(&engine).await,
+        JsValue::UNDEFINED,
     ))
     .await;
     let covered: serde_json::Value = from_js(resolved(engine.calendar_range(js(week))).await);
@@ -3245,6 +3257,7 @@ async fn a_staged_hydrate_lets_reads_run_then_commits_as_hydrate_query_does() {
         if bound {
             resolved(write_soup(&engine, "doc-bound")).await;
         }
+        engine.reset_write_counters().await;
         let read = || {
             engine.read_query(
                 None,
@@ -3265,7 +3278,7 @@ async fn a_staged_hydrate_lets_reads_run_then_commits_as_hydrate_query_does() {
         );
         resolved(prepare_backfill(&engine)).await;
         resolved(read()).await;
-        resolved(engine.stage_hydrate()).await;
+        resolved(engine.stage_write()).await;
         // Reads after the staging still see the cache as it was before:
         // records, projections and revision.
         let between: serde_json::Value = from_js(resolved(read()).await);
@@ -3286,7 +3299,7 @@ async fn a_staged_hydrate_lets_reads_run_then_commits_as_hydrate_query_does() {
         drop(state);
         assert_eq!(hydrated_state(&engine).await, whole_state, "bound {bound}");
 
-        let error = JsFuture::from(engine.stage_hydrate())
+        let error = JsFuture::from(engine.stage_write())
             .await
             .expect_err("nothing left to stage");
         assert_eq!(
@@ -3294,7 +3307,7 @@ async fn a_staged_hydrate_lets_reads_run_then_commits_as_hydrate_query_does() {
                 .unwrap()
                 .as_string()
                 .unwrap(),
-            "no prepared hydrate to stage"
+            "no prepared write to stage"
         );
         close_and_destroy(&engine, SCOPE).await;
     }
@@ -3340,7 +3353,7 @@ async fn a_prepared_hydrate_keeps_the_scope_it_was_given() {
     let scope = scope_of(generation);
     resolved(scoped(&engine, &scope)).await;
     js_sys::Reflect::set(&scope, &"storageGeneration".into(), &"not a uuid".into()).unwrap();
-    while from_js::<bool>(resolved(engine.step_hydrate()).await) {}
+    while from_js::<bool>(resolved(engine.step_write()).await) {}
     let split: serde_json::Value = from_js(resolved(engine.commit_hydrate()).await);
     assert_eq!(split, whole);
     assert_eq!(hydrated_state(&engine).await, whole_state);
@@ -3348,7 +3361,7 @@ async fn a_prepared_hydrate_keeps_the_scope_it_was_given() {
     JsFuture::from(scoped(&engine, &scope))
         .await
         .expect_err("a malformed scope rejects the prepare");
-    assert!(engine.state.lock().await.prepared_hydrate.is_none());
+    assert!(engine.state.lock().await.prepared_write.is_none());
     close_and_destroy(&engine, SCOPE).await;
 }
 
@@ -3371,18 +3384,19 @@ async fn a_stepped_hydrate_lets_reads_run_between_passes() {
         if bound {
             resolved(write_soup(&engine, "doc-bound")).await;
         }
+        engine.reset_write_counters().await;
         let before = hydrated_state(&engine).await;
         resolved(prepare_backfill(&engine)).await;
         let mut passes = 0;
-        while from_js::<bool>(resolved(engine.step_hydrate()).await) {
+        while from_js::<bool>(resolved(engine.step_write()).await) {
             passes += 1;
             assert_eq!(hydrated_state(&engine).await, before, "bound {bound}");
         }
         // Notifications, Mail and properties.
         assert_eq!(passes, 3, "bound {bound}");
         // Every pass ran, so staging and the commit run none.
-        assert!(!from_js::<bool>(resolved(engine.step_hydrate()).await));
-        resolved(engine.stage_hydrate()).await;
+        assert!(!from_js::<bool>(resolved(engine.step_write()).await));
+        resolved(engine.stage_write()).await;
         assert_eq!(hydrated_state(&engine).await, before, "bound {bound}");
         let split: serde_json::Value = from_js(resolved(engine.commit_hydrate()).await);
         assert_eq!(split, whole, "bound {bound}");
@@ -3395,7 +3409,7 @@ async fn a_stepped_hydrate_lets_reads_run_between_passes() {
         drop(state);
         assert_eq!(hydrated_state(&engine).await, whole_state, "bound {bound}");
 
-        let error = JsFuture::from(engine.step_hydrate())
+        let error = JsFuture::from(engine.step_write())
             .await
             .expect_err("nothing left to step");
         assert_eq!(
@@ -3403,7 +3417,7 @@ async fn a_stepped_hydrate_lets_reads_run_between_passes() {
                 .unwrap()
                 .as_string()
                 .unwrap(),
-            "no prepared hydrate to step"
+            "no prepared write to step"
         );
         close_and_destroy(&engine, SCOPE).await;
     }
@@ -3422,7 +3436,7 @@ async fn a_failed_pass_fails_the_hydrate_with_its_error() {
         .await;
     // The first pass that reads projection rows meets the fault.
     let error = loop {
-        match JsFuture::from(engine.step_hydrate()).await {
+        match JsFuture::from(engine.step_write()).await {
             Ok(ran) => assert_eq!(ran.as_bool(), Some(true), "a pass reads projection rows"),
             Err(error) => break error,
         }
@@ -3430,7 +3444,7 @@ async fn a_failed_pass_fails_the_hydrate_with_its_error() {
     assert_reset_required(js_sys::Promise::reject(&error)).await;
     let state = engine.state.lock().await;
     assert!(state.reset_required);
-    assert!(state.prepared_hydrate.is_none());
+    assert!(state.prepared_write.is_none());
     drop(state);
     close_and_destroy(&engine, SCOPE).await;
 }
@@ -3444,12 +3458,12 @@ async fn a_failed_stage_fails_the_hydrate_with_its_error() {
     resolved(write_soup(&engine, "doc-bound")).await;
     resolved(prepare_backfill(&engine)).await;
     // The passes run first, so the fault meets the stage's own read.
-    while from_js::<bool>(resolved(engine.step_hydrate()).await) {}
+    while from_js::<bool>(resolved(engine.step_write()).await) {}
     engine.arm_storage_fault(TestStorageFault::GetBatch).await;
-    assert_reset_required(engine.stage_hydrate()).await;
+    assert_reset_required(engine.stage_write()).await;
     let state = engine.state.lock().await;
     assert!(state.reset_required);
-    assert!(state.prepared_hydrate.is_none());
+    assert!(state.prepared_write.is_none());
     assert_eq!(state.stages_kept, 0);
     drop(state);
     close_and_destroy(&engine, SCOPE).await;
@@ -3470,8 +3484,8 @@ async fn a_write_between_prepare_and_commit_makes_the_commit_read_projections_ag
     resolved(write_soup(&engine, "doc-between")).await;
     let mut split: serde_json::Value = from_js(resolved(engine.commit_hydrate()).await);
     assert_eq!(split["projectionsReread"], true);
-    // Once before the write and once after it.
-    assert_eq!(engine.state.lock().await.projection_reads, 2);
+    // Once before the write, once for the write, and once after it.
+    assert_eq!(engine.state.lock().await.projection_reads, 3);
     split.as_object_mut().unwrap().remove("projectionsReread");
     assert_eq!(split, whole);
     assert_eq!(hydrated_state(&engine).await, whole_state);
@@ -3706,14 +3720,14 @@ async fn assert_page_commit_is_hydrate_after(
         ))
         .await;
         if stepped {
-            assert!(from_js::<bool>(resolved(engine.step_hydrate()).await));
+            assert!(from_js::<bool>(resolved(engine.step_write()).await));
         }
         if stage == Some(false) {
-            resolved(engine.stage_hydrate()).await;
+            resolved(engine.stage_write()).await;
         }
         run_steps(&engine, between).await;
         if stage == Some(true) {
-            resolved(engine.stage_hydrate()).await;
+            resolved(engine.stage_write()).await;
         }
         let reads = engine.state.lock().await.projection_reads;
         let mut split: serde_json::Value = from_js(resolved(engine.commit_hydrate()).await);

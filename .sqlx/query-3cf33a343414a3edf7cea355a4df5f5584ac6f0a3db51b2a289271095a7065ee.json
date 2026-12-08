@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS \"id!\", 'crm_company' AS \"kind!\"\n                   FROM crm_companies c JOIN team_user tu ON tu.team_id = c.team_id AND tu.user_id = $1\n                   WHERE c.id = ANY($2) AND (tu.crm_access OR tu.team_role <> 'member')\n                     AND (NOT c.hidden OR tu.team_role <> 'member')\n                     AND (c.visibility = 'team' OR c.user_id = $1)\n                   UNION ALL\n                   SELECT ct.id, 'crm_contact'\n                   FROM crm_contacts ct LEFT JOIN crm_companies c ON c.id = ct.company_id\n                   JOIN team_user tu ON tu.team_id = ct.team_id AND tu.user_id = $1\n                   WHERE ct.id = ANY($3) AND (tu.crm_access OR tu.team_role <> 'member')\n                     AND (tu.team_role <> 'member' OR (NOT ct.hidden AND c.hidden IS NOT TRUE))\n                     AND (ct.visibility = 'team' OR ct.user_id = $1)\n                     AND (c.id IS NULL OR c.visibility = 'team' OR c.user_id = $1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "3cf33a343414a3edf7cea355a4df5f5584ac6f0a3db51b2a289271095a7065ee"
+}

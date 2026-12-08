@@ -1,6 +1,9 @@
 import { PdfSkeleton } from './PdfSkeleton';
 import '../PdfViewer/pdf_viewer.css';
 
+import type { AnalyticsInterface } from '@app/lib/analytics/analytics';
+import { useAnalytics } from '@app/lib/analytics/analytics-context';
+import { recordDocumentPdfOpen } from '@app/observability/document-lifecycle';
 import type { PDFViewer } from '@block-pdf/PdfViewer';
 import { ZOOM_MAX, ZOOM_MIN } from '@block-pdf/PdfViewer/zoom';
 import { useGoToLocationHash } from '@block-pdf/signal/tab';
@@ -23,6 +26,7 @@ import { Telemetry } from '@macro-inc/observability';
 import { createCallback } from '@solid-primitives/rootless';
 import { debounce } from '@solid-primitives/scheduled';
 import { cn } from '@ui';
+import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import {
   batch,
   createDeferred,
@@ -57,6 +61,23 @@ import { RightMarginLayout } from './RightMarginLayout';
 import { SimpleSearch } from './SimpleSearch';
 
 false && observedSize;
+
+/**
+ * Reports an opened PDF's size, never its name or id, and keeps it for the
+ * next document's report if WebContent is terminated with this one open.
+ */
+async function recordPdfOpen(
+  documentProxy: PDFDocumentProxy,
+  analytics: AnalyticsInterface
+) {
+  const { length } = await documentProxy.getDownloadInfo();
+  const opened = {
+    bytes: Number.isSafeInteger(length) && length >= 0 ? length : undefined,
+    pages: documentProxy.numPages,
+  };
+  recordDocumentPdfOpen(opened);
+  analytics.track('pdf_opened', opened);
+}
 
 const CSS = 96.0;
 const PDF = 72.0;
@@ -181,6 +202,7 @@ function LoadingDocumentSkeleton() {
 }
 
 export function Document() {
+  const analytics = useAnalytics();
   const pdf = usePdfDocument();
   const pdfViewer = usePdfViewer();
   const comments = usePdfComments();
@@ -283,6 +305,7 @@ export function Document() {
 
       rootPdfViewer.load(documentProxy);
       popupPdfViewer.load(documentProxy);
+      fireAndForget(recordPdfOpen(documentProxy, analytics), 'pdf-document');
 
       return documentId;
     }

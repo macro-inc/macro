@@ -1,4 +1,5 @@
 import accountManager from './en/account-manager';
+import agentAssignee from './en/agent-assignee';
 import agentAutoArchive from './en/agent-auto-archive';
 import agentCards from './en/agent-cards';
 import agentControls from './en/agent-controls';
@@ -67,6 +68,7 @@ import settingsIntegrations from './en/settings-integrations';
 import settingsLanguage from './en/settings-language';
 import settingsNativeApp from './en/settings-native-app';
 import settingsNav from './en/settings-nav';
+import settingsTasks from './en/settings-tasks';
 import splitMenu from './en/split-menu';
 import subRoutines from './en/sub-routines';
 import suggestions from './en/suggestions';
@@ -88,6 +90,7 @@ import viewMenus from './en/view-menus';
  */
 export default {
   agentCreator,
+  agentAssignee,
   agentAutoArchive,
   agentNotificationSettings,
   agentCards,
@@ -157,6 +160,7 @@ export default {
   settingsNativeApp,
   settingsDownloads,
   settingsNav,
+  settingsTasks,
   splitMenu,
   subRoutines,
   tabs,

@@ -64,6 +64,17 @@ pub enum ClientCommand {
         #[arg(long)]
         memory_mib: u32,
     },
+    /// Every golden and what depends on it (clones, computers).
+    GoldenUsage,
+    /// Delete a golden nothing depends on; the host refuses one in use.
+    DeleteGolden {
+        #[arg(long)]
+        image: String,
+        #[arg(long)]
+        vcpus: u8,
+        #[arg(long)]
+        memory_mib: u32,
+    },
     /// Every image and where its staging stands.
     Images,
     /// Stage an image from a JSON `StageImage` request (image, files with
@@ -115,8 +126,9 @@ pub enum ClientCommand {
         enrollment_file: PathBuf,
         #[arg(long)]
         generation: u32,
+        /// A person's computer's harness pairing.
         #[arg(long)]
-        pairing_id: PairingId,
+        pairing_id: Option<PairingId>,
     },
     /// Remove the enrollment.
     ClearEnrollment { computer_id: ComputerId },
@@ -260,6 +272,21 @@ async fn run_command(endpoint: PathBuf, command: ClientCommand) -> Result<i32, C
                 })
                 .await?,
         )?,
+        ClientCommand::GoldenUsage => json(&client.golden_usage().await?)?,
+        ClientCommand::DeleteGolden {
+            image,
+            vcpus,
+            memory_mib,
+        } => {
+            client
+                .delete_golden(&GoldenKey {
+                    image: image_name(&image)?,
+                    vcpus,
+                    memory_mib,
+                })
+                .await?;
+            String::new()
+        }
         ClientCommand::List => json(&client.computers().await?)?,
         ClientCommand::Get { computer_id } => json(&client.computer(computer_id).await?)?,
         ClientCommand::Create {
@@ -285,8 +312,7 @@ async fn run_command(endpoint: PathBuf, command: ClientCommand) -> Result<i32, C
                 control_plane_id: ControlPlaneId::try_new(&control_plane_id)
                     .map_err(|error| rootcause::report!("{error}"))?,
                 generation: EnrollmentGeneration::new(generation),
-                pairing_id: pairing_id
-                    .unwrap_or_else(|| PairingId::new_from_uuid(uuid::Uuid::now_v7())),
+                pairing_id,
                 image: image_name(&image)?,
                 role: match role {
                     Role::Person => ComputerRole::Person,

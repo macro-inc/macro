@@ -104,9 +104,61 @@ pub trait PropertiesService: Send + Sync + 'static {
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<EntityPropertyWithDefinition, PropertiesErr>> + Send;
 
-    /// Append the project's agent assignees to a newly added task, preserving
-    /// existing assignees and concurrent edits. Both capabilities must belong
-    /// to the same actor. Publishes assignment changes with the task's attribution.
+    /// Set one assignment and retain the exact reciprocal endpoints from its transaction.
+    fn set_entity_property_with_effects(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+        value: Option<SetPropertyValue>,
+        source: Option<PropertyChangeSource>,
+    ) -> impl Future<Output = Result<super::model::EntityPropertyMutation, PropertiesErr>> + Send;
+
+    /// Update a viewable blocker after authorizing Edit on each changed blocked task.
+    /// Other property setters retain their Edit-only primary capability.
+    fn set_task_blocking_with_effects(
+        &self,
+        access: &ViewReceipt,
+        value: Option<SetPropertyValue>,
+        source: Option<PropertyChangeSource>,
+    ) -> impl Future<Output = Result<super::model::EntityPropertyMutation, PropertiesErr>> + Send;
+
+    /// Apply a dependency delta without replacing concurrent unrelated edges.
+    fn apply_task_dependency_delta(
+        &self,
+        access: &ViewReceipt,
+        primary_edit: Option<&EditReceipt>,
+        property_definition_id: Uuid,
+        delta: super::model::TaskDependencyDelta,
+        source: Option<PropertyChangeSource>,
+    ) -> impl Future<Output = Result<super::model::EntityPropertyMutation, PropertiesErr>> + Send;
+
+    /// Refuse, before a task or project exists, Assignees its creator
+    /// couldn't then set on it: more than one agent, or an agent `acting_user`
+    /// can't use (none when a bot creates for a team or channel). Lets
+    /// creation fail with the reason instead of creating the entity without
+    /// its assignees.
+    fn check_new_entity_assignees(
+        &self,
+        acting_user: Option<&MacroUserIdStr<'static>>,
+        entity_type: EntityType,
+        value: &SetPropertyValue,
+    ) -> impl Future<Output = Result<(), PropertiesErr>> + Send;
+
+    /// Attach a property without a value only where the entity lacks it,
+    /// after the same checks as [`Self::set_entity_property`]. A value
+    /// already stored is kept and nothing is published: no value changes,
+    /// and an update without a value would read as a clear.
+    fn attach_entity_property(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+    ) -> impl Future<Output = Result<(), PropertiesErr>> + Send;
+
+    /// Give a newly added task the project's agent, unless the task already
+    /// has an agent: then it keeps its own. Existing assignees and concurrent
+    /// edits are preserved, and a project holding several agents (saved before
+    /// the one-agent rule) passes on the last listed. Both capabilities must
+    /// belong to the same actor. Publishes the assignment with the task's attribution.
     /// The caller verifies the task's current project membership.
     /// Documents that are no longer tasks are ignored.
     fn inherit_project_agent_assignees(
@@ -155,6 +207,7 @@ pub trait PropertiesService: Send + Sync + 'static {
     /// clobbering them. Validates that every added option belongs to its
     /// (multi-select) property before any write; the persistence is
     /// all-or-nothing, so a failure on any property rolls back the whole batch.
+    /// Task dependency IDs are rejected; use the dedicated task dependency delta.
     fn bulk_update_entity_property_options(
         &self,
         access: &EditReceipt,
@@ -166,7 +219,8 @@ pub trait PropertiesService: Send + Sync + 'static {
     ///
     /// The shared delta (`add_option_ids` / `remove_option_ids` on one
     /// multi-select `property_definition_id`) is validated once up front; a bad
-    /// property or option fails the whole call. Each entity is then updated in
+    /// property or option fails the whole call. Task dependency IDs are rejected
+    /// even for an empty entity list. Each entity is then updated in
     /// its own transaction, so the batch is best-effort: an entity whose type
     /// does not accept the property, or whose write fails, is reported as
     /// [`EntityOptionUpdateOutcome::Failed`] without aborting the rest. Callers

@@ -7,13 +7,21 @@ depend on its service trait and models, never its adapters.
 
 ## Gotchas
 
+- Keep `GraphqlTaskDependencyState` flat; `load_{dependent,blocker}_tasks` authorize root and one hop. Its loader caches only on stream pages.
+- `src/task_dependencies.rs` holds request-scoped dependency facts; `setTaskProperty` returns the edited assignment and reciprocal normalized states.
+- Forward `SetEntityPropertyInput.addIds`/`removeIds` as deltas while retaining legacy `value`; use transactional reciprocal IDs rather than pre/post reads.
+- Blocking writes use `set_task_blocking_with_effects` with a primary View receipt; Blocked by and ordinary setters retain Edit checks.
+- Project individual blocker facts only with View receipts; preserve aggregate `isBlocked` without exposing inaccessible blockers.
+- Map wrapped dependency errors to `DEPENDENCY_BUSY` (retryable), `DEPENDENCY_FORBIDDEN`, `TASK_BLOCKED`, or `DEPENDENCY_OPTION_DELTA_UNSUPPORTED`; never classify display text.
+
 - Catalog mutations (`src/catalog.rs`) make the same properties-service call
   as their REST route, with the same team receipt and managed-definition
   guard (`properties::ManagedTeamDefinitions`). A new catalog write is a
   `PropertyCatalogWriter` method with a refusing default.
-- Refusals carry `extensions.code` (`BAD_REQUEST`, `NOT_FOUND`, `CONFLICT`,
-  `FORBIDDEN`, `INTERNAL`); a conflict names what it hit in
-  `extensions.reason` (`RESERVED_NAME`, `NAME_TAKEN`, `OPTION_VALUE_TAKEN`).
+- Refusals, from catalog and entity-property writes alike, carry
+  `extensions.code` (`BAD_REQUEST`, `NOT_FOUND`, `CONFLICT`, `FORBIDDEN`,
+  `INTERNAL`) and their own message, never a report's locations or spans; a
+  conflict names what it hit in `extensions.reason` (`RESERVED_NAME`, `NAME_TAKEN`, `OPTION_VALUE_TAKEN`).
   A promotion name conflict is a `GraphqlTagPromotionConflict` result, not
   an error.
 - Deletes answer `GraphqlCacheDeletion` even when the target is already gone,

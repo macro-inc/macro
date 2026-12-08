@@ -1,5 +1,3 @@
-import { t } from '@app/lib/i18n';
-import { usePreference } from '@app/preferences/use-preference';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { getPermissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
@@ -9,7 +7,10 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { queryReadyGate } from '@queries/gate';
 import { storageServiceClient } from '@service-storage/client';
-import { crmAccessAllowed } from '@service-storage/crm-access-authority';
+import {
+  crmAccessAllowed,
+  crmAccessState,
+} from '@service-storage/crm-access-authority';
 import type { DatabaseView } from '@service-storage/generated/schemas/databaseView';
 import { useQueryClient } from '@tanstack/solid-query';
 import { Button } from '@ui';
@@ -41,11 +42,7 @@ import type { DatabaseEntityType } from '../database/core/column-inference';
 import type { DatabaseCellValue } from '../database/core/database-view';
 import { newViewNeedsColumn } from '../database/core/view-creation';
 import type { ViewChange } from '../database/core/view-state';
-import {
-  allRecordsView,
-  boardLayout,
-  timelineLayout,
-} from '../database/core/views';
+import { boardLayout, timelineLayout } from '../database/core/views';
 import {
   type DatabaseOpFailure,
   databaseOpMessage,
@@ -56,7 +53,9 @@ import type { DatabaseRecordsActions } from '../database/views/database-records-
 import { CrmListSkeleton } from './components/list-state';
 import { StageRequirementsDialog } from './components/stage-requirements-dialog';
 import { isTrackedPipeline, type Pipeline } from './core/pipeline';
+import { PipelineAddEntry } from './pipeline-add-entry';
 import { PipelineRecordMentionValue } from './pipeline-record-mention';
+import { usePipelineViewState } from './pipeline-view-state';
 import { createPipelineApi } from './queries/pipeline-data';
 import {
   createPipelineViews,
@@ -138,27 +137,18 @@ function PipelineRecords(props: {
   const views = createPipelineViews(deps, props.pipeline);
   const storedViews = () =>
     queryReadyGate(tableQuery) ? tableQuery.data.views : [];
-  const [selectedViewId, setSelectedViewId] = usePreference<string | undefined>(
-    `macro:pref:crm:pipeline-view:${props.pipeline.id}`,
-    {
-      default: undefined,
-    }
-  );
-  const selectedView = () =>
-    storedViews().find((view) => view.id === selectedViewId());
-  // All records is this viewer's own, like a database's.
-  const [allRecords, setAllRecords] = createSignal<DatabaseView>(
-    allRecordsView({
-      id: props.pipeline.tableId,
-      database_id: props.pipeline.databaseId,
-    })
-  );
-  const view = () => selectedView() ?? allRecords();
-  const changeView = (change: ViewChange) => {
-    const stored = selectedView();
-    if (stored) void views.update(stored, change).mapErr(viewFailure);
-    else setAllRecords((current) => ({ ...current, ...change }));
-  };
+  const { setSelectedViewId, selectedView, view, changeView } =
+    usePipelineViewState(
+      props.pipeline,
+      storedViews,
+      () =>
+        queryReadyGate(tableQuery)
+          ? tableQuery.data.columns.map((column) => column.column.id)
+          : undefined,
+      (stored, change) => {
+        fireAndForget(views.update(stored, change).mapErr(viewFailure), 'crm');
+      }
+    );
   const positions = usePipelinePositionsQuery(deps, props.pipeline.id, () => {
     const stored = selectedView();
     return stored?.layout.kind === 'board' ? stored.id : undefined;
@@ -205,7 +195,7 @@ function PipelineRecords(props: {
     else if (entityType === 'CONTACT')
       props.onOpenRecord?.({ type: 'contact', id }, event);
   };
-  const api = createPipelineApi(storageServiceClient, props.pipeline);
+  const api = createPipelineApi(deps, props.pipeline);
   const [composing, setComposing] =
     createSignal<Record<string, DatabaseCellValue>>();
   return (
@@ -370,14 +360,14 @@ function PipelineToolbar(props: {
       }}
       actions={
         <>
-          <Show when={props.canEdit && !tracked()}>
-            <Button
-              variant="secondary"
-              onClick={() => fireAndForget(props.actions.createRecord(), 'crm')}
-            >
-              <PlusIcon class="size-4" />
-              {t('crm.addEntry')}
-            </Button>
+          <Show when={!tracked()}>
+            <PipelineAddEntry
+              canEdit={props.canEdit}
+              accessState={crmAccessState()}
+              onCreate={() =>
+                fireAndForget(props.actions.createRecord(), 'crm')
+              }
+            />
           </Show>
           <Show when={props.canEdit && tracked()}>
             <Button

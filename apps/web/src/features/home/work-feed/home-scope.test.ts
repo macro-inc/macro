@@ -1,36 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { homeWorkFeedPageState, homeWorkFeedScope } from './home-scope';
 
-const everything = { calendar: true, foreignEntities: true, snippets: false };
-
 describe('homeWorkFeedScope', () => {
   it('asks for every kind when no type filter is selected', () => {
-    expect(homeWorkFeedScope(undefined, everything)).toEqual({
+    expect(homeWorkFeedScope(undefined)).toEqual({
       mode: 'work',
       types: [],
       includeSnippets: true,
     });
   });
 
-  it('leaves out kinds this client cannot show', () => {
-    const scope = homeWorkFeedScope([], {
-      foreignEntities: false,
-    });
-    expect(scope?.types).not.toContain('pull_request');
-    expect(scope?.types).toContain('channel_thread');
-    expect(scope?.includeSnippets).toBe(true);
-  });
-
   it('maps type filters to item kinds', () => {
-    expect(homeWorkFeedScope(['tasks', 'channels'], everything)?.types).toEqual(
-      ['task', 'channel', 'channel_thread']
-    );
-    expect(homeWorkFeedScope(['documents'], everything)?.types).toEqual([
-      'document',
+    expect(homeWorkFeedScope(['tasks', 'channels'])?.types).toEqual([
+      'task',
+      'channel',
+      'channel_thread',
     ]);
-    expect(
-      homeWorkFeedScope(['folders', 'initiatives'], everything)?.types
-    ).toEqual(['project', 'initiative']);
+    expect(homeWorkFeedScope(['documents'])?.types).toEqual(['document']);
+    expect(homeWorkFeedScope(['folders', 'initiatives'])?.types).toEqual([
+      'project',
+      'initiative',
+    ]);
+    expect(homeWorkFeedScope(['github'])?.types).toEqual(['pull_request']);
   });
 
   it('leaves documents out when only the Documents filter is off', () => {
@@ -44,12 +35,8 @@ describe('homeWorkFeedScope', () => {
       'github',
       'calendar',
     ];
-    expect(homeWorkFeedScope(allButDocuments, everything)?.types).not.toEqual(
-      []
-    );
-    expect(homeWorkFeedScope(allButDocuments, everything)?.types).not.toContain(
-      'document'
-    );
+    expect(homeWorkFeedScope(allButDocuments)?.types).not.toEqual([]);
+    expect(homeWorkFeedScope(allButDocuments)?.types).not.toContain('document');
   });
 
   it('narrows pages by the read filter', () => {
@@ -59,6 +46,6 @@ describe('homeWorkFeedScope', () => {
   });
 
   it('has no scope when the filters leave nothing to show', () => {
-    expect(homeWorkFeedScope(['none'], everything)).toBeUndefined();
+    expect(homeWorkFeedScope(['none'])).toBeUndefined();
   });
 });

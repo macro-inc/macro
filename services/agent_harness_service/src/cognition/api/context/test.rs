@@ -131,6 +131,9 @@ impl ConnectionRepo for MockConnectionRepo {
     ) -> anyhow::Result<()> {
         Ok(())
     }
+    async fn refresh_connection_expiry(&self, _connection_id: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
 }
 
 /// Mock StreamRepo for testing - does nothing but satisfies the interface
@@ -516,7 +519,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         pool.clone(),
         None,
     );
-    let crm_tool_context = agent_tools::build_crm_tool_context(pool.clone());
+    let crm_tool_context = agent_tools::build_crm_tool_context(pool.clone(), None);
     let pipeline_tool_context = agent_tools::build_pipeline_tool_context(
         pool.clone(),
         &databases_tool_context,

@@ -5315,12 +5315,15 @@ export const CreateInitiative = z.object({
   description: z.union([z.string(), z.null()]).optional(),
   memberIds: z.union([z.array(z.string()), z.null()]).optional(),
   shareWithTeam: z.union([z.boolean(), z.null()]).optional(),
+  parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
 });
 
 export const ProjectDetails = z.object({
   initiativeId: z.string().uuid(),
   name: z.string(),
   ownerId: z.string(),
+  folderId: z.union([z.string().uuid(), z.null()]).optional(),
+  parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
   memberIds: z.array(z.string()),
   taskIds: z.array(z.string()),
   taskCount: z.number().int().gte(0),
@@ -11198,6 +11201,7 @@ export const GetCompanyResponse = z.object({
       email: z.union([z.string(), z.null()]).optional(),
       name: z.union([z.string(), z.null()]).optional(),
       linkedinUrl: z.union([z.string(), z.null()]).optional(),
+      phones: z.array(z.string()).optional(),
       lastInteraction: z.string().datetime({ offset: true }),
     })
   ),
@@ -11450,6 +11454,7 @@ export const ImportCompaniesCsvResponse = z.object({
         invalidCount: z.number().int().gte(0),
         invalid: z.array(z.object({ key: z.string(), reason: z.string() })),
         skippedRows: z.number().int().gte(0),
+        invalidCells: z.number().int().gte(0).optional(),
         filledFields: z.array(z.string()),
         ignoredColumns: z.array(z.string()),
         addedOptions: z.array(
@@ -15042,6 +15047,7 @@ export const ImportPipelineCsvResponse = z.object({
   invalidCount: z.number().int().gte(0),
   invalid: z.array(z.object({ key: z.string(), reason: z.string() })),
   skippedRows: z.number().int().gte(0),
+  invalidCells: z.number().int().gte(0).optional(),
   filledFields: z.array(z.string()),
   ignoredColumns: z.array(z.string()),
   addedOptions: z.array(
@@ -21388,6 +21394,8 @@ export const ProjectReadResult = z.object({
     initiativeId: z.string().uuid(),
     name: z.string(),
     ownerId: z.string(),
+    folderId: z.union([z.string().uuid(), z.null()]).optional(),
+    parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
     memberIds: z.array(z.string()),
     taskIds: z.array(z.string()),
     taskCount: z.number().int().gte(0),
@@ -22859,6 +22867,8 @@ export const SetEntityProperty = z.object({
       z.null(),
     ])
     .optional(),
+  add_entity_ids: z.union([z.array(z.string().uuid()), z.null()]).optional(),
+  remove_entity_ids: z.union([z.array(z.string().uuid()), z.null()]).optional(),
   link_url: z.union([z.string(), z.null()]).optional(),
   link_urls: z.union([z.array(z.string()), z.null()]).optional(),
 });
@@ -23579,6 +23589,8 @@ export const UpdateInitiative = z.object({
   initiativeId: z.string().uuid(),
   name: z.union([z.string(), z.null()]).optional(),
   memberIds: z.union([z.array(z.string()), z.null()]).optional(),
+  parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
+  moveToRoot: z.union([z.boolean(), z.null()]).optional(),
 });
 
 export const UpdateInitiativeSharing = z.object({

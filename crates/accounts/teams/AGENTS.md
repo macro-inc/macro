@@ -13,8 +13,10 @@ CRM sync to `crates/databases/crm`, computers to `crates/ai/teammates/hosted_run
 
 ## Gotchas
 
-- Team-admin mutations refuse programs and bots (`refuse_programs`, 403); an
-  agent account's own key counts as a person.
+- Keep default link share, interface language, and blocked-task completion policy on `PatchTeamRequest`.
+
+- Joining a team and team-admin mutations refuse programs and bots
+  (`refuse_programs`, 403); an agent account's own key counts as a person.
 - One team per user is enforced only by `team_owner_id_unique` and
   `team_user_user_id_unique`; a new insert path maps both to
   `CreateTeamError::AlreadyOnTeam` (409), not 500.

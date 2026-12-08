@@ -12,6 +12,116 @@ const THREAD_ID: &str = "00000000-0000-0000-0000-000000000001";
 /// Never stored, so a write naming it must read storage.
 const COLD_THREAD_ID: &str = "00000000-0000-0000-0000-000000000002";
 
+#[wasm_bindgen_test(async)]
+async fn trash_snapshot_is_generation_bound_and_not_replaced_on_uuid_retry() {
+    const SCOPE: &str = "cache-wasm-email-trash-snapshot";
+    let engine = fresh_engine(SCOPE).await;
+    let seed = format!(
+        "query RestoreSeed {{ user {{ id soup(input: {{initial:{{limit:20}}}}) {{ items {{ ...EmailTrashRestoreFields }} }} }} }} {}",
+        include_str!("../../../../soup_filter_cache_adapter/src/mail/trash_restore.graphql")
+    );
+    resolved(engine.write_query(
+        write_context(None), seed, None, js(serde_json::json!({})),
+        js(serde_json::json!({"user":{"id":"mail-viewer","soup":{"items":[{
+            "__typename":"GraphqlSoupEmailThread","id":THREAD_ID,"cacheProjection":null,
+            "inboxVisible":true,"isSignal":false,"latestInboundMessageTs":"2025-01-02T00:00:00Z",
+            "latestNonSpamMessageTs":"2025-01-03T00:00:00Z","latestOutboundMessageTs":null,
+            "mailAllPreview":{"id":"00000000-0000-0000-0000-000000001001"},"mailDraftPreview":null,"mailSentPreview":null
+        }]}}})), Some("mail-viewer".into()),
+    )).await;
+    let generation = test_generation(&engine).await;
+    let queue = |uuid: &str, generation| {
+        engine.enqueue_optimistic_mutation(
+        None, uuid.into(),
+        "mutation SetEmailThreadFolderStates($input: SetEmailThreadFolderStatesInput!) { setEmailThreadFolderStates(input: $input) { threadId error effect { __typename id } } }".into(),
+        Some("SetEmailThreadFolderStates".into()),
+        js(serde_json::json!({"input":{"field":"TRASHED","value":true,"threadIds":[THREAD_ID]}})),
+        js(serde_json::json!({"setEmailThreadFolderStates":[{"threadId":THREAD_ID,"error":null,"effect":{"__typename":"GraphqlSoupEmailThread","id":THREAD_ID}}]})),
+        JsValue::UNDEFINED, JsValue::UNDEFINED, JsValue::UNDEFINED,
+        1.0, "mail-owner".into(), 1.0, 100.0, JsValue::UNDEFINED, JsValue::UNDEFINED,
+        generation, JsValue::UNDEFINED,
+    )
+    };
+    let first: serde_json::Value = from_js(
+        resolved(queue(
+            "00000000-0000-7000-8000-000000009001",
+            generation.clone(),
+        ))
+        .await,
+    );
+    assert_eq!(
+        first["emailTrashRestore"]["generation"].as_str(),
+        generation.as_deref()
+    );
+    assert_eq!(
+        first["emailTrashRestore"]["records"][0]["record"]["inboxVisible"],
+        true
+    );
+    let duplicate: serde_json::Value =
+        from_js(resolved(queue("00000000-0000-7000-8000-000000009001", generation)).await);
+    assert_eq!(duplicate["upsertKind"]["kind"], "appended-after-active");
+    assert!(duplicate.get("emailTrashRestore").is_none());
+    let stale: serde_json::Value = from_js(
+        resolved(queue(
+            "00000000-0000-7000-8000-000000009002",
+            Some("00000000-0000-7000-8000-000000009999".into()),
+        ))
+        .await,
+    );
+    assert!(stale.get("emailTrashRestore").is_none());
+    // Unlike the no-op collision probes above, this installs the real Trash
+    // membership. Capturing after enqueue would return no usable snapshot.
+    let trashed: serde_json::Value = from_js(resolved(engine.enqueue_optimistic_mutation(
+        None, "00000000-0000-7000-8000-000000009004".into(),
+        "mutation SetEmailThreadFolderStates($input: SetEmailThreadFolderStatesInput!) { setEmailThreadFolderStates(input: $input) { threadId error effect { __typename id inboxVisible mailAllPreview { id } mailDraftPreview { id } mailSentPreview { id } } } }".into(),
+        Some("SetEmailThreadFolderStates".into()),
+        js(serde_json::json!({"input":{"field":"TRASHED","value":true,"threadIds":[THREAD_ID]}})),
+        js(serde_json::json!({"setEmailThreadFolderStates":[{"threadId":THREAD_ID,"error":null,"effect":{"__typename":"GraphqlSoupEmailThread","id":THREAD_ID,"inboxVisible":false,"mailAllPreview":null,"mailDraftPreview":null,"mailSentPreview":null}}]})),
+        JsValue::UNDEFINED, JsValue::UNDEFINED, JsValue::UNDEFINED,
+        1.0, "mail-owner".into(), 1.0, 100.0, JsValue::UNDEFINED, JsValue::UNDEFINED,
+        test_generation(&engine).await, JsValue::UNDEFINED,
+    )).await);
+    assert_eq!(
+        trashed["emailTrashRestore"]["records"][0]["record"]["inboxVisible"],
+        true
+    );
+    assert_eq!(
+        trashed["emailTrashRestore"]["records"][0]["record"]["mailAllPreview"]["id"],
+        "00000000-0000-0000-0000-000000001001"
+    );
+    let after: serde_json::Value = from_js(resolved(engine.read_records_by_keys(
+        "fragment AfterTrash on GraphqlSoupEmailThread { id inboxVisible mailAllPreview { id } mailDraftPreview { id } mailSentPreview { id } }".into(),
+        "AfterTrash".into(), js(serde_json::json!([format!("GraphqlSoupEmailThread:{THREAD_ID}")])),
+    )).await);
+    assert_eq!(after["records"].as_array().unwrap().len(), 1);
+    assert_eq!(after["records"][0]["record"]["inboxVisible"], false);
+    for field in ["mailAllPreview", "mailDraftPreview", "mailSentPreview"] {
+        assert!(after["records"][0]["record"][field].is_null());
+    }
+    close_and_destroy(&engine, SCOPE).await;
+}
+
+#[wasm_bindgen_test(async)]
+async fn trash_snapshot_storage_failure_preserves_the_reset_latch() {
+    const SCOPE: &str = "cache-wasm-email-trash-snapshot-reset";
+    let engine = fresh_engine(SCOPE).await;
+    let generation = test_generation(&engine).await;
+    engine.arm_storage_fault(TestStorageFault::GetBatch).await;
+    assert_reset_required(engine.enqueue_optimistic_mutation(
+        None, "00000000-0000-7000-8000-000000009003".into(),
+        "mutation SetEmailThreadFolderStates($input: SetEmailThreadFolderStatesInput!) { setEmailThreadFolderStates(input: $input) { threadId error effect { __typename id } } }".into(),
+        Some("SetEmailThreadFolderStates".into()),
+        js(serde_json::json!({"input":{"field":"TRASHED","value":true,"threadIds":[COLD_THREAD_ID]}})),
+        js(serde_json::json!({"setEmailThreadFolderStates":[]})),
+        JsValue::UNDEFINED, JsValue::UNDEFINED, JsValue::UNDEFINED,
+        1.0, "mail-owner".into(), 1.0, 100.0, JsValue::UNDEFINED, JsValue::UNDEFINED,
+        generation, JsValue::UNDEFINED,
+    )).await;
+    assert_reset_required(engine.bound_identity()).await;
+    resolved(engine.physical_reset()).await;
+    close_and_destroy(&engine, SCOPE).await;
+}
+
 fn mutation_data(thread_id: &str) -> serde_json::Value {
     serde_json::json!({"markEmailThreadSeen": {
         "__typename": "GraphqlSoupEmailThread", "id": thread_id, "isRead": true
@@ -36,6 +146,7 @@ fn enqueue(engine: &CacheEngine, generation: Option<String>) -> js_sys::Promise 
         JsValue::UNDEFINED,
         JsValue::UNDEFINED,
         generation,
+        JsValue::UNDEFINED,
     )
 }
 

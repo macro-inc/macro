@@ -15,6 +15,8 @@ default = ["operator"]
 # bakes in (`.#macro-box-teammate-guest`), which must stay free of the
 # harness's domain crates (sqlx, axum, AWS).
 operator = [
+  "dep:agent_git_core",
+  "dep:agent_git_outbound",
   "dep:hosted_runtimes_core",
   "dep:hosted_runtimes_inbound",
   "dep:macro_authorization_inbound",
@@ -32,6 +34,8 @@ operator = [
 release = ["operator", "dep:hosted_runtimes_outbound", "hosted_runtimes_outbound/release-bucket"]
 
 [dependencies]
+agent_git_core = { workspace = true, optional = true, default-features = false }
+agent_git_outbound = { workspace = true, optional = true, features = ["client"] }
 # The drive record's times (`guest/agent_home/screen.rs`).
 chrono = { workspace = true }
 clap = { workspace = true }
@@ -59,12 +63,15 @@ rootcause = { workspace = true }
 # The guest's `wss` dial: tokio-tungstenite's rustls feature selects no
 # crypto provider.
 rustls = { workspace = true }
-# syncfs, after the runtime transaction stages or selects a bundle.
-rustix = { workspace = true, features = ["fs"] }
+# syncfs, after the runtime transaction stages or selects a bundle; boot
+# time for the browser network's deadlines.
+rustix = { workspace = true, features = ["fs", "time"] }
 semver = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+# The browser network's failure categories (`guest/browser.rs`).
+strum = { workspace = true }
 tar = { workspace = true }
 teammate_guest_protocol = { workspace = true }
 teammates_control_core = { workspace = true, optional = true }
