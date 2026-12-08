@@ -21,11 +21,12 @@ DSS composes document/item CRUD and cross-entity APIs. Soup GraphQL lives in
   local stack turns time tracking and Passwords on without PostHog. The
   stream kill switch `disable-soup-sync-stream` fails open.
   `enable-soup-source-items` is read only at startup.
-- Passwords requires `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER`, and `PASSWORDS_JWT_KMS_KEY_ID` together.
-  OpenBao values survive account and membership deletion.
-  Vault actors require a human session (`CredentialOrigin::Session`).
+- Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and
+  `PASSWORDS_JWT_KMS_KEY_ID` go together (partial config fails startup).
+  OpenBao values outlive accounts and memberships.
+  Vault actors need `CredentialOrigin::Session` from a human.
   `src/outbound/passwords_channels.rs` checks agent channel access.
-  `deliver_credential_requests` publishes the outbox to `macro.passwords` every 2 s.
+  `deliver_credential_requests` drains to `macro.passwords` every 2 s.
   [Local upgrade](../../infra/local/openbao/README.md#retained-volume-rsa-to-es256-upgrade)
 - `/agent-approvals/agent` takes only an agent's API key; card routes a session.
 - `x-macro-crm-access` hints cache state; it never authorizes.
