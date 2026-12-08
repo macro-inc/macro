@@ -244,7 +244,9 @@ function createDeletionCleanup() {
             const leaf: unknown = matches.at(-1);
             if (
               !isRecord(leaf) ||
-              (leaf.id !== 'tasks-task' && leaf.id !== 'tasks-project-task') ||
+              (leaf.id !== 'tasks-task' &&
+                leaf.id !== 'tasks-project-task' &&
+                leaf.id !== 'tasks-time-task') ||
               !isRecord(leaf.params)
             )
               return false;

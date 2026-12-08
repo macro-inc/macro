@@ -1924,7 +1924,8 @@ reports how many items were deleted and keeps only failed items in the dialog fo
 retry; successful items must not be submitted again. Confirmed deletions are
 removed from split histories once pending navigation settles, even if the dialog
 is then canceled. App Back and browser Back/Forward skip deleted tasks, including
-tasks opened beside the Tasks list or inside a project; this survives reload.
+tasks opened beside the Tasks list, inside a project, or from My week or Team;
+this survives reload.
 Cancel clears stale selection and focuses a surviving failed item or a live
 neighbor; it does not undo successful deletions or run deferred email deletions.
 After a partial deletion is retried successfully, focus uses a surviving neighbor
