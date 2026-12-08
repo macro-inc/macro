@@ -53550,6 +53550,22 @@ export const getGithubPullRequestChangesPatchResponse = zod
   );
 
 /**
+ * @summary Get an attachment image of the pull request behind a foreign entity record the caller can
+view.
+ */
+export const getGithubPullRequestImageParams = zod.object({
+  id: zod
+    .uuid()
+    .describe("The caller's foreign entity record for the pull request"),
+});
+
+export const getGithubPullRequestImageQueryParams = zod.object({
+  url: zod
+    .string()
+    .describe("The attachment URL as the pull request's Markdown writes it"),
+});
+
+/**
  * Unauthenticated by design: the daemon has no credential yet - obtaining one
 is the point. The pairing releases nothing until a signed-in user approves
 it, and creation is throttled in the domain service.
