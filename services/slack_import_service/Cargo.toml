@@ -4,7 +4,17 @@ name = "slack_import_worker"
 publish = false
 version = "0.1.0"
 
+[[bin]]
+name = "slack_import_worker"
+path = "src/main.rs"
+
+[[bin]]
+name = "slack_import_worker_doppler_config"
+path = "src/doppler_config.rs"
+
 [dependencies]
+anyhow = { workspace = true }
+doppler-config = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 bot_id = { workspace = true }
 channel_sender = { workspace = true }
