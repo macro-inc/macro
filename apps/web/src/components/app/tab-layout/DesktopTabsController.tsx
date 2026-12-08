@@ -4,11 +4,11 @@ import type { SplitRouter } from '@app/lib/split-router';
 import { globalTabManager, setGlobalTabManager } from '@app/signal/tabLayout';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
 import { enableDesktopTabs } from '@core/constant/featureFlags';
+import { IS_MAC } from '@core/constant/isMac';
 import { useUserId } from '@core/context/user';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
-import { isPlatform } from '@core/util/platform';
-import { type as osType } from '@tauri-apps/plugin-os';
+import { desktopTabsSupported } from '@core/util/platform';
 import { onCleanup, Show } from 'solid-js';
 import { installOpenInNewTabIntentTracker } from './open-in-tab-intent';
 import {
@@ -17,12 +17,7 @@ import {
   type TabManager,
 } from './tab-manager';
 
-/** Whether this build can show desktop tabs; the flag still decides per user. */
-export function desktopTabsSupported(): boolean {
-  return isPlatform('desktop') && osType() === 'macos';
-}
-
-function registerTabHotkeys(tabManager: TabManager) {
+export function registerTabHotkeys(tabManager: TabManager) {
   registerHotkey({
     hotkeyToken: TOKENS.tabs.new,
     hotkey: 'cmd+t',
@@ -48,9 +43,28 @@ function registerTabHotkeys(tabManager: TabManager) {
     runWithInputFocused: true,
   });
 
+  // Ctrl+W, as in a browser. On macOS the native File > Close Tab menu item
+  // owns Cmd+W (`close-tab-shortcut.ts`); Linux has no app menu, so the page
+  // handles it. It never closes the window, since nothing did before.
+  if (!IS_MAC) {
+    registerHotkey({
+      hotkey: 'cmd+w',
+      scopeId: 'global',
+      description: () => t('tabs.closeTab'),
+      condition: () => tabManager.tabs().length > 1,
+      keyDownHandler: () => {
+        tabManager.closeTab(tabManager.activeTabId());
+        return true;
+      },
+      runWithInputFocused: true,
+      hide: true,
+    });
+  }
+
   registerHotkey({
     hotkeyToken: TOKENS.tabs.next,
-    hotkey: 'ctrl+tab',
+    // Off macOS the Ctrl key registers as `cmd`, so Ctrl+Tab is `cmd+tab`.
+    hotkey: IS_MAC ? 'ctrl+tab' : 'cmd+tab',
     scopeId: 'global',
     description: () => t('tabs.nextTab'),
     condition: () => tabManager.tabs().length > 1,
@@ -63,7 +77,7 @@ function registerTabHotkeys(tabManager: TabManager) {
 
   registerHotkey({
     hotkeyToken: TOKENS.tabs.previous,
-    hotkey: 'ctrl+shift+tab',
+    hotkey: IS_MAC ? 'ctrl+shift+tab' : 'shift+cmd+tab',
     scopeId: 'global',
     description: () => t('tabs.previousTab'),
     condition: () => tabManager.tabs().length > 1,
@@ -74,8 +88,8 @@ function registerTabHotkeys(tabManager: TabManager) {
     runWithInputFocused: true,
   });
 
-  // Browser-style arrows. Cmd+Opt+Arrow has no text-editing meaning on macOS,
-  // so it switches tabs from fields and editors too.
+  // Browser-style arrows. Cmd+Opt+Arrow (Ctrl+Alt+Arrow on Linux) has no
+  // text-editing meaning, so it switches tabs from fields and editors too.
   registerHotkey({
     hotkey: 'opt+cmd+arrowright',
     scopeId: 'global',

@@ -6,7 +6,8 @@ area: "crm"
 crates:
   - "web"
   - "docs"
-  - "crm"
+  - "crm_core"
+  - "crm_outbound"
   - "backend_integration_tests"
 paths:
   - "apps/docs/product/crm.mdx"
@@ -14,6 +15,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/databases.test.ts"
   - "apps/web/src/lib/service-clients/service-storage/databases.ts"
   - "crates/databases/crm/core/src/pipelines.rs"
+  - "crates/databases/crm/core/src/pipelines/activity.rs"
   - "crates/databases/crm/outbound/AGENTS.md"
   - "crates/databases/crm/outbound/src/pipelines.rs"
   - "crates/testing/backend_integration_tests/tests/crm/pipeline_workflows/http.rs"

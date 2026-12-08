@@ -43,6 +43,7 @@ struct PipelineRow {
     created_at: DateTime<Utc>,
     trashed_at: Option<DateTime<Utc>>,
     primary_column_id: Uuid,
+    last_activity_column_id: Option<Uuid>,
     commercial_fields: sqlx::types::Json<CommercialFields>,
     team_shared: bool,
 }
@@ -61,6 +62,7 @@ impl TryFrom<PipelineRow> for Pipeline {
         };
         Ok(Pipeline {
             commercial_fields: row.commercial_fields.0,
+            last_activity_column_id: row.last_activity_column_id.map(ColumnId::from_uuid),
             id: row.id,
             team_id: row.team_id,
             name: row.name,
@@ -121,10 +123,11 @@ where
             .await
             .map_err(|error| PipelineRepoError::Database(Box::new(error)))?;
         sqlx::query!(
-            "INSERT INTO crm_pipeline_entities (id, team_id, database_id, table_id, record_type, name, user_id, primary_column_id, commercial_fields) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            "INSERT INTO crm_pipeline_entities (id, team_id, database_id, table_id, record_type, name, user_id, primary_column_id, commercial_fields, last_activity_column_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
             blueprint.id, blueprint.team_id, blueprint.database.id.into_uuid(),
             blueprint.database.table_id.into_uuid(), blueprint.record_type.map(PipelineRecordType::as_str), &blueprint.name, blueprint.creator.as_ref(), blueprint.primary_column_id.into_uuid(),
             sqlx::types::Json(&blueprint.commercial_fields) as _,
+            blueprint.last_activity_column_id.map(ColumnId::into_uuid),
         ).execute(&mut **transaction).await?;
         entity_access_db_utils::insert_entity_access_row(
             transaction,
@@ -195,6 +198,39 @@ where
 {
     type Error = PipelineRepoError;
 
+    async fn set_activity_column(
+        &self,
+        guard: &mut Self::Guard,
+        id: Uuid,
+        column: ColumnId,
+    ) -> Result<(), Self::Error> {
+        sqlx::query!(
+            "UPDATE crm_pipeline_entities SET last_activity_column_id = $2 WHERE id = $1 AND last_activity_column_id IS NULL",
+            id, column.into_uuid(),
+        ).execute(&mut **guard).await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(name = "crm.pipeline.company_activity", skip_all, fields(record_count = records.len()), err)]
+    async fn company_activity(
+        &self,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, DateTime<Utc>>, Self::Error> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let rows = sqlx::query_file!("src/pipelines/company_activity.sql", viewer, records)
+            .fetch_all(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.id, row.last_interaction))
+            .collect())
+    }
+
     async fn crm_enabled(&self, team: Uuid) -> Result<bool, Self::Error> {
         Ok(
             sqlx::query_scalar!(r#"SELECT TRUE AS "enabled!" FROM team WHERE id = $1"#, team)
@@ -208,7 +244,7 @@ where
         sqlx::query_as!(
             PipelineRow,
             r#"SELECT p.id, p.team_id, p.record_type, p.database_id, p.table_id,
-                      p.name, p.user_id, p.created_at, p.trashed_at, p.primary_column_id,
+                      p.name, p.user_id, p.created_at, p.trashed_at, p.primary_column_id, p.last_activity_column_id,
                       p.commercial_fields AS "commercial_fields!: sqlx::types::Json<CommercialFields>",
                       EXISTS (SELECT 1 FROM entity_access ea WHERE ea.entity_id = p.id
                         AND ea.entity_type = 'crm_pipeline' AND ea.source_type = 'team'
@@ -489,7 +525,7 @@ where
         let pipelines = sqlx::query_as!(
             PipelineRow,
             r#"SELECT p.id, p.team_id, p.record_type, p.database_id, p.table_id,
-                      p.name, p.user_id, p.created_at, p.trashed_at, p.primary_column_id,
+                      p.name, p.user_id, p.created_at, p.trashed_at, p.primary_column_id, p.last_activity_column_id,
                       p.commercial_fields AS "commercial_fields!: sqlx::types::Json<CommercialFields>",
                       EXISTS (SELECT 1 FROM entity_access ea WHERE ea.entity_id = p.id
                         AND ea.entity_type = 'crm_pipeline' AND ea.source_type = 'team'

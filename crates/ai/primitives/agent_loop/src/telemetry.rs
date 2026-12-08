@@ -47,6 +47,7 @@ use rig_core::message::{
 };
 use rig_core::streaming::StreamingCompletionResponse;
 
+use crate::model::metering_http::with_prompt_sections;
 use crate::system_prompt::{MeasuredSection, SystemPrompt, short_hash};
 
 /// Session-scoped telemetry state shared by the traced model, the hooks and
@@ -131,6 +132,15 @@ impl GenAiContext {
             sections: system_prompt.sections().to_vec(),
             searchable: searchable.iter().map(|tool| tool.name.clone()).collect(),
         });
+    }
+
+    /// The session's system prompt sections, for the transport to compare
+    /// across calls (`crate::model::metering_http::with_prompt_sections`).
+    fn prompt_sections(&self) -> Option<Arc<[MeasuredSection]>> {
+        self.0
+            .prompt
+            .get()
+            .map(|prompt| prompt.sections.as_slice().into())
     }
 
     pub(crate) fn provider_name(&self) -> Option<&str> {
@@ -569,7 +579,11 @@ impl<M: CompletionModel> CompletionModel for TracedModel<M> {
             );
         }
         self.telemetry.record_request(&request);
-        let result = self.inner.completion(request).await;
+        let result = with_prompt_sections(
+            self.telemetry.prompt_sections(),
+            self.inner.completion(request),
+        )
+        .await;
         if let Err(error) = &result {
             self.telemetry.record_chat_failure(error);
         }
@@ -605,7 +619,9 @@ impl<M: CompletionModel> CompletionModel for TracedModel<M> {
             );
         }
         self.telemetry.record_request(&request);
-        let result = self.inner.stream(request).await;
+        let result =
+            with_prompt_sections(self.telemetry.prompt_sections(), self.inner.stream(request))
+                .await;
         if let Err(error) = &result {
             self.telemetry.record_chat_failure(error);
         }
