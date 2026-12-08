@@ -6,6 +6,7 @@ area: "projects"
 crates:
   - "apps/web"
 paths:
+  - "apps/web/src/features/projects/views/mobile/project-description.tsx"
   - "apps/web/src/features/projects/views/mobile/project-workspace.tsx"
   - "postmortems/2026/2026-12-08-pr0-keep-a-phone-projects-description-at-one-line-limit.md"
 severity: user-facing

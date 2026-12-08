@@ -31,6 +31,8 @@ export function MobileProjectWorkspace(props: ProjectWorkspaceProps) {
     const heading = headingSize.height;
     const summaryElement = summary();
     const descriptionElement = description();
+    // Only subscribes: any change in the summary, the description's included,
+    // reruns this. Its height is read below together with the description's.
     if (
       !viewport ||
       summarySize.height == null ||
