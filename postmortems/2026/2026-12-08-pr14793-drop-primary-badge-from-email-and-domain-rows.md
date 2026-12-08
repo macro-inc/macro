@@ -9,7 +9,6 @@ paths:
   - "apps/web/src/features/crm/README.md"
   - "apps/web/src/features/crm/components/company-domain-property.tsx"
   - "apps/web/src/features/crm/components/contact-email-editor.tsx"
-  - "apps/web/src/features/crm/components/contact-email-property.test.tsx"
   - "apps/web/src/features/crm/components/contact-email-property.tsx"
   - "apps/web/src/features/crm/components/contact-email-row.tsx"
   - "apps/web/src/features/crm/components/record-value-row.tsx"
@@ -46,7 +45,7 @@ User report after seeing a single long email address truncated by the Primary ba
 
 ## Prevention
 
-Added `apps/web/src/features/crm/components/contact-email-property.test.tsx` and `orderPrimaryFirst` / `contactEmails` tests in `apps/web/src/features/crm/core/contact.test.ts` verifying primary-first ordering with no Primary badge, plus `apps/web/tests/functional/crm-contact-email.spec.ts` verifying in a real browser that Make primary moves the address to the top and keeps focus on it.
+Added `orderPrimaryFirst` and `contactEmails` unit tests in `apps/web/src/features/crm/core/contact.test.ts` and browser tests in `apps/web/tests/functional/crm-contact-email.spec.ts` verifying primary-first ordering with no Primary badge across email rows, the email editor, and company domains, plus Make primary reordering and focus retention.
 
 ## Prior art
 
