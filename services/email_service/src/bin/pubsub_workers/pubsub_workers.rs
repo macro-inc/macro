@@ -417,8 +417,9 @@ async fn main() -> anyhow::Result<()> {
         let switch = live_import_pass.clone();
         worker_tracker.spawn(email_service::outlook_flags::run(
             feature_flags,
-            email_service::outlook_flags::OutlookFlag {
+            email_service::outlook_flags::ServiceFlag {
                 key: email_service::outlook_flags::LIVE_IMPORT_PASS_FLAG,
+                context: email_service::outlook_flags::OUTLOOK_SYNC_CONTEXT,
                 name: "outlook import live pass",
                 set: move |on| switch.set(on),
             },
@@ -482,6 +483,22 @@ async fn main() -> anyhow::Result<()> {
         config.internal_api_key.to_string(),
         ConnectionGatewayUrl::new()?.to_string(),
     );
+    // Stalled removals finish once `enable-email-link-removal-recovery` is on;
+    // without a PostHog key it stays off.
+    let removal_recovery = email_core::mailbox::lifecycle::RemovalRecovery::default();
+    worker_tracker.spawn(email_service::outlook_flags::run(
+        email_service::outlook_flags::posthog(&config)?,
+        email_service::outlook_flags::ServiceFlag {
+            key: email_service::outlook_flags::REMOVAL_RECOVERY_FLAG,
+            context: email_service::outlook_flags::INBOX_LIFECYCLE_CONTEXT,
+            name: "inbox removal recovery",
+            set: {
+                let switch = removal_recovery.clone();
+                move |on| switch.set(on)
+            },
+        },
+        worker_cancellation_token.clone(),
+    ));
     worker_tracker.spawn(email_service::mailbox_sync_worker::run_lifecycle(
         email_service::composition::inbox_lifecycle(
             engine.clone(),
@@ -490,7 +507,8 @@ async fn main() -> anyhow::Result<()> {
             auth_service_client.clone(),
             sqs_client.clone(),
             connection_gateway_client.clone(),
-        ),
+        )
+        .with_removal_recovery(removal_recovery),
         worker_cancellation_token.clone(),
     ));
 

@@ -42,7 +42,10 @@ pub use model::metering::{
     MeteringContext, MeteringError, PricedCall, ProviderSupport, WireProtocol, price_call,
 };
 pub use model::metering_http::passthrough::PassthroughUsage;
-pub use model::{ModelSpeed, PredefinedModel, ReasoningEffort};
+pub use model::{
+    Membership, ModelChannel, ModelSpeed, PredefinedModel, ReasoningEffort, channel_of,
+    current_model, latest_in_channel, line_of, provider_retired,
+};
 pub use stream::{
     ChatCompletionStream, McpInfo, StreamPart, ToolCall, ToolCallStart, ToolResponse, Usage,
 };

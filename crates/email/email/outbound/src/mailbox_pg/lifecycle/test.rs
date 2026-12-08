@@ -64,9 +64,20 @@ impl InboxLifecycleRepository for CountingRemovals {
     async fn finish_effect(
         &self,
         lease: &InboxLifecycleLease,
-        success: bool,
+        outcome: EffectOutcome,
     ) -> Result<(), MailboxError> {
-        self.repo.finish_effect(lease, success).await
+        self.repo.finish_effect(lease, outcome).await
+    }
+
+    async fn resume_stalled_removals(
+        &self,
+        stalled_for: Duration,
+        limit: u32,
+        after: Option<RemovalCursor>,
+    ) -> Result<RemovalSweep, MailboxError> {
+        self.repo
+            .resume_stalled_removals(stalled_for, limit, after)
+            .await
     }
 }
 fn actor(name: &str) -> InboxActor {
@@ -839,16 +850,22 @@ async fn subscription_cleanup_precedes_revoke_and_delete_even_with_parallel_publ
             lease.effect,
             InboxLifecycleEffect::AccessRemoved { .. }
         ));
-        repo.finish_effect(&lease, true).await.unwrap();
+        repo.finish_effect(&lease, EffectOutcome::Done)
+            .await
+            .unwrap();
     };
     while let Some(lease) = repo.claim_effect(Uuid::now_v7()).await.unwrap() {
         assert!(matches!(
             lease.effect,
             InboxLifecycleEffect::AccessRemoved { .. }
         ));
-        repo.finish_effect(&lease, true).await.unwrap();
+        repo.finish_effect(&lease, EffectOutcome::Done)
+            .await
+            .unwrap();
     }
-    repo.finish_effect(&cleanup, true).await.unwrap();
+    repo.finish_effect(&cleanup, EffectOutcome::Done)
+        .await
+        .unwrap();
     while let Some(lease) = repo.claim_effect(Uuid::now_v7()).await.unwrap() {
         if matches!(lease.effect, InboxLifecycleEffect::DeleteMailbox { .. }) {
             assert!(repo.ready_for_delete(link).await.unwrap());
@@ -859,7 +876,9 @@ async fn subscription_cleanup_precedes_revoke_and_delete_even_with_parallel_publ
             InboxLifecycleEffect::RevokeMicrosoftGrant { .. }
         ));
         assert!(!repo.ready_for_delete(link).await.unwrap());
-        repo.finish_effect(&lease, true).await.unwrap();
+        repo.finish_effect(&lease, EffectOutcome::Done)
+            .await
+            .unwrap();
     }
     panic!("disconnect must eventually publish deletion");
 }
@@ -1357,6 +1376,28 @@ async fn effect_claim_and_delete_readiness_stay_index_backed_under_a_gmail_histo
         .unwrap();
     }
 
+    // Include normal steady-state gmail_history traffic across other links (~20
+    // rows total) before the initial ANALYZE so stale stats match a normal queue.
+    let steady_links: Vec<Uuid> = (0..5).map(|_| Uuid::now_v7()).collect();
+    let initial_ids: Vec<Uuid> = (0..14).map(|_| Uuid::now_v7()).collect();
+    let initial_links: Vec<Uuid> = (0..14)
+        .map(|i| steady_links[i % steady_links.len()])
+        .collect();
+    sqlx::query!(
+        r#"
+        INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload, available_at)
+        SELECT id, link_id,
+            jsonb_build_object('kind', 'gmail_history', 'work', jsonb_build_object('operation', 'upsert', 'provider_id', 'init-' || ord)),
+            now() - interval '2 minutes' + make_interval(secs => ord * 0.01)
+        FROM unnest($1::uuid[], $2::uuid[]) WITH ORDINALITY AS t(id, link_id, ord)
+        "#,
+        &initial_ids,
+        &initial_links,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
     let mut conn = db.acquire().await.unwrap();
     sqlx::raw_sql(
         "ANALYZE email_links; ANALYZE email_mailbox_lifecycle_outbox; \
@@ -1434,11 +1475,12 @@ async fn effect_claim_and_delete_readiness_stay_index_backed_under_a_gmail_histo
                 "claim_effect seq-scanned outbox (fresh={fresh}, mode={mode}): {claim_plan}"
             );
             assert!(
-                uses_index(
-                    claim_root,
-                    "email_mailbox_lifecycle_outbox_prerequisite_links"
-                ),
-                "claim_effect did not use prerequisite index (fresh={fresh}, mode={mode}): {claim_plan}"
+                !uses_index(claim_root, "email_mailbox_lifecycle_outbox_link"),
+                "claim_effect fell back to unfiltered link_id index (fresh={fresh}, mode={mode}): {claim_plan}"
+            );
+            assert!(
+                uses_index(claim_root, "email_mailbox_lifecycle_outbox_claim"),
+                "claim_effect did not use claim index (fresh={fresh}, mode={mode}): {claim_plan}"
             );
             let claim_touched = outbox_rows_touched(claim_root);
             assert!(
@@ -1458,11 +1500,15 @@ async fn effect_claim_and_delete_readiness_stay_index_backed_under_a_gmail_histo
                 "ready_for_delete seq-scanned outbox (fresh={fresh}, mode={mode}): {ready_plan}"
             );
             assert!(
+                !uses_index(ready_root, "email_mailbox_lifecycle_outbox_link"),
+                "ready_for_delete fell back to unfiltered link_id index (fresh={fresh}, mode={mode}): {ready_plan}"
+            );
+            assert!(
                 uses_index(
                     ready_root,
                     "email_mailbox_lifecycle_outbox_prerequisite_links"
-                ),
-                "ready_for_delete did not use prerequisite index (fresh={fresh}, mode={mode}): {ready_plan}"
+                ) || uses_index(ready_root, "email_mailbox_lifecycle_outbox_claim"),
+                "ready_for_delete did not use a history-excluding index (fresh={fresh}, mode={mode}): {ready_plan}"
             );
             let ready_touched = outbox_rows_touched(ready_root);
             assert!(
@@ -1631,3 +1677,5 @@ async fn effect_claim_sets_bounded_timeouts_and_keeps_lease_on_decode_error(db: 
     assert_eq!((leased.lease_id, leased.attempts), (Some(bad_lease_id), 1));
     assert!(leased.lease_until.is_some());
 }
+
+mod recovery;

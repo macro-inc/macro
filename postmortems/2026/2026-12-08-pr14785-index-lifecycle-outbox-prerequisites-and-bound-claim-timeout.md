@@ -9,8 +9,8 @@ crates:
 paths:
   - ".sqlx/query-30b03c56f7b298c467b4df68ac4eb865bc06a0b94a98c6013a42c686e194bf80.json"
   - ".sqlx/query-509b53efd1fa36db3b5b27bac497a45488ad69e4f5a8f8e7cf86886e228dbc56.json"
-  - ".sqlx/query-7a047a9e99f6b171014b66cef512fc7021dd07c1722c419f2602b694c856e8f8.json"
-  - ".sqlx/query-b9bdb7334403889caac5767ff4115254c622619a5a6f9493cc3e86d8ae03e3ac.json"
+  - ".sqlx/query-bf3b2199ff8cc4821c61726c7cb048719f40e573342e0af1ba748df495efb888.json"
+  - ".sqlx/query-c6c7a8efd65507fce316c6d0ef60efb686c8c5e749f42b43ce905f88bc86dcc7.json"
   - "crates/email/email/outbound/src/mailbox_pg.rs"
   - "crates/email/email/outbound/src/mailbox_pg/lifecycle.rs"
   - "crates/email/email/outbound/src/mailbox_pg/lifecycle/claim_effect.sql"

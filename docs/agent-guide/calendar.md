@@ -1259,12 +1259,13 @@ has some access" notice.
 
 `Turn off` keeps its confirmation open with `Turning off…` until removal finishes;
 re-enabling is not offered while the old calendar is still being deleted. Closing
-the confirmation with Escape or Cancel gives the keyboard back to the control that
-opened it while it is still on the page: Settings → Calendar's Disconnect,
-Settings → Email's turn-off button, the phone page's Turn off (not the calendar
-view's settings menu item, which closes with its menu). Callers open it from a
-signal, so on desktop Kobalte has no trigger to return focus to and the dialog
-remembers the focused element itself. Reconnecting
+the confirmation with Escape, Cancel, or a click outside gives the keyboard back:
+Settings → Calendar's Disconnect, Settings → Email's turn-off button, the phone
+page's Turn off, and the calendar view's Calendar settings menu button
+(`CalendarSettingsDropdown` passes its trigger through `returnFocus` because the
+menu item unmounts when the menu closes). Callers open it from a signal, so on
+desktop Kobalte has no trigger to return focus to and the dialog restores focus
+to `returnFocus` or whatever held focus when it opened. Reconnecting
 an inbox that used calendar requests email and calendar together, while an explicit
 calendar opt-out remains off during an email-only reconnect. Per-inbox actions
 preselect that Google account. The consent callback explains that it is finishing
@@ -1429,6 +1430,10 @@ the copy Macro's alerts fire from and whose guest list and join link Macro recor
 editor only lets them be changed there. Answering an invitation likewise addresses the
 primary copy. The details popover and the editor act on the displayed copy, so editing or
 deleting it targets that calendar's event at Google.
+Someone invited to only some occurrences of a Google series sees just those occurrences, and
+their answer, with either scope, goes to the occurrences they were invited to. To verify, invite
+a test account to one occurrence of a weekly series: after its next sync the occurrence shows,
+answering it keeps it, and removing the guest or deleting the series removes it.
 When changing only a reminder in the event editor, choose `All events` to apply it
 to the recurring series or `This event` for one occurrence. Saving preserves the
 existing dates, time zone, title, location, description, and repeat rule unless those controls
@@ -2063,11 +2068,12 @@ an info icon. Duration always shows a slider with numeric hours/minutes fields
 sharing a compact frame on the right. Both parts stay visible, including `0 hours`
 and `0 mins`; the unit labels are fixed, with no selector, presets, or minus/plus
 buttons. Excess minutes normalize into hours on blur. Errors appear below the
-slider and say “Duration must be between 5 mins and 8 hours.” Min/max labels appear
+slider and say “Duration must be between 5m and 8h.” Min/max labels appear
 above both ends. The slider uses 15-minute adjustments with a 5-minute lower limit;
 Ctrl enables one-minute pointer or keyboard adjustments. The shared Tooltip component
 shows each slider's current value on hover, focus, and drag, anchored to its thumb.
-Duration tooltips show hours and minutes for longer durations.
+Duration tooltips show hours and minutes in the shortest units (`30m`, `1h 15m`);
+screen readers hear them spelled out.
 Pressing a thumb without moving it preserves exact values, including values beyond
 the displayed scale. Duration dragging reaches the full 480-minute maximum.
 Saved exact values stay unchanged until an explicit input or slider movement.
@@ -2196,8 +2202,8 @@ Changing workspace sections or owners, including browser history, dismisses and
 clears unsaved link/availability editors instead of reopening stale drafts. UI
 navigation stays disabled during saving; hidden owners cannot retain open dialogs.
 `Availability` manages named weekly schedules and date overrides in an IANA time
-zone. Set a default schedule for new event types; a schedule cannot be deleted
-until its event types use another one. Collective and round-robin team meetings
+zone. Set a default schedule for new booking links; a schedule cannot be deleted
+until its booking links use another one. Collective and round-robin team meetings
 respect each host’s personal default hours when configured, plus busy calendars.
 Team membership remains in team settings. Team-host selection and collective
 or round-robin assignment live in the link dialog. Booking-page identity is
@@ -2256,8 +2262,8 @@ new links use automatic confirmation and provider calendar invitations. Existing
 links must switch to automatic confirmation before accepting new bookings.
 
 `Insights` reports the selected personal/team owner with 7/30/90-day or custom
-ranges, event/host filters, previous-period comparisons, event trends, meeting
-hours, no-shows, popular events, and host counts. Download exports the filtered
+ranges, booking link/host filters, previous-period comparisons, event trends, meeting
+hours, no-shows, popular booking links, and host counts. Download exports the filtered
 bookings to CSV. Metrics use booking start dates in the default schedule’s time
 zone; failed/processing requests are excluded. Completed means ended confirmed
 bookings excluding recorded no-shows. Rescheduled counts bookings with recorded
@@ -2267,8 +2273,8 @@ The top toolbar places the filter button beside **Download**. Touch uses the
 shared circular filter button and mobile filter drawer, with collapsible
 **Booking links**, **Hosts**, and **Date range** sections. Selectable rows replace
 nested dropdowns, and the date section includes presets and inline custom dates.
-Desktop uses a popover with event-type, host, and date-range selectors.
-Clear all resets event and host filters. Closing and reopening keeps selected
+Desktop uses a popover with booking link, host, and date-range selectors.
+Clear all resets booking link and host filters. Closing and reopening keeps selected
 filters; nested menus and date pickers dismiss before the filter surface.
 Closing the drawer restores its trigger.
 The desktop host filter uses Tasks' Assignee submenu search header, compact rows, and small
@@ -2294,12 +2300,12 @@ outcome. The outcome rows show counts by default. Use the # / % buttons above th
 rows to switch between counts and percentages. Focus or hover a slice to read
 both values. The donut total remains a booking count. Event trends and
 Popular booking times use lazily loaded Observable Plot; the donut uses D3.
-Popular event types and Bookings by host use simple name/count rows with progress
+Popular booking links and Bookings by host use simple name/count rows with progress
 bars relative to the highest count. Toggle trend series in the legend, or focus
 the trend chart and use left/right arrows to read dates. Each Plot chart also
 offers a data table. Performance retains separate time and no-show metrics rather
 than putting different units on one scale.
-Insights fills the available content width. Wide panes stack Popular event types,
+Insights fills the available content width. Wide panes stack Popular booking links,
 Popular booking times, and Bookings by host in a column beside the metrics and
 event trend. Narrow panes move the same stack below the metrics and event trend.
 Layout responds to the pane width, including split views, rather than only the window width.

@@ -58,4 +58,6 @@ WHERE
 RETURNING
     o.id,
     o.link_id,
-    o.payload
+    o.payload,
+    o.attempts,
+    GREATEST(0, EXTRACT(EPOCH FROM now() - o.created_at))::float8 AS "queued_for_secs!"
