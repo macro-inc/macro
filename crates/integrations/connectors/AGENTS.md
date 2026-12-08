@@ -2,7 +2,7 @@
 
 The apps and MCP servers a user connects, which connection counts for each app,
 and how chat, agents, the sandbox proxy, imports and the web reach them. No
-other crate may name a source (native, GitHub link, Pipedream, Macro Connect)
+other crate may name a source (native, GitHub link, Pipedream)
 or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
@@ -13,25 +13,24 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
 ## Gotchas
 
 - Consumers get only the three traits in `core/src/service.rs`, never a
-  public path to a source. Which source counts per app and flag is the pure
-  table in `core/src/resolve.rs`; a new source gets its column there, rule
-  tests first.
-- `core/src/policy.rs` alone reads the `macro-connect` flag; the string is
-  in no other Rust file (CI checks). `crates/clients/services/connect_client` is a pinned copy,
-  never edited, used only from `outbound/src/macro_connect/`.
+  public path to a source. Which source counts per app is the pure table in
+  `core/src/resolve.rs`; a new source gets its column there, rule tests
+  first.
 - Every call to a user's server goes through `McpHttp`
   (`outbound/guarded_http.rs`), which refuses non-public addresses on the
   address actually connected to; the egress proxy shares it.
-- Call `build`/`compose` once per process: the flag, overlay and catalog
-  caches live in what it returns.
+- Call `build`/`compose` once per process: the overlay cache lives in what
+  it returns.
 - Only a person in the app manages another account's connections; account
   managers, scoped runs and programs never do, and anyone else's account is
   404. `remove_all` serves internal callers only.
 - Revalidate a REST credential after an async fetch with
-  `ApiHandle::uses_same_credential`; Macro Connect names no account, so callers
-  that must revalidate refuse that route up front.
-- `pipedream_mcp_connections` is keyed `(user_id, app_slug)` for both hosted
-  providers: completing through one replaces and revokes the other's row.
+  `ApiHandle::uses_same_credential`; a source that names no account cannot
+  be revalidated, so callers that must revalidate refuse it up front.
+- `pipedream_mcp_connections` is keyed `(user_id, app_slug)` across hosted
+  providers: completing through Pipedream replaces any other provider's row.
+  Rows the original Macro Connect left (`provider = 'connect'`) are no
+  longer read; their data stays.
 - GitHub's `mcp_servers` row stores only the link's toggle and name; the link
   source owns GitHub.
 - Deleting an app's `mcp_overlays` row changes which source counts for it as

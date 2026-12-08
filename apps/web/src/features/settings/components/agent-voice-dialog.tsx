@@ -18,6 +18,7 @@ function AgentVoiceSettings(props: {
   teamId: string;
   agent: TeamAgent;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   let disposed = false;
   onCleanup(() => {
@@ -62,7 +63,12 @@ function AgentVoiceSettings(props: {
       : t('teamAgents.voiceSaveFailed');
 
   return (
-    <Dialog open onOpenChange={(open) => !open && close()} class="w-120">
+    <Dialog
+      open
+      onOpenChange={(open) => !open && close()}
+      onCloseAutoFocus={props.onCloseAutoFocus}
+      class="w-120"
+    >
       <Panel depth={2} class="max-h-[75vh] text-ink rounded-xl">
         <Panel.Header class="px-3 gap-2">
           <Dialog.CloseButton
@@ -147,6 +153,7 @@ export function AgentVoiceDialog(props: {
   teamId: string;
   agent: TeamAgent | undefined;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <Show keyed when={props.agent}>
@@ -155,6 +162,7 @@ export function AgentVoiceDialog(props: {
           teamId={props.teamId}
           agent={agent}
           onClose={props.onClose}
+          onCloseAutoFocus={props.onCloseAutoFocus}
         />
       )}
     </Show>
