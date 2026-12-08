@@ -12,6 +12,7 @@ pub use SeedDb as Db;
 #[allow(unused_imports)]
 use mockall::automock;
 
+use anyhow::Context as _;
 use channels_outbound::seed::SeedChannelOptions;
 use chrono::{DateTime, Utc};
 use email_types::email::service;
@@ -132,7 +133,7 @@ impl SeedDb {
     }
 
     /// Seed a channel, with the given id or a generated one.
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip_all, err)]
     pub async fn seed_channel(&self, options: SeedChannelOptions) -> anyhow::Result<uuid::Uuid> {
         channels_outbound::seed::seed_channel(&self.inner, options)
             .await
@@ -140,9 +141,11 @@ impl SeedDb {
     }
 
     /// Seed a message, with the given id or a generated one.
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip_all, fields(channel_id = %options.channel_id), err)]
     pub async fn seed_message(&self, options: SeedMessageOptions) -> anyhow::Result<uuid::Uuid> {
-        let message = messages_outbound::seed::seed_message(&self.inner, options).await?;
+        let message = messages_outbound::seed::seed_message(&self.inner, options)
+            .await
+            .context("unable to create message")?;
         Ok(message.id)
     }
 

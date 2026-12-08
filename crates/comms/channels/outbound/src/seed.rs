@@ -31,7 +31,10 @@ pub struct SeedChannelOptions {
 
 /// Write a channel, its owner and members, and the owner's activity row in one
 /// transaction. Returns the channel id.
-#[tracing::instrument(skip(pool))]
+#[tracing::instrument(
+    skip_all,
+    fields(channel_type = ?options.channel_type, participants = options.participants.len())
+)]
 pub async fn seed_channel(
     pool: &PgPool,
     options: SeedChannelOptions,

@@ -50,7 +50,7 @@ pub struct SeededMessage {
 }
 
 /// Write a channel message.
-#[tracing::instrument(skip(executor))]
+#[tracing::instrument(skip_all, fields(channel_id = %options.channel_id))]
 pub async fn seed_message<'e, E>(
     executor: E,
     options: SeedMessageOptions,
@@ -104,7 +104,7 @@ where
 /// Record `mentions` against a channel message, skipping ones it already
 /// records. Returns the mentioned users who are active participants of the
 /// message's channel.
-#[tracing::instrument(skip(executor))]
+#[tracing::instrument(skip_all, fields(%message_id, mentions = mentions.len()))]
 pub async fn seed_message_mentions<'e, E>(
     executor: E,
     message_id: Uuid,

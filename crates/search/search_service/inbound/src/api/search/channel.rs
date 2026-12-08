@@ -76,7 +76,9 @@ async fn fetch_channel_enrichment<Adapters: SearchAdapters>(
             channel_messages
                 .message_deletion_states(&message_ids)
                 .await
-                .map_err(anyhow::Error::from)
+                .map_err(|e| {
+                    anyhow::Error::from(e).context("unable to fetch message deletion states")
+                })
         },
     )
     .map_err(SearchError::InternalError)

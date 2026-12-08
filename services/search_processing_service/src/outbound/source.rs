@@ -219,7 +219,12 @@ impl BackfillSource for PgBackfillSource {
                 only_deleted: req.deletion_filter.as_only_deleted(),
             })
             .await
-            .map_err(|e| BackfillError::Source(e.into()))?;
+            .map_err(|e| {
+                BackfillError::Source(
+                    anyhow::Error::from(e)
+                        .context("unable to get channel messages for search backfill"),
+                )
+            })?;
 
         let next_cursor = batch.last().map(|row| ChannelBackfillCursor {
             created_at: row.created_at,
