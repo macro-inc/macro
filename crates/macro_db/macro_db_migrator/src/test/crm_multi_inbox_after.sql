@@ -34,6 +34,7 @@ DECLARE
     req_s1 CONSTANT UUID := '00000000-0000-0000-0008-000000000091';
     cnt BIGINT;
     idx TEXT;
+    err_constraint TEXT;
 BEGIN
     -- 1. Exact 1:1 row mapping across all 8 tables (1,100 seeded + 1 legacy u3 = 1,101 consent)
     SELECT count(*) INTO cnt FROM crm_email_consent;
@@ -154,11 +155,21 @@ BEGIN
 
     FOREACH idx IN ARRAY ARRAY[
         'crm_email_consent_team_link_uidx',
-        'crm_email_consent_link_idx',
         'crm_email_policy_work_team_link_uidx',
         'crm_email_policy_previews_team_link_uidx',
+        'crm_email_backfill_outbox_team_link_uidx'
+    ] LOOP
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_index
+            WHERE indexrelid = idx::regclass AND indisvalid AND indisready AND indisunique
+        ) THEN
+            RAISE EXCEPTION 'unique index % is missing, invalid, or non-unique', idx;
+        END IF;
+    END LOOP;
+
+    FOREACH idx IN ARRAY ARRAY[
+        'crm_email_consent_link_idx',
         'crm_email_policy_previews_due_link',
-        'crm_email_backfill_outbox_team_link_uidx',
         'crm_email_backfill_outbox_mailbox_link_idx',
         'crm_email_backfill_outbox_due_link',
         'crm_email_policy_audit_team_link_event_idx',
@@ -216,9 +227,13 @@ BEGIN
 
     BEGIN
         INSERT INTO crm_email_consent (team_id, user_id, link_id)
-        VALUES (team1, u2, l3_pri);
+        VALUES (team1, u4, l3_pri);
         RAISE EXCEPTION 'expected duplicate (team_id, link_id) to fail unique index';
-    EXCEPTION WHEN unique_violation THEN NULL;
+    EXCEPTION WHEN unique_violation THEN
+        GET STACKED DIAGNOSTICS err_constraint = CONSTRAINT_NAME;
+        IF err_constraint <> 'crm_email_consent_team_link_uidx' THEN
+            RAISE EXCEPTION 'expected crm_email_consent_team_link_uidx violation, got %', err_constraint;
+        END IF;
     END;
 
     BEGIN

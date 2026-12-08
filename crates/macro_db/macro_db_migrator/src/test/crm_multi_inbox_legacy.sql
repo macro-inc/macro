@@ -5,7 +5,9 @@ DO $$
 DECLARE
     team1 CONSTANT UUID := '11111111-1111-1111-1111-111111111111';
     u3 CONSTANT TEXT := 'macro|user-0003@example.com';
+    u5 CONSTANT TEXT := 'macro|user-0005@example.com';
     l3_pri CONSTANT UUID := '00000000-0000-0000-0001-000000000003';
+    l5_pri CONSTANT UUID := '00000000-0000-0000-0001-000000000005';
     inc3 CONSTANT UUID := '00000000-0000-0000-0004-000000000003';
     work3 CONSTANT UUID := '00000000-0000-0000-0005-000000000003';
     prev3 CONSTANT UUID := '00000000-0000-0000-0006-000000000003';
@@ -67,4 +69,12 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'legacy outbox upsert did not sync owner scope and mailbox_link_id';
     END IF;
+
+    -- Simulate a mailbox purge committing between foundation (123033) and the
+    -- outbox FK migration (123957): enqueue a valid outbox row for u5, then
+    -- purge l5_pri before the FK exists. 123957 must prune this dangling row
+    -- under lock while keeping u1/u2/u3 intact.
+    INSERT INTO crm_email_backfill_outbox (team_id, user_id)
+    VALUES (team1, u5);
+    DELETE FROM email_links WHERE id = l5_pri;
 END $$;
