@@ -1,7 +1,6 @@
 //! The services through their traits, over fake sources at the `Source`
 //! port. Each use case has a case it allows and one it refuses.
 
-use connectors_core::catalog::*;
 use connectors_core::models::*;
 use connectors_core::ports::*;
 use connectors_core::service::*;

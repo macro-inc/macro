@@ -2,7 +2,7 @@ use super::*;
 use crate::fake::FakeMacroConnectEnabledFlag;
 
 fn user(id: &str) -> MacroUserIdStr<'static> {
-    MacroUserIdStr::try_from_email(format!("{id}@example.com")).unwrap()
+    MacroUserIdStr::try_from_email(&format!("{id}@example.com")).unwrap()
 }
 
 fn app(slug: &str) -> ConnectorId {
