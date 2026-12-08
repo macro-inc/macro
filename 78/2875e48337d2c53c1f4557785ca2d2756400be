@@ -1,0 +1,38 @@
+apps/web/src/features/routines/core/step-history.ts
+  s_3aaf761c975ba5::t_18ad6dbe6eb9ad 119-121
+  s_3aaf761c975ba5::t_b08a78531d389a 3,51-52,61,66,97
+  s_3aaf761c975ba5::t_204c037f9c43c5 112-118,122-147
+apps/web/src/features/routines/queries/run-resource.test.ts
+  s_3aaf761c975ba5::t_ed3df22cd20b5e 170-243
+apps/web/src/features/routines/core/cascade.ts
+  s_3aaf761c975ba5::t_31cf2653c72f33 2-112,125-165,168,180-182,184-185,200-215,217-223,229-273,283-290
+  s_3aaf761c975ba5::t_cd482c15e40407 1,113-124,166-167,169-179,183,186-199,216,224-228,274-282
+apps/web/src/features/routines/core/cascade.test.ts
+  s_3aaf761c975ba5::t_6d0721fa7393bb 1-166,168-180,185-187
+  s_3aaf761c975ba5::t_18ad6dbe6eb9ad 167,181-184
+apps/web/src/features/routines/queries/run-resource.ts
+  s_3aaf761c975ba5::t_18ad6dbe6eb9ad 84-89
+  s_3aaf761c975ba5::t_4b25a356e74ffd 10-11,81-83,90-122,136,142-147,150-154,157-160,165,167,170-172,174-176,249-257,274
+  s_3aaf761c975ba5::t_294e9a62677465 2,5,8,286-314
+apps/web/src/features/routines/core/step-history.test.ts
+  s_3aaf761c975ba5::t_ed3df22cd20b5e 7,134-162
+  s_3aaf761c975ba5::t_2110c6b32efe36 163
+apps/web/src/features/routines/core/history.ts
+  s_3aaf761c975ba5::t_6a621e5df5a9bb 37-43,47-79,92-93,102-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "782875e48337d2c53c1f4557785ca2d2756400be",
+  "prompts": {},
+  "sessions": {
+    "s_3aaf761c975ba5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86844763-c312-4f06-a4f8-160ac0faed68",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
