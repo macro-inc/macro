@@ -307,7 +307,7 @@ async fn two_missing_updates_log_identities_without_emitting_nulls_or_deletions(
             .collect::<Vec<_>>();
         assert_eq!(matching.len(), 1, "one hydration miss per entity");
         let fields = &matching[0].fields;
-        assert!(fields["message"].contains("omitting update"));
+        assert!(fields["message"].contains("no visible item"));
         assert_eq!(fields["user_id"], VALID_USER_ID);
         assert_eq!(fields["entity_type"], "chat");
     }

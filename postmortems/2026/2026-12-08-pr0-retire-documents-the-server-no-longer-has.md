@@ -11,8 +11,10 @@ paths:
   - "apps/web/src/lib/core/component/FileList/itemOperations.test.ts"
   - "apps/web/src/lib/core/component/FileList/itemOperations.ts"
   - "apps/web/src/lib/queries/storage/entity-mutations.ts"
+  - "crates/graphql/complete_graph/AGENTS.md"
   - "crates/graphql/complete_graph/src/schema/test/soup_patches.rs"
   - "crates/graphql/graphql_soup/AGENTS.md"
+  - "crates/graphql/graphql_soup/src/objects.rs"
   - "crates/graphql/graphql_soup/src/resolvers.rs"
   - "postmortems/2026/2026-12-08-pr0-retire-documents-the-server-no-longer-has.md"
 severity: user-facing
@@ -35,7 +37,7 @@ The documents had been permanently deleted on the server, but the desktop
 cache still held them. Two gaps kept them there:
 
 - `soupUpdates` dropped an `Updated` patch whose by-id read found no visible
-  row ("omitting update"), and a purge publishes no Soup patch of its own. Only
+  row, and a purge publishes no Soup patch of its own. Only
   calls turned that miss into a tombstone, so nothing ever retired the copy.
 - `deleteItem` read the document's access first. The read answered 404, the
   level came back `undefined`, and the code took the non-owner branch: a
@@ -47,7 +49,9 @@ cache still held them. Two gaps kept them there:
 it already did for calls. `deleteItem` treats a 404 or 410 on the access read as
 "already gone" and drops the cached record (`forgetMissingEntity`). It fails
 the delete on any other failed read, instead of reporting a history removal
-as success. A 401 or 403 still removes the document from history.
+as success. A 401 or 403 still removes the document from history. After
+dropping the record it reads again the lists the cache does not maintain
+(every list without a live cache), so those stop showing it too.
 
 ## How it was found
 

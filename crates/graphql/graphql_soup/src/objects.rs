@@ -3582,7 +3582,7 @@ impl<E: SoupEntityEdges> SoupPatch<E> {
                     user_id = %user_id,
                     entity_type = %entity.entity_type,
                     entity_id = %entity.entity_id,
-                    "Soup update hydration returned no visible item; omitting update"
+                    "Soup update hydration returned no visible item"
                 );
                 Ok(None)
             }

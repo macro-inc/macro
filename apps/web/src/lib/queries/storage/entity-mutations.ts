@@ -237,25 +237,34 @@ export function trashEntity(
 
 /** Drops this device's copy of an entity the server no longer has, which no
  * delete can reach: a device that missed its trashing, or a permanent delete,
- * keeps listing it. Without a live cache the lists read again after the
- * delete settles, and the server leaves the entity out of them. False when
- * the cache refused to drop it. */
+ * keeps listing it. The lists the cache does not keep current (all of them
+ * without a live cache) read again, and the server leaves the entity out.
+ * False when the cache refused to drop it or the session changed meanwhile. */
 export async function forgetMissingEntity(
   entity: EntityRefInput,
   onDeletion?: OnSoupDeletion
 ): Promise<boolean> {
   const key = soupEntityKey(entity);
-  const host = getGraphqlCacheHost();
-  if (!key || !host) return true;
+  if (!key) return true;
   const generation = cacheSessionGeneration.capture();
+  const host = getGraphqlCacheHost();
   onDeletion?.onDispatched(soupOperationTime());
+  if (!host) {
+    const unread = { effectsResolved: false, listsReadAgain: false };
+    if (onDeletion)
+      onDeletion.onAcknowledged(refreshAfterWrite(unread, undefined, true));
+    else refreshAfterWrite(unread);
+    return true;
+  }
   const forgotten = await catchToResult(() => host.deleteRecords([key]));
-  onDeletion?.onAcknowledged(
-    Promise.resolve(
-      forgotten.isOk() && cacheSessionGeneration.isCurrent(generation)
-    )
-  );
-  return forgotten.isOk();
+  if (forgotten.isErr() || !cacheSessionGeneration.isCurrent(generation)) {
+    onDeletion?.onAcknowledged(Promise.resolve(false));
+    return false;
+  }
+  // Dropping the record updates the lists the cache maintains; read the rest.
+  refreshAfterWrite({ effectsResolved: true, listsReadAgain: false });
+  onDeletion?.onAcknowledged(Promise.resolve(true));
+  return true;
 }
 
 /** A restore can also update the enclosing folder. Only the target and its

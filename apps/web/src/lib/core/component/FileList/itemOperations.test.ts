@@ -138,15 +138,30 @@ describe('entity callers', () => {
       'GraphqlSoupDocument:gone',
     ]);
     expect(await Promise.all(acknowledgements)).toEqual([true]);
+    // The lists the cache does not maintain read again.
+    expect(mocks.refresh).toHaveBeenCalledWith({ unmaintainedOnly: true });
     expect(mocks.removeHistory).not.toHaveBeenCalled();
     expect(mocks.mutation).not.toHaveBeenCalled();
   });
 
-  it('reports a missing document deleted when the lists are read from the server', async () => {
+  it('reads every list again for a missing document when there is no live cache', async () => {
     mocks.metadata.mockResolvedValue(
       err([{ code: 'NOT_FOUND', message: 'Resource not found' }])
     );
-    expect(await deleteItem({ itemType: 'document', id: 'gone' })).toBe(true);
+    const acknowledgements: Promise<boolean>[] = [];
+    const deleted = await deleteItem(
+      { itemType: 'document', id: 'gone' },
+      {
+        onDispatched: vi.fn(),
+        onAcknowledged: (ready) => acknowledgements.push(ready),
+      }
+    );
+    expect(deleted).toBe(true);
+    expect(await Promise.all(acknowledgements)).toEqual([true]);
+    expect(mocks.refresh).toHaveBeenCalledWith({
+      unmaintainedOnly: false,
+      throwOnError: true,
+    });
     expect(mocks.removeHistory).not.toHaveBeenCalled();
     expect(mocks.mutation).not.toHaveBeenCalled();
   });
