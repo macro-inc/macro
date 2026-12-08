@@ -467,6 +467,12 @@ pub(crate) async fn run_chain(
                     OR EXISTS (
                         SELECT 1 FROM scheduled_action_cascade_run
                         WHERE parent_run_id = $1 AND parent_action_id = $2
+                          AND outcome = 'admitted'
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM scheduled_action_cascade_run
+                        WHERE parent_run_id = $1 AND parent_action_id = $2
+                          AND outcome <> 'admitted'
                     )
                 ) AS "owned!"
                 "#,
