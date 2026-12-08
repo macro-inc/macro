@@ -58823,6 +58823,12 @@ export const getItemsSoupResponse = zod
                       .describe(
                         'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
                       ),
+                    iconUrl: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Logo URL resolved from the primary domain directory entry.'
+                      ),
                     id: zod.uuid().describe('The id of the company.'),
                     name: zod
                       .string()
@@ -65064,6 +65070,12 @@ export const postItemsSoupResponse = zod
                       .describe(
                         'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
                       ),
+                    iconUrl: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Logo URL resolved from the primary domain directory entry.'
+                      ),
                     id: zod.uuid().describe('The id of the company.'),
                     name: zod
                       .string()
@@ -70632,6 +70644,12 @@ export const postItemsSoupAstResponse = zod
                       .boolean()
                       .describe(
                         'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
+                      ),
+                    iconUrl: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Logo URL resolved from the primary domain directory entry.'
                       ),
                     id: zod.uuid().describe('The id of the company.'),
                     name: zod
@@ -76768,6 +76786,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .describe(
                               'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
                             ),
+                          iconUrl: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'Logo URL resolved from the primary domain directory entry.'
+                            ),
                           id: zod.uuid().describe('The id of the company.'),
                           name: zod
                             .string()
@@ -82322,6 +82346,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .boolean()
                             .describe(
                               'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
+                            ),
+                          iconUrl: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'Logo URL resolved from the primary domain directory entry.'
                             ),
                           id: zod.uuid().describe('The id of the company.'),
                           name: zod

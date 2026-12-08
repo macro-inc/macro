@@ -7115,6 +7115,10 @@ export interface CrmCompanySearchResponseItem {
    */
   description?: string | null;
   /**
+   * Logo URL resolved from the primary domain directory entry.
+   */
+  iconUrl?: string | null;
+  /**
    * Whether the company is hidden from CRM listings.
    */
   hidden: boolean;

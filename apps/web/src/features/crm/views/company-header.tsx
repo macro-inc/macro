@@ -99,7 +99,11 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
     <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div class="size-8 shrink-0">
-          <EntityIcon targetType="crm_company" size="fill" />
+          <EntityIcon
+            targetType="crm_company"
+            iconUrl={props.company?.iconUrl}
+            size="fill"
+          />
         </div>
         <h1 class="min-w-0 max-w-full mobile:flex-1 text-2xl font-semibold">
           <Show
