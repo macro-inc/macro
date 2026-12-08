@@ -17,6 +17,7 @@ use teammates_control_core::{AdminCommand, AdminOutcome};
 use zeroize::Zeroizing;
 
 use crate::cli::{Context, Failure, Outcome};
+use crate::confirm;
 use crate::control_plane::ControlPlane;
 
 /// How long one call may take: an import checks nothing, but writes the
@@ -46,13 +47,20 @@ pub enum ProxyCommandLine {
         /// Check and count the list; import nothing.
         #[arg(long)]
         dry_run: bool,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
     },
     /// The pool's counts.
     Status,
     /// Serve the whole waiting line now, rather than at the service's next
     /// round: until no proxy is free or no waiter whose computer is asking
     /// is left.
-    Drain,
+    Drain {
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 /// Run one `proxies` subcommand.
@@ -65,7 +73,16 @@ pub async fn run(command: ProxyCommandLine, context: Context) -> Outcome {
             scheme,
             expires,
             dry_run,
+            yes,
         } => {
+            if !dry_run {
+                confirm::confirmed(
+                    context.env,
+                    yes,
+                    &format!("Import proxies from {}", file.display()),
+                    "proxy pool",
+                )?;
+            }
             let list = Zeroizing::new(std::fs::read_to_string(&file).map_err(Failure::failed)?);
             ProxyCommand::Import {
                 country,
@@ -76,7 +93,15 @@ pub async fn run(command: ProxyCommandLine, context: Context) -> Outcome {
             }
         }
         ProxyCommandLine::Status => ProxyCommand::Status {},
-        ProxyCommandLine::Drain => ProxyCommand::Drain {},
+        ProxyCommandLine::Drain { yes } => {
+            confirm::confirmed(
+                context.env,
+                yes,
+                "Assign proxies to waiting teammates",
+                "proxy pool",
+            )?;
+            ProxyCommand::Drain {}
+        }
     };
     match control_plane.run(&AdminCommand::Proxies(command)).await? {
         AdminOutcome::Proxies(outcome) => context.print(&outcome, line),
