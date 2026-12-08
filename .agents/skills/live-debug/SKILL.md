@@ -105,7 +105,7 @@ container restarts.
   in its response (also visible in Mailpit at http://localhost:8025).
 - From Playwright instead: `chromium.connectOverCDP('http://localhost:9222')`.
   For token-injection and route-interception recipes see
-  `apps/web/docs/playwright-debugging.md`.
+  `apps/web/.agents/debugging.md`.
 
 Correlate a browser repro with backend traces: note the time, then search
 Tempo for that window — the browser's `traceparent` means the frontend action

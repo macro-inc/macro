@@ -46,7 +46,7 @@ export function createSessionChangesSource(
   const refresh = useRefreshAgentSessionChangesMutation();
 
   // Gate every `data` read on status: an unguarded read suspends the
-  // nearest boundary (apps/web/AGENTS.md).
+  // nearest boundary (apps/web/.agents/data.md).
   const summary = () =>
     summaryQuery.isSuccess
       ? decodeSessionChanges(summaryQuery.data)

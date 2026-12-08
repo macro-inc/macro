@@ -199,7 +199,7 @@ waits on it, and a failed APK build leaves the release in place.
 ### Releasing to Google Play from a pull request
 
 Android releases are driven from pull requests, like iOS (see
-`apps/web/docs/ios-releases.md`). Unlike iOS, whose approved version is held
+`apps/web/.agents/native-releases.md`). Unlike iOS, whose approved version is held
 until the prod deploy, they are not tied to the production deployment cycle.
 Four generated workflows plus the `Android Native Check`
 job of the web app PR checks enforce it.
@@ -930,7 +930,7 @@ completion record lists, falling back to the embedded assets when needed. That p
 native upgrade. It does not prove reverse IPC compatibility: a later-built OTA
 or republished rollback can still contain older JS and satisfy the native floor.
 Preserve the legacy command contract on newer binaries when older bundles omit
-new arguments. The [CRM cache authority contract](../../apps/web/docs/ios-releases.md#crm-cache-command-compatibility)
+new arguments. The [CRM cache authority contract](../../apps/web/.agents/native-releases.md#crm-cache-command-compatibility)
 uses this rule; an omitted `generation` keeps legacy cache behavior, while a
 supplied stale generation is rejected on response writes. Reads and watches do
 not require an admission claim. Cut the store build from the final

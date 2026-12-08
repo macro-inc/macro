@@ -45,4 +45,4 @@ notification taps durably across cold launches and WebView reloads.
   and the app switcher over the app. A `--no-sign` simulator build gets no
   APNs token.
 
-See the [iOS release guide](../../docs/ios-releases.md).
+See the [iOS release guide](../../.agents/native-releases.md).

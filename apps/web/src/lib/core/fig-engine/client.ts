@@ -109,7 +109,7 @@ class EngineWorker {
 
   constructor(onDeath: (error: Error) => void) {
     // Constructed on first use, never at module load: WKWebView deadlocks on
-    // eager module workers (apps/web/AGENTS.md).
+    // eager module workers (apps/web/.agents/native.md).
     this.worker = new Worker(new URL('./fig.worker.ts', import.meta.url), {
       type: 'module',
     });

@@ -71,7 +71,7 @@ type CacheReadPolicy<Scope> = {
 
 /**
  * When a read waits for the cache and when it reads the server instead: the
- * policy every cache read follows (`docs/graphql-normalized-cache-plan.md`).
+ * policy every cache read follows (`docs/design/graphql-normalized-cache-plan.md`).
  *
  * While `waiting` holds, the read has no input of its own and waits for the
  * cache. After one second of visible time without an answer it starts a direct
