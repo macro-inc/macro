@@ -6278,7 +6278,6 @@
       "crates/accounts/gtm_invite/outbound",
       "crates/accounts/last_online_tracker",
       "crates/accounts/last_online_tracker/core",
-      "crates/accounts/mobile_welcome_email_db_client",
       "crates/accounts/native_app_service",
       "crates/accounts/native_app_service/core",
       "crates/accounts/native_app_service/inbound",
@@ -21069,10 +21068,6 @@
     ],
     "microsoft_oauth_grant_db_utils": [
       "crates/accounts/microsoft_oauth_grant_db_utils",
-      "crates/workspace_hack"
-    ],
-    "mobile_welcome_email_db_client": [
-      "crates/accounts/mobile_welcome_email_db_client",
       "crates/workspace_hack"
     ],
     "model_emulator": [

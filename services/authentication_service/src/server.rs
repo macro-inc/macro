@@ -1072,6 +1072,10 @@ async fn run_server() -> anyhow::Result<()> {
                     )),
                 ),
             )),
+            mobile_welcome_email_claims:
+                onboarding_outbound::pg_mobile_welcome_email_claims::PgMobileWelcomeEmailClaims::new(
+                    db.clone(),
+                ),
             db,
             github_link_service: Arc::new(github_link_service_impl),
             auth_client,

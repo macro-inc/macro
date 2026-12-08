@@ -5,6 +5,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
+use onboarding_core::ports::MobileWelcomeEmailClaims;
 use shared_types::response::ErrorResponse;
 use thiserror::Error;
 use tower::ServiceBuilder;
@@ -148,12 +149,11 @@ pub async fn handler(
     }
 
     // Atomically claim the slot — returns false if the email was already sent
-    let inserted =
-        mobile_welcome_email_db_client::mobile_welcome_email::insert_mobile_welcome_email(
-            &ctx.db,
-            &lowercase_email,
-        )
-        .await?;
+    let inserted = ctx
+        .mobile_welcome_email_claims
+        .claim(&lowercase_email)
+        .await
+        .map_err(anyhow::Error::from)?;
 
     if !inserted {
         return Ok(Json(SendMobileWelcomeEmailResponse { sent: false }));
@@ -175,11 +175,9 @@ pub async fn handler(
     {
         tracing::error!(error=?e, "failed to send mobile desktop-link email");
         // Release the claim so a retry sends the email instead of no-oping.
-        if let Err(release_err) =
-            mobile_welcome_email_db_client::mobile_welcome_email::delete_mobile_welcome_email(
-                &ctx.db,
-                &lowercase_email,
-            )
+        if let Err(release_err) = ctx
+            .mobile_welcome_email_claims
+            .release(&lowercase_email)
             .await
         {
             tracing::error!(error=?release_err, "failed to release mobile welcome email claim");

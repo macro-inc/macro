@@ -2,7 +2,10 @@
 
 The `/setup` flow: one row per user for whether they are still in it, and the
 state it reads (usable connections, a suggested team domain). Connecting an
-app during onboarding never starts an import; that is `crates/importers/import`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+app during onboarding never starts an import; that is `crates/importers/import`.
+It also stores the per-address claims behind the "continue on desktop" email a
+mobile lead gets before signing up (`mobile_welcome_email`, used by
+`authentication_service`). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Gotchas
 

@@ -354,6 +354,10 @@ pub(crate) struct ApiContext {
             GatedContactsIngress,
         >,
     >,
+    /// Holds each mobile lead's address while its "continue on desktop"
+    /// email is sent, so the address is mailed once.
+    pub mobile_welcome_email_claims:
+        onboarding_outbound::pg_mobile_welcome_email_claims::PgMobileWelcomeEmailClaims,
     pub email_service_client: Arc<email_outbound::EmailServiceHttpClient>,
     pub ses_client: Arc<ses_client::Ses>,
     pub notification_ingress_service: Arc<NotificationIngressType>,

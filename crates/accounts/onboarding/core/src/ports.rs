@@ -60,3 +60,17 @@ pub trait OnboardingRepo: Send + Sync + 'static {
         prompt: &PromptId,
     ) -> impl Future<Output = Result<()>> + Send;
 }
+
+/// Per-address claims for the "continue on desktop" email a mobile lead gets
+/// before they have an account. A claim is held from the first send, so the
+/// address is mailed once; releasing it lets a failed send be retried.
+/// Addresses compare case-insensitively.
+pub trait MobileWelcomeEmailClaims: Send + Sync + 'static {
+    /// Claim the address. `true` if this call made the claim, `false` if it
+    /// was already held.
+    fn claim(&self, email: &str) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Release the address's claim, so the next [`claim`](Self::claim)
+    /// succeeds. Releasing an address with no claim is not an error.
+    fn release(&self, email: &str) -> impl Future<Output = Result<()>> + Send;
+}

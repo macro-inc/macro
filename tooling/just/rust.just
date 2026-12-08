@@ -167,7 +167,6 @@ setup_test_envs:
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/billing/ai_usage/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/comms/call/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/access/entity_access_management/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/accounts/mobile_welcome_email_db_client/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/access/entity_access_db_utils/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/registry/entity_registry/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/registry/entity_registry_db_utils/.env
