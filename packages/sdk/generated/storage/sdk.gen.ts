@@ -1918,7 +1918,7 @@ export class Sdk extends HeyApiClient {
 
     /**
      * Set a contact's phone numbers, for anyone who may rename the contact.
-     * Replaces the numbers it had. Idempotent.
+     * Replaces existing numbers, or adds to them when append is true. Idempotent.
      */
     public setCrmContactPhones<ThrowOnError extends boolean = false>(options: Options<SetCrmContactPhonesData, ThrowOnError>): RequestResult<SetCrmContactPhonesResponses, SetCrmContactPhonesErrors, ThrowOnError> {
         return (options.client ?? this.client).put<SetCrmContactPhonesResponses, SetCrmContactPhonesErrors, ThrowOnError>({

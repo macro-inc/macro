@@ -20,10 +20,13 @@ async fn phones_are_normalized_replaced_cleared_and_read_on_every_contact_surfac
     seed_team(&pool, team, OWNER).await?;
     let company = insert_company(&pool, team, true, &["phones.example.com"]).await?;
     let contact = insert_contact(&pool, company, "person@phones.example.com").await?;
+    let rollout = crm_core::contact_phones::ContactPhonesRollout::default();
+    rollout.set(true);
     let service = CrmServiceImpl::new(
         CompaniesRepositoryImpl::new(pool.clone()),
         NoOpCompanyMetadataResolver,
-    );
+    )
+    .with_phone_rollout(std::sync::Arc::new(rollout));
     let access = crate::test_receipts::contact::<ViewAccessLevel>(contact, team).await;
     let saved = service
         .set_contact_phones(
@@ -168,4 +171,39 @@ async fn phone_writes_refuse_other_teams_and_hidden_people_and_keep_import_sourc
             .is_empty()
     );
     Ok(())
+}
+
+#[tokio::test]
+async fn phone_rollout_uses_one_global_identity_and_fails_closed() {
+    use crm_core::contact_phones::{
+        CONTACT_PHONES_FLAG, CONTACT_PHONES_FLAGS_CONTEXT, ContactPhonesGate,
+    };
+    use feature_flags_core::{FlagSnapshot, FlagValue, ServiceContext, fake::FakeFeatureFlags};
+    for (result, expected) in [
+        (Ok(FlagSnapshot::default()), false),
+        (Err("flag evaluation unavailable".into()), false),
+        (
+            Ok(FlagSnapshot::new([(
+                CONTACT_PHONES_FLAG.into(),
+                FlagValue::Boolean(false),
+            )])),
+            false,
+        ),
+        (
+            Ok(FlagSnapshot::new([(
+                CONTACT_PHONES_FLAG.into(),
+                FlagValue::Boolean(true),
+            )])),
+            true,
+        ),
+    ] {
+        let mut flags = FakeFeatureFlags::default();
+        flags.set_service(ServiceContext::new(CONTACT_PHONES_FLAGS_CONTEXT), result);
+        assert_eq!(
+            crate::phone_rollout::FlaggedContactPhones(flags)
+                .enabled()
+                .await,
+            expected
+        );
+    }
 }

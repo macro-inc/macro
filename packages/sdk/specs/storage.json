@@ -11338,7 +11338,7 @@
       },
       "put": {
         "tags": ["crm::inbound::axum_router::contact_phones"],
-        "summary": "Set a contact's phone numbers, for anyone who may rename the contact.\nReplaces the numbers it had. Idempotent.",
+        "summary": "Set a contact's phone numbers, for anyone who may rename the contact.\nReplaces existing numbers, or adds to them when append is true. Idempotent.",
         "operationId": "set_crm_contact_phones",
         "parameters": [
           {
@@ -11385,6 +11385,16 @@
           },
           "401": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Phone writes are not enabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -73705,7 +73715,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Numbers with country codes. An empty list removes every number."
+            "description": "Numbers with country codes. An empty list clears numbers only when append is false or omitted."
           }
         }
       },

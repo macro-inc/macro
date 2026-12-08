@@ -242,6 +242,7 @@ export function planPipelineImport(
     recordType: PipelineRecordType;
     columns: readonly DatabaseViewColumn[];
     primaryColumnId: string;
+    phoneNumbersEnabled?: boolean;
   }
 ): Result<PipelineImportPlan, PipelineImportFailure> {
   const { recordType, primaryColumnId } = pipeline;
@@ -252,7 +253,9 @@ export function planPipelineImport(
   const nameIndex = header(NAME_HEADERS[recordType]);
   const phoneColumns = new Set(
     csv.columns.flatMap((name, index) =>
-      recordType === 'contact' && PHONE_HEADERS.has(name.trim().toLowerCase())
+      pipeline.phoneNumbersEnabled &&
+      recordType === 'contact' &&
+      PHONE_HEADERS.has(name.trim().toLowerCase())
         ? [index]
         : []
     )
@@ -427,16 +430,29 @@ export async function importContactPhones(
     for (const phone of numbers.get(key) ?? []) held.add(phone);
     byContact.set(id, held);
   }
-  await runConcurrently([...byContact], 4, async ([id, held]) => {
-    const phones = [...held];
-    // Serialize batches for one person so responses cannot publish an older union.
-    for (let start = 0; start < phones.length; start += 10) {
-      signal.throwIfAborted();
-      if (!(await append(id, phones.slice(start, start + 10)))) {
-        for (const [key, contactId] of ids)
-          if (contactId === id) ids.delete(key);
-        return;
+  const stopped = new AbortController();
+  const cancel = () => stopped.abort(signal.reason);
+  signal.addEventListener('abort', cancel, { once: true });
+  if (signal.aborted) cancel();
+  try {
+    await runConcurrently([...byContact], 4, async ([id, held]) => {
+      try {
+        const phones = [...held];
+        // Serialize each person's batches and stop dispatching after any fatal refusal.
+        for (let start = 0; start < phones.length; start += 10) {
+          stopped.signal.throwIfAborted();
+          if (!(await append(id, phones.slice(start, start + 10)))) {
+            for (const [key, contactId] of ids)
+              if (contactId === id) ids.delete(key);
+            return;
+          }
+        }
+      } catch (error) {
+        stopped.abort(error);
+        throw error;
       }
-    }
-  });
+    });
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
 }

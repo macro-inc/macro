@@ -528,6 +528,9 @@ async fn run_server() -> anyhow::Result<()> {
         crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
         crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
     )
+    .with_phone_rollout(Arc::new(crm_outbound::phone_rollout::FlaggedContactPhones(
+        flags.clone(),
+    )))
     .with_thread_exclusion_gate(Arc::new(
         crm_outbound::thread_exclusions::FlaggedThreadExclusions(flags.clone()),
     ))

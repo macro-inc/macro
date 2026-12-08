@@ -23927,7 +23927,7 @@ export type SetContactPhonesRequest = {
      */
     append?: boolean;
     /**
-     * Numbers with country codes. An empty list removes every number.
+     * Numbers with country codes. An empty list clears numbers only when append is false or omitted.
      */
     phones: Array<string>;
 };
@@ -35267,6 +35267,10 @@ export type SetCrmContactPhonesData = {
 export type SetCrmContactPhonesErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
+    /**
+     * Phone writes are not enabled
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };

@@ -233,6 +233,7 @@ export default {
   callPhone: 'Call {{number}}',
   phonePlaceholder: '+country code and number',
   phoneInvalid: 'Enter a number with its country code, starting with +.',
+  phoneChanged: 'This number changed. Close this editor and try again.',
   linkedin: 'LinkedIn',
   addLinkedin: 'Add LinkedIn',
   editLinkedin: 'Edit LinkedIn',

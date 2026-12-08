@@ -72,6 +72,10 @@ fn refusal(error: CrmError) -> Result<Created, TransferError> {
 impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
     for CrmTransferRecords<Crm, Access>
 {
+    async fn phone_numbers_enabled(&self) -> bool {
+        self.crm.phone_numbers_enabled().await
+    }
+
     async fn add_contact_phones(
         &self,
         viewer: &Viewer,

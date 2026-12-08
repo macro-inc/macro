@@ -18,6 +18,8 @@ pub mod lookup;
 mod member_access;
 /// Resolver stub for binaries that don't populate the CRM
 pub mod no_op_resolver;
+/// Global rollout gate for manual and imported contact phone writes.
+pub mod phone_rollout;
 /// Postgres implementation of the CRM search repository
 #[cfg(feature = "search")]
 pub mod search_repo;

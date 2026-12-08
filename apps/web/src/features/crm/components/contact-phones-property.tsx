@@ -155,14 +155,14 @@ export function ContactPhonesList(props: {
                 <div class="group/value flex min-w-0 items-center rounded-full not-touch:hover:bg-button-tertiary-hover not-touch:focus-within:bg-button-tertiary-hover">
                   <a
                     href={`tel:${phone.phone}`}
-                    class="inline-flex h-6 min-w-0 items-center gap-1 rounded-full pl-2 text-xs text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-accent/20 touch:h-9"
+                    class="inline-flex min-h-6 min-w-0 items-center gap-1 rounded-full pl-2 text-xs text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-accent/20 touch:min-h-9"
                     onClick={(event) => {
                       event.preventDefault();
                       openExternalUrl(`tel:${phone.phone}`);
                     }}
                   >
                     <PhoneIcon class="size-3 shrink-0" />
-                    <span class="min-w-0 truncate">{phone.formatted}</span>
+                    <span class="min-w-0 break-all">{phone.formatted}</span>
                   </a>
                   <div class="ml-auto flex shrink-0 items-center gap-0.5 overflow-hidden pr-0.5 not-touch:w-0 not-touch:pr-0 not-touch:group-hover/value:w-auto not-touch:group-hover/value:pr-0.5 not-touch:group-focus-within/value:w-auto not-touch:group-focus-within/value:pr-0.5">
                     <Button
@@ -232,6 +232,13 @@ export function ContactPhonesList(props: {
             clearError={() => setError(undefined)}
             save={async (value) => {
               const original = editing();
+              if (
+                original !== null &&
+                !props.phones.some((phone) => phone.phone === original)
+              ) {
+                setError(t('crm.phoneChanged'));
+                return;
+              }
               const numbers = props.phones.map((phone) =>
                 phone.phone === original ? value : phone.phone
               );

@@ -645,7 +645,7 @@ where
         destination: Option<PipelineDestination>,
     ) -> Result<CompanyImportOutcome, TransferError> {
         let (table, file_name) = self.read(viewer, csv).await?;
-        let parsed = record_rows(&table, PipelineRecordType::Company)?;
+        let parsed = record_rows(&table, PipelineRecordType::Company, false)?;
         if parsed.rows.is_empty() {
             return Err(TransferError::Invalid(
                 "No rows have a domain like acme.com.".into(),
@@ -738,7 +738,9 @@ where
         let overview = self.pipeline(viewer, pipeline).await?;
         let record_type = tracked_record_type(&overview)?;
         let (table, _) = self.read(viewer, csv).await?;
-        let parsed = record_rows(&table, record_type)?;
+        let phone_numbers_enabled = record_type == PipelineRecordType::Contact
+            && self.records.phone_numbers_enabled().await;
+        let parsed = record_rows(&table, record_type, phone_numbers_enabled)?;
         if parsed.rows.is_empty() {
             return Err(TransferError::Invalid(
                 "No rows name a company by domain or a contact by email.".into(),

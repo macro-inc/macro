@@ -83,6 +83,19 @@ class ScanLineTest(unittest.TestCase):
             ["+12025550200"],
         )
 
+    def test_markdown_list_numbers_do_not_become_phone_prefixes(self):
+        empty = Exceptions(set(), set(), set())
+        self.assertEqual(scan_line("note.md", 1, "1. +12025550143", empty), [])
+        findings = scan_line("note.md", 1, "1. +12025550200", empty)
+        self.assertEqual([finding.value for finding in findings], ["+12025550200"])
+
+    def test_foreign_trunk_marker_does_not_hide_international_context(self):
+        empty = Exceptions(set(), set(), set())
+        for value in ("+49 (0) 202-555-0143", "0049 (0) 202-555-0143", "01149 (0) 202-555-0143"):
+            with self.subTest(value=value):
+                self.assertEqual([finding.kind for finding in scan_line("note.md", 1, value, empty)], ["phone"])
+        self.assertEqual(scan_line("note.md", 1, "202-555-0143", empty), [])
+
     def test_bare_numeric_values_are_not_phone_numbers(self):
         empty = Exceptions(set(), set(), set())
         self.assertEqual(

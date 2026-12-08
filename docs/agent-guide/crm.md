@@ -383,7 +383,7 @@ differing one under **Different values**. The SDK (`contact.linkedinUrl`,
 `contact.setLinkedinUrl`, `contact.clearLinkedinUrl`) and `PUT`/`DELETE
 /crm/contacts/{id}/linkedin` do the same; `GetCompany` lists each person's link.
 
-Phone numbers are built-in person fields. **Record details** offers **Add phone**, **Edit phone**, and **Remove phone**, including the phone **Show details** sheet. Include an international country code; national-only numbers and extensions are refused. Saves wait for the server, and a refused value stays in the editor with its reason. Each number has a **Call** link in the header and the user hover card (or its phone sheet); these actions require CRM access. Links use `tel:` with the normalized number, while labels use readable formatting. Verify add, change, remove, refusal, and access revocation at desktop and phone widths. Older servers omit `phones`, hiding the editor. The SDK exposes `contact.phones`, `readPhones()`, `setPhones([...])`, and `clearPhones()`; GET/PUT `/crm/contacts/{id}/phones` and `GetCompany` expose the same numbers. PUT replaces by default; CSV uses `append: true` to retain existing numbers. Manual entry and each CSV row accept up to ten distinct numbers; numbers retained above that by merges or repeated imports remain editable. Merges keep the union of distinct numbers, preserving the survivor's source for duplicates. Calls never supply numbers automatically.
+Phone numbers are built-in person fields, available when `enable-crm-phone-numbers` is on. **Record details** offers **Add phone**, **Edit phone**, and **Remove phone**, including the phone **Show details** sheet. Include an international country code; national-only numbers and extensions are refused. Saves wait for the server, and a refused value stays in the editor with its reason. Each number has a **Call** link in the header and the user hover card (or its phone sheet); these actions require CRM access. Links use `tel:` with the normalized number, while labels use readable formatting. Verify add, change, remove, refusal, and access revocation at desktop and phone widths. Older servers omit `phones`, hiding the editor. The SDK exposes `contact.phones`, `readPhones()`, `setPhones([...])`, and `clearPhones()`; GET/PUT `/crm/contacts/{id}/phones` and `GetCompany` expose the same numbers. PUT replaces by default; CSV uses `append: true` to retain existing numbers. Manual entry and each CSV row accept up to ten distinct numbers; a larger set retained by merges or repeated imports can be replaced without increasing its count. Merges keep the union of distinct numbers, preserving the survivor's source for duplicates. Calls never supply numbers automatically.
 
 The company is one split pill: its name opens the company, or brings forward the
 split that already shows it. Shift-click opens a separate split on desktop, and
@@ -1271,3 +1271,20 @@ Quick Access, email, references, and structured agent activity for stale results
 Regrant and verify fresh results return. Offline authored drafts and unrelated
 documents must survive this transition. Native verification requires a binary
 containing the permission commands, not only an updated web bundle.
+
+
+### Phone rollout
+
+`enable-crm-phone-numbers` starts off in every environment. The app hides phone
+controls while off; web and agent CSV imports keep phone columns as ordinary
+pipeline fields.
+Backend replace, append, and CSV phone writes evaluate the same key using the
+stable service context `crm-phone-numbers`, failing closed on missing or failed
+flag reads. Configure that context along with the intended frontend audience.
+This gate is independent of CRM access checks.
+
+Enable only after every running server, including agent CSV hosts and all
+merge/teardown consumers, understands phone storage. Once enabled, this version
+is the rollback floor: disabling the flag stops new writes but does not make
+older binaries safe for stored numbers. A write admitted before disabling may
+finish. No database compatibility trigger is used.

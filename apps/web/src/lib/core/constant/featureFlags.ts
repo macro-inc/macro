@@ -527,6 +527,12 @@ export const enableCrmMerge = defineFlag({
   key: 'enable-crm-merge',
 });
 
+// Off in every environment until all servers preserve phone rows during merges and cleanup.
+export const enableCrmPhoneNumbers = defineFlag({
+  key: 'enable-crm-phone-numbers',
+  env: 'ENABLE_CRM_PHONE_NUMBERS',
+});
+
 // Company collections are paused until ready; preserve stored lists while off.
 export const enableCrmLists = defineFlag({
   key: 'enable-crm-lists',

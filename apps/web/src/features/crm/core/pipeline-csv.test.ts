@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import { parseDatabaseCsv } from '../../database/core/csv';
 import type { DatabaseViewColumn } from '../../database/core/database-view';
@@ -317,7 +318,12 @@ it('imports people and valid numbers while counting invalid phone cells', () => 
     parseDatabaseCsv(
       'Email,Name,Phone,Mobile\nfirst@example.com,Example,+1 202 555 (0)143; +12025550144,0012025550143\nsecond@example.com,Other,2025550143; invalid; +12025550144,+12025550143\nthird@example.com,No number,invalid,'
     )._unsafeUnwrap(),
-    { recordType: 'contact', primaryColumnId: 'contact', columns: [phone] }
+    {
+      recordType: 'contact',
+      primaryColumnId: 'contact',
+      columns: [phone],
+      phoneNumbersEnabled: true,
+    }
   )._unsafeUnwrap();
   expect(plan.rows).toEqual([
     {
@@ -405,4 +411,67 @@ it('stops a phone import on authorization or infrastructure failure', async () =
       new AbortController().signal
     )
   ).rejects.toThrow('Access revoked');
+});
+
+it('keeps phone columns as pipeline fields before the rollout', () => {
+  const column: DatabaseViewColumn = {
+    id: 'phone-property',
+    name: 'Phone',
+    dataType: 'STRING',
+    isMultiSelect: false,
+    options: [],
+    writable: true,
+  };
+  const plan = planPipelineImport(
+    parseDatabaseCsv(
+      'Email,Phone\nfirst@example.com,+12025550143'
+    )._unsafeUnwrap(),
+    { recordType: 'contact', primaryColumnId: 'contact', columns: [column] }
+  )._unsafeUnwrap();
+  expect(plan.rows[0].record.phones).toBeUndefined();
+  expect(plan.rows[0].cells).toEqual([
+    { column: column.id, value: { type: 'text', value: '+12025550143' } },
+  ]);
+});
+
+it('stops other phone workers before dispatching another batch after a fatal error', async () => {
+  const held = Promise.withResolvers<void>();
+  const failure = new Error('Access revoked');
+  const ids = new Map([
+    ['first@example.com', 'failed'],
+    ['second@example.com', 'held'],
+  ]);
+  const phones = [
+    '+12025550100',
+    '+12025550101',
+    '+12025550102',
+    '+12025550103',
+    '+12025550104',
+    '+12025550105',
+    '+12025550106',
+    '+12025550107',
+    '+12025550108',
+    '+12025550109',
+    '+12025550110',
+  ];
+  const stored: string[] = [];
+  const imported = importContactPhones(
+    new Map([
+      ['first@example.com', new Set(['+12025550143'])],
+      ['second@example.com', new Set(phones)],
+    ]),
+    ids,
+    async (id, batch) => {
+      if (id === 'failed') throw failure;
+      await held.promise;
+      stored.push(...batch);
+      return true;
+    },
+    new AbortController().signal
+  );
+  await expect(imported).rejects.toBe(failure);
+  held.resolve();
+  // The already dispatched write may complete; no following batch may start.
+  await setImmediate();
+  expect(stored).toEqual(phones.slice(0, 10));
 });

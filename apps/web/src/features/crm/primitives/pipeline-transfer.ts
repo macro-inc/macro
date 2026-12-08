@@ -1,3 +1,7 @@
+import {
+  enableCrmPhoneNumbers,
+  isFeatureEnabled,
+} from '@core/constant/featureFlags';
 import type { CellWrite } from '@core/database-sql/generated/types';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { type Accessor, createSignal, onCleanup } from 'solid-js';
@@ -187,6 +191,7 @@ export function createPipelineImport(
         recordType: pipeline.recordType,
         columns: table.columns,
         primaryColumnId: pipeline.primaryColumnId,
+        phoneNumbersEnabled: isFeatureEnabled(enableCrmPhoneNumbers),
       }).match(setPlan, (failure) => setError(pipelineImportMessage(failure)));
     } catch {
       setError('Could not read this pipeline. Please try again.');

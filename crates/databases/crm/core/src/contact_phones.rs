@@ -1,6 +1,10 @@
 //! A CRM contact's manually entered and CSV-imported phone numbers.
 
 use std::future::Future;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 pub use phone_number::PhoneNumber;
 use serde::Serialize;
@@ -8,8 +12,43 @@ use uuid::Uuid;
 
 use super::model::CrmError;
 
-/// Most distinct numbers one manual submission or CSV row can add. Merges retain all numbers.
+/// Normal submission/CSV limit. Larger accumulated sets can be replaced without growing.
 pub const MAX_CONTACT_PHONES: usize = 10;
+
+/// Shared backend/web rollout key. Enable only after all servers understand phone storage.
+pub const CONTACT_PHONES_FLAG: &str = "enable-crm-phone-numbers";
+/// Global service evaluation identity, independent of the caller's authorization.
+pub const CONTACT_PHONES_FLAGS_CONTEXT: &str = "crm-phone-numbers";
+
+/// Rollout policy for every manual and imported phone write, separate from access.
+#[async_trait::async_trait]
+pub trait ContactPhonesGate: std::fmt::Debug + Send + Sync {
+    /// Missing or failed evaluation must return false.
+    async fn enabled(&self) -> bool;
+}
+
+/// Default-off snapshot owned and refreshed by the service composition root.
+#[derive(Clone, Debug, Default)]
+pub struct ContactPhonesRollout(Arc<AtomicBool>);
+
+impl ContactPhonesRollout {
+    /// Whether a new manual or imported phone write may proceed.
+    pub fn enabled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    /// Apply the feature flag evaluation, returning the previous value.
+    pub fn set(&self, enabled: bool) -> bool {
+        self.0.swap(enabled, Ordering::Relaxed)
+    }
+}
+
+#[async_trait::async_trait]
+impl ContactPhonesGate for ContactPhonesRollout {
+    async fn enabled(&self) -> bool {
+        self.enabled()
+    }
+}
 
 /// Where a contact's number came from.
 #[derive(

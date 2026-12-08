@@ -198,6 +198,7 @@ pub struct RecordRows {
 pub fn record_rows(
     table: &CsvTable,
     record_type: PipelineRecordType,
+    phone_numbers_enabled: bool,
 ) -> Result<RecordRows, CsvError> {
     let (name_headers, key_headers) = match record_type {
         PipelineRecordType::Company => (COMPANY_NAME_HEADERS, COMPANY_KEY_HEADERS),
@@ -219,7 +220,8 @@ pub fn record_rows(
         .iter()
         .enumerate()
         .filter(|(_, header)| {
-            record_type == PipelineRecordType::Contact
+            phone_numbers_enabled
+                && record_type == PipelineRecordType::Contact
                 && CONTACT_PHONE_HEADERS.contains(&header.trim().to_ascii_lowercase().as_str())
         })
         .map(|(index, _)| index)

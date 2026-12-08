@@ -114,10 +114,15 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
     let company = insert_company(&pool, team, true, &["company.example.com"]).await?;
     let contact = Uuid::now_v7();
     sqlx::query!("INSERT INTO crm_contacts (id, company_id, email, first_interaction, last_interaction) VALUES ($1, $2, 'contact@company.example.com', now(), now())", contact, company).execute(&pool).await?;
-    let service = Arc::new(CrmServiceImpl::new(
-        CompaniesRepositoryImpl::new(pool.clone()),
-        NoOpCompanyMetadataResolver,
-    ));
+    let phone_rollout = crm_core::contact_phones::ContactPhonesRollout::default();
+    phone_rollout.set(true);
+    let service = Arc::new(
+        CrmServiceImpl::new(
+            CompaniesRepositoryImpl::new(pool.clone()),
+            NoOpCompanyMetadataResolver,
+        )
+        .with_phone_rollout(std::sync::Arc::new(phone_rollout)),
+    );
     let access = Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
         pool.clone(),
     )));

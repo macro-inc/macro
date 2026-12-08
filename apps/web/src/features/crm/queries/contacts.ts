@@ -250,8 +250,8 @@ function showsContactDetails(contactId: string) {
 }
 
 /**
- * Lookups of the contact's addresses still on their first answer: they hold
- * no contact yet, so the cached identity cannot name them.
+ * Fetching address lookups without a contact, including a cached miss: the
+ * cached identity cannot name them, but a stale answer could replace the save.
  */
 function unresolvedLookupsOf(
   contact: Pick<CrmContactResponse, 'email' | 'emails'>
@@ -266,7 +266,7 @@ function unresolvedLookupsOf(
       key[1] === 'contactByEmail' &&
       typeof key[3] === 'string' &&
       emails.has(key[3]) &&
-      query.state.data === undefined &&
+      query.state.data == null &&
       query.state.fetchStatus === 'fetching'
     );
   };
@@ -329,7 +329,10 @@ export function useSetContactLinkedinMutation(deps: CrmRecordDependencies) {
 }
 
 export async function saveContactPhones(
-  deps: CrmRecordDependencies,
+  deps: {
+    client: QueryClient;
+    storage: Pick<CrmRecordDependencies['storage'], 'setContactPhones'>;
+  },
   contactId: string,
   phones: string[],
   append = false
@@ -366,7 +369,9 @@ export async function saveContactPhones(
     fireAndForget(
       span.run(() =>
         deps.client.refetchQueries({
-          predicate: (query) => unresolved.includes(query),
+          predicate: (query) =>
+            unresolved.includes(query) ||
+            (shows(query) && query.state.data === undefined),
           type: 'active',
         })
       ),

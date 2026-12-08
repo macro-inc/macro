@@ -554,6 +554,9 @@ pub enum CrmError {
     /// The thread-exclusion rollout is disabled or its flag could not be loaded.
     #[error("thread exclusions are not available")]
     ThreadExclusionsUnavailable,
+    /// Phone writes are disabled while older servers may still delete phone-bearing records.
+    #[error("phone numbers are not available")]
+    ContactPhonesUnavailable,
     /// New policy authoring is disabled or the flag failed to load.
     #[error("selective email contribution is not available")]
     SelectiveEmailUnavailable,

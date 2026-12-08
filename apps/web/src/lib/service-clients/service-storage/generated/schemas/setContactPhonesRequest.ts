@@ -11,6 +11,6 @@
 export interface SetContactPhonesRequest {
   /** Add CSV-imported numbers without replacing existing values. Defaults to false. */
   append?: boolean;
-  /** Numbers with country codes. An empty list removes every number. */
+  /** Numbers with country codes. An empty list clears numbers only when append is false or omitted. */
   phones: string[];
 }

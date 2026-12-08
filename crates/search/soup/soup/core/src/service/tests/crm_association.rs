@@ -105,6 +105,10 @@ impl EmailPrivacyService for FakeCrm {
 }
 
 impl CrmService for FakeCrm {
+    async fn phone_numbers_enabled(&self) -> bool {
+        false
+    }
+
     async fn set_contact_phones(
         &self,
         _: &crm_core::auth::CrmContactReceipt<entity_access_core::models::ViewAccessLevel>,

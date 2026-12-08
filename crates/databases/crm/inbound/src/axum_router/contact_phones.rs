@@ -18,7 +18,7 @@ use uuid::Uuid;
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SetContactPhonesRequest {
-    /// Numbers with country codes. An empty list removes every number.
+    /// Numbers with country codes. An empty list clears numbers only when append is false or omitted.
     pub phones: Vec<String>,
     /// Add CSV-imported numbers without replacing existing values. Defaults to false.
     #[serde(default)]
@@ -26,7 +26,7 @@ pub struct SetContactPhonesRequest {
 }
 
 /// Set a contact's phone numbers, for anyone who may rename the contact.
-/// Replaces the numbers it had. Idempotent.
+/// Replaces existing numbers, or adds to them when append is true. Idempotent.
 #[utoipa::path(
     put,
     path = "/crm/contacts/{contact_id}/phones",
@@ -35,6 +35,7 @@ pub struct SetContactPhonesRequest {
     request_body = SetContactPhonesRequest,
     responses(
         (status = 200, body = CrmContactResponse),
+        (status = 403, body = ErrorResponse, description = "Phone writes are not enabled"),
         (status = 400, body = ErrorResponse),
         (status = 401, body = ErrorResponse),
         (status = 404, body = ErrorResponse),

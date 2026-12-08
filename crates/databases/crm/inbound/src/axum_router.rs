@@ -375,6 +375,12 @@ impl IntoResponse for CrmHttpError {
                     message: "thread exclusions are not available".into(),
                 }),
             ),
+            CrmError::ContactPhonesUnavailable => (
+                StatusCode::FORBIDDEN,
+                Json(ErrorResponse {
+                    message: "phone numbers are not available".into(),
+                }),
+            ),
             CrmError::SelectiveEmailUnavailable => (
                 StatusCode::FORBIDDEN,
                 Json(ErrorResponse {

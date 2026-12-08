@@ -10911,7 +10911,7 @@ export const getCrmContactPhonesResponse = zod
 
 /**
  * @summary Set a contact's phone numbers, for anyone who may rename the contact.
-Replaces the numbers it had. Idempotent.
+Replaces existing numbers, or adds to them when append is true. Idempotent.
  */
 export const setCrmContactPhonesParams = zod.object({
   contact_id: zod.uuid().describe('The contact to update'),
@@ -10928,7 +10928,7 @@ export const setCrmContactPhonesBody = zod
     phones: zod
       .array(zod.string())
       .describe(
-        'Numbers with country codes. An empty list removes every number.'
+        'Numbers with country codes. An empty list clears numbers only when append is false or omitted.'
       ),
   })
   .describe("Set a contact's phone numbers.");

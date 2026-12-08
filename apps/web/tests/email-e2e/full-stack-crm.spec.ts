@@ -101,6 +101,9 @@ for (const provider of PROVIDERS) {
       const { contact } = await teamWithContact(mailbox);
       await mailbox.open(`/app/companies/contact/${contact.id}`);
       await page
+        .getByRole('button', { name: 'Show details', exact: true })
+        .click();
+      await page
         .getByRole('button', { name: 'Add phone', exact: true })
         .click();
       const input = page.getByRole('textbox', { name: 'Phone', exact: true });
