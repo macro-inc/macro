@@ -4,7 +4,9 @@ import {
   $convertFromMarkdownString,
   $convertToMarkdownString,
 } from '@lexical/markdown';
+import { $isTableCellNode, $isTableNode } from '@lexical/table';
 import {
+  $findMatchingParent,
   $getRoot,
   $isElementNode,
   $isTextNode,
@@ -129,7 +131,7 @@ describe('normalizeGithubMarkdown', () => {
     );
   });
 
-  it('keeps content images and links them when inline', () => {
+  it('keeps a lone image a block and marks one among text inline', () => {
     expect(
       normalizeGithubMarkdown(
         '<p align="center"><img alt="Screenshot" src="https://example.com/a.png"></p>'
@@ -137,14 +139,23 @@ describe('normalizeGithubMarkdown', () => {
     ).toBe('![Screenshot](https://example.com/a.png)');
     expect(
       normalizeGithubMarkdown(
-        'See <img width="600" alt="chart" src="https://example.com/c.png"> here'
+        'See <img width="600" alt="chart [1]" src="https://example.com/c.png"> here'
       )
-    ).toBe('See [chart](https://example.com/c.png) here');
-    expect(
-      normalizeGithubMarkdown('See ![chart](https://example.com/c.png) here')
-    ).toBe('See [chart](https://example.com/c.png) here');
+    ).toBe(
+      'See <m-inline-image>{"url":"https://example.com/c.png","alt":"chart \\u005b1\\u005d","constrainedWidth":600}</m-inline-image> here'
+    );
     expect(normalizeGithubMarkdown(`| ![Warning](${ICON}) |`)).toBe(
       '| Warning |'
+    );
+  });
+
+  it('turns an HTML table into a pipe table, one row per line', () => {
+    expect(
+      normalizeGithubMarkdown(
+        '<table><tr><th>Before</th><th>After</th></tr><tr><td><p>one</p><p>a | b</p></td><td>two<br>three</td><td>extra</td></tr></table>'
+      )
+    ).toBe(
+      '| Before | After |  |\n| --- | --- | --- |\n| one\\na \\| b | two\\nthree | extra |'
     );
   });
 
@@ -207,6 +218,164 @@ describe('GitHub images', () => {
           constrainedHeight: undefined,
         },
       ]);
+    });
+  });
+});
+
+describe('GitHub images among text, in links and in tables', () => {
+  const A = 'https://example.com/a.png';
+  const B = 'https://example.com/b.png';
+
+  function images(markdown: string) {
+    const { editor } = importMarkdown(normalizeGithubMarkdown(markdown));
+    return editor.read(() =>
+      collect($getRoot(), $isImageNode).map((image) => ({
+        url: image.getUrl(),
+        alt: image.getAlt(),
+        parent: image.getParent()?.getType(),
+        link: $findMatchingParent(image, $isLinkNode)?.getURL(),
+        inCell: $findMatchingParent(image, $isTableCellNode) !== null,
+        constrainedWidth: image.getConstrainedWidth(),
+      }))
+    );
+  }
+
+  it('import in place in a sentence, keeping the text around them', () => {
+    const { editor } = importMarkdown(
+      normalizeGithubMarkdown(
+        `Status ![ok](${A}) then <img width="40" src="${B}"> done`
+      )
+    );
+    editor.read(() => {
+      const paragraph = $getRoot().getFirstChildOrThrow();
+      expect(
+        $isElementNode(paragraph) &&
+          paragraph.getChildren().map((child) => child.getType())
+      ).toEqual(['text', 'image', 'text', 'image', 'text']);
+      expect(texts(paragraph)).toEqual(['Status ', ' then ', ' done']);
+    });
+    expect(
+      images(`Status ![ok](${A}) then <img width="40" src="${B}"> done`)
+    ).toEqual([
+      {
+        url: A,
+        alt: 'ok',
+        parent: 'paragraph',
+        link: undefined,
+        inCell: false,
+        constrainedWidth: undefined,
+      },
+      {
+        url: B,
+        alt: '',
+        parent: 'paragraph',
+        link: undefined,
+        inCell: false,
+        constrainedWidth: 40,
+      },
+    ]);
+  });
+
+  it('import side by side when several share a line', () => {
+    expect(
+      images(`![one](${A}) ![two](${B})`).map((image) => image.parent)
+    ).toEqual(['paragraph', 'paragraph']);
+  });
+
+  it('import inside their link, from Markdown or HTML', () => {
+    expect(
+      images(
+        [
+          `[![Linked](${A})](https://example.com/target)`,
+          '',
+          `<a href="https://example.com/other"><img alt="html" width="200" src="${B}"></a>`,
+        ].join('\n')
+      )
+    ).toEqual([
+      {
+        url: A,
+        alt: 'Linked',
+        parent: 'link',
+        link: 'https://example.com/target',
+        inCell: false,
+        constrainedWidth: undefined,
+      },
+      {
+        url: B,
+        alt: 'html',
+        parent: 'link',
+        link: 'https://example.com/other',
+        inCell: false,
+        constrainedWidth: 200,
+      },
+    ]);
+  });
+
+  it('import in the cells of Markdown and HTML tables', () => {
+    const markdown = [
+      '| Before | After |',
+      '| --- | --- |',
+      `| ![before](${A}) | ![after](${B}) |`,
+      '',
+      `<table><tr><td><img alt="left" src="${A}"></td><td><img width="200" alt="right" src="${B}"></td></tr></table>`,
+    ].join('\n');
+    const { editor } = importMarkdown(normalizeGithubMarkdown(markdown));
+    editor.read(() => {
+      expect(collect($getRoot(), $isTableNode)).toHaveLength(2);
+    });
+    expect(images(markdown)).toEqual([
+      {
+        url: A,
+        alt: 'before',
+        parent: 'paragraph',
+        link: undefined,
+        inCell: true,
+        constrainedWidth: undefined,
+      },
+      {
+        url: B,
+        alt: 'after',
+        parent: 'paragraph',
+        link: undefined,
+        inCell: true,
+        constrainedWidth: undefined,
+      },
+      {
+        url: A,
+        alt: 'left',
+        parent: 'paragraph',
+        link: undefined,
+        inCell: true,
+        constrainedWidth: undefined,
+      },
+      {
+        url: B,
+        alt: 'right',
+        parent: 'paragraph',
+        link: undefined,
+        inCell: true,
+        constrainedWidth: 200,
+      },
+    ]);
+  });
+
+  it('export back to the tag they import from', () => {
+    const { editor, transformers } = importMarkdown(
+      normalizeGithubMarkdown(`See <img width="40" alt="a" src="${A}"> now`)
+    );
+    const markdown = editor.read(() => $convertToMarkdownString(transformers));
+    expect(markdown).toBe(
+      `See <m-inline-image>{"url":"${A}","alt":"a","constrainedWidth":40}</m-inline-image> now`
+    );
+  });
+
+  it('stay text when the tag is malformed', () => {
+    const { editor } = importMarkdown(
+      'a <m-inline-image>{"alt":"x"}</m-inline-image> b'
+    );
+    editor.read(() => {
+      expect(collect($getRoot(), $isImageNode)).toHaveLength(0);
+      expect(texts($getRoot()).join('')).toContain('<m-inline-image>');
     });
   });
 });

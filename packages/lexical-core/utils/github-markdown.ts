@@ -7,6 +7,8 @@
  * it does on GitHub. Fenced code and code spans are left untouched.
  */
 
+import { inlineImageTag } from './media';
+
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
 const PLACEHOLDER = (index: number) => `\uE000${index}\uE001`;
 const PLACEHOLDER_PATTERN = /\uE000(\d+)\uE001/g;
@@ -110,16 +112,30 @@ function imageTag(attributes: string): string {
   return `![${escapeLinkText(alt)}](${escapeUrl(src)}${size})`;
 }
 
+/** The width and height a marked title carries, as `{w}x{h}`. */
+function titleSize(title: string | undefined): {
+  width?: number;
+  height?: number;
+} {
+  if (!title?.startsWith(SIZE)) return {};
+  const [width, height] = title
+    .slice(SIZE.length)
+    .split('x')
+    .map((side) => (side ? Number(side) : undefined));
+  return { width, height };
+}
+
 /**
  * An image the author sized, in the `<m-image>` form the constrained image
  * transformer reads: shown at most that size and never enlarged, with its box
  * reserved while it loads when both sides are known.
  */
-function sizedImage(alt: string, src: string, size: string): string {
-  const [width, height] = size
-    .slice(SIZE.length)
-    .split('x')
-    .map((side) => (side ? Number(side) : undefined));
+function sizedImage(
+  alt: string,
+  src: string,
+  size: { width?: number; height?: number }
+): string {
+  const { width, height } = size;
   const data = JSON.stringify({
     url: src,
     alt,
@@ -134,8 +150,10 @@ function sizedImage(alt: string, src: string, size: string): string {
 }
 
 /**
- * Our image transformer reads only an image on a line of its own, so an image
- * among other text becomes its alt text (a badge) or a link to it.
+ * An image on a line of its own stays a Markdown image (or a sized
+ * `<m-image>`), which imports as a block. One among other text, in a link or
+ * in a table row becomes an `<m-inline-image>`, which imports in place, so it
+ * shows where GitHub shows it. A decorative badge becomes its alt text.
  */
 function inlineImages(line: string): string {
   // Alt text may hold escaped brackets, as `imageTag` writes them.
@@ -144,13 +162,66 @@ function inlineImages(line: string): string {
     /!\[((?:\\.|[^\]\\])*)\]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)/g,
     (image, alt: string, src: string, title: string | undefined) => {
       if (isDecorativeSource(src)) return alt;
-      if (!imageOnly) return `[${alt || src}](${src})`;
-      if (title?.startsWith(SIZE)) {
-        return sizedImage(alt.replace(/\\([[\]])/g, '$1'), src, title);
+      const plainAlt = alt.replace(/\\([[\]])/g, '$1');
+      const size = titleSize(title);
+      if (!imageOnly) {
+        return inlineImageTag({
+          url: src,
+          alt: plainAlt,
+          constrainedWidth: size.width,
+          constrainedHeight: size.height,
+        });
       }
+      if (title?.startsWith(SIZE)) return sizedImage(plainAlt, src, size);
       return image;
     }
   );
+}
+
+/**
+ * One table cell's HTML as pipe-table cell text: its blocks and line breaks
+ * become `\n`, which the table importer turns back into lines, and its pipes
+ * are escaped, so the row stays on one line.
+ */
+function tableCellText(content: string): string {
+  return content
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<li(?:\s[^>]*)?>/gi, '\n- ')
+    .replace(/<\/li\s*>/gi, '\n')
+    .replace(
+      new RegExp(`</?(?:${BLOCK_WRAPPER_TAGS})(?:\\s[^>]*)?/?>`, 'gi'),
+      '\n'
+    )
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join('\\n')
+    .replace(/(?<!\\)\|/g, '\\|');
+}
+
+/**
+ * An HTML `<table>` as a pipe table, so its cells, images included, import
+ * as a table. The first row is the header, as GitHub draws it. A table
+ * without rows is left for the block rewriting below.
+ */
+function pipeTable(content: string): string | undefined {
+  const rows = [...content.matchAll(/<tr(?:\s[^>]*)?>([\s\S]*?)<\/tr\s*>/gi)]
+    .map(([, row = '']) =>
+      [...row.matchAll(/<t([hd])(?:\s[^>]*)?>([\s\S]*?)<\/t\1\s*>/gi)].map(
+        ([, , cell = '']) => tableCellText(cell)
+      )
+    )
+    .filter((cells) => cells.length > 0);
+  const [header, ...body] = rows;
+  if (!header) return undefined;
+  const columns = Math.max(...rows.map((cells) => cells.length));
+  const line = (cells: string[]) =>
+    `| ${Array.from({ length: columns }, (_, index) => cells[index] ?? '').join(' | ')} |`;
+  return [
+    line(header),
+    line(Array.from({ length: columns }, () => '---')),
+    ...body.map(line),
+  ].join('\n');
 }
 
 /** Wraps `content` in a Markdown delimiter, keeping its edge spaces outside. */
@@ -218,6 +289,12 @@ function convertHtml(prose: string, saved: string[]): string {
     return PLACEHOLDER(saved.length - 1);
   });
   text = pairedTag(text, 'ins', (content) => `<u>${content}</u>`);
+  text = pairedTag(text, 'table', (content, attributes) => {
+    const table = pipeTable(content);
+    return table
+      ? `\n\n${table}\n\n`
+      : `<table${attributes}>${content}</table>`;
+  });
 
   return (
     text

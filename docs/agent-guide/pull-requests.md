@@ -153,7 +153,9 @@ Overview shows the GitHub Markdown description, then collapsible **Discussion**
 and the merge box. Long bodies collapse behind **Show more**. Description,
 comment and review images use the shared Markdown image handling: natural size
 capped at the content width, or the author's `<img width/height>`, opening the
-image viewer. GitHub attachments (`github.com/user-attachments/assets/…`) load
+image viewer on click. Images in Markdown or HTML table cells, mid-sentence, or
+inside a link show in place, capped at the cell or line width; clicking a linked
+image follows its link. GitHub attachments (`github.com/user-attachments/assets/…`) load
 through `GET /github_pull_requests/{id}/image?url=` with the viewer's GitHub
 App access, so private repositories' images show; other images use the image
 proxy. An attachment the route cannot serve (no App access) retries through the

@@ -715,39 +715,67 @@ const UnknownMention: TypedRenderableEntity<UnknownMentionNode> = {
   ),
 };
 
+/** Element types an image sits among inline content in. */
+const INLINE_IMAGE_PARENTS = new Set([
+  'paragraph',
+  'heading',
+  'quote',
+  'link',
+  'autolink',
+]);
+
 const Image: TypedRenderableEntity<ImageNode> = {
   guard: (node: LexicalNode): node is ImageNode => node.__type === 'image',
   render: (props) => {
     const image = props.node.exportComponentProps();
+    // An image GitHub Markdown puts among text, in a link or in a table cell
+    // renders in the line; inside a link, a click follows the link.
+    const parentType = props.node.getParent()?.getType();
+    const inline =
+      parentType !== undefined && INLINE_IMAGE_PARENTS.has(parentType);
+    const linked = props.node
+      .getParents()
+      .some(
+        (parent) =>
+          parent.getType() === 'link' || parent.getType() === 'autolink'
+      );
     const imageSource = useContext(MarkdownImageSourceContext);
-    if (!imageSource || image.srcType !== 'url') return ImageDecorator(image);
+    if (!imageSource || image.srcType !== 'url') {
+      return ImageDecorator({ ...image, inline, linked });
+    }
     // If the surface's own source cannot serve it, the image proxy tries
     // next, then the image stays the link a reader can still follow. Each is
-    // built only when needed.
-    const link = isAllowedLinkUrl(image.url)
-      ? () => (
-          <p class={props.theme.paragraph}>
-            <LinkWithPreview
-              url={image.url}
-              class={props.theme.link}
-              title={image.url}
-            >
-              {image.alt || image.url}
-            </LinkWithPreview>
-          </p>
-        )
-      : undefined;
+    // built only when needed. In a link it falls back to its alt text, which
+    // the link still holds.
+    const label = image.alt || image.url;
+    const linkTo = () => (
+      <LinkWithPreview
+        url={image.url}
+        class={props.theme.link}
+        title={image.url}
+      >
+        {label}
+      </LinkWithPreview>
+    );
+    const fallback = (): (() => JSX.Element) | undefined => {
+      if (linked) return () => <span>{label}</span>;
+      if (!isAllowedLinkUrl(image.url)) return undefined;
+      if (inline) return linkTo;
+      return () => <p class={props.theme.paragraph}>{linkTo()}</p>;
+    };
+    const link = fallback();
     const displayUrl = imageSource(image.url);
     const proxyUrl = displayImageUrl(image.url);
+    const shown = { ...image, inline, linked, openOnClick: true };
     return ImageDecorator({
-      ...image,
+      ...shown,
       displayUrl,
       errorFallback:
         displayUrl === proxyUrl
           ? link
           : () =>
               ImageDecorator({
-                ...image,
+                ...shown,
                 displayUrl: proxyUrl,
                 errorFallback: link,
               }),

@@ -9,7 +9,12 @@ import { CUSTOM_TRANSFORMERS } from './customTransformers';
 import { I_DATABASE_QUERY, I_DATABASE_QUERY_BLOCK } from './databaseQuery';
 import { createDetailsTransformer } from './details';
 import { I_HTML_RENDER } from './htmlRender';
-import { I_IMAGE_CONSTRAINED, IMAGE, listItemImage } from './image';
+import {
+  I_IMAGE_CONSTRAINED,
+  IMAGE,
+  INLINE_IMAGE,
+  listItemImage,
+} from './image';
 import {
   E_BLOCK_EQUATION_NODE,
   E_INLINE_EQUATION_NODE,
@@ -89,6 +94,7 @@ export const INTERNAL_TRANSFORMERS: Transformer[] = [
   I_IMAGE_CONSTRAINED,
   IMAGE, // Standard markdown images (fallback)
   listItemImage(I_IMAGE_CONSTRAINED, IMAGE),
+  INLINE_IMAGE,
   I_USER_MENTION,
   I_GROUP_MENTION,
   I_DOCUMENT_MENTION,
@@ -190,6 +196,7 @@ export const ALL_TRANSFORMERS: Transformer[] = [
   I_IMAGE_CONSTRAINED,
   IMAGE,
   listItemImage(I_IMAGE_CONSTRAINED, IMAGE),
+  INLINE_IMAGE,
   BR_TAG_TO_LINE_BREAK,
   I_TABLE_NODE,
   E_TABLE_NODE,

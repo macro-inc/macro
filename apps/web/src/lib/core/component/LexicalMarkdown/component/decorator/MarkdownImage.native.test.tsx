@@ -193,3 +193,77 @@ describe('markdown images in the native apps', () => {
     expect(image.getAttribute('src')).toBe('blob:test/1');
   });
 });
+
+describe('markdown images among text and in links', () => {
+  const GIF = 'https://static.klipy.com/media/example/medium.gif';
+
+  function loaded(container: HTMLElement, width: number, height: number) {
+    const image = container.querySelector('img')!;
+    Object.defineProperty(image, 'naturalWidth', { value: width });
+    Object.defineProperty(image, 'naturalHeight', { value: height });
+    image.dispatchEvent(new Event('load'));
+    return image.parentElement!;
+  }
+
+  function click(element: HTMLElement) {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+    element.dispatchEvent(event);
+    return event;
+  }
+
+  it('takes its own width in the line, capped to the line, and a block fills up to its width', () => {
+    const inline = render(() => (
+      <MarkdownImage {...unsetMedia} key="a" url={GIF} alt="A" inline />
+    ));
+    const inlineBox = loaded(inline.container, 1600, 400);
+    expect(inlineBox.style.width).toBe('1600px');
+    expect(inlineBox.style.maxWidth).toBe('100%');
+    expect(inlineBox.className).toContain('inline-grid');
+
+    const block = render(() => (
+      <MarkdownImage {...unsetMedia} key="b" url={GIF} alt="B" />
+    ));
+    const blockBox = loaded(block.container, 1600, 400);
+    expect(blockBox.style.width).toBe('100%');
+    expect(blockBox.style.maxWidth).toBe('1600px');
+  });
+
+  it('leaves a click inside a link to the link, without opening the viewer', () => {
+    let followed: boolean | undefined;
+    const view = render(() => (
+      <a
+        href="https://example.com/target"
+        onClick={(event) => {
+          // Seen by the link after the image: record, then stay on the page.
+          followed = !event.defaultPrevented;
+          event.preventDefault();
+        }}
+      >
+        <MarkdownImage
+          {...unsetMedia}
+          key="a"
+          url={GIF}
+          alt="A"
+          inline
+          linked
+          openOnClick
+        />
+      </a>
+    ));
+    click(loaded(view.container, 400, 200));
+    expect(followed).toBe(true);
+    expect(document.querySelector('.scrim-glass')).toBeNull();
+  });
+
+  it('opens the viewer on a click when asked to', async () => {
+    const view = render(() => (
+      <MarkdownImage {...unsetMedia} key="a" url={GIF} alt="A" openOnClick />
+    ));
+    const box = loaded(view.container, 400, 200);
+    expect(click(box).defaultPrevented).toBe(true);
+    await waitFor(() =>
+      expect(document.querySelector('.scrim-glass')).not.toBeNull()
+    );
+    view.unmount();
+  });
+});

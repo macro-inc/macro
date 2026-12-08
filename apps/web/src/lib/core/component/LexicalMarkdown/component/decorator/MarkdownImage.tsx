@@ -69,6 +69,15 @@ export function MarkdownImage(
     displayUrl?: string;
     /** Builds what is shown in place of the image when it fails to load. */
     errorFallback?: () => JSX.Element;
+    /**
+     * Sits among text, in a link or in a table cell: shown in the line at its
+     * own width, capped to the line's, instead of as a centered block.
+     */
+    inline?: boolean;
+    /** Inside a link: a click follows the link, so the image adds no actions. */
+    linked?: boolean;
+    /** A click opens the viewer, for read-only surfaces. */
+    openOnClick?: boolean;
   }
 ) {
   let imageRef!: HTMLImageElement;
@@ -288,34 +297,64 @@ export function MarkdownImage(
     setImageHover(state);
   }, 300);
 
+  // A block fills the width up to its own; an inline image takes its own
+  // width, which a table sized to its content needs, and the line caps it.
+  const boxSize = () => {
+    const width = effectiveDims()[0];
+    if (props.inline) {
+      return {
+        width: width ? `${width * scale()}px` : undefined,
+        'max-width': '100%',
+      };
+    }
+    return {
+      width: width ? '100%' : undefined,
+      'max-width': `${width ? width * scale() : 640}px`,
+    };
+  };
+
   const image = () => (
     <Dialog open={viewerOpen()} onOpenChange={setViewerOpen}>
       <DialogClosesOnNavigation />
       <div
         ref={containerRef}
         class={cn(
-          'relative max-w-full my-4 grid place-items-center',
+          'relative max-w-full place-items-center',
+          props.inline ? 'inline-grid align-middle' : 'my-4 grid',
+          props.openOnClick &&
+            !props.linked &&
+            state() === 'ok' &&
+            'cursor-zoom-in',
           isSelectedAsNode() && 'ring-3 ring-edge-muted',
           state() === 'error' && 'pattern-edge-muted pattern-diagonal-8',
           state() === 'error' && !effectiveDims()[0] && 'min-h-44',
           // If there are no constrained dimensions, center the image
-          !props.constrainedWidth && !props.constrainedHeight && 'mx-auto',
+          !props.inline &&
+            !props.constrainedWidth &&
+            !props.constrainedHeight &&
+            'mx-auto',
           // Under a list item, sit at the item's text like Notion
-          'in-[li]:mx-0 in-[li]:my-2'
+          !props.inline && 'in-[li]:mx-0 in-[li]:my-2'
         )}
         style={{
-          width: effectiveDims()[0] ? '100%' : undefined,
-          'max-width': `${effectiveDims()[0] ? effectiveDims()[0] * scale() : 640}px`,
+          ...boxSize(),
           'aspect-ratio':
             effectiveDims()[0] && effectiveDims()[1]
               ? `${effectiveDims()[0] / effectiveDims()[1]}`
               : 'auto',
         }}
         onClick={(e: MouseEvent) => {
+          // The enclosing link handles the click.
+          if (props.linked) return;
           e.preventDefault();
+          if (props.openOnClick) {
+            viewFull();
+            return;
+          }
           clickImageHandler();
         }}
         onDblClick={(e: MouseEvent) => {
+          if (props.linked) return;
           e.preventDefault();
           viewFull();
         }}
@@ -413,6 +452,7 @@ export function MarkdownImage(
 
         <Show
           when={
+            !props.linked &&
             (isSelectedAsNode() || imageHover()) &&
             (state() === 'ok' || state() === 'error')
           }
