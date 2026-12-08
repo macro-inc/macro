@@ -23,6 +23,7 @@ const renderer = vi.hoisted(() => {
   });
   return {
     ready,
+    mounted: 0,
     capture: (options: FileDiffOptions<string>) => resolve?.(options),
   };
 });
@@ -33,6 +34,7 @@ vi.mock('@pierre/diffs', async (importOriginal) => {
     ...actual,
     FileDiff: class {
       constructor(options: FileDiffOptions<string>) {
+        renderer.mounted += 1;
         renderer.capture(options);
       }
       setOptions() {}
@@ -262,6 +264,122 @@ describe('diff scroll owner', () => {
           previousScroll
         );
       else Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('mounts bodies near the viewport and releases far ones at their height', async () => {
+    vi.useFakeTimers();
+    const observers: {
+      margin: string | undefined;
+      callback: IntersectionObserverCallback;
+    }[] = [];
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(
+          callback: IntersectionObserverCallback,
+          options?: IntersectionObserverInit
+        ) {
+          observers.push({ margin: options?.rootMargin, callback });
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const measure = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, 100, 120));
+    const page = document.createElement('div');
+    document.body.append(page);
+    const dispose = render(
+      () =>
+        createComponent(DiffView.Root, {
+          files: [file({})],
+          patch: PATCH,
+          diffStyle: 'unified',
+          get children() {
+            return createComponent(DiffView.Stack, { scrollElement: page });
+          },
+        }),
+      page
+    );
+    // Near: the reveal margin; far: the release margin.
+    const fire = (
+      margin: string,
+      entry: Partial<IntersectionObserverEntry>
+    ) => {
+      const observer = observers.find((item) => item.margin === margin);
+      if (!observer) throw new Error(`Missing ${margin} observer`);
+      observer.callback(
+        [{ target: card(), ...entry } as IntersectionObserverEntry],
+        {} as IntersectionObserver
+      );
+    };
+    const card = () => {
+      const element = page.querySelector('[data-path="src/a.ts"]');
+      if (!(element instanceof HTMLElement)) throw new Error('Missing card');
+      return element;
+    };
+    const far = {
+      isIntersecting: false,
+      boundingClientRect: new DOMRect(0, 5_000, 100, 120),
+      rootBounds: new DOMRect(0, -1_800, 100, 2_700),
+    };
+    const loading = () => card().querySelector('[role="status"]');
+    try {
+      await vi.advanceTimersByTimeAsync(20);
+      const mountedBefore = renderer.mounted;
+      // A card that passes before its turn in the queue never mounts.
+      fire('400px 0px', { isIntersecting: true });
+      fire('400px 0px', { isIntersecting: false });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(renderer.mounted).toBe(mountedBefore);
+      expect(loading()).not.toBeNull();
+
+      fire('400px 0px', { isIntersecting: true });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(renderer.mounted).toBe(mountedBefore + 1);
+      expect(loading()).toBeNull();
+
+      // A hidden tab (no box) keeps its bodies; distance releases them and
+      // leaves the measured height instead of a loading placeholder.
+      fire('200% 0px', { ...far, boundingClientRect: new DOMRect() });
+      expect(renderer.mounted).toBe(mountedBefore + 1);
+      fire('200% 0px', far);
+      const spacer = card().querySelector<HTMLElement>(
+        '[aria-hidden="true"][style]'
+      );
+      expect(spacer?.style.height).toBe('120px');
+      expect(loading()).toBeNull();
+      const slot = spacer?.parentElement;
+
+      // Once the person touches a body it stays mounted however far it goes.
+      fire('400px 0px', { isIntersecting: true });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(renderer.mounted).toBe(mountedBefore + 2);
+      expect(spacer?.isConnected).toBe(false);
+      slot?.lastElementChild?.dispatchEvent(
+        new Event('pointerdown', { bubbles: true })
+      );
+      fire('200% 0px', far);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(card().querySelector('[aria-hidden="true"][style]')).toBeNull();
+      expect(renderer.mounted).toBe(mountedBefore + 2);
+    } finally {
+      dispose();
+      page.remove();
+      measure.mockRestore();
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }
