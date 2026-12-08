@@ -1,6 +1,8 @@
 import { openBulkEditModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
+import { leaveDeletedTasks } from '@app/features/tasks-view/leave-deleted-tasks';
 import { t } from '@app/lib/i18n';
-import { isRecord } from '@app/lib/split-router';
+import { isRecord, useOptionalSplitRouter } from '@app/lib/split-router';
+import type { SplitRouter } from '@app/lib/split-router/router/create-router';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { globalRemoveFromSplitHistory } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
@@ -216,7 +218,7 @@ type MakeDeleteOptions = {
 };
 
 /** Cleanup follows confirmed outcomes, not whether the dialog eventually closes. */
-function createDeletionCleanup() {
+function createDeletionCleanup(router: SplitRouter | undefined) {
   const deletedIds = new Set<string>();
   return {
     deletedIds,
@@ -234,6 +236,8 @@ function createDeletionCleanup() {
           // Let the caller leave the deleted item before pruning cancels navigation.
           await Promise.resolve();
           await splitManager.settled();
+          if (globalSplitManager() !== splitManager) return;
+          if (router) await leaveDeletedTasks(router, [...ids]);
           if (globalSplitManager() !== splitManager) return;
           globalRemoveFromSplitHistory(splitManager, (entry) => {
             if (ids.has(entry.id)) return true;
@@ -265,6 +269,7 @@ function createDeletionCleanup() {
 
 export const makeDeleteAction = (options: MakeDeleteOptions) => {
   const { userId } = options;
+  const router = useOptionalSplitRouter();
 
   const canExecute = (entity: EntityData): boolean => {
     if (entity.type === 'database') return entity.grant === 'owner';
@@ -320,7 +325,7 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
 
     if (rest.length === 0) return;
 
-    const cleanup = createDeletionCleanup();
+    const cleanup = createDeletionCleanup(router);
     openBulkEditModal({
       view: 'delete',
       entities: rest,
@@ -371,7 +376,7 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
     const emailEntities = entities.filter(isEmailEntity);
     const nonEmailEntities = entities.filter((e) => e.type !== 'email');
 
-    const cleanup = createDeletionCleanup();
+    const cleanup = createDeletionCleanup(router);
     let remainingEntities: EntityData[] = nonEmailEntities;
     let hadPartialDeletion = false;
     const nextSurvivingRow = (alsoRemoved: string[] = []) => {
