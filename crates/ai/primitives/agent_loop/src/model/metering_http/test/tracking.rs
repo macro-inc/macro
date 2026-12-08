@@ -354,9 +354,9 @@ async fn scope_bridge_preserves_financial_mode_and_rebinds_observational_childre
         .await;
 }
 
-fn tracked_send(
+fn tracked_send<H: HttpClientExt + Clone + 'static>(
     journal: &Arc<Observations>,
-    client: &MeteredHttpClient<Transport>,
+    client: &MeteredHttpClient<H>,
     uri: &'static str,
     bodies: Vec<Value>,
 ) -> impl Future<Output = ()> {
@@ -498,7 +498,7 @@ async fn diagnosis_fields_go_only_to_the_providers_own_hosts() {
     ] {
         let journal = Arc::new(Observations::default());
         let transport = Transport::new(Bytes::from_static(
-            br#"{"id":"resp_1","usage":{"input_tokens":10,"output_tokens":5,"prompt_tokens":10,"completion_tokens":5}}"#,
+            br#"{"id":"resp_1","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":0,"input_tokens_details":{"cached_tokens":0},"prompt_tokens":10,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":0}}}"#,
         ));
         let client = MeteredHttpClient::new(transport.clone(), provider, protocol);
         let body = json!({"model":"model","max_tokens":50,"input":[]});
@@ -595,7 +595,7 @@ async fn providers_without_a_diagnosis_get_the_derived_reason_alone() {
             json!({"model":"m","max_tokens":5,"messages":[{"role":"user","content":"b"},
                 {"role":"assistant","content":"c"}]}),
             Bytes::from_static(
-                br#"{"id":"c","choices":[{"finish_reason":"stop"}],"usage":{"prompt_tokens":3000,"completion_tokens":5,"total_tokens":3005}}"#,
+                br#"{"id":"c","choices":[{"finish_reason":"stop"}],"usage":{"prompt_tokens":3000,"completion_tokens":5,"total_tokens":3005,"prompt_tokens_details":{"cached_tokens":0}}}"#,
             ),
         ),
     ] {
@@ -1113,4 +1113,242 @@ async fn sensitive_unknown_provider_reason_and_tier_emit_fixed_unknown_on_span_a
         diagnostics[0].prompt_cache.and_then(|c| c.provider_reason),
         Some(ProviderCacheMiss::Unknown)
     );
+}
+
+#[tokio::test]
+async fn diagnostics_rejection_falls_back_to_unmutated_request_non_streaming() {
+    #[derive(Clone)]
+    struct RejectDiagnosticsTransport {
+        bodies: Arc<Mutex<Vec<Value>>>,
+        outcomes: Arc<Mutex<std::collections::VecDeque<http_client::Result<Bytes>>>>,
+    }
+
+    impl HttpClientExt for RejectDiagnosticsTransport {
+        fn send<T, U>(
+            &self,
+            request: Request<T>,
+        ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+        where
+            T: Into<Bytes> + Send,
+            U: From<Bytes> + Send + 'static,
+        {
+            self.bodies
+                .lock()
+                .unwrap()
+                .push(serde_json::from_slice(&request.into_body().into()).unwrap());
+            let outcome = self.outcomes.lock().unwrap().pop_front().unwrap();
+            async move {
+                let bytes = outcome?;
+                let body: LazyBody<U> = Box::pin(async move { Ok(U::from(bytes)) });
+                Ok(Response::builder().body(body).unwrap())
+            }
+        }
+
+        fn send_multipart<U>(
+            &self,
+            _: Request<MultipartForm>,
+        ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+        where
+            U: From<Bytes> + Send + 'static,
+        {
+            std::future::ready(Err(http_client::Error::StreamEnded))
+        }
+
+        async fn send_streaming<T>(&self, _: Request<T>) -> http_client::Result<StreamingResponse>
+        where
+            T: Into<Bytes> + Send,
+        {
+            Err(http_client::Error::StreamEnded)
+        }
+    }
+
+    let transport = RejectDiagnosticsTransport {
+        bodies: Arc::default(),
+        outcomes: Arc::new(Mutex::new(std::collections::VecDeque::from([
+            // Call 1 succeeds and seeds resp_stale.
+            Ok(Bytes::from_static(
+                br#"{"id":"resp_stale","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+            )),
+            // Call 2 first send carries comparison_response_id -> provider returns 400 (0 tokens billed).
+            Err(http_client::Error::InvalidStatusCodeWithMessage(
+                reqwest::StatusCode::BAD_REQUEST,
+                r#"{"error":{"message":"unknown parameter prompt_cache_options"}}"#.to_owned(),
+            )),
+            // Call 2 fallback retry without prompt_cache_options -> succeeds.
+            Ok(Bytes::from_static(
+                br#"{"id":"resp_2","usage":{"input_tokens":2100,"output_tokens":5,"input_tokens_details":{"cached_tokens":2000}}}"#,
+            )),
+            // Call 3 after stale id cleared -> succeeds without prompt_cache_options.
+            Ok(Bytes::from_static(
+                br#"{"id":"resp_3","usage":{"input_tokens":2200,"output_tokens":5,"input_tokens_details":{"cached_tokens":2100}}}"#,
+            )),
+        ]))),
+    };
+    let journal = Arc::new(Observations::default());
+    let client = MeteredHttpClient::new(transport.clone(), "openai", WireProtocol::Responses);
+    let body = json!({"model":"gpt-6-astra","max_output_tokens":50,"input":"hi"});
+    tracked_send(
+        &journal,
+        &client,
+        "https://api.openai.com/v1/responses",
+        vec![body.clone(), body.clone(), body.clone()],
+    )
+    .await;
+
+    let bodies = transport.bodies.lock().unwrap();
+    // 4 wire sends for 3 logical calls: Call 1, Call 2 (rejected), Call 2 (fallback), Call 3.
+    assert_eq!(bodies.len(), 4);
+    assert_eq!(bodies[0], body);
+    assert_eq!(
+        bodies[1]["prompt_cache_options"],
+        json!({"comparison_response_id": "resp_stale"})
+    );
+    // Fallback retry sends the exact unmutated body.
+    assert_eq!(bodies[2], body);
+    // Stale comparison id was cleared, so Call 3 sends no comparison_response_id.
+    assert_eq!(bodies[3], body);
+    // Exact single-attempt accounting preserved: 3 begins and 3 finals for 3 logical calls.
+    assert_eq!(journal.begins.lock().unwrap().len(), 3);
+    assert_eq!(journal.finals.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn diagnostics_rejection_falls_back_to_unmutated_request_streaming() {
+    #[derive(Clone)]
+    struct RejectStreamingTransport {
+        bodies: Arc<Mutex<Vec<Value>>>,
+        outcomes: Arc<Mutex<std::collections::VecDeque<http_client::Result<Bytes>>>>,
+    }
+
+    impl HttpClientExt for RejectStreamingTransport {
+        fn send<T, U>(
+            &self,
+            _: Request<T>,
+        ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+        where
+            T: Into<Bytes> + Send,
+            U: From<Bytes> + Send + 'static,
+        {
+            std::future::ready(Err(http_client::Error::StreamEnded))
+        }
+
+        fn send_multipart<U>(
+            &self,
+            _: Request<MultipartForm>,
+        ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+        where
+            U: From<Bytes> + Send + 'static,
+        {
+            std::future::ready(Err(http_client::Error::StreamEnded))
+        }
+
+        async fn send_streaming<T>(
+            &self,
+            request: Request<T>,
+        ) -> http_client::Result<StreamingResponse>
+        where
+            T: Into<Bytes> + Send,
+        {
+            self.bodies
+                .lock()
+                .unwrap()
+                .push(serde_json::from_slice(&request.into_body().into()).unwrap());
+            let bytes = self.outcomes.lock().unwrap().pop_front().unwrap()?;
+            let stream = futures::stream::iter([Ok(bytes)]);
+            Ok(Response::builder()
+                .body(Box::pin(stream) as http_client::sse::BoxedStream)
+                .unwrap())
+        }
+    }
+
+    let sse = Bytes::from_static(
+        concat!(
+            "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_ok\",\"usage\":{\"input_tokens\":10,\"output_tokens\":0,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":3000}}}\n\n",
+            "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":7}}\n\n",
+            "data: {\"type\":\"message_stop\"}\n\n"
+        )
+        .as_bytes(),
+    );
+    let transport = RejectStreamingTransport {
+        bodies: Arc::default(),
+        outcomes: Arc::new(Mutex::new(std::collections::VecDeque::from([
+            // First send carries injected diagnostics -> provider rejects with 400 (0 tokens billed).
+            Err(http_client::Error::InvalidStatusCodeWithMessage(
+                reqwest::StatusCode::BAD_REQUEST,
+                r#"{"type":"error","error":{"type":"invalid_request_error","message":"diagnostics not supported"}}"#.to_owned(),
+            )),
+            // Fallback retry without diagnostics succeeds with a full SSE stream.
+            Ok(sse),
+        ]))),
+    };
+    let journal = Arc::new(Observations::default());
+    let client = MeteredHttpClient::new(transport.clone(), "anthropic", WireProtocol::Anthropic);
+    let context =
+        MeteringContext::tracking_only(journal.clone(), UsageContext::system(AiFeature::Chat));
+    let body = json!({"model":"claude-opus-4-8","max_tokens":50,"stream":true,
+        "messages":[{"role":"user","content":"hi"}]});
+    let request = Request::builder()
+        .uri("https://api.anthropic.com/v1/messages")
+        .body(Bytes::from(serde_json::to_vec(&body).unwrap()))
+        .unwrap();
+
+    context
+        .scope(async {
+            let response = client.send_streaming(request).await.unwrap();
+            let chunks: Vec<_> = response.into_body().collect().await;
+            assert!(chunks.iter().all(Result::is_ok));
+        })
+        .await;
+
+    let bodies = transport.bodies.lock().unwrap();
+    assert_eq!(bodies.len(), 2);
+    assert_eq!(
+        bodies[0]["diagnostics"],
+        json!({"previous_message_id": null})
+    );
+    // Fallback retry sends the exact unmutated body.
+    assert_eq!(bodies[1], body);
+    // Exact single-attempt accounting preserved.
+    assert_eq!(journal.begins.lock().unwrap().len(), 1);
+    let finals = journal.finals.lock().unwrap();
+    assert_eq!(finals.len(), 1);
+    assert_eq!(
+        finals[0].usage,
+        UsageEvidence::Reported(TrustedTokenUsage::from_disjoint(10, 7, 0, 3000, 0))
+    );
+}
+
+#[tokio::test]
+async fn chat_completions_omitting_prompt_tokens_details_suppresses_false_miss() {
+    let journal = Arc::new(Observations::default());
+    let transport = Transport::new(Bytes::from_static(
+        br#"{"id":"chatcmpl-1","choices":[{"finish_reason":"stop"}],"usage":{"prompt_tokens":3000,"completion_tokens":5,"total_tokens":3005}}"#,
+    ));
+    let client = MeteredHttpClient::new(
+        transport.clone(),
+        "compatible",
+        WireProtocol::ChatCompletions,
+    );
+    let first = json!({"model":"m","max_tokens":5,"messages":[{"role":"user","content":"a"}]});
+    let second = json!({"model":"m","max_tokens":5,"messages":[{"role":"user","content":"b"}]});
+    tracked_send(
+        &journal,
+        &client,
+        "https://proxy.example.test/v1/chat/completions",
+        vec![first.clone(), second.clone()],
+    )
+    .await;
+
+    assert_eq!(*transport.bodies.lock().unwrap(), vec![first, second]);
+    // Billing normalization still records the reported prompt/completion tokens.
+    let finals = journal.finals.lock().unwrap();
+    assert_eq!(finals.len(), 2);
+    assert_eq!(
+        finals[0].usage,
+        UsageEvidence::Reported(TrustedTokenUsage::from_disjoint(3000, 5, 0, 0, 0))
+    );
+    // Diagnostics suppresses prompt_cache outcome instead of emitting a false miss.
+    let diagnostics = journal.diagnostics.lock().unwrap();
+    assert_eq!(diagnostics[0].prompt_cache, None);
+    assert_eq!(diagnostics[1].prompt_cache, None);
 }

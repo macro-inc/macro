@@ -172,7 +172,10 @@ impl<H> MeteredHttpClient<H> {
     async fn prepare(
         &self,
         mut request: Request<Bytes>,
-    ) -> http_client::Result<(Request<Bytes>, Option<(Attempt, CacheProbe)>)> {
+    ) -> http_client::Result<(
+        Request<Bytes>,
+        Option<(Attempt, CacheProbe, Option<Request<Bytes>>)>,
+    )> {
         if let Some((key, models)) = &self.gemini_4 {
             super::gemini::authorize_gemini_4_request(&mut request, key, models)
                 .ok_or_else(|| http_error(MeteringError::Unsupported))?;
@@ -259,6 +262,7 @@ impl<H> MeteredHttpClient<H> {
         let endpoint = DiagnosticEndpoint::from_request(&self.provider, self.protocol, &request);
         let credential = CredentialScope::of(self.client_scope, request.headers());
         let cache = CacheProbe::start(
+            &self.provider,
             self.protocol,
             &model_name,
             &context,
@@ -266,11 +270,29 @@ impl<H> MeteredHttpClient<H> {
             credential,
             &body,
         );
+        let pre_diagnostics_body = if endpoint.is_some() {
+            if context.activated() {
+                Some(Bytes::from(
+                    serde_json::to_vec(&body)
+                        .map_err(|_| http_error(MeteringError::Unsupported))?,
+                ))
+            } else {
+                Some(request.body().clone())
+            }
+        } else {
+            None
+        };
         let diagnosed = cache.request_diagnostics(&mut body);
         if !context.activated() && !diagnosed {
             // Preserve the exact body and headers, including all request budgets.
-            return Ok((request, Some((attempt, cache))));
+            return Ok((request, Some((attempt, cache, None))));
         }
+        let fallback = if diagnosed {
+            pre_diagnostics_body
+                .and_then(|bytes| build_fallback_request(&request, bytes, context.activated()))
+        } else {
+            None
+        };
         let (parts, _) = request.into_parts();
         let mut request = Request::from_parts(
             parts,
@@ -281,7 +303,55 @@ impl<H> MeteredHttpClient<H> {
         // The adapter changed max tokens or asked for cache diagnostics; let
         // the transport compute the length.
         request.headers_mut().remove("content-length");
-        Ok((request, Some((attempt, cache))))
+        Ok((request, Some((attempt, cache, fallback))))
+    }
+}
+
+fn build_fallback_request(
+    request: &Request<Bytes>,
+    body: Bytes,
+    drop_content_length: bool,
+) -> Option<Request<Bytes>> {
+    let mut builder = Request::builder()
+        .method(request.method().clone())
+        .uri(request.uri().clone())
+        .version(request.version());
+    if let Some(headers) = builder.headers_mut() {
+        *headers = request.headers().clone();
+        if drop_content_length {
+            headers.remove("content-length");
+        }
+    }
+    builder.body(body).ok()
+}
+
+fn is_pre_execution_rejection_status(status: u16) -> bool {
+    matches!(status, 400 | 422)
+}
+
+fn body_reports_usage(protocol: WireProtocol, bytes: &[u8]) -> bool {
+    let mut facts = Facts::new(protocol, false, None);
+    facts.response(bytes);
+    facts.usage.is_some()
+}
+
+fn diagnostics_rejection_from_error(
+    error: &http_client::Error,
+    protocol: WireProtocol,
+) -> Option<u16> {
+    match error {
+        http_client::Error::InvalidStatusCode(status)
+            if is_pre_execution_rejection_status(status.as_u16()) =>
+        {
+            Some(status.as_u16())
+        }
+        http_client::Error::InvalidStatusCodeWithMessage(status, body)
+            if is_pre_execution_rejection_status(status.as_u16())
+                && !body_reports_usage(protocol, body.as_bytes()) =>
+        {
+            Some(status.as_u16())
+        }
+        _ => None,
     }
 }
 
@@ -338,7 +408,7 @@ impl<H: HttpClientExt + Clone + 'static> HttpClientExt for MeteredHttpClient<H> 
             let reporter = client.clone();
             let result = MeteringContext::carry(context, async move {
                 let (request, attempt) = client.prepare(request).await?;
-                let Some((attempt, cache)) = attempt else {
+                let Some((attempt, mut cache, fallback)) = attempt else {
                     return client.inner.send(request).await;
                 };
                 // Complete the provider/evidence exchange independently of caller
@@ -347,9 +417,37 @@ impl<H: HttpClientExt + Clone + 'static> HttpClientExt for MeteredHttpClient<H> 
                 let result = tokio::spawn(async move {
                     let result = drain_after_cancellation(
                         async {
-                            let response = client.inner.send::<_, Bytes>(request).await?;
-                            let (parts, body) = response.into_parts();
-                            Ok::<_, http_client::Error>((parts, body.await?))
+                            let first = match client.inner.send::<_, Bytes>(request).await {
+                                Ok(response) => {
+                                    let (parts, body) = response.into_parts();
+                                    Ok((parts, body.await?))
+                                }
+                                Err(error) => Err(error),
+                            };
+                            let rejection = match &first {
+                                Ok((parts, bytes))
+                                    if is_pre_execution_rejection_status(parts.status.as_u16())
+                                        && !body_reports_usage(attempt.protocol, bytes) =>
+                                {
+                                    Some(parts.status.as_u16())
+                                }
+                                Err(error) => {
+                                    diagnostics_rejection_from_error(error, attempt.protocol)
+                                }
+                                _ => None,
+                            };
+                            if let (Some(fallback_req), Some(status)) = (fallback, rejection) {
+                                cache.mark_diagnostics_rejected();
+                                tracing::warn!(
+                                    provider = %client.provider,
+                                    status,
+                                    "provider rejected cache diagnostics; retrying once without diagnostics"
+                                );
+                                let response = client.inner.send::<_, Bytes>(fallback_req).await?;
+                                let (parts, body) = response.into_parts();
+                                return Ok::<_, http_client::Error>((parts, body.await?));
+                            }
+                            first
                         },
                         cancelled,
                     )
@@ -361,7 +459,7 @@ impl<H: HttpClientExt + Clone + 'static> HttpClientExt for MeteredHttpClient<H> 
                                 attempt.zero_usage_is_missing,
                                 request_id(&parts.headers),
                             )
-                            .with_diagnostic_endpoint(cache.endpoint());
+                            .with_diagnostic_endpoint(cache.response_endpoint());
                             facts.response(&bytes);
                             let pricing =
                                 attempt.record_cost(facts.evidence(), facts.delivered_speed());
@@ -484,20 +582,45 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
         // model call the stop reason belongs to.
         let call_span = tracing::Span::current();
         let (request, attempt) = self.prepare(request.map(Into::into)).await?;
-        let Some((attempt, cache)) = attempt else {
+        let Some((attempt, mut cache, fallback)) = attempt else {
             return self.inner.send_streaming(request).await;
         };
         let private = self.private();
         let inner = self.inner.clone();
+        let provider = self.provider.clone();
         // Keep connection establishment alive too: a timeout after provider
         // execution is unresolved evidence, not permission to release the hold.
         let (caller_alive, cancelled) = tokio::sync::oneshot::channel::<()>();
         let result = tokio::spawn(async move {
             let mut drain_deadline = None;
-            let response = drain_after_cancellation(inner.send_streaming(request), async {
-                let _ = cancelled.await;
-                drain_deadline = Some(tokio::time::Instant::now() + DRAIN_TIMEOUT);
-            })
+            let response = drain_after_cancellation(
+                async {
+                    let first = inner.send_streaming(request).await;
+                    let rejection = match &first {
+                        Ok(response)
+                            if is_pre_execution_rejection_status(response.status().as_u16()) =>
+                        {
+                            Some(response.status().as_u16())
+                        }
+                        Err(error) => diagnostics_rejection_from_error(error, attempt.protocol),
+                        _ => None,
+                    };
+                    if let (Some(fallback_req), Some(status)) = (fallback, rejection) {
+                        cache.mark_diagnostics_rejected();
+                        tracing::warn!(
+                            provider = %provider,
+                            status,
+                            "provider rejected cache diagnostics; retrying once without diagnostics"
+                        );
+                        return inner.send_streaming(fallback_req).await;
+                    }
+                    first
+                },
+                async {
+                    let _ = cancelled.await;
+                    drain_deadline = Some(tokio::time::Instant::now() + DRAIN_TIMEOUT);
+                },
+            )
             .await;
             let response = match response {
                 Ok(Ok(response)) => response,
@@ -516,7 +639,7 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
                 attempt.zero_usage_is_missing,
                 request_id(&parts.headers),
             )
-            .with_diagnostic_endpoint(cache.endpoint());
+            .with_diagnostic_endpoint(cache.response_endpoint());
             let (tx, mut rx) = tokio::sync::mpsc::channel(8);
             tokio::spawn(async move {
                 let mut attempt = Some((attempt, cache));
@@ -878,6 +1001,30 @@ impl Facts {
                 })
                 .flatten()
         })
+    }
+
+    /// Whether the response carried cache-read evidence rather than omitting an
+    /// unsupported counter. Billing normalization treats absent optional fields
+    /// as zero, while diagnostics suppresses outcomes when an endpoint never
+    /// reports cache reads (e.g. Chat Completions without `prompt_tokens_details`).
+    /// Gemini uses Proto3 JSON, where zero `cachedContentTokenCount` is omitted
+    /// by protocol definition.
+    fn cache_read_reported(&self) -> bool {
+        let Some(usage) = self.usage.as_ref().and_then(Value::as_object) else {
+            return false;
+        };
+        match self.protocol {
+            WireProtocol::Anthropic => usage.contains_key("cache_read_input_tokens"),
+            WireProtocol::Responses => usage
+                .get("input_tokens_details")
+                .and_then(Value::as_object)
+                .is_some_and(|details| details.contains_key("cached_tokens")),
+            WireProtocol::ChatCompletions => usage
+                .get("prompt_tokens_details")
+                .and_then(Value::as_object)
+                .is_some_and(|details| details.contains_key("cached_tokens")),
+            WireProtocol::Gemini => true,
+        }
     }
 
     fn evidence(&self) -> UsageEvidence {

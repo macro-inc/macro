@@ -24,6 +24,7 @@ use std::hash::{BuildHasher as _, DefaultHasher, Hasher as _};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use ai_usage_core::financial::{ProviderOutcome, RunId, UsageEvidence};
 use ai_usage_core::{
@@ -53,6 +54,9 @@ const OPENAI_PROVIDER: &str = "openai";
 
 /// Maximum accepted length of a provider response id reused for diagnostics.
 const MAX_RESPONSE_ID_LEN: usize = 128;
+
+/// Maximum age of a stored comparison response id eligible for reuse.
+const COMPARISON_ID_TTL: Duration = Duration::from_secs(60 * 60);
 
 /// Headers whose values scope a request's credential/org identity. Hashed
 /// with a process-local random key; raw header values are never retained.
@@ -208,6 +212,8 @@ impl Lineage {
 /// hashes. Never content.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RequestShape {
+    provider: String,
+    protocol: WireProtocol,
     model: String,
     /// The requested service tier and speed.
     tier: u64,
@@ -224,7 +230,7 @@ struct RequestShape {
 }
 
 impl RequestShape {
-    fn of(protocol: WireProtocol, model: &str, body: &Value) -> Self {
+    fn of(provider: &str, protocol: WireProtocol, model: &str, body: &Value) -> Self {
         let (tools, system, history) = match protocol {
             WireProtocol::Anthropic => (
                 hash_anthropic_tools(body.get("tools"), body.get("tool_choice")),
@@ -282,6 +288,8 @@ impl RequestShape {
             }
         };
         Self {
+            provider: provider.to_owned(),
+            protocol,
             model: model.to_owned(),
             tier: hash_values([body.get("service_tier"), body.get("speed")]),
             effort: hash_values([
@@ -298,9 +306,16 @@ impl RequestShape {
         }
     }
 
+    /// Whether two calls targeted the same provider, wire protocol, and model.
+    fn same_target(&self, other: &Self) -> bool {
+        self.provider == other.provider
+            && self.protocol == other.protocol
+            && self.model == other.model
+    }
+
     /// What changed since `previous`, in the order a cache prefix reads.
     fn changed_since(&self, previous: &Self) -> DerivedCacheMiss {
-        if self.model != previous.model {
+        if !self.same_target(previous) {
             DerivedCacheMiss::ModelChanged
         } else if self.tier != previous.tier {
             DerivedCacheMiss::ServiceTierChanged
@@ -350,20 +365,28 @@ impl RequestShape {
 }
 
 /// A validated provider response id bound to the official endpoint, model,
-/// and credential scope that issued it.
+/// and credential scope that issued it, with a finite TTL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ComparisonReference {
     endpoint: DiagnosticEndpoint,
     credential: CredentialScope,
     model: String,
     response_id: String,
+    recorded_at: Instant,
+}
+
+impl ComparisonReference {
+    fn is_fresh(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.recorded_at) <= COMPARISON_ID_TTL
+    }
 }
 
 /// The last call of a lineage, kept to compare the next one with.
 #[derive(Debug, Clone)]
 struct PreviousCall {
     /// Monotonic start sequence; an older in-flight call completing late never
-    /// overwrites a newer call's baseline.
+    /// overwrites a newer call's baseline while that newer entry remains in
+    /// the LRU.
     sequence: u64,
     shape: RequestShape,
     /// Validated provider response id bound to its official endpoint and
@@ -381,6 +404,9 @@ pub(super) struct CacheProbe {
     credential: CredentialScope,
     shape: RequestShape,
     previous: Option<PreviousCall>,
+    /// Set when the provider rejected the diagnostics-injected request with
+    /// HTTP 400/422 and we retried with the original unmutated body.
+    diagnostics_rejected: bool,
 }
 
 impl CacheProbe {
@@ -388,6 +414,7 @@ impl CacheProbe {
     /// lineage, and record the conversation hashes on the current (model
     /// call) span.
     pub(super) fn start(
+        provider: &str,
         protocol: WireProtocol,
         model: &str,
         context: &MeteringContext,
@@ -397,7 +424,7 @@ impl CacheProbe {
     ) -> Self {
         let lineage = Lineage::of(context);
         let sequence = NEXT_CALL_SEQUENCE.fetch_add(1, Ordering::SeqCst);
-        let shape = RequestShape::of(protocol, model, body);
+        let shape = RequestShape::of(provider, protocol, model, body);
         let previous = PREVIOUS_CALLS
             .lock()
             .ok()
@@ -422,11 +449,29 @@ impl CacheProbe {
             credential,
             shape,
             previous,
+            diagnostics_rejected: false,
         }
     }
 
-    pub(super) fn endpoint(&self) -> Option<DiagnosticEndpoint> {
-        self.endpoint
+    /// Official endpoint eligible for response-side diagnostic parsing; `None`
+    /// after falling back to an unmutated request without diagnostics.
+    pub(super) fn response_endpoint(&self) -> Option<DiagnosticEndpoint> {
+        if self.diagnostics_rejected {
+            None
+        } else {
+            self.endpoint
+        }
+    }
+
+    /// Clear the lineage's stored comparison id after a pre-execution 400/422
+    /// rejection so a stale or unsupported id is not resent.
+    pub(super) fn mark_diagnostics_rejected(&mut self) {
+        self.diagnostics_rejected = true;
+        if let Ok(mut calls) = PREVIOUS_CALLS.lock()
+            && let Some(entry) = calls.peek_mut(&self.lineage)
+        {
+            entry.comparison = None;
+        }
     }
 
     /// Ask the provider to diagnose a miss against the previous response of
@@ -436,6 +481,7 @@ impl CacheProbe {
         let Some(endpoint) = self.endpoint else {
             return false;
         };
+        let now = Instant::now();
         let previous_response = self
             .previous
             .as_ref()
@@ -444,6 +490,7 @@ impl CacheProbe {
                 reference.endpoint == endpoint
                     && reference.credential == self.credential
                     && reference.model == self.shape.model
+                    && reference.is_fresh(now)
                     && valid_response_id(endpoint, &reference.response_id)
             })
             .map(|reference| reference.response_id.clone());
@@ -505,7 +552,7 @@ impl CacheProbe {
             .input()
             .saturating_add(read)
             .saturating_add(tokens.cache_write());
-        if prompt_tokens == 0 {
+        if prompt_tokens == 0 || !facts.cache_read_reported() {
             return CallDiagnostics {
                 service_tier,
                 prompt_cache: None,
@@ -514,7 +561,7 @@ impl CacheProbe {
         let comparable_previous = self
             .previous
             .as_ref()
-            .filter(|previous| previous.shape.model == self.shape.model);
+            .filter(|previous| self.shape.same_target(&previous.shape));
         let outcome = if read == 0 {
             PromptCacheOutcome::Miss
         } else if let Some(previous) = comparable_previous
@@ -536,9 +583,10 @@ impl CacheProbe {
                 (Some(reason), section)
             }
         };
+        let active_endpoint = self.response_endpoint();
         let diagnosis = PromptCacheDiagnosis {
             outcome,
-            provider_reason: self.endpoint.and(facts.provider_cache_miss),
+            provider_reason: active_endpoint.and(facts.provider_cache_miss),
             derived_reason,
             changed_section,
         };
@@ -561,7 +609,8 @@ impl CacheProbe {
                 .peek(&self.lineage)
                 .is_some_and(|current| current.sequence >= self.sequence);
             if !stale {
-                let comparison = self.endpoint.and_then(|endpoint| {
+                let recorded_at = Instant::now();
+                let comparison = active_endpoint.and_then(|endpoint| {
                     let response_id = facts
                         .response_id
                         .as_deref()
@@ -572,6 +621,7 @@ impl CacheProbe {
                         credential: self.credential,
                         model: self.shape.model.clone(),
                         response_id,
+                        recorded_at,
                     })
                 });
                 calls.put(

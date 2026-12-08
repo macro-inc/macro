@@ -217,8 +217,41 @@ fn response_id_validation_rejects_empty_wrong_prefix_malformed_and_oversized_ids
 }
 
 #[test]
+fn comparison_reference_expires_after_ttl() {
+    let recorded_at = Instant::now();
+    let reference = ComparisonReference {
+        endpoint: DiagnosticEndpoint::OpenAiResponses,
+        credential: CredentialScope::of(1, &HeaderMap::new()),
+        model: "gpt-6-astra".to_owned(),
+        response_id: "resp_1".to_owned(),
+        recorded_at,
+    };
+    assert!(reference.is_fresh(recorded_at));
+    assert!(reference.is_fresh(recorded_at + COMPARISON_ID_TTL));
+    assert!(!reference.is_fresh(recorded_at + COMPARISON_ID_TTL + Duration::from_secs(1)));
+}
+
+#[test]
+fn same_model_name_on_different_provider_or_protocol_counts_as_model_changed() {
+    let body = json!({"model":"shared","messages":[{"role":"user","content":"hi"}]});
+    let openai_responses = RequestShape::of("openai", WireProtocol::Responses, "shared", &body);
+    let fireworks_responses =
+        RequestShape::of("fireworks", WireProtocol::Responses, "shared", &body);
+    let openai_chat = RequestShape::of("openai", WireProtocol::ChatCompletions, "shared", &body);
+    assert_eq!(
+        fireworks_responses.changed_since(&openai_responses),
+        DerivedCacheMiss::ModelChanged
+    );
+    assert_eq!(
+        openai_chat.changed_since(&openai_responses),
+        DerivedCacheMiss::ModelChanged
+    );
+}
+
+#[test]
 fn moving_cache_markers_and_appending_turns_change_nothing() {
     let before = RequestShape::of(
+        "anthropic",
         WireProtocol::Anthropic,
         "claude-opus-4-8",
         &json!({
@@ -231,6 +264,7 @@ fn moving_cache_markers_and_appending_turns_change_nothing() {
         }),
     );
     let after = RequestShape::of(
+        "anthropic",
         WireProtocol::Anthropic,
         "claude-opus-4-8",
         &json!({
@@ -249,6 +283,7 @@ fn moving_cache_markers_and_appending_turns_change_nothing() {
 #[test]
 fn cache_control_inside_tool_schemas_and_payloads_is_not_stripped() {
     let tool_v1 = RequestShape::of(
+        "anthropic",
         WireProtocol::Anthropic,
         "claude-opus-4-8",
         &json!({
@@ -260,6 +295,7 @@ fn cache_control_inside_tool_schemas_and_payloads_is_not_stripped() {
         }),
     );
     let tool_v2 = RequestShape::of(
+        "anthropic",
         WireProtocol::Anthropic,
         "claude-opus-4-8",
         &json!({
@@ -276,6 +312,7 @@ fn cache_control_inside_tool_schemas_and_payloads_is_not_stripped() {
     );
 
     let payload_v1 = RequestShape::of(
+        "anthropic",
         WireProtocol::Anthropic,
         "claude-opus-4-8",
         &json!({
@@ -283,6 +320,7 @@ fn cache_control_inside_tool_schemas_and_payloads_is_not_stripped() {
         }),
     );
     let payload_v2 = RequestShape::of(
+        "anthropic",
         WireProtocol::Anthropic,
         "claude-opus-4-8",
         &json!({
@@ -295,11 +333,13 @@ fn cache_control_inside_tool_schemas_and_payloads_is_not_stripped() {
     );
 
     let responses_v1 = RequestShape::of(
+        "openai",
         WireProtocol::Responses,
         "gpt-6-astra",
         &json!({"input":[{"role":"user","content":"a","cache_control":{"type":"ephemeral"}}]}),
     );
     let responses_v2 = RequestShape::of(
+        "openai",
         WireProtocol::Responses,
         "gpt-6-astra",
         &json!({"input":[{"role":"user","content":"a"}]}),
@@ -313,16 +353,19 @@ fn cache_control_inside_tool_schemas_and_payloads_is_not_stripped() {
 #[test]
 fn openai_responses_string_input_is_hashed_as_history() {
     let first = RequestShape::of(
+        "openai",
         WireProtocol::Responses,
         "gpt-6-astra",
         &json!({"model":"gpt-6-astra","instructions":"be brief","input":"hello"}),
     );
     let same = RequestShape::of(
+        "openai",
         WireProtocol::Responses,
         "gpt-6-astra",
         &json!({"model":"gpt-6-astra","instructions":"be brief","input":"hello"}),
     );
     let edited = RequestShape::of(
+        "openai",
         WireProtocol::Responses,
         "gpt-6-astra",
         &json!({"model":"gpt-6-astra","instructions":"be brief","input":"goodbye"}),
@@ -339,16 +382,16 @@ fn the_earliest_change_in_prefix_order_is_the_reason() {
     let body = json!({"model":"m","service_tier":"default","reasoning":{"effort":"low"},
         "tools":[{"type":"function","name":"a"}],
         "input":[{"role":"system","content":"s"},{"role":"user","content":"u"}]});
-    let base = RequestShape::of(WireProtocol::Responses, "m", &body);
+    let base = RequestShape::of("openai", WireProtocol::Responses, "m", &body);
     let changed = |pointer: &str, value: Value| {
         let mut body = body.clone();
         if let Some(slot) = body.pointer_mut(pointer) {
             *slot = value;
         }
-        RequestShape::of(WireProtocol::Responses, "m", &body).changed_since(&base)
+        RequestShape::of("openai", WireProtocol::Responses, "m", &body).changed_since(&base)
     };
     assert_eq!(
-        RequestShape::of(WireProtocol::Responses, "other", &body).changed_since(&base),
+        RequestShape::of("openai", WireProtocol::Responses, "other", &body).changed_since(&base),
         DerivedCacheMiss::ModelChanged
     );
     assert_eq!(
@@ -381,6 +424,8 @@ fn the_first_changed_section_is_named() {
         hash: hash.to_owned(),
     };
     let shape = |sections: Vec<MeasuredSection>| RequestShape {
+        provider: "openai".to_owned(),
+        protocol: WireProtocol::Responses,
         model: "m".to_owned(),
         tier: 0,
         effort: 0,
