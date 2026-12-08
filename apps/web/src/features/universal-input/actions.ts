@@ -307,6 +307,17 @@ export function createInputActions(
         return 'Choose a recipient';
     }
     if (input.intent === 'message') return validateMessage(input.fields);
+    // A draft with no agent picked starts on the saved chat default, so it
+    // waits for the default (and the agent it names) instead of Macro.
+    if (
+      input.intent === 'ai' &&
+      !input.fields.botId &&
+      conversationDefaults.enabled() &&
+      (!conversationDefaults.settled() ||
+        (conversationDefaults.defaults().chat !== undefined &&
+          roster.loading()))
+    )
+      return 'Loading models';
     if (input.intent === 'ai' && selectedAgent()?.unavailableReason)
       return selectedAgent()?.unavailableReason;
     // A channel runs on its newest model in the agent's list. Without the

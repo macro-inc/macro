@@ -29,6 +29,8 @@ const mocks = vi.hoisted(() => ({
   accountCurrent: true,
   referencesUnavailable: false,
   chatDefault: undefined as { agentId: string; model?: string } | undefined,
+  defaultsSettled: true,
+  rosterLoading: false,
   saveEmail: vi.fn(),
   deleteEmail: vi.fn(),
   sendEmail: vi.fn(),
@@ -97,12 +99,14 @@ vi.mock('@app/features/agents-view/queries/agent-roster-source', () => ({
       { id: 'macro', kind: 'agent', name: 'Macro' },
       { id: 'writer', botId: 'writer', kind: 'agent', name: 'Writer' },
     ],
+    loading: () => mocks.rosterLoading,
   }),
 }));
 vi.mock('@app/features/agents-view/queries/conversation-defaults', () => ({
   createConversationDefaults: () => ({
     enabled: () => true,
-    loaded: () => true,
+    loaded: () => mocks.defaultsSettled,
+    settled: () => mocks.defaultsSettled,
     defaults: () => ({ chat: mocks.chatDefault }),
     save: async () => true,
   }),
@@ -312,6 +316,8 @@ beforeEach(() => {
   mocks.accountCurrent = true;
   mocks.referencesUnavailable = false;
   mocks.chatDefault = undefined;
+  mocks.defaultsSettled = true;
+  mocks.rosterLoading = false;
   mocks.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   mocks.session.mockReturnValue('session');
   mocks.saveEmail.mockResolvedValue({
@@ -371,6 +377,20 @@ describe('destination adapters', () => {
         modelChannel: 'opus',
       })
     );
+  });
+  it('waits for the saved chat default before starting a draft with no agent', async () => {
+    mocks.defaultsSettled = false;
+    const snapshot = input('ai');
+    await withActions(snapshot, async (actions) => {
+      expect(actions.validate(snapshot)).toBe('Loading models');
+    });
+    mocks.defaultsSettled = true;
+    mocks.chatDefault = { agentId: 'writer' };
+    mocks.rosterLoading = true;
+    await withActions(snapshot, async (actions) => {
+      expect(actions.validate(snapshot)).toBe('Loading models');
+    });
+    expect(mocks.session).not.toHaveBeenCalled();
   });
   it('starts the agent an AI draft picked over the saved chat default', async () => {
     mocks.chatDefault = { agentId: 'writer', model: 'writer-model' };

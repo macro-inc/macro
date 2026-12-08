@@ -66,6 +66,8 @@ export function createConversationDefaults() {
     enabled,
     /** Saved defaults are known (or the feature is off). */
     loaded: () => !enabled() || query.isSuccess,
+    /** The read has finished, saved or failed (or the feature is off). */
+    settled: () => !enabled() || !query.isPending,
     defaults,
     save,
   };

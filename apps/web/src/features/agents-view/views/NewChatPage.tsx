@@ -627,6 +627,23 @@ export function NewChatPage(props: {
     const repo = !coder && canSelectRepository() ? repoUrl() : undefined;
     if (repo) repositories.remember(repo);
     const model = coder ? autoCoderModel(coder) : composerModelOverride();
+    // The coding default's channel resolves against the coder's own list;
+    // without that list the session would run the coder's own default, so
+    // the prompt goes back to the composer instead.
+    if (
+      coder &&
+      isChannelRef(autoCoderSelection(coder)) &&
+      !model &&
+      !autoCoderCatalog.available()
+    ) {
+      if (!draft()) setDraft(prompt);
+      toast.failure(
+        autoCoderCatalog.pending()
+          ? t('agentControls.loadingModels')
+          : t('agentControls.modelsUnavailable')
+      );
+      return;
+    }
     const channel = coder
       ? selectionChannel(autoCoderSelection(coder))
       : modelChannel(model);
@@ -852,7 +869,20 @@ export function NewChatPage(props: {
         ? defaultModelChoice(choice, selectedCatalog.models())
         : undefined,
     };
-    return saveDefault(mode, value, conversationDefaults.defaults()[mode]);
+    const saving = saveDefault(
+      mode,
+      value,
+      conversationDefaults.defaults()[mode]
+    );
+    // An older release saves as its channel, so the conversation moves onto
+    // the default it just saved rather than reading as a swap away from it.
+    if (value.model === choice) return saving;
+    const settle = async () => {
+      const saved = await saving;
+      if (saved) setModelOverride(undefined);
+      return saved;
+    };
+    return settle();
   };
   /** Back to the saved default, dropping this conversation's picks. */
   const useDefault = () => {
