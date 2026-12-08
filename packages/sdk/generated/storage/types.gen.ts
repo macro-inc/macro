@@ -34537,6 +34537,7 @@ export type CreateCrmCompanyErrors = {
     403: ErrorResponse;
     409: ErrorResponse;
     500: ErrorResponse;
+    503: ErrorResponse;
 };
 
 export type CreateCrmCompanyError = CreateCrmCompanyErrors[keyof CreateCrmCompanyErrors];
@@ -34678,6 +34679,7 @@ export type CreateCrmContactErrors = {
     404: ErrorResponse;
     409: ErrorResponse;
     500: ErrorResponse;
+    503: ErrorResponse;
 };
 
 export type CreateCrmContactError = CreateCrmContactErrors[keyof CreateCrmContactErrors];
@@ -34919,6 +34921,7 @@ export type CreateCrmTeamContactErrors = {
     403: ErrorResponse;
     409: ErrorResponse;
     500: ErrorResponse;
+    503: ErrorResponse;
 };
 
 export type CreateCrmTeamContactError = CreateCrmTeamContactErrors[keyof CreateCrmTeamContactErrors];

@@ -461,16 +461,24 @@ edits disclose only that a domain is kept private when its holder belongs to
 another member, including to admins and team owners. The private owner retains
 the ordinary duplicate-domain response. Replaying a company creation by ID
 cannot retrieve another member's private record. Person creation also checks its
-private parent before replaying an ID. Filing a new person by email refuses another
-member's private company domain, even if the team blocks mail from that domain;
-it never falls back to creating an unfiled Team person there. A company created
+private parent before replaying an ID. Both team-level and company-scoped person
+creation refuse another member's private company domain (even if the team blocks
+mail from that domain) and refuse any email held as a primary or further address
+by another member's private contact or private company's contact, never falling
+back to a Team-visible person. An authorized private owner adding a person at
+their own active private company's blocked domain keeps the private parent
+without changing mail blocking; an archived private company is refused
+explicitly. Actorless internal unfiled-contact filing skips private company
+domains rather than counting them as retryable failures. A company created
 implicitly by a manual person receives that same creator attribution. Natural-key
 lookups apply contact and parent ownership before returning data or counting
 ambiguous matches. Manual creation bounds its privacy-lock wait and returns a
 retryable contention error rather than a server error. CSV imports resolve only
 the requested domains in batched, ownership-filtered lookups rather than
-preloading the whole team's domain map; invalid, private, or contended domains
-are refused per row and leave unrelated valid rows importable.
+preloading the whole team's domain map; contact imports match already-visible
+contacts by email first, while new creations hitting invalid, private-domain,
+private-address, or contended conflicts are refused per row without aborting
+unrelated rows or retrying refused companies in the pipeline pass.
 
 This is a staged foundation, not an available privacy control. The server's
 authoring boundary always refuses changes, even with `enable-crm-private-records`

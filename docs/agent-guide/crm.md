@@ -186,15 +186,23 @@ from any section; the row leaves Archived and returns to ordinary lists and Cmd-
 an archived company require that company to be restored first. There is no permanent
 explanatory banner or recovery UI inside Cmd-K.
 
-Manual company and person creation records the authenticated creator. An email
-at another member's private company domain is refused without revealing the
-company's identity, including when mail from that domain is blocked. The private
-owner may still add a person there. Replaying a person creation cannot bypass
-its own or its parent company's private ownership. Email and domain lookups
-return no inaccessible record, including to admins and team owners. CSV imports
-resolve requested domains in batched ownership-filtered lookups and skip
-invalid, private-domain, or contended rows without stopping unrelated rows.
-Private authoring remains unavailable during the staged rollout.
+Manual company and person creation records the authenticated creator. Across
+both team-level and company-scoped person creation, an email at another
+member's private company domain is refused without revealing the company's
+identity (including when mail from that domain is blocked), and an email held
+as a primary or further address by another member's private person or a person
+of their private company is refused without identifying the holder. The private
+owner may still add a person at their own active private company (keeping the
+private parent even when that domain's mail is blocked); an archived private
+company is refused explicitly instead of creating a Team-visible unfiled
+person. Replaying a person creation cannot bypass its own or its parent
+company's private ownership. Email and domain lookups return no inaccessible
+record, including to admins and team owners. CSV imports resolve requested
+domains in batched ownership-filtered lookups; contact imports match existing
+visible contacts by email first, and new company or contact creations that hit
+invalid, private-domain, private-address, or contended conflicts are skipped
+per row without stopping unrelated rows. Private authoring remains unavailable
+during the staged rollout.
 
 Verify company domain validation by creating a company with an allowed business
 domain, then adding a contact whose email matches it. Personal email provider
