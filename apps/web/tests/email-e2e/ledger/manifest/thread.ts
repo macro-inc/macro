@@ -126,6 +126,57 @@ export const thread = {
     },
   ],
   actions: [
+    {
+      id: 'AL-916',
+      surface: 'SL-28',
+      fn: ['F-198'],
+      action: 'Open the inline Draft reply instruction row',
+      trigger: 'Draft reply button',
+      source: ['src/features/email-thread/components/draft-reply-button.tsx'],
+      flag: 'enable-email-draft-reply',
+      note: 'Desktop and phone interaction coverage runs in tests/functional/email-draft-reply.spec.ts; this ledger measures service-backed generation separately.',
+    },
+    {
+      id: 'AL-917',
+      surface: 'SL-28',
+      fn: ['F-198'],
+      action: 'Open the inline Rewrite instruction row under the current draft',
+      trigger: 'Rewrite in the Drafted by Macro bar',
+      source: ['src/features/email-thread/views/thread-reply-input.tsx'],
+      flag: 'enable-email-draft-reply',
+      note: 'Desktop and phone interaction coverage runs in tests/functional/email-draft-reply.spec.ts; this ledger measures service-backed generation separately.',
+    },
+    {
+      id: 'AL-918',
+      surface: 'SL-28',
+      fn: ['F-198'],
+      action:
+        'Submit the instruction, including an empty instruction; Shift+Enter inserts a line',
+      trigger: 'Enter or the Draft reply / Rewrite send control',
+      source: ['src/features/email-thread/components/draft-reply-input.tsx'],
+      flag: 'enable-email-draft-reply',
+      note: 'Desktop and phone interaction coverage runs in tests/functional/email-draft-reply.spec.ts; this ledger measures service-backed generation separately.',
+    },
+    {
+      id: 'AL-919',
+      surface: 'SL-28',
+      fn: ['F-198'],
+      action: 'Cancel the inline instruction without changing the draft',
+      trigger: 'Escape or Cancel',
+      source: ['src/features/email-thread/components/draft-reply-input.tsx'],
+      flag: 'enable-email-draft-reply',
+      note: 'Desktop and phone interaction coverage runs in tests/functional/email-draft-reply.spec.ts; this ledger measures service-backed generation separately.',
+    },
+    {
+      id: 'AL-920',
+      surface: 'SL-28',
+      fn: ['F-198'],
+      action: 'Retry generation with the retained instruction and draft',
+      trigger: 'Try again after an error',
+      source: ['src/features/email-thread/components/draft-reply-input.tsx'],
+      flag: 'enable-email-draft-reply',
+      note: 'Desktop and phone interaction coverage runs in tests/functional/email-draft-reply.spec.ts; this ledger measures service-backed generation separately.',
+    },
     // SL-41
     {
       id: 'AL-100',
@@ -858,6 +909,48 @@ export const thread = {
     },
   ],
   states: [
+    {
+      id: 'STL-999',
+      surface: 'SL-28',
+      fn: ['F-198'],
+      state:
+        'Inline instruction field with Draft reply or Rewrite placeholder, Cancel and submit controls',
+      trigger: 'Draft reply or Rewrite is opened',
+      source: [
+        'src/features/email-thread/components/draft-reply-input.tsx',
+        'src/features/email-thread/views/thread-reply-input.tsx',
+      ],
+      flag: 'enable-email-draft-reply',
+      note: 'Covered in the CI functional suite; the per-test email stack has no reply writer.',
+    },
+    {
+      id: 'STL-1000',
+      surface: 'SL-28',
+      fn: ['F-198'],
+      state:
+        'Writing a reply spinner and muted instruction; Rewrite locks the existing composer and Send',
+      trigger: 'generation is pending',
+      source: [
+        'src/features/email-thread/components/draft-reply-input.tsx',
+        'src/features/email-thread/views/thread-reply-input.tsx',
+      ],
+      flag: 'enable-email-draft-reply',
+      note: 'Covered in the CI functional suite; the per-test email stack has no reply writer.',
+    },
+    {
+      id: 'STL-1001',
+      surface: 'SL-28',
+      fn: ['F-198'],
+      state:
+        'Inline generation error with Try again; instruction and existing draft remain intact',
+      trigger: 'Draft reply or Rewrite fails',
+      source: [
+        'src/features/email-thread/components/draft-reply-input.tsx',
+        'src/features/email-thread/views/thread-reply-input.tsx',
+      ],
+      flag: 'enable-email-draft-reply',
+      note: 'Covered in the CI functional suite; the per-test email stack has no reply writer.',
+    },
     // SL-54
     {
       id: 'STL-067',
@@ -979,14 +1072,11 @@ export const thread = {
       id: 'STL-998',
       surface: 'SL-28',
       fn: ['F-198'],
-      state:
-        'toast "This thread already has a draft"; "Failed to draft a reply" with Try again',
-      trigger:
-        'Draft reply on a thread whose latest message has a reply draft, or one being written; the request fails',
+      state: 'toast "This thread already has a draft"',
+      trigger: 'a Draft reply request finds an existing draft',
       source: ['src/features/email-thread/draft-reply-adapter.tsx'],
       toasts: [
         'src/features/email-thread/draft-reply-adapter.tsx#emailThread.draftReplyExists',
-        'src/features/email-thread/draft-reply-adapter.tsx#emailThread.draftReplyFailed',
       ],
       flag: 'enable-email-draft-reply',
     },
