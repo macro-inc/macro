@@ -68,7 +68,8 @@ vi.mock('@property/context/PropertiesContext', () => ({
   ),
 }));
 
-import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { t } from '@app/lib/i18n';
+import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { InlineTaskProperties } from './InlineTaskProperties';
 import {
   TaskPropertiesPreview,
@@ -194,7 +195,7 @@ describe('task preview data ownership', () => {
         .getByRole('button', { name: /Task status: status-1/ })
         .getAttribute('aria-disabled')
     ).toBe('false');
-    expect(view.container.textContent).toContain('icon:status-1');
+    expect(view.container.querySelector('[role="img"]')).toBeTruthy();
     setMetadata((old) => ({
       ...old,
       canEdit: false,
@@ -212,6 +213,43 @@ describe('task preview data ownership', () => {
     ).toBe('false');
     expect(propertiesQuery).not.toHaveBeenCalled();
     expect(accessQuery).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('badges a blocked task status with the task row indicator', () => {
+    const open = {
+      ...status,
+      value: [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS],
+    } as Property;
+    const [blocked, setBlocked] = createSignal(true);
+    const view = render(() => (
+      <TaskPropertiesPreview
+        taskId="task"
+        mode="status"
+        blocked={blocked()}
+        previewProperties={{
+          properties: [open],
+          canEdit: true,
+          refetch: vi.fn(async () => {}),
+        }}
+      />
+    ));
+    const icon = () => view.container.querySelector('[role="img"]');
+    expect(icon()?.getAttribute('aria-label')).toBe(
+      t('entityActions.taskBlockedStatusIconLabel', {
+        status: t('entityActions.taskStatusInProgress'),
+        blocked: t('entityActions.taskBlocked'),
+      })
+    );
+    expect(
+      view.getByRole('button', {
+        name: new RegExp(`, ${t('entityActions.taskBlocked')}$`),
+      })
+    ).toBeTruthy();
+    setBlocked(false);
+    expect(icon()?.getAttribute('aria-label')).not.toContain(
+      t('entityActions.taskBlocked')
+    );
     view.unmount();
   });
 
