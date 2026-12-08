@@ -33,6 +33,17 @@ Rollout and recovery: `crates/search/soup/soup/SOURCE_ITEMS_ROLLOUT.md` and
   match, then `src/test.rs` and the fuzz's write mix. Tests that write inputs
   load `fixtures/triggers.sql` first.
 
+## CLI
+
+`source_items` (`--features cli`) requires `--env <dev|prod>` before `audit` or
+`backfill`, resolves primary MacroDB from account-scoped Secrets Manager
+(`macro-db-{dev|prod}`) with RDS hostname + `VerifyFull` TLS verification, and
+refuses ambient `DATABASE_URL`, `PG*`, `LOCAL_AWS_URL`, `AWS_ENDPOINT_URL*`, and
+`LOG_SENSITIVE_BODIES`. `audit` and default `backfill` run read-only; mutating
+`backfill --execute` requires confirmation (`y` dev, `prod backfill` prod) or
+`--yes`. Results (`--json`) go to stdout, diagnostics to stderr; exit codes: 0/1/2/3.
+
 ## Checks
 
+- `cargo test -p source_items --features cli --bin source_items --test entrypoint`
 - `cargo test -p source_items` (`SQLX_OFFLINE` unset; local MacroDB).
