@@ -781,10 +781,11 @@ focus moves to the next row's circle, else the previous row's, else the section
 header (the phone drawer's `Tasks` heading); focus a mouse press left there is not
 moved. The row opens the task in a new split beside
 the calendar, or focuses the split already showing it; on touch it opens in place. Each task with a due date, completed ones
-included and canceled ones not, also shows on its local due day as an all-day item
-with a flag (red once overdue): a chip in Day, 3-day and Week's all-day row (timed
-dues too), a bar in phone Month whose day sheet lists it with its checkbox, and a
-row in Agenda. Chips sort after a day's events, so they are the first to fold
+included and canceled ones not, also shows on its local due day with a flag
+(red once overdue): whole-day due dates render as rounded chips in Day, 3-day
+and Week's all-day row, while timed due dates pin to their hour on the time grid
+(`TaskDueTimedMarker`, `calendar-task-due-timed`); Month, phone Month's day
+sheet and Agenda show them as well (Agenda prints the due time when timed). Chips sort after a day's events, so they are the first to fold
 into the all-day row's `+N more`; while that link hides one it carries the flag
 (`Includes tasks due`, or a red `Includes overdue tasks` if a hidden task is
 overdue), and in a day too narrow for both (phone Week, a narrow Month) it reads
@@ -819,8 +820,11 @@ With `enable-time-tracking` too (`useCalendarSessionsFlag`), every grid page
 reads the viewer's planned sessions and logged time on tasks through time
 tracking's shared windows (`createPlannedSessionsInRange`) and draws them as timed
 blocks (`calendar/core/calendar-session.ts`, ids `task-session:<id>` and
-`task-logged:<id>`): planned outlined, logged tinted, and a planned block that
-ended unlogged dashed (missed). Dragging a desktop Tasks row (a FullCalendar
+`task-logged:<id>`): planned cards with a stepped surface, left status rail, and
+time range (two lines at 30m+, one line at 15m), logged tinted, and a planned
+block that ended unlogged dashed (missed). Selected planned blocks highlight on
+the grid and show resize handles; moving or resizing displays the live time
+range and duration on the mirror while ghosting the original slot. Dragging a desktop Tasks row (a FullCalendar
 `Draggable` over `data-calendar-task`) onto a timed slot opens the slot popover
 beside it (`CalendarTaskDrops` / `TaskDropQuestion`). **Plan time** is selected
 on every drop: Enter or **Plan** adds an hour there, snapped to 30 minutes,
@@ -850,11 +854,17 @@ A planned or missed block of
 an open task moves by drag (long press on touch), resizes by its edges, and
 Option-drag plans a copy; logged blocks and a closed task's blocks don't move. A
 block's circle completes its task, and a closed task's sessions that have not
-started are hidden. Clicking
-a block opens a popover (a sheet on a phone): the task title, which opens it as a
-due flag's does, its time, Start timer (or the running count with Stop), `Log
-<length>` on a missed block, and Remove. A Tasks row shows a calendar-check mark
-while one of its sessions in the next 28 days has not ended. Start timer on a
+started are hidden. Clicking a block — or clicking a Tasks sidebar row's separate planned-time mark
+(or pressing `B` on a planned row) — opens a popover (a bottom sheet on touch)
+with the task title (opens the task), inline Day (`WhenMonth`), Start/End
+(`DesktopCalendarTime`), and duration preset chips (`15m–2h` desktop, `30m–2h`
+phone) that save immediately via `writes.move` (`calendar.session.edit` trace)
+with optimistic updates and rollback on failure, plus Start/Stop timer, `Log
+<length>` on a missed block, and Remove. Escape closes nested pickers first,
+then closes the popover and restores focus to the block or sidebar mark. A Tasks
+row shows its planned time mark (`[calendar-check] 12pm`/`Thu`) separately from
+its flagged due date (`[flag] Thu`/`Wed 4pm`) while one of its sessions in the
+next 28 days has not ended. Start timer on a
 planned or missed block starts the task's timer from that session
 (`plannedSessionId`): the entry Stop saves replaces it, and Stop's reply
 (`replacedSessionId`, or `stoppedReplacedSession` when a start on another
