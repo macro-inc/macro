@@ -57,7 +57,7 @@ pub struct BatchSendUniqueMessagesBody {
 }
 
 /// The response from sending a message.
-#[derive(Serialize, Debug, ToSchema)]
+#[derive(Serialize, Deserialize, Debug, ToSchema)]
 pub struct SendMessageResponse {
     /// the receipts for each message sent
     pub receipts: Vec<MessageReceipt>,
