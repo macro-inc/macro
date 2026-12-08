@@ -212,7 +212,9 @@ export class Initiative
     body: string | RichMessage,
     opts?: { silent?: boolean },
   ): Promise<DiscussionComment> {
-    return postDiscussionComment(this.client, this.commentParent, body, opts);
+    return postDiscussionComment(this.client, this.commentParent, body, {
+      silent: opts?.silent,
+    });
   }
 
   /**

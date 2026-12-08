@@ -31,8 +31,8 @@ already carries its final id; the server mints one when absent. */
   nonce?: PostMessageNonce;
   /** Who hears about this post. `Silent` still delivers and shows the
 message, but sends no notification of any kind, mentions included.
-A mention in a silent document comment still grants the mentioned
-person the document's link access. */
+A mention in a silent comment on a link-shared document still grants
+the mentioned person that link access, as any comment's mention does. */
   notification_policy?: PostMessageNotificationPolicy;
   /** Root to reply to, if this is a reply. */
   thread_id?: PostMessageThreadId;

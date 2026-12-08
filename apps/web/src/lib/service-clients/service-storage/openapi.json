@@ -69257,7 +69257,7 @@
           },
           "notification_policy": {
             "$ref": "#/components/schemas/PostMessageNotificationPolicy",
-            "description": "Who hears about this post. `Silent` still delivers and shows the\nmessage, but sends no notification of any kind, mentions included.\nA mention in a silent document comment still grants the mentioned\nperson the document's link access."
+            "description": "Who hears about this post. `Silent` still delivers and shows the\nmessage, but sends no notification of any kind, mentions included.\nA mention in a silent comment on a link-shared document still grants\nthe mentioned person that link access, as any comment's mention does."
           },
           "thread_id": {
             "type": ["string", "null"],
