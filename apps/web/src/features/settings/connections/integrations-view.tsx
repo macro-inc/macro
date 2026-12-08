@@ -1,6 +1,5 @@
 import { SearchBar } from '@app/components/view-shell';
 import { toast } from '@core/component/Toast/Toast';
-import { connectFailureMessage } from '@core/connectors/connect-failure';
 import {
   clearPendingConnectApp,
   pendingConnectApp,
@@ -54,7 +53,6 @@ import {
   type Leftover,
   type ProviderId,
 } from './model';
-import { ConnectorsOutageBanner } from './outage-banner';
 import { CATALOG_HIDDEN_SLUGS, OWN_ROW_APPS } from './provider-meta';
 import { SlackChannelImportFlow } from './slack-channel-import/SlackChannelImportFlow';
 import { useConnectionsModel } from './use-connections-model';
@@ -137,12 +135,7 @@ function ConnectionsContent(props: IntegrationsViewProps) {
       }
       await connectConnector({ key });
     } catch {
-      toast.failure(
-        connectFailureMessage(
-          appConnectorKey(appSlug),
-          `Failed to connect ${appSlug}`
-        )
-      );
+      toast.failure(`Failed to connect ${appSlug}`);
     }
   }
   const slackConnected = () =>
@@ -161,7 +154,6 @@ function ConnectionsContent(props: IntegrationsViewProps) {
               bodyClass="mt-6 gap-4"
               contentClass="max-w-none px-8"
             >
-              <ConnectorsOutageBanner />
               <Show when={error()}>
                 <div
                   role="status"
@@ -250,17 +242,28 @@ function IntegrationsOverview(
     useAgentProviderItem(props.model, 'notion'),
   ];
   const emailItems = useEmailItems(props);
+  const granola = useGranolaItem();
   const otherItems = [
     useGithubItem(props.model),
     ...agentTools,
-    useGranolaItem(),
+    granola,
     ...aiAppItems(props),
   ];
   // Agent tool rows need connector records; without them their state is unknown.
   const matching = () =>
     [...emailItems(), ...otherItems].filter(
       (item) =>
-        (props.agentToolsAvailable || !agentTools.includes(item)) &&
+        (!agentTools.includes(item) ||
+          (props.agentToolsAvailable &&
+            props
+              .model()
+              .capabilities.some((row) => row.provider === item.id))) &&
+        (item !== granola ||
+          props
+            .model()
+            .leftovers.some(
+              (row) => row.kind === 'app' && row.appSlug === 'granola'
+            )) &&
         matchesIntegration(item, query())
     );
   const inUse = () => matching().filter((item) => item.status !== 'available');

@@ -13,7 +13,7 @@ import {
 } from '@queries/connectors';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Button, ToggleSwitch } from '@ui';
-import { type Accessor, type JSX, Show } from 'solid-js';
+import { type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   ConnectAction,
@@ -68,8 +68,6 @@ function connectorStatusLabel(connector: Connector): string {
 export function AgentConnectorRow(props: {
   agent: TeamAgent;
   connector: Connector;
-  /** Where the embedded connect dialog mounts: the enclosing dialog. */
-  container: Accessor<HTMLElement | undefined>;
   onRemove: () => void;
 }) {
   const account = () => props.agent.userId;
@@ -79,7 +77,6 @@ export function AgentConnectorRow(props: {
     key: () => props.connector.key,
     name,
     account,
-    container: props.container,
   });
   const switchable = () =>
     props.connector.status === 'connected' ||
@@ -161,14 +158,12 @@ export function AgentConnectorRow(props: {
 export function AgentCatalogRow(props: {
   agent: TeamAgent;
   entry: CatalogApp;
-  container: Accessor<HTMLElement | undefined>;
 }) {
   const name = () => props.entry.name;
   const { connect, busy } = createConnectAction({
     key: () => props.entry.key,
     name,
     account: () => props.agent.userId,
-    container: props.container,
     onConnected: () =>
       toast.success(
         t('teamAgents.connectedFor', { name: name(), agent: props.agent.name })

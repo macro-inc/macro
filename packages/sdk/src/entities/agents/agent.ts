@@ -78,7 +78,7 @@ export type AgentApps =
       scope: 'selected';
       /** The apps, in the order the agent's author picked them. */
       servers: {
-        /** Pipedream app slug, e.g. `linear`. */
+        /** Catalog app slug, e.g. `linear`. */
         appSlug: string;
         /** Display name, e.g. `Linear`. */
         name: string;

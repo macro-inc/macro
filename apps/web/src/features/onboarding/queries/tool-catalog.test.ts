@@ -1,6 +1,5 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ONBOARDING_PRIORITY_TOOLS } from '../core/tools';
 import { orderOnboardingTools } from '../primitives/tools';
 import { createOnboardingToolCatalog } from './tool-catalog';
 
@@ -21,7 +20,7 @@ const entry = (slug: string, name = slug) => ({
 afterEach(() => vi.clearAllMocks());
 
 describe('onboarding directory adapter', () => {
-  it('shows stable featured apps without extra requests and keeps live search and pagination', () => {
+  it('offers only catalog apps and native GitHub through search and pagination', () => {
     createRoot((dispose) => {
       const [search, setSearch] = createSignal('');
       const [page, setPage] = createSignal([entry('mysql'), entry('stripe')]);
@@ -41,10 +40,10 @@ describe('onboarding directory adapter', () => {
       const catalog = createOnboardingToolCatalog();
       expect(
         orderOnboardingTools(catalog.entries()).map((tool) => tool.slug)
-      ).toEqual([...ONBOARDING_PRIORITY_TOOLS.map(([slug]) => slug), 'mysql']);
-      expect(
-        catalog.entries().find((tool) => tool.slug === 'posthog')?.iconUrl
-      ).toBe('https://assets.pipedream.net/s.v0/app_mo7h7A/logo/orig');
+      ).toEqual(['stripe', 'github', 'mysql']);
+      expect(catalog.entries().some((tool) => tool.slug === 'posthog')).toBe(
+        false
+      );
       catalog.loadMore();
       expect(fetchNextPage).toHaveBeenCalledOnce();
       expect(catalog.hasMore()).toBe(true);
@@ -58,7 +57,10 @@ describe('onboarding directory adapter', () => {
       expect(
         orderOnboardingTools(catalog.entries()).map((tool) => tool.slug)
       ).toEqual([
-        ...ONBOARDING_PRIORITY_TOOLS.map(([slug]) => slug),
+        'slack',
+        'posthog',
+        'stripe',
+        'github',
         'mysql',
         'google_drive',
         'google_sheets',

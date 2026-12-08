@@ -38,7 +38,7 @@ export function onboardingIntegrationEntries(
   const seen = new Set<string>();
   const term = search.trim().toLowerCase();
   return [...native, ...mcp, ...catalog].filter((entry) => {
-    // Pipedream uses slack_v2 for the same Slack connection offered natively.
+    // The catalog uses slack_v2 for the same Slack connection offered natively.
     const identity = entry.id === 'slack_v2' ? 'slack' : entry.id;
     if (
       seen.has(identity) ||

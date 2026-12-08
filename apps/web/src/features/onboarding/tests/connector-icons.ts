@@ -6,5 +6,5 @@ const icons = new Map(Object.entries(sources));
 export function fixtureConnectorIcon(slug: string): string | null {
   if (slug === 'github') return null;
   const icon = icons.get(slug);
-  return icon ? `/connector-icons/${icon.file}` : null;
+  return icon ? `/connector-icons/${icon}` : null;
 }

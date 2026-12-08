@@ -754,7 +754,7 @@ product FAQs. The compact all-tools overview stays visible on migration.
 
 The Notion page importer copies supported page content into native docs and
 excludes databases. Linear imports stage issue metadata and create native tasks;
-the CSV route has a preview and assignee mapping. Pipedream supplies connected
+the CSV route has a preview and assignee mapping. The connector supplies connected
 app tools to agents. Connecting, importing a copy, and ongoing Gmail sync are
 different behaviors; do not promise a complete workspace clone or ongoing sync
 for imported Notion pages and Linear tasks. Check implementation before changing

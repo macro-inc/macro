@@ -1,8 +1,8 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createConnectorCatalogSearch } from '@queries/connectors';
-import { NATIVE_GITHUB_TOOL, ONBOARDING_FEATURED_TOOLS } from '../core/tools';
+import { NATIVE_GITHUB_TOOL } from '../core/tools';
 
-/** Stable featured metadata plus one paginated, searchable live directory. */
+/** Native GitHub plus the apps available in the searchable live directory. */
 export function createOnboardingToolCatalog() {
   const catalog = createConnectorCatalogSearch(
     () => new Set<string>([NATIVE_GITHUB_TOOL.slug])
@@ -13,10 +13,10 @@ export function createOnboardingToolCatalog() {
     entries: () => {
       const search = catalog.search().trim().toLowerCase();
       const featured = search
-        ? ONBOARDING_FEATURED_TOOLS.filter((tool) =>
+        ? [NATIVE_GITHUB_TOOL].filter((tool) =>
             tool.name.toLowerCase().includes(search)
           )
-        : ONBOARDING_FEATURED_TOOLS;
+        : [NATIVE_GITHUB_TOOL];
       return [
         ...featured,
         ...catalog

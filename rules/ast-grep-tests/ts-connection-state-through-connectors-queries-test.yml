@@ -19,20 +19,12 @@ invalid:
   - |
     const servers = await cognitionApiServiceClient.listMcpServers();
   - |
-    await cognitionApiServiceClient.listPipedreamConnections();
-  - |
     const all = await cognitionApiServiceClient.listConnectors();
   - |
     const step = await cognitionApiServiceClient.startConnect({ key });
-  - |
-    import type { PipedreamConnectionResponse } from '@service-cognition/client';
-  - |
-    import { PIPEDREAM_DISABLED } from '@service-cognition/client';
   - |
     import type { ConnectStep } from '@service-cognition/client';
   - |
     import type { ServerResponse } from '../../service-clients/service-cognition/client';
   - |
     import type { Connector } from '@service-cognition/generated/schemas/connector';
-  - |
-    import type { PipedreamCatalogResponse } from '@service-cognition/generated/schemas/pipedreamCatalogResponse';

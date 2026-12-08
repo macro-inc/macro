@@ -9,9 +9,9 @@ note: |-
   source counts, whether the connection is usable, and how to connect. The
   web shows that answer and asks the server what to open; it never picks a
   mechanism itself. So outside apps/web/src/lib/queries/connectors/:
-  - no call of a connector, MCP server or Pipedream method on
+  - no call of a connector or MCP server method on
     `cognitionApiServiceClient`;
-  - no import of the cognition client's connector, MCP server or Pipedream
+  - no import of the cognition client's connector or MCP server
     types, from the client or its generated schemas;
   - no reading of the `macro-connect` flag, by key or by `macroConnect`.
   Use the hook and mutations in lib/queries/connectors/ and the types they
@@ -25,7 +25,7 @@ ignores:
   - '**/*.test.tsx'
 utils:
   connector-name:
-    regex: (?i:pipedream|mcp|connector|macroconnect)|^(start|complete)?[Cc]onnect($|[A-Z_])|^(Add|Update)?Server(Request|Response)|^StartAuth
+    regex: (?i:mcp|connector|macroconnect)|^(start|complete)?[Cc]onnect($|[A-Z_])|^(Add|Update)?Server(Request|Response)|^StartAuth
   cognition-client-source:
     kind: string
     regex: ^['"](@service-cognition|(\.{1,2}/)+(.+/)?service-clients/service-cognition)/client(\.ts)?['"]$
@@ -54,7 +54,7 @@ rule:
           matches: cognition-client-source
     # The client's generated connector schemas.
     - kind: string
-      regex: service-cognition/generated/schemas/(pipedream|mcp|connect|addServer|updateServer|updateConnector|startAuth|serverResponse|catalog)
+      regex: service-cognition/generated/schemas/(mcp|connect|addServer|updateServer|updateConnector|startAuth|serverResponse|catalog)
       any:
         - inside:
             kind: import_statement

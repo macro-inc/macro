@@ -43,10 +43,8 @@ world and the recorded analytics through `window.onboardingFixture`, and change
 it in place with its `update` (the routines test streams suggestions in that
 way). Set `PROOF_DIR` to save that test's screenshots there.
 
-Connector logos under `public/connector-icons` are snapshots from Pipedream's
-public app directory. `../../../src/features/onboarding/tests/connector-icons.json` records each original page
-and image URL.
-The fixture uses these real logos locally, so browser tests need no image network
-access. Production uses verified featured metadata and each live directory
-response's `icon_url`. The fake flow is not proof of a working third-party OAuth
-grant or tool call; Slack release verification requires both against a real account.
+Connector logos under `public/connector-icons` are local browser fixtures, so
+browser tests need no image network access. Production uses each live catalog
+response's `iconUrl`, with bundled icons as fallbacks. The fake flow is not proof
+of a working third-party OAuth grant or tool call; Slack release verification
+requires both against a real account.

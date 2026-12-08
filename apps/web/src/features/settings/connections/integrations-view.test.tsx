@@ -82,7 +82,7 @@ vi.mock('./add-custom-mcp-dialog', () => ({ AddCustomMcpDialog: () => null }));
 vi.mock('./integration-items', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./integration-items')>();
   const item = (name: string, Actions: () => JSX.Element) => ({
-    id: name,
+    id: name.toLowerCase(),
     name,
     icon: null,
     description: `${name} description`,
@@ -235,7 +235,7 @@ function provideChannels() {
   setState({
     runs: [],
     entities: ['general', 'random'].map((name) => ({
-      id: name,
+      id: name.toLowerCase(),
       foreign_id: `C${name}`,
       source: 'slack',
       kind: 'channel',
@@ -403,6 +403,7 @@ describe('unified Integrations page', () => {
   it('lists custom servers first, then connected integrations, the rest and the catalog', () => {
     mocks.granolaConnected = true;
     mocks.connectors = [
+      connector({ type: 'app', slug: 'granola' }, 'Granola'),
       connector({ type: 'app', slug: 'posthog' }, 'PostHog'),
       CUSTOM_SERVER,
     ];
@@ -475,7 +476,6 @@ describe('unified Integrations page', () => {
     await waitFor(() =>
       expect(mocks.connect).toHaveBeenCalledWith({
         key: linear.key,
-        container: undefined,
       })
     );
   });
@@ -506,7 +506,6 @@ describe('unified Integrations page', () => {
     await waitFor(() =>
       expect(mocks.connect).toHaveBeenCalledWith({
         key: tools.key,
-        container: undefined,
       })
     );
   });
@@ -551,6 +550,7 @@ describe('unified Integrations page', () => {
   });
 
   it('filters every row by search', () => {
+    mocks.connectors = [connector({ type: 'app', slug: 'granola' }, 'Granola')];
     render(() => (
       <IntegrationsView
         onOpenEmailSettings={() => {}}
@@ -569,6 +569,7 @@ describe('unified Integrations page', () => {
   });
 
   it('returns from provider details to the list', () => {
+    mocks.connectors = [connector({ type: 'app', slug: 'slack' }, 'Slack')];
     render(() => (
       <IntegrationsView
         onOpenEmailSettings={() => {}}
