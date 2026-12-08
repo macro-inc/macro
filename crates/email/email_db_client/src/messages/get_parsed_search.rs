@@ -55,7 +55,7 @@ pub async fn get_parsed_search_message_by_id(
     let recipients_map =
         contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
 
-    let labels_map = PgLabelState(&mut *conn)
+    let labels_map = PgLabelState(&mut conn)
         .message_labels_in_bulk(&message_ids)
         .await?;
     let excluded = fetch_excluded_from_search(&mut *conn, &message_ids).await?;
@@ -135,7 +135,7 @@ pub async fn get_parsed_search_messages_by_thread_ids(
     let senders_map = contacts::get::get_senders_contacts_map(&mut *conn, &message_ids).await?;
     let recipients_map =
         contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
-    let labels_map = PgLabelState(&mut *conn)
+    let labels_map = PgLabelState(&mut conn)
         .message_labels_in_bulk(&message_ids)
         .await?;
     let excluded = fetch_excluded_from_search(&mut *conn, &message_ids).await?;
@@ -275,7 +275,7 @@ pub async fn get_parsed_search_messages_page_by_thread_id(
 
     let recipients_map = contacts::get::fetch_db_recipients_in_bulk(&mut *tx, &message_ids).await?;
 
-    let labels_map = PgLabelState(&mut *tx)
+    let labels_map = PgLabelState(&mut tx)
         .message_labels_in_bulk(&message_ids)
         .await?;
     let excluded = fetch_excluded_from_search(&mut *tx, &message_ids).await?;

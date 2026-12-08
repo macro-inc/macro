@@ -119,7 +119,7 @@ pub async fn get_parsed_message_by_id(
     let recipients_map =
         contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
 
-    let labels_map = PgLabelState(&mut *conn)
+    let labels_map = PgLabelState(&mut conn)
         .message_labels_in_bulk(&message_ids)
         .await?;
 
@@ -187,7 +187,7 @@ pub async fn get_parsed_messages_by_id_batch(
     let recipients_map =
         contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
 
-    let labels_map = PgLabelState(&mut *conn)
+    let labels_map = PgLabelState(&mut conn)
         .message_labels_in_bulk(&message_ids)
         .await?;
 
@@ -295,7 +295,7 @@ pub async fn get_paginated_parsed_messages_by_thread_id(
     let recipients_map =
         contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
 
-    let labels_map = PgLabelState(&mut *conn)
+    let labels_map = PgLabelState(&mut conn)
         .message_labels_in_bulk(&message_ids)
         .await?;
 
