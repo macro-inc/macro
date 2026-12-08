@@ -106,12 +106,21 @@ test.describe('CRM phone country picker (en-US default)', () => {
 
     await expect(input).toBeFocused();
 
-    // Verify Tab order: picker trigger -> number field -> Save.
-    await trigger.focus();
+    // Verify full Tab cycle with no extra wrapper stop:
+    // Phone field -> Save -> Country picker -> Phone field, and Shift+Tab back.
+    await page.keyboard.press('Tab');
+    await expect(save).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(trigger).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(input).toBeFocused();
     await page.keyboard.press('Tab');
+    await expect(save).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
     await expect(save).toBeFocused();
 
     // Enter opens picker; typing filters; Escape closes only the picker and returns focus to number field.

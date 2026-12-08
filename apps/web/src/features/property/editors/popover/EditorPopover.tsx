@@ -147,6 +147,10 @@ export function EditorPopover(props: EditorPopoverProps) {
     <Dropdown.Content
       portalScope={props.portalScope}
       mount={props.mount}
+      // Keep the menu container itself out of Tab order so FocusScope wraps
+      // directly between the editor's first and last controls instead of
+      // stopping on the wrapper div.
+      tabIndex={-1}
       class={cn(
         'max-h-96 overflow-hidden flex flex-col w-full max-w-70 p-0 text-sm',
         isInsideHoverCard && 'z-nested-action-menu!',
