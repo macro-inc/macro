@@ -106,6 +106,9 @@ pub enum InboxLifecycleEffect {
     GmailHistory {
         work: super::gmail_history::HistoryWork,
     },
+    GmailHistoryBatch {
+        work: Vec<super::gmail_history::HistoryWork>,
+    },
     /// Remove only subscriptions reserved for this binding. Missing/revoked
     /// credentials are terminal cleanup outcomes; transient failures retry.
     CleanupMicrosoftWatches {
@@ -139,6 +142,7 @@ impl InboxLifecycleEffect {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::GmailHistory { .. } => "gmail_history",
+            Self::GmailHistoryBatch { .. } => "gmail_history_batch",
             Self::CleanupMicrosoftWatches { .. } => "cleanup_microsoft_watches",
             Self::RevokeMicrosoftGrant { .. } => "revoke_microsoft_grant",
             Self::DisconnectImap { .. } => "disconnect_imap",
