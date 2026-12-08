@@ -224,6 +224,7 @@ deny = [
     "agent_loop",                # GenAI span tests
     "agent_git_integration_tests", # Repo create span tests only (dev-dependency)
     "agent_mailbox_cli",         # Standalone CLI logs to stderr and keeps credential handoff on stdout
+    "ai_billing_cli",            # Standalone CLI logs to stderr to preserve result stdout
     "agent_harness_service",     # Code-execution trace parenting tests only (dev-dependency)
     "agent_session_core",             # GenAI span tests
     "agent_session_inbound",     # Session route trace-context tests only (dev-dependency)
