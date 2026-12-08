@@ -52,11 +52,11 @@ impl MacroApiTokenMinter for SignedMacroApiTokens {
                 .mint_for_agent(
                     &user,
                     usize::try_from(seconds)?,
-                    Some(bot_id::MACRO_AI_BOT_ID.as_uuid()),
-                    caller.via().map(str::to_owned),
-                    None,
-                    None,
-                    None,
+                    agent_egress_outbound::macro_mcp::AgentMint {
+                        agent_id: Some(bot_id::MACRO_AI_BOT_ID.as_uuid()),
+                        agent_via: caller.via().map(str::to_owned),
+                        ..Default::default()
+                    },
                 )
                 .await?;
             Ok(MintedAccessToken {

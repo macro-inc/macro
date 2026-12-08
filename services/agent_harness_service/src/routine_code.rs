@@ -11,7 +11,7 @@ use std::{
 };
 
 use agent_code_mode_core::symbol_reference;
-use agent_egress_outbound::macro_mcp::MacroApiTokenSigner;
+use agent_egress_outbound::macro_mcp::{MacroApiTokenSigner, RoutineMint};
 use agent_loop::structured_output::{DynamicSchema, dynamic_structured_completion};
 use agent_loop::{Message, PredefinedModel};
 use code_execution_core::{
@@ -111,11 +111,13 @@ impl RoutineCredentials for MacroApiTokenSigner {
             .mint_for_routine(
                 owner,
                 TOKEN_LIFETIME_SECONDS,
-                agent_id,
-                routine_id,
-                run,
-                cascade,
-                scope,
+                RoutineMint {
+                    agent_id,
+                    routine_id,
+                    run,
+                    cascade,
+                    scope,
+                },
             )
             .await?)
     }
