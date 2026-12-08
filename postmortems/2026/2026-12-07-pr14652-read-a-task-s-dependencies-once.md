@@ -32,12 +32,12 @@ source: written
 
 # fix(tasks): read a task's dependencies once and batch them per sync page
 
-[#14652](https://github.com/macro-inc/macro/pull/14652), merged YYYY-MM-DD.
+[#14652](https://github.com/macro-inc/macro/pull/14652), merged 2026-12-08.
 
 ## Symptom
 
 Opening a task took about twice as long as before task dependencies shipped
-(local warm open: 440 ms before, 889 ms after, 510 ms with this fix; dev
+(local warm open: 440 ms before, 889 ms after, 466 ms with this fix; dev
 p50 2.8 s, p95 10 s). The
 background Soup sync stream that runs while a task is open also slowed
 (dev stream p50 12.8 s to 25.2 s).
