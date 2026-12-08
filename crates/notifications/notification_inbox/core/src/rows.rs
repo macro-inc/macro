@@ -533,6 +533,7 @@ fn place_event(notification: &FeedNotification, now: DateTime<Utc>) -> Option<(S
         | NotifEvent::ExternalChatMessage(_)
         | NotifEvent::ChannelAccessRequested(_)
         | NotifEvent::RoutineRunFinished(_)
+        | NotifEvent::RoutineRunsNotStarted(_)
         | NotifEvent::AgentSignInExpiry(_)
         | NotifEvent::ComputerSetup(_) => return None,
         // Channel activity and discussions are placed by their own rules; on

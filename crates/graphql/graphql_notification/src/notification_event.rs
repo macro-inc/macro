@@ -41,7 +41,8 @@ use model_notifications::{
     InboxReauthRequiredMetadata, InviteToTeamMetadata, MentionedInDocumentCommentMetadata,
     NewEmailMetadata, NotifEvent, NotificationDocumentSubType, PingMetadata, ReminderMetadata,
     RepliedToDocumentCommentThreadMetadata, RoutineRunFinishedMetadata, RoutineRunOutcome,
-    RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
+    RoutineRunsNotStartedMetadata, RuntimeAccessRemovedMetadata, StoppedAgent,
+    TaskAssignedMetadata,
 };
 
 /// GraphQL channel type used by notification metadata.
@@ -836,6 +837,37 @@ impl GraphqlRoutineRunFinishedMetadata {
     }
 }
 
+/// GraphQL wrapper for a routine's refused triggers.
+pub struct GraphqlRoutineRunsNotStartedMetadata(RoutineRunsNotStartedMetadata);
+
+/// A cycle or a cascade limit kept a routine from starting.
+#[Object]
+impl GraphqlRoutineRunsNotStartedMetadata {
+    /// Routine id.
+    async fn routine_id(&self) -> ID {
+        ID(self.0.routine_id.to_string())
+    }
+
+    /// Routine name.
+    async fn routine_name(&self) -> &str {
+        &self.0.routine_name
+    }
+
+    /// Why it wasn't started: cycle, depth, fan_out, cascade_size or
+    /// automated_budget.
+    async fn reason(&self) -> String {
+        serde_json::to_value(self.0.reason)
+            .ok()
+            .and_then(|value| value.as_str().map(str::to_owned))
+            .unwrap_or_default()
+    }
+
+    /// The "Not started" history record, which opens the run's chain.
+    async fn run_id(&self) -> ID {
+        ID(self.0.run_id.to_string())
+    }
+}
+
 /// The coding agent a Macro computer signs in to an account for.
 #[derive(Clone, Copy, Debug, Eq, Enum, PartialEq)]
 pub enum GraphqlAgentProvider {
@@ -1622,6 +1654,8 @@ pub enum GraphqlNotifEvent {
     ChannelAccessRequested(GraphqlChannelAccessRequestedMetadata),
     /// Finished routine run metadata.
     RoutineRunFinished(GraphqlRoutineRunFinishedMetadata),
+    /// Refused routine trigger metadata.
+    RoutineRunsNotStarted(GraphqlRoutineRunsNotStartedMetadata),
     /// Agent sign-in expiry metadata.
     AgentSignInExpiry(GraphqlAgentSignInExpiryMetadata),
     /// Computer setup metadata.
@@ -1694,6 +1728,9 @@ impl From<NotifEvent> for GraphqlNotifEvent {
             NotifEvent::NewEmail(metadata) => Self::NewEmail(GraphqlNewEmailMetadata(metadata)),
             NotifEvent::RoutineRunFinished(metadata) => {
                 Self::RoutineRunFinished(GraphqlRoutineRunFinishedMetadata(metadata))
+            }
+            NotifEvent::RoutineRunsNotStarted(metadata) => {
+                Self::RoutineRunsNotStarted(GraphqlRoutineRunsNotStartedMetadata(metadata))
             }
             NotifEvent::AgentSignInExpiry(metadata) => {
                 Self::AgentSignInExpiry(GraphqlAgentSignInExpiryMetadata(metadata))

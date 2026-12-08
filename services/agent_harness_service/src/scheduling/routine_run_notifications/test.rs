@@ -137,3 +137,41 @@ async fn a_run_refused_for_a_disconnected_app_names_the_apps_to_reconnect() {
     );
     assert_eq!(sent[0]["build_apns"], json!(null), "no phone push");
 }
+
+/// A refused trigger the repository says to tell its owner about becomes one
+/// inbox notification naming the routine, the reason and the record.
+#[tokio::test]
+async fn a_refused_trigger_notifies_its_owner_in_the_inbox_only() {
+    let ingress = Arc::new(CapturingIngress::default());
+    let tracker = TaskTracker::new();
+    let notifications = RoutineRunNotifications::new(Arc::clone(&ingress), tracker.clone());
+    let record = uuid::Uuid::from_u128(7);
+    notifications.trigger_refused(scheduled_action_core::cascade::RefusalNotice {
+        routine_id: uuid::Uuid::nil(),
+        routine_name: "Triage inbox".to_string(),
+        owner: OWNER.to_string(),
+        reason: scheduled_action_core::cascade::BlockReason::Cycle,
+        record_id: record,
+    });
+    tracker.close();
+    tracker.wait().await;
+
+    let sent = ingress.0.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    let request = &sent[0];
+    assert_eq!(request["req"]["recipient_ids"], json!([OWNER]));
+    assert_eq!(
+        request["req"]["notification"]["tag"],
+        "routine_runs_not_started"
+    );
+    assert_eq!(
+        request["req"]["notification"]["content"],
+        json!({
+            "routineId": uuid::Uuid::nil(),
+            "routineName": "Triage inbox",
+            "reason": "cycle",
+            "runId": record,
+        })
+    );
+    assert_eq!(request["build_apns"], json!(null), "no phone push");
+}

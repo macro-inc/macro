@@ -311,7 +311,10 @@ impl EventRunRepository for PgEventRunRepo {
         Ok(u16::try_from(count).unwrap_or(limit))
     }
 
-    async fn record_blocked(&self, blocked: BlockedTrigger) -> Result<(), Report> {
+    async fn record_blocked(
+        &self,
+        blocked: BlockedTrigger,
+    ) -> Result<Option<scheduled_action_core::cascade::RefusalNotice>, Report> {
         crate::pg_cascade::record_blocked(&self.pool, blocked).await
     }
 

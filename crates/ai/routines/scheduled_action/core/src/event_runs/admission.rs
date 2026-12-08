@@ -21,6 +21,7 @@ pub struct EventAdmissionService<R, A, D> {
     page_size: PageSize,
     limits: CascadeLimits,
     sessions: Arc<dyn CorrelationCascades>,
+    observer: Arc<dyn crate::ports::RoutineRunObserver>,
 }
 
 impl<R, A, D> EventAdmissionService<R, A, D> {
@@ -32,6 +33,7 @@ impl<R, A, D> EventAdmissionService<R, A, D> {
             page_size,
             limits: CascadeLimits::DEFAULT,
             sessions: Arc::new(UnknownCorrelations),
+            observer: Arc::new(()),
         }
     }
 
@@ -46,6 +48,13 @@ impl<R, A, D> EventAdmissionService<R, A, D> {
     #[must_use]
     pub fn with_automated_budget(mut self, budget: AutomatedRunBudget) -> Self {
         self.limits.automated = budget;
+        self
+    }
+
+    /// Tell `observer` about refusals their owners should hear of.
+    #[must_use]
+    pub fn with_observer(mut self, observer: Arc<dyn crate::ports::RoutineRunObserver>) -> Self {
+        self.observer = observer;
         self
     }
 
@@ -319,7 +328,8 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
             cascade.depth = parent.map(|parent| parent.depth()),
             "a cascade limit kept a trigger from starting a routine"
         );
-        self.repository
+        let notice = self
+            .repository
             .record_blocked(BlockedTrigger {
                 action_id,
                 reason,
@@ -330,6 +340,9 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
                 at: Utc::now(),
             })
             .await?;
+        if let Some(notice) = notice {
+            self.observer.trigger_refused(notice);
+        }
         Ok(match reason {
             BlockReason::AutomatedBudget => CandidateOutcome::OverBudget,
             reason => CandidateOutcome::Blocked(reason),

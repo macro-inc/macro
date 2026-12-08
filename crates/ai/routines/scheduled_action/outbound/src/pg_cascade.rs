@@ -14,7 +14,7 @@ use tracing::Instrument;
 
 use scheduled_action_core::cascade::{
     BlockReason, CascadeAdmission, CascadeLimits, CascadeVia, CausedBy, ChainRoutine, ChainRun,
-    RunChain, counted,
+    RefusalNotice, RunChain, counted,
 };
 use scheduled_action_core::event_runs::BlockedTrigger;
 use scheduled_action_core::models::{ActionExecutionRecord, BlockedRun};
@@ -201,7 +201,10 @@ fn blocked_run(blocked: &BlockedTrigger, count: u32) -> BlockedRun {
 /// run, routine and reason, folding later refusals (a redelivered event is
 /// counted once) and one history record with that row's id; with none, one
 /// history record per routine per hour that counts them.
-pub(crate) async fn record_blocked(pool: &PgPool, blocked: BlockedTrigger) -> Result<(), Report> {
+pub(crate) async fn record_blocked(
+    pool: &PgPool,
+    blocked: BlockedTrigger,
+) -> Result<Option<RefusalNotice>, Report> {
     let mut tx = pool.begin().await?;
     let event_id = blocked
         .event
@@ -215,7 +218,7 @@ pub(crate) async fn record_blocked(pool: &PgPool, blocked: BlockedTrigger) -> Re
             blocked.at,
             blocked_run(&blocked, 1),
         );
-        sqlx::query!(
+        let inserted = sqlx::query_scalar!(
             r#"
             INSERT INTO action_execution_record
                 (id, action_id, resource_id, start_time, end_time, is_success, result, created_at)
@@ -226,16 +229,21 @@ pub(crate) async fn record_blocked(pool: &PgPool, blocked: BlockedTrigger) -> Re
                     action_execution_record.result, '{blocked,count}',
                     to_jsonb(COALESCE((action_execution_record.result #>> '{blocked,count}')::int, 1) + 1))
             WHERE action_execution_record.action_id = EXCLUDED.action_id
+            RETURNING (xmax = 0) AS "inserted!"
             "#,
             id,
             blocked.action_id,
             blocked.at,
             without_nul(record.result),
         )
-        .execute(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
+        let notice = match inserted {
+            Some(true) => notify_once(&mut tx, &blocked, id).await?,
+            _ => None,
+        };
         tx.commit().await?;
-        return Ok(());
+        return Ok(notice);
     };
     let folded = sqlx::query!(
         r#"
@@ -266,7 +274,7 @@ pub(crate) async fn record_blocked(pool: &PgPool, blocked: BlockedTrigger) -> Re
     let Some(folded) = folded else {
         // A redelivery of the event folded last: counted already.
         tx.rollback().await?;
-        return Ok(());
+        return Ok(None);
     };
     let count = u32::try_from(folded.blocked_count)
         .unwrap_or_default()
@@ -306,8 +314,40 @@ pub(crate) async fn record_blocked(pool: &PgPool, blocked: BlockedTrigger) -> Re
         .execute(&mut *tx)
         .await?;
     }
+    let notice = if folded.inserted {
+        notify_once(&mut tx, &blocked, folded.id).await?
+    } else {
+        None
+    };
     tx.commit().await?;
-    Ok(())
+    Ok(notice)
+}
+
+/// A new refusal record's notice for its owner, unless they were told of
+/// one for this routine in the last day: the routine row keeps when.
+async fn notify_once(
+    tx: &mut PgConnection,
+    blocked: &BlockedTrigger,
+    record_id: Uuid,
+) -> Result<Option<RefusalNotice>, Report> {
+    let routine = sqlx::query!(
+        r#"
+        UPDATE scheduled_action SET refusal_notified_at = now()
+        WHERE id = $1
+          AND (refusal_notified_at IS NULL OR refusal_notified_at < now() - interval '24 hours')
+        RETURNING name, owner
+        "#,
+        blocked.action_id,
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    Ok(routine.map(|routine| RefusalNotice {
+        routine_id: blocked.action_id,
+        routine_name: routine.name,
+        owner: routine.owner,
+        reason: blocked.reason,
+        record_id,
+    }))
 }
 
 /// A chain's rows in creation order: one bounded read of the chain's index.
