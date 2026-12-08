@@ -169,9 +169,7 @@ async fn create(args: CreateArgs, ctx: SeedCliContext) -> anyhow::Result<()> {
         document.owner, document.document_id, document.document_version_id
     );
 
-    ctx.s3
-        .upload_file(&key, &args.file_path.to_string_lossy())
-        .await?;
+    ctx.s3.upload_file(&key, &args.file_path).await?;
 
     println!(
         "Created document '{}' with id {}",
@@ -265,7 +263,7 @@ pub(crate) async fn seed_from_file_ref(
                     document.owner, document.document_id, document.document_version_id
                 );
 
-                match ctx.s3.upload_file(&key, &file_path.to_string_lossy()).await {
+                match ctx.s3.upload_file(&key, &file_path).await {
                     Ok(()) => {
                         println!("Seeded document '{}' with id {}", row.document_name, doc_id);
                         created += 1;

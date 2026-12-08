@@ -124,7 +124,7 @@ pub struct AccountArg {
 }
 
 impl GmailArgs {
-    /// Action and target label for interactive confirmation prompts, or `None` for read-only / daemon commands.
+    /// Action and target label for interactive confirmation prompts, or `None` for read-only commands.
     pub fn mutation_prompt(&self) -> Option<(String, String)> {
         match &self.command {
             GmailCommand::Seed(args) => Some((
@@ -138,7 +138,14 @@ impl GmailArgs {
                 "delete ALL messages in Gmail test mailbox".to_owned(),
                 args.account.to_string(),
             )),
-            GmailCommand::Status(_) | GmailCommand::Forward(_) => None,
+            GmailCommand::Forward(args) => Some((
+                format!(
+                    "ensure Pub/Sub subscription {} and forward Gmail notifications",
+                    args.subscription
+                ),
+                args.target.to_string(),
+            )),
+            GmailCommand::Status(_) => None,
         }
     }
 

@@ -659,7 +659,7 @@ async fn seed_documents(
             );
             let path = files_dir.join(file);
             ctx.s3
-                .upload_file(&s3_key, &path.to_string_lossy())
+                .upload_file(&s3_key, &path)
                 .await
                 .with_context(|| format!("uploading {}", path.display()))?;
             ctx.db

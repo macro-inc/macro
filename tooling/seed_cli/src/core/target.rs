@@ -329,6 +329,39 @@ pub fn resolve_local_database_url(raw: &str) -> Result<Url, TargetRefusal> {
         });
     }
 
+    if parsed.fragment().is_some() {
+        return Err(TargetRefusal::InvalidUrl {
+            var: "DATABASE_URL",
+            reason: "URL fragments are not supported".to_owned(),
+        });
+    }
+
+    // SQLx honors libpq query parameters (e.g. `?host=`, `?dbname=`, `?user=`)
+    // that override the URL authority after URL parsing. Reject any parameter
+    // that could redirect the connection away from the validated local target,
+    // while keeping harmless options such as `sslmode` or `application_name`.
+    for (key, _) in parsed.query_pairs() {
+        let lower = key.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "host"
+                | "hostaddr"
+                | "dbname"
+                | "database"
+                | "user"
+                | "port"
+                | "service"
+                | "passfile"
+                | "pgpassfile"
+                | "target_session_attrs"
+        ) {
+            return Err(TargetRefusal::InvalidUrl {
+                var: "DATABASE_URL",
+                reason: format!("target-overriding query parameter {key:?} is not allowed"),
+            });
+        }
+    }
+
     let is_local_host = is_local_or_docker_host(parsed.host(), &["postgres"]);
     let username = parsed.username().to_owned();
     let database = parsed.path().trim_start_matches('/').to_owned();
@@ -501,6 +534,7 @@ mod test {
     fn resolve_local_database_url_accepts_loopback_and_compose_hosts() {
         for url in [
             "postgres://user:password@localhost:5432/macrodb",
+            "postgres://user:password@localhost:5432/macrodb?sslmode=disable",
             "postgresql://user:password@localhost:31000/macrodb",
             "postgres://user:password@127.0.0.1:5432/macrodb",
             "postgres://user:password@[::1]:5432/macrodb",
@@ -519,6 +553,14 @@ mod test {
             "postgres://user:secret@macro-db-prod.example.com:5432/macrodb",
             "postgres://macrouser:secret@localhost:5432/macrodb",
             "postgres://user:secret@localhost:5432/production",
+            "postgres://user:secret@localhost:5432/macrodb?host=remote.example.com",
+            "postgres://user:secret@localhost:5432/macrodb?HOST=remote.example.com",
+            "postgres://user:secret@localhost:5432/macrodb?hostaddr=10.0.0.1",
+            "postgres://user:secret@localhost:5432/macrodb?dbname=production",
+            "postgres://user:secret@localhost:5432/macrodb?user=macrouser",
+            "postgres://user:secret@localhost:5432/macrodb?port=6432",
+            "postgres://user:secret@localhost:5432/macrodb?service=prod",
+            "postgres://user:secret@localhost:5432/macrodb#frag",
             "mysql://user:secret@localhost:3306/macrodb",
             "not-a-url",
         ] {

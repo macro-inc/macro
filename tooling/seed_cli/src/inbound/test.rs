@@ -184,7 +184,7 @@ fn parse_gmail_subcommands_enforces_test_account_and_local_webhook() {
     .unwrap();
     match &forward.command {
         EntityCommand::Gmail(args) => {
-            assert!(args.mutation_prompt().is_none());
+            assert!(args.mutation_prompt().is_some());
             match &args.command {
                 GmailCommand::Forward(f) => {
                     assert_eq!(f.target.as_str(), "http://email-service:8080/gmail/webhook");
