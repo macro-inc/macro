@@ -15,7 +15,7 @@ use connectors_core::discovery::Catalog;
 use connectors_core::models::{
     ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
 };
-use connectors_core::ports::{GrantState, OverlayCatalog, Source, SourceKind};
+use connectors_core::ports::{ConnectV2FlagReader, GrantState, OverlayCatalog, Source, SourceKind};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
@@ -106,6 +106,13 @@ impl FakeConnection {
     /// Its grant no longer works.
     pub fn needs_reauth(mut self) -> Self {
         self.grant = GrantState::Dead;
+        self
+    }
+
+    /// Its grant works but a call was refused for a scope it lacks:
+    /// connecting again steps it up.
+    pub fn needing_more_access(mut self) -> Self {
+        self.grant = GrantState::NeedsScope;
         self
     }
 
@@ -200,7 +207,9 @@ impl FakeAccounts {
 pub struct FakeConnectors {
     store: SharedStore,
     pipedream_apps: HashSet<ConnectorId>,
+    connector_apps: HashMap<ConnectorId, Surfaces>,
     overlays: Vec<(ConnectorId, ServerUrl)>,
+    flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
     held: Vec<(MacroUserIdStr<'static>, FakeConnection)>,
     unreachable: Vec<MacroUserIdStr<'static>>,
 }
@@ -214,6 +223,27 @@ impl FakeConnectors {
     /// `slug` is in Pipedream's directory.
     pub fn with_catalog_app(mut self, slug: &str) -> Self {
         self.pipedream_apps.insert(app(slug));
+        self
+    }
+
+    /// The connector service (ConnectV2) serves `slug`, with API access
+    /// when `api`.
+    pub fn with_connector_app(mut self, slug: &str, api: bool) -> Self {
+        self.connector_apps
+            .insert(app(slug), Surfaces::new(true, api));
+        self
+    }
+
+    /// The `connect-v2` rollout is on for `user`.
+    pub fn with_connect_v2_enabled(mut self, user: &MacroUserIdStr<'static>) -> Self {
+        self.flags.insert(user.clone(), Ok(true));
+        self
+    }
+
+    /// Reading the `connect-v2` flag for `user` fails.
+    pub fn with_connect_v2_flag_failing(mut self, user: &MacroUserIdStr<'static>) -> Self {
+        self.flags
+            .insert(user.clone(), Err("the flag service is down".to_owned()));
         self
     }
 
@@ -282,10 +312,16 @@ impl FakeConnectors {
             Arc::new(source(SourceKind::Native, HashMap::new())),
             Arc::new(source(SourceKind::GithubLink, github_supported)),
             Arc::new(source(SourceKind::Pipedream, pipedream_supported)),
+            Arc::new(source(SourceKind::ConnectV2, self.connector_apps.clone())),
         ];
         let servers = Arc::new(source(SourceKind::Native, HashMap::new()));
 
-        Connectors::new(sources, Some(servers), FakeOverlays(overlays))
+        Connectors::new(
+            sources,
+            Some(servers),
+            FakeConnectV2Flag(self.flags.clone()),
+            FakeOverlays(overlays),
+        )
     }
 
     /// The services and an empty catalog for testing routes without a hosted directory.
@@ -316,6 +352,7 @@ impl FakeConnectors {
         connection: &FakeConnection,
         pipedream_apps: &mut HashSet<ConnectorId>,
     ) -> FakeRow {
+        let flagged = matches!(self.flags.get(user), Some(Ok(true)));
         let (source, key, api) = match &connection.key {
             FakeKey::Server(url) => (
                 SourceKind::Native,
@@ -325,10 +362,16 @@ impl FakeConnectors {
             FakeKey::App(slug) => {
                 let app = app(slug);
                 let overlay = self.overlays.iter().find(|(overlaid, _)| *overlaid == app);
+                let served = flagged.then(|| self.connector_apps.get(&app)).flatten();
                 match overlay {
                     _ if app == ConnectorId::github() => {
                         (SourceKind::GithubLink, ConnectorKey::App(app), false)
                     }
+                    _ if served.is_some() => (
+                        SourceKind::ConnectV2,
+                        ConnectorKey::App(app),
+                        served.is_some_and(|surfaces| surfaces.api()),
+                    ),
                     Some((_, url)) => {
                         (SourceKind::Native, ConnectorKey::Server(url.clone()), false)
                     }
@@ -366,6 +409,21 @@ fn app(slug: &str) -> ConnectorId {
 
 fn server_url(url: &str) -> ServerUrl {
     ServerUrl::parse(url).unwrap_or_else(|error| panic!("fake set-up: {error}"))
+}
+
+/// The `connect-v2` flag as set up; unset users are off.
+pub(crate) struct FakeConnectV2Flag(
+    pub(crate) HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
+);
+
+impl ConnectV2FlagReader for FakeConnectV2Flag {
+    async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
+        match self.0.get(user) {
+            Some(Ok(on)) => Ok(*on),
+            Some(Err(message)) => Err(rootcause::report!("{message}")),
+            None => Ok(false),
+        }
+    }
 }
 
 /// The overlay table as set up.

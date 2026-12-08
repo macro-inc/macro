@@ -210,6 +210,7 @@ export const cognitionExcluded = [
   'addConnectorServer',
   'browseConnectorCatalog',
   'completeConnectorConnect',
+  'finishConnectorCallback',
   'connectorOauthCallback',
   'connectorOauthClientMetadata',
   'listConnectors',

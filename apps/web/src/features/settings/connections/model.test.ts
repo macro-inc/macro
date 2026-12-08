@@ -90,6 +90,7 @@ describe('toConnectionsModel', () => {
         appSlug: 'stripe',
         status: 'off',
         importAvailable: false,
+        needsMoreAccess: false,
       },
       {
         kind: 'server',
