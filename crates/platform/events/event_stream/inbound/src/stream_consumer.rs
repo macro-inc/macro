@@ -198,6 +198,11 @@ where
         // Before decoding: a poison record still moves its partition on.
         let backfill = fill.consumed(topic, partition, offset);
         fill.settle(feed);
+        // A switch turned off acts at once on records already fetched; the
+        // next tick unassigns the topic.
+        if !switches.consumes(topic) {
+            continue;
+        }
         // The publisher's context, handed on rather than spanned here: every
         // process reads every record, and most reach no stream.
         let trace = kafka_util::record_trace_context(kafka_message);
