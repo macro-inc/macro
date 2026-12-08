@@ -466,7 +466,7 @@ fn the_roll_out_publishes_waits_for_staging_then_sets_both_families_with_only_th
         calls(temp.path()),
         [
             format!(
-                "--env dev images publish --version {VERSION} --manifest {} --by https://example.invalid/run/1|key=operator-key|doppler=none",
+                "--env dev images publish --version {VERSION} --manifest {} --by https://example.invalid/run/1 --yes|key=operator-key|doppler=none",
                 manifest.display()
             ),
             format!(
