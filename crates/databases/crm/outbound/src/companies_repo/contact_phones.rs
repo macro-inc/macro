@@ -65,7 +65,13 @@ impl ContactPhonesRepository for CompaniesRepositoryImpl {
         phones: &[PhoneNumber],
         include_hidden: bool,
     ) -> Result<Option<Vec<ContactPhone>>, CrmError> {
-        let numbers: Vec<String> = phones.iter().map(ToString::to_string).collect();
+        let mut numbers: Vec<String> = Vec::with_capacity(phones.len());
+        for phone in phones {
+            let text = phone.to_string();
+            if !numbers.contains(&text) {
+                numbers.push(text);
+            }
+        }
         let mut tx = self.pool.begin().await.map_err(storage)?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(tx.as_mut())
@@ -99,11 +105,24 @@ impl ContactPhonesRepository for CompaniesRepositoryImpl {
         .execute(tx.as_mut())
         .await
         .map_err(storage)?;
+        // Stamp each number in the caller's order using the transaction's now()
+        // so editing one in place does not move it behind older rows when reads
+        // sort by (created_at, phone). Kept rows preserve their original source.
         sqlx::query!(
             r#"
-            INSERT INTO crm_contact_phones (contact_id, phone, source)
-            SELECT $1, phone, $3 FROM UNNEST($2::text[]) AS phone
-            ON CONFLICT (contact_id, phone) DO NOTHING
+            WITH base AS (
+                SELECT GREATEST(
+                    now(),
+                    COALESCE(
+                        (SELECT MAX(created_at) FROM crm_contact_phones WHERE contact_id = $1),
+                        '-infinity'::timestamptz
+                    )
+                ) AS at
+            )
+            INSERT INTO crm_contact_phones (contact_id, phone, source, created_at)
+            SELECT $1, item.phone, $3, (SELECT at FROM base) + item.ord * INTERVAL '1 microsecond'
+            FROM UNNEST($2::text[]) WITH ORDINALITY AS item(phone, ord)
+            ON CONFLICT (contact_id, phone) DO UPDATE SET created_at = EXCLUDED.created_at
             "#,
             contact_id,
             &numbers,
@@ -145,12 +164,28 @@ impl ContactPhonesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(storage)?;
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
+        // Place appended rows after any existing rows for each contact, in
+        // caller order, so rapid appends stay behind earlier entries.
         let added = sqlx::query!(
             r#"
-            INSERT INTO crm_contact_phones (contact_id, phone, source)
-            SELECT n.contact_id, n.phone, $4
-            FROM UNNEST($2::uuid[], $3::text[]) AS n(contact_id, phone)
+            WITH existing AS MATERIALIZED (
+                SELECT contact_id, MAX(created_at) AS max_created_at
+                FROM crm_contact_phones
+                WHERE contact_id = ANY($2::uuid[])
+                GROUP BY contact_id
+            )
+            INSERT INTO crm_contact_phones (contact_id, phone, source, created_at)
+            SELECT
+                n.contact_id,
+                n.phone,
+                $4,
+                GREATEST(
+                    now(),
+                    COALESCE(e.max_created_at, '-infinity'::timestamptz)
+                ) + n.ord * INTERVAL '1 microsecond'
+            FROM UNNEST($2::uuid[], $3::text[]) WITH ORDINALITY AS n(contact_id, phone, ord)
             JOIN crm_contacts ct ON ct.id = n.contact_id AND ct.team_id = $1
+            LEFT JOIN existing e ON e.contact_id = n.contact_id
             WHERE $5 OR (ct.hidden = FALSE AND NOT EXISTS (
                 SELECT 1 FROM crm_companies co WHERE co.id = ct.company_id AND co.hidden
             ))
