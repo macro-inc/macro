@@ -1,0 +1,36 @@
+infra/stacks/agent-harness-service/connector_client.ts
+  s_7ad773ccf16106::t_8089d97cbed57f 1-418
+  s_a253c09212d99d::t_6f7bf9d6148444 419-450
+infra/package.json
+  s_a253c09212d99d::t_f35e649ab83dc7 12,17
+infra/stacks/agent-harness-service/Pulumi.dev.yaml
+  s_a253c09212d99d::t_8d6f292513cd93 9-13
+infra/stacks/agent-harness-service/connector_client.test.ts
+  s_a253c09212d99d::t_41e5ca27fc112a 1-238
+infra/stacks/agent-harness-service/index.ts
+  s_a253c09212d99d::t_1237c37ad6608e 17-20,270-307
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5ee29b2e947313b421eea401e052bfab3486caba",
+  "prompts": {},
+  "sessions": {
+    "s_7ad773ccf16106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6b094558-caf1-4f25-a7f6-2bd087693339",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_a253c09212d99d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe3395d8-be73-4565-87b9-495a0fd7b5b4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
