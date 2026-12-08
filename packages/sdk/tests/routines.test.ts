@@ -831,8 +831,7 @@ test('a run started by another names that run, a refused trigger says why, and t
         runs: [
           {
             id: 'row-1',
-            routine_id: 'routine-1',
-            owner: 'macro|dana@example.test',
+            others: true,
             run_id: 'run-2',
             parent_run_id: 'run-a',
             parent_routine_id: 'routine-a',
@@ -843,6 +842,7 @@ test('a run started by another names that run, a refused trigger says why, and t
             created_at: '2026-12-07T10:00:00Z',
           },
         ],
+        hidden_runs: 3,
       });
     },
     { preconnect: originalFetch.preconnect },
@@ -861,10 +861,14 @@ test('a run started by another names that run, a refused trigger says why, and t
   expect(requests.at(-1)).toBe(
     '/scheduled-actions/routine-1/runs/run-2/cascade',
   );
-  expect(chain.map((run) => run.routine.id)).toEqual(['routine-a', 'routine-1']);
-  expect(chain[0].routineName).toBe('Triage');
-  expect(chain[1].owner?.id).toBe('macro|dana@example.test');
-  expect(chain[1].startedBy?.id).toBe('run-a');
+  expect(chain.runs.map((run) => run.routine?.id)).toEqual([
+    'routine-a',
+    undefined,
+  ]);
+  expect(chain.runs[0].routineName).toBe('Triage');
+  expect(chain.runs[1].others).toBe(true);
+  expect(chain.runs[1].startedBy?.id).toBe('run-a');
+  expect(chain.hiddenRuns).toBe(3);
 });
 
 test('a refused launch from a run throws a typed cascade error', async () => {

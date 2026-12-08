@@ -71,10 +71,6 @@ pub(crate) struct PathCheckOutputs {
     pub(crate) i18n_changed: JobOutput<Flag>,
     /// Whether the database grid browser tests' surfaces changed.
     pub(crate) database_grid_changed: JobOutput<Flag>,
-    /// Whether the event details browser tests' surfaces changed.
-    pub(crate) calendar_details_changed: JobOutput<Flag>,
-    /// Whether the agent screen browser tests' surfaces changed.
-    pub(crate) agent_screen_changed: JobOutput<Flag>,
     /// Whether the presentation editor browser tests' inputs changed.
     pub(crate) pptx_changed: JobOutput<Flag>,
 }
@@ -87,8 +83,6 @@ pub(crate) const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
         static_should_run: JobOutput::new("path-check", "static_should_run"),
         i18n_changed: JobOutput::new("path-check", "i18n_changed"),
         database_grid_changed: JobOutput::new("path-check", "database_grid_changed"),
-        calendar_details_changed: JobOutput::new("path-check", "calendar_details_changed"),
-        agent_screen_changed: JobOutput::new("path-check", "agent_screen_changed"),
         pptx_changed: JobOutput::new("path-check", "pptx_changed"),
     },
 );
@@ -113,10 +107,6 @@ pub(crate) struct FilterOutputs {
     pub(crate) i18n_changed: StepOutput<Flag>,
     /// The `database_grid_changed` filter's match.
     pub(crate) database_grid_changed: StepOutput<Flag>,
-    /// The `calendar_details_changed` filter's match.
-    pub(crate) calendar_details_changed: StepOutput<Flag>,
-    /// The `agent_screen_changed` filter's match.
-    pub(crate) agent_screen_changed: StepOutput<Flag>,
     /// The `pptx_changed` filter's match.
     pub(crate) pptx_changed: StepOutput<Flag>,
     /// The `suite_changed` filter's match: against a base commit only, the
@@ -133,8 +123,6 @@ pub(crate) const FILTER: StepHandle<FilterOutputs> = StepHandle::new(
         codegen_inputs: StepOutput::new("filter", "codegen_inputs"),
         i18n_changed: StepOutput::new("filter", "i18n_changed"),
         database_grid_changed: StepOutput::new("filter", "database_grid_changed"),
-        calendar_details_changed: StepOutput::new("filter", "calendar_details_changed"),
-        agent_screen_changed: StepOutput::new("filter", "agent_screen_changed"),
         pptx_changed: StepOutput::new("filter", "pptx_changed"),
         suite_changed: StepOutput::new("filter", "suite_changed"),
     },
@@ -535,8 +523,6 @@ pub(crate) fn browser() -> Job {
         .add_step(run_signup_browser_tests())
         .add_step(run_i18n_browser_tests())
         .add_step(run_database_browser_tests())
-        .add_step(run_calendar_details_browser_tests())
-        .add_step(run_agent_screen_browser_tests())
         .add_step(steps::teardown_nix())
 }
 
@@ -676,18 +662,14 @@ pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
     // browser tests render: translations, the menu primitives, and settings
     // navigation. `database_grid_changed` covers the database browser
     // tests: the grid, and the timeline with the Gantt it draws.
-    // `calendar_details_changed` covers what the event details browser tests
-    // render and the query modules their fixture replaces, whose exports the
-    // fixture must keep matching. `agent_screen_changed` covers the screen
-    // viewer, the pop-out's popover and dialog, and the DM top bar its suite
-    // renders, with the modules that fixture replaces. `pptx_changed` covers
+    // `pptx_changed` covers
     // the presentation editor suite: the editor, the engine wasm crate and its
     // web wrapper, the sync Worker (with the crates it compiles) and the
     // collaboration package its collaboration tests run on, the recipes, and
     // the lockfiles and toolchain both builds read. Shared UI it renders is
     // left to the nightly run, which runs every suite.
     let filters = format!(
-        "should_run:\n{artifact_paths}{also_checked}static_should_run:\n{static_paths}{also_checked}codegen_inputs:\n  - 'apps/web/scripts/generate-api-schema.ts'\n  - 'apps/web/scripts/services.ts'\n  - 'packages/sdk/**'\n  - 'apps/docs/**'\n  - '.github/actions/setup-reqs-web/**'\ni18n_changed:\n  - 'apps/web/src/lib/i18n/**'\n  - 'apps/web/src/lib/core/component/ContextMenu.tsx'\n  - 'apps/web/src/lib/core/constant/settingsTabsConfig.tsx'\n  - 'apps/web/src/components/ui/components/Dropdown.tsx'\n  - 'apps/web/src/features/settings/**'\ndatabase_grid_changed:\n  - 'apps/web/src/features/database/**'\n  - 'apps/web/src/components/gantt/**'\ncalendar_details_changed:\n  - 'apps/web/src/features/calendar-view/**'\n  - 'apps/web/src/features/calendar/**'\n  - 'apps/web/src/lib/queries/calendar/**'\nagent_screen_changed:\n  - 'apps/web/src/features/agent-screen/**'\n  - 'apps/web/src/features/channel/Channel/ChannelDetail.tsx'\n  - 'apps/web/src/features/settings/views/team-agent-dm-status.tsx'\n  - 'apps/web/src/components/priority-collapse/**'\n  - 'apps/web/src/lib/core/context/channels.ts'\n  - 'apps/web/src/features/channel/use-channel-participants.ts'\n  - 'apps/web/src/features/settings/primitives/team-agent-status.ts'\n  - 'apps/web/src/features/channel/Call/use-call.ts'\n  - 'apps/web/src/components/app/GlobalAppState.tsx'\n  - 'apps/web/src/lib/core/context/user.ts'\n  - 'apps/web/src/lib/core/user/displayName.ts'\n  - 'apps/web/src/components/app/split-layout/**'\n  - 'apps/web/src/components/ui/components/Dialog.tsx'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/LinkWithPreview.tsx'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/app-link-opener.ts'\n  - 'apps/web/src/lib/core/signal/unfurl.ts'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx'\n  - 'apps/web/src/lib/core/util/macroAppUrl.ts'\n{PPTX_PATHS}"
+        "should_run:\n{artifact_paths}{also_checked}static_should_run:\n{static_paths}{also_checked}codegen_inputs:\n  - 'apps/web/scripts/generate-api-schema.ts'\n  - 'apps/web/scripts/services.ts'\n  - 'packages/sdk/**'\n  - 'apps/docs/**'\n  - '.github/actions/setup-reqs-web/**'\ni18n_changed:\n  - 'apps/web/tests/ui/i18n/**'\n  - 'apps/web/src/lib/i18n/**'\n  - 'apps/web/src/lib/core/component/ContextMenu.tsx'\n  - 'apps/web/src/lib/core/constant/settingsTabsConfig.tsx'\n  - 'apps/web/src/components/ui/components/Dropdown.tsx'\n  - 'apps/web/src/features/settings/**'\ndatabase_grid_changed:\n  - 'apps/web/tests/ui/database/**'\n  - 'apps/web/src/features/database/**'\n  - 'apps/web/src/components/gantt/**'\n{PPTX_PATHS}"
     );
     // Two commits: the filter diffs their trees. A change to how the suites
     // run (the workflows `Main Tests` calls, their generator, an action they
@@ -706,7 +688,7 @@ pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
 
 /// The `pptx_changed` filter: what the presentation editor browser suite
 /// builds and loads.
-const PPTX_PATHS: &str = "pptx_changed:\n  - 'apps/web/src/features/block-pptx/**'\n  - 'apps/web/src/lib/core/pptx-engine/**'\n  - 'apps/web/src/lib/service-clients/service-sync/**'\n  - 'crates/engines/pptx/pptx_engine/**'\n  - 'crates/engines/pptx/pptx_engine_wasm/**'\n  - 'crates/engines/font_db/**'\n  - 'services/sync_service/**'\n  - 'crates/types/models/macro_sync_service_jwt/**'\n  - 'crates/platform/telemetry/worker_rs_otel/**'\n  - 'packages/collaboration/**'\n  - 'apps/web/justfile'\n  - 'apps/web/scripts/cached-wasm-build.sh'\n  - 'apps/web/scripts/wasm-cache-key.ts'\n  - 'package.json'\n  - 'bun.lock'\n  - 'Cargo.toml'\n  - 'Cargo.lock'\n  - 'rust-toolchain.toml'\n";
+const PPTX_PATHS: &str = "pptx_changed:\n  - 'apps/web/tests/engines/pptx/**'\n  - 'apps/web/scripts/sandboxed-frame-bundle.ts'\n  - 'apps/web/src/features/block-pptx/**'\n  - 'apps/web/src/lib/core/pptx-engine/**'\n  - 'apps/web/src/lib/service-clients/service-sync/**'\n  - 'crates/engines/pptx/pptx_engine/**'\n  - 'crates/engines/pptx/pptx_engine_wasm/**'\n  - 'crates/engines/font_db/**'\n  - 'services/sync_service/**'\n  - 'crates/types/models/macro_sync_service_jwt/**'\n  - 'crates/platform/telemetry/worker_rs_otel/**'\n  - 'packages/collaboration/**'\n  - 'apps/web/justfile'\n  - 'apps/web/scripts/cached-wasm-build.sh'\n  - 'apps/web/scripts/wasm-cache-key.ts'\n  - 'package.json'\n  - 'bun.lock'\n  - 'Cargo.toml'\n  - 'Cargo.lock'\n  - 'rust-toolchain.toml'\n";
 
 /// The `suite_changed` filter: the files that decide how `Main Tests` runs
 /// the web suites.
@@ -961,30 +943,6 @@ fn run_database_browser_tests() -> Step<Run> {
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
-/// Event details placement and guest editors in desktop and phone Chromium,
-/// over preview adapters instead of a backend. Only when calendar details or
-/// the calendar queries the adapters stand in for change.
-fn run_calendar_details_browser_tests() -> Step<Run> {
-    Step::new("Calendar Event Details Browser Tests")
-        .run("bunx playwright install-deps chromium\njust test-calendar-details-browser")
-        .if_condition(after_the_browser_setup(
-            PATH_CHECK.outputs.calendar_details_changed.read().is_set(),
-        ))
-        .working_directory(xtask_paths::repo_dir!("apps/web"))
-}
-
-/// The screen viewer's desktop and phone layouts and the agent DM's top bar,
-/// in Chromium over a stand-in transport and stubbed queries. Only when the
-/// viewer, that top bar, or a module the fixture replaces changes.
-fn run_agent_screen_browser_tests() -> Step<Run> {
-    Step::new("Agent Screen Browser Tests")
-        .run("bunx playwright install-deps chromium\njust test-agent-screen-browser")
-        .if_condition(after_the_browser_setup(
-            PATH_CHECK.outputs.agent_screen_changed.read().is_set(),
-        ))
-        .working_directory(xtask_paths::repo_dir!("apps/web"))
-}
-
 /// The pptx engine wasm and the sync Worker the presentation suite loads.
 fn build_pptx_browser_test_packages() -> Step<Run> {
     with_volume_wasm_pkg_cache(
@@ -1015,7 +973,7 @@ fn run_pptx_browser_tests() -> Step<Run> {
 fn upload_pptx_browser_results() -> Step<Use> {
     steps::upload_artifact(
         "pptx-browser-test-results",
-        xtask_paths::runtime_path!("apps/web/src/features/block-pptx/browser-test/test-results"),
+        xtask_paths::runtime_path!("apps/web/tests/engines/pptx/test-results"),
     )
     .add_with(("if-no-files-found", "ignore"))
     .add_with(("retention-days", 7))

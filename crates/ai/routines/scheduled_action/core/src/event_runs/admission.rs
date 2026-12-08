@@ -146,7 +146,9 @@ impl<'a> Audience<'a> {
         }
         Ok(match self.session {
             Some(SessionCause::Run(cascade)) => Some(EventCause::Run(cascade)),
-            Some(SessionCause::Person) => Some(EventCause::Root),
+            // A person's request still pays the routine's automated run
+            // budget: an agent's write never bypasses the hourly limit.
+            Some(SessionCause::Person) => Some(self.cause.clone()),
             Some(SessionCause::Unknown) | None => None,
         })
     }
@@ -208,6 +210,7 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
             admitted_at: Utc::now(),
             traceparent: None,
         };
+        let pending_key = pending.key();
         match configuration.check_pending(&pending) {
             Ok(()) => {}
             // The pending run is this configuration's own, so only its
@@ -267,8 +270,13 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
             CascadeVerdict::Continue(admission) => Some(admission),
             CascadeVerdict::Root | CascadeVerdict::OwnWrite => None,
         };
+        // A redelivered event this routine already took was counted when it
+        // was admitted; `admit` below skips it. The count takes no lock, so
+        // partitions admitting at once can overshoot the budget by one run
+        // each: it caps a runaway, it isn't an exact quota.
         if cause != EventCause::Root
             && let Some(budget) = budget
+            && !self.repository.is_admitted(pending_key).await?
         {
             let since = Utc::now() - budget.window;
             let recent = self

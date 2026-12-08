@@ -796,6 +796,7 @@ export {
   Routine,
   type RoutineAutomatedRuns,
   type RoutineBlocked,
+  type RoutineChain,
   RoutineChainRun,
   RoutineExecution,
   type RoutineOptions,

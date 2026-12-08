@@ -13,6 +13,7 @@ use {
 };
 use {agent_correlation_core::CorrelationRepository, agent_correlation_core::SessionScope};
 use {
+    agent_egress_outbound::macro_mcp::AgentMint,
     agent_egress_outbound::macro_mcp::MacroApiTokenSigner,
     agent_egress_outbound::macro_mcp::SignedCorrelation,
 };
@@ -269,14 +270,15 @@ impl ExecutionCredentials for RunCredentials {
             .mint_for_agent(
                 &actor,
                 60,
-                Some(identity.agent_id.as_uuid()),
-                None,
-                None,
-                Some(SignedCorrelation {
-                    id: correlation,
-                    scope,
-                }),
-                cascade,
+                AgentMint {
+                    agent_id: Some(identity.agent_id.as_uuid()),
+                    correlation: Some(SignedCorrelation {
+                        id: correlation,
+                        scope,
+                    }),
+                    cascade,
+                    ..AgentMint::default()
+                },
             )
             .await
             .map_err(|error| {
@@ -347,11 +349,12 @@ impl UserExecutionCredentials for UserRunCredentials {
             .mint_for_agent(
                 user,
                 60,
-                Some(agent.as_uuid()),
-                caller.via().map(str::to_owned),
-                None,
-                correlation,
-                None,
+                AgentMint {
+                    agent_id: Some(agent.as_uuid()),
+                    agent_via: caller.via().map(str::to_owned),
+                    correlation,
+                    ..AgentMint::default()
+                },
             )
             .await
             .map_err(|error| {

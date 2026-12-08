@@ -20,7 +20,16 @@ export type Fetched =
   /** Past the download cap: never read whole. */
   | { readonly kind: 'too_large'; readonly bytes: number }
   /** A kind of attachment, or file, the agent can't view: video, audio, an archive. */
-  | { readonly kind: 'unsupported'; readonly type: string };
+  | { readonly kind: 'unsupported'; readonly type: string }
+  /**
+   * Every way of reading it failed: why, and each way that was tried and
+   * what came of it, in order (`attachment-fetch.ts`).
+   */
+  | {
+      readonly kind: 'unreachable';
+      readonly reason: string;
+      readonly tried: readonly string[];
+    };
 
 /** An image fitted for any model: no edge over `longEdge` px, in a type every model reads. */
 export type Shrunk = {
@@ -72,7 +81,12 @@ export type Viewed =
       readonly note: string;
       readonly messages: readonly EmailLine[];
     }
-  | { readonly kind: 'not_viewable'; readonly reason: string };
+  | {
+      readonly kind: 'not_viewable';
+      readonly reason: string;
+      /** When it couldn't be fetched: each way that was tried, and what came of it. */
+      readonly tried?: readonly string[];
+    };
 
 /** The span's outcome for each result. */
 export type ViewOutcome =
@@ -81,6 +95,7 @@ export type ViewOutcome =
   | 'email'
   | 'too_large'
   | 'unsupported'
+  | 'unreachable'
   | 'undecodable';
 
 /** What the agent is shown, and what the span records of it. */
@@ -171,6 +186,13 @@ export const viewed = async (
           reason: `a ${type} attachment can't be viewed`,
         },
         outcome: 'unsupported',
+      })
+    )
+    .with(
+      { kind: 'unreachable' },
+      async ({ reason, tried }): Promise<Shown> => ({
+        viewed: { kind: 'not_viewable', reason, tried },
+        outcome: 'unreachable',
       })
     )
     .exhaustive();

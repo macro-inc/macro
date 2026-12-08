@@ -10,14 +10,20 @@ import type { CascadeRunResponse } from './cascadeRunResponse';
 import type { CascadeRunRoutine } from './cascadeRunRoutine';
 
 /**
- * A run's chain of routines, for its page: the chain's first run and every
-run started, or kept from starting, since. Routines another person owns
-are named only by their owner; deleted ones by nothing.
+ * A run's chain of routines, for its page, as its reader may see it: the
+reader's own runs, the runs that started them and the runs they started.
+Other runs are only counted; another person's routine is never named.
  */
 export interface RunCascadeResponse {
   /** The chain: the id of its first run. */
   cascade_id: string;
-  /** The chain's first run: nothing started it. */
+  /**
+   * Further runs in the chain the reader isn't shown.
+   * @minimum 0
+   */
+  hidden_runs: number;
+  /** The chain's first run: nothing started it. Without its `run_id` when
+it is someone else's and didn't start one of the reader's runs. */
   root: CascadeRunRoutine;
   /** Runs other runs started, or were kept from starting, oldest first. */
   runs: CascadeRunResponse[];

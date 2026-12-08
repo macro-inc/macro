@@ -7,6 +7,6 @@
  */
 
 /**
- * The event, for an event trigger.
+ * The event, for an event trigger of the reader's own routine.
  */
 export type CascadeRunResponseAllOfEventId = string | null;

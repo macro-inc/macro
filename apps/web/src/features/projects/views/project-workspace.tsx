@@ -2,6 +2,7 @@ import { ProjectTimeTab } from '@app/features/time-tracking/project-time';
 import { Match, Show, Switch } from 'solid-js';
 import type { ProjectWorkspaceProps } from '../context/project-workspace';
 import { canEditProject } from '../core/project';
+import { ProjectFilesTab } from './project-files-tab';
 import { ProjectTasksList } from './project-tasks-list';
 import { ProjectSummary } from './shared/project-summary';
 import { ProjectWorkspaceLayout } from './shared/project-workspace-layout';
@@ -38,6 +39,12 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
                 onCreateTask={
                   canEditProject(props.project) ? props.onCreateTask : undefined
                 }
+              />
+            </Match>
+            <Match when={props.section === 'files'}>
+              <ProjectFilesTab
+                project={props.project}
+                commands={props.commands}
               />
             </Match>
             <Match when={props.section === 'time'}>

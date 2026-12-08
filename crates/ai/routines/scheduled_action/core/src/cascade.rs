@@ -14,6 +14,9 @@ use macro_uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+mod view;
+pub use view::reader_view;
+
 #[cfg(test)]
 mod test;
 

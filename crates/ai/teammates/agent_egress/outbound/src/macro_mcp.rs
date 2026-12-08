@@ -316,7 +316,7 @@ impl MacroApiTokenSigner {
         owner: &MacroUserIdStr<'static>,
         lifetime_seconds: usize,
     ) -> Result<String, EgressError> {
-        self.mint_for_agent(owner, lifetime_seconds, None, None, None, None, None)
+        self.mint_for_agent(owner, lifetime_seconds, AgentMint::default())
             .await
     }
 
@@ -326,20 +326,23 @@ impl MacroApiTokenSigner {
     /// the routine run's cascade the session is part of, if a run opened it
     /// (never its routine: the session's spend stays the session's).
     #[tracing::instrument(skip_all, err, fields(
-        ?agent_id,
-        ?agent_via,
-        routine_cascade_id = ?cascade.map(|cascade| cascade.id),
+        agent_id = ?mint.agent_id,
+        agent_via = ?mint.agent_via,
+        routine_cascade_id = ?mint.cascade.map(|cascade| cascade.id),
     ))]
     pub async fn mint_for_agent(
         &self,
         owner: &MacroUserIdStr<'static>,
         lifetime_seconds: usize,
-        agent_id: Option<macro_uuid::Uuid>,
-        agent_via: Option<String>,
-        agent_session_id: Option<uuid::Uuid>,
-        correlation: Option<SignedCorrelation>,
-        cascade: Option<agent_attribution::Cascade>,
+        mint: AgentMint,
     ) -> Result<String, EgressError> {
+        let AgentMint {
+            agent_id,
+            agent_via,
+            agent_session_id,
+            correlation,
+            cascade,
+        } = mint;
         let claims = SignedClaims {
             agent_id,
             agent_via,
@@ -362,22 +365,25 @@ impl MacroApiTokenSigner {
     /// enforces. `cascade` is the run's chain, so what its writes trigger
     /// knows which run started it; a dry run has none.
     #[tracing::instrument(skip_all, err, fields(
-        ?agent_id,
-        %routine_id,
-        routine_run_id = ?run.map(|run| run.run_id),
-        routine_cascade_id = ?cascade.map(|cascade| cascade.id),
-        ?scope,
+        agent_id = ?mint.agent_id,
+        routine_id = %mint.routine_id,
+        routine_run_id = ?mint.run.map(|run| run.run_id),
+        routine_cascade_id = ?mint.cascade.map(|cascade| cascade.id),
+        scope = ?mint.scope,
     ))]
     pub async fn mint_for_routine(
         &self,
         owner: &MacroUserIdStr<'static>,
         lifetime_seconds: usize,
-        agent_id: Option<macro_uuid::Uuid>,
-        routine_id: macro_uuid::Uuid,
-        run: Option<RoutineRun>,
-        cascade: Option<agent_attribution::Cascade>,
-        scope: Option<agent_attribution::scope::SessionScope>,
+        mint: RoutineMint,
     ) -> Result<String, EgressError> {
+        let RoutineMint {
+            agent_id,
+            routine_id,
+            run,
+            cascade,
+            scope,
+        } = mint;
         let claims = SignedClaims::routine(agent_id, routine_id, run, cascade, scope);
         self.sign(owner, lifetime_seconds, claims).await
     }
@@ -434,6 +440,37 @@ impl MacroApiTokenSigner {
             ))
         })
     }
+}
+
+/// What an agent's credential signs ([`MacroApiTokenSigner::mint_for_agent`]).
+#[derive(Clone, Debug, Default)]
+pub struct AgentMint {
+    /// The agent its writes are attributed to; `None` writes as the owner.
+    pub agent_id: Option<macro_uuid::Uuid>,
+    /// The client label the agent's posts are shown under.
+    pub agent_via: Option<String>,
+    /// The agent session it acts for.
+    pub agent_session_id: Option<uuid::Uuid>,
+    /// The code-mode correlation it acts for, with that session's scope.
+    pub correlation: Option<SignedCorrelation>,
+    /// The routine run's cascade the session is part of, if a run opened it.
+    pub cascade: Option<agent_attribution::Cascade>,
+}
+
+/// What a routine run's credential signs
+/// ([`MacroApiTokenSigner::mint_for_routine`]).
+#[derive(Clone, Debug)]
+pub struct RoutineMint {
+    /// The agent its writes are attributed to; `None` writes as the owner.
+    pub agent_id: Option<macro_uuid::Uuid>,
+    /// The routine, so the events its writes produce never trigger routines.
+    pub routine_id: macro_uuid::Uuid,
+    /// The run, so the AI it spends is attributed to it; a dry run has none.
+    pub run: Option<RoutineRun>,
+    /// The run's chain; a dry run has none.
+    pub cascade: Option<agent_attribution::Cascade>,
+    /// Narrows the credential, as for a dry run.
+    pub scope: Option<agent_attribution::scope::SessionScope>,
 }
 
 /// The code-mode correlation a credential acts for, and the narrower scope
@@ -535,11 +572,12 @@ impl MacroApiTokens for MacroApiTokenSigner {
         self.mint_for_agent(
             owner,
             MINTED_TOKEN_LIFETIME_SECONDS,
-            Some(agent.as_uuid()),
-            None,
-            Some(session),
-            None,
-            cascade,
+            AgentMint {
+                agent_id: Some(agent.as_uuid()),
+                agent_session_id: Some(session),
+                cascade,
+                ..AgentMint::default()
+            },
         )
         .await
     }

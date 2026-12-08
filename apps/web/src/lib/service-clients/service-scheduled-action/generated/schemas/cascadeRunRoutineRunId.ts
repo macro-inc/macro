@@ -7,6 +7,6 @@
  */
 
 /**
- * The run, when it started: its history record's id.
+ * The run, when it started and is shown: its history record's id.
  */
 export type CascadeRunRoutineRunId = string | null;

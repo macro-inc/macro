@@ -14,6 +14,7 @@ export type DriveFolderSummary = DriveFolder & {
 
 export type DriveItemKind =
   | 'folder'
+  | 'project'
   | 'markdown'
   | 'pdf'
   | 'image'
@@ -39,6 +40,7 @@ export type DriveComparableItem = {
   fileType?: string;
   subType?: { type: string } | null;
   projectId?: string;
+  initiativeId?: string | null;
   createdAt?: string | Date | number | null;
   updatedAt?: string | Date | number | null;
   viewedAt?: string | Date | number | null;
@@ -360,8 +362,12 @@ function documentExtensionKind(ext: string): DriveItemKind {
 
 /** Maps a Drive entity to a semantic kind key for column labels and badges. */
 export function driveItemKind(
-  item: Pick<DriveComparableItem, 'type' | 'fileType' | 'subType'>
+  item: Pick<
+    DriveComparableItem,
+    'type' | 'fileType' | 'subType' | 'initiativeId'
+  >
 ): DriveItemKind {
+  if (item.type === 'project' && item.initiativeId) return 'project';
   const nonDoc = NON_DOCUMENT_KINDS[item.type];
   if (nonDoc) return nonDoc;
   if (item.type !== 'document') return 'file';

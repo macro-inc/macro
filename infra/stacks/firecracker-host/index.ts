@@ -218,7 +218,8 @@ const instance = new gcp.compute.Instance(
         type: hostKind === 'metal' ? 'hyperdisk-balanced' : 'pd-ssd',
       },
     },
-    // /dev/disk/by-id/google-durable on the host (its disko layout).
+    // /dev/disk/by-id/google-<host>-durable on a metal host (NVMe names it by
+    // the disk's name); the disko layout uses its nvme-eui link.
     attachedDisks: [{ source: disk.id, deviceName: 'durable' }],
     networkInterfaces: [
       {

@@ -3740,8 +3740,15 @@
             "description": "An icon and colour an agent picked, as on create. Saved only when the\nupdate is made for the routine's owner; skipped for anyone else."
           },
           "automated_runs": {
-            "$ref": "#/components/schemas/AutomatedRuns",
-            "description": "The routine's own limit on runs agents, bots and other routines\nstart; absent keeps the stored one."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AutomatedRuns",
+                "description": "The routine's own limit on runs agents, bots and other routines\nstart; absent keeps the stored one, `null` goes back to the default."
+              }
+            ]
           },
           "description": {
             "type": ["string", "null"],
@@ -4221,8 +4228,6 @@
             "type": "object",
             "required": [
               "id",
-              "parent_run_id",
-              "parent_routine_id",
               "depth",
               "via",
               "outcome",
@@ -4250,7 +4255,7 @@
               "event_id": {
                 "type": ["string", "null"],
                 "format": "uuid",
-                "description": "The event, for an event trigger."
+                "description": "The event, for an event trigger of the reader's own routine."
               },
               "id": {
                 "type": "string",
@@ -4262,14 +4267,14 @@
                 "description": "Admitted, or why not."
               },
               "parent_routine_id": {
-                "type": "string",
+                "type": ["string", "null"],
                 "format": "uuid",
-                "description": "That run's routine."
+                "description": "That run's routine, when the reader owns it."
               },
               "parent_run_id": {
-                "type": "string",
+                "type": ["string", "null"],
                 "format": "uuid",
-                "description": "The run that started it."
+                "description": "The run that started it, when that run is shown."
               },
               "via": {
                 "$ref": "#/components/schemas/CascadeVia",
@@ -4283,20 +4288,19 @@
       "CascadeRunRoutine": {
         "type": "object",
         "description": "A routine as a chain shows it to its reader.",
-        "required": ["routine_id"],
         "properties": {
           "deleted": {
             "type": "boolean",
             "description": "Whether it was deleted since."
           },
-          "owner": {
-            "type": ["string", "null"],
-            "description": "Its owner, when someone else owns it; absent when the reader does or\nit was deleted."
+          "others": {
+            "type": "boolean",
+            "description": "Whether someone else owns it: shown without its name, owner or id."
           },
           "routine_id": {
-            "type": "string",
+            "type": ["string", "null"],
             "format": "uuid",
-            "description": "The routine."
+            "description": "The routine, when the reader owns it."
           },
           "routine_name": {
             "type": ["string", "null"],
@@ -4305,7 +4309,7 @@
           "run_id": {
             "type": ["string", "null"],
             "format": "uuid",
-            "description": "The run, when it started: its history record's id."
+            "description": "The run, when it started and is shown: its history record's id."
           }
         }
       },
@@ -7124,17 +7128,23 @@
       },
       "RunCascadeResponse": {
         "type": "object",
-        "description": "A run's chain of routines, for its page: the chain's first run and every\nrun started, or kept from starting, since. Routines another person owns\nare named only by their owner; deleted ones by nothing.",
-        "required": ["cascade_id", "root", "runs"],
+        "description": "A run's chain of routines, for its page, as its reader may see it: the\nreader's own runs, the runs that started them and the runs they started.\nOther runs are only counted; another person's routine is never named.",
+        "required": ["cascade_id", "root", "runs", "hidden_runs"],
         "properties": {
           "cascade_id": {
             "type": "string",
             "format": "uuid",
             "description": "The chain: the id of its first run."
           },
+          "hidden_runs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Further runs in the chain the reader isn't shown.",
+            "minimum": 0
+          },
           "root": {
             "$ref": "#/components/schemas/CascadeRunRoutine",
-            "description": "The chain's first run: nothing started it."
+            "description": "The chain's first run: nothing started it. Without its `run_id` when\nit is someone else's and didn't start one of the reader's runs."
           },
           "runs": {
             "type": "array",

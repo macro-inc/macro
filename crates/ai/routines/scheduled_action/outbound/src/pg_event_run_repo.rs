@@ -285,6 +285,22 @@ impl EventRunRepository for PgEventRunRepo {
         }
     }
 
+    async fn is_admitted(&self, key: EventRunKey) -> Result<bool, Report> {
+        // The primary key (action_id, event_id).
+        Ok(sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM scheduled_action_event_run
+                WHERE action_id = $1 AND event_id = $2
+            ) AS "admitted!"
+            "#,
+            key.action_id,
+            key.event_id.as_uuid(),
+        )
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
     async fn recent_admissions(
         &self,
         action_id: Uuid,

@@ -1596,16 +1596,20 @@ mod cascades {
     }
 
     /// Refusals for one run, routine and reason fold into one lineage row and
-    /// one history record that counts them; a redelivered event counts once.
+    /// one history record that counts them; a redelivered event counts once,
+    /// even one redelivered after a newer event folded in.
     #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
     async fn refusals_fold_and_a_redelivery_counts_once(pool: PgPool) {
-        let (repo, a, first) = setup(&pool).await;
+        let (repo, a, _) = setup(&pool).await;
         let from_b = Cascade::root(generate_uuid_v7(), a)
             .child(generate_uuid_v7(), generate_uuid_v7())
             .unwrap();
-        let second = new_event(generate_uuid_v7());
+        // UUIDv7s made in one millisecond needn't sort in order: sort them.
+        let mut events = [new_event(generate_uuid_v7()), new_event(generate_uuid_v7())];
+        events.sort_by_key(|event| event.event_id().as_uuid());
+        let [first, second] = events;
         let mut notices = Vec::new();
-        for event in [&first, &first, &second, &second] {
+        for event in [&first, &first, &second, &second, &first] {
             notices.push(
                 repo.record_blocked(blocked(a, Some(&from_b), BlockReason::Cycle, event))
                     .await
@@ -1665,14 +1669,23 @@ mod cascades {
         assert_eq!(chain.runs[0].blocked_count, 1);
     }
 
-    /// Refusals with no run fold into one record per routine per hour.
+    /// Refusals with no run fold into one record per routine per hour; a
+    /// redelivered event counts once.
     #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
     async fn unstamped_refusals_fold_per_hour(pool: PgPool) {
-        let (repo, a, event) = setup(&pool).await;
+        let (repo, a, _) = setup(&pool).await;
+        // UUIDv7s made in one millisecond needn't sort in order: sort them.
+        let mut events = [
+            new_event(generate_uuid_v7()),
+            new_event(generate_uuid_v7()),
+            new_event(generate_uuid_v7()),
+        ];
+        events.sort_by_key(|event| event.event_id().as_uuid());
+        let [event, second, third] = events;
         let mut notices = Vec::new();
-        for _ in 0..3 {
+        for event in [&event, &event, &second, &third, &second] {
             notices.push(
-                repo.record_blocked(blocked(a, None, BlockReason::AutomatedBudget, &event))
+                repo.record_blocked(blocked(a, None, BlockReason::AutomatedBudget, event))
                     .await
                     .unwrap(),
             );

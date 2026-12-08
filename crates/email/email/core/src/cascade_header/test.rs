@@ -84,3 +84,28 @@ fn reindex() -> crate::events::EmailMacroEvent {
         Uuid::now_v7(),
     )
 }
+
+#[test]
+fn a_header_is_good_for_a_week_from_signing() {
+    let cascade = cascade();
+    // Whole seconds, as the header keeps them.
+    let signed_at =
+        DateTime::from_timestamp((Utc::now() - Duration::days(3)).timestamp(), 0).unwrap();
+    let value = key().sign_at(&cascade, signed_at).unwrap();
+    assert_eq!(key().verify_at(&value, signed_at), Some(cascade));
+    assert_eq!(key().verify_at(&value, signed_at + MAX_AGE), Some(cascade));
+    // Copied onto other mail later, it no longer counts.
+    assert_eq!(
+        key().verify_at(&value, signed_at + MAX_AGE + Duration::seconds(1)),
+        None
+    );
+    // Nor before it was signed, beyond a little clock skew.
+    assert_eq!(
+        key().verify_at(&value, signed_at - Duration::hours(1)),
+        None
+    );
+    assert_eq!(
+        key().verify_at(&value, signed_at - Duration::minutes(1)),
+        Some(cascade)
+    );
+}

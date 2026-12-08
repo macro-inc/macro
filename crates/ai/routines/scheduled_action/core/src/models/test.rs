@@ -101,6 +101,37 @@ fn run_visibility_defaults_to_unlisted_and_omitting_it_keeps_the_stored_value() 
     assert!(serde_json::from_value::<ActionConfiguration>(with("hidden")).is_err());
 }
 
+#[test]
+fn an_update_keeps_sets_or_resets_the_automated_run_limit() {
+    use crate::cascade::{AutomatedRuns, RunsPerHour};
+    let canonical = json!({"name":"routine", "kind":"Agent", "task":{}, "enabled":true,
+        "trigger":{"type":"cron", "schedule":"0 0 9 * * *", "timezone":"UTC"}});
+    let stored = ScheduledAction {
+        automated_runs: Some(AutomatedRuns::Never),
+        armed_by: None,
+        ..action_owned_by(Owner::from_principal_str(USER_PRINCIPAL).unwrap())
+    };
+    let update = |runs: Option<serde_json::Value>| {
+        let mut input = canonical.clone();
+        if let Some(runs) = runs {
+            input["automated_runs"] = runs;
+        }
+        serde_json::from_value::<ActionConfigurationUpdate>(input)
+            .unwrap()
+            .into_configuration(&stored)
+            .automated_runs
+    };
+    assert_eq!(update(None), Some(AutomatedRuns::Never));
+    assert_eq!(
+        update(Some(json!({"kind": "per_hour", "runs": 5}))),
+        Some(AutomatedRuns::PerHour {
+            runs: RunsPerHour::new(5).unwrap()
+        })
+    );
+    // `null` goes back to the default limit.
+    assert_eq!(update(Some(serde_json::Value::Null)), None);
+}
+
 /// A five-field cron is what most callers write first; the rejection must say
 /// which format is expected.
 #[test]

@@ -289,10 +289,14 @@ pub struct ActionConfigurationUpdate {
     #[schema(nullable = false)]
     pub appearance: Option<EntityAppearance>,
     /// The routine's own limit on runs agents, bots and other routines
-    /// start; absent keeps the stored one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schema(nullable = false)]
-    pub automated_runs: Option<crate::cascade::AutomatedRuns>,
+    /// start; absent keeps the stored one, `null` goes back to the default.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_or_null"
+    )]
+    #[schema(value_type = Option<crate::cascade::AutomatedRuns>)]
+    pub automated_runs: Option<Option<crate::cascade::AutomatedRuns>>,
     /// The run whose request makes this update, from its credential, when a
     /// routine run's work makes it: a once trigger it sets continues that
     /// run's chain. Never on the wire.
@@ -316,7 +320,7 @@ impl ActionConfigurationUpdate {
                 .description
                 .unwrap_or_else(|| stored.description.clone()),
             appearance: self.appearance,
-            automated_runs: self.automated_runs.or(stored.automated_runs),
+            automated_runs: self.automated_runs.unwrap_or(stored.automated_runs),
             armed_by: None,
         }
         .armed_for(self.armed_by)
@@ -1212,37 +1216,40 @@ fn app_list(apps: &[String]) -> String {
     }
 }
 
-/// A run's chain of routines, for its page: the chain's first run and every
-/// run started, or kept from starting, since. Routines another person owns
-/// are named only by their owner; deleted ones by nothing.
+/// A run's chain of routines, for its page, as its reader may see it: the
+/// reader's own runs, the runs that started them and the runs they started.
+/// Other runs are only counted; another person's routine is never named.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct RunCascadeResponse {
     /// The chain: the id of its first run.
     #[schema(value_type = String, format = Uuid)]
     pub cascade_id: Uuid,
-    /// The chain's first run: nothing started it.
+    /// The chain's first run: nothing started it. Without its `run_id` when
+    /// it is someone else's and didn't start one of the reader's runs.
     pub root: CascadeRunRoutine,
     /// Runs other runs started, or were kept from starting, oldest first.
     pub runs: Vec<CascadeRunResponse>,
+    /// Further runs in the chain the reader isn't shown.
+    pub hidden_runs: u32,
 }
 
 /// A routine as a chain shows it to its reader.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct CascadeRunRoutine {
-    /// The routine.
-    #[schema(value_type = String, format = Uuid)]
-    pub routine_id: Uuid,
+    /// The routine, when the reader owns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>, format = Uuid)]
+    pub routine_id: Option<Uuid>,
     /// Its name, when the reader owns it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routine_name: Option<String>,
-    /// Its owner, when someone else owns it; absent when the reader does or
-    /// it was deleted.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub owner: Option<String>,
+    /// Whether someone else owns it: shown without its name, owner or id.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub others: bool,
     /// Whether it was deleted since.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deleted: bool,
-    /// The run, when it started: its history record's id.
+    /// The run, when it started and is shown: its history record's id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<String>, format = Uuid)]
     pub run_id: Option<Uuid>,
@@ -1288,17 +1295,19 @@ pub struct CascadeRunResponse {
     /// The routine started, or kept from starting, and its run.
     #[serde(flatten)]
     pub routine: CascadeRunRoutine,
-    /// The run that started it.
-    #[schema(value_type = String, format = Uuid)]
-    pub parent_run_id: Uuid,
-    /// That run's routine.
-    #[schema(value_type = String, format = Uuid)]
-    pub parent_routine_id: Uuid,
+    /// The run that started it, when that run is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>, format = Uuid)]
+    pub parent_run_id: Option<Uuid>,
+    /// That run's routine, when the reader owns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>, format = Uuid)]
+    pub parent_routine_id: Option<Uuid>,
     /// Hops from the chain's first run.
     pub depth: u8,
     /// How it was launched: an event, run now, or a once trigger.
     pub via: CascadeVia,
-    /// The event, for an event trigger.
+    /// The event, for an event trigger of the reader's own routine.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<String>, format = Uuid)]
     pub event_id: Option<Uuid>,
@@ -1308,4 +1317,14 @@ pub struct CascadeRunResponse {
     pub blocked_count: u32,
     /// When it was admitted or first refused.
     pub created_at: DateTime<Utc>,
+}
+
+/// A field that may be absent (`None`: keep the stored value) or `null`
+/// (`Some(None)`: clear it).
+fn present_or_null<'de, T, D>(deserializer: D) -> std::result::Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
 }

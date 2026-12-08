@@ -759,15 +759,16 @@ export class RoutineExecution {
   }
 
   /**
-   * The chain of routines this run is part of: the chain's first run, then
-   * every run a run in it started, or was kept from starting, oldest first.
-   * Routines another person owns are named by their owner only.
+   * The chain of routines this run is part of, as you may see it: the
+   * chain's first run, your runs, the runs that started them and the runs
+   * they started, oldest first; other runs are only counted. Another
+   * person's routine is shown only as someone else's, never by name or owner.
    *
    * @mcp-exclude Reached from a routine's history listing; no id-only reference an MCP call can pass.
    */
-  async chain(): Promise<RoutineChainRun[]> {
+  async chain(): Promise<RoutineChain> {
     const { id, client } = this;
-    if (!id || !client) return [];
+    if (!id || !client) return { runs: [], hiddenRuns: 0 };
     const chain = unwrap(
       await client.scheduledAction.getScheduledActionRunCascade({
         path: { id: this.routine.id, run_id: id },
@@ -778,16 +779,19 @@ export class RoutineExecution {
       depth: 0,
       outcome: 'admitted',
     });
-    return [
-      root,
-      ...chain.runs.map(
-        (run) =>
-          new RoutineChainRun(client, {
-            ...run,
-            startedBy: run.parent_run_id,
-          }),
-      ),
-    ];
+    return {
+      runs: [
+        root,
+        ...chain.runs.map(
+          (run) =>
+            new RoutineChainRun(client, {
+              ...run,
+              startedBy: run.parent_run_id ?? undefined,
+            }),
+        ),
+      ],
+      hiddenRuns: chain.hidden_runs,
+    };
   }
 
   /** Serialize without the authenticated client. */
@@ -810,18 +814,26 @@ export interface RoutineBlocked {
   event: string | undefined;
 }
 
+/** A run's chain of routines, as {@link RoutineExecution.chain} returns it. */
+export interface RoutineChain {
+  /** The chain's first run, then the runs shown, oldest first. */
+  runs: RoutineChainRun[];
+  /** Further runs in the chain you aren't shown. */
+  hiddenRuns: number;
+}
+
 /**
  * One run in a chain of routines, as {@link RoutineExecution.chain} lists it.
  *
  * @mcp-exclude Built from a chain listing; no id-only reference an MCP call can pass.
  */
 export class RoutineChainRun {
-  /** The routine started, or kept from starting. */
-  readonly routine: Routine;
-  /** Its name, when the reader owns it. */
+  /** The routine started, or kept from starting, when you own it. */
+  readonly routine: Routine | undefined;
+  /** Its name, when you own it. */
   readonly routineName: string | undefined;
-  /** Its owner, when someone else owns it. */
-  readonly owner: User | undefined;
+  /** Whether someone else owns it: it is shown without name, owner or id. */
+  readonly others: boolean;
   /** Whether the routine was deleted since. */
   readonly deleted: boolean;
   /** The run, once it started; undefined for a refused trigger. */
@@ -836,9 +848,9 @@ export class RoutineChainRun {
   constructor(
     client: MacroClient,
     record: {
-      routine_id: string;
+      routine_id?: string | null;
       routine_name?: string | null;
-      owner?: string | null;
+      others?: boolean;
       deleted?: boolean;
       run_id?: string | null;
       startedBy?: string;
@@ -846,9 +858,11 @@ export class RoutineChainRun {
       outcome: CascadeRunOutcome;
     },
   ) {
-    this.routine = Routine.byId(client, record.routine_id);
+    this.routine = record.routine_id
+      ? Routine.byId(client, record.routine_id)
+      : undefined;
     this.routineName = record.routine_name ?? undefined;
-    this.owner = record.owner ? User.byId(client, record.owner) : undefined;
+    this.others = record.others ?? false;
     this.deleted = record.deleted ?? false;
     this.run = record.run_id ? new RoutineRun(record.run_id) : undefined;
     this.startedBy = record.startedBy
@@ -861,8 +875,9 @@ export class RoutineChainRun {
   /** Serialize the run's identity and outcome. */
   toJSON() {
     return {
-      routine: this.routine.id,
+      routine: this.routine?.id,
       routineName: this.routineName,
+      others: this.others,
       run: this.run?.id,
       startedBy: this.startedBy?.id,
       depth: this.depth,

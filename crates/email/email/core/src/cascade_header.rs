@@ -3,15 +3,17 @@
 //! stays part of the run's chain and a mail loop between two Macro inboxes
 //! stops at its repeat.
 //!
-//! The value is `v1.<payload>.<mac>`: the cascade as JSON, base64url without
-//! padding, and an HMAC-SHA256 over `v1.<payload>`, base64url without
-//! padding. The key is derived from a secret every email worker holds. A
-//! header that doesn't verify is ignored, never trusted: a forged or altered
-//! one starts nothing a person's mail wouldn't. A replayed one can only make
-//! a routine refuse to run, never run.
+//! The value is `v1.<payload>.<mac>`: the cascade and when it was signed
+//! (`iat`, Unix seconds) as JSON, base64url without padding, and an
+//! HMAC-SHA256 over `v1.<payload>`, base64url without padding. The key is
+//! derived from a secret every email worker holds. A header that doesn't
+//! verify, or was signed more than [`MAX_AGE`] ago, is ignored, never
+//! trusted: a forged or altered one starts nothing a person's mail wouldn't,
+//! and a copied one stops working within a week.
 
 use agent_attribution::Cascade;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::{DateTime, Duration, Utc};
 use hmac::{Hmac, Mac};
 use nom::{
     IResult, Parser,
@@ -19,6 +21,7 @@ use nom::{
     combinator::{all_consuming, map_res},
     sequence::{preceded, separated_pair},
 };
+use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
 #[cfg(test)]
@@ -34,7 +37,19 @@ const VERSION: &str = "v1";
 /// signs nothing else this key could be confused with.
 const KEY_LABEL: &[u8] = b"macro/routine-cascade-mail-header/v1";
 
+/// How long a signed header stays good: mail a loop sends comes back within
+/// minutes; a header copied onto other mail stops counting after this.
+pub const MAX_AGE: Duration = Duration::days(7);
+
 type HmacSha256 = Hmac<Sha256>;
+
+/// The signed payload.
+#[derive(Serialize, Deserialize)]
+struct Signed {
+    cascade: Cascade,
+    /// When it was signed, Unix seconds.
+    iat: i64,
+}
 
 /// The key the header is signed and checked with.
 #[derive(Clone, Copy)]
@@ -63,9 +78,18 @@ impl CascadeHeaderKey {
         <HmacSha256 as Mac>::new_from_slice(&self.0).ok()
     }
 
-    /// The header's value for `cascade`.
+    /// The header's value for `cascade`, signed now.
     pub fn sign(&self, cascade: &Cascade) -> Option<String> {
-        let json = serde_json::to_vec(cascade).ok()?;
+        self.sign_at(cascade, Utc::now())
+    }
+
+    /// The header's value for `cascade`, signed at `at`.
+    pub fn sign_at(&self, cascade: &Cascade, at: DateTime<Utc>) -> Option<String> {
+        let json = serde_json::to_vec(&Signed {
+            cascade: *cascade,
+            iat: at.timestamp(),
+        })
+        .ok()?;
         let payload = URL_SAFE_NO_PAD.encode(json);
         let signed = format!("{VERSION}.{payload}");
         let mut mac = self.mac()?;
@@ -74,15 +98,26 @@ impl CascadeHeaderKey {
         Some(format!("{signed}.{tag}"))
     }
 
-    /// The cascade a header's value carries, when its signature checks.
+    /// The cascade a header's value carries, when its signature checks and
+    /// it is no older than [`MAX_AGE`].
     pub fn verify(&self, value: &str) -> Option<Cascade> {
+        self.verify_at(value, Utc::now())
+    }
+
+    /// [`Self::verify`] as of `now`.
+    pub fn verify_at(&self, value: &str, now: DateTime<Utc>) -> Option<Cascade> {
         let (_, (payload, tag)) = header_value(value.trim()).ok()?;
         let mut mac = self.mac()?;
         mac.update(format!("{VERSION}.").as_bytes());
         mac.update(payload.as_bytes());
         mac.verify_slice(&tag).ok()?;
         let json = URL_SAFE_NO_PAD.decode(payload).ok()?;
-        serde_json::from_slice(&json).ok()
+        let signed: Signed = serde_json::from_slice(&json).ok()?;
+        let signed_at = DateTime::from_timestamp(signed.iat, 0)?;
+        // A little clock skew between workers is fine; a header from the
+        // future or past its age is not.
+        (signed_at <= now + Duration::minutes(5) && now - signed_at <= MAX_AGE)
+            .then_some(signed.cascade)
     }
 
     /// The cascade a message's headers carry (`[{name, value}]`, as both

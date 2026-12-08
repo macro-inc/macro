@@ -1,10 +1,10 @@
-import { UserIcon } from '@core/component/UserIcon';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import SourceIcon from '@icon/system/regular/link.svg';
 import CalendarIcon from '@phosphor/calendar-blank.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
 import { cn } from '@ui';
 import { type JSX, Show } from 'solid-js';
+import { AssigneeAvatar } from '../agent-assignee/AgentPortrait';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { Property } from '../types';
 import { getEntityValues, getSelectValues } from '../utils';
@@ -63,7 +63,7 @@ export function PropertyIcon(props: Props): JSX.Element {
     return (
       <Show when={userId()}>
         {(id) => (
-          <UserIcon
+          <AssigneeAvatar
             id={id()}
             size="sm"
             suppressClick

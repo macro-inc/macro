@@ -6,12 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 
+import type { ActionConfigurationUpdateAutomatedRuns } from './actionConfigurationUpdateAutomatedRuns';
 import type { ActionConfigurationUpdateDescription } from './actionConfigurationUpdateDescription';
 import type { ActionConfigurationUpdateEnabled } from './actionConfigurationUpdateEnabled';
 import type { ActionConfigurationUpdateRunVisibility } from './actionConfigurationUpdateRunVisibility';
 import type { ActionKind } from './actionKind';
 import type { ActionTrigger } from './actionTrigger';
-import type { AutomatedRuns } from './automatedRuns';
 import type { EntityAppearance } from './entityAppearance';
 import type { RoutineTask } from './routineTask';
 
@@ -24,9 +24,7 @@ export interface ActionConfigurationUpdate {
   /** An icon and colour an agent picked, as on create. Saved only when the
 update is made for the routine's owner; skipped for anyone else. */
   appearance?: EntityAppearance;
-  /** The routine's own limit on runs agents, bots and other routines
-start; absent keeps the stored one. */
-  automated_runs?: AutomatedRuns;
+  automated_runs?: ActionConfigurationUpdateAutomatedRuns;
   /** An empty string clears it. */
   description?: ActionConfigurationUpdateDescription;
   /**
