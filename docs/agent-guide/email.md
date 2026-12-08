@@ -808,6 +808,10 @@ resolve. Verify a cold open and switching directly between threads with delayed
 cache reads: neither should flash "Sorry, an unexpected error has occurred" or
 show the previous email. A failed load must still show its error and Retry action;
 reconciling an already-open offline draft must preserve its composer and text.
+Hold the first cache identity lookup until a received thread has loaded, then go
+offline and release it: resolving the same thread ID must keep its loaded pages
+and reply composer. A typed access denial or missing-thread response still takes
+precedence over those retained pages; navigating elsewhere must not show them.
 While a saved draft is read back, the reply area and the standalone composer
 keep the composer's frame with the shared skeleton where the recipients and
 text will be, never bare text. The phone composers keep their header actions,
