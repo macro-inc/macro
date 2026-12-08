@@ -393,6 +393,16 @@ async function mountTaskList(
       await screen.findByRole('menu');
     },
     menuItem: (name: string) => screen.queryByRole('menuitem', { name }),
+    menuEndsWithDivider: () => {
+      const lastItem = screen.getAllByRole('menuitem').at(-1)!;
+      return screen
+        .queryAllByRole('separator')
+        .some(
+          (divider) =>
+            lastItem.compareDocumentPosition(divider) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        );
+    },
     /** Picks a menu item with the mouse and waits for the menu to close. */
     pick: async (item: HTMLElement) => {
       // The menu acts when the main button comes up over an item. jsdom has
@@ -557,4 +567,6 @@ it('offers no Add subtask in the list layout', async () => {
 
   await list.openRowMenu('child');
   expect(list.menuItem('Add subtask')).toBeNull();
+  // Nor a divider with nothing under it, where the item would be.
+  expect(list.menuEndsWithDivider()).toBe(false);
 });
