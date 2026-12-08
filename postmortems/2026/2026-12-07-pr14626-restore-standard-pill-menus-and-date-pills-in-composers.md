@@ -9,7 +9,11 @@ paths:
   - "apps/web/docs/design-system-reference.md"
   - "apps/web/src/components/ui/components/Dropdown.test.tsx"
   - "apps/web/src/components/ui/components/EntityComposer.tsx"
+  - "apps/web/src/components/ui/components/Layer.tsx"
   - "apps/web/src/features/crm/components/pipeline-dialog.tsx"
+  - "apps/web/src/features/crm/components/stage-requirements-dialog.tsx"
+  - "apps/web/src/features/crm/views/add-pipeline-record.tsx"
+  - "apps/web/src/features/crm/views/create-company.tsx"
   - "apps/web/src/features/crm/views/create-contact.tsx"
   - "apps/web/src/features/drive-view/components/folder-composer.tsx"
   - "apps/web/src/features/projects/views/create-project.test.tsx"
@@ -44,20 +48,25 @@ Start/Due prefix.
 
 ## Fix
 
-`EntityComposer.Properties` takes an optional `depth`. The hosts whose depth
-didn't match their pill menus pass `depth={1}`, a split panel's depth, as
+`EntityComposer.Root` takes an optional `depth`. The composers whose host
+depth didn't match what they paint pass `depth={1}`, a split panel's depth, as
 #13463 pinned the calendar composer at 3: the task composer (split, popover
-split, template editor), the project composer, the folder composer, and the
-CRM contact and pipeline dialogs. Their pill menus are the standard depth 2.
-Hosts that omit it inherit as before, so the command menu composer (depth 2)
-keeps its pill menus at 3 beside its other menus. The Layer wraps only the
-row's children, so the dialogs and panels around it keep their colours, and
-#13463's relative-depth model and submenu stacking stay.
+split, template editor), the project composer (and the project template
+editor), the folder composer, and the five CRM composers. Every menu inside,
+the pill row's and the rest (editor menus, the template selector), is the
+standard depth 2. Hosts that omit it inherit as before, so the command menu
+composer (depth 2) keeps its menus at 3.
 
-Two earlier attempts were dropped. One changed the `Dialog`, `Surface`, and
+The root wraps its children in `MenuBase`, a Layer context with no
+`data-layer` element: it sets only where menus open from, so nothing in the
+composer changes colour. #13463's relative-depth model and submenu stacking
+stay.
+
+Three earlier attempts were dropped. One changed the `Dialog`, `Surface`, and
 `Panel` depth defaults, which recoloured cards, tabs, and panels inside
-dialogs. The other pinned every pill row in the primitive, which dropped the
-command menu composer's pill menus below its other menus.
+dialogs. One pinned every pill row in the primitive, which dropped the command
+menu composer's pill menus below its other menus. One pinned only the pill row
+with a real Layer, which left the composer's other menus at the host's depth.
 
 Template date pills now draw the composer date pill's face (`PropertyValuePill`
 secondary xs, property icon, Start/Due prefix) and keep their rule tooltip.
@@ -69,14 +78,15 @@ the depth each composer's menus resolve to after #13463.
 
 ## Prevention
 
-`Dropdown.test.tsx` renders the pill row inside each host's Layer structure:
-a split panel, the task composer popover, a project composer opened from a
-depth-2 menu, the template editor, and the depth-2 command menu composer. It
-asserts each pill menu's depth (2, or 3 in the command menu) and that the
-surface around the row keeps its depth. Without the fix it gets 1, 3, and 1.
-`create-project.test.tsx` checks that the real project composer pins its row
-in its dialog. Pass the row to a test host as a thunk: Solid creates eager
-JSX outside the host's Layer context.
+`Dropdown.test.tsx` renders a composer inside each host's Layer structure: a
+split panel, the task composer popover, a project composer opened from a
+depth-2 menu, the template editor, a CRM dialog, and the depth-2 command menu
+composer. It opens a menu in the body and one in the pill row, and asserts
+both depths (2, or 3 in the command menu) and that the depth inside the
+composer is the host's. Without the fix it gets 1, 3, 1, and 1.
+`create-project.test.tsx` opens the real template menu in a project dialog
+opened from a depth-2 menu: 2 with the fix, 3 without. Pass the composer to a
+test host as a thunk: Solid creates eager JSX outside the host's context.
 
 ## Prior art
 
