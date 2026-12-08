@@ -296,3 +296,81 @@ pub async fn rekey_unconfirmed_signup(
 
     Ok(true)
 }
+
+/// Session-level Postgres advisory lock serializing fail-closed orphan cleanup
+/// for a single dead `macro_user.id` across concurrent retries and replicas.
+///
+/// If dropped without calling [`Self::release`] (for example on future
+/// cancellation), the underlying connection is detached from the pool and
+/// closed so Postgres immediately releases the session advisory lock instead
+/// of returning a locked session to `PgPool`.
+pub struct OrphanCleanupLock {
+    account_id: Uuid,
+    conn: Option<sqlx::pool::PoolConnection<sqlx::Postgres>>,
+}
+
+impl OrphanCleanupLock {
+    /// Tries to acquire a non-blocking advisory lock for `account_id`.
+    /// Returns `Ok(None)` if another cleanup for the same account is already in progress.
+    #[tracing::instrument(skip_all, fields(existing_macro_user_id = %account_id), err)]
+    pub async fn try_acquire(db: &PgPool, account_id: Uuid) -> Result<Option<Self>, sqlx::Error> {
+        let mut conn = db.acquire().await?;
+        let locked = sqlx::query_scalar!(
+            r#"SELECT pg_try_advisory_lock(hashtextextended('orphan-signup-cleanup:' || $1::uuid::text, 0)) AS "locked!""#,
+            account_id,
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+
+        if locked {
+            Ok(Some(Self {
+                account_id,
+                conn: Some(conn),
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Explicitly unlocks the session advisory lock and returns the clean
+    /// connection to the pool. If unlocking fails, the connection is detached
+    /// and closed so the pool never receives a session still holding the lock.
+    pub async fn release(mut self) {
+        let Some(mut conn) = self.conn.take() else {
+            return;
+        };
+
+        let unlocked = sqlx::query_scalar!(
+            r#"SELECT pg_advisory_unlock(hashtextextended('orphan-signup-cleanup:' || $1::uuid::text, 0)) AS "unlocked!""#,
+            self.account_id,
+        )
+        .fetch_one(&mut *conn)
+        .await;
+
+        match unlocked {
+            Ok(true) => {}
+            Ok(false) => {
+                tracing::warn!(
+                    existing_macro_user_id = %self.account_id,
+                    "orphan signup cleanup advisory lock was not held on release"
+                );
+            }
+            Err(error) => {
+                tracing::warn!(
+                    existing_macro_user_id = %self.account_id,
+                    error = ?error,
+                    "failed to unlock orphan signup cleanup advisory lock; closing connection"
+                );
+                let _ = conn.detach();
+            }
+        }
+    }
+}
+
+impl Drop for OrphanCleanupLock {
+    fn drop(&mut self) {
+        if let Some(conn) = self.conn.take() {
+            let _ = conn.detach();
+        }
+    }
+}

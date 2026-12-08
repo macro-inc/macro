@@ -554,3 +554,37 @@ async fn find_existing_signup_account_flags_protected_accounts(pool: PgPool) {
             .has_merge_request
     );
 }
+
+#[sqlx::test]
+async fn orphan_cleanup_lock_serializes_concurrent_callers_and_releases_on_drop(pool: PgPool) {
+    let account_id = Uuid::now_v7();
+
+    let first = super::OrphanCleanupLock::try_acquire(&pool, account_id)
+        .await
+        .unwrap()
+        .expect("first caller acquires lock");
+
+    let second = super::OrphanCleanupLock::try_acquire(&pool, account_id)
+        .await
+        .unwrap();
+    assert!(
+        second.is_none(),
+        "concurrent caller for the same account must be rejected immediately"
+    );
+
+    first.release().await;
+
+    let third = super::OrphanCleanupLock::try_acquire(&pool, account_id)
+        .await
+        .unwrap()
+        .expect("lock available after explicit release");
+    // Drop without calling release(): connection detaches and closes so Postgres
+    // releases the session advisory lock instead of returning it locked to the pool.
+    drop(third);
+
+    let fourth = super::OrphanCleanupLock::try_acquire(&pool, account_id)
+        .await
+        .unwrap()
+        .expect("lock available after drop detaches the session");
+    fourth.release().await;
+}

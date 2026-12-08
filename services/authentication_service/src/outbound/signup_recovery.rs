@@ -6,7 +6,8 @@ use std::{future::Future, time::Duration};
 use email_types::email::service::pubsub::LinkManagerSender;
 use fusionauth::{FusionAuthClient, error::FusionAuthClientError};
 use macro_db_client::user::signup_recovery::{
-    ExistingSignupAccount, find_existing_signup_account, rekey_unconfirmed_signup,
+    ExistingSignupAccount, OrphanCleanupLock, find_existing_signup_account,
+    rekey_unconfirmed_signup,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
@@ -23,6 +24,10 @@ use crate::service::user::{
 /// Upper bound on verifying whether an existing `macro_user.id` still exists in
 /// FusionAuth, so a stalled FusionAuth admin call fails closed quickly.
 const FUSIONAUTH_USER_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Upper bound on synchronous fail-closed orphan cleanup during `user.create`,
+/// staying below FusionAuth's 15 s webhook read timeout so retries do not pile up.
+const ORPHAN_CLEANUP_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Looks up whether a signup email has a pending team invite requesting an
 /// agent account. Narrow trait so integration tests can supply a stub without
@@ -140,21 +145,34 @@ where
         err
     )]
     async fn cleanup_orphaned_account(&self, account_id: &Uuid) -> anyhow::Result<()> {
-        let user_ids = macro_db_client::user::get::get_user_profiles_by_fusionauth_user_id(
-            self.db,
-            &account_id.to_string(),
-        )
-        .await?;
-        tracing::Span::current().record("profile_count", user_ids.len());
+        let Some(lock) = OrphanCleanupLock::try_acquire(self.db, *account_id).await? else {
+            anyhow::bail!("orphaned account cleanup already in progress");
+        };
 
-        let users = user_ids
-            .into_iter()
-            .map(MacroUserIdStr::try_from)
-            .collect::<Result<Vec<_>, _>>()?;
+        let cleanup_result = tokio::time::timeout(ORPHAN_CLEANUP_TIMEOUT, async {
+            let user_ids = macro_db_client::user::get::get_user_profiles_by_fusionauth_user_id(
+                self.db,
+                &account_id.to_string(),
+            )
+            .await?;
+            tracing::Span::current().record("profile_count", user_ids.len());
 
-        delete_user_data(self.user_deletion, account_id, &users)
-            .await
-            .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+            let users = user_ids
+                .into_iter()
+                .map(MacroUserIdStr::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+
+            delete_user_data(self.user_deletion, account_id, &users)
+                .await
+                .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+
+            Ok::<(), anyhow::Error>(())
+        })
+        .await;
+
+        lock.release().await;
+
+        cleanup_result.map_err(|_| anyhow::anyhow!("timed out cleaning up orphaned account"))??;
 
         // Keyed by the old FusionAuth uuid, so enqueueing after durable cleanup
         // cannot race with the replacement account.

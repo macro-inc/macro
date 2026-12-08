@@ -717,4 +717,71 @@ mod recovery_integration {
         .expect_err("different id signing up for promoted shared mailbox must be rejected");
         assert!(matches!(err, SignupRecoveryError::SecondaryAccountConflict));
     }
+
+    #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+    async fn concurrent_orphan_cleanup_fails_fast_without_running_duplicate_deletes(pool: PgPool) {
+        let old_id = Uuid::now_v7();
+        let new_id = Uuid::now_v7();
+        let email = "concurrent-orphan-delete@example.com";
+
+        macro_db_client::user::create_user::create_user(
+            &pool,
+            &old_id.to_string(),
+            email,
+            email,
+            true,
+            "cus_concurrent_del",
+            Some("cus_concurrent_del"),
+            None,
+            HashSet::new(),
+            false,
+        )
+        .await
+        .unwrap();
+        macro_db_client::macro_user::confirm_macro_user_signup(&pool, &old_id.to_string())
+            .await
+            .unwrap();
+
+        let held_lock =
+            macro_db_client::user::signup_recovery::OrphanCleanupLock::try_acquire(&pool, old_id)
+                .await
+                .unwrap()
+                .expect("test acquires orphan cleanup lock first");
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(format!("/api/user/{old_id}")))
+            .respond_with(ResponseTemplate::new(404))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let auth_client = fusionauth_client(server.uri());
+        let deletion = DbOnlyDeletionGateway::new(pool.clone());
+        let adapter = SignupRecoveryAdapter {
+            db: &pool,
+            auth_client: &auth_client,
+            agent_invites: &NoAgentInvites,
+            user_deletion: &deletion,
+            sqs_client: None,
+        };
+        let incoming = IncomingSignup {
+            fusionauth_user_id: &new_id,
+            email,
+            username: email,
+            is_verified: true,
+            requested_agent: false,
+        };
+
+        let err = resolve_existing_signup_account(&adapter, &incoming)
+            .await
+            .expect_err("concurrent cleanup must fail fast while advisory lock is held");
+        assert!(matches!(err, SignupRecoveryError::Infrastructure(_)));
+        assert!(
+            deletion.deleted_accounts.lock().unwrap().is_empty(),
+            "duplicate delete_user_data must not run while another cleanup holds the lock"
+        );
+
+        held_lock.release().await;
+    }
 }
