@@ -91,10 +91,12 @@ Ctrl-C while background work runs, is dismissed with Escape ("Stay") before the
 prompt is typed.
 
 A Macro prompt that arrives while an earlier Macro prompt to the same session
-is still unanswered (Macro lost that turn on its side, for example when its
-session actor restarted) waits behind it in order instead of failing, and is
-typed once the earlier one is answered. A Stop drops the prompts waiting this
-way, each failing with a `prompt_not_delivered` notice.
+is still unanswered waits behind it, in the order the prompts arrived, instead
+of failing, and is typed once the earlier one is answered. A Stop drops the
+prompts queued before it that have not started, each failing with a
+`prompt_not_delivered` notice. A prompt resent under the id of one still
+running or waiting is ignored: the first copy's answer settles that id, and the
+message is never typed twice.
 
 New and reloaded sessions advertise `/compact`, `/init`, and `/fast` in Macro;
 Codex also advertises `/ultrafast`. Speed controls are delivered unchanged to

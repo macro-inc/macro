@@ -1495,67 +1495,146 @@ async fn a_session_with_an_unreadable_mcp_server_is_refused() {
     assert!(lock(&adapter.sessions).is_empty());
 }
 
-#[tokio::test]
-async fn a_prompt_sent_before_the_last_one_was_answered_waits_for_it() {
-    let root = tempfile::tempdir().unwrap();
+/// A loaded session with a Macro prompt already running under `running`.
+async fn session_with_a_running_prompt(
+    root: &Path,
+) -> (
+    Arc<Adapter>,
+    mpsc::UnboundedReceiver<Value>,
+    Arc<Session>,
+    PromptPending,
+) {
     let id = uuid::Uuid::new_v4().to_string();
-    save_transcript(root.path(), &id);
-    let (adapter, _output) = test_adapter(root.path());
+    save_transcript(root, &id);
+    let (adapter, output) = test_adapter(root);
     adapter
         .load_session(
-            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
-                .unwrap(),
+            serde_json::from_value(json!({"sessionId":id,"cwd":root,"mcpServers":[]})).unwrap(),
         )
         .await
         .unwrap();
     let session = adapter.session(&SessionId::new(id)).unwrap();
-
-    let first = session.hold_prompt().await.unwrap();
-    assert!(session.prompt_pending.load(Ordering::SeqCst));
-    let (held, mut second_held) = tokio::sync::oneshot::channel();
-    let second = tokio::spawn({
-        let session = session.clone();
-        async move {
-            let pending = session.hold_prompt().await;
-            let _ = held.send(pending.is_some());
-            pending.is_some() && session.prompt_pending.load(Ordering::SeqCst)
-        }
-    });
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(second_held.try_recv().is_err());
-
-    drop(first);
-    assert!(second.await.unwrap());
-    assert!(!session.prompt_pending.load(Ordering::SeqCst));
+    let running = session
+        .enqueue_prompt(RequestId::Str("running".to_owned()))
+        .unwrap()
+        .admit()
+        .await
+        .ok()
+        .unwrap();
+    (adapter, output, session, running)
 }
 
-#[tokio::test]
-async fn a_stop_drops_the_prompts_waiting_behind_the_running_one() {
-    let root = tempfile::tempdir().unwrap();
-    let id = uuid::Uuid::new_v4().to_string();
-    save_transcript(root.path(), &id);
-    let (adapter, _output) = test_adapter(root.path());
-    adapter
-        .load_session(
-            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let session_id = SessionId::new(id);
-    let session = adapter.session(&session_id).unwrap();
+fn prompt_params(session: &Session, text: &str) -> Value {
+    json!({"sessionId": session.id, "prompt":[{"type":"text", "text": text}]})
+}
 
-    let running = session.hold_prompt().await.unwrap();
-    let waiting = tokio::spawn({
-        let session = session.clone();
-        async move { session.hold_prompt().await.is_some() }
-    });
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    adapter.cancel(&session_id);
-    assert!(!waiting.await.unwrap());
+/// The next line written to Macro, or `None` once the paused clock passes a
+/// second with nothing written.
+async fn next_line(output: &mut mpsc::UnboundedReceiver<Value>) -> Option<Value> {
+    tokio::time::timeout(Duration::from_secs(1), output.recv())
+        .await
+        .ok()
+        .flatten()
+}
+
+#[tokio::test(start_paused = true)]
+async fn prompts_sent_before_the_last_one_was_answered_wait_in_order() {
+    let root = tempfile::tempdir().unwrap();
+    let (adapter, mut output, session, running) = session_with_a_running_prompt(root.path()).await;
+    let mut requests = tokio::task::JoinSet::new();
+    for id in ["second", "third"] {
+        adapter.dispatch(
+            &mut requests,
+            RequestId::Str(id.to_owned()),
+            "session/prompt".to_owned(),
+            prompt_params(&session, id),
+        );
+    }
+    // Neither is answered, nor refused, while the earlier prompt runs.
+    assert_eq!(next_line(&mut output).await, None);
     assert!(session.prompt_pending.load(Ordering::SeqCst));
 
-    // A prompt after the stop still runs once the running one is answered.
     drop(running);
-    assert!(session.hold_prompt().await.is_some());
+    // Without herdr each prompt fails once it runs, which shows its turn came.
+    for id in ["second", "third"] {
+        let answer = next_line(&mut output).await.unwrap();
+        assert_eq!(answer["id"], id);
+        assert_ne!(
+            answer["error"]["message"],
+            "a prompt is already in progress"
+        );
+    }
+    while requests.join_next().await.is_some() {}
+    assert!(!session.prompts_queued());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_prompt_resent_under_the_same_id_is_never_run_twice() {
+    let root = tempfile::tempdir().unwrap();
+    let (adapter, mut output, session, running) = session_with_a_running_prompt(root.path()).await;
+    let mut requests = tokio::task::JoinSet::new();
+    adapter.dispatch(
+        &mut requests,
+        RequestId::Str("running".to_owned()),
+        "session/prompt".to_owned(),
+        prompt_params(&session, "again"),
+    );
+    assert!(requests.is_empty());
+    drop(running);
+    // The first copy's answer settles the id; the resend writes nothing.
+    assert_eq!(next_line(&mut output).await, None);
+    assert!(!session.prompts_queued());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stop_drops_the_prompts_queued_behind_the_running_one() {
+    let root = tempfile::tempdir().unwrap();
+    let (adapter, mut output, session, running) = session_with_a_running_prompt(root.path()).await;
+    let mut requests = tokio::task::JoinSet::new();
+    adapter.dispatch(
+        &mut requests,
+        RequestId::Str("queued".to_owned()),
+        "session/prompt".to_owned(),
+        prompt_params(&session, "queued"),
+    );
+    // A Stop read right after the prompt reaches it, before its task ran.
+    adapter.cancel(&SessionId::new(session.id.clone()));
+    let answer = next_line(&mut output).await.unwrap();
+    assert_eq!(answer["id"], "queued");
+    assert_eq!(answer["error"]["data"]["kind"], "prompt_not_delivered");
+    assert!(session.prompt_pending.load(Ordering::SeqCst));
+
+    // A prompt after the Stop still runs once the running one is answered.
+    adapter.dispatch(
+        &mut requests,
+        RequestId::Str("after".to_owned()),
+        "session/prompt".to_owned(),
+        prompt_params(&session, "after"),
+    );
+    drop(running);
+    let answer = next_line(&mut output).await.unwrap();
+    assert_eq!(answer["id"], "after");
+    assert_ne!(answer["error"]["data"]["kind"], "prompt_not_delivered");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_session_is_not_reloaded_while_prompts_are_queued() {
+    let root = tempfile::tempdir().unwrap();
+    let (adapter, _output, session, running) = session_with_a_running_prompt(root.path()).await;
+    let queued = session
+        .enqueue_prompt(RequestId::Str("queued".to_owned()))
+        .unwrap();
+    drop(running);
+    // Between the two prompts the flag is clear, but one is still queued.
+    assert!(!session.prompt_pending.load(Ordering::SeqCst));
+    let reload = adapter
+        .load_session(
+            serde_json::from_value(
+                json!({"sessionId":session.id,"cwd":root.path(),"mcpServers":[]}),
+            )
+            .unwrap(),
+        )
+        .await;
+    assert!(reload.is_err());
+    drop(queued);
 }

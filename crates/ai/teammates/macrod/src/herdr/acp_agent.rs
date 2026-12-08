@@ -301,27 +301,8 @@ pub async fn run(options: AdapterOptions) -> rootcause::Result<()> {
         };
         match message {
             RawJsonRpcMessage::Request(RpcRequest { id, method, params }) => {
-                let adapter = adapter.clone();
                 let params = params.map_or(Value::Null, RawJsonRpcParams::into_value);
-                requests.spawn(async move {
-                    // Taken here rather than in the prompt handler, which
-                    // also runs while a prompt already holds it.
-                    let prompt_session = PromptRequest::matches_method(&method)
-                        .then(|| <PromptRequest as serde::Deserialize>::deserialize(&params).ok())
-                        .flatten()
-                        .and_then(|request| adapter.session(&request.session_id).ok());
-                    let _pending = match &prompt_session {
-                        Some(session) => match session.hold_prompt().await {
-                            Some(held) => Some(held),
-                            None => {
-                                adapter.respond(id, Err(not_delivered()));
-                                return;
-                            }
-                        },
-                        None => None,
-                    };
-                    adapter.respond_to_request(id, &method, params).await;
-                });
+                adapter.dispatch(&mut requests, id, method.to_string(), params);
             }
             RawJsonRpcMessage::Notification(RpcNotification { method, params })
                 if CancelNotification::matches_method(&method) =>
@@ -376,14 +357,8 @@ struct Session {
     effort: Mutex<Option<String>>,
     native_id: Mutex<Option<String>>,
     prompt_pending: AtomicBool,
-    /// Taken by each Macro prompt for as long as it runs. Macro sends a
-    /// prompt while an earlier one is still unanswered when its side of the
-    /// session lost that turn (its actor or replica restarted): the newer
-    /// prompt waits here, in order, like one typed into the TUI mid-turn.
-    prompt_gate: tokio::sync::Mutex<()>,
-    /// Cancelled by a Stop, so the prompts waiting at the gate are dropped
-    /// with it; replaced by a fresh token for the prompts after it.
-    prompt_waiters: Mutex<CancellationToken>,
+    /// The session's Macro prompts, running or waiting their turn.
+    prompts: Mutex<PromptQueue>,
     /// The running native agent holds a Macro credential the session has
     /// replaced since it launched; the next Macro prompt relaunches it.
     credential_stale: AtomicBool,
@@ -411,8 +386,7 @@ impl Session {
             effort: Mutex::new(None),
             native_id: Mutex::new(None),
             prompt_pending: AtomicBool::new(false),
-            prompt_gate: tokio::sync::Mutex::new(()),
-            prompt_waiters: Mutex::new(CancellationToken::new()),
+            prompts: Mutex::new(PromptQueue::default()),
             credential_stale: AtomicBool::new(false),
             live: tokio::sync::Mutex::new(None),
             cancel: Mutex::new(None),
@@ -420,41 +394,106 @@ impl Session {
         }
     }
 
-    /// Wait for every earlier Macro prompt of this session to be answered,
-    /// then hold [`Session::prompt_pending`] for this one. `None` when a
-    /// Stop arrived first: the prompt was never typed in.
-    async fn hold_prompt(&self) -> Option<PromptPending<'_>> {
-        let stopped = lock(&self.prompt_waiters).clone();
-        let gate = tokio::select! {
-            biased;
-            () = stopped.cancelled() => return None,
-            gate = self.prompt_gate.lock() => gate,
-        };
-        self.prompt_pending.store(true, Ordering::SeqCst);
-        Some(PromptPending {
-            pending: &self.prompt_pending,
-            _gate: gate,
+    /// Take the next place in this session's prompt queue for request `id`,
+    /// as the request is read so prompts keep the order they arrived in.
+    /// `None` when a prompt with this id is already running or waiting: a
+    /// resend, whose first copy's answer settles that id.
+    fn enqueue_prompt(self: &Arc<Self>, id: RequestId) -> Option<PromptTicket> {
+        let mut queue = lock(&self.prompts);
+        if !queue.ids.insert(id.clone()) {
+            return None;
+        }
+        let (done, next) = oneshot::channel();
+        Some(PromptTicket {
+            session: self.clone(),
+            id,
+            after: queue.tail.replace(next),
+            done: Some(done),
+            stopped: queue.stopped.clone(),
         })
     }
 
-    /// Drop the Macro prompts waiting behind the running one.
+    /// Whether any Macro prompt is running or waiting its turn.
+    fn prompts_queued(&self) -> bool {
+        !lock(&self.prompts).ids.is_empty()
+    }
+
+    /// Drop the Macro prompts queued so far that are not running yet.
     fn stop_waiting_prompts(&self) {
-        let mut waiters = lock(&self.prompt_waiters);
-        waiters.cancel();
-        *waiters = CancellationToken::new();
+        let mut queue = lock(&self.prompts);
+        queue.stopped.cancel();
+        queue.stopped = CancellationToken::new();
     }
 }
 
-/// Holds [`Session::prompt_pending`] and the session's prompt gate for one
-/// Macro prompt. The flag clears before the gate opens for the next prompt.
-struct PromptPending<'a> {
-    pending: &'a AtomicBool,
-    _gate: tokio::sync::MutexGuard<'a, ()>,
+/// A session's Macro prompts. Macro may send a prompt while an earlier one is
+/// still unanswered; it waits behind it, like input typed into the TUI
+/// mid-turn, instead of failing.
+#[derive(Default)]
+struct PromptQueue {
+    /// Resolves once the latest queued prompt is answered or dropped.
+    tail: Option<oneshot::Receiver<()>>,
+    /// Cancelled by a Stop, dropping the prompts queued before it that have
+    /// not started; replaced by a fresh token for the prompts after it.
+    stopped: CancellationToken,
+    /// Request ids of the prompts running or waiting.
+    ids: std::collections::HashSet<RequestId>,
 }
 
-impl Drop for PromptPending<'_> {
+/// One Macro prompt's place in its session's queue.
+struct PromptTicket {
+    session: Arc<Session>,
+    id: RequestId,
+    /// The prompt before this one; resolves once it is answered or dropped.
+    after: Option<oneshot::Receiver<()>>,
+    /// Dropped (after the id is released) to let the next prompt go.
+    done: Option<oneshot::Sender<()>>,
+    stopped: CancellationToken,
+}
+
+impl PromptTicket {
+    /// Wait for the prompts before this one, then hold
+    /// [`Session::prompt_pending`]. `Err` when a Stop came first: the prompt
+    /// was never typed in, and the ticket still has to [`pass`](Self::pass).
+    async fn admit(mut self) -> Result<PromptPending, Self> {
+        let stopped = self.stopped.clone();
+        let earlier = async {
+            if let Some(after) = self.after.take() {
+                let _ = after.await;
+            }
+        };
+        tokio::select! {
+            biased;
+            () = stopped.cancelled() => return Err(self),
+            () = earlier => {}
+        }
+        self.session.prompt_pending.store(true, Ordering::SeqCst);
+        Ok(PromptPending(self))
+    }
+
+    /// Give up this place without running, once the prompts before it are
+    /// done, so the next one keeps its order.
+    async fn pass(mut self) {
+        if let Some(after) = self.after.take() {
+            let _ = after.await;
+        }
+    }
+}
+
+impl Drop for PromptTicket {
     fn drop(&mut self) {
-        self.pending.store(false, Ordering::SeqCst);
+        lock(&self.session.prompts).ids.remove(&self.id);
+        self.done.take();
+    }
+}
+
+/// Holds [`Session::prompt_pending`] and its queue place for one running
+/// Macro prompt. The flag clears before the next prompt may start.
+struct PromptPending(PromptTicket);
+
+impl Drop for PromptPending {
+    fn drop(&mut self) {
+        self.0.session.prompt_pending.store(false, Ordering::SeqCst);
     }
 }
 
@@ -584,6 +623,51 @@ impl Adapter {
             .get(&*id.0)
             .cloned()
             .ok_or_else(|| invalid_params(format!("unknown session {id}")))
+    }
+
+    /// Answer one request on its own task. A prompt takes its place in its
+    /// session's queue here, as it is read, so prompts keep their order and a
+    /// Stop read after a prompt reaches it.
+    fn dispatch(
+        self: &Arc<Self>,
+        requests: &mut tokio::task::JoinSet<()>,
+        id: RequestId,
+        method: String,
+        params: Value,
+    ) {
+        let session = PromptRequest::matches_method(&method)
+            .then(|| <PromptRequest as serde::Deserialize>::deserialize(&params).ok())
+            .flatten()
+            .and_then(|request| self.session(&request.session_id).ok());
+        let ticket = match session {
+            Some(session) => match session.enqueue_prompt(id.clone()) {
+                Some(ticket) => Some(ticket),
+                None => {
+                    tracing::warn!(
+                        session = %session.id,
+                        request = ?id,
+                        "ignoring a prompt resent while its first copy is unanswered"
+                    );
+                    return;
+                }
+            },
+            None => None,
+        };
+        let adapter = self.clone();
+        requests.spawn(async move {
+            let _pending = match ticket {
+                Some(ticket) => match ticket.admit().await {
+                    Ok(pending) => Some(pending),
+                    Err(stopped) => {
+                        adapter.respond(id, Err(not_delivered()));
+                        stopped.pass().await;
+                        return;
+                    }
+                },
+                None => None,
+            };
+            adapter.respond_to_request(id, &method, params).await;
+        });
     }
 
     fn cancel(self: &Arc<Self>, session: &SessionId) {
@@ -781,7 +865,7 @@ impl Adapter {
                 .live
                 .try_lock()
                 .map_err(|_| invalid_params("cannot reload during a Macro prompt"))?;
-            if existing.prompt_pending.load(Ordering::SeqCst) {
+            if existing.prompt_pending.load(Ordering::SeqCst) || existing.prompts_queued() {
                 return Err(invalid_params("cannot reload during a Macro prompt"));
             }
             *live = None;

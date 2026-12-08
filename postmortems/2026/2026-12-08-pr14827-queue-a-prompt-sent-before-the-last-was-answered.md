@@ -34,14 +34,18 @@ follows the native turn to its end, or waits behind a turn typed into the TUI.
 Macro's side can still send the next prompt meanwhile, once it has lost that
 turn (a session actor or replica restart forgets the in-flight turn and drains
 its queue; the fold also lets a new prompt close the one before it). Every such
-prompt failed until the old native turn ended.
+prompt failed until the old native turn ended. A resend under the same
+request id (#13151) was refused the same way; the old refusal at least kept it
+from being typed twice, which the fix preserves.
 
 ## Fix
 
-Each session now has a FIFO prompt gate. A prompt that arrives while another
-Macro prompt is unanswered waits for it, then runs like one typed into the TUI
-mid-turn. A Stop drops the waiting prompts with `prompt_not_delivered`, as it
-already did for a prompt waiting on a native turn.
+Each session now queues its Macro prompts as their requests are read. A prompt
+that arrives while another is unanswered waits for it, in arrival order, then
+runs like one typed into the TUI mid-turn. A Stop drops the queued prompts that
+have not started with `prompt_not_delivered`. A resend under the id of a prompt
+still running or waiting is ignored, so one message is never typed twice, and a
+session is not reloaded while any prompt is queued.
 
 ## How it was found
 
@@ -52,8 +56,10 @@ inferred from the harness queue and fold code rather than a trace.
 
 ## Prevention
 
-`a_prompt_sent_before_the_last_one_was_answered_waits_for_it` and
-`a_stop_drops_the_prompts_waiting_behind_the_running_one` in
+`prompts_sent_before_the_last_one_was_answered_wait_in_order`,
+`a_prompt_resent_under_the_same_id_is_never_run_twice`,
+`a_stop_drops_the_prompts_queued_behind_the_running_one` and
+`a_session_is_not_reloaded_while_prompts_are_queued` in
 `herdr/acp_agent/test.rs`.
 
 ## Prior art
