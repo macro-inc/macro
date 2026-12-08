@@ -256,11 +256,11 @@ was moved onto `crates/engines/docx/docx_engine` the next day; start with a crat
   `.config/hakari.toml`, then run `just hakari` and commit
   `crates/workspace_hack` and `.github/workspace-dep-closures.json`.
 - **Build recipes** in `apps/web/justfile`: `build-<x>-engine-wasm` (wasm-pack
-  into `src/lib/core/<x>-engine/wasm`) and `ensure-<x>-engine-wasm` (rebuild only
-  when the crate, or a crate it depends on such as `fig_engine`, is newer than
-  the output). Add the build recipe to `build-wasm`, which CI's web build and
-  the release builds run, and the ensure recipe to `dev:prepare` in
-  `apps/web/package.json` and to `apps/web/tests/native/build.sh`.
+  into `src/lib/core/<x>-engine/wasm` through `scripts/cached-wasm-build.sh`,
+  which skips the build when the crates it compiles are unchanged) and
+  `ensure-<x>-engine-wasm`, the name dev callers use for it. Add the build
+  recipe to `build-wasm`, which `dev:prepare`, CI's web build and the release
+  builds run, and the ensure recipe to `apps/web/tests/native/build.sh`.
   `build-tauri-dev`, which builds iOS PR previews, lists its wasm recipes
   separately and builds no engines today; add yours there if the block must
   work in those previews.

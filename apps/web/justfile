@@ -133,11 +133,13 @@ local-email: ensure-cache-wasm
 # without it the cache worker's dynamic import 404s at runtime and the
 # normalized cache silently degrades to network-only.
 #
-# The two wasm-pack crates do not share artifacts. Build them in parallel
+# The wasm-pack crates do not share artifacts. Build them in parallel
 # with distinct CARGO_TARGET_DIR values so they do not serialize on the
-# workspace cargo lock. CI reuses a package only when nothing it is built from
-# changed (scripts/cached-wasm-build.sh keys on its sources, not on a version
-# bump); in PR checks the Namespace `web-ci` sccache makes the rustc
+# workspace cargo lock. Each build-* runs through scripts/cached-wasm-build.sh,
+# which keys a package on its sources: it does nothing when the out dir holds a
+# build of the same inputs, and otherwise reuses one from WASM_PKG_CACHE_DIR
+# (outside CI, one directory per machine that every worktree shares) before it
+# compiles. In PR checks the Namespace `web-ci` sccache makes the rustc
 # invocations cheaper when it does rebuild, and deploy builds use a local one.
 #
 # Vite's chunk-rendering can exceed 6GB as the app grows. Leave headroom
@@ -162,6 +164,21 @@ worker_build_root := justfile_directory() / "../../target/worker-build"
 
 [parallel]
 build-wasm: build-cache-wasm build-agent-fold-wasm build-database-sql-wasm build-natural-time-wasm build-pptx-engine-wasm build-docx-engine-wasm build-fig-engine-wasm build-psd-engine-wasm build-ai-engine-wasm build-password-import-wasm
+
+# The names dev recipes, tests and docs use for "make this package current".
+# A build-* already skips a package whose sources match its last build, so
+# these only run it.
+ensure-cache-wasm: build-cache-wasm
+ensure-agent-fold-wasm: build-agent-fold-wasm
+ensure-database-sql-wasm: build-database-sql-wasm
+ensure-natural-time-wasm: build-natural-time-wasm
+ensure-pptx-engine-wasm: build-pptx-engine-wasm
+ensure-docx-engine-wasm: build-docx-engine-wasm
+ensure-fig-engine-wasm: build-fig-engine-wasm
+ensure-psd-engine-wasm: build-psd-engine-wasm
+ensure-ai-engine-wasm: build-ai-engine-wasm
+ensure-password-import-wasm: build-password-import-wasm
+ensure-sync-worker: build-sync-worker
 
 build-dev: build-wasm (bundle "development")
 
@@ -420,9 +437,9 @@ cycles-ci:
     bunx --bun biome lint --changed --only=suspicious/noImportCycles
 
 # Build the GraphQL cache wasm module into src/lib/graphql-cache/wasm
-# (gitignored). Unconditional: CI app builds must never gate it on the
-# cache-wasm version (schema or engine changes alter the wasm without a bump).
-# cached-wasm-build.sh reuses an earlier build only when its inputs match.
+# (gitignored). Gated on its sources, never on the cache-wasm version: schema
+# or engine changes alter the wasm without a bump. cached-wasm-build.sh reuses
+# an earlier build only when its inputs match.
 build-cache-wasm:
     scripts/cached-wasm-build.sh cache-wasm {{justfile_directory()}}/src/lib/graphql-cache/wasm -- env CARGO_TARGET_DIR="{{cache_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/local_cache/cache_wasm --target web --release --out-dir {{justfile_directory()}}/src/lib/graphql-cache/wasm
 
@@ -453,6 +470,7 @@ test-cache-wasm-browser:
 # This overwrites the gitignored release wasm package and is intentionally not
 # used by application or CI builds.
 build-cache-wasm-profile:
+    rm -f {{justfile_directory()}}/src/lib/graphql-cache/wasm/input-key.txt
     CARGO_TARGET_DIR="{{cache_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/local_cache/cache_wasm --target web --profile cache-wasm-profiling --out-dir {{justfile_directory()}}/src/lib/graphql-cache/wasm
 
 # Build the agent-fold wasm module into src/lib/core/agent-fold/wasm
@@ -460,48 +478,10 @@ build-cache-wasm-profile:
 build-agent-fold-wasm:
     scripts/cached-wasm-build.sh agent_fold {{justfile_directory()}}/src/lib/core/agent-fold/wasm -- env CARGO_TARGET_DIR="{{agent_fold_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/ai/folds/agent_fold_wasm --out-name agent_fold --target web --release --out-dir {{justfile_directory()}}/src/lib/core/agent-fold/wasm -- --no-default-features
 
-# Dev fast path: build the agent-fold wasm pkg only when it is missing or any
-# fold source is newer than the built artifact. A stale artifact folds with the
-# wrong wire shape, which renders as chips silently stuck on their last event.
-ensure-agent-fold-wasm:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    WASM="{{justfile_directory()}}/src/lib/core/agent-fold/wasm/agent_fold_bg.wasm"
-    CRATE="{{justfile_directory()}}/../../crates/ai/folds/agent_fold"
-    WRAPPER="{{justfile_directory()}}/../../crates/ai/folds/agent_fold_wasm"
-    if [ ! -f "$WASM" ] || [ -n "$(find "$WRAPPER/src" "$WRAPPER/Cargo.toml" \
-        "$CRATE/core/src" "$CRATE/core/Cargo.toml" "$CRATE/inbound/src" "$CRATE/inbound/Cargo.toml" \
-        -newer "$WASM" -print -quit)" ]; then
-        just --justfile "{{justfile()}}" build-agent-fold-wasm
-    fi
-
 # Build the database-sql wasm module (the SQL engine's staged `Query`) into
 # src/lib/core/database-sql/wasm (gitignored).
 build-database-sql-wasm:
     scripts/cached-wasm-build.sh database_sql {{justfile_directory()}}/src/lib/core/database-sql/wasm -- env CARGO_TARGET_DIR="{{database_sql_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/databases/database_sql/database_sql_wasm --out-name database_sql --target web --release --out-dir {{justfile_directory()}}/src/lib/core/database-sql/wasm
-
-# Dev fast path: build the database-sql wasm pkg only when it is missing or
-# any source it is compiled from is newer than the built artifact: the
-# wasm wrapper's own and every workspace crate it depends on (the ops come from
-# databases_types), so a changed export is never served stale.
-ensure-database-sql-wasm:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    WASM="{{justfile_directory()}}/src/lib/core/database-sql/wasm/database_sql_bg.wasm"
-    ROOT="{{justfile_directory()}}/../.."
-    if [ ! -f "$WASM" ]; then
-        just --justfile "{{justfile()}}" build-database-sql-wasm
-        exit 0
-    fi
-    CRATES=$(cd "$ROOT" && cargo tree -p database_sql --target wasm32-unknown-unknown -e normal --prefix none --format '{p}' | sed -n 's/.*(\(\/[^)]*\)).*/\1/p' | sort -u)
-    SOURCES=()
-    for crate in $CRATES; do
-        SOURCES+=("$crate/Cargo.toml")
-        [ -d "$crate/src" ] && SOURCES+=("$crate/src")
-    done
-    if [ -n "$(find "${SOURCES[@]}" -newer "$WASM" -print -quit)" ]; then
-        just --justfile "{{justfile()}}" build-database-sql-wasm
-    fi
 
 # Build the natural-time wasm module (English date phrases, read in the
 # browser) into src/lib/core/natural-time/wasm (gitignored).
@@ -514,57 +494,19 @@ build-natural-time-wasm:
 build-password-import-wasm:
     scripts/cached-wasm-build.sh password_import_wasm {{justfile_directory()}}/src/lib/core/password-import/wasm -- env CARGO_TARGET_DIR="{{password_import_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/passwords/import/password_import_wasm --target web --release --out-dir {{justfile_directory()}}/src/lib/core/password-import/wasm
 
-# Dev fast path: build the password-import wasm pkg only when it is missing or
-# the adapter or parser sources are newer than the built artifact.
-ensure-password-import-wasm:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    WASM="{{justfile_directory()}}/src/lib/core/password-import/wasm/password_import_wasm_bg.wasm"
-    CRATE="{{justfile_directory()}}/../../crates/passwords/import/password_import_wasm"
-    PARSER="{{justfile_directory()}}/../../crates/passwords/import/password_import"
-    if [ ! -f "$WASM" ] || [ -n "$(find "$CRATE/src" "$CRATE/Cargo.toml" "$PARSER/src" "$PARSER/Cargo.toml" -newer "$WASM" -print -quit)" ]; then
-        just --justfile "{{justfile()}}" build-password-import-wasm
-    fi
-
-# Dev fast path: build the natural-time wasm pkg only when it is missing or
-# any crate source is newer than the built artifact. The crate has no
-# workspace dependencies, so its own sources are the whole closure.
-ensure-natural-time-wasm:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    WASM="{{justfile_directory()}}/src/lib/core/natural-time/wasm/natural_time_bg.wasm"
-    CRATE="{{justfile_directory()}}/../../crates/types/primitives/natural_time"
-    if [ ! -f "$WASM" ] || [ -n "$(find "$CRATE/src" "$CRATE/Cargo.toml" -newer "$WASM" -print -quit)" ]; then
-        just --justfile "{{justfile()}}" build-natural-time-wasm
-    fi
-
 # Build the pptx-engine wasm module (PPTX rendering and editing, hosted in a
 # worker by the pptx block) into src/lib/core/pptx-engine/wasm (gitignored).
 # SIMD speeds up rasterization; every browser the app supports has it.
 build-pptx-engine-wasm:
     scripts/cached-wasm-build.sh pptx_engine {{pptx_engine_wasm_out}} -- {{pptx_engine_wasm_build}}
-    just --justfile "{{justfile()}}" pptx-engine-wasm-key > {{pptx_engine_wasm_out}}/input-key.txt
 
 # The hash of what the pptx-engine wasm is built from (the crates it compiles,
 # their Cargo.lock slice, toolchain, profile and build command: see
-# scripts/wasm-cache-key.ts). The build stores it beside the wasm as
+# scripts/wasm-cache-key.ts). cached-wasm-build.sh stores it beside the wasm as
 # input-key.txt; the browser suite refuses to run against a wasm whose key
 # differs.
 pptx-engine-wasm-key:
     @bun scripts/wasm-cache-key.ts pptx_engine -- {{pptx_engine_wasm_build}}
-
-# Dev fast path: build the pptx-engine wasm pkg when it is missing or was built
-# from other inputs. By content, not mtime: a checkout or merge can leave an
-# old wasm newer than the sources it no longer matches.
-ensure-pptx-engine-wasm:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    out="{{pptx_engine_wasm_out}}"
-    want=$(just --justfile "{{justfile()}}" pptx-engine-wasm-key)
-    have=$(cat "$out/input-key.txt" 2>/dev/null || true)
-    if [ ! -f "$out/pptx_engine_bg.wasm" ] || [ "$want" != "$have" ]; then
-        just --justfile "{{justfile()}}" build-pptx-engine-wasm
-    fi
 
 # Build the sync Worker (services/sync_service/build) that browser suites run in
 # Miniflare for collaboration. The pinned worker-build is installed under
@@ -573,54 +515,15 @@ ensure-pptx-engine-wasm:
 build-sync-worker:
     scripts/cached-wasm-build.sh sync_service {{sync_service_dir}}/build -- bash -c 'tool="$1/bin/worker-build"; [ -x "$tool" ] || cargo install -q worker-build@0.8.4 --locked --root "$1"; cd "$0" && "$tool" --features create-default-state,bebop-owned-all' {{sync_service_dir}} {{worker_build_root}}
 
-# Dev fast path: build the sync Worker only when it is missing or any of its
-# sources (with the workspace crates it compiles, the lockfile and the
-# toolchain) is newer than the built shim.
-ensure-sync-worker:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    SHIM="{{sync_service_dir}}/build/worker/shim.mjs"
-    ROOT="{{justfile_directory()}}/../.."
-    if [ ! -f "$SHIM" ] || [ -n "$(find "{{sync_service_dir}}/src" "{{sync_service_dir}}/bebop_schema" "{{sync_service_dir}}/build.rs" "{{sync_service_dir}}/Cargo.toml" "$ROOT/crates/types/models/macro_sync_service_jwt" "$ROOT/crates/platform/telemetry/worker_rs_otel" "$ROOT/Cargo.lock" "$ROOT/rust-toolchain.toml" -newer "$SHIM" -print -quit)" ]; then
-        just --justfile "{{justfile()}}" build-sync-worker
-    fi
-
 # Build the docx-engine wasm module (DOCX layout, rendering and editing, hosted
 # in a worker by the write block) into src/lib/core/docx-engine/wasm (gitignored).
 build-docx-engine-wasm:
     scripts/cached-wasm-build.sh docx_engine {{justfile_directory()}}/src/lib/core/docx-engine/wasm -- env CARGO_TARGET_DIR="{{docx_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/engines/docx/docx_engine_wasm --out-name docx_engine --target web --release --out-dir {{justfile_directory()}}/src/lib/core/docx-engine/wasm
 
-# Dev fast path: build the docx-engine wasm pkg only when it is missing or any
-# engine source (including the pptx engine it builds on) is newer than it.
-ensure-docx-engine-wasm:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    WASM="{{justfile_directory()}}/src/lib/core/docx-engine/wasm/docx_engine_bg.wasm"
-    CRATE="{{justfile_directory()}}/../../crates/engines/docx/docx_engine"
-    WRAPPER="{{justfile_directory()}}/../../crates/engines/docx/docx_engine_wasm"
-    PPTX="{{justfile_directory()}}/../../crates/engines/pptx/pptx_engine"
-    if [ ! -f "$WASM" ] || [ -n "$(find "$WRAPPER/src" "$WRAPPER/Cargo.toml" \
-        "$CRATE/src" "$CRATE/Cargo.toml" "$PPTX/src" "$PPTX/fonts" "$PPTX/Cargo.toml" \
-        -newer "$WASM" -print -quit)" ]; then
-        just --justfile "{{justfile()}}" build-docx-engine-wasm
-    fi
-
 # Build the fig-engine wasm module (.fig parsing and tile rasterization, hosted
 # in workers by the fig block) into src/lib/core/fig-engine/wasm (gitignored).
 build-fig-engine-wasm:
     scripts/cached-wasm-build.sh fig_engine {{justfile_directory()}}/src/lib/core/fig-engine/wasm -- env CARGO_TARGET_DIR="{{fig_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/engines/fig/fig_engine_wasm --out-name fig_engine --target web --profile fig-engine-wasm --out-dir {{justfile_directory()}}/src/lib/core/fig-engine/wasm
-
-# Dev fast path: build the fig-engine wasm pkg only when it is missing or any
-# engine source is newer than the built artifact.
-ensure-fig-engine-wasm:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    WASM="{{justfile_directory()}}/src/lib/core/fig-engine/wasm/fig_engine_bg.wasm"
-    CRATE="{{justfile_directory()}}/../../crates/engines/fig/fig_engine"
-    WRAPPER="{{justfile_directory()}}/../../crates/engines/fig/fig_engine_wasm"
-    if [ ! -f "$WASM" ] || [ -n "$(find "$CRATE/src" "$CRATE/Cargo.toml" "$WRAPPER/src" "$WRAPPER/Cargo.toml" -newer "$WASM" -print -quit)" ]; then
-        just --justfile "{{justfile()}}" build-fig-engine-wasm
-    fi
 
 # Build the psd-engine wasm module (.psd reading, editing, and tile
 # compositing, hosted in workers by the psd block) into
@@ -628,37 +531,11 @@ ensure-fig-engine-wasm:
 build-psd-engine-wasm:
     scripts/cached-wasm-build.sh psd_engine {{justfile_directory()}}/src/lib/core/psd-engine/wasm -- env CARGO_TARGET_DIR="{{psd_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/engines/psd/psd_engine_wasm --out-name psd_engine --target web --profile psd-engine-wasm --out-dir {{justfile_directory()}}/src/lib/core/psd-engine/wasm
 
-# Dev fast path: build the psd-engine wasm pkg only when it is missing or any
-# engine source (or the fig engine it draws text with) is newer than it.
-ensure-psd-engine-wasm:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    WASM="{{justfile_directory()}}/src/lib/core/psd-engine/wasm/psd_engine_bg.wasm"
-    CRATE="{{justfile_directory()}}/../../crates/engines/psd/psd_engine"
-    WRAPPER="{{justfile_directory()}}/../../crates/engines/psd/psd_engine_wasm"
-    FIG="{{justfile_directory()}}/../../crates/engines/fig/fig_engine"
-    if [ ! -f "$WASM" ] || [ -n "$(find "$CRATE/src" "$CRATE/Cargo.toml" "$WRAPPER/src" "$WRAPPER/Cargo.toml" "$FIG/src" "$FIG/Cargo.toml" -newer "$WASM" -print -quit)" ]; then
-        just --justfile "{{justfile()}}" build-psd-engine-wasm
-    fi
-
 # Build the ai-engine wasm module (.ai/PDF reading, editing, and tile
 # rendering, hosted in workers by the ai block) into
 # src/lib/core/ai-engine/wasm (gitignored).
 build-ai-engine-wasm:
     scripts/cached-wasm-build.sh ai_engine {{justfile_directory()}}/src/lib/core/ai-engine/wasm -- env CARGO_TARGET_DIR="{{ai_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/engines/illustrator/ai_engine_wasm --out-name ai_engine --target web --profile ai-engine-wasm --out-dir {{justfile_directory()}}/src/lib/core/ai-engine/wasm
-
-# Dev fast path: build the ai-engine wasm pkg only when it is missing or any
-# engine source (or the fig engine it draws text with) is newer than it.
-ensure-ai-engine-wasm:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    WASM="{{justfile_directory()}}/src/lib/core/ai-engine/wasm/ai_engine_bg.wasm"
-    CRATE="{{justfile_directory()}}/../../crates/engines/illustrator/illustrator_engine"
-    WRAPPER="{{justfile_directory()}}/../../crates/engines/illustrator/ai_engine_wasm"
-    FIG="{{justfile_directory()}}/../../crates/engines/fig/fig_engine"
-    if [ ! -f "$WASM" ] || [ -n "$(find "$CRATE/src" "$CRATE/Cargo.toml" "$WRAPPER/src" "$WRAPPER/Cargo.toml" "$FIG/src" "$FIG/Cargo.toml" -newer "$WASM" -print -quit)" ]; then
-        just --justfile "{{justfile()}}" build-ai-engine-wasm
-    fi
 
 # Regenerate src/lib/service-clients/service-agent-fold/generated/types.ts (and
 # the SDK's packages/sdk/generated/agent-fold/index.ts)
@@ -704,23 +581,3 @@ gen-pptx-engine-types:
     cargo run -p pptx_native_engine --features typescript --bin pptx_engine_types
     bunx biome format --write {{justfile_directory()}}/src/lib/core/pptx-engine/generated/types.ts
 
-# Dev fast path: build the wasm pkg only when missing, when its version drifts
-# from crates/local_cache/cache_wasm/Cargo.toml (bump that version to push a rebuild to
-# dev machines), or when the GraphQL schema is newer than it: the engine embeds
-# the schema's tables when it is built, so a schema edit needs a new engine.
-# CI app builds run `build-cache-wasm`, whose cache keys on the sources, so
-# deploys never depend on that bump. Runs no cargo, so it doesn't wait on a
-# service build holding the workspace target dir.
-ensure-cache-wasm:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    CRATE="{{justfile_directory()}}/../../crates/local_cache/cache_wasm/Cargo.toml"
-    PKG="{{justfile_directory()}}/src/lib/graphql-cache/wasm/package.json"
-    WASM="{{justfile_directory()}}/src/lib/graphql-cache/wasm/cache_wasm_bg.wasm"
-    SDL="{{justfile_directory()}}/../../static_assets/schema.graphql"
-    WANT=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$CRATE" | head -1)
-    HAVE=$(jq -r '.version // empty' "$PKG" 2>/dev/null || true)
-    if [ "$HAVE" != "$WANT" ] || [ ! -f "$WASM" ] || [ "$SDL" -nt "$WASM" ]; then
-        echo "cache-wasm: built '${HAVE:-none}', crate $WANT, or the schema changed since; building"
-        just --justfile "{{justfile()}}" build-cache-wasm
-    fi

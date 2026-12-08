@@ -68,7 +68,7 @@ The web app talks to hosted `*-dev` services when you run `bun run dev` from the
 
 Limits:
 
-- You still need Nix. The first `bun run dev` may compile wasm. Later runs skip that compile when versions match.
+- You still need Nix. `bun run dev` may compile wasm packages; see [WebAssembly packages](#webassembly-packages).
 - The UI calls hosted `*-dev` services and shared data.
 - Sign-in is not the local Mailpit flow. If you need a private database or to change a backend service, use the [local stack](#run-the-local-stack).
 
@@ -80,7 +80,6 @@ cd apps/web
 bun run dev
 ```
 
-The first run, or a run after a wasm version change, may build wasm packages.
 Vite detects your hostname and prints `https://<hostname>:3000/app/` when ready
 (`PORT` overrides the port). It generates a certificate with the same stable
 development CA as `just local`; trust `infra/local/certs/ca.pem` once on the
@@ -107,6 +106,21 @@ certificate warning: Chrome caches nothing from a site with a certificate error.
 `MACRO_DEV_COMPRESSION=false` and `MACRO_DEV_INLINE_SOURCEMAPS=true` restore
 Vite's defaults. Source-map extraction inspects only the final map trailer,
 so multi-megabyte generated modules and dependency maps remain safe to serve.
+
+### WebAssembly packages
+
+`bun run dev:prepare`, which `bun run dev` and the local stack run first, makes
+the browser's wasm packages current with `just build-wasm`, every package in
+parallel. Each package is keyed by what it is built from: the files of the
+crates it compiles (as they are on disk, untracked files included), their
+slice of `Cargo.lock`, the toolchain and the build command
+(`apps/web/scripts/wasm-cache-key.ts`). A package whose key matches its last
+build in this worktree (`input-key.txt` in its output) is left alone; one
+whose key matches a build from any worktree on the machine is copied from
+`~/.cache/macro-local/wasm-pkgs`; only a new key compiles. Branch switches,
+merges and new worktrees therefore compile only the packages whose sources
+really changed. Set `WASM_PKG_CACHE_DIR` to use another cache directory. CI
+sets its own, or none.
 
 ## Run the local stack
 
@@ -968,7 +982,7 @@ The `run_local` start flags also apply to `stack up`. This includes `--instance`
 
 A static frontend (`stack up`, or `run_local --static-frontend`) is built once and served by the proxy at `<proxy>/app/`. The bundle counts as local, as the dev server does: flags, routes and tools gated on `LOCAL_ONLY` are on. It resolves its backend from the origin it is served on, so the same stack works on localhost or behind any hostname without a rebuild.
 
-Both frontends prepare the browser WebAssembly packages through `bun run dev:prepare`, in the background while the services build. A package whose sources match one any worktree on the machine has built is copied from `~/.cache/macro-local/wasm-pkgs` instead of compiled; later starts reuse the generated packages when they are current. The static bundle is cached in `~/.cache/macro-local/frontend-bundles`, keyed by the frontend sources as they are on disk (`apps/web`, `packages`, `static_assets`, the root manifests, uncommitted and untracked files included), the generated wasm packages and every `VITE_*` variable, so a stack whose frontend hasn't changed skips `vite build`. Instances started from one worktree share those packages and `apps/web/dist`, so their frontend builds take turns: a start that has to wait says so. See [Integration Secrets](#integration-secrets) for credential-free startup limitations.
+Both frontends prepare the browser WebAssembly packages through `bun run dev:prepare`, in the background while the services build. See [WebAssembly packages](#webassembly-packages). The static bundle is cached in `~/.cache/macro-local/frontend-bundles`, keyed by the frontend sources as they are on disk (`apps/web`, `packages`, `static_assets`, the root manifests, uncommitted and untracked files included), the generated wasm packages and every `VITE_*` variable, so a stack whose frontend hasn't changed skips `vite build`. Instances started from one worktree share those packages and `apps/web/dist`, so their frontend builds take turns: a start that has to wait says so. See [Integration Secrets](#integration-secrets) for credential-free startup limitations.
 
 For Pipedream Connect on a machine hostname, include that HTTPS origin in
 `PIPEDREAM_ALLOWED_ORIGINS` through `--env-file`; the static-frontend default names
