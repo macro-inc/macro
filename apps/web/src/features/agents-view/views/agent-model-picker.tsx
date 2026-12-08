@@ -21,6 +21,8 @@ export function AgentModelPicker(props: {
    */
   resolveChannels?: boolean;
   loading: boolean;
+  /** Open straight on the model and agent list; see `openOnList`. */
+  openOnList?: boolean;
   onSelect: (agent: RosterAgent, model?: string) => void;
   onConnect: (agent: RosterAgent) => void;
   onCreate: () => void;
@@ -68,6 +70,7 @@ export function AgentModelPicker(props: {
       state={{
         agent: props.selected,
         showModelLabel: true,
+        openOnList: props.openOnList,
         agents: props.agents.filter((agent) => agent.id !== MACRO_PERSONA_ID),
         model: model(),
         selection: selection(),

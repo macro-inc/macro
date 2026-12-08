@@ -3,6 +3,7 @@ import { agentsRouteId } from '@app/features/agents-view/core/route';
 import { createAgentRosterSource } from '@app/features/agents-view/queries/agent-roster-source';
 import { createComposerModels } from '@app/features/agents-view/queries/composer-models';
 import { buildAgentPrompt } from '@app/features/agents-view/queries/composer-prompt';
+import { createConversationDefaults } from '@app/features/agents-view/queries/conversation-defaults';
 import { startPendingSession } from '@app/features/block-agent/context/pending-session';
 import { createDocumentWithTags } from '@app/features/block-md/queries/create-document-with-tags';
 import { createDocumentComposerTags } from '@app/features/block-md/util/documentComposerProperties';
@@ -61,7 +62,7 @@ import type { LexicalEditor } from 'lexical';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { match } from 'ts-pattern';
 import { v7 as uuidv7 } from 'uuid';
-import type { RosterAgent } from '../agents-view/core/roster';
+import { MACRO_PERSONA_ID, type RosterAgent } from '../agents-view/core/roster';
 import { singleLineTitle } from '../calendar/components/composer/event-form-model';
 import {
   exportCalendarDescription,
@@ -103,8 +104,21 @@ export function createInputActions(
   );
   const chat = useChatInputContext();
   const roster = createAgentRosterSource();
+  const conversationDefaults = createConversationDefaults();
+  /** The saved chat default, while it can start; a draft with no pick uses it. */
+  const chatDefault = () => {
+    const saved = conversationDefaults.defaults().chat;
+    const agent = roster
+      .roster()
+      .find((option) => option.id === saved?.agentId);
+    if (!saved || !agent || agent.unavailableReason) return;
+    return { agent, model: saved.model };
+  };
   const selectedAgent = () =>
-    roster.roster().find((agent) => agent.id === (fields().botId || 'macro'));
+    fields().botId
+      ? roster.roster().find((agent) => agent.id === fields().botId)
+      : (chatDefault()?.agent ??
+        roster.roster().find((agent) => agent.id === MACRO_PERSONA_ID));
   const catalog = createComposerModels(selectedAgent);
   const email = createEmailComposeContext();
   const startGoogleConnection = useAddInboxFlow();
@@ -207,15 +221,27 @@ export function createInputActions(
       message ? people.destinations : person,
       !message
     );
-  // A draft keeps a channel as picked; the session starts on its newest model.
+  /** The default's model choice, unless a complete catalog no longer offers it. */
+  const defaultChoice = () => {
+    const model = fields().botId ? undefined : chatDefault()?.model;
+    if (!model) return;
+    const resolved = resolveSelection(model, catalog.models());
+    const retired =
+      catalog.available() &&
+      !catalog.models().some((option) => option.id === resolved);
+    return retired ? undefined : model;
+  };
+  /** What the draft starts on: its own pick, else the default; a channel as picked. */
+  const choice = () => fields().model || defaultChoice() || undefined;
+  // The session starts on a channel's newest model.
   const model = () =>
-    resolveSelection(fields().model || undefined, catalog.models()) ??
+    resolveSelection(choice(), catalog.models()) ??
     catalog.currentModel() ??
     '';
   /** The channel the sent model came from, only when it resolved to one. */
   const sentChannel = () =>
-    resolveSelection(fields().model || undefined, catalog.models())
-      ? selectionChannel(fields().model || undefined)
+    resolveSelection(choice(), catalog.models())
+      ? selectionChannel(choice())
       : undefined;
   const attachmentCount = () => chat.attachments.attached().length;
   const validateEmailDraft: InputCapabilities['validateEmailDraft'] = (
@@ -281,15 +307,30 @@ export function createInputActions(
         return 'Choose a recipient';
     }
     if (input.intent === 'message') return validateMessage(input.fields);
+    // A draft with no agent picked starts on the saved chat default, so it
+    // waits for the default (and the agent it names) instead of Macro.
+    if (
+      input.intent === 'ai' &&
+      !input.fields.botId &&
+      conversationDefaults.enabled() &&
+      (!conversationDefaults.settled() ||
+        (conversationDefaults.defaults().chat !== undefined &&
+          roster.loading()))
+    )
+      return 'Loading models';
     if (input.intent === 'ai' && selectedAgent()?.unavailableReason)
       return selectedAgent()?.unavailableReason;
     // A channel runs on its newest model in the agent's list. Without the
     // list, the session would start on the agent's saved default instead.
-    const selection = input.fields.model || undefined;
+    // A default's channel the loaded list no longer has falls back instead.
+    const picked = input.fields.model || undefined;
+    const fromDefault =
+      picked || input.fields.botId ? undefined : chatDefault()?.model;
+    const unresolved = (selection: string | undefined) =>
+      isChannelRef(selection) && !resolveSelection(selection, catalog.models());
     if (
       input.intent === 'ai' &&
-      isChannelRef(selection) &&
-      !resolveSelection(selection, catalog.models())
+      (unresolved(picked) || (!catalog.available() && unresolved(fromDefault)))
     )
       return catalog.pending() ? 'Loading models' : 'Could not load models';
   };
@@ -581,6 +622,8 @@ export function createInputActions(
       calendarsQuery.isPending,
     roster: roster.roster,
     rosterLoading: roster.loading,
+    aiAgent: selectedAgent,
+    aiModel: choice,
     connectAgent: (agent: RosterAgent) => {
       if (agent.harness === 'cursor') openSettings('Harness');
     },

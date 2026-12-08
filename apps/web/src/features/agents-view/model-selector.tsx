@@ -74,8 +74,10 @@ export function UnifiedModelSelector(props: {
     }
   };
   const state = mergeProps(() => props.state, {
+    // A saved default leads with the release channels: its picker lists no
+    // recent models above them.
     get recentModelIds() {
-      return recentModels().ids();
+      return props.state.openOnList ? [] : recentModels().ids();
     },
     get recentAgentIds() {
       return recentAgents().ids();
@@ -133,6 +135,23 @@ export function UnifiedModelSelector(props: {
         { 'model.id': props.state.model ?? '', 'speed.value': value },
         () => props.state.onSpeed(value)
       ),
+    get defaults() {
+      const defaults = props.state.defaults;
+      if (!defaults) return undefined;
+      return {
+        ...defaults,
+        onSetDefault: () =>
+          track(
+            'agents.model_selector.set_default',
+            {
+              'agent.id': props.state.agent?.id ?? '',
+              'model.id': props.state.model ?? '',
+              'default.mode': defaults.mode,
+            },
+            () => defaults.onSetDefault()
+          ),
+      };
+    },
     onOpenChange: (open: boolean) => {
       if (!open) {
         props.state.onOpenChange?.(false);

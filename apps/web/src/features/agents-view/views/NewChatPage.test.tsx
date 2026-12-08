@@ -27,7 +27,12 @@ import {
   onMount,
 } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ComposerMode } from '../core/mode';
+import {
+  type ConversationDefault,
+  type ConversationDefaults,
+  savedConversationDefault,
+} from '../core/conversation-defaults';
+import type { AgentsMode, ComposerMode } from '../core/mode';
 import {
   buildAgentRoster,
   type PersistedAgentLike,
@@ -75,6 +80,36 @@ const mocks = vi.hoisted(() => ({
   autoEnabled: true,
   setFlagsLoaded: (_loaded: boolean) => {},
   chooseAgentMode: vi.fn(async (_prompt: string) => 'chat' as 'chat' | 'code'),
+  defaultsEnabled: false,
+  setConversationDefaults: (_defaults: ConversationDefaults) => {},
+  savedDefaults: [] as {
+    mode: AgentsMode;
+    value: ConversationDefault | undefined;
+  }[],
+  openPaywall: vi.fn(),
+}));
+vi.mock('../queries/conversation-defaults', async () => {
+  const { createSignal } = await import('solid-js');
+  const [defaults, setDefaults] = createSignal<ConversationDefaults>({});
+  mocks.setConversationDefaults = setDefaults;
+  return {
+    createConversationDefaults: () => ({
+      enabled: () => mocks.defaultsEnabled,
+      loaded: () => true,
+      defaults: () => (mocks.defaultsEnabled ? defaults() : {}),
+      save: async (
+        mode: AgentsMode,
+        value: ConversationDefault | undefined
+      ) => {
+        mocks.savedDefaults.push({ mode, value });
+        setDefaults((current) => ({ ...current, [mode]: value }));
+        return true;
+      },
+    }),
+  };
+});
+vi.mock('@core/constant/PaywallState', () => ({
+  usePaywallState: () => ({ showPaywall: mocks.openPaywall }),
 }));
 vi.mock('@app/lib/analytics/posthog', async () => {
   const { createSignal } = await import('solid-js');
@@ -253,7 +288,7 @@ vi.mock('@queries/agents/models', () => ({
                   id: 'anthropic/claude-sonnet-5-5',
                   name: 'anthropic/claude-sonnet-5-5',
                 },
-                { id: 'anthropic/claude-opus-5-5', name: 'Claude Opus 5.5' },
+                { id: 'anthropic/claude-opus-5-5', name: 'Opus 5.5' },
                 { id: 'openai/gpt-5.6', name: 'GPT-5.6' },
                 { id: 'openai/gpt-6-astra', name: 'GPT-6 Astra' },
                 { id: 'google/gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' },
@@ -408,6 +443,9 @@ beforeEach(() => {
   mocks.chooseAgentMode.mockClear();
   mocks.autoEnabled = true;
   mocks.setFlagsLoaded(true);
+  mocks.defaultsEnabled = false;
+  mocks.setConversationDefaults({});
+  mocks.savedDefaults = [];
 });
 
 function page(
@@ -3198,6 +3236,179 @@ describe('agent-led new conversation', () => {
     expect(send).toHaveBeenLastCalledWith(
       expect.objectContaining({ effortOverride: undefined })
     );
+  });
+
+  describe('saved conversation defaults', () => {
+    beforeEach(() => {
+      mocks.defaultsEnabled = true;
+      mocks.preferredInmemModel = 'claude-sonnet-4';
+      mocks.recentIds = [];
+    });
+    afterEach(() => {
+      mocks.preferredInmemModel = undefined;
+    });
+    const trigger = () =>
+      screen.getByRole('button', { name: 'Choose an agent or model' });
+    const footer = () =>
+      within(screen.getByRole('dialog')).getByRole('group', {
+        name: 'Defaults',
+      });
+    async function openCard() {
+      fireEvent.click(trigger());
+      await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
+    }
+    async function pickModel(name: string) {
+      openAgents();
+      const row = within(screen.getByRole('dialog'))
+        .getAllByRole('button', { name })
+        .find((button) => button.hasAttribute('data-model-choice'));
+      if (!row) throw new Error(`No ${name} row`);
+      fireEvent.click(row);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() =>
+        expect(trigger().getAttribute('aria-expanded')).toBe('false')
+      );
+    }
+
+    it('starts every new chat on the saved default instead of the last model', () => {
+      mocks.setConversationDefaults({
+        chat: { agentId: 'macro', model: 'anthropic/claude-opus-5-5' },
+      });
+      const send = page();
+      expect(trigger().textContent).toBe('Opus 5.5');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modelOverride: 'anthropic/claude-opus-5-5' })
+      );
+    });
+
+    it('starts a channel default on the newest release when the chat is created', () => {
+      mocks.newerInmemModels = [
+        { id: 'openai/gpt-6.1-astra', name: 'GPT-6.1 Astra' },
+      ];
+      mocks.setConversationDefaults({
+        chat: { agentId: 'macro', model: 'channel:astra' },
+      });
+      const send = page();
+      expect(trigger().textContent).toBe('GPT-6.1 Astra');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          modelOverride: 'openai/gpt-6.1-astra',
+          modelChannel: 'astra',
+        })
+      );
+    });
+
+    it('reads a default saved as an older model id as its channel', () => {
+      mocks.newerInmemModels = [
+        { id: 'openai/gpt-6.1-astra', name: 'GPT-6.1 Astra' },
+      ];
+      // As the defaults query reads the stored row.
+      mocks.setConversationDefaults({
+        chat: savedConversationDefault('macro', 'openai/gpt-6-astra'),
+      });
+      const send = page();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modelOverride: 'openai/gpt-6.1-astra' })
+      );
+    });
+
+    it('swaps for one conversation without changing the default', async () => {
+      mocks.setConversationDefaults({
+        chat: { agentId: 'macro', model: 'anthropic/claude-opus-5-5' },
+      });
+      const send = page();
+      await pickModel('Sonnet 5.5');
+      await openCard();
+      expect(footer().textContent).toContain('Default: Opus 5.5');
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          modelOverride: 'anthropic/claude-sonnet-5-5',
+        })
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modelOverride: 'anthropic/claude-opus-5-5' })
+      );
+      expect(mocks.savedDefaults).toEqual([]);
+    });
+
+    it('goes back to the default from the card', async () => {
+      mocks.setConversationDefaults({
+        chat: { agentId: 'macro', model: 'anthropic/claude-opus-5-5' },
+      });
+      page();
+      await pickModel('Sonnet 5.5');
+      await openCard();
+      fireEvent.click(
+        within(footer()).getByRole('button', { name: 'Use default' })
+      );
+      expect(trigger().textContent).toBe('Opus 5.5');
+      expect(footer().textContent).toContain('Your default');
+    });
+
+    it('saves the conversation’s agent and model as the default from the card', async () => {
+      page();
+      await openCard();
+      expect(footer().textContent).toContain('Use this for every new chat?');
+      fireEvent.click(
+        within(footer()).getByRole('button', { name: 'Set as default' })
+      );
+      await waitFor(() =>
+        expect(mocks.savedDefaults).toEqual([
+          {
+            mode: 'chat',
+            // Saved as its channel, so the default follows newer releases.
+            value: { agentId: 'macro', model: 'channel:sonnet' },
+          },
+        ])
+      );
+      await waitFor(() =>
+        expect(footer().textContent).toContain('Your default')
+      );
+    });
+
+    it('says why a default that left the catalog isn’t the one starting', () => {
+      mocks.setConversationDefaults({
+        chat: { agentId: 'macro', model: 'retired/model' },
+      });
+      const send = page();
+      const notice = screen
+        .getAllByRole('status')
+        .find((status) => status.textContent?.includes('no longer available'));
+      expect(notice?.textContent).toMatch(
+        /^Your default, .+, is no longer available\.$/
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modelOverride: 'chat-default' })
+      );
+    });
+
+    it('starts Auto’s coding prompts on the saved coding default and model', async () => {
+      mocks.chooseAgentMode.mockResolvedValueOnce('code');
+      mocks.setConversationDefaults({
+        code: { agentId: CURSOR_BOT_ID, model: 'gpt-5' },
+      });
+      const send = page(true, [], false, [], undefined);
+      fireEvent.click(screen.getByRole('radio', { name: 'Auto' }));
+      fireEvent.input(screen.getByRole('textbox', { name: 'Draft' }), {
+        target: { value: 'Fix the login bug' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          botId: CURSOR_BOT_ID,
+          modelOverride: 'gpt-5',
+        })
+      );
+    });
   });
 });
 
