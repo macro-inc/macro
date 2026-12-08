@@ -105,7 +105,22 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
         let team = self.team(viewer).await?;
         match self.crm.create_company(&team, name, Some(domain)).await {
             Ok(company) => Ok(Created::New(company.company.id)),
-            Err(error) => refusal(error),
+            Err(CrmError::CompanyDomainPrivate) => Ok(Created::DomainRefused(
+                CrmError::CompanyDomainPrivate.to_string(),
+            )),
+            Err(CrmError::CompanyHidden) => {
+                Ok(Created::DomainRefused("its company is hidden".into()))
+            }
+            Err(CrmError::CompanyAlreadyExistsForTeam) => Ok(Created::Exists),
+            Err(CrmError::Contended) => Ok(Created::Refused(CrmError::Contended.to_string())),
+            Err(CrmError::InvalidRequest(reason)) => {
+                if crate::service::validate_display_name(name).is_err() {
+                    Ok(Created::Refused(reason))
+                } else {
+                    Ok(Created::DomainRefused(reason))
+                }
+            }
+            Err(other) => Err(other.into()),
         }
     }
 
@@ -198,23 +213,28 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
             Err(CrmError::CompanyHidden) => Ok(ContactWithCompanyCreated::DomainRefused(
                 "its company is hidden".into(),
             )),
-            Err(CrmError::Contended) => Ok(ContactWithCompanyCreated::ContactRefused(
+            Err(CrmError::Contended) => Ok(ContactWithCompanyCreated::Contended(
                 CrmError::Contended.to_string(),
             )),
             Err(
                 CrmError::ContactAlreadyExistsForCompany | CrmError::ContactAlreadyExistsForTeam,
             ) => Ok(ContactWithCompanyCreated::ContactExists),
             Err(CrmError::InvalidRequest(reason)) => {
-                let domain_invalid = email
-                    .trim()
-                    .split_once('@')
-                    .map(|(_, d)| d.trim().to_ascii_lowercase())
-                    .is_some_and(|d| {
-                        d.is_empty()
-                            || d.len() > 253
-                            || is_generic_email_domain(&d)
-                            || !d.contains('.')
-                    });
+                let domain_invalid =
+                    email
+                        .trim()
+                        .split_once('@')
+                        .is_some_and(|(local, raw_domain)| {
+                            !local.is_empty()
+                                && !local.chars().any(char::is_whitespace)
+                                && match crate::service::normalize_company_domain(raw_domain) {
+                                    Ok(d) => {
+                                        is_generic_email_domain(&d)
+                                            || crate::service::validate_display_name(&d).is_err()
+                                    }
+                                    Err(_) => true,
+                                }
+                        });
                 if domain_invalid {
                     Ok(ContactWithCompanyCreated::DomainRefused(reason))
                 } else {

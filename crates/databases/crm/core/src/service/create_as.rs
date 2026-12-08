@@ -194,7 +194,7 @@ where
         }
         let company_name = validate_display_name(&domain)?;
         let contact_name = validate_display_name(name)?;
-        let (contact, company_created) = self
+        let (contact, _) = self
             .companies_repository
             .create_contact_with_domain_company(
                 &access.team_id(),
@@ -208,12 +208,6 @@ where
                 },
             )
             .await?;
-        if company_created && let Err(err) = self.ensure_domain_directory_entry(&domain).await {
-            tracing::warn!(
-                ?err,
-                "failed to seed domain directory entry after atomic company creation"
-            );
-        }
         Ok(contact)
     }
 

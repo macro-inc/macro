@@ -822,14 +822,14 @@ async fn private_csv_lookup_refuses_private_and_archived_domains_without_abortin
                 .create_company(&viewer, "[dev-verify] conflict", "private.example.com")
                 .await
                 .unwrap(),
-            Created::Refused(_)
+            Created::DomainRefused(_)
         ));
         assert!(matches!(
             records
                 .create_company(&viewer, "[dev-verify] overlong", &overlong)
                 .await
                 .unwrap(),
-            Created::Refused(_)
+            Created::DomainRefused(_)
         ));
     }
     let owner_viewer = Viewer {
@@ -996,23 +996,43 @@ async fn private_csv_lookup_refuses_private_and_archived_domains_without_abortin
     .unwrap();
     assert_eq!(orphan_count, 0);
 
-    assert!(matches!(
-        records
-            .create_contact_with_company(
-                &teammate_viewer,
-                "[dev-verify] untracked unused",
-                "unused@untracked-alias.example.com",
-            )
+    let crm_core::crm_transfer::ContactWithCompanyCreated::New {
+        contact_id,
+        company_id,
+    } = records
+        .create_contact_with_company(
+            &teammate_viewer,
+            "[dev-verify] untracked unused",
+            "unused@untracked-alias.example.com",
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("expected unused address on untracked domain to create company and contact");
+    };
+    assert_eq!(contact_id.get_version_num(), 7);
+    assert_eq!(company_id.get_version_num(), 7);
+    let stored_contact_company: Option<Uuid> =
+        sqlx::query_scalar("SELECT company_id FROM crm_contacts WHERE id = $1 AND team_id = $2")
+            .bind(contact_id)
+            .bind(Uuid::from_u128(0x0a))
+            .fetch_one(&pool)
             .await
-            .unwrap(),
-        crm_core::crm_transfer::ContactWithCompanyCreated::New { .. }
-    ));
-    let created_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM crm_domains WHERE team_id = $1 AND LOWER(domain) = 'untracked-alias.example.com'",
+            .unwrap();
+    assert_eq!(stored_contact_company, Some(company_id));
+    let domain_company: Uuid = sqlx::query_scalar(
+        "SELECT company_id FROM crm_domains WHERE team_id = $1 AND LOWER(domain) = 'untracked-alias.example.com'",
     )
     .bind(Uuid::from_u128(0x0a))
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(created_count, 1);
+    assert_eq!(domain_company, company_id);
+    let directory_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_domain_directory WHERE domain = 'untracked-alias.example.com' AND enriched_at IS NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(directory_count, 1);
 }

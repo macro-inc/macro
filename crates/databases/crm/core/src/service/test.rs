@@ -1744,3 +1744,14 @@ async fn phone_writes_stay_off_until_rollout_and_stop_again_when_disabled() {
         Err(CrmError::ContactPhonesUnavailable)
     ));
 }
+
+#[tokio::test]
+async fn noop_service_returns_typed_refusal_for_atomic_domain_contact_create() {
+    let team = CrmTeamReceipt::dangerously_internal(uuid::Uuid::now_v7());
+    assert!(matches!(
+        NoOpCrmService
+            .create_contact_with_domain_company(&team, "Person", "person@acme.example.com")
+            .await,
+        Err(CrmError::InvalidRequest(_))
+    ));
+}

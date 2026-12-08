@@ -471,14 +471,26 @@ without changing mail blocking; an archived private company is refused
 explicitly. Actorless internal unfiled-contact filing skips private company
 domains rather than counting them as retryable failures. A company created
 implicitly by a manual person receives that same creator attribution. Natural-key
-lookups apply contact and parent ownership before returning data or counting
-ambiguous matches. Manual creation bounds its privacy-lock wait and returns a
-retryable contention error rather than a server error. CSV imports resolve only
-the requested domains in batched, ownership-filtered lookups rather than
-preloading the whole team's domain map; contact imports match already-visible
+lookups and CRM email-scope prechecks apply contact and parent ownership before
+returning data, status flags, or ambiguous-match errors. Contact email and parent
+reassignment edits enforce the same private-domain, private-address, and
+destination-company ownership checks as manual creation, and CSV phone imports
+append only to contacts visible to the importing member. Manual and CSV creations
+coordinate private-record reservations on a dedicated `crm-private-records:{team}`
+advisory lock (never waiting on `crm-email:{team}` holders such as Team Trash
+restores, mailbox teardowns, merges, or policy edits when no private-record
+mutation is in flight) and return a retryable contention error rather than a
+server error if a private-record lock wait exceeds five seconds. CSV imports
+resolve only the requested domains in batched, ownership-filtered lookups rather
+than preloading the whole team's domain map; contact imports match already-visible
 contacts by email first, while new creations hitting invalid, private-domain,
 private-address, or contended conflicts are refused per row without aborting
-unrelated rows or retrying refused companies in the pipeline pass.
+unrelated rows, caching name-validation refusals against the domain, or stacking
+lock waits across repeated rows of one contended domain. Selective contribution
+policy previews and rule-target validation enforce private-record ownership on
+company and contact rule targets, omit threads vetoed by private participants
+from current and proposed counts, and count a private-record veto as `denied`
+only when the previewing mailbox owner owns the private record causing it.
 
 This is a staged foundation, not an available privacy control. The server's
 authoring boundary always refuses changes, even with `enable-crm-private-records`

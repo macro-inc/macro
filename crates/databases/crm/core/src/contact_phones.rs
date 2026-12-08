@@ -145,6 +145,20 @@ pub trait ContactPhonesRepository: Send + Sync + 'static {
         source: PhoneSource,
         include_hidden: bool,
     ) -> impl Future<Output = Result<u64, CrmError>> + Send;
+
+    /// [`Self::add_contact_phones`] restricted to contacts (and optional parent
+    /// companies) visible to `actor`.
+    fn add_contact_phones_for_viewer(
+        &self,
+        team_id: &Uuid,
+        phones: &[(Uuid, PhoneNumber)],
+        source: PhoneSource,
+        include_hidden: bool,
+        actor: Option<&str>,
+    ) -> impl Future<Output = Result<u64, CrmError>> + Send {
+        let _ = actor;
+        self.add_contact_phones(team_id, phones, source, include_hidden)
+    }
 }
 
 #[cfg(test)]

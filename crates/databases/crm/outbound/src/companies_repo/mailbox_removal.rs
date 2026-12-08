@@ -335,6 +335,9 @@ struct RestorePlan {
     /// Domains of archived or sync-off companies coming back, which exclude
     /// their mail again.
     excluded_domains: Vec<String>,
+    /// Whether any restored company or contact (or its live parent company)
+    /// carries private ownership, requiring `lock_private_records` before write.
+    restores_private_records: bool,
 }
 
 impl CompaniesRepositoryImpl {
@@ -364,6 +367,7 @@ impl CompaniesRepositoryImpl {
                )
                SELECT r.record_id AS "id!",
                       COALESCE(NOT (r.snapshot->'company'->>'email_sync')::boolean, FALSE) AS "excludes!",
+                      (COALESCE(r.snapshot->'company'->>'visibility', 'team') = 'private') AS "is_private!",
                       ARRAY(SELECT d->>'domain' FROM jsonb_array_elements(r.snapshot->'domains') d) AS "domains!",
                       EXISTS (SELECT 1 FROM jsonb_array_elements(r.snapshot->'domains') d
                               JOIN crm_domains live
@@ -390,6 +394,19 @@ impl CompaniesRepositoryImpl {
             .collect();
         let people = sqlx::query!(
             r#"SELECT r.record_id AS "id!", r.company_id,
+                      (COALESCE(r.snapshot->'contact'->>'visibility', 'team') = 'private'
+                       OR EXISTS (
+                           SELECT 1 FROM crm_companies x
+                           WHERE x.team_id = $4
+                             AND x.visibility = 'private'
+                             AND (
+                                 x.id = (r.snapshot->'contact'->>'company_id')::uuid
+                                 OR x.id IN (
+                                     SELECT a.company_id FROM crm_company_aliases a
+                                     WHERE a.retired_id = (r.snapshot->'contact'->>'company_id')::uuid
+                                 )
+                             )
+                       )) AS "is_private!",
                       EXISTS (SELECT 1 FROM jsonb_array_elements(r.snapshot->'emails') e
                               JOIN crm_contact_emails held ON held.email = e->>'email'
                               JOIN crm_contacts live ON live.id = held.contact_id AND live.team_id = $4) AS "taken!"
@@ -416,6 +433,7 @@ impl CompaniesRepositoryImpl {
             skipped_companies,
             skipped_contacts: Vec::new(),
             excluded_domains,
+            restores_private_records: companies.iter().any(|c| !c.taken && c.is_private),
         };
         let skipped: HashSet<Uuid> = plan.skipped_companies.iter().copied().collect();
         for person in people {
@@ -425,6 +443,7 @@ impl CompaniesRepositoryImpl {
             if person.taken || company_skipped {
                 plan.skipped_contacts.push(person.id);
             } else {
+                plan.restores_private_records |= person.is_private;
                 plan.contacts.push(person.id);
             }
         }
@@ -1031,6 +1050,9 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             None => return Err(RemovalError::PermissionRequired),
         }
         let plan = Self::plan_restore(&mut tx, scope.team_id, removal_id, records).await?;
+        if plan.restores_private_records {
+            Self::lock_private_records(&mut tx, scope.team_id, true).await?;
+        }
         if !plan.excluded_domains.is_empty() {
             Self::guard_team_domain_exclusions(&mut tx, scope.team_id, &plan.excluded_domains)
                 .await?;

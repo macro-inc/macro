@@ -151,6 +151,19 @@ impl ContactPhonesRepository for CompaniesRepositoryImpl {
         source: PhoneSource,
         include_hidden: bool,
     ) -> Result<u64, CrmError> {
+        self.add_contact_phones_for_viewer(team_id, phones, source, include_hidden, None)
+            .await
+    }
+
+    #[tracing::instrument(skip_all, fields(%team_id, count = phones.len() as i64), err)]
+    async fn add_contact_phones_for_viewer(
+        &self,
+        team_id: &Uuid,
+        phones: &[(Uuid, PhoneNumber)],
+        source: PhoneSource,
+        include_hidden: bool,
+        actor: Option<&str>,
+    ) -> Result<u64, CrmError> {
         if phones.is_empty() {
             return Ok(0);
         }
@@ -185,10 +198,14 @@ impl ContactPhonesRepository for CompaniesRepositoryImpl {
                 ) + n.ord * INTERVAL '1 microsecond'
             FROM UNNEST($2::uuid[], $3::text[]) WITH ORDINALITY AS n(contact_id, phone, ord)
             JOIN crm_contacts ct ON ct.id = n.contact_id AND ct.team_id = $1
+            LEFT JOIN crm_companies co ON co.id = ct.company_id
             LEFT JOIN existing e ON e.contact_id = n.contact_id
-            WHERE $5 OR (ct.hidden = FALSE AND NOT EXISTS (
-                SELECT 1 FROM crm_companies co WHERE co.id = ct.company_id AND co.hidden
-            ))
+            WHERE ($5 OR (ct.hidden = FALSE AND co.hidden IS NOT TRUE))
+              AND (ct.visibility = 'team' OR ct.user_id = $6)
+              AND (
+                  ct.company_id IS NULL
+                  OR (co.team_id = $1 AND (co.visibility = 'team' OR co.user_id = $6))
+              )
             ON CONFLICT (contact_id, phone) DO NOTHING
             "#,
             team_id,
@@ -196,6 +213,7 @@ impl ContactPhonesRepository for CompaniesRepositoryImpl {
             &numbers,
             source.as_ref(),
             include_hidden,
+            actor,
         )
         .execute(tx.as_mut())
         .await

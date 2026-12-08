@@ -324,6 +324,11 @@ impl<T: RequiredPermission> CrmContactReceipt<T> {
         &self.receipt
     }
 
+    /// The acting member, if the capability is scoped to one.
+    pub(crate) fn member_user(&self) -> Option<&str> {
+        receipt_member_user(self.receipt.auth())
+    }
+
     /// The addressed contact id. Errors if the receipt is not for a
     /// `CrmContact` (defensive) or the id is malformed.
     pub(crate) fn contact_id(&self) -> Result<Uuid, CrmError> {

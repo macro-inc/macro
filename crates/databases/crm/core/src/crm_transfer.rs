@@ -43,6 +43,9 @@ pub use records::CrmTransferRecords;
 
 /// Records created at once; enough for thousands of rows, gentle on the CRM.
 const CONCURRENCY: usize = 4;
+/// Maximum lock-wait attempts for one unresolved domain during a contact import
+/// pass, so repeated rows at a contended domain never stack five-second waits.
+const MAX_UNRESOLVED_DOMAIN_CONTENTION_ATTEMPTS: usize = 1;
 /// Entries written per pipeline write.
 const BATCH: usize = 500;
 /// A record's id and whether the import created it, or why it has none.
@@ -284,8 +287,9 @@ where
     }
 
     /// The company for `domain`, created as `name` when the team lacks it.
-    /// Caches both resolved ids and refusals for the import so later passes
-    /// never retry a refused domain.
+    /// Caches resolved company IDs and refusals that apply to `domain` itself,
+    /// while keeping company-name validation and transient contention specific
+    /// to the attempt so a later row can retry with a valid name.
     async fn company(
         &self,
         viewer: &Viewer,
@@ -308,10 +312,11 @@ where
                     domains.insert_refusal(domain, reason.clone());
                     Err(reason)
                 }
-                Created::Refused(reason) => {
+                Created::DomainRefused(reason) => {
                     domains.insert_refusal(domain, reason.clone());
                     Err(reason)
                 }
+                Created::Refused(reason) => Err(reason),
             },
         )
     }
@@ -411,6 +416,8 @@ where
                 .into_iter()
                 .map(|(domain, group_rows)| async move {
                     let mut group_found = Vec::with_capacity(group_rows.len());
+                    let mut contention_attempts = 0usize;
+                    let mut contended_reason: Option<String> = None;
                     for row in group_rows {
                         let outcome = match domains.get(&domain) {
                             Some(Ok(company)) => match self
@@ -422,32 +429,52 @@ where
                                 Created::Exists => {
                                     Err("the contact exists where the user cannot see it".into())
                                 }
-                                Created::Refused(reason) => Err(reason),
+                                Created::Refused(reason) | Created::DomainRefused(reason) => {
+                                    Err(reason)
+                                }
                             },
                             Some(Err(reason)) => {
                                 Err(format!("its company could not be added: {reason}"))
                             }
-                            None => match self
-                                .records
-                                .create_contact_with_company(viewer, &row.name, &row.key)
-                                .await?
-                            {
-                                ContactWithCompanyCreated::New {
-                                    contact_id,
-                                    company_id,
-                                } => {
-                                    domains.insert_id(&domain, company_id);
-                                    Ok((contact_id, true))
+                            None => {
+                                if let Some(reason) = &contended_reason {
+                                    Err(reason.clone())
+                                } else {
+                                    match self
+                                        .records
+                                        .create_contact_with_company(viewer, &row.name, &row.key)
+                                        .await?
+                                    {
+                                        ContactWithCompanyCreated::New {
+                                            contact_id,
+                                            company_id,
+                                        } => {
+                                            domains.insert_id(&domain, company_id);
+                                            Ok((contact_id, true))
+                                        }
+                                        ContactWithCompanyCreated::ContactExists => {
+                                            Err("the contact exists where the user cannot see it"
+                                                .into())
+                                        }
+                                        ContactWithCompanyCreated::ContactRefused(reason) => {
+                                            Err(reason)
+                                        }
+                                        ContactWithCompanyCreated::Contended(reason) => {
+                                            contention_attempts += 1;
+                                            if contention_attempts
+                                                >= MAX_UNRESOLVED_DOMAIN_CONTENTION_ATTEMPTS
+                                            {
+                                                contended_reason = Some(reason.clone());
+                                            }
+                                            Err(reason)
+                                        }
+                                        ContactWithCompanyCreated::DomainRefused(reason) => {
+                                            domains.insert_refusal(&domain, reason.clone());
+                                            Err(format!("its company could not be added: {reason}"))
+                                        }
+                                    }
                                 }
-                                ContactWithCompanyCreated::ContactExists => {
-                                    Err("the contact exists where the user cannot see it".into())
-                                }
-                                ContactWithCompanyCreated::ContactRefused(reason) => Err(reason),
-                                ContactWithCompanyCreated::DomainRefused(reason) => {
-                                    domains.insert_refusal(&domain, reason.clone());
-                                    Err(format!("its company could not be added: {reason}"))
-                                }
-                            },
+                            }
                         };
                         group_found.push((row.key.clone(), outcome));
                     }
@@ -873,8 +900,8 @@ where
 }
 
 /// Company resolutions by domain, shared across the concurrent creations and
-/// passes of one import so a created company is reused and a refused domain is
-/// never retried in the pipeline pass.
+/// passes of one import so a created company is reused and a domain-level
+/// refusal is never retried in the pipeline pass.
 struct SharedDomains(Mutex<HashMap<String, Result<Uuid, String>>>);
 
 impl SharedDomains {

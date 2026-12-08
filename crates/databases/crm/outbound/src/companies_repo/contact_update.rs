@@ -13,16 +13,21 @@ impl CompaniesRepositoryImpl {
         contact_id: &Uuid,
         update: &ContactFieldUpdate,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> Result<CrmContact, CrmError> {
         let mut tx = self
             .pool
             .begin()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::set_default_statement_timeout(&mut tx).await?;
         // Reassignment changes the parent used by contribution/read eligibility.
         // Serialize it with privacy changes and population before domain/row locks;
         // taking this lock never enrolls a mailbox or requires consent.
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
+        if Self::team_has_private_records(&mut tx, *team_id).await? {
+            Self::lock_private_records(&mut tx, *team_id, true).await?;
+        }
         // The team row before reading the contact: a team deleted meanwhile
         // is gone here (`CrmDisabledForTeam`), never a missing contact, and a
         // deletion after this waits for the update.
@@ -67,7 +72,7 @@ impl CompaniesRepositoryImpl {
             Self::lock_team_domain(&mut tx, team_id, &domain).await?;
         }
         let companies = sqlx::query!(
-            "SELECT id, hidden FROM crm_companies WHERE team_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE",
+            "SELECT id, hidden, visibility, user_id FROM crm_companies WHERE team_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE",
             team_id,
             &company_ids,
         )
@@ -77,8 +82,8 @@ impl CompaniesRepositoryImpl {
 
         // The contact row lock also covers its address rows: only this path
         // and the primary-address trigger write them, both under that lock.
-        sqlx::query!(
-            "SELECT id FROM crm_contacts WHERE id = $1 AND team_id = $2 FOR UPDATE",
+        let locked_contact = sqlx::query!(
+            "SELECT id, visibility, user_id FROM crm_contacts WHERE id = $1 AND team_id = $2 FOR UPDATE",
             contact_id,
             team_id,
         )
@@ -86,9 +91,19 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?
         .ok_or(CrmError::ContactNotFoundForTeam)?;
+        if locked_contact.visibility == "private" && locked_contact.user_id.as_deref() != actor {
+            return Err(CrmError::ContactNotFoundForTeam);
+        }
         let current = Self::read_contact(&mut *tx, team_id, contact_id, true)
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
+        if companies.iter().any(|company| {
+            Some(company.id) == current.company_id
+                && company.visibility == "private"
+                && company.user_id.as_deref() != actor
+        }) {
+            return Err(CrmError::ContactNotFoundForTeam);
+        }
 
         let parent_hidden = companies
             .iter()
@@ -120,7 +135,10 @@ impl CompaniesRepositoryImpl {
             if let Some(destination) = change.company_id {
                 let company = companies
                     .iter()
-                    .find(|company| company.id == destination)
+                    .find(|company| {
+                        company.id == destination
+                            && (company.visibility == "team" || company.user_id.as_deref() == actor)
+                    })
                     .ok_or(CrmError::CompanyNotFoundForTeam)?;
                 if company.hidden {
                     return Err(CrmError::CompanyHidden);
@@ -128,10 +146,23 @@ impl CompaniesRepositoryImpl {
             }
         }
 
+        if let Some(added) = &change.added
+            && let Some((_, domain)) = added.split_once('@')
+        {
+            Self::refuse_private_company_domain(
+                &mut tx,
+                team_id,
+                &domain.to_ascii_lowercase(),
+                actor,
+            )
+            .await?;
+        }
+
         // A new address must be free across the team; a contact that moves
         // must not share any of its addresses. Every email writer takes its
-        // domain lock before rows. Count archived records too, without
-        // exposing restricted ones.
+        // domain lock before rows. Check private-contact reservations first so
+        // non-owners always receive a uniform 409 conflict regardless of
+        // whether another member's private holder is archived.
         let must_be_free: Vec<String> = if change.company_id != current.company_id {
             current
                 .emails
@@ -143,6 +174,9 @@ impl CompaniesRepositoryImpl {
             change.added.iter().cloned().collect()
         };
         if !must_be_free.is_empty() {
+            for address in &must_be_free {
+                Self::refuse_private_contact_email(&mut tx, team_id, address, actor).await?;
+            }
             let duplicates = sqlx::query!(
                 r#"SELECT COUNT(*) AS "count!",
                           COALESCE(BOOL_OR(ct.hidden OR COALESCE(co.hidden, FALSE)), FALSE) AS "hidden!"

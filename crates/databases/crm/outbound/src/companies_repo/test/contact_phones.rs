@@ -321,3 +321,106 @@ async fn phone_rollout_uses_one_global_identity_and_fails_closed() {
         );
     }
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn csv_phone_imports_skip_other_members_private_contacts_and_private_parents(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::contact_phones::{ContactPhonesRepository, PhoneNumber, PhoneSource};
+
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let teammate = "macro|teammate@example.com";
+    seed_team(&pool, team, owner).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+
+    let team_company = insert_company(&pool, team, true, &["team.example.com"]).await?;
+    let team_contact = insert_contact(&pool, team_company, "team-person@team.example.com").await?;
+
+    let private_company = insert_company(&pool, team, true, &["private.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(private_company)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
+    let private_child = insert_contact(&pool, private_company, "child@private.example.com").await?;
+
+    let private_solo = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_contacts (id, team_id, email, visibility, user_id, first_interaction, last_interaction) VALUES ($1, $2, 'solo@personal.example.com', 'private', $3, now(), now())",
+    )
+    .bind(private_solo)
+    .bind(team)
+    .bind(owner)
+    .execute(&pool)
+    .await?;
+
+    let p1 = PhoneNumber::parse("+12025550111").unwrap();
+    let p2 = PhoneNumber::parse("+12025550112").unwrap();
+    let p3 = PhoneNumber::parse("+12025550113").unwrap();
+
+    // Non-owner (even with admin include_hidden = true) and actorless team bot
+    // cannot write phones to another member's private contacts or learn their
+    // existence from the returned count.
+    for viewer in [Some(teammate), None] {
+        assert_eq!(
+            repo.add_contact_phones_for_viewer(
+                &team,
+                &[(private_solo, p1.clone()), (private_child, p2.clone())],
+                PhoneSource::Csv,
+                true,
+                viewer,
+            )
+            .await?,
+            0
+        );
+    }
+    assert_eq!(
+        repo.add_contact_phones_for_viewer(
+            &team,
+            &[
+                (private_solo, p1.clone()),
+                (private_child, p2.clone()),
+                (team_contact, p3.clone()),
+            ],
+            PhoneSource::Csv,
+            true,
+            Some(teammate),
+        )
+        .await?,
+        1
+    );
+    assert!(
+        repo.contact_phones(&team, &private_solo, true)
+            .await?
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        repo.contact_phones(&team, &private_child, true)
+            .await?
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        repo.contact_phones(&team, &team_contact, true)
+            .await?
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // The private owner can still import phones onto their own private records.
+    assert_eq!(
+        repo.add_contact_phones_for_viewer(
+            &team,
+            &[(private_solo, p1), (private_child, p2)],
+            PhoneSource::Csv,
+            false,
+            Some(owner),
+        )
+        .await?,
+        2
+    );
+    Ok(())
+}

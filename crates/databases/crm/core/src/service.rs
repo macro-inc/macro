@@ -787,7 +787,7 @@ fn viewer_scope<'a>(
 
 /// Validates a user-supplied display name: trims whitespace; must be
 /// non-blank and within [`MAX_DISPLAY_NAME_CHARS`].
-fn validate_display_name(raw: &str) -> Result<&str, CrmError> {
+pub(crate) fn validate_display_name(raw: &str) -> Result<&str, CrmError> {
     let name = raw.trim();
     if name.is_empty() {
         return Err(CrmError::InvalidRequest("name must not be empty".into()));
@@ -802,7 +802,7 @@ fn validate_display_name(raw: &str) -> Result<&str, CrmError> {
 /// lowercases, and requires a `local@domain` shape whose domain passes
 /// the same bare-domain shape check as company domains. Generic providers
 /// are valid contact addresses; explicit links do not infer an employer.
-fn normalize_contact_email(raw: &str) -> Result<String, CrmError> {
+pub(crate) fn normalize_contact_email(raw: &str) -> Result<String, CrmError> {
     let email = raw.trim().to_ascii_lowercase();
     if email.is_empty() {
         return Err(CrmError::InvalidRequest("email must not be empty".into()));
@@ -835,7 +835,7 @@ fn company_domain_editor(access: &CrmCompanyReceipt<EditAccessLevel>) -> Company
 /// Validates and normalizes a user-supplied company domain: trims
 /// whitespace and trailing dots, then lowercases. Rejects anything that
 /// isn't a bare domain like "acme.com" (schemes, paths, emails, ports).
-fn normalize_company_domain(raw: &str) -> Result<String, CrmError> {
+pub(crate) fn normalize_company_domain(raw: &str) -> Result<String, CrmError> {
     let domain = raw.trim().trim_end_matches('.').to_ascii_lowercase();
     if domain.is_empty() {
         return Err(CrmError::InvalidRequest("domain must not be empty".into()));
@@ -1457,11 +1457,12 @@ where
             .map(|phone| (contact_id, phone))
             .collect();
         self.companies_repository
-            .add_contact_phones(
+            .add_contact_phones_for_viewer(
                 &access.team_id(),
                 &phones,
                 PhoneSource::Csv,
                 access.include_hidden(),
+                access.member_user(),
             )
             .await?;
         self.companies_repository
@@ -1481,11 +1482,12 @@ where
         }
         access.check_access(&self.companies_repository).await?;
         self.companies_repository
-            .add_contact_phones(
+            .add_contact_phones_for_viewer(
                 &access.team_id(),
                 phones,
                 PhoneSource::Csv,
                 access.include_hidden(),
+                access.member_user(),
             )
             .await
     }
@@ -1519,11 +1521,12 @@ where
     ) -> Result<CrmContact, CrmError> {
         let email = normalize_contact_email(email)?;
         self.companies_repository
-            .update_contact(
+            .update_contact_for_viewer(
                 &access.team_id(),
                 &access.contact_id()?,
                 &super::contact_update::ContactFieldUpdate::Email(email),
                 access.include_hidden(),
+                access.member_user(),
             )
             .await
     }
@@ -1535,11 +1538,12 @@ where
         company_id: uuid::Uuid,
     ) -> Result<CrmContact, CrmError> {
         self.companies_repository
-            .update_contact(
+            .update_contact_for_viewer(
                 &access.team_id(),
                 &access.contact_id()?,
                 &super::contact_update::ContactFieldUpdate::Company(company_id),
                 access.include_hidden(),
+                access.member_user(),
             )
             .await
     }
@@ -1552,11 +1556,12 @@ where
     ) -> Result<CrmContact, CrmError> {
         let email = normalize_contact_email(email)?;
         self.companies_repository
-            .update_contact(
+            .update_contact_for_viewer(
                 &access.team_id(),
                 &access.contact_id()?,
                 &super::contact_update::ContactFieldUpdate::AddEmail(email),
                 access.include_hidden(),
+                access.member_user(),
             )
             .await
     }
@@ -1569,11 +1574,12 @@ where
     ) -> Result<CrmContact, CrmError> {
         let email = normalize_contact_email(email)?;
         self.companies_repository
-            .update_contact(
+            .update_contact_for_viewer(
                 &access.team_id(),
                 &access.contact_id()?,
                 &super::contact_update::ContactFieldUpdate::RemoveEmail(email),
                 access.include_hidden(),
+                access.member_user(),
             )
             .await
     }
@@ -1638,11 +1644,12 @@ where
         access: &CrmContactReceipt<EditAccessLevel>,
     ) -> Result<CrmContact, CrmError> {
         self.companies_repository
-            .update_contact(
+            .update_contact_for_viewer(
                 &access.team_id(),
                 &access.contact_id()?,
                 &super::contact_update::ContactFieldUpdate::NoCompany,
                 access.include_hidden(),
+                access.member_user(),
             )
             .await
     }
@@ -1656,7 +1663,12 @@ where
     ) -> Result<CrmScopePrecheck, CrmError> {
         access.check_access(&self.companies_repository).await?;
         self.companies_repository
-            .crm_scope_precheck(&access.team_id(), domains, addresses)
+            .crm_scope_precheck_for_viewer(
+                &access.team_id(),
+                domains,
+                addresses,
+                access.member_user(),
+            )
             .await
     }
 
@@ -2527,15 +2539,6 @@ impl CrmService for NoOpCrmService {
         _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!("NoOpCrmService.create_team_contact")
-    }
-
-    async fn create_contact_with_domain_company(
-        &self,
-        _access: &CrmTeamReceipt<MemberTeamRole>,
-        _name: &str,
-        _email: &str,
-    ) -> Result<CrmContact, CrmError> {
-        unimplemented!("NoOpCrmService.create_contact_with_domain_company")
     }
 
     async fn list_blocked_domains(

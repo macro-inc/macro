@@ -1132,6 +1132,14 @@ async fn atomic_domain_contact_creation_leaves_no_orphan_company_on_private_alia
     let teammate = "macro|teammate@example.com";
     seed_team(&pool, team, owner).await?;
     insert_user(&pool, teammate).await?;
+    sqlx::query(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'owner'), ($1, $3, 'member')",
+    )
+    .bind(team)
+    .bind(owner)
+    .bind(teammate)
+    .execute(&pool)
+    .await?;
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let now = Utc::now();
 
@@ -1150,7 +1158,8 @@ async fn atomic_domain_contact_creation_leaves_no_orphan_company_on_private_alia
     .execute(&pool)
     .await?;
 
-    // Refused private alias on an untracked domain must leave zero company/domain/contact rows.
+    // Refused private alias on an untracked domain must leave zero company,
+    // domain, contact, or pending directory rows.
     assert!(matches!(
         repo.create_contact_with_domain_company(
             &team,
@@ -1177,11 +1186,50 @@ async fn atomic_domain_contact_creation_leaves_no_orphan_company_on_private_alia
             .bind(team)
             .fetch_one(&pool)
             .await?;
+    let orphan_directory: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_domain_directory WHERE LOWER(domain) = 'untracked.example.com'",
+    )
+    .fetch_one(&pool)
+    .await?;
     assert_eq!(orphan_domains, 0);
     assert_eq!(orphan_companies, 0);
+    assert_eq!(orphan_directory, 0);
 
-    // An unused address on that same untracked domain creates both records atomically,
-    // and a second unused address reuses the newly created company.
+    // An unfiled duplicate contact also rolls back the newly inserted company
+    // without leaving a directory entry behind.
+    repo.create_contact_for_team(&team, Some("unfiled@rollback.example.com"), "Unfiled", now)
+        .await?;
+    assert!(matches!(
+        repo.create_contact_with_domain_company(
+            &team,
+            NewDomainContact {
+                domain: "rollback.example.com",
+                company_name: "rollback.example.com",
+                email: "unfiled@rollback.example.com",
+                contact_name: "Duplicate Unfiled",
+                now,
+                actor: Some(teammate),
+            },
+        )
+        .await,
+        Err(CrmError::ContactAlreadyExistsForCompany)
+    ));
+    let rollback_directory: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_domain_directory WHERE LOWER(domain) = 'rollback.example.com'",
+    )
+    .fetch_one(&pool)
+    .await?;
+    let rollback_companies: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM crm_companies WHERE team_id = $1")
+            .bind(team)
+            .fetch_one(&pool)
+            .await?;
+    assert_eq!(rollback_directory, 0);
+    assert_eq!(rollback_companies, 0);
+
+    // An unused address on that same untracked domain creates both records and
+    // a pending worker-resolvable directory row atomically with UUIDv7 IDs, and
+    // a second unused address reuses the newly created company.
     let (first, created_company) = repo
         .create_contact_with_domain_company(
             &team,
@@ -1196,7 +1244,15 @@ async fn atomic_domain_contact_creation_leaves_no_orphan_company_on_private_alia
         )
         .await?;
     assert!(created_company);
+    assert_eq!(first.id.get_version_num(), 7);
     let company_id = first.company_id.expect("company created");
+    assert_eq!(company_id.get_version_num(), 7);
+    let pending_directory: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_domain_directory WHERE domain = 'untracked.example.com' AND enriched_at IS NULL",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(pending_directory, 1);
 
     let (second, created_again) = repo
         .create_contact_with_domain_company(
@@ -1212,7 +1268,84 @@ async fn atomic_domain_contact_creation_leaves_no_orphan_company_on_private_alia
         )
         .await?;
     assert!(!created_again);
+    assert_eq!(second.id.get_version_num(), 7);
     assert_eq!(second.company_id, Some(company_id));
+
+    // Concurrent CRM-access revocation while waiting on the privacy/domain lock
+    // or while holding `FOR UPDATE` on `team_user` is caught inside the
+    // transaction before commit and leaves zero company, contact, or directory rows.
+    let mut member_lock_tx = pool.begin().await?;
+    sqlx::query("SELECT 1 FROM team_user WHERE team_id = $1 AND user_id = $2 FOR UPDATE")
+        .bind(team)
+        .bind(teammate)
+        .execute(&mut *member_lock_tx)
+        .await?;
+    sqlx::query("UPDATE team_user SET crm_access = FALSE WHERE team_id = $1 AND user_id = $2")
+        .bind(team)
+        .bind(teammate)
+        .execute(&mut *member_lock_tx)
+        .await?;
+
+    let repo_for_task = CompaniesRepositoryImpl::new(pool.clone());
+    let create_task = tokio::spawn(async move {
+        repo_for_task
+            .create_contact_with_domain_company(
+                &team,
+                NewDomainContact {
+                    domain: "revoked-race.example.com",
+                    company_name: "revoked-race.example.com",
+                    email: "person@revoked-race.example.com",
+                    contact_name: "Revoked Race",
+                    now,
+                    actor: Some(teammate),
+                },
+            )
+            .await
+    });
+    let mut waiting = false;
+    for _ in 0..50 {
+        waiting = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')",
+        )
+        .fetch_one(&pool)
+        .await?;
+        if waiting {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(
+        waiting,
+        "transaction must wait on team_user share lock while access revocation is in flight"
+    );
+    member_lock_tx.commit().await?;
+    assert!(matches!(create_task.await?, Err(CrmError::AccessDenied)));
+    let revoked_domains: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_domains WHERE team_id = $1 AND LOWER(domain) = 'revoked-race.example.com'",
+    )
+    .bind(team)
+    .fetch_one(&pool)
+    .await?;
+    let revoked_directory: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_domain_directory WHERE LOWER(domain) = 'revoked-race.example.com'",
+    )
+    .fetch_one(&pool)
+    .await?;
+    let revoked_contacts: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_contacts WHERE team_id = $1 AND LOWER(email) = 'person@revoked-race.example.com'",
+    )
+    .bind(team)
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(revoked_domains, 0);
+    assert_eq!(revoked_directory, 0);
+    assert_eq!(revoked_contacts, 0);
+
+    sqlx::query("UPDATE team_user SET crm_access = TRUE WHERE team_id = $1 AND user_id = $2")
+        .bind(team)
+        .bind(teammate)
+        .execute(&pool)
+        .await?;
 
     // Another member's private company domain is refused with CompanyDomainPrivate.
     let private_co = insert_company(&pool, team, true, &["private.example.com"]).await?;
@@ -1284,6 +1417,245 @@ async fn atomic_domain_contact_creation_leaves_no_orphan_company_on_private_alia
         )
         .await,
         Err(CrmError::CompanyAlreadyExistsForTeam)
+    ));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn crm_scope_precheck_hides_other_members_private_domains_and_contacts(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let teammate = "macro|teammate@example.com";
+    seed_team(&pool, team, owner).await?;
+    insert_user(&pool, teammate).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+
+    let team_company = insert_company(&pool, team, true, &["team.example.com"]).await?;
+    let _team_contact = insert_contact(&pool, team_company, "visible@team.example.com").await?;
+
+    let private_active = insert_company(&pool, team, true, &["priv-active.example.com"]).await?;
+    let private_archived =
+        insert_company(&pool, team, false, &["priv-archived.example.com"]).await?;
+    for (id, hidden) in [(private_active, false), (private_archived, true)] {
+        sqlx::query(
+            "UPDATE crm_companies SET visibility = 'private', user_id = $2, hidden = $3 WHERE id = $1",
+        )
+        .bind(id)
+        .bind(owner)
+        .bind(hidden)
+        .execute(&pool)
+        .await?;
+    }
+    let _private_child =
+        insert_contact(&pool, private_active, "child@priv-active.example.com").await?;
+
+    let solo_active = Uuid::now_v7();
+    let solo_archived = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_contacts (id, team_id, email, visibility, user_id, hidden, first_interaction, last_interaction) VALUES ($1, $3, 'solo@personal.example.com', 'private', $4, FALSE, now(), now()), ($2, $3, 'archived-solo@personal.example.com', 'private', $4, TRUE, now(), now())",
+    )
+    .bind(solo_active)
+    .bind(solo_archived)
+    .bind(team)
+    .bind(owner)
+    .execute(&pool)
+    .await?;
+    sqlx::query("INSERT INTO crm_contact_emails (contact_id, email) VALUES ($1, 'solo-alias@team.example.com')")
+        .bind(solo_active)
+        .execute(&pool)
+        .await?;
+
+    let domains = vec![
+        "team.example.com".to_owned(),
+        "priv-active.example.com".to_owned(),
+        "priv-archived.example.com".to_owned(),
+    ];
+    let addresses = vec![
+        "visible@team.example.com".to_owned(),
+        "child@priv-active.example.com".to_owned(),
+        "solo@personal.example.com".to_owned(),
+        "solo-alias@team.example.com".to_owned(),
+        "archived-solo@personal.example.com".to_owned(),
+    ];
+
+    // Non-owners and actorless team bots receive `exists = false` with cleared
+    // flags for every private domain and private contact address (active or
+    // archived, primary or alias), eliminating the 3-way read-only oracle.
+    for viewer in [Some(teammate), None] {
+        let checked = repo
+            .crm_scope_precheck_for_viewer(&team, &domains, &addresses, viewer)
+            .await?;
+        assert!(checked.domains[0].exists);
+        for d in &checked.domains[1..] {
+            assert!(
+                !d.exists && !d.company_hidden && !d.email_sync,
+                "private domain leaked to {viewer:?}: {d:?}"
+            );
+        }
+        assert!(checked.addresses[0].exists);
+        for a in &checked.addresses[1..] {
+            assert!(
+                !a.exists && !a.contact_hidden && !a.company_hidden && !a.email_sync,
+                "private address leaked to {viewer:?}: {a:?}"
+            );
+        }
+    }
+
+    // The private owner still sees true existence and archive/sync flags.
+    let owner_checked = repo
+        .crm_scope_precheck_for_viewer(&team, &domains, &addresses, Some(owner))
+        .await?;
+    assert!(owner_checked.domains.iter().all(|d| d.exists));
+    assert!(owner_checked.domains[2].company_hidden);
+    assert!(!owner_checked.domains[2].email_sync);
+    assert!(owner_checked.addresses.iter().all(|a| a.exists));
+    assert!(owner_checked.addresses[4].contact_hidden);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn contact_updates_enforce_private_company_ownership_and_private_domain_and_email_reservations(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::contact_update::ContactFieldUpdate;
+
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let teammate = "macro|teammate@example.com";
+    seed_team(&pool, team, owner).await?;
+    insert_user(&pool, teammate).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let now = Utc::now();
+
+    let private_active = insert_company(&pool, team, true, &["priv-active.example.com"]).await?;
+    let private_archived =
+        insert_company(&pool, team, true, &["priv-archived.example.com"]).await?;
+    for (id, hidden) in [(private_active, false), (private_archived, true)] {
+        sqlx::query(
+            "UPDATE crm_companies SET visibility = 'private', user_id = $2, hidden = $3 WHERE id = $1",
+        )
+        .bind(id)
+        .bind(owner)
+        .bind(hidden)
+        .execute(&pool)
+        .await?;
+    }
+
+    let solo_active = Uuid::now_v7();
+    let solo_archived = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO crm_contacts (id, team_id, email, visibility, user_id, hidden, first_interaction, last_interaction) VALUES ($1, $3, 'solo-active@personal.example.com', 'private', $4, FALSE, now(), now()), ($2, $3, 'solo-archived@personal.example.com', 'private', $4, TRUE, now(), now())",
+    )
+    .bind(solo_active)
+    .bind(solo_archived)
+    .bind(team)
+    .bind(owner)
+    .execute(&pool)
+    .await?;
+    sqlx::query("INSERT INTO crm_contact_emails (contact_id, email) VALUES ($1, 'priv-alias@open.example.com')")
+        .bind(solo_archived)
+        .execute(&pool)
+        .await?;
+
+    let editable = repo
+        .create_contact_for_team_with_id(
+            &team,
+            Some("editable@open.example.com"),
+            "Editable Team Contact",
+            now,
+            ManualCreateOptions {
+                actor: Some(teammate),
+                ..Default::default()
+            },
+        )
+        .await?;
+
+    // 1. Linking into another member's active or archived private company
+    // returns CompanyNotFoundForTeam (404) for both plain members and admins.
+    for include_hidden in [false, true] {
+        for target in [private_active, private_archived] {
+            assert!(matches!(
+                repo.update_contact_for_viewer(
+                    &team,
+                    &editable.id,
+                    &ContactFieldUpdate::Company(target),
+                    include_hidden,
+                    Some(teammate),
+                )
+                .await,
+                Err(CrmError::CompanyNotFoundForTeam)
+            ));
+        }
+    }
+
+    // 2. Setting or adding an email at another member's private company domain
+    // is refused with CompanyDomainPrivate.
+    for update in [
+        ContactFieldUpdate::Email("new@priv-active.example.com".into()),
+        ContactFieldUpdate::AddEmail("new@priv-archived.example.com".into()),
+    ] {
+        assert!(matches!(
+            repo.update_contact_for_viewer(&team, &editable.id, &update, false, Some(teammate))
+                .await,
+            Err(CrmError::CompanyDomainPrivate)
+        ));
+    }
+
+    // 3. Setting or adding an email held by another member's active OR archived
+    // private contact (primary or alias) always returns uniform 409
+    // ContactAlreadyExistsForTeam, never leaking archive state via 400.
+    for reserved in [
+        "solo-active@personal.example.com",
+        "solo-archived@personal.example.com",
+        "priv-alias@open.example.com",
+    ] {
+        assert!(matches!(
+            repo.update_contact_for_viewer(
+                &team,
+                &editable.id,
+                &ContactFieldUpdate::AddEmail(reserved.into()),
+                false,
+                Some(teammate),
+            )
+            .await,
+            Err(CrmError::ContactAlreadyExistsForTeam)
+        ));
+    }
+
+    // 4. The private owner can still link and unlink a contact on their own
+    // active private company, and gets CompanyHidden on their own archived one.
+    let linked = repo
+        .update_contact_for_viewer(
+            &team,
+            &editable.id,
+            &ContactFieldUpdate::Company(private_active),
+            false,
+            Some(owner),
+        )
+        .await?;
+    assert_eq!(linked.company_id, Some(private_active));
+    let unlinked = repo
+        .update_contact_for_viewer(
+            &team,
+            &editable.id,
+            &ContactFieldUpdate::NoCompany,
+            false,
+            Some(owner),
+        )
+        .await?;
+    assert_eq!(unlinked.company_id, None);
+    assert!(matches!(
+        repo.update_contact_for_viewer(
+            &team,
+            &editable.id,
+            &ContactFieldUpdate::Company(private_archived),
+            true,
+            Some(owner),
+        )
+        .await,
+        Err(CrmError::CompanyHidden)
     ));
     Ok(())
 }

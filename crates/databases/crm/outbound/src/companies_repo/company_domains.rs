@@ -40,9 +40,10 @@ impl CompaniesRepositoryImpl {
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
         let company = sqlx::query!(
             r#"SELECT hidden, email_sync,
+                      (visibility = 'private') AS "is_private!",
                       EXISTS (SELECT 1 FROM crm_domains d
                               WHERE d.company_id = scoped.id AND LOWER(d.domain) = $3) AS "holds!"
-               FROM (SELECT id, team_id, hidden, email_sync FROM crm_companies
+               FROM (SELECT id, team_id, hidden, email_sync, visibility FROM crm_companies
                      WHERE id = $1 AND (visibility = 'team' OR user_id = $4) OFFSET 0) scoped
                WHERE team_id = $2"#,
             company_id,
@@ -55,6 +56,9 @@ impl CompaniesRepositoryImpl {
         .map_err(|e| CrmError::StorageLayerError(e.into()))?
         .filter(|company| include_hidden || !company.hidden)
         .ok_or(CrmError::CompanyNotFoundForTeam)?;
+        if company.is_private {
+            Self::lock_private_records(&mut tx, *team_id, true).await?;
+        }
 
         // A domain added to a company whose sync is off is kept out of email
         // sync with the others, so it is checked as a new team block is:

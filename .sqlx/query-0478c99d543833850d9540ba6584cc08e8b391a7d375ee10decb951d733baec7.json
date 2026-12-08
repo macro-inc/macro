@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    INSERT INTO crm_domain_directory (domain)\n                    VALUES ($1)\n                    ON CONFLICT (LOWER(domain)) DO NOTHING\n                    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0478c99d543833850d9540ba6584cc08e8b391a7d375ee10decb951d733baec7"
+}

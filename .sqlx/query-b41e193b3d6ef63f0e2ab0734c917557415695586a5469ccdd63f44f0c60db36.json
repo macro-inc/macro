@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT hidden, email_sync,\n                      (visibility = 'private') AS \"is_private!\",\n                      EXISTS (SELECT 1 FROM crm_domains d\n                              WHERE d.company_id = scoped.id AND LOWER(d.domain) = $3) AS \"holds!\"\n               FROM (SELECT id, team_id, hidden, email_sync, visibility FROM crm_companies\n                     WHERE id = $1 AND (visibility = 'team' OR user_id = $4) OFFSET 0) scoped\n               WHERE team_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hidden",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "email_sync",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "is_private!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "holds!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "b41e193b3d6ef63f0e2ab0734c917557415695586a5469ccdd63f44f0c60db36"
+}

@@ -356,11 +356,14 @@ pub trait CompaniesRepository:
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// Atomically resolves or creates an active visible company for
-    /// `contact.domain` and inserts a `manually_created` contact under it in
-    /// one transaction. Checks private-domain and private-contact-email
-    /// reservations under the privacy and domain locks before committing either
-    /// row so a refused reservation leaves neither record behind. Returns the
-    /// created contact and whether the company was newly created.
+    /// `contact.domain`, seeds a pending `crm_domain_directory` row when a new
+    /// company is created, and inserts a `manually_created` UUIDv7 contact
+    /// under it in one transaction. Checks private-domain and
+    /// private-contact-email reservations under the privacy and domain locks
+    /// and rechecks `contact.actor`'s CRM access under a `FOR SHARE` lock on
+    /// `team_user` held until commit, so a refused reservation or concurrent
+    /// access revocation leaves no company, contact, or directory row behind.
+    /// Returns the created contact and whether the company was newly created.
     fn create_contact_with_domain_company(
         &self,
         team_id: &uuid::Uuid,
@@ -819,6 +822,20 @@ pub trait CompaniesRepository:
         include_hidden: bool,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
+    /// [`Self::update_contact`] enforcing private ownership and private domain
+    /// and address reservations for `actor`.
+    fn update_contact_for_viewer(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        update: &super::contact_update::ContactFieldUpdate,
+        include_hidden: bool,
+        actor: Option<&str>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        let _ = actor;
+        self.update_contact(team_id, contact_id, update, include_hidden)
+    }
+
     /// Add or remove one of a company's domains, as
     /// [`super::company_domains::CompanyDomainUpdate::resolve`] decides against
     /// the company read under the edit's locks. Takes the exclusive team privacy
@@ -858,6 +875,19 @@ pub trait CompaniesRepository:
         domains: &[String],
         addresses: &[String],
     ) -> impl Future<Output = Result<CrmScopePrecheck, CrmError>> + Send;
+
+    /// [`Self::crm_scope_precheck`] filtered to records visible to `actor`, so
+    /// another member's private companies and contacts evaluate as absent.
+    fn crm_scope_precheck_for_viewer(
+        &self,
+        team_id: &uuid::Uuid,
+        domains: &[String],
+        addresses: &[String],
+        actor: Option<&str>,
+    ) -> impl Future<Output = Result<CrmScopePrecheck, CrmError>> + Send {
+        let _ = actor;
+        self.crm_scope_precheck(team_id, domains, addresses)
+    }
 
     /// Lists a team's CRM companies for the soup feed, hydrated with
     /// domains and primary-domain directory metadata. Record visibility is

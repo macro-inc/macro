@@ -1323,9 +1323,13 @@ pipeline, only the records its rows reference, of a team the viewer belongs
 to, and never an archived company or hidden contact for a member. Clicking
 one opens the record's access-denied state; opening records still requires
 CRM access. This naming exception applies to Team records. The staged private
-record checks require the record's owner and current CRM access, including for
-people under a private company; admins and team owners cannot bypass them.
-Private record authoring remains unavailable during this staged rollout.
+record checks require current CRM access and check contact and parent-company
+ownership separately: a private company or standalone private person requires
+that record's owner, a Team person under a private company (which may have no
+contact owner) is named for the private company's owner, and a private person
+under a private company requires ownership of both; admins and team owners
+cannot bypass them. Private record authoring remains unavailable during this
+staged rollout.
 Add deal, Add contact, the board's add-to-column action and the
 CRM import under **Settings > Integrations** are hidden only on a proven
 denial, and the server refuses those writes. Text previously copied into a

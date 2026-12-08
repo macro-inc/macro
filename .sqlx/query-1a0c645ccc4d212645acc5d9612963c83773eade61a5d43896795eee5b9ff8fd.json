@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.record_id AS \"id!\", r.company_id,\n                      (COALESCE(r.snapshot->'contact'->>'visibility', 'team') = 'private'\n                       OR EXISTS (\n                           SELECT 1 FROM crm_companies x\n                           WHERE x.team_id = $4\n                             AND x.visibility = 'private'\n                             AND (\n                                 x.id = (r.snapshot->'contact'->>'company_id')::uuid\n                                 OR x.id IN (\n                                     SELECT a.company_id FROM crm_company_aliases a\n                                     WHERE a.retired_id = (r.snapshot->'contact'->>'company_id')::uuid\n                                 )\n                             )\n                       )) AS \"is_private!\",\n                      EXISTS (SELECT 1 FROM jsonb_array_elements(r.snapshot->'emails') e\n                              JOIN crm_contact_emails held ON held.email = e->>'email'\n                              JOIN crm_contacts live ON live.id = held.contact_id AND live.team_id = $4) AS \"taken!\"\n               FROM crm_removed_records r\n               WHERE r.removal_id = $1 AND r.record_type = 'contact'\n                 AND ($2 OR r.record_id = ANY($3) OR r.company_id = ANY($5))\n               ORDER BY r.record_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "company_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "is_private!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "taken!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "1a0c645ccc4d212645acc5d9612963c83773eade61a5d43896795eee5b9ff8fd"
+}

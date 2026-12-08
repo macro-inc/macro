@@ -130,8 +130,11 @@ pub enum Created {
     New(Uuid),
     /// The team already has it, where the viewer cannot see it.
     Exists,
-    /// The CRM refused it; the reason says why.
+    /// The CRM refused this creation attempt; the reason says why.
     Refused(String),
+    /// The CRM refused the company's domain itself; no row for this domain can
+    /// create a company in this import.
+    DomainRefused(String),
 }
 
 /// What atomically creating a contact alongside a missing company did.
@@ -148,6 +151,8 @@ pub enum ContactWithCompanyCreated {
     ContactExists,
     /// The contact itself was refused without creating a company.
     ContactRefused(String),
+    /// A lock wait timed out without creating either record.
+    Contended(String),
     /// The domain itself cannot hold a new company for this viewer.
     DomainRefused(String),
 }
