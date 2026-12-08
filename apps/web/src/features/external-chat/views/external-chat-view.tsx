@@ -13,6 +13,7 @@ import { MaybeMessageActionDrawerManager } from '@channel/Mobile/MessageActionDr
 import { FloatRegionOrInline } from '@components/app/mobile/float-regions/FloatRegion';
 import { SidePanel, useSidePanel } from '@components/app/side-panel';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { usePaneShown } from '@components/app/split-layout/pane-activity';
 import { CustomScrollbar } from '@core/component/CustomScrollbar';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { toast } from '@core/component/Toast/Toast';
@@ -38,7 +39,6 @@ import {
   For,
   type JSX,
   onCleanup,
-  onMount,
   Show,
 } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -70,6 +70,7 @@ import {
   createConversation,
   type Draft,
 } from '../primitives/conversation';
+import { createChatReadMarks } from '../primitives/read-marks';
 import { chatProvider } from '../providers';
 
 /**
@@ -234,8 +235,13 @@ export function ExternalChatView(props: {
   /** Rows render only once the chat, and so its provider, has loaded. */
   const messageData = (message: ChatMessage) =>
     chatMessageData(message, provider()?.formatting.toMarkdown ?? (() => ''));
-  const markRead = () =>
-    fireAndForget(conversation.markRead(), 'external-chat.read');
+  // Read only while this chat's pane is on screen, not in a background tab.
+  const markRead = createChatReadMarks({
+    shown: usePaneShown(),
+    atBottom: nearBottom,
+    markRead: () =>
+      fireAndForget(conversation.markRead(), 'external-chat.read'),
+  });
   const rows = () => (source.chat.data ? conversation.rows() : []);
   const storedCount = () => source.timeline.data?.length ?? 0;
   const unreadIndex = () => {
@@ -290,13 +296,6 @@ export function ExternalChatView(props: {
     () => new Map(rows().map((message) => [message.id, message]))
   );
 
-  onMount(() => {
-    const visible = () => {
-      if (nearBottom()) markRead();
-    };
-    document.addEventListener('visibilitychange', visible);
-    onCleanup(() => document.removeEventListener('visibilitychange', visible));
-  });
   createEffect(() => {
     const latest = rows().at(-1)?.id;
     if (!latest || latest === newest) return;
