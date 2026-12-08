@@ -23950,6 +23950,102 @@
         }
       }
     },
+    "/github_pull_requests/{id}/image": {
+      "get": {
+        "tags": ["github_pull_requests"],
+        "summary": "Get an attachment image of the pull request behind a foreign entity record the caller can\nview.",
+        "operationId": "get_github_pull_request_image",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The caller's foreign entity record for the pull request",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "url",
+            "in": "query",
+            "description": "The attachment URL as the pull request's Markdown writes it",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/harness-pairings": {
       "post": {
         "tags": ["harnesses"],
@@ -52633,7 +52729,7 @@
       },
       "EditPipelineRequest": {
         "type": "object",
-        "description": "Changes to a pipeline's name, sharing, fields and options, applied\ntogether.",
+        "description": "Changes to a pipeline's name, sharing, fields, options and saved-view sort, applied\ntogether.",
         "properties": {
           "addFields": {
             "type": "array",
@@ -52689,6 +52785,17 @@
               {
                 "$ref": "#/components/schemas/PipelineSharing",
                 "description": "New team sharing; only the owner may change it."
+              }
+            ]
+          },
+          "viewSort": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PipelineViewSortRequest",
+                "description": "Replace a named view's sort for everyone using it."
               }
             ]
           }
@@ -69013,7 +69120,7 @@
           },
           {
             "type": "object",
-            "required": ["fields", "version"],
+            "required": ["fields", "views", "version"],
             "properties": {
               "fields": {
                 "type": "array",
@@ -69026,6 +69133,13 @@
                 "type": "integer",
                 "format": "int64",
                 "description": "Its table's version when read."
+              },
+              "views": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PipelineSavedView"
+                },
+                "description": "Named views and their current sort; All records is browser-local."
               }
             }
           }
@@ -69170,10 +69284,69 @@
         "description": "Which CRM entity each row references. Fixed when a pipeline is created.",
         "enum": ["company", "contact"]
       },
+      "PipelineSavedView": {
+        "type": "object",
+        "description": "A named view the pipeline's editors can sort for everyone using it.",
+        "required": ["id", "name", "sort"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Pass as viewId when changing this view's sort."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineSortField"
+            },
+            "description": "Its current sort keys, first key first; empty uses the table's order."
+          }
+        }
+      },
       "PipelineSharing": {
         "type": "string",
         "description": "Initial sharing, or the desired team grant. Individual ownership is preserved.",
         "enum": ["private", "team"]
+      },
+      "PipelineSortField": {
+        "type": "object",
+        "description": "One field in a saved view's sort, first key first.",
+        "required": ["field", "direction"],
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/SortDirection",
+            "description": "Ascending puts earliest/smallest first; descending puts newest/largest first."
+          },
+          "field": {
+            "type": "string",
+            "description": "An existing field name from the pipeline's fields, ignoring case."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PipelineViewSortRequest": {
+        "type": "object",
+        "description": "Replace a saved view's sort; filters and layout stay as they are.",
+        "required": ["sort"],
+        "properties": {
+          "sort": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineSortField"
+            },
+            "description": "The complete sort, first key first. An empty list clears it."
+          },
+          "viewId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "A saved view id from the pipeline's views. Null means All records,\nwhich is browser-local and is refused with instructions to choose a named view."
+          }
+        },
+        "additionalProperties": false
       },
       "PlaceholderKind": {
         "type": "string",
@@ -69455,7 +69628,7 @@
           },
           "notification_policy": {
             "$ref": "#/components/schemas/PostMessageNotificationPolicy",
-            "description": "Who hears about this post. `Silent` still delivers and shows the\nmessage, but sends no notification of any kind, mentions included.\nChannel messages only; other parents accept only `Default`."
+            "description": "Who hears about this post. `Silent` still delivers and shows the\nmessage, but sends no notification of any kind, mentions included.\nA mention in a silent comment on a link-shared document still grants\nthe mentioned person that link access, as any comment's mention does."
           },
           "thread_id": {
             "type": ["string", "null"],
@@ -69466,7 +69639,7 @@
       },
       "PostMessageNotificationPolicy": {
         "type": "string",
-        "description": "Who hears about a posted message. A caller may choose it for its own\nchannel message, since every choice only narrows who is notified.",
+        "description": "Who hears about a posted message. A caller may choose it for its own\nmessage or comment, since every choice only narrows who is notified.",
         "enum": ["Default", "MentionsOnly", "Silent"]
       },
       "PostSoupAstRequest": {

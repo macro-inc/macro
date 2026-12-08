@@ -106,6 +106,14 @@ async fn create_kms_keys(kms: &aws_sdk_kms::Client) -> Result<()> {
             "Microsoft refresh token envelope encryption key (local)",
         ),
         (
+            resources::CONNECTOR_GRANT_KMS_ALIAS,
+            "Connector grant refresh token encryption key (local)",
+        ),
+        (
+            resources::CONNECTOR_KMS_ALIAS,
+            "Local connector service vault key",
+        ),
+        (
             resources::WHATSAPP_SESSION_KMS_ALIAS,
             "WhatsApp session data key encryption key (local)",
         ),

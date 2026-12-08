@@ -8,6 +8,7 @@ import { URL_PARAMS } from '@app/features/email-thread/core/location';
 import { emailDetailSearch } from '@app/features/email-view/email-route';
 import { listNavigationSourceId } from '@app/features/soup/collection/list-navigation-source';
 import { createSearchParams } from '@app/lib/split-router';
+import { useMaybePreviewPanel } from '@components/app/PreviewPanel';
 import { SplitLayoutContext } from '@components/app/split-layout/context';
 import type { SplitId } from '@components/app/split-layout/layoutManager';
 import {
@@ -61,6 +62,7 @@ export function EmailBlockAdapter(props: {
     routeOwnsTarget ? routeSearch.seek : undefined
   );
   const split = useSplitPanel();
+  const preview = useMaybePreviewPanel();
   const splitManager = useContext(SplitLayoutContext)?.manager;
   const inlinePreviewLayout = useInlinePreviewLayout();
   const listNavigation = useEmailListNavigation(props.threadId);
@@ -114,7 +116,11 @@ export function EmailBlockAdapter(props: {
     focusContainer,
     isActive: () => split?.isPanelActive() !== false,
     registerKeyboard: (handlers) => {
-      registerEmailHotkeys(hotkeyScope(), handlers);
+      registerEmailHotkeys(hotkeyScope(), {
+        ...handlers,
+        // In a preview, `e` is the host's own Mark done, as the checkmark is.
+        markDone: () => preview?.markDone()?.() || handlers.markDone(),
+      });
       registerScopeSignalHotkey(hotkeyScope, {
         hotkey: 'enter',
         description: 'Reply all to message',

@@ -201,14 +201,10 @@ async fn connecting_answers_the_step_to_take() {
 }
 
 /// GitHub is no special case: the answer is a page to open, the app's own
-/// link page for a user the account link counts for, and Connect's consent
-/// for a user on Connect.
+/// link page from the account link.
 #[tokio::test]
-async fn connecting_github_answers_the_page_of_the_source_that_counts() {
-    let flagged = user("flagged");
-    let fake = FakeConnectors::new()
-        .with_connect_app("github", false)
-        .with_macro_connect_enabled(&flagged);
+async fn connecting_github_answers_the_account_links_page() {
+    let fake = FakeConnectors::new();
     let harness = harness(&fake);
 
     let (status, linked) = harness
@@ -218,18 +214,6 @@ async fn connecting_github_answers_the_page_of_the_source_that_counts() {
     assert_eq!(
         linked,
         json!({"type": "openUrl", "url": connectors_outbound::fake::source::FAKE_GITHUB_LINK_PAGE})
-    );
-
-    let (status, on_connect) = harness
-        .send("POST", "/connectors/app/github/connect", "flagged", None)
-        .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(on_connect["type"], "openUrl");
-    assert!(
-        on_connect["url"]
-            .as_str()
-            .unwrap()
-            .starts_with("https://connect.fake.test/")
     );
 }
 
@@ -314,7 +298,7 @@ async fn disable_rename_and_remove_round_trip() {
     let (status, _) = harness
         .send("DELETE", "/connectors/app/linear", "owner", None)
         .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert!(harness.find("owner", "app/linear").await.is_none());
     assert_eq!(harness.removed.lock().unwrap().len(), 1);
 }
@@ -373,7 +357,7 @@ async fn a_server_round_trips_by_its_key() {
     let (status, _) = harness
         .send("DELETE", &format!("/connectors/{key}"), "owner", None)
         .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert!(harness.list("owner").await.is_empty());
 }
 
@@ -465,7 +449,7 @@ async fn removing_github_unlinks_the_account() {
         .send("DELETE", "/connectors/app/github", "owner", None)
         .await;
 
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert!(harness.find("owner", "app/github").await.is_none());
     assert_eq!(
         *harness.removed.lock().unwrap(),

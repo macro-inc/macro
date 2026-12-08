@@ -278,15 +278,25 @@ pub enum ImportWriteLock<Guard> {
     Contended,
 }
 
-/// The read lock of an import's resume.
+/// A pipeline lifecycle lock, with retriable contention kept distinct from failure.
 #[derive(Debug)]
-pub enum ImportReadLock<Guard> {
+pub enum PipelineLock<Guard> {
     /// The live pipeline, locked.
     Locked(Guard),
     /// The pipeline is gone or trashed.
     Gone,
     /// A lock wait ran past the timeout, or lost a deadlock.
     Contended,
+}
+
+impl<Guard> PipelineLock<Guard> {
+    fn into_guard(self) -> Result<Guard, PipelineError> {
+        match self {
+            Self::Locked(guard) => Ok(guard),
+            Self::Gone => Err(PipelineError::NotFound),
+            Self::Contended => Err(super::model::CrmError::Contended.into()),
+        }
+    }
 }
 
 /// A member's membership, read under a share lock.
@@ -419,7 +429,7 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
     fn lock_live_for_import(
         &self,
         id: Uuid,
-    ) -> impl Future<Output = Result<ImportReadLock<Self::Guard>, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<PipelineLock<Self::Guard>, Self::Error>> + Send;
     /// Acquire one lifecycle guard for reads over several pipelines: those of
     /// `ids` still live, read under it. While held, none of them is trashed,
     /// deleted, renamed or written through its write guard.
@@ -440,7 +450,7 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
     fn lock_write(
         &self,
         id: Uuid,
-    ) -> impl Future<Output = Result<Option<Self::Guard>, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<PipelineLock<Self::Guard>, Self::Error>> + Send;
     /// Record a newly provisioned activity column under the pipeline write guard.
     fn set_activity_column(
         &self,
@@ -1227,7 +1237,7 @@ where
                 .lock_write(pipeline.id)
                 .await
                 .map_err(storage)?
-                .ok_or(PipelineError::NotFound)?,
+                .into_guard()?,
             Some(team) => match self
                 .repo
                 .lock_import_write(pipeline.id, team)
@@ -1842,7 +1852,7 @@ where
             .lock_write(pipeline.id)
             .await
             .map_err(storage)?
-            .ok_or(PipelineError::NotFound)?;
+            .into_guard()?;
         let table = self
             .databases
             .storage_tables(pipeline.database_id)
@@ -2040,16 +2050,12 @@ where
         rows: &[RowId],
     ) -> Result<Vec<StorageRow>, PipelineError> {
         let pipeline = self.pipeline(&receipt).await?;
-        let _guard = match self
+        let _guard = self
             .repo
             .lock_live_for_import(pipeline.id)
             .await
             .map_err(storage)?
-        {
-            ImportReadLock::Locked(guard) => guard,
-            ImportReadLock::Gone => return Err(PipelineError::NotFound),
-            ImportReadLock::Contended => return Err(super::model::CrmError::Contended.into()),
-        };
+            .into_guard()?;
         Ok(self
             .databases
             .storage_row_cells(pipeline.database_id, pipeline.table_id, rows)

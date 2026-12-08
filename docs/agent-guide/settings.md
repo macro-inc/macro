@@ -529,7 +529,9 @@ pills. Above 720px, **Hide navigation** beside the title collapses the sidebar;
 of the page, with no collapse control and no section pills. Below 720px the
 sidebar becomes an overlay that starts closed; narrow touch panes switch
 sections from pills at the top, led by **Show navigation**. `Cmd .` also
-toggles navigation. Escape closes a
+toggles navigation. Choosing a section or search result closes the narrow
+navigation overlay so the selected page is ready to use; docked navigation
+stays open. Escape closes a
 settings split that shares the layout, or steps back to the previous view when
 it is the only split (Home when there is none). Leave settings by picking any
 other rail item; there is no separate back or fullscreen control.
@@ -964,6 +966,15 @@ but unconnected app gets a tool result saying so, and the agent's reply renders 
 `Connect <app>` chip that opens Agents → Connections for that app. The same page
 is also available as Settings → Integrations.
 
+With the `connect-v2` flag on, the app catalog is the connector service's apps
+plus GitHub (no Pipedream apps, no native MCP overlays); servers added by URL
+stay. Settings → Integrations then shows the Slack, Linear, Notion and Granola
+rows only once connected, and lists the rest from that catalog. Connecting opens
+the connector's consent page in a tab, which returns to
+`/app/connectors/callback`: the page finishes the connection, says
+**Connected** (or that it wasn't made, with **Back to Integrations**), and the
+waiting app picks it up. With the flag off nothing changes.
+
 Reference captures from an isolated browser fixture: [native waiting dialog](media/pipedream/native-waiting.png)
 and [browser return page](media/pipedream/browser-return.png). The fixture uses
 the real UI and iframe messaging with simulated provider consent and native IPC;
@@ -1053,8 +1064,7 @@ Connecting GitHub anywhere (its row, the chat connect card, the import
 dialog, the GitHub AI provider page) asks the server like any app. When
 GitHub's connection is the GitHub account link (the same GitHub App), the
 server answers with `/app/connect/github`, which starts the link and returns
-to Integrations; someone on Macro Connect gets Connect's consent page instead,
-and a linked account then reads Not connected. A link needing reauthorization
+to Integrations. A link needing reauthorization
 reads as such, with **Reconnect** and, in its menu, **Disconnect** (needed to
 link a different account); disconnecting GitHub (`DELETE /connectors/app/github`)
 unlinks the account.

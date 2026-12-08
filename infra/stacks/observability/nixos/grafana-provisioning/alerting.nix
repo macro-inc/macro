@@ -13,6 +13,8 @@ let
   slo = import ./slo { inherit lib; };
   # Error tracking's dashboard and its series-bounds rule (error-tracking.nix).
   errorTracking = import ./error-tracking.nix { inherit lib; };
+  # The connector service's rules (connector.nix).
+  connector = import ./connector.nix { inherit lib; };
   # A mute timing that covers all time: a route with it sends nothing.
   muteAlways = "always";
   # Reduce query A to one value per series (B), then compare it (C).
@@ -221,10 +223,12 @@ let
       })
     ]
     # An entry without `warning` has only its critical rule.
-    ++ lib.optional (alert ? warning) (makeRule alert {
-      severity = "warning";
-      condition = "is_number($B) && $B ${past} ${warning} && $B ${within} ${critical}${floor}";
-    });
+    ++ lib.optional (alert ? warning) (
+      makeRule alert {
+        severity = "warning";
+        condition = "is_number($B) && $B ${past} ${warning} && $B ${within} ${critical}${floor}";
+      }
+    );
   prodRules = lib.concatMap (
     row:
     lib.concatMap (
@@ -550,7 +554,10 @@ in
       }
     ]
     ++ datadog.groups
-    ++ [ errorTracking.group ];
+    ++ [
+      errorTracking.group
+      connector.group
+    ];
     # Grafana keeps a provisioned rule removed from its file until told to
     # delete it; deleting a rule that is already gone does nothing.
     # The Datadog dev migration rules are Datadog shadows now: dd-1291772 is
@@ -608,24 +615,25 @@ in
             "errors-spike-prod"
             "errors-spike-dev"
           ]
-          ++ lib.concatMap
-            (
-              instance:
-              let
-                # datadog/default.nix's uid for a monitor's part.
-                key = builtins.substring 0 12 (builtins.hashString "sha256" "rds-storage-utilization/${instance}");
-              in
+          ++
+            lib.concatMap
+              (
+                instance:
+                let
+                  # datadog/default.nix's uid for a monitor's part.
+                  key = builtins.substring 0 12 (builtins.hashString "sha256" "rds-storage-utilization/${instance}");
+                in
+                [
+                  "dd-${key}-crit"
+                  "dd-${key}-warn"
+                ]
+              )
               [
-                "dd-${key}-crit"
-                "dd-${key}-warn"
+                "macro-db-prod"
+                "macro-db-prod-read-replica"
+                "macro-db-dev"
+                "macro-db-dev-read-replica"
               ]
-            )
-            [
-              "macro-db-prod"
-              "macro-db-prod-read-replica"
-              "macro-db-dev"
-              "macro-db-dev-read-replica"
-            ]
         );
   };
   # The SLO rules, as a document of their own: they are nearly half a

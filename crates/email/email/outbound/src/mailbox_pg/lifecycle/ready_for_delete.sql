@@ -1,6 +1,6 @@
--- Repeats `email_mailbox_lifecycle_outbox_prerequisite_links`'s partial predicate
+-- Repeats `email_mailbox_lifecycle_outbox_prerequisite_links_v2`'s partial predicate
 -- literally so Postgres probes only non-history, potentially blocking or unknown rows
--- for the link, using `email_mailbox_lifecycle_outbox_claim`'s expression statistics.
+-- for the link, using `email_mailbox_lifecycle_outbox_claim_v2`'s expression statistics.
 SELECT
     EXISTS (
         SELECT
@@ -18,7 +18,7 @@ SELECT
                     email_mailbox_lifecycle_outbox o
                 WHERE
                     o.link_id = l.id
-                    AND ((o.payload ->> 'kind') = 'gmail_history') IS FALSE
+                    AND ((o.payload ->> 'kind') IN ('gmail_history', 'gmail_history_batch')) IS FALSE
                     AND o.payload ->> 'kind' NOT IN (
                         'delete_mailbox',
                         'gmail_backfill',

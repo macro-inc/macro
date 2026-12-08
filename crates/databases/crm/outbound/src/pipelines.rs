@@ -5,8 +5,8 @@ use crm_core::import_requests::{ImportMark, ImportReceipt, ImportRecordKind, Imp
 use crm_core::pipeline_commercial::CommercialFields;
 use crm_core::pipelines::requirements::StageRequirement;
 use crm_core::pipelines::{
-    ImportReadLock, ImportRefusal, ImportWriteLock, LockedImportRequest, LockedMember, Pipeline,
-    PipelineBlueprint, PipelineCreated, PipelineRecordType, PipelineReference, PipelineRepo,
+    ImportRefusal, ImportWriteLock, LockedImportRequest, LockedMember, Pipeline, PipelineBlueprint,
+    PipelineCreated, PipelineLock, PipelineRecordType, PipelineReference, PipelineRepo,
     PipelineRowMatch, PipelineSharing, Reservation, records::PipelineRecord,
 };
 use databases_core::provisioning::DatabaseStorageProvisioner;
@@ -570,7 +570,7 @@ where
     async fn lock_live_for_import(
         &self,
         id: Uuid,
-    ) -> Result<ImportReadLock<Self::Guard>, Self::Error> {
+    ) -> Result<PipelineLock<Self::Guard>, Self::Error> {
         let mut tx = self.pool.begin().await?;
         sqlx::query!("SET LOCAL lock_timeout = '5s'")
             .execute(&mut *tx)
@@ -582,9 +582,9 @@ where
         .fetch_optional(&mut *tx)
         .await;
         Ok(match row {
-            Ok(Some(_)) => ImportReadLock::Locked(tx),
-            Ok(None) => ImportReadLock::Gone,
-            Err(error) if is_lock_contention(&error) => ImportReadLock::Contended,
+            Ok(Some(_)) => PipelineLock::Locked(tx),
+            Ok(None) => PipelineLock::Gone,
+            Err(error) if is_lock_contention(&error) => PipelineLock::Contended,
             Err(error) => return Err(error.into()),
         })
     }
@@ -623,7 +623,8 @@ where
         })
     }
 
-    async fn lock_write(&self, id: Uuid) -> Result<Option<Self::Guard>, Self::Error> {
+    #[tracing::instrument(name = "crm.pipeline.lock_write", skip_all, fields(pipeline_id = %id, contended = tracing::field::Empty))]
+    async fn lock_write(&self, id: Uuid) -> Result<PipelineLock<Self::Guard>, Self::Error> {
         let mut tx = self.pool.begin().await?;
         // Queued writers must release connections so the holder can use storage.
         sqlx::query!("SET LOCAL lock_timeout = '5s'")
@@ -631,8 +632,15 @@ where
             .await?;
         // Allows foreign-key checks from the storage transaction while serializing
         // all pipeline writers and holding the pipeline against trash/deletion.
-        let row = sqlx::query!("SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR NO KEY UPDATE", id).fetch_optional(&mut *tx).await?;
-        Ok(row.map(|_| tx))
+        let row = sqlx::query!("SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR NO KEY UPDATE", id).fetch_optional(&mut *tx).await;
+        let lock = match row {
+            Ok(Some(_)) => PipelineLock::Locked(tx),
+            Ok(None) => PipelineLock::Gone,
+            Err(error) if is_lock_contention(&error) => PipelineLock::Contended,
+            Err(error) => return Err(error.into()),
+        };
+        tracing::Span::current().record("contended", matches!(lock, PipelineLock::Contended));
+        Ok(lock)
     }
 
     async fn stage_requirements(&self, id: Uuid) -> Result<Vec<StageRequirement>, Self::Error> {
