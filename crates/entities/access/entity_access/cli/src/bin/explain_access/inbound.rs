@@ -10,6 +10,7 @@ use entity_access_core::{
 };
 use macro_env::Environment;
 use macro_user_id::user_id::MacroUserIdStr;
+use rootcause::Report;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum TargetEnv {
@@ -114,7 +115,7 @@ pub(crate) async fn execute<S: ExplainAccessService>(
     cli: &Cli,
     service: &S,
     output: impl Write,
-) -> anyhow::Result<Outcome> {
+) -> Result<Outcome, Report> {
     let explanation = service
         .explain_access(&cli.user, &cli.entity_id, cli.entity_type)
         .await?;
@@ -126,7 +127,7 @@ pub(crate) fn write_explanation(
     mut output: impl Write,
     format: OutputFormat,
     explanation: &AccessExplanation,
-) -> anyhow::Result<()> {
+) -> Result<(), Report> {
     match format {
         OutputFormat::Text => write!(output, "{explanation}")?,
         OutputFormat::Json => {

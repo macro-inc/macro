@@ -103,6 +103,11 @@ fn rejects_cross_environment_and_malformed_remote_targets_without_echoing_secret
         format!("{DEV_DSN}?sslmode=disable"),
         format!("{DEV_DSN}?sslmode=require&host=elsewhere.example.org"),
         format!("{DEV_DSN}?options=-c+search_path%3Dother"),
+        DEV_DSN.replace(
+            "operator:",
+            "operator%00default_transaction_read_only%00off:",
+        ),
+        DEV_DSN.replace(":placeholder", ":place%00holder"),
     ] {
         let Err(error) =
             parse_remote_database_options(Environment::Develop, "macro-db-dev", &value)
@@ -151,6 +156,11 @@ fn rejects_non_local_and_malformed_local_urls_without_echoing_secret() {
         format!("{LOCAL_DSN}?host=macro-db-prod.example.us-east-1.rds.amazonaws.com"),
         format!("{LOCAL_DSN}?options=-c+default_transaction_read_only%3Doff"),
         format!("{LOCAL_DSN}?sslmode=unknown"),
+        "postgres://u%00default_transaction_read_only%00off:placeholder@localhost:5432/macrodb"
+            .to_owned(),
+        "postgres://user:place%00holder@localhost:5432/macrodb".to_owned(),
+        "postgres://user:placeholder@localhost:5432/macrodb%00default_transaction_read_only%00off"
+            .to_owned(),
         "placeholder".to_owned(),
     ] {
         let Err(error) = parse_local_database_options(&value) else {

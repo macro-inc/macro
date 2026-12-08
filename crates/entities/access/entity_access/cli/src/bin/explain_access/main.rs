@@ -9,6 +9,7 @@ use clap::Parser;
 use entity_access_core::explain::ExplainAccessServiceImpl;
 use entity_access_outbound::PgExplainAccessRepository;
 use macro_env::Environment;
+use rootcause::Report;
 use tracing_subscriber::util::SubscriberInitExt as _;
 
 use inbound::{Cli, Outcome};
@@ -39,7 +40,7 @@ async fn main() -> ExitCode {
     skip_all,
     fields(env = %Environment::from(cli.env), entity_type = %cli.entity_type)
 )]
-async fn run(cli: Cli) -> anyhow::Result<Outcome> {
+async fn run(cli: Cli) -> Result<Outcome, Report> {
     let environment = Environment::from(cli.env);
     if let Err(error) =
         outbound::check_process_overrides(environment, std::env::vars_os().map(|(key, _)| key))

@@ -11746,7 +11746,6 @@ dependencies = [
 name = "entity_access_cli"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "aws-sdk-secretsmanager",
  "base64 0.22.1",
  "clap",
