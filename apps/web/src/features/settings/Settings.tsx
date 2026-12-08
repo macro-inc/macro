@@ -32,7 +32,11 @@ import {
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { activeTabId, setActiveTabId } from '@core/signal/settingsTab';
+import {
+  activeTabId,
+  setActiveTabId,
+  settingsTarget,
+} from '@core/signal/settingsTab';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isPlatform } from '@core/util/platform';
 import { useOutlookAvailable } from '@queries/auth/outlook-link';
@@ -157,7 +161,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
     // other settings hotkeys) work as soon as the panel opens, rather than
     // only after the user clicks into it (the scope only activates on
     // `focusin`).
-    settingsContainerRef.focus();
+    if (!settingsTarget()) settingsContainerRef.focus();
   });
 
   function handleEscapeKey() {

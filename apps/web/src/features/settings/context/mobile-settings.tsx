@@ -1,4 +1,5 @@
 import type { SettingsTab } from '@core/constant/SettingsState';
+import { setSettingsTarget } from '@core/signal/settingsTab';
 import {
   createContext,
   createSignal,
@@ -17,8 +18,14 @@ export function createMobileSettingsState() {
       setPage(tab);
       setOpen(true);
     },
-    selectPage: (tab?: SettingsTab) => setPage(tab),
-    close: () => setOpen(false),
+    selectPage: (tab?: SettingsTab) => {
+      setSettingsTarget(undefined);
+      setPage(tab);
+    },
+    close: () => {
+      setSettingsTarget(undefined);
+      setOpen(false);
+    },
   };
 }
 

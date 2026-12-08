@@ -276,7 +276,11 @@ export function createAppCrmContext(): CrmContext {
       );
     },
     connectMailbox: () => openAddInboxFlow(),
-    openBlockedDomains: () => settings.openSettings('CRM'),
+    openBlockedDomains: () =>
+      settings.openSettings('CRM', {
+        target: 'blocked-domains',
+        focusSelector: 'input',
+      }),
     createEmailPrivacy: () => {
       const team = useCurrentTeamQuery();
       return createEmailPrivacySource(

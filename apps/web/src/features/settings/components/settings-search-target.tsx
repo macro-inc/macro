@@ -1,3 +1,4 @@
+import { settingsTarget } from '@core/signal/settingsTab';
 import { createEffect, type JSX, onCleanup } from 'solid-js';
 import type { SettingsSearchResult } from '../core/settings-search';
 
@@ -9,7 +10,8 @@ export function SettingsSearchTarget(props: {
 }) {
   let root!: HTMLDivElement;
   createEffect(() => {
-    const result = props.result;
+    const request = settingsTarget();
+    const result = request ?? props.result;
     if (!result) return;
     let highlighted: HTMLElement | undefined;
     const reveal = () => {
@@ -22,18 +24,22 @@ export function SettingsSearchTarget(props: {
           )
         : root.querySelector<HTMLElement>('[data-settings-page] h1');
       if (!target) return false;
+      const focusTarget = request?.focusSelector
+        ? target.querySelector<HTMLElement>(request.focusSelector)
+        : target;
+      if (!focusTarget) return false;
       target.tabIndex = -1;
       const page = target.closest<HTMLElement>('[data-settings-page]');
       if (page)
         page.scrollTo({
           top:
             page.scrollTop +
-            target.getBoundingClientRect().top -
+            focusTarget.getBoundingClientRect().top -
             page.getBoundingClientRect().top -
             16,
           behavior: 'instant',
         });
-      target.focus({ preventScroll: true });
+      focusTarget.focus({ preventScroll: true });
       target.classList.add('ring-2', 'ring-accent', 'ring-offset-2');
       highlighted = target;
       return true;
