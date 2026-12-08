@@ -2,6 +2,8 @@
 
 #[path = "predicate/reconciliation.rs"]
 mod reconciliation;
+#[path = "predicate/sort_index.rs"]
+mod sort_index;
 #[path = "predicate/sort_key.rs"]
 mod sort_key;
 

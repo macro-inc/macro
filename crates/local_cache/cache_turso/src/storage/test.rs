@@ -2261,6 +2261,7 @@ fn fault_storage(io: Arc<FaultIo>) -> TursoStorage {
         storage_upgraded_from: None,
         attachment_facts: std::sync::Mutex::new(None),
         date_facts: std::sync::Mutex::new(None),
+        sort_plan: std::sync::Mutex::new(None),
         fault: Mutex::new(None),
     }
 }

@@ -66,6 +66,10 @@ pub struct SortKey {
 pub struct SortKeyIndex {
     /// The documents that carry the facts.
     pub scope: SortKeyIndexScope,
+    /// An exact fact a document of `scope` holds in place of facts it may
+    /// lack or hold stale: while any document holds it, the index may miss
+    /// documents, and a query reads the key per match instead.
+    pub unproven: (Token, ExactValue),
     /// How the facts hold the key.
     pub walk: SortKeyWalk,
 }

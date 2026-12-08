@@ -436,7 +436,7 @@ fn a_new_cache_records_that_it_needs_no_attachment_facts() {
     assert_eq!(
         raw_scalar(
             &storage,
-            "SELECT COUNT(*) FROM meta WHERE key = 'sort_fact_derivations' AND value LIKE '%;mail-attachment-facts:1;property-date-facts:1'"
+            "SELECT COUNT(*) FROM meta WHERE key = 'sort_fact_derivations' AND value LIKE '%;mail-attachment-facts:1;property-date-facts:2'"
         ),
         1
     );

@@ -48,7 +48,7 @@ pub(super) const OPTIMISTIC: Tables = Tables {
 /// The property date facts (`property_dates`), listed after the attachment
 /// facts the same way: this entry once every document has them, followed by
 /// `@` and the next batch while their backfill runs, none before it starts.
-const PROPERTY_DATE_FACTS: &str = "property-date-facts:1";
+const PROPERTY_DATE_FACTS: &str = "property-date-facts:2";
 
 /// Where each backfill this list records stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

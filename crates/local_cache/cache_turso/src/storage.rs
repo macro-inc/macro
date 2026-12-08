@@ -226,6 +226,9 @@ pub struct TursoStorage {
     /// The batch of property date facts [`Self::write_attachment_facts`]
     /// writes after the Mail ones; `None` once every document has them.
     date_facts: std::sync::Mutex<Option<property_dates::Position>>,
+    /// How the last property-sorted selection was answered, until a host
+    /// takes it ([`Self::take_sort_plan`]).
+    sort_plan: std::sync::Mutex<Option<property_sort_window::SortPlan>>,
     #[cfg(all(test, not(target_arch = "wasm32")))]
     fault: Mutex<Option<TestFault>>,
 }
@@ -271,6 +274,7 @@ impl TursoStorage {
                     connection: Db::cached(session.connection()).with_wal_flush(wal_flush),
                     attachment_facts: std::sync::Mutex::new(initialized.attachment_facts),
                     date_facts: std::sync::Mutex::new(initialized.date_facts),
+                    sort_plan: std::sync::Mutex::new(None),
                     session,
                 },
                 if fresh {
@@ -983,6 +987,7 @@ fn open_native_database(
             storage_upgraded_from: initialized.storage_upgraded_from,
             attachment_facts: std::sync::Mutex::new(initialized.attachment_facts),
             date_facts: std::sync::Mutex::new(initialized.date_facts),
+            sort_plan: std::sync::Mutex::new(None),
             #[cfg(all(test, not(target_arch = "wasm32")))]
             fault: Mutex::new(None),
         },
@@ -1272,6 +1277,45 @@ impl TursoStorage {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .is_some()
+    }
+
+    /// How the last property-sorted selection on this storage was answered
+    /// (`window`, `fallback:{reason}` or `set-based`), clearing it; `None`
+    /// when none ran since the last call.
+    pub fn take_sort_plan(&self) -> Option<&'static str> {
+        self.sort_plan
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+            .map(property_sort_window::SortPlan::as_str)
+    }
+
+    fn note_sort_plan(&self) {
+        if let Some(plan) = property_sort_window::take_recorded() {
+            *self
+                .sort_plan
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(plan);
+        }
+    }
+
+    /// Whether every stored task holds current sort index facts for the
+    /// `definition` date: none holds the unproven fact
+    /// (`item_filter_index::properties::sort_index_unproven`), authority or
+    /// shadow. One lookup-index probe per table, so a date sort reading the
+    /// index needs no per-request date fence while this holds.
+    pub fn sort_index_ready(&self, definition: uuid::Uuid) -> Result<bool, TursoStorageError> {
+        self.require_healthy()?;
+        if self.date_facts_pending() {
+            return Ok(false);
+        }
+        let connection = self.connection();
+        let fact = item_filter_index::properties::sort_index_unproven(definition);
+        let result = driver::read_transaction(&connection, || {
+            property_sort_window::holds_unproven(&connection, (&fact.attribute, &fact.value))
+                .map(|held| !held)
+        });
+        self.latch_result(result)
     }
 
     /// The end of the WAL. A caller that computed something from storage
@@ -2164,7 +2208,9 @@ impl Storage for TursoStorage {
 
 impl PredicateIndexStorage for TursoStorage {
     fn backfilling(&self, attribute: &Token) -> bool {
-        if item_filter_index::properties::is_property_sort_attribute(attribute) {
+        if item_filter_index::properties::is_property_sort_attribute(attribute)
+            || item_filter_index::properties::is_sort_index_attribute(attribute)
+        {
             return self.date_facts_pending();
         }
         attribute.as_str() == item_filter_index::mail::ATTACHMENT_ATTRIBUTE
@@ -2172,7 +2218,8 @@ impl PredicateIndexStorage for TursoStorage {
     }
 
     fn finish_backfill(&self, attribute: &Token) -> Result<u64, Self::Error> {
-        let dates = item_filter_index::properties::is_property_sort_attribute(attribute);
+        let dates = item_filter_index::properties::is_property_sort_attribute(attribute)
+            || item_filter_index::properties::is_sort_index_attribute(attribute);
         let mut batches = 0;
         while self.backfilling(attribute) {
             self.require_healthy()?;
@@ -2219,19 +2266,21 @@ impl PredicateIndexStorage for TursoStorage {
             // Incomplete authority and unknown shadows are not candidates, but
             // they must not prevent unrelated known-good rows from updating.
             let candidates =
-                bounded_selection::select(&connection, query, &optimistic.uncertain_ids, true)?
-                    .into_iter()
-                    .map(|row| {
-                        if row.len() != 2 {
-                            return Err(invariant());
-                        }
-                        Ok(predicate_index::ReferenceHit {
-                            record_key: PredicateRecordKey::new(required_text(&row, 0)?)
-                                .map_err(|_| invariant())?,
-                            sort_value: required_i64(&row, 1)?,
-                        })
+                bounded_selection::select(&connection, query, &optimistic.uncertain_ids, true)?;
+            self.note_sort_plan();
+            let candidates = candidates
+                .into_iter()
+                .map(|row| {
+                    if row.len() != 2 {
+                        return Err(invariant());
+                    }
+                    Ok(predicate_index::ReferenceHit {
+                        record_key: PredicateRecordKey::new(required_text(&row, 0)?)
+                            .map_err(|_| invariant())?,
+                        sort_value: required_i64(&row, 1)?,
                     })
-                    .collect::<Result<Vec<_>, TursoStorageError>>()?;
+                })
+                .collect::<Result<Vec<_>, TursoStorageError>>()?;
             let keys: Vec<_> = baseline
                 .iter()
                 .map(|entry| entry.record_key.clone())
@@ -2333,6 +2382,7 @@ impl PredicateIndexStorage for TursoStorage {
                 return Ok(PredicateQueryResult::Incomplete);
             }
             let rows = bounded_selection::select(&connection, query, &[], false)?;
+            self.note_sort_plan();
             let mut keys = Vec::with_capacity(rows.len());
             for row in rows {
                 if row.len() != 1 {
@@ -6466,6 +6516,7 @@ mod name_search;
 mod page_retention;
 mod people_sql;
 mod property_dates;
+mod property_sort_window;
 mod queue_salvage;
 mod record_batch;
 mod schema_store;

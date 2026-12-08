@@ -17,6 +17,11 @@
 //! keeps what it has: without its markers, date sorts read the server for
 //! it (`date_sort_fence`). So do shadows, whose next composition gives them
 //! facts: the batches never rewrite optimistic state.
+//!
+//! The same batches then give each complete task of the batch the sort index
+//! facts (`item_filter_index::properties::derive_sort_index`) its stored facts
+//! now give, so the index is written once its dates are current. Its sorts
+//! read the server until the last batch.
 
 use super::*;
 use crate::sql::Sql;
@@ -24,7 +29,8 @@ use cache_core::identity;
 use cache_core::value::{CacheValue, Record};
 use derived_sorts::{AUTHORITATIVE, Tables};
 use item_filter_index::properties::{
-    date_facts_marker, date_sort_fact, document_date_facts_marker,
+    date_facts_marker, date_sort_fact, derive_sort_index, document_date_facts_marker,
+    is_sort_index_attribute,
 };
 use item_filter_index::vocabulary;
 use predicate_index::{ExactFact, IntegerFact};
@@ -209,7 +215,111 @@ fn backfill_batch(
             Some(&written),
         )?;
     }
+    if partition == vocabulary::document_partition().as_str() {
+        write_sort_index(connection, &ids)?;
+    }
     Ok((ids.len(), ids.last().copied()))
+}
+
+/// Every sort index fact sorts between these.
+const SORT_INDEX_FACTS: (&str, &str) = ("psort-", "psort.");
+
+/// Gives each complete authoritative document of `ids` the sort index facts
+/// its stored facts give, in place of those it holds.
+fn write_sort_index(connection: &Db, ids: &[i64]) -> Result<(), TursoStorageError> {
+    let Tables {
+        documents,
+        exact,
+        sorts,
+        ..
+    } = AUTHORITATIVE;
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let rows = driver::query(
+        connection,
+        &crate::sql!(
+            "SELECT id, record_key FROM {documents} WHERE id IN ({ids})",
+            documents,
+            ids = derived_sorts::placeholders(1, ids.len())
+        ),
+        ids.iter().copied().map(Value::from_i64).collect(),
+    )?;
+    let mut keys = Vec::with_capacity(rows.len());
+    let mut by_key = BTreeMap::new();
+    for row in rows {
+        let key = PredicateRecordKey::new(required_text(&row, 1)?).map_err(|_| invariant())?;
+        by_key.insert(key.clone(), required_i64(&row, 0)?);
+        keys.push(key);
+    }
+    let mut changed = Vec::new();
+    for state in load_projection_states(connection, &keys)?
+        .into_iter()
+        .flatten()
+    {
+        let ProjectionState::Complete(mut document) = state else {
+            continue;
+        };
+        if derive_sort_index(&mut document) {
+            let id = *by_key.get(&document.record_key).ok_or_else(invariant)?;
+            changed.push((id, document));
+        }
+    }
+    if changed.is_empty() {
+        return Ok(());
+    }
+    let written = changed.iter().map(|(id, _)| *id).collect::<Vec<_>>();
+    delete_range(connection, sorts, &written, SORT_INDEX_FACTS, None)?;
+    delete_range(connection, exact, &written, SORT_INDEX_FACTS, None)?;
+    insert(
+        connection,
+        exact,
+        changed.iter().flat_map(|(id, document)| {
+            document
+                .exact_facts
+                .iter()
+                .filter(|fact| is_sort_index_attribute(&fact.attribute))
+                .map(|fact| {
+                    (
+                        *id,
+                        fact.attribute.as_str(),
+                        Value::from_blob(fact.value.as_bytes().to_vec()),
+                    )
+                })
+        }),
+    )?;
+    insert(
+        connection,
+        sorts,
+        changed.iter().flat_map(|(id, document)| {
+            document
+                .sort_facts
+                .iter()
+                .filter(|fact| is_sort_index_attribute(&fact.attribute))
+                .map(|fact| (*id, fact.attribute.as_str(), Value::from_i64(fact.value)))
+        }),
+    )?;
+    // Every task holds the due date's ascending fact or, unproven, the
+    // unproven fact: one of them names each document the facts added to.
+    let due = item_filter_index::properties::sort_index_date_attribute(
+        item_filter_index::properties::DUE_DATE,
+        SortDirection::Asc,
+    );
+    derived_sorts::mark_over_limit_incomplete(
+        connection,
+        &AUTHORITATIVE,
+        sorts,
+        due.as_str(),
+        Some(&written),
+    )?;
+    derived_sorts::mark_over_limit_incomplete(
+        connection,
+        &AUTHORITATIVE,
+        exact,
+        item_filter_index::properties::sort_index_unproven_attribute().as_str(),
+        Some(&written),
+    )?;
+    Ok(())
 }
 
 /// Each document's property rows: the definition, and the property record

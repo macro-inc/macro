@@ -304,7 +304,7 @@ fn an_older_cache_gets_its_date_facts_from_its_property_records() {
         assert!(batches < 100);
     }
     assert!(!storage.backfilling(&date_token()));
-    assert_eq!(entry(&storage).as_deref(), Some("property-date-facts:1"));
+    assert_eq!(entry(&storage).as_deref(), Some("property-date-facts:2"));
 
     let first = stored(&storage, &task(1));
     assert_eq!(
@@ -372,7 +372,7 @@ fn the_batches_resume_where_they_stopped_and_start_over_after_a_build_without_th
     assert_eq!(step.documents, BATCH_SIZE as u64);
     assert!(!step.done);
     let resumed = entry(&storage).unwrap();
-    assert!(resumed.starts_with("property-date-facts:1@0."), "{resumed}");
+    assert!(resumed.starts_with("property-date-facts:2@0."), "{resumed}");
     // A reopen goes on from the recorded batch.
     let position = reopen(&storage).unwrap();
     assert_ne!(position, Position::START);
@@ -412,5 +412,90 @@ fn the_batches_resume_where_they_stopped_and_start_over_after_a_build_without_th
 fn a_new_cache_has_no_date_facts_to_write() {
     let storage = TursoStorage::open_in_memory("property-dates-fresh").unwrap();
     assert!(!storage.backfilling(&date_token()));
-    assert_eq!(entry(&storage).as_deref(), Some("property-date-facts:1"));
+    assert_eq!(entry(&storage).as_deref(), Some("property-date-facts:2"));
+}
+
+/// The batches give tasks the sort index facts their dates and options now
+/// give, stale ones a build without them left behind included, so the due
+/// date's index is ready once they finish; a build without them makes this
+/// one write them again.
+#[test]
+fn the_batches_write_the_task_sort_index() {
+    use item_filter_index::properties::{
+        DUE_DATE, STATUS, sort_index_date_attribute, sort_index_option_attribute,
+        sort_index_unproven,
+    };
+    let due = DUE_DATE.as_u128();
+    let mut storage = TursoStorage::open_in_memory("property-dates-sort-index").unwrap();
+    let task_fact = ExactFact {
+        attribute: vocabulary::document_sub_type(),
+        value: ExactValue::utf8("task").unwrap(),
+    };
+    let status = ExactFact {
+        attribute: select_attribute(STATUS),
+        value: ExactValue::new(Uuid::from_u128(7).as_bytes().to_vec()).unwrap(),
+    };
+    seed(
+        &mut storage,
+        vec![(1, property(due, date("2026-11-18T09:00:00Z", Some(true))))],
+        vec![document(
+            &task(1),
+            vocabulary::document_partition(),
+            vec![task_fact.clone(), status.clone(), row(due, 1)],
+            vec![],
+        )],
+    );
+    // Composed without its markers, the task holds the unproven fact and no
+    // date index facts.
+    let before = stored(&storage, &task(1));
+    assert!(before.exact_facts.contains(&sort_index_unproven(DUE_DATE)));
+    assert!(!storage.sort_index_ready(DUE_DATE).unwrap());
+    assert_eq!(reopen(&storage), Some(Position::START));
+    let ascending = sort_index_date_attribute(DUE_DATE, predicate_index::SortDirection::Asc);
+    assert!(storage.backfilling(&ascending));
+    PredicateIndexStorage::finish_backfill(&storage, &ascending).unwrap();
+    assert!(!storage.backfilling(&ascending));
+    let after = stored(&storage, &task(1));
+    assert!(!after.exact_facts.contains(&sort_index_unproven(DUE_DATE)));
+    let minutes = (NOV_18 + 9 * HOUR) / 60_000_000;
+    assert_eq!(
+        after
+            .sort_facts
+            .iter()
+            .find(|fact| fact.attribute == ascending)
+            .map(|fact| fact.value),
+        Some(predicate_index::pack_sort_key(
+            Some(minutes),
+            predicate_index::SortDirection::Asc,
+            Some(1)
+        ))
+    );
+    assert!(
+        after
+            .sort_facts
+            .iter()
+            .any(|fact| fact.attribute == sort_index_option_attribute(STATUS, Uuid::from_u128(7)))
+    );
+    assert!(storage.sort_index_ready(DUE_DATE).unwrap());
+
+    // A build without the index rewrites the task without its facts and
+    // drops the list's entry; the next open writes them again, and until
+    // then the index reports itself backfilling.
+    forget(&storage);
+    raw_execute(
+        &storage,
+        "DELETE FROM sort_facts WHERE attribute > 'psort-' AND attribute < 'psort.'",
+        vec![],
+    );
+    assert_eq!(reopen(&storage), Some(Position::START));
+    assert!(storage.backfilling(&ascending));
+    assert!(!storage.sort_index_ready(DUE_DATE).unwrap());
+    PredicateIndexStorage::finish_backfill(&storage, &ascending).unwrap();
+    assert!(
+        stored(&storage, &task(1))
+            .sort_facts
+            .iter()
+            .any(|fact| fact.attribute == ascending)
+    );
+    assert!(storage.sort_index_ready(DUE_DATE).unwrap());
 }

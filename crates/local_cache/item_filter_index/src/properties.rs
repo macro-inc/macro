@@ -157,11 +157,13 @@ pub fn sort_index_option_attribute(definition: Uuid, option: Uuid) -> Token {
         .expect("UUID attribute is bounded")
 }
 
-/// Exact fact on a task whose date facts of a definition (the value: its 16
-/// bytes) may be stale, so the sort index holds none for it: its document
-/// lacks [`document_date_facts_marker`], or has a row of the definition
-/// without [`date_facts_marker`]. Date sorts on it read the sort index only
-/// while no document has it.
+/// Exact fact on a task the sort index of a definition (the value: its 16
+/// bytes) may misplace. For a date: its date facts may be stale, so the index
+/// holds none for it (its document lacks [`document_date_facts_marker`], or
+/// has a row of the definition without [`date_facts_marker`]). For an option
+/// definition: it has no update time, so the walk of tasks without a ranked
+/// option, which reads update times, would miss it. Sorts on the definition
+/// read the index only while no document has it.
 pub fn sort_index_unproven_attribute() -> Token {
     Token::new(format!("{SORT_INDEX_PREFIX}u")).expect("attribute is bounded")
 }
@@ -172,6 +174,11 @@ pub fn sort_index_unproven(definition: Uuid) -> ExactFact {
         attribute: sort_index_unproven_attribute(),
         value: ExactValue::new(definition.as_bytes()).expect("UUID value is bounded"),
     }
+}
+
+fn unproven_pair(definition: Uuid) -> (Token, ExactValue) {
+    let fact = sort_index_unproven(definition);
+    (fact.attribute, fact.value)
 }
 
 /// Whether an attribute is a sort index fact.
@@ -197,6 +204,7 @@ pub fn date_sort_index(definition: Uuid, direction: SortDirection) -> Option<Sor
         .contains(&definition)
         .then(|| SortKeyIndex {
             scope: sort_index_scope(),
+            unproven: unproven_pair(definition),
             walk: SortKeyWalk::Date {
                 attribute: sort_index_date_attribute(definition, direction),
             },
@@ -210,6 +218,7 @@ pub fn option_sort_index(definition: Uuid, options: &[Uuid]) -> Option<SortKeyIn
         .contains(&definition)
         .then(|| SortKeyIndex {
             scope: sort_index_scope(),
+            unproven: unproven_pair(definition),
             walk: SortKeyWalk::Options {
                 options: options
                     .iter()
@@ -273,6 +282,9 @@ fn sort_index_facts(document: &IndexDocument) -> (Vec<IntegerFact>, Vec<ExactFac
         }
     }
     for definition in INDEXED_OPTION_DEFINITIONS {
+        if updated.is_none() {
+            exact.push(sort_index_unproven(definition));
+        }
         let select = select_attribute(definition);
         for fact in document
             .exact_facts

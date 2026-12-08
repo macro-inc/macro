@@ -382,7 +382,8 @@ pub mod test_hooks {
     }
 
     /// Leaves the property date facts as a build without them leaves a cache
-    /// it wrote: no authoritative document has them or their markers, and the
+    /// it wrote: no authoritative document has them, their markers or the task
+    /// sort index, and the
     /// derived-sort rule list has no entry for them, so the next open of this
     /// build has every batch to write. The storage itself goes on as it was
     /// opened. Only other crates' tests call it.
@@ -397,6 +398,17 @@ pub mod test_hooks {
                 driver::execute(
                     &connection,
                     "DELETE FROM sort_facts WHERE attribute > 'property-date-' AND attribute < 'property-date.'",
+                    vec![],
+                )?;
+                // The task sort index those builds lacked too.
+                driver::execute(
+                    &connection,
+                    "DELETE FROM sort_facts WHERE attribute > 'psort-' AND attribute < 'psort.'",
+                    vec![],
+                )?;
+                driver::execute(
+                    &connection,
+                    "DELETE FROM exact_facts WHERE attribute > 'psort-' AND attribute < 'psort.'",
                     vec![],
                 )?;
                 driver::execute(

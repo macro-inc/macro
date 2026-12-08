@@ -39,8 +39,22 @@ pub(super) fn select(
             compile_predicate_sql(query)
         }
     };
-    // A computed order has no index to walk: only the set-based plan reads it.
-    if query.as_query().sort_key.is_some() {
+    // A computed order reads its sort index when it has one and the window
+    // proves the page; otherwise only the set-based plan reads it.
+    if let Some(sort_key) = &query.as_query().sort_key {
+        let plan = match &sort_key.index {
+            None => property_sort_window::SortPlan::SetBased,
+            Some(_) => {
+                match property_sort_window::try_select(connection, query, excluded_optimistic)? {
+                    Ok(hits) => {
+                        property_sort_window::record(property_sort_window::SortPlan::Window);
+                        return Ok(rows(hits, include_sort));
+                    }
+                    Err(reason) => property_sort_window::SortPlan::Fallback(reason),
+                }
+            }
+        };
+        property_sort_window::record(plan);
         let (sql, parameters) = compile();
         return driver::query(connection, &sql, parameters);
     }
@@ -53,19 +67,23 @@ pub(super) fn select(
         }
     }
     if let Some(hits) = try_select(connection, query, excluded_optimistic)? {
-        return Ok(hits
-            .into_iter()
-            .map(|hit| {
-                let mut row = vec![text(hit.record_key.as_str())];
-                if include_sort {
-                    row.push(Value::from_i64(hit.sort_value));
-                }
-                row
-            })
-            .collect());
+        return Ok(rows(hits, include_sort));
     }
     let (sql, parameters) = compile();
     driver::query(connection, &sql, parameters)
+}
+
+/// A window's hits as the set-based SQL returns its rows.
+fn rows(hits: Vec<ReferenceHit>, include_sort: bool) -> driver::Rows {
+    hits.into_iter()
+        .map(|hit| {
+            let mut row = vec![text(hit.record_key.as_str())];
+            if include_sort {
+                row.push(Value::from_i64(hit.sort_value));
+            }
+            row
+        })
+        .collect()
 }
 
 /// Whether every partition the query searches starts from a list of exact
@@ -436,7 +454,7 @@ impl Window {
 }
 
 /// Whether the snapshot holds any optimistic document, of any profile.
-fn has_optimistic_documents(connection: &Db) -> Result<bool, TursoStorageError> {
+pub(super) fn has_optimistic_documents(connection: &Db) -> Result<bool, TursoStorageError> {
     let rows = driver::query(
         connection,
         "SELECT EXISTS (SELECT 1 FROM optimistic_index_documents)",
