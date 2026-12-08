@@ -39,6 +39,6 @@ Models, ports and services; no I/O. Family guide: [`crm`](../AGENTS.md).
   marker commit, leaving reads usable on failure. Deduplicate records per request
   with one 15-second deadline, reporting counts and budget exhaustion without partials.
 
-- Keep import replay checks and post-save field comparisons on `read_stored_rows`;
+- Keep import replay checks and update field comparisons on `read_stored_rows`;
   activity projection belongs only on reads that expose computed values. Imported
   field names take precedence over the computed field, which gets an unused suffix.

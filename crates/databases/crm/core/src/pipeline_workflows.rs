@@ -730,8 +730,9 @@ where
         let existing: HashSet<RowId> = if entries.is_empty() {
             HashSet::new()
         } else {
+            // Only row existence is checked here; avoid activity lookups before writes.
             self.pipelines
-                .read_rows(receipt.clone(), &entries)
+                .read_stored_rows(receipt.clone(), &entries)
                 .await?
                 .into_iter()
                 .map(|row| row.row_id)
@@ -1473,7 +1474,9 @@ where
             });
         }
 
-        let before = self.pipelines.read_rows(view.clone(), &rows).await?;
+        // Only writable fields are compared; reading stored cells keeps activity
+        // lookup failures out of edits, and pre-write contention stays retryable.
+        let before = self.pipelines.read_stored_rows(view.clone(), &rows).await?;
         let table = overview.pipeline.pipeline.table_id;
         let batch = OpBatch {
             ops: vec![DatabaseOp::Rows {

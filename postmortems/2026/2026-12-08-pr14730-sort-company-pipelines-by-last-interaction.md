@@ -74,10 +74,10 @@ formulas, denied values and the absence of persisted viewer-specific cells.
 
 Imported custom fields keep their names; the computed field chooses an unused
 suffix after all import columns are known. Replay checks (including GraphQL
-import collision confirmation) and post-save comparisons read guarded stored
-cells so an activity lookup cannot fail a committed operation, and contention
-during post-update readback maps to a storage error rather than a retryable
-edit failure.
+import collision confirmation) and update before/after field comparisons read
+guarded stored cells so an activity lookup cannot fail edits or committed
+operations, and contention during post-update readback maps to a storage error
+rather than a retryable edit failure.
 
 ## How it was found
 
@@ -85,7 +85,7 @@ A customer report prompted inspection of pipeline defaults, CRM interaction stor
 
 ## Prevention
 
-Integration regressions cover sorting and filtering across a page boundary, empty values for denied CRM/private/hidden records, concurrent first reads, upgrade write failures, rename/delete behavior, rejected cell writes, and custom-field name collisions. Creation tests check that only company pipelines receive the nullable appended field and preserve imported names that collide case-insensitively. A stored-read regression injects an unavailable activity source and verifies that replay reads remain usable. Additional regressions bound display-only and retained-row projection to returned rows and cancel in-flight lookups under one request deadline. Multi-pipeline entry regressions verify that the same company value is projected into each pipeline’s own read-only field.
+Integration regressions cover sorting and filtering across a page boundary, empty values for denied CRM/private/hidden records, concurrent first reads, upgrade write failures, rename/delete behavior, rejected cell writes, and custom-field name collisions. Creation tests check that only company pipelines receive the nullable appended field and preserve imported names that collide case-insensitively. A stored-read regression injects an unavailable activity source and verifies that replay reads and writable-field pipeline updates remain usable. Additional regressions bound display-only and retained-row projection to returned rows and cancel in-flight lookups under one request deadline. Multi-pipeline entry regressions verify that the same company value is projected into each pipeline’s own read-only field.
 
 ## Prior art
 
