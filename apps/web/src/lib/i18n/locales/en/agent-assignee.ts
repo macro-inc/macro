@@ -14,6 +14,8 @@ export default {
   confirmTitle: 'Add {{agent}} to {{project}}?',
   confirmBody:
     '{{agent}} will work on every task created in or moved into {{project}} from now on, using your AI allowance.',
+  confirmScope:
+    'A private agent only works on tasks its owner adds; assign a team agent to also cover tasks your teammates add.',
   confirmExisting: {
     one: "The 1 task already here won't be assigned.",
     other: "The {{count}} tasks already here won't be assigned.",

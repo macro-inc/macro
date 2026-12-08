@@ -26,7 +26,8 @@ export async function confirmProjectAgent(
       title: t('agentAssignee.confirmTitle', { agent, project }),
       body: (
         <p>
-          {t('agentAssignee.confirmBody', { agent, project })}
+          {t('agentAssignee.confirmBody', { agent, project })}{' '}
+          {t('agentAssignee.confirmScope')}
           <Show when={confirmation.taskCount}>
             {(count) => (
               <> {t('agentAssignee.confirmExisting', { count: count() })}</>
