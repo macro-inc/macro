@@ -1,0 +1,35 @@
+apps/web/src/features/agents-view/components/unified-model-selector/root.tsx
+  s_ec78ebbeaf507a::t_02cf306e7cd18b 55-56
+apps/web/src/features/agents-view/core/conversation-defaults.test.ts
+  s_1cb5c81af37488::t_182d5c8a259910 275-278
+apps/web/src/features/agents-view/core/conversation-defaults.ts
+  s_1cb5c81af37488::t_482fe90a80d54b 159-161
+apps/web/src/features/agents-view/model-selector.tsx
+  s_ec78ebbeaf507a::t_efbc63d946e30a 77-78,80
+apps/web/src/features/universal-input/actions.ts
+  s_1cb5c81af37488::t_09bfaa5256e2da 322
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "79869c42a1f0f3fde6539484d96defc8a15e4d2e",
+  "prompts": {},
+  "sessions": {
+    "s_1cb5c81af37488": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255fd-32e3-7c52-8a4d-17b5a5c15d8a",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ec78ebbeaf507a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58ef3185-f8df-419f-bfdf-d1df8ef992ac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
