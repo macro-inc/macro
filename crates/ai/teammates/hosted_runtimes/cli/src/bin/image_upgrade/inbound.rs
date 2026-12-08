@@ -49,7 +49,7 @@ enum Command {
         #[command(flatten)]
         target: Target,
         #[command(flatten)]
-        start: Start,
+        start: StartArgs,
     },
     /// Wait for the upgrade and show changes on stderr.
     Wait {
@@ -72,7 +72,7 @@ struct Target {
 }
 
 #[derive(Args)]
-struct Start {
+struct StartArgs {
     /// Image build manifest JSON.
     #[arg(long)]
     manifest: PathBuf,
@@ -218,7 +218,7 @@ fn load_manifest(path: &Path) -> Result<Manifest, Report> {
 }
 
 fn confirm(
-    start: &Start,
+    start: &StartArgs,
     manifest: &Manifest,
     host: &str,
     interactive: bool,
@@ -263,7 +263,7 @@ struct StartResult {
 
 async fn dispatch_start(
     repo: &impl ImageUpgrades,
-    start: Start,
+    start: StartArgs,
     manifest: Manifest,
     json: bool,
     output: &mut impl Write,
