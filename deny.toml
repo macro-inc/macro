@@ -243,6 +243,7 @@ deny = [
     "convert_service",           # process_message span status tests only (dev-dependency)
     "cursor_cloud_agents_cli",   # Standalone ACP binary logging; stdout is the protocol, so macro_entrypoint cannot own it
     "databases_cli",             # Formula backfill filters dependency logs and writes diagnostics to stderr
+    "task_dedup_cli",            # Operator CLIs filter dependency logs and write diagnostics to stderr
     "dictation_inbound",         # Metadata tracing and content-redaction tests only
     "document_storage_service",  # GraphQL telemetry span and log tests only (dev-dependency)
     "documents_cli",             # Markdown backfill sends operator diagnostics to stderr
