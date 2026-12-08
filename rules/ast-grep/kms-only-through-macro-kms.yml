@@ -1,0 +1,49 @@
+id: kms-only-through-macro-kms
+language: rust
+severity: error
+message: Encrypt secrets through `macro_kms`, not `aws_sdk_kms` or `aes_gcm` directly (CS-72).
+note: |-
+  Every stored secret is bound to an `EncryptionContext` built by
+  `macro_kms`, which spells the KMS encryption context and AES-GCM associated
+  data the same way for every feature. A hand-written cipher spells them its
+  own way, and a spelling that drifts is a row nothing can decrypt again.
+  Declare `Purpose` and `ContextKey` constants, build the context with
+  `EncryptionContext::new`, use `DirectCipher`, `EnvelopeCipher` or
+  `DataKeyWrapper`, and wire `AwsKms` in the composition root. Model:
+  `crates/ai/teammates/agent_api_keys/outbound/src/kms.rs`.
+files:
+  - crates/**
+  - services/**
+ignores:
+  - '**/test.rs'
+  - '**/tests.rs'
+  - '**/test/**'
+  - '**/tests/**'
+  - crates/platform/auth/macro_kms/**
+  # WhatsApp wire-protocol crypto, not stored secrets.
+  - crates/comms/whatsapp/whatsmeow/**
+  - crates/testing/whatsapp_fake_server/**
+  # LocalStack key provisioning.
+  - tooling/xtask/**
+  # Static AES keys, no KMS: moving them re-encrypts rows, a separate project.
+  - crates/integrations/connectors/outbound/src/native/pg_server_repo.rs
+  - crates/integrations/granola_sync/outbound/src/pg_repo.rs
+rule:
+  any:
+    - kind: scoped_identifier
+      regex: ^(aws_sdk_kms|aes_gcm)\b
+      not:
+        any:
+          - inside:
+              kind: scoped_identifier
+          - inside:
+              kind: use_declaration
+              stopBy: end
+    - kind: scoped_type_identifier
+      regex: ^(aws_sdk_kms|aes_gcm)\b
+      not:
+        inside:
+          kind: use_declaration
+          stopBy: end
+    - kind: use_declaration
+      regex: ^(pub(\([^)]*\))? )?use (aws_sdk_kms|aes_gcm)\b
