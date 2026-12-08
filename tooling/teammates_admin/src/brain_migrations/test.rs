@@ -133,8 +133,8 @@ fn status_includes_decision_metadata_in_json_and_table() {
 
 #[test]
 fn unanswered_prints_one_agent_per_line() {
-    let first = parse_agent("macro|first@example.com").unwrap();
-    let second = parse_agent("macro|second@example.com").unwrap();
+    let first = parse_user_id("macro|first@example.com").unwrap();
+    let second = parse_user_id("macro|second@example.com").unwrap();
     assert_eq!(
         unanswered_lines(&[first, second]),
         "macro|first@example.com\nmacro|second@example.com"
