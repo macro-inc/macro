@@ -201,14 +201,10 @@ async fn connecting_answers_the_step_to_take() {
 }
 
 /// GitHub is no special case: the answer is a page to open, the app's own
-/// link page for a user the account link counts for, and Connect's consent
-/// for a user on Connect.
+/// link page from the account link.
 #[tokio::test]
-async fn connecting_github_answers_the_page_of_the_source_that_counts() {
-    let flagged = user("flagged");
-    let fake = FakeConnectors::new()
-        .with_connect_app("github", false)
-        .with_macro_connect_enabled(&flagged);
+async fn connecting_github_answers_the_account_links_page() {
+    let fake = FakeConnectors::new();
     let harness = harness(&fake);
 
     let (status, linked) = harness
@@ -218,18 +214,6 @@ async fn connecting_github_answers_the_page_of_the_source_that_counts() {
     assert_eq!(
         linked,
         json!({"type": "openUrl", "url": connectors_outbound::fake::source::FAKE_GITHUB_LINK_PAGE})
-    );
-
-    let (status, on_connect) = harness
-        .send("POST", "/connectors/app/github/connect", "flagged", None)
-        .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(on_connect["type"], "openUrl");
-    assert!(
-        on_connect["url"]
-            .as_str()
-            .unwrap()
-            .starts_with("https://connect.fake.test/")
     );
 }
 

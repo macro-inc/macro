@@ -1,20 +1,20 @@
 //! The rules: which connection counts for each app, and what it may be used
 //! for. This is the only code that applies them; everything else asks it.
 //!
-//! | App | Flag off | Flag on, Connect serves it | Flag on, Connect does not |
-//! |---|---|---|---|
-//! | GitHub | the account link | Connect | the account link |
-//! | An overlaid app | native | Connect | native |
-//! | Any other catalog app | Pipedream | Connect | Pipedream |
-//! | A server added by URL | its own row | its own row | its own row |
+//! | App | Source that counts |
+//! |---|---|
+//! | GitHub | the account link |
+//! | An overlaid app | native |
+//! | Any other catalog app | Pipedream |
+//! | A server added by URL | its own row |
 //!
 //! A connection through any other source is ignored (rule 1), a disabled one
 //! is not connected (2), an app gets at most one answer (3), `slack_v2` is
 //! `slack` (4), a native row is an app only at that app's overlay URL (5),
-//! API access comes from the counted connection when its source provides an
-//! API for the app (6), and a failed flag read is off (9).
+//! and API access comes from the counted connection when its source provides
+//! an API for the app (6).
 
-use crate::catalog::{ConnectSupport, Overlays};
+use crate::catalog::Overlays;
 use crate::models::{
     ApiHandle, ConnectorId, ConnectorKey, McpConnections, McpHandle, Resolved, Sought, Status,
     Surfaces,
@@ -26,28 +26,6 @@ use std::collections::BTreeMap;
 #[cfg(test)]
 mod test;
 
-/// The Macro Connect rollout flag, as the rules see it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum MacroConnectEnabledFlag {
-    On,
-    Off,
-}
-
-impl MacroConnectEnabledFlag {
-    /// The flag from a read of it. A failed read is off (rule 9): nobody is
-    /// moved onto Connect by an outage.
-    pub(crate) fn from_read(read: Result<bool, rootcause::Report>) -> Self {
-        match read {
-            Ok(true) => Self::On,
-            Ok(false) => Self::Off,
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not read the Connect rollout flag; counting it as off");
-                Self::Off
-            }
-        }
-    }
-}
-
 /// One user's answer: their MCP connections, and API access where their
 /// counted connection provides it.
 pub(crate) struct Resolution<Server> {
@@ -56,14 +34,9 @@ pub(crate) struct Resolution<Server> {
 }
 
 /// Apply the rules to every connection `user` holds in every source.
-///
-/// `connect` must cover every app among `connections`: an app missing from
-/// it is one Connect does not serve.
 pub(crate) fn resolve<Server>(
     user: &MacroUserIdStr<'static>,
-    macro_connect_enabled: MacroConnectEnabledFlag,
     overlays: &Overlays,
-    connect: &ConnectSupport,
     connections: Vec<SourceConnection<Server>>,
 ) -> Resolution<Server> {
     // Keep each key's best connection from the source that counts for it.
@@ -72,10 +45,7 @@ pub(crate) fn resolve<Server>(
     for connection in connections {
         for key in identify(&connection, overlays) {
             let counts = match &key {
-                ConnectorKey::App(app) => {
-                    connection.source
-                        == counted_source(app, macro_connect_enabled, overlays, connect)
-                }
+                ConnectorKey::App(app) => connection.source == counted_source(app, overlays),
                 ConnectorKey::Server(_) => connection.source == SourceKind::Native,
             };
             if !counts {
@@ -96,8 +66,8 @@ pub(crate) fn resolve<Server>(
     let mut api = Vec::new();
     for (key, (status, connection)) in counted {
         let provides_api = match &key {
-            ConnectorKey::App(app) => {
-                connection.api.is_some() && source_provides_api(connection.source, app, connect)
+            ConnectorKey::App(_) => {
+                connection.api.is_some() && source_provides_api(connection.source)
             }
             ConnectorKey::Server(_) => false,
         };
@@ -173,16 +143,7 @@ pub fn identify<Server>(
 }
 
 /// The one source whose connection counts for `app` (the table above).
-pub(crate) fn counted_source(
-    app: &ConnectorId,
-    macro_connect_enabled: MacroConnectEnabledFlag,
-    overlays: &Overlays,
-    connect: &ConnectSupport,
-) -> SourceKind {
-    if macro_connect_enabled == MacroConnectEnabledFlag::On && connect.surfaces(app).is_some() {
-        return SourceKind::Connect;
-    }
-
+pub(crate) fn counted_source(app: &ConnectorId, overlays: &Overlays) -> SourceKind {
     if *app == ConnectorId::github() {
         SourceKind::GithubLink
     } else if overlays.is_overlaid(app) {
@@ -193,15 +154,13 @@ pub(crate) fn counted_source(
 }
 
 /// Whether a connection held by `source` can count for `sought`, whatever the
-/// flag and the overlay table say: the table above, read by column.
+/// overlay table says: the table above, read by column.
 pub(crate) fn can_count(source: SourceKind, sought: Sought<'_>) -> bool {
     match (source, sought) {
         (SourceKind::Native, _) => true,
         (SourceKind::GithubLink, Sought::App(app)) => *app == ConnectorId::github(),
-        (SourceKind::Pipedream | SourceKind::Connect, Sought::App(_)) => true,
-        (SourceKind::GithubLink | SourceKind::Pipedream | SourceKind::Connect, Sought::Servers) => {
-            false
-        }
+        (SourceKind::Pipedream, Sought::App(_)) => true,
+        (SourceKind::GithubLink | SourceKind::Pipedream, Sought::Servers) => false,
     }
 }
 
@@ -231,13 +190,11 @@ fn rank(status: Status) -> u8 {
     }
 }
 
-/// Whether `source` provides an API for `app` (rule 6): Pipedream for every
-/// app, Connect where its catalog lists API access, native servers and the
-/// GitHub link never.
-fn source_provides_api(source: SourceKind, app: &ConnectorId, connect: &ConnectSupport) -> bool {
+/// Whether `source` provides an API for the apps it connects (rule 6):
+/// Pipedream for every app, native servers and the GitHub link never.
+fn source_provides_api(source: SourceKind) -> bool {
     match source {
         SourceKind::Pipedream => true,
-        SourceKind::Connect => connect.surfaces(app).is_some_and(|surfaces| surfaces.api()),
         SourceKind::Native | SourceKind::GithubLink => false,
     }
 }

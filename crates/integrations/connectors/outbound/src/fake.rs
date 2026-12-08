@@ -16,7 +16,7 @@ use connectors_core::models::{
     ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
 };
 use connectors_core::ports::{
-    GrantState, MacroConnectEnabledFlagReader, OverlayCatalog, Source, SourceKind,
+    GrantState, OverlayCatalog, Source, SourceKind,
 };
 
 use macro_user_id::user_id::MacroUserIdStr;
@@ -64,8 +64,7 @@ enum FakeKey {
 
 impl FakeConnection {
     /// A connection to the catalog app `slug`, held in whichever source the
-    /// rules count for its user: Connect for a flagged user when Connect
-    /// serves it, the account link for GitHub, the native server for an
+    /// rules count: the account link for GitHub, the native server for an
     /// overlaid app, and Pipedream (with API access) for any other.
     pub fn app(slug: &str) -> Self {
         Self::new(FakeKey::App(slug.to_owned()))
@@ -185,9 +184,7 @@ impl FakeAccounts {
 pub struct FakeConnectors {
     store: SharedStore,
     pipedream_apps: HashSet<ConnectorId>,
-    connect_apps: HashMap<ConnectorId, Surfaces>,
     overlays: Vec<(ConnectorId, ServerUrl)>,
-    flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
     held: Vec<(MacroUserIdStr<'static>, FakeConnection)>,
     unreachable: Vec<MacroUserIdStr<'static>>,
 }
@@ -204,32 +201,9 @@ impl FakeConnectors {
         self
     }
 
-    /// Macro Connect serves `slug`, with API access when `api`.
-    pub fn with_connect_app(mut self, slug: &str, api: bool) -> Self {
-        self.connect_apps
-            .insert(app(slug), Surfaces::new(true, api));
-        self
-    }
-
     /// `slug` is overlaid: served by the vendor's own MCP server at `url`.
     pub fn with_overlay(mut self, slug: &str, url: &str) -> Self {
         self.overlays.push((app(slug), server_url(url)));
-        self
-    }
-
-    /// The Macro Connect rollout is on for `user`.
-    pub fn with_macro_connect_enabled(mut self, user: &MacroUserIdStr<'static>) -> Self {
-        self.flags.insert(user.clone(), Ok(true));
-        self
-    }
-
-    /// Reading the rollout flag for `user` fails.
-    pub fn with_macro_connect_enabled_flag_failing(
-        mut self,
-        user: &MacroUserIdStr<'static>,
-    ) -> Self {
-        self.flags
-            .insert(user.clone(), Err("the flag service is down".to_owned()));
         self
     }
 
@@ -292,14 +266,12 @@ impl FakeConnectors {
             Arc::new(source(SourceKind::Native, HashMap::new())),
             Arc::new(source(SourceKind::GithubLink, github_supported)),
             Arc::new(source(SourceKind::Pipedream, pipedream_supported)),
-            Arc::new(source(SourceKind::Connect, self.connect_apps.clone())),
         ];
         let servers = Arc::new(source(SourceKind::Native, HashMap::new()));
 
         Connectors::new(
             sources,
             Some(servers),
-            FakeMacroConnectEnabledFlag(self.flags.clone()),
             FakeOverlays(overlays),
         )
     }
@@ -325,14 +297,13 @@ impl FakeConnectors {
     }
 
     /// The row `connection` is stored as for `user`, in the source that
-    /// counts for them.
+    /// counts for it.
     fn row(
         &self,
         user: &MacroUserIdStr<'static>,
         connection: &FakeConnection,
         pipedream_apps: &mut HashSet<ConnectorId>,
     ) -> FakeRow {
-        let flagged = matches!(self.flags.get(user), Some(Ok(true)));
         let (source, key, api) = match &connection.key {
             FakeKey::Server(url) => (
                 SourceKind::Native,
@@ -342,20 +313,14 @@ impl FakeConnectors {
             FakeKey::App(slug) => {
                 let app = app(slug);
                 let overlay = self.overlays.iter().find(|(overlaid, _)| *overlaid == app);
-                match (
-                    flagged.then(|| self.connect_apps.get(&app)).flatten(),
-                    overlay,
-                ) {
-                    (Some(surfaces), _) => {
-                        (SourceKind::Connect, ConnectorKey::App(app), surfaces.api())
-                    }
-                    (None, _) if app == ConnectorId::github() => {
+                match overlay {
+                    _ if app == ConnectorId::github() => {
                         (SourceKind::GithubLink, ConnectorKey::App(app), false)
                     }
-                    (None, Some((_, url))) => {
+                    Some((_, url)) => {
                         (SourceKind::Native, ConnectorKey::Server(url.clone()), false)
                     }
-                    (None, None) => {
+                    None => {
                         pipedream_apps.insert(app.clone());
                         (SourceKind::Pipedream, ConnectorKey::App(app), true)
                     }
@@ -387,21 +352,6 @@ fn app(slug: &str) -> ConnectorId {
 
 fn server_url(url: &str) -> ServerUrl {
     ServerUrl::parse(url).unwrap_or_else(|error| panic!("fake set-up: {error}"))
-}
-
-/// The flag as set up; unset users are off.
-pub(crate) struct FakeMacroConnectEnabledFlag(
-    pub(crate) HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
-);
-
-impl MacroConnectEnabledFlagReader for FakeMacroConnectEnabledFlag {
-    async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
-        match self.0.get(user) {
-            Some(Ok(on)) => Ok(*on),
-            Some(Err(message)) => Err(rootcause::report!("{message}")),
-            None => Ok(false),
-        }
-    }
 }
 
 /// The overlay table as set up.

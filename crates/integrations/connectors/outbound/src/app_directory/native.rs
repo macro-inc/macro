@@ -1,11 +1,9 @@
 //! The catalog Macro serves without the hosted directory: the apps a user
 //! can connect through a native source.
 //!
-//! That is every overlaid app (the vendor's own MCP server), GitHub (the
-//! account link), and, for a user on the Macro Connect rollout, every app
-//! Connect serves. Their names, descriptions, icons and categories come from
-//! Connect's catalog where Connect serves the app, else from the metadata
-//! shipped with this crate (`native_apps.json`).
+//! That is every overlaid app (the vendor's own MCP server) and GitHub (the
+//! account link). Their names, descriptions, icons and categories come from
+//! the metadata shipped with this crate (`native_apps.json`).
 //!
 //! `native_apps.json` holds an entry for every overlaid app, keyed by slug
 //! (a test checks the migrated overlay table against it). Its copy was
@@ -16,7 +14,7 @@
 
 use connectors_core::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage};
 use connectors_core::models::ConnectorId;
-use connectors_core::ports::{MacroConnectEnabledFlagReader, OverlayCatalog};
+use connectors_core::ports::OverlayCatalog;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use serde::Deserialize;
@@ -28,32 +26,6 @@ mod test;
 
 /// The metadata shipped for native apps: one entry per app, keyed by slug.
 const SHIPPED_APPS: &str = include_str!("native_apps.json");
-
-/// One app as Macro Connect's catalog lists it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ConnectCatalogApp {
-    /// The apps Macro addresses it as.
-    pub(crate) ids: Vec<ConnectorId>,
-    /// Whether it replaces apps the hosted directory lists; `false` for an
-    /// app only Connect serves.
-    pub(crate) replaces_hosted: bool,
-    /// Its display name.
-    pub(crate) name: String,
-    /// What connecting it enables.
-    pub(crate) description: Option<String>,
-    /// Its icon.
-    pub(crate) icon_url: Option<String>,
-}
-
-/// Macro Connect's catalog, as the native catalog reads it.
-///
-/// `#[async_trait]` so the directory holds it as `Arc<dyn ConnectCatalog>`
-/// whether or not the process has Connect.
-#[async_trait::async_trait]
-pub(crate) trait ConnectCatalog: Send + Sync {
-    /// Every app Connect serves.
-    async fn apps(&self) -> Result<Vec<ConnectCatalogApp>, Report>;
-}
 
 /// An app's shipped metadata, as `native_apps.json` spells it.
 #[derive(Deserialize)]
@@ -139,46 +111,32 @@ pub(crate) struct NativeApp {
     /// The app as the catalog shows it.
     pub(crate) app: CatalogApp,
     /// Whether the hosted directory lists it too. Overlaid apps and GitHub
-    /// are hosted-directory slugs; an app only Connect serves is not.
+    /// are hosted-directory slugs.
     pub(crate) hosted_lists_it: bool,
 }
 
 /// [`AppDirectory`] over the native sources.
-pub(crate) struct NativeAppDirectory<O, F> {
+pub(crate) struct NativeAppDirectory<O> {
     overlays: O,
-    macro_connect_enabled: F,
-    connect: Option<Arc<dyn ConnectCatalog>>,
     shipped: Arc<ShippedMetadata>,
 }
 
-impl<O, F> NativeAppDirectory<O, F>
+impl<O> NativeAppDirectory<O>
 where
     O: OverlayCatalog,
-    F: MacroConnectEnabledFlagReader,
 {
-    /// The native catalog over the overlay table, the rollout flag and, when
-    /// the process has it, Connect's catalog.
-    pub(crate) fn new(
-        overlays: O,
-        macro_connect_enabled: F,
-        connect: Option<Arc<dyn ConnectCatalog>>,
-        shipped: Arc<ShippedMetadata>,
-    ) -> Self {
-        Self {
-            overlays,
-            macro_connect_enabled,
-            connect,
-            shipped,
-        }
+    /// The native catalog over the overlay table.
+    pub(crate) fn new(overlays: O, shipped: Arc<ShippedMetadata>) -> Self {
+        Self { overlays, shipped }
     }
 
-    /// Every app `user` can connect through a native source, by name.
+    /// Every app a user can connect through a native source, by name.
     pub(crate) async fn apps(
         &self,
-        user: &MacroUserIdStr<'static>,
+        _user: &MacroUserIdStr<'static>,
     ) -> Result<Vec<NativeApp>, Report> {
         let overlays = self.overlays.overlays().await?;
-        let mut apps: HashMap<ConnectorId, NativeApp> = overlays
+        let apps: HashMap<ConnectorId, NativeApp> = overlays
             .apps()
             .chain(std::iter::once(&ConnectorId::github()))
             .map(|id| {
@@ -190,63 +148,12 @@ where
             })
             .collect();
 
-        for connect_app in self.connect_apps(user).await {
-            for id in &connect_app.ids {
-                // Connect's own name, description and icon win; it lists no
-                // categories, so the shipped ones stay.
-                let categories = self
-                    .shipped
-                    .get(id)
-                    .map(|shipped| shipped.categories.clone())
-                    .unwrap_or_default();
-                let hosted_lists_it = connect_app.replaces_hosted
-                    || apps.get(id).is_some_and(|app| app.hosted_lists_it);
-                apps.insert(
-                    id.clone(),
-                    NativeApp {
-                        app: CatalogApp {
-                            id: id.clone(),
-                            name: connect_app.name.clone(),
-                            description: connect_app.description.clone(),
-                            icon_url: connect_app.icon_url.clone(),
-                            categories,
-                        },
-                        hosted_lists_it,
-                    },
-                );
-            }
-        }
-
         let mut apps: Vec<NativeApp> = apps.into_values().collect();
         apps.sort_by(|left, right| {
             (left.app.name.to_lowercase(), &left.app.id)
                 .cmp(&(right.app.name.to_lowercase(), &right.app.id))
         });
         Ok(apps)
-    }
-
-    /// Connect's apps when `user` is on the rollout. Off, or when the flag
-    /// or Connect's catalog cannot be read, none: as the rules answer such a
-    /// user (rule 9), so the catalog never offers an app the rules would not
-    /// connect through Connect.
-    async fn connect_apps(&self, user: &MacroUserIdStr<'static>) -> Vec<ConnectCatalogApp> {
-        let Some(connect) = &self.connect else {
-            return Vec::new();
-        };
-        match self.macro_connect_enabled.read(user).await {
-            Ok(true) => {}
-            Ok(false) => return Vec::new(),
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not read the Connect rollout flag; listing no Connect apps");
-                return Vec::new();
-            }
-        }
-
-        connect
-            .apps()
-            .await
-            .inspect_err(|error| tracing::warn!(error = ?error, "could not read Connect's catalog; listing no Connect apps"))
-            .unwrap_or_default()
     }
 }
 
@@ -283,10 +190,9 @@ pub(crate) fn page(
 }
 
 #[async_trait::async_trait]
-impl<O, F> AppDirectory for NativeAppDirectory<O, F>
+impl<O> AppDirectory for NativeAppDirectory<O>
 where
     O: OverlayCatalog,
-    F: MacroConnectEnabledFlagReader,
 {
     async fn search(
         &self,

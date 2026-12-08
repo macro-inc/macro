@@ -39,7 +39,8 @@ fn slugs(rows: &[HostedRow]) -> Vec<&str> {
     rows.iter().map(|row| row.app_slug.as_str()).collect()
 }
 
-/// Each hosted source reads and changes only its own provider's rows.
+/// A hosted source reads and changes only its own provider's rows, never
+/// the rows the original Macro Connect left (`provider = 'connect'`).
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("users"))
@@ -49,16 +50,13 @@ async fn each_provider_sees_and_changes_only_its_own_rows(pool: PgPool) {
     insert(&pool, "slack_v2", "apn_slack", false, "pipedream").await;
     insert(&pool, "notion", "notion", true, "connect").await;
     let pipedream = HostedRepo::new(pool.clone(), Provider::Pipedream);
-    let connect = HostedRepo::new(pool.clone(), Provider::Connect);
 
     assert_eq!(
         slugs(&pipedream.list(&user()).await.unwrap()),
         ["linear", "slack_v2"]
     );
-    assert_eq!(slugs(&connect.list(&user()).await.unwrap()), ["notion"]);
 
     assert_eq!(pipedream.holders(&["notion"]).await.unwrap(), Vec::new());
-    assert_eq!(connect.holders(&["notion"]).await.unwrap(), vec![user()]);
     // A disabled row holds nothing.
     assert_eq!(
         pipedream.holders(&["slack", "slack_v2"]).await.unwrap(),
@@ -80,14 +78,6 @@ async fn each_provider_sees_and_changes_only_its_own_rows(pool: PgPool) {
         0
     );
     pipedream.delete(&user(), &["notion"]).await.unwrap();
-    assert_eq!(
-        connect
-            .set_enabled(&user(), &["linear"], false)
-            .await
-            .unwrap(),
-        0
-    );
-    connect.delete(&user(), &["linear"]).await.unwrap();
 
     assert_eq!(
         stored(&pool).await,
@@ -117,51 +107,9 @@ async fn each_provider_sees_and_changes_only_its_own_rows(pool: PgPool) {
     );
 }
 
-/// The table is keyed by user and slug across both providers: completing an
-/// app through Connect takes the row Pipedream held for it, under any of the
-/// app's slugs, keeps the user's name for it and turns it on.
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../fixtures", scripts("users"))
-)]
-async fn completing_through_connect_replaces_the_pipedream_row(pool: PgPool) {
-    insert(&pool, "slack_v2", "apn_slack", false, "pipedream").await;
-    let connect = HostedRepo::new(pool.clone(), Provider::Connect);
-
-    let replaced = connect
-        .replace(
-            &HostedRow {
-                user: user(),
-                app_slug: "slack".to_owned(),
-                server_name: "Slack".to_owned(),
-                account_id: "slack".to_owned(),
-                enabled: true,
-            },
-            &["slack", "slack_v2"],
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(
-        replaced,
-        vec![Grant {
-            provider: Provider::Pipedream,
-            account_id: "apn_slack".to_owned(),
-        }]
-    );
-    assert_eq!(
-        stored(&pool).await,
-        vec![(
-            "slack".into(),
-            "slack_v2 name".into(),
-            "slack".into(),
-            true,
-            "connect".into()
-        )]
-    );
-}
-
-/// The other way round: completing through Pipedream takes Connect's row.
+/// The table is keyed by user and slug across providers: completing through
+/// Pipedream takes the row the original Macro Connect left for the app,
+/// whose grant Macro can no longer revoke.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("users"))
@@ -185,13 +133,7 @@ async fn completing_through_pipedream_replaces_the_connect_row(pool: PgPool) {
         .await
         .unwrap();
 
-    assert_eq!(
-        replaced,
-        vec![Grant {
-            provider: Provider::Connect,
-            account_id: "notion".to_owned(),
-        }]
-    );
+    assert!(replaced.is_empty());
     assert_eq!(
         stored(&pool).await,
         vec![

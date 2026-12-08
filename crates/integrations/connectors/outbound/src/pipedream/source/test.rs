@@ -111,24 +111,6 @@ impl PipedreamVendor for FakePipedream {
     }
 }
 
-/// Revocations of Connect grants.
-#[derive(Default)]
-struct FakeConnectGrants {
-    revoked: Mutex<Vec<String>>,
-}
-
-#[async_trait::async_trait]
-impl RevokeGrant for FakeConnectGrants {
-    async fn revoke(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-        account_id: &str,
-    ) -> Result<(), Report> {
-        self.revoked.lock().unwrap().push(account_id.to_owned());
-        Ok(())
-    }
-}
-
 fn account(id: &str, slug: &str, created_minute: u32) -> PipedreamAccount {
     PipedreamAccount {
         id: id.to_owned(),
@@ -157,16 +139,8 @@ async fn insert(pool: &PgPool, slug: &str, account: &str, provider: &str) {
     .unwrap();
 }
 
-fn source(
-    pool: PgPool,
-    vendor: Arc<FakePipedream>,
-    connect: Arc<FakeConnectGrants>,
-) -> PipedreamSource {
-    PipedreamSource::new(
-        vendor,
-        HostedRepo::new(pool, Provider::Pipedream),
-        Some(connect),
-    )
+fn source(pool: PgPool, vendor: Arc<FakePipedream>) -> PipedreamSource {
+    PipedreamSource::new(vendor, HostedRepo::new(pool, Provider::Pipedream))
 }
 
 /// The source answers only its own rows, keyed by the app with `slack_v2`
@@ -178,7 +152,7 @@ fn source(
 async fn connections_are_the_pipedream_rows_only(pool: PgPool) {
     insert(&pool, "slack_v2", "apn_slack", "pipedream").await;
     insert(&pool, "notion", "notion", "connect").await;
-    let pipedream = source(pool, Arc::default(), Arc::default());
+    let pipedream = source(pool, Arc::default());
 
     let connections = pipedream.connections(&user()).await.unwrap();
 
@@ -198,7 +172,7 @@ async fn supports_asks_pipedream_for_the_connectable_slug(pool: PgPool) {
         directory: vec!["slack_v2"],
         ..FakePipedream::default()
     });
-    let pipedream = source(pool, vendor.clone(), Arc::default());
+    let pipedream = source(pool, vendor.clone());
 
     assert_eq!(
         pipedream.supports(&app("slack")).await.unwrap(),
@@ -218,7 +192,7 @@ async fn supports_asks_pipedream_for_the_connectable_slug(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_unconnected_app_is_addressed_by_user_and_connectable_slug(pool: PgPool) {
     let vendor = Arc::new(FakePipedream::default());
-    let pipedream = source(pool, vendor.clone(), Arc::default());
+    let pipedream = source(pool, vendor.clone());
 
     let upstream = pipedream
         .address_unconnected(&user(), &app("slack"))
@@ -233,13 +207,13 @@ async fn an_unconnected_app_is_addressed_by_user_and_connectable_slug(pool: PgPo
     );
 }
 
-/// Completing stores the newest account Pipedream holds for the user, takes
-/// the row Connect held for the app and revokes Connect's grant.
+/// Completing stores the newest account Pipedream holds for the user and
+/// takes the row the original Macro Connect left for the app.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("users"))
 )]
-async fn completing_stores_the_newest_account_and_revokes_the_replaced_grant(pool: PgPool) {
+async fn completing_stores_the_newest_account_and_replaces_an_old_connect_row(pool: PgPool) {
     insert(&pool, "slack", "slack", "connect").await;
     let vendor = Arc::new(FakePipedream {
         accounts: vec![
@@ -248,8 +222,7 @@ async fn completing_stores_the_newest_account_and_revokes_the_replaced_grant(poo
         ],
         ..FakePipedream::default()
     });
-    let connect = Arc::new(FakeConnectGrants::default());
-    let pipedream = source(pool.clone(), vendor.clone(), connect.clone());
+    let pipedream = source(pool.clone(), vendor.clone());
 
     let connection = pipedream
         .complete_connect(&user(), &app("slack"))
@@ -258,7 +231,6 @@ async fn completing_stores_the_newest_account_and_revokes_the_replaced_grant(poo
 
     assert_eq!(connection.key, ConnectorKey::App(app("slack")));
     assert_eq!(connection.source_id, "slack_v2");
-    assert_eq!(*connect.revoked.lock().unwrap(), ["slack"]);
     assert!(vendor.revoked.lock().unwrap().is_empty());
     let rows = sqlx::query!("SELECT app_slug, account_id, provider FROM pipedream_mcp_connections")
         .fetch_all(&pool)
@@ -278,7 +250,7 @@ async fn completing_stores_the_newest_account_and_revokes_the_replaced_grant(poo
 /// Without an account at Pipedream there is nothing to record.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn completing_without_an_account_is_refused_as_not_found(pool: PgPool) {
-    let pipedream = source(pool, Arc::default(), Arc::default());
+    let pipedream = source(pool, Arc::default());
 
     let error = pipedream
         .complete_connect(&user(), &app("linear"))
@@ -294,7 +266,7 @@ async fn completing_without_an_account_is_refused_as_not_found(pool: PgPool) {
 /// The dialog's link opens Pipedream's flow on the app's connectable slug.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn start_connect_deep_links_the_app(pool: PgPool) {
-    let pipedream = source(pool, Arc::default(), Arc::default());
+    let pipedream = source(pool, Arc::default());
 
     let step = pipedream
         .start_connect(&user(), &ConnectorKey::App(app("slack")))
@@ -312,7 +284,7 @@ async fn start_connect_deep_links_the_app(pool: PgPool) {
 }
 
 /// Removing revokes the Pipedream accounts of every slug of the app and
-/// leaves Connect's rows alone.
+/// leaves the original Macro Connect's rows alone.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("users"))
@@ -322,7 +294,7 @@ async fn remove_revokes_and_deletes_only_pipedream_rows(pool: PgPool) {
     insert(&pool, "slack_v2", "apn_slack", "pipedream").await;
     insert(&pool, "notion", "notion", "connect").await;
     let vendor = Arc::new(FakePipedream::default());
-    let pipedream = source(pool.clone(), vendor.clone(), Arc::default());
+    let pipedream = source(pool.clone(), vendor.clone());
 
     pipedream
         .remove(&user(), &ConnectorKey::App(app("slack")))
@@ -354,7 +326,7 @@ async fn closing_keeps_the_row_when_pipedream_wont_revoke(pool: PgPool) {
         revoke_down: true,
         ..FakePipedream::default()
     });
-    let pipedream = source(pool.clone(), vendor, Arc::default());
+    let pipedream = source(pool.clone(), vendor);
 
     assert!(
         pipedream

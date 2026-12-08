@@ -21,7 +21,7 @@ fn agent_row(source: SourceKind, key: ConnectorKey) -> FakeRow {
 async fn removing_everything_removes_each_connection_in_every_source_and_no_one_elses() {
     let world = World::new()
         .holding(agent_row(SourceKind::Pipedream, app_key("notion")))
-        .holding(agent_row(SourceKind::Connect, app_key("linear")))
+        .holding(agent_row(SourceKind::Pipedream, app_key("linear")))
         .holding(agent_row(SourceKind::GithubLink, app_key("github")))
         .holding(agent_row(SourceKind::Native, server_key(STRIPE_SERVER)))
         .holding(row(SourceKind::Pipedream, app_key("notion")));

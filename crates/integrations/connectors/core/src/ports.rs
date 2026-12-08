@@ -1,5 +1,4 @@
-//! What the domain needs from each source, from the flag and from the
-//! overlay table. Only the `connectors_*` crates implement or name these.
+//! What the domain needs from each source and from the overlay table. Only the `connectors_*` crates implement or name these.
 //!
 //! `Source`, `McpConnection` and `ApiConnection` use `#[async_trait]`
 //! because they must be object-safe: one user's answer holds connections
@@ -23,8 +22,6 @@ pub enum SourceKind {
     GithubLink,
     /// Pipedream Connect (`pipedream_mcp_connections`, provider `pipedream`).
     Pipedream,
-    /// Macro Connect (`pipedream_mcp_connections`, provider `connect`).
-    Connect,
 }
 
 impl SourceKind {
@@ -34,7 +31,7 @@ impl SourceKind {
     pub(crate) fn signed_in_account_only(self) -> bool {
         match self {
             Self::GithubLink => true,
-            Self::Native | Self::Pipedream | Self::Connect => false,
+            Self::Native | Self::Pipedream => false,
         }
     }
 }
@@ -271,7 +268,7 @@ pub trait ApiConnection: Send + Sync {
     }
 
     /// Whether [`call_bytes`](Self::call_bytes) can carry a raw body. A
-    /// source that cannot (Macro Connect) keeps the default refusal.
+    /// source that cannot keeps the default refusal.
     fn downloads_bytes(&self) -> bool {
         false
     }
@@ -293,16 +290,6 @@ pub trait ApiConnection: Send + Sync {
             "this connection cannot download file contents"
         ))
     }
-}
-
-/// The Macro Connect rollout flag for a user. Read in one place only, through one
-/// cache; the resolver counts a failed read as off (rule 9).
-pub trait MacroConnectEnabledFlagReader: Send + Sync + 'static {
-    /// Whether the flag is on for `user`.
-    fn read(
-        &self,
-        user: &MacroUserIdStr<'static>,
-    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 }
 
 /// The `mcp_overlays` table: catalog apps served by the vendor's own MCP

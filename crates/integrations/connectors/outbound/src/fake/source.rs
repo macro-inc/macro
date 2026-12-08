@@ -144,10 +144,8 @@ impl FakeSource {
                 response: row.response.clone(),
                 in_turn: row.in_turn.clone(),
                 responder: row.responder.clone(),
-                // Macro Connect names no credential, as `ConnectApp` does not.
-                account: (row.source != SourceKind::Connect).then(|| row.account.clone()),
-                // Nor does it carry raw bodies.
-                downloads: row.source != SourceKind::Connect,
+                account: Some(row.account.clone()),
+                downloads: true,
                 store: self.store.clone(),
             }) as Arc<dyn ApiConnection>
         });
@@ -200,7 +198,7 @@ impl FakeSource {
     }
 
     fn is_hosted(kind: SourceKind) -> bool {
-        matches!(kind, SourceKind::Pipedream | SourceKind::Connect)
+        kind == SourceKind::Pipedream
     }
 }
 
