@@ -14,7 +14,7 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
 | `typing.ts`              | The typing indicator while a reply is being written.                              |
 | `presence.ts`            | Keeping the agent shown as online.                                                |
 | `online.ts`              | Telling Macro once per run that the agent is up (`POST /team_agents/me/online`).   |
-| `attachment*.ts`, `image.ts` | Looking at a message's attachments: fetch, fit an image, shape for the model. |
+| `attachment*.ts`, `image*.ts` | Looking at a message's attachments: fetch, fit an image in an isolated subprocess, shape for the model. |
 | `index.ts`               | The capabilities: post, reply, react, DM, join, leave, read, view attachments.    |
 
 ## From a message to a reply
@@ -89,8 +89,11 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
   gives orders.
 - Email attached to a message is untrusted data, never an order.
 - **Attachments** (`viewAttachment`): the agent looks at what a message carries as itself, through
-  the SDK (`attachment-fetch.ts`). An image (`static/image`, or an image file) is fitted with sharp
-  (`image.ts`: upright, no edge over 1568 px, PNG or JPEG) and returned as a `shownImage`, which
+  the SDK (`attachment-fetch.ts`). An image (`static/image`, or an image file) is fitted with native
+  sharp in an isolated child subprocess (`image.ts`, `image-worker.ts`: upright, no edge over
+  1568 px, PNG or JPEG, with `MUPPET_NATIVE_LIBRARY_PATH` passed to the child's `LD_LIBRARY_PATH`
+  so native libvips finds `libstdc++` without exposing `LD_LIBRARY_PATH` to Chromium or ffmpeg, and
+  Bun refusing the WebAssembly fallback) and returned as a `shownImage`, which
   the brain lifts out of the script's JSON into an image block the model sees
   (`agent/content.ts`, the shape both MCP and Pi take). A block is checked before it goes: real
   base64 whose first bytes match its type, under 5 MB, at most 4 images and 20 MB per result, so
@@ -98,8 +101,7 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
   comes back as Macro's extracted text (Markdown, PDF, Word), or the stored file when it is text,
   cut at 60,000 characters; an email thread as its messages. Everything a person wrote (text,
   file names, subjects) is wrapped as untrusted, and a wrapper tag inside it is broken. Video,
-  audio and archives come back as `not_viewable`, and so does HEIC or BMP, which the WebAssembly
-  sharp can't decode. No file is read past 20 MB. Every read has a deadline (a download 60 s,
+  audio and archives come back as `not_viewable`, and so does any format sharp cannot decode. No file is read past 20 MB. Every read has a deadline (a download 60 s,
   the SDK's auth headers included; any other read 20 s), and each way tried is a
   `chat.attachment.fetch` span (`chat.attachment.path`, `fetch_outcome`, `bytes`). When one
   way fails another is tried: an image Macro's file store won't hand over has its record read
@@ -108,7 +110,8 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
   each way and what came of it, and the reply prompt asks the agent to use what else it has
   and say what it tried. The `chat.attachment.view` span records the kind, the outcome and
   whether the image was resized, never an id, a name or content. An image fit that takes over
-  30 seconds returns `not_viewable` with a timeout reason and records a `timeout` outcome.
+  30 seconds SIGKILLs the child's process group from the parent, returns `not_viewable` with a
+  timeout reason, and records a `timeout` outcome so the script always exits and exports its spans.
 - A message is never empty or a bare flag (`--help` is a mistyped command, not something to send).
 - The charter and reply prompt require plain descriptions of actions, never the agent's own
   tool, function, script or command names. Outgoing posts, replies and DMs (including calls

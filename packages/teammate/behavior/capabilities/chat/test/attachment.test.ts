@@ -1,7 +1,8 @@
-import { expect, jest, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { Macro } from '@macro-inc/sdk';
 import sharp from 'sharp';
 import { invoke } from '../../../../test/invoke.ts';
+import { nativeLibraryPathVariable } from '../../../context/children.ts';
 import { keyHeader, startRelay } from '../../../context/relay.ts';
 import { type Fetched, type Shrink, textLimit, viewed } from '../attachment.ts';
 import {
@@ -10,7 +11,12 @@ import {
   fetchAttachment,
   readCapped,
 } from '../attachment-fetch.ts';
-import { bounded, longEdge, sharpShrink } from '../image.ts';
+import {
+  ImageFitTimeoutError,
+  longEdge,
+  sharpShrink,
+  subprocessShrink,
+} from '../image.ts';
 import { chatModule } from '../index.ts';
 
 const noShrink: Shrink = async (bytes) => ({
@@ -57,34 +63,134 @@ test('a small image with transparency stays its size, as PNG', async () => {
   expect((await sharp(shrunk.bytes).metadata()).width).toBe(64);
 });
 
-test('bytes that are no image throw', async () => {
-  await expect(
-    sharpShrink(new TextEncoder().encode('not an image'))
-  ).rejects.toBeDefined();
+test('a tall screenshot PNG shrinks inside the long edge, preserving PNG with alpha and using JPEG without', async () => {
+  const tallAlpha = await sharp({
+    create: {
+      width: 1200,
+      height: 3000,
+      channels: 4,
+      background: { r: 20, g: 120, b: 220, alpha: 0.7 },
+    },
+  })
+    .png()
+    .toBuffer();
+  const shrunkAlpha = await sharpShrink(tallAlpha);
+  expect(shrunkAlpha.mimeType).toBe('image/png');
+  expect(shrunkAlpha.resized).toBe(true);
+  const alphaMeta = await sharp(shrunkAlpha.bytes).metadata();
+  expect([alphaMeta.width, alphaMeta.height]).toEqual([627, longEdge]);
+
+  const tallOpaque = await sharp({
+    create: {
+      width: 1200,
+      height: 3000,
+      channels: 3,
+      background: { r: 20, g: 120, b: 220 },
+    },
+  })
+    .png()
+    .toBuffer();
+  const shrunkOpaque = await sharpShrink(tallOpaque);
+  expect(shrunkOpaque.mimeType).toBe('image/jpeg');
+  expect(shrunkOpaque.resized).toBe(true);
+  const opaqueMeta = await sharp(shrunkOpaque.bytes).metadata();
+  expect([opaqueMeta.width, opaqueMeta.height]).toEqual([627, longEdge]);
 });
 
-test('a fit that never finishes is reported as timed out', async () => {
-  jest.useFakeTimers();
-  try {
-    const shown = viewed(
-      { kind: 'image', bytes: new Uint8Array([1]) },
-      bounded(() => new Promise(() => {}))
-    );
-    jest.advanceTimersByTime(30_000);
-    expect(await shown).toEqual({
-      viewed: {
-        kind: 'not_viewable',
-        reason: 'the image took over 30s to fit',
-      },
-      outcome: 'timeout',
-    });
-  } finally {
-    jest.useRealTimers();
-  }
+test('a JPEG with EXIF orientation is rotated upright and fitted inside the long edge', async () => {
+  // Raw pixels are 3000x1200 with EXIF Orientation 6 (90 deg CW): upright is 1200x3000 -> 627x1568.
+  const rotated = await sharp({
+    create: {
+      width: 3000,
+      height: 1200,
+      channels: 3,
+      background: { r: 40, g: 180, b: 90 },
+    },
+  })
+    .withMetadata({ orientation: 6 })
+    .jpeg()
+    .toBuffer();
+  const shrunk = await sharpShrink(rotated);
+  expect(shrunk.mimeType).toBe('image/jpeg');
+  expect(shrunk.resized).toBe(true);
+  const meta = await sharp(shrunk.bytes).metadata();
+  expect([meta.width, meta.height]).toEqual([627, longEdge]);
+});
+
+test('a capability script without LD_LIBRARY_PATH still shrinks cleanly via the forwarded native library path', async () => {
+  const tall = await sharp({
+    create: {
+      width: 1200,
+      height: 3000,
+      channels: 4,
+      background: { r: 80, g: 90, b: 100, alpha: 0.5 },
+    },
+  })
+    .png()
+    .toBuffer();
+  const forwarded =
+    process.env.LD_LIBRARY_PATH ?? process.env[nativeLibraryPathVariable];
+  const shrink = subprocessShrink({
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      ...(forwarded === undefined
+        ? {}
+        : { [nativeLibraryPathVariable]: forwarded }),
+    },
+  });
+  const shrunk = await shrink(tall);
+  expect(shrunk.mimeType).toBe('image/png');
+  expect(shrunk.resized).toBe(true);
+  const meta = await sharp(shrunk.bytes).metadata();
+  expect([meta.width, meta.height]).toEqual([627, longEdge]);
+});
+
+test('bytes that are no image throw and viewed reports undecodable', async () => {
+  const bad = new TextEncoder().encode('not an image');
+  await expect(sharpShrink(bad)).rejects.toBeDefined();
+  expect(await viewed({ kind: 'image', bytes: bad }, sharpShrink)).toEqual({
+    viewed: {
+      kind: 'not_viewable',
+      reason: "the image couldn't be decoded",
+    },
+    outcome: 'undecodable',
+  });
+});
+
+test('a wedged child that blocks its event loop and ignores SIGTERM is SIGKILLed at the deadline', async () => {
+  // Mirrors a WASM pthread Atomics.wait deadlock: main JS thread is frozen and
+  // SIGTERM handlers cannot fire, so only a parent-side SIGKILL can end it.
+  const wedged = subprocessShrink({
+    command: [
+      process.execPath,
+      '-e',
+      "process.on('SIGTERM', () => {}); const buf = new Int32Array(new SharedArrayBuffer(4)); Atomics.wait(buf, 0, 0);",
+    ],
+    timeoutMs: 250,
+  });
+
+  await expect(wedged(new Uint8Array([1, 2, 3]))).rejects.toBeInstanceOf(
+    ImageFitTimeoutError
+  );
+
+  const shown = await viewed(
+    { kind: 'image', bytes: new Uint8Array([1, 2, 3]) },
+    wedged
+  );
+  expect(shown).toEqual({
+    viewed: {
+      kind: 'not_viewable',
+      reason: 'the image took over 0.25s to fit',
+    },
+    outcome: 'timeout',
+  });
 });
 
 test('a fit that finishes in time still returns the image', async () => {
-  const quick = await bounded(sharpShrink, 20_000)(await transparent());
+  const quick = await subprocessShrink({ timeoutMs: 20_000 })(
+    await transparent()
+  );
   expect(quick.mimeType).toBe('image/png');
 });
 

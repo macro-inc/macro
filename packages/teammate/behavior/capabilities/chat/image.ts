@@ -1,18 +1,35 @@
 /**
- * Fits an attached image for the model with sharp (WebAssembly on the
- * computer): turned upright from its EXIF orientation, no edge over
- * `longEdge` px, and re-encoded as PNG when it has transparency, JPEG
+ * Fits an attached image for the model in a dedicated child subprocess using
+ * native sharp (libvips): turned upright from its EXIF orientation, no edge
+ * over `longEdge` px, and re-encoded as PNG when it has transparency, JPEG
  * otherwise. A phone photo comes out well under every model's size limit.
  * The adapter behind `Shrink`.
+ *
+ * Running sharp in a child subprocess isolates the capability script from any
+ * native or WASM decoder wedge: the parent event loop stays responsive and
+ * SIGKILLs the child's process group at `shrinkTimeoutMs`, so `viewAttachment`
+ * always finishes and exports its spans instead of hanging until the 10-minute
+ * script timeout.
  */
-import type { Shrink } from './attachment.ts';
+import { join } from 'node:path';
+import { z } from 'zod';
+import { childEnvironment, nativeLibraryPath } from '../../context/children.ts';
+import type { Shrink, Shrunk } from './attachment.ts';
 
 /**
- * How long fitting one image may take. sharp's WebAssembly build runs on
- * worker threads; one that wedges would otherwise hold the script until its
- * own 10-minute timeout, with nothing said and no span exported.
+ * How long fitting one image may take before the child process group is
+ * SIGKILLed and the fit fails with `ImageFitTimeoutError`.
  */
 export const shrinkTimeoutMs = 30_000;
+
+/** Past this, models scale an image down themselves: more pixels are tokens spent on nothing. */
+export const longEdge = 1568;
+
+/** Exit code the Bun worker returns when sharp falls back to `@img/sharp-wasm32`. */
+export const wasmRefusedExitCode = 86;
+
+/** The standalone worker script, beside this file. */
+export const imageWorkerPath = join(import.meta.dir, 'image-worker.ts');
 
 export class ImageFitTimeoutError extends Error {
   readonly code = 'IMAGE_FIT_TIMEOUT';
@@ -22,53 +39,170 @@ export class ImageFitTimeoutError extends Error {
   }
 }
 
-/** `shrink`, refused once it has taken `ms`: a hung fit is an image that can't be viewed, not a silent script. */
-export const bounded =
-  (shrink: Shrink, ms = shrinkTimeoutMs): Shrink =>
-  (bytes) =>
-    new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new ImageFitTimeoutError(ms)), ms);
-      shrink(bytes).then(
-        (shrunk) => {
-          clearTimeout(timer);
-          resolve(shrunk);
-        },
-        (error: unknown) => {
-          clearTimeout(timer);
-          reject(error);
-        }
-      );
-    });
+const WorkerHeader = z.object({
+  mimeType: z.enum(['image/png', 'image/jpeg']),
+  resized: z.boolean(),
+});
 
-/** Past this, models scale an image down themselves: more pixels are tokens spent on nothing. */
-export const longEdge = 1568;
+const newlineByte = 0x0a;
 
-export const sharpShrink: Shrink = async (bytes) => {
-  // Loaded on first use: sharp's WebAssembly build replaces the global
-  // Worker, which only the processes that view an image should pay for.
-  const { default: sharp } = await import('sharp');
-  // `limitInputPixels` keeps a decompression bomb from taking the process.
-  const input = sharp(bytes, {
-    limitInputPixels: 40_000_000,
-    animated: false,
-  });
-  const { width = 0, height = 0, hasAlpha } = await input.metadata();
-  const resized = Math.max(width, height) > longEdge;
-  const upright = input.rotate().resize({
-    width: longEdge,
-    height: longEdge,
-    fit: 'inside',
-    withoutEnlargement: true,
-  });
-  return hasAlpha
-    ? {
-        bytes: await upright.png().toBuffer(),
-        mimeType: 'image/png',
-        resized,
-      }
-    : {
-        bytes: await upright.jpeg({ quality: 85 }).toBuffer(),
-        mimeType: 'image/jpeg',
-        resized,
-      };
+const killGroup = (child: Bun.Subprocess): void => {
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    // Process group already gone or unavailable; fall back to killing the child directly.
+    try {
+      child.kill('SIGKILL');
+    } catch {
+      // Already exited.
+    }
+  }
 };
+
+type WorkerResult = {
+  readonly code: number;
+  readonly stdout: Uint8Array;
+  readonly stderr: string;
+};
+
+const runWorker = async (
+  argv: readonly string[],
+  bytes: Uint8Array,
+  env: Record<string, string>,
+  deadlineMs: number,
+  timeoutMs: number
+): Promise<WorkerResult> => {
+  const remainingMs = Math.ceil(deadlineMs - performance.now());
+  if (remainingMs <= 0) throw new ImageFitTimeoutError(timeoutMs);
+
+  const child = Bun.spawn([...argv], {
+    env,
+    stdin: new Blob([new Uint8Array(bytes)]),
+    stdout: 'pipe',
+    stderr: 'pipe',
+    // Own process group so SIGKILL takes any subprocesses or threads down at once.
+    detached: true,
+  });
+
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    killGroup(child);
+  }, remainingMs);
+
+  let stdout: Uint8Array;
+  let stderr: string;
+  let code: number;
+  try {
+    [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).bytes(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (timedOut) throw new ImageFitTimeoutError(timeoutMs);
+  return { code, stdout, stderr };
+};
+
+const parseWorkerOutput = (stdout: Uint8Array): Shrunk => {
+  const split = stdout.indexOf(newlineByte);
+  if (split <= 0) throw new Error('image worker returned malformed output');
+
+  const headerText = new TextDecoder().decode(stdout.subarray(0, split));
+  const header = WorkerHeader.parse(JSON.parse(headerText));
+  const outBytes = stdout.subarray(split + 1);
+  if (outBytes.byteLength === 0)
+    throw new Error('image worker returned empty image');
+
+  return {
+    bytes: outBytes,
+    mimeType: header.mimeType,
+    resized: header.resized,
+  };
+};
+
+export type SubprocessShrinkOptions = {
+  /** Maximum time to fit one image before SIGKILLing the child. */
+  readonly timeoutMs?: number;
+  /** Maximum output edge in pixels. */
+  readonly maxEdge?: number;
+  /** Worker command override (defaults to `[process.execPath, imageWorkerPath, String(maxEdge)]`). */
+  readonly command?: readonly string[];
+  /** Environment to derive the child's environment from (defaults to `process.env`). */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  /** Override for locating Node when Bun refuses sharp's WebAssembly fallback. */
+  readonly nodeBinary?: string | null;
+};
+
+/**
+ * Fits an image in an isolated child subprocess with a hard parent-side
+ * SIGKILL deadline. Passes `LD_LIBRARY_PATH` (from `LD_LIBRARY_PATH` or the
+ * forwarded `MUPPET_NATIVE_LIBRARY_PATH`) only to this child so native
+ * `@img/sharp-linux-x64` finds `libstdc++` on NixOS without exposing
+ * `LD_LIBRARY_PATH` to Chromium or ffmpeg in the capability script. If Bun
+ * still lacks `libstdc++` (e.g. an interactive NixOS shell) and refuses WASM
+ * with exit code 86, falls back once to `node`, whose Nix binary links
+ * `libstdc++` in its own RUNPATH.
+ */
+export const subprocessShrink = (
+  options: SubprocessShrinkOptions = {}
+): Shrink => {
+  const timeoutMs = options.timeoutMs ?? shrinkTimeoutMs;
+  const maxEdge = options.maxEdge ?? longEdge;
+
+  return async (bytes) => {
+    const ownEnv = options.env ?? process.env;
+    const nativeLib = nativeLibraryPath(ownEnv);
+    const workerEnv = childEnvironment(
+      ownEnv,
+      nativeLib === undefined ? {} : { LD_LIBRARY_PATH: nativeLib }
+    );
+    const primaryArgv = options.command ?? [
+      process.execPath,
+      imageWorkerPath,
+      String(maxEdge),
+    ];
+
+    const deadlineMs = performance.now() + timeoutMs;
+    let result = await runWorker(
+      primaryArgv,
+      bytes,
+      workerEnv,
+      deadlineMs,
+      timeoutMs
+    );
+
+    // If Bun couldn't dlopen native libvips (no libstdc++ in LD_LIBRARY_PATH)
+    // and refused WASM, retry once under Node within the same deadline.
+    if (result.code === wasmRefusedExitCode && options.command === undefined) {
+      const node =
+        options.nodeBinary === undefined
+          ? Bun.which('node')
+          : options.nodeBinary;
+      if (node !== null) {
+        result = await runWorker(
+          [node, imageWorkerPath, String(maxEdge)],
+          bytes,
+          childEnvironment(ownEnv),
+          deadlineMs,
+          timeoutMs
+        );
+      }
+    }
+
+    if (result.code !== 0) {
+      const detail = result.stderr.trim();
+      throw new Error(
+        detail === '' ? `image worker exited with code ${result.code}` : detail
+      );
+    }
+
+    return parseWorkerOutput(result.stdout);
+  };
+};
+
+/** Default image fitter: native sharp in an isolated subprocess bounded by `shrinkTimeoutMs`. */
+export const sharpShrink: Shrink = subprocessShrink();
