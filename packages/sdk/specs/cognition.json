@@ -184,6 +184,109 @@
         }
       }
     },
+    "/ai-usage/ledger": {
+      "get": {
+        "tags": ["ai_usage"],
+        "summary": "List one page of the authenticated caller's own AI usage ledger.",
+        "operationId": "list_ai_usage_ledger",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive lower bound on `created_at` (RFC 3339).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Exclusive upper bound on `created_at` (RFC 3339).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "agent_session_id",
+            "in": "query",
+            "description": "Optional filter to one agent session (still strictly scoped to the caller).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "counted_only",
+            "in": "query",
+            "description": "When true, return only rows counted toward quota (`count_usage = true`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor returned by a previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size (`1..=500`, default `100`).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page of the caller's AI usage ledger",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageLedgerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query parameter or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/attachments/{attachment_id}/chats": {
       "get": {
         "tags": ["get_chats_for_attachment"],
@@ -8918,6 +9021,178 @@
             "format": "int64",
             "description": "Vendor credits consumed, absent for token and audio billing.",
             "minimum": 0
+          }
+        }
+      },
+      "UsageEntityType": {
+        "type": "string",
+        "description": "Unambiguous kind of entity referenced by [`UsageLedgerEntry::entity`].",
+        "enum": [
+          "document",
+          "chat",
+          "email_thread",
+          "agent_session",
+          "scheduled_action"
+        ]
+      },
+      "UsageLedgerEntry": {
+        "type": "object",
+        "description": "One row from the caller's AI usage ledger, with attribution and cost.",
+        "required": [
+          "id",
+          "created_at",
+          "feature",
+          "model",
+          "input_tokens",
+          "output_tokens",
+          "cache_read_input_tokens",
+          "cache_write_input_tokens",
+          "count_usage",
+          "paid_by_agent_api_key"
+        ],
+        "properties": {
+          "agent_session_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Agent session whose work made the invocation, if any."
+          },
+          "agent_user_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MacroUserIdStr",
+                "description": "Agent teammate that made the invocation when billed to the caller, if any."
+              }
+            ]
+          },
+          "audio_seconds": {
+            "type": ["number", "null"],
+            "format": "double",
+            "description": "Audio duration in seconds, absent for token and credit billing."
+          },
+          "cache_read_input_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Input tokens read from a prompt cache; zero for audio and credit billing.",
+            "minimum": 0
+          },
+          "cache_write_input_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Input tokens written to a prompt cache; zero for audio and credit billing.",
+            "minimum": 0
+          },
+          "count_usage": {
+            "type": "boolean",
+            "description": "Whether this invocation counted toward quota."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Recording timestamp."
+          },
+          "entity_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Related entity id, if any."
+          },
+          "entity_type": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UsageEntityType",
+                "description": "Unambiguous kind of the related entity, if known."
+              }
+            ]
+          },
+          "feature": {
+            "$ref": "#/components/schemas/AiFeature",
+            "description": "Feature that performed the invocation."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Unique row identifier."
+          },
+          "input_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Uncached input tokens; zero for audio and credit billing.",
+            "minimum": 0
+          },
+          "model": {
+            "type": "string",
+            "description": "Provider model identifier."
+          },
+          "output_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Output tokens; zero for audio and credit billing.",
+            "minimum": 0
+          },
+          "paid_by_agent_api_key": {
+            "type": "boolean",
+            "description": "Whether an agent's own API key paid for this invocation."
+          },
+          "price": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Price",
+                "description": "Applied pricing, if known."
+              }
+            ]
+          },
+          "provider_credits": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "Vendor credits consumed, absent for token and audio billing.",
+            "minimum": 0
+          },
+          "routine_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Routine that made the invocation, if any."
+          },
+          "routine_root_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Top-level routine the invocation rolls up to, if any."
+          },
+          "routine_run_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Routine run that made the invocation, if any."
+          },
+          "routine_step": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "Program step index within the routine run, if any.",
+            "minimum": 0
+          }
+        }
+      },
+      "UsageLedgerResponse": {
+        "type": "object",
+        "description": "Paginated response for the caller's AI usage ledger.",
+        "required": ["entries"],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageLedgerEntry"
+            },
+            "description": "Ledger rows ordered newest first."
+          },
+          "next_cursor": {
+            "type": ["string", "null"],
+            "description": "Opaque cursor for fetching the next older page, or null when exhausted."
           }
         }
       },

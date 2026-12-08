@@ -2876,6 +2876,106 @@ export type Usage = {
 };
 
 /**
+ * Unambiguous kind of entity referenced by [`UsageLedgerEntry::entity`].
+ */
+export type UsageEntityType = 'document' | 'chat' | 'email_thread' | 'agent_session' | 'scheduled_action';
+
+/**
+ * One row from the caller's AI usage ledger, with attribution and cost.
+ */
+export type UsageLedgerEntry = {
+    /**
+     * Agent session whose work made the invocation, if any.
+     */
+    agent_session_id?: string | null;
+    agent_user_id?: null | MacroUserIdStr;
+    /**
+     * Audio duration in seconds, absent for token and credit billing.
+     */
+    audio_seconds?: number | null;
+    /**
+     * Input tokens read from a prompt cache; zero for audio and credit billing.
+     */
+    cache_read_input_tokens: number;
+    /**
+     * Input tokens written to a prompt cache; zero for audio and credit billing.
+     */
+    cache_write_input_tokens: number;
+    /**
+     * Whether this invocation counted toward quota.
+     */
+    count_usage: boolean;
+    /**
+     * Recording timestamp.
+     */
+    created_at: string;
+    /**
+     * Related entity id, if any.
+     */
+    entity_id?: string | null;
+    entity_type?: null | UsageEntityType;
+    /**
+     * Feature that performed the invocation.
+     */
+    feature: AiFeature;
+    /**
+     * Unique row identifier.
+     */
+    id: string;
+    /**
+     * Uncached input tokens; zero for audio and credit billing.
+     */
+    input_tokens: number;
+    /**
+     * Provider model identifier.
+     */
+    model: string;
+    /**
+     * Output tokens; zero for audio and credit billing.
+     */
+    output_tokens: number;
+    /**
+     * Whether an agent's own API key paid for this invocation.
+     */
+    paid_by_agent_api_key: boolean;
+    price?: null | Price;
+    /**
+     * Vendor credits consumed, absent for token and audio billing.
+     */
+    provider_credits?: number | null;
+    /**
+     * Routine that made the invocation, if any.
+     */
+    routine_id?: string | null;
+    /**
+     * Top-level routine the invocation rolls up to, if any.
+     */
+    routine_root_id?: string | null;
+    /**
+     * Routine run that made the invocation, if any.
+     */
+    routine_run_id?: string | null;
+    /**
+     * Program step index within the routine run, if any.
+     */
+    routine_step?: number | null;
+};
+
+/**
+ * Paginated response for the caller's AI usage ledger.
+ */
+export type UsageLedgerResponse = {
+    /**
+     * Ledger rows ordered newest first.
+     */
+    entries: Array<UsageLedgerEntry>;
+    /**
+     * Opaque cursor for fetching the next older page, or null when exhausted.
+     */
+    next_cursor?: string | null;
+};
+
+/**
  * Request body for [`get_usage_handler`].
  */
 export type UsageRequest = {
@@ -3185,6 +3285,64 @@ export type GetUsageHandlerResponses = {
 };
 
 export type GetUsageHandlerResponse = GetUsageHandlerResponses[keyof GetUsageHandlerResponses];
+
+export type ListAiUsageLedgerData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Inclusive lower bound on `created_at` (RFC 3339).
+         */
+        from?: string;
+        /**
+         * Exclusive upper bound on `created_at` (RFC 3339).
+         */
+        until?: string;
+        /**
+         * Optional filter to one agent session (still strictly scoped to the caller).
+         */
+        agent_session_id?: string;
+        /**
+         * When true, return only rows counted toward quota (`count_usage = true`).
+         */
+        counted_only?: boolean;
+        /**
+         * Opaque cursor returned by a previous page.
+         */
+        cursor?: string;
+        /**
+         * Page size (`1..=500`, default `100`).
+         */
+        limit?: number;
+    };
+    url: '/ai-usage/ledger';
+};
+
+export type ListAiUsageLedgerErrors = {
+    /**
+     * Invalid query parameter or cursor
+     */
+    400: ErrorBody;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Internal server error
+     */
+    500: ErrorBody;
+};
+
+export type ListAiUsageLedgerError = ListAiUsageLedgerErrors[keyof ListAiUsageLedgerErrors];
+
+export type ListAiUsageLedgerResponses = {
+    /**
+     * Page of the caller's AI usage ledger
+     */
+    200: UsageLedgerResponse;
+};
+
+export type ListAiUsageLedgerResponse = ListAiUsageLedgerResponses[keyof ListAiUsageLedgerResponses];
 
 export type GetChatsForAttachmentHandlerData = {
     body?: never;

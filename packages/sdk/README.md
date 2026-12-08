@@ -1050,7 +1050,8 @@ an agent's program is refused.
 its chat, response message and cancellable stream handle. Use
 `generation.message.refresh()` after it changes; reading an unfinished response
 may report that it is not yet available. Tools can perform writes unless disabled.
-`macro.ai.usage({ from, until, users, features })` reads AI usage.
+`macro.ai.ledger({ from, until, agentSession, countedOnly, pageSize, maxItems })` streams the authenticated user's own AI usage ledger newest first, with hydrated handles to sessions, routines, teammates, and related entities.
+`macro.ai.usage({ from, until, users, features })` reads admin-only AI usage summaries.
 
 # Events
 

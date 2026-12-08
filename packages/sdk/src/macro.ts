@@ -75,6 +75,10 @@ export type { AgentSession } from './entities/agent-sessions/agent-session';
 export { CodeExecution } from './entities/agent-sessions/code-execution';
 export type { QueuedAction } from './entities/agent-sessions/queued-action';
 export type {
+  AiFeature,
+  AiUsageLedgerEntry,
+  AiUsageLedgerOptions,
+  AiUsagePrice,
   DecisionRequest,
   DecisionResponse,
   StructuredCompletionRequest,
@@ -557,10 +561,6 @@ export type {
   SessionAutoArchive,
 } from './entities/agent-sessions/agent-session';
 export type { CodeResult } from './entities/agent-sessions/code-execution';
-export type {
-  ConversationDefault,
-  ConversationDefaults,
-} from './entities/agents/conversation-defaults';
 export {
   AgentConversation,
   ConversationTurn,
@@ -586,6 +586,10 @@ export {
   type AgentOptions,
   type AgentPatch,
 } from './entities/agents/agent';
+export type {
+  ConversationDefault,
+  ConversationDefaults,
+} from './entities/agents/conversation-defaults';
 export type { CodingAgent } from './entities/agents/namespace';
 export { UserApiKey } from './entities/api-keys/api-key';
 export { StaticAudio } from './entities/audio/audio';

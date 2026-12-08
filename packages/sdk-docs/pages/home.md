@@ -97,7 +97,7 @@ opens the methods and exact request and response types for that namespace.
 | --- | --- |
 | {@link src/entities/agent-sessions/namespace!AgentSessionNamespace | macro.agentSessions} | Agent conversations with their configuration, messages, queued actions, and execution state. |
 | {@link src/entities/bots/namespace!BotsNamespace | macro.bots} | Bots: create, configure, channel access, webhooks and tokens. |
-| {@link src/entities/ai/namespace!AiNamespace | macro.ai} | AI operations on content you supply: structured generation and yes/no classification with Jev. |
+| {@link src/entities/ai/namespace!AiNamespace | macro.ai} | AI operations on content you supply (structured generation, yes/no classification with Jev) and your AI usage ledger (`macro.ai.ledger()`). |
 | {@link src/entities/memory/namespace!MemoryNamespace | macro.memory} | The current user's private explicit AI memory, edited one line at a time. |
 | {@link src/events/receiver!MacroEvents | macro.events} | Live entity events your application can subscribe to through a stream or webhook receiver. |
 | {@link src/entities/webhooks/namespace!WebhooksNamespace | macro.webhooks} | Persistent subscriptions that deliver events to your application's URL. |
@@ -131,7 +131,7 @@ scoped to their parent document.
 GitHub pull request snapshots and diffs use `macro.githubPullRequests`. Cross-resource
 mentions use `macro.entityMentions`, with typed source and target references.
 `macro.unfurls` reads URL metadata; `chat.send` returns a generation with a response
-message handle and explicit cancellation. `macro.ai.usage` reads usage summaries.
+message handle and explicit cancellation. `macro.ai.ledger()` streams the caller's own AI usage ledger with hydrated entity handles; `macro.ai.usage` reads admin-only usage summaries.
 
 ## How to use entity handles
 
