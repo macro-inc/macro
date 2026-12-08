@@ -16,6 +16,12 @@ use uuid::Uuid;
 /// behind does not resume ingestion.
 pub const CLEANUP_GIVE_UP_AFTER: Duration = Duration::from_secs(30 * 60);
 
+/// How long one Microsoft subscription cleanup attempt may run while recovery
+/// is enabled. Kept well below the outbox claim's three-minute lease so a slow
+/// or stalled provider call fails in time for `finish_effect(Done)` to settle
+/// `LeftToExpire` while the lease is still valid.
+pub const CLEANUP_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(2 * 60);
+
 /// How long after a delete message is sent it is sent again if the inbox is
 /// still there. This gives ordinary purges time to finish; very large or slow
 /// purges can overlap a resend and rely on the purge's per-batch lock.
@@ -106,6 +112,13 @@ impl Disposition {
             Self::LeftToExpire => "left_to_expire",
         }
     }
+}
+
+/// Decides whether an attempt is bounded by a timeout. Off, or for any other
+/// effect, attempts keep their existing unbounded behavior.
+pub(super) fn attempt_timeout(recovery: bool, effect: &InboxLifecycleEffect) -> Option<Duration> {
+    (recovery && matches!(effect, InboxLifecycleEffect::CleanupMicrosoftWatches { .. }))
+        .then_some(CLEANUP_ATTEMPT_TIMEOUT)
 }
 
 /// Decides a run's disposition. Off, an effect that succeeded is done and one

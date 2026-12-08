@@ -54,7 +54,7 @@ The lifecycle worker retried optional subscription cleanup without an age limit,
 
 ## Fix
 
-A default-off service flag bounds failing subscription cleanup at 30 minutes, retains successful delete publications with a one-hour to 24-hour resend backoff, and enables an orphan sweep every ten minutes per publisher, with an advisory lock preventing overlapping sweeps. The sweep scans indexed pages of at most 1,000 links and queues at most 100 deletes, preserving cleanup, revocation, IMAP and unknown-effect prerequisites. Final purge deletes its retained delete effects after deleting the link in the same transaction. Attempt spans distinguish successful settlement from settlement failure.
+A default-off service flag bounds failing subscription cleanup at 30 minutes (bounding each recovery-enabled cleanup attempt at two minutes inside the three-minute claim lease), retains successful delete publications with a one-hour to 24-hour resend backoff, and enables an orphan sweep every ten minutes per publisher, with an advisory lock preventing overlapping sweeps. The sweep scans indexed pages of at most 1,000 links and queues at most 100 deletes, preserving cleanup, revocation, IMAP and unknown-effect prerequisites. Final purge deletes its retained delete effects after deleting the link in the same transaction. Attempt spans distinguish successful settlement from settlement failure.
 
 ## How it was found
 
@@ -62,7 +62,7 @@ A removal report led to lifecycle, queue and purge inspection. Read-only aggrega
 
 ## Prevention
 
-Domain tests cover default-off behavior, the cleanup age boundary, other effects continuing to retry, capped resend delays, sweep gating and settlement telemetry. Database tests cover retained deletes, vanished links, expired/replaced cleanup leases, cleanup age, known and unknown prerequisites, a full blocked page followed by recoverable orphans, advisory and row-lock contention, batch limits and cursor progression. Purge tests preserve revocation work while retiring delete effects. Full-schema plans check fresh/stale statistics and custom/generic plans; concurrent index builds were tested on populated private tables.
+Domain tests cover default-off behavior, the cleanup age boundary, bounded cleanup attempts inside the claim lease, other effects continuing to retry or stay unbounded, capped resend delays, sweep gating and settlement telemetry. Database tests cover retained deletes, vanished links, expired/replaced cleanup leases, cleanup age and lease headroom, known and unknown prerequisites, a full blocked page followed by recoverable orphans, advisory and row-lock contention, batch limits and cursor progression. Purge tests preserve revocation work while retiring delete effects. Full-schema plans check fresh/stale statistics and custom/generic plans; concurrent index builds were tested on populated private tables.
 
 ## Prior art
 

@@ -28,6 +28,7 @@ The domain: models, ports and services. No I/O. Family guide: [`email`](../AGENT
 - Treat an inbox with a disconnect or deletion timestamp as `Removing` before every other sync status; retain it for status displays and exclude it from usable inbox choices.
 
 - Keep removal recovery default-off through `RemovalRecovery`. Enabled, failed
-  Microsoft subscription cleanup stops blocking after 30 minutes; sent deletes
+  Microsoft subscription cleanup stops blocking after 30 minutes (each attempt
+  is bounded at two minutes inside the three-minute claim lease); sent deletes
   remain durable with a 1-hour to 24-hour resend backoff. Other effects keep their
   existing prerequisites. `email.lifecycle.effect` records each attempt/outcome.

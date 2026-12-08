@@ -15,8 +15,10 @@ use std::time::Duration;
 mod deleted_user;
 mod recovery;
 pub use deleted_user::{InboxDeletionQueue, UserInboxDeletionError};
-use recovery::{Disposition, STALLED_AFTER, STALLED_LIMIT, disposition};
-pub use recovery::{EffectOutcome, RemovalCursor, RemovalRecovery, RemovalSweep};
+pub use recovery::{
+    CLEANUP_ATTEMPT_TIMEOUT, EffectOutcome, RemovalCursor, RemovalRecovery, RemovalSweep,
+};
+use recovery::{Disposition, STALLED_AFTER, STALLED_LIMIT, attempt_timeout, disposition};
 
 #[derive(Debug, thiserror::Error)]
 pub enum InboxLifecycleError {
@@ -357,7 +359,9 @@ impl<R: InboxLifecycleRepository, E: InboxLifecycleEffects> InboxLifecycleServic
     }
 
     async fn run(&self, lease: InboxLifecycleLease) -> Result<bool, MailboxError> {
-        let result = self.effects.apply(lease.link_id, &lease.effect).await;
+        let result = self.apply_effect(&lease).await;
+        // Re-read the switch before settling so turning recovery off mid-attempt
+        // immediately prevents destructive `LeftToExpire` settlement.
         let disposition = disposition(self.recovery.enabled(), &lease, result.is_ok());
         if let Err(error) = self.repo.finish_effect(&lease, disposition.outcome()).await {
             tracing::Span::current().record("outcome", "settlement_failed");
@@ -371,6 +375,20 @@ impl<R: InboxLifecycleRepository, E: InboxLifecycleEffects> InboxLifecycleServic
         match (result, disposition) {
             (Err(error), Disposition::Retry) => Err(error),
             _ => Ok(true),
+        }
+    }
+
+    async fn apply_effect(&self, lease: &InboxLifecycleLease) -> Result<(), MailboxError> {
+        let apply = self.effects.apply(lease.link_id, &lease.effect);
+        match attempt_timeout(self.recovery.enabled(), &lease.effect) {
+            Some(limit) => tokio::time::timeout(limit, apply)
+                .await
+                .unwrap_or_else(|_| {
+                    Err(MailboxError::Provider(EmailApiError::Transient {
+                        message: "Microsoft subscription cleanup timed out".into(),
+                    }))
+                }),
+            None => apply.await,
         }
     }
 

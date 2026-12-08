@@ -503,6 +503,8 @@ async fn deleted_user_orders_links_then_binding_kind_then_actors() {
 #[derive(Default)]
 struct PublishRepository {
     lease: Mutex<Option<InboxLifecycleLease>>,
+    claimed_at: Mutex<Option<tokio::time::Instant>>,
+    lease_ttl: Option<Duration>,
     outcomes: Mutex<Vec<EffectOutcome>>,
     fail_settlement: bool,
     sweeps: Mutex<Vec<(Duration, u32)>>,
@@ -538,7 +540,11 @@ impl InboxLifecycleRepository for PublishRepository {
         unreachable!()
     }
     async fn claim_effect(&self, _: Uuid) -> Result<Option<InboxLifecycleLease>, MailboxError> {
-        Ok(self.lease.lock().unwrap().take())
+        let lease = self.lease.lock().unwrap().take();
+        if lease.is_some() {
+            *self.claimed_at.lock().unwrap() = Some(tokio::time::Instant::now());
+        }
+        Ok(lease)
     }
     async fn finish_effect(
         &self,
@@ -547,6 +553,13 @@ impl InboxLifecycleRepository for PublishRepository {
     ) -> Result<(), MailboxError> {
         if self.fail_settlement {
             return Err(MailboxError::Persistence);
+        }
+        if outcome == EffectOutcome::Done
+            && let (Some(ttl), Some(claimed_at)) =
+                (self.lease_ttl, *self.claimed_at.lock().unwrap())
+            && claimed_at.elapsed() >= ttl
+        {
+            return Err(MailboxError::Stale);
         }
         self.outcomes.lock().unwrap().push(outcome);
         Ok(())
@@ -763,5 +776,198 @@ async fn cleanup_reports_expiration_only_after_its_outbox_settlement_commits() {
             service.repo.outcomes.lock().unwrap().len(),
             usize::from(!fail_settlement)
         );
+    }
+}
+
+/// Applies every effect after `delay` with the same result.
+struct DelayedEffects {
+    delay: Duration,
+    succeed: bool,
+}
+
+impl InboxLifecycleEffects for DelayedEffects {
+    async fn apply(&self, _: Uuid, _: &InboxLifecycleEffect) -> Result<(), MailboxError> {
+        tokio::time::sleep(self.delay).await;
+        if self.succeed {
+            Ok(())
+        } else {
+            Err(MailboxError::Persistence)
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_overdue_subscription_cleanup_times_out_inside_the_lease_and_expires() {
+    for (queued_for, delay, expected_outcome, expected_span, expected_err) in [
+        (
+            30 * MINUTE,
+            Duration::from_secs(90),
+            EffectOutcome::Done,
+            "done",
+            false,
+        ),
+        (29 * MINUTE, 4 * MINUTE, EffectOutcome::Retry, "retry", true),
+        (
+            30 * MINUTE,
+            4 * MINUTE,
+            EffectOutcome::Done,
+            "left_to_expire",
+            false,
+        ),
+    ] {
+        let telemetry = crate::telemetry_capture::Telemetry::default();
+        let _guard = telemetry.install();
+        let repo = PublishRepository {
+            lease_ttl: Some(3 * MINUTE),
+            ..Default::default()
+        };
+        let link_id = Uuid::now_v7();
+        *repo.lease.lock().unwrap() = Some(InboxLifecycleLease {
+            id: Uuid::now_v7(),
+            lease_id: Uuid::now_v7(),
+            link_id,
+            effect: cleanup(),
+            attempts: 9,
+            queued_for,
+        });
+        let recovery = RemovalRecovery::default();
+        recovery.set(true);
+        let service = InboxLifecycleService::new(
+            repo,
+            DelayedEffects {
+                delay,
+                succeed: true,
+            },
+        )
+        .with_removal_recovery(recovery);
+
+        let started = tokio::time::Instant::now();
+        let result = service.publish_once().await;
+
+        assert_eq!(started.elapsed(), delay.min(CLEANUP_ATTEMPT_TIMEOUT));
+        assert_eq!(result.is_err(), expected_err);
+        if expected_err {
+            assert!(matches!(
+                result,
+                Err(MailboxError::Provider(EmailApiError::Transient { ref message }))
+                    if message.contains("timed out")
+            ));
+            assert_eq!(telemetry.events("inbox lifecycle effect failed").len(), 1);
+        }
+        assert_eq!(
+            *service.repo.outcomes.lock().unwrap(),
+            vec![expected_outcome]
+        );
+        let spans = telemetry.spans("email.lifecycle.effect");
+        assert_eq!(spans.len(), 1);
+        assert_eq!(spans[0]["link_id"], link_id.to_string());
+        assert_eq!(spans[0]["outcome"], expected_span);
+        assert_eq!(
+            telemetry
+                .events(
+                    "gave up removing the inbox's Microsoft subscriptions; they expire on their own"
+                )
+                .len(),
+            usize::from(expected_span == "left_to_expire")
+        );
+    }
+}
+
+fn non_cleanup_effects() -> [InboxLifecycleEffect; 6] {
+    [
+        InboxLifecycleEffect::GmailHistory {
+            work: super::gmail_history::HistoryWork::Delete {
+                provider_id: "message".into(),
+            },
+        },
+        InboxLifecycleEffect::RevokeMicrosoftGrant {
+            grant_id: Uuid::now_v7(),
+            generation: 1,
+            owner: "owner".into(),
+        },
+        InboxLifecycleEffect::DisconnectImap {
+            sync_generation: 1,
+            grant_generation: 1,
+        },
+        delete(),
+        InboxLifecycleEffect::GmailBackfill {
+            job_id: Uuid::now_v7(),
+        },
+        InboxLifecycleEffect::AccessRemoved {
+            viewer: "macro|viewer@example.com".into(),
+        },
+    ]
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_recovery_every_effect_keeps_its_unbounded_behavior() {
+    for effect in std::iter::once(cleanup()).chain(non_cleanup_effects()) {
+        for succeed in [true, false] {
+            let repo = PublishRepository::default();
+            *repo.lease.lock().unwrap() = Some(InboxLifecycleLease {
+                id: Uuid::now_v7(),
+                lease_id: Uuid::now_v7(),
+                link_id: Uuid::now_v7(),
+                effect: effect.clone(),
+                attempts: 20,
+                queued_for: 72 * HOUR,
+            });
+            let service = InboxLifecycleService::new(
+                repo,
+                DelayedEffects {
+                    delay: 4 * MINUTE,
+                    succeed,
+                },
+            );
+
+            let started = tokio::time::Instant::now();
+            let result = service.publish_once().await;
+
+            assert_eq!(started.elapsed(), 4 * MINUTE);
+            assert_eq!(result.is_err(), !succeed);
+            assert_eq!(
+                *service.repo.outcomes.lock().unwrap(),
+                vec![if succeed {
+                    EffectOutcome::Done
+                } else {
+                    EffectOutcome::Retry
+                }]
+            );
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn recovery_bounds_only_subscription_cleanup_attempts() {
+    for effect in non_cleanup_effects() {
+        let expected = if matches!(effect, InboxLifecycleEffect::DeleteMailbox { .. }) {
+            EffectOutcome::Resend { after: HOUR }
+        } else {
+            EffectOutcome::Done
+        };
+        let repo = PublishRepository::default();
+        *repo.lease.lock().unwrap() = Some(InboxLifecycleLease {
+            id: Uuid::now_v7(),
+            lease_id: Uuid::now_v7(),
+            link_id: Uuid::now_v7(),
+            effect,
+            attempts: 1,
+            queued_for: HOUR,
+        });
+        let recovery = RemovalRecovery::default();
+        recovery.set(true);
+        let service = InboxLifecycleService::new(
+            repo,
+            DelayedEffects {
+                delay: 4 * MINUTE,
+                succeed: true,
+            },
+        )
+        .with_removal_recovery(recovery);
+
+        let started = tokio::time::Instant::now();
+        assert!(service.publish_once().await.unwrap());
+        assert_eq!(started.elapsed(), 4 * MINUTE);
+        assert_eq!(*service.repo.outcomes.lock().unwrap(), vec![expected]);
     }
 }

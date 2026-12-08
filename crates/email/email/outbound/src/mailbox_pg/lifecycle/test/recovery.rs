@@ -117,6 +117,18 @@ async fn a_subscription_cleanup_lease_reports_how_long_ago_it_was_queued(db: PgP
         "{:?}",
         lease.queued_for
     );
+    let lease_remaining = sqlx::query_scalar!(
+        r#"SELECT EXTRACT(EPOCH FROM lease_until - now())::float8 AS "remaining!" FROM email_mailbox_lifecycle_outbox WHERE id = $1"#,
+        lease.id
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(
+        lease_remaining >= CLEANUP_ATTEMPT_TIMEOUT.as_secs_f64() + 30.0,
+        "claim lease ({lease_remaining}s) must leave headroom past CLEANUP_ATTEMPT_TIMEOUT ({}s)",
+        CLEANUP_ATTEMPT_TIMEOUT.as_secs()
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

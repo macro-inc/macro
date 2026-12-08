@@ -328,7 +328,9 @@ link's row also deletes its queued `delete_mailbox` lifecycle effect, which
 removal recovery keeps until then
 (`core/src/mailbox/lifecycle/recovery.rs`). The default-off service flag
 `enable-email-link-removal-recovery`, evaluated for `email-inbox-lifecycle`,
-also lets failing Microsoft subscription cleanup end after 30 minutes. Effect
+also lets failing Microsoft subscription cleanup end after 30 minutes, bounding
+each recovery-enabled cleanup attempt at two minutes inside the three-minute
+claim lease. Effect
 attempts are traced regardless of the flag. Each lifecycle publisher scans for
 orphaned removals every 10 minutes, using bounded pages and a process-local cursor.
 An advisory lock prevents overlapping sweeps, but replicas can sweep sequentially
