@@ -146,6 +146,23 @@ async fn resolve_docs_tag(
 #[error("starter document initialization incomplete")]
 pub(crate) struct IncompleteStarterDocs;
 
+/// Initialize starter docs for a service caller that supplies only the acting user.
+pub(crate) async fn initialize_for_user(
+    state: &ApiContext,
+    user_id: &MacroUserIdStr<'_>,
+) -> Result<uuid::Uuid, IncompleteStarterDocs> {
+    let organization_id = macro_db_client::user::get::get_user_organization::get_user_organization(
+        &state.db,
+        user_id.as_ref(),
+    )
+    .await
+    .inspect_err(|error| tracing::error!(?error, "failed to load starter docs user organization"))
+    .map_err(|_| IncompleteStarterDocs)?
+    .map(i64::from);
+
+    initialize(state, user_id, organization_id).await
+}
+
 /// Create the user's guide and tasks, record their backlinks, and favorite the guide.
 #[tracing::instrument(skip_all)]
 pub(crate) async fn initialize(

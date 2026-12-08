@@ -3624,9 +3624,18 @@ async fn run_server() -> anyhow::Result<()> {
     }
 
     let rpc_stop = CancellationToken::new();
-    let drain_rpc = crate::rpc::serve(api_context.clone(), rpc_stop.clone()).await?;
+    let drain_rpc = if matches!(api_context.config.environment, Environment::Local)
+        && !api_context.config.local_internal_rpc_enabled
+    {
+        tracing::info!("DSS RPC listener off; set LOCAL_INTERNAL_RPC_ENABLED=true to serve it");
+        None
+    } else {
+        Some(crate::rpc::serve(api_context.clone(), rpc_stop.clone()).await?)
+    };
     let server_result = api::setup_and_serve(api_context, rpc_stop).await;
-    drain_rpc.await;
+    if let Some(drain_rpc) = drain_rpc {
+        drain_rpc.await;
+    }
 
     // Stops and resumes of call recordings answered before the shutdown
     // finish their media steps on their own tasks.

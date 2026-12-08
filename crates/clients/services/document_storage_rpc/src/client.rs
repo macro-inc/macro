@@ -67,9 +67,11 @@ impl Cleanup for DssRpcClient {
     }
 
     async fn purge_owned_entity(&self, request: OwnedEntityPurge) -> Result<(), Self::Error> {
+        // The server keeps a purge running after disconnect. An overlapping
+        // retry could release the same DOCX references twice.
         unary::<DssErrors, _, _, _, _>(
             method("PurgeOwnedEntity"),
-            Idempotency::Idempotent,
+            Idempotency::Once,
             Duration::from_secs(120),
             request.into(),
             |request| {

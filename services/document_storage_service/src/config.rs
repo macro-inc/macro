@@ -177,6 +177,12 @@ pub struct Config {
     #[macro_config_default(Environment::new_or_prod())]
     pub environment: Environment,
 
+    /// Serve the internal RPC API from a local process. The generated local
+    /// stack enables it and supplies the leaf; `just run` and the base
+    /// compose stay HTTP-only. Deployed environments always serve it.
+    #[macro_config_default(false)]
+    pub local_internal_rpc_enabled: bool,
+
     /// Whether calendar events participate in search. Off by default so a
     /// deployed environment can carry the code before its calendar index has
     /// been created and backfilled — with this false, calendar events are

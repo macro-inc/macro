@@ -178,10 +178,12 @@ pub fn generate(
         }
         // Each service's own internal-RPC leaf: per container, so it wins
         // over the shared env file (Doppler and the boot stubs).
-        if let Some(credentials) = super::internal_rpc::RpcService::of_container(svc.compose_name)
-            .and_then(|service| internal_rpc.get(&service))
-        {
+        let rpc_service = super::internal_rpc::RpcService::of_container(svc.compose_name);
+        if let Some(credentials) = rpc_service.and_then(|service| internal_rpc.get(&service)) {
             environment.extend(credentials.env());
+            if rpc_service == Some(super::internal_rpc::RpcService::DocumentStorage) {
+                environment.push(("LOCAL_INTERNAL_RPC_ENABLED", "true"));
+            }
         }
         let pubsub_workers_env = microsoft_emulator::pubsub_workers_env(instance);
         if sidecars.outlook_emulator && svc.compose_name == microsoft_emulator::PUBSUB_WORKERS {

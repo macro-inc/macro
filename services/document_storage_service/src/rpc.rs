@@ -187,7 +187,7 @@ impl Cleanup for DssCleanup {
         let user = acting_user.clone().into_owned();
         let state = self.state.clone();
         self.run(async move {
-            let id = starter_docs::initialize(&state, &user, None)
+            let id = starter_docs::initialize_for_user(&state, &user)
                 .await
                 .map_err(|_| ErrorResponse {
                     code: ErrorCode::Internal,

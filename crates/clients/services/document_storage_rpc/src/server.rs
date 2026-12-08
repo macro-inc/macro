@@ -21,11 +21,10 @@ pub fn add_service<T: Cleanup<Error = ErrorResponse>>(
 ) -> ServerBuilder {
     let mut service = CleanupServer::new(Adapter(cleanup))
         .max_decoding_message_size(MAX_MESSAGE_BYTES)
-        .max_encoding_message_size(MAX_MESSAGE_BYTES);
+        .max_encoding_message_size(MAX_MESSAGE_BYTES)
+        .send_compressed(macro_rpc::COMPRESSION[0]);
     for encoding in macro_rpc::COMPRESSION {
-        service = service
-            .accept_compressed(encoding)
-            .send_compressed(encoding);
+        service = service.accept_compressed(encoding);
     }
     server
         .add_service(service)
@@ -42,7 +41,8 @@ impl CallerService {
         let (environment, service) = identity
             .strip_prefix("spiffe://macro.com/")?
             .split_once('/')?;
-        if environment.is_empty() {
+        // Each environment's CA limits which leaves can connect.
+        if !matches!(environment, "local" | "dev" | "prd") {
             return None;
         }
         match service {
@@ -52,7 +52,7 @@ impl CallerService {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Rpc {
     DeleteUserItems,
     PurgeOwnedEntity,
@@ -74,11 +74,12 @@ impl Rpc {
 /// Only the authentication service may select the user for account lifecycle
 /// operations or choose the entity and owner for team lifecycle operations.
 fn authorize<T>(request: &Request<T>, rpc: Rpc) -> Result<(), Status> {
-    let caller =
-        PeerIdentity::of(request).and_then(|peer| CallerService::from_identity(peer.as_str()));
+    let peer_san = PeerIdentity::of(request).map(PeerIdentity::as_str);
+    let caller = peer_san.and_then(CallerService::from_identity);
     if caller.is_some_and(|caller| rpc.allows(caller)) {
         return Ok(());
     }
+    tracing::warn!(?rpc, ?peer_san, "DSS RPC caller denied");
     Err(Status::permission_denied(
         "caller cannot perform this DSS operation",
     ))

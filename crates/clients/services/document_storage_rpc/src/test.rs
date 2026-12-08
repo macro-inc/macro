@@ -16,6 +16,7 @@ use crate::{
 
 const AUTH: &str = "spiffe://macro.com/dev/authentication-service";
 const USER: &str = "macro|user@example.com";
+const USER_WITHOUT_GUIDE: &str = "macro|other@example.com";
 const ID: Uuid = Uuid::from_u128(1);
 
 #[derive(Default)]
@@ -50,10 +51,12 @@ impl Cleanup for Storage {
         acting_user: &MacroUserIdStr<'_>,
     ) -> Result<Option<StarterGuide>, Self::Error> {
         self.0.lock().unwrap().push(format!("seed {acting_user}"));
-        Ok(Some(StarterGuide {
-            document_id: ID,
-            document_name: "Starter guide".to_owned(),
-        }))
+        Ok(
+            (acting_user.as_ref() != USER_WITHOUT_GUIDE).then(|| StarterGuide {
+                document_id: ID,
+                document_name: "Starter guide".to_owned(),
+            }),
+        )
     }
 }
 
@@ -114,13 +117,22 @@ async fn cleanup_preserves_arguments_and_outcomes_over_the_wire() {
             document_name: "Starter guide".to_owned()
         }),
     );
+    let user_without_guide = MacroUserIdStr::parse_from_str(USER_WITHOUT_GUIDE).unwrap();
+    assert_eq!(
+        client
+            .initialize_starter_docs(&user_without_guide)
+            .await
+            .unwrap(),
+        None,
+    );
     assert_eq!(
         *storage.0.lock().unwrap(),
         [
             format!("delete {USER}"),
             format!("purge Chat {ID} {ID}"),
             format!("vault {ID}"),
-            format!("seed {USER}")
+            format!("seed {USER}"),
+            format!("seed {USER_WITHOUT_GUIDE}"),
         ],
     );
 }
@@ -130,7 +142,12 @@ async fn every_method_refuses_an_unapproved_connection() {
     let storage = Arc::new(Storage::default());
     let user = MacroUserIdStr::parse_from_str(USER).unwrap();
 
-    for identity in [None, Some("spiffe://macro.com/dev/agent-harness-service")] {
+    for identity in [
+        None,
+        Some("spiffe://macro.com/dev/agent-harness-service"),
+        Some("spiffe://macro.com/staging/authentication-service"),
+        Some("spiffe://macro.com/dev/authentication-service/extra"),
+    ] {
         let client = DssRpcClient::over_channel(connect(storage.clone(), identity).await);
         let purge = OwnedEntityPurge {
             kind: OwnedEntityKind::Document,
@@ -164,6 +181,22 @@ async fn malformed_requests_are_refused_before_cleanup() {
                 kind: 999,
                 entity_id: ID.to_string(),
                 owner_principal: ID.to_string(),
+            })
+            .await
+            .unwrap_err(),
+        client
+            .purge_owned_entity(proto::PurgeOwnedEntityRequest {
+                kind: proto::OwnedEntityKind::Document.into(),
+                entity_id: "invalid".into(),
+                owner_principal: ID.to_string(),
+            })
+            .await
+            .unwrap_err(),
+        client
+            .purge_owned_entity(proto::PurgeOwnedEntityRequest {
+                kind: proto::OwnedEntityKind::Document.into(),
+                entity_id: ID.to_string(),
+                owner_principal: "invalid".into(),
             })
             .await
             .unwrap_err(),
