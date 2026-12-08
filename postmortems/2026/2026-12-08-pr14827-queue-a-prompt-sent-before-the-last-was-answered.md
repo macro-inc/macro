@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14827
 title: "fix(macrod): queue a prompt sent before the last one was answered"
 date: 2026-12-08
 area: "macrod"
@@ -10,14 +10,14 @@ paths:
   - "crates/ai/teammates/macrod/src/herdr/acp_agent.rs"
   - "crates/ai/teammates/macrod/src/herdr/acp_agent/permission/test.rs"
   - "crates/ai/teammates/macrod/src/herdr/acp_agent/test.rs"
-  - "postmortems/2026/2026-12-08-pr0-queue-a-prompt-sent-before-the-last-was-answered.md"
+  - "postmortems/2026/2026-12-08-pr14827-queue-a-prompt-sent-before-the-last-was-answered.md"
 severity: user-facing
 source: written
 ---
 
 # fix(macrod): queue a prompt sent before the last one was answered
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#14827](https://github.com/macro-inc/macro/pull/14827).
 
 ## Symptom
 
