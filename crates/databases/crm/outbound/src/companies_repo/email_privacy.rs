@@ -1035,7 +1035,12 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                             AND mul.primary_macro_id = $2
                       ) AS "is_connected!"
                FROM visible_shared vs
-               JOIN email_links l ON l.id = vs.link_id
+               CROSS JOIN LATERAL (
+                   SELECT id, email_address, macro_id
+                   FROM email_links
+                   WHERE id = vs.link_id
+                   OFFSET 0
+               ) l
                LEFT JOIN crm_email_consent c
                  ON c.team_id = $1 AND c.link_id = l.id
                 AND c.user_id = l.macro_id AND c.owner_kind = 'shared'

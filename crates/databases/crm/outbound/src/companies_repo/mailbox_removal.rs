@@ -1218,8 +1218,9 @@ async fn shared_mailboxes(
                (
                    SELECT s.link_id
                    FROM crm_contact_sources s
-                   WHERE s.team_id = $1
-                   ORDER BY s.link_id
+                   WHERE (s.team_id, s.link_id) >= ($1, '00000000-0000-0000-0000-000000000000'::uuid)
+                     AND s.team_id = $1
+                   ORDER BY s.team_id, s.link_id
                    LIMIT 1
                )
                UNION ALL
@@ -1228,8 +1229,9 @@ async fn shared_mailboxes(
                CROSS JOIN LATERAL (
                    SELECT s.link_id
                    FROM crm_contact_sources s
-                   WHERE s.team_id = $1 AND s.link_id > cur.link_id
-                   ORDER BY s.link_id
+                   WHERE (s.team_id, s.link_id) > ($1, cur.link_id)
+                     AND s.team_id = $1
+                   ORDER BY s.team_id, s.link_id
                    LIMIT 1
                ) next_link
            ),
