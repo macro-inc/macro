@@ -45,6 +45,7 @@ use crate::ask_user::{AskUser, AskUserContext};
 use agent_inmem_core::auto_model::{AutoModelSelector, DefaultAutoModel, JevAutoModel};
 use agent_inmem_core::engine::{AgentIdentity, ReplyDelivery, TurnEngine, TurnRequest};
 use agent_inmem_core::entity_routing::{EntityRoutingPolicy, NoEntityRouting};
+use agent_inmem_core::session_prompt::SessionPrompts;
 use agent_inmem_core::skill_routing::{NoSkillRouting, SessionSkills, SkillRoutingPolicy};
 use agent_inmem_core::tool_gate::{NativeToolGate, NativeToolVerdict, UngatedNativeTools};
 use agent_inmem_core::turn_docs::SessionDocs;
@@ -83,6 +84,7 @@ pub struct RigTurnEngine<Memory> {
     skill_routing: Arc<dyn SkillRoutingPolicy>,
     session_skills: Arc<SessionSkills>,
     session_docs: Arc<SessionDocs>,
+    session_prompts: Arc<SessionPrompts>,
     entity_routing: Arc<dyn EntityRoutingPolicy>,
     tool_context: ToolServiceContext,
     gate: Arc<dyn NativeToolGate>,
@@ -106,6 +108,7 @@ impl<Memory: MemoryService> RigTurnEngine<Memory> {
             skill_routing: Arc::new(NoSkillRouting),
             session_skills: Arc::new(SessionSkills::default()),
             session_docs: Arc::new(SessionDocs::default()),
+            session_prompts: Arc::new(SessionPrompts::default()),
             entity_routing: Arc::new(NoEntityRouting),
             tool_context,
             gate: Arc::new(UngatedNativeTools),
@@ -433,6 +436,7 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
         let skill_routing = Arc::clone(&self.skill_routing);
         let session_skills = Arc::clone(&self.session_skills);
         let session_docs = Arc::clone(&self.session_docs);
+        let session_prompts = Arc::clone(&self.session_prompts);
         let entity_routing = Arc::clone(&self.entity_routing);
         let tool_context = self.tool_context.clone();
         let gate = Arc::clone(&self.gate);
@@ -484,6 +488,7 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
                     routes,
                     sessions: &session_skills,
                     docs: &session_docs,
+                    prompts: &session_prompts,
                     entities: entities_routed,
                     gemini_4_client: gemini_4_client.as_ref(),
                 };
@@ -574,6 +579,7 @@ struct TurnRouting<'a> {
     routes: bool,
     sessions: &'a SessionSkills,
     docs: &'a SessionDocs,
+    prompts: &'a SessionPrompts,
     entities: bool,
 }
 
@@ -731,109 +737,117 @@ async fn drive_turn(
     // Chat's tools with the session's prompt: the user tools (`SendEmail`,
     // `CreateCalendarEvent`) defer to the user, and this runtime finishes
     // them in the turn through `reviewer`.
-    let (system_prompt, toolset, deferred, received_docs, loaded_skills) = if summarizing {
-        (
-            SystemPrompt::from(instructions.unwrap_or_default()),
-            Arc::new(AsyncToolCollection::<InMemToolContext>::new()),
-            Arc::from(Vec::new()),
-            Vec::new(),
-            Vec::new(),
-        )
-    } else {
-        let user_messages: Vec<String> = messages
-            .iter()
-            .filter(|message| message.role == agent_loop::types::Role::User)
-            .filter_map(|message| message.content.user_message_text())
-            .collect();
-        let requested = user_messages.last().cloned().unwrap_or_default();
-        // Docs and skills route on the same request, so a follow-up keeps what
-        // the conversation is using.
-        let request = cognition_core::RoutingRequest {
-            latest: &requested,
-            previous: user_messages.iter().rev().nth(1).map(String::as_str),
-        };
-        // Routed turns leave area guidance out of the prompt; the entities the
-        // request needs bring theirs, with their indexes, on the request.
-        // An unseen turn is routed the same way, unless its opener gave the
-        // documentation (see `routes_documentation`).
-        let routed = routing.entities;
-        let picks = routes_documentation(delivery, instructions.as_deref());
-        let docs = async {
-            if !picks {
-                return agent_code_mode_core::SelectedDocumentation::default();
-            }
-            agent_code_mode_core::select_documentation(
-                &owner,
-                request,
-                base_context.cognition_tool_context.service.as_ref(),
-                if routed || unseen {
-                    agent_code_mode_core::Guidance::Selected
-                } else {
-                    agent_code_mode_core::Guidance::Inline
-                },
-                &cancel,
-            )
-            .await
-        };
-        let loaded_skills = async {
-            if !routing.routes || unseen {
-                return Vec::new();
-            }
-            let selection = select_skills(
-                &base_context,
-                &owner,
-                request,
-                &routing.sessions.loaded_ids(session_id),
-                &cancel,
-            )
-            .await;
-            routing.sessions.add(
-                session_id,
-                user_messages.len().saturating_sub(1),
-                selection.loaded,
-            )
-        };
-        let (user_memory, sdk_docs, loaded_skills) =
-            tokio::join!(fetch_user_memory(memory, &owner), docs, loaded_skills);
-        let mut prompt = system_prompt(
-            if routed {
-                &native_tools.routed_prompt
-            } else {
-                &native_tools.prompt
-            },
-            session_id,
-            delivery,
-            identity.as_ref(),
-            instructions.as_deref(),
-            user_memory.as_deref(),
-        );
-        let latest_request = user_messages.len().checked_sub(1);
-        let received_docs = routing.docs.add(session_id, &user_messages, sdk_docs);
-        // What this request carries: the parts of its selection no earlier
-        // request holds.
-        let sent = received_docs
-            .iter()
-            .find(|(request, _)| Some(*request) == latest_request)
-            .map_or("", |(_, docs)| docs.as_str());
-        prompt.record(PromptSection::SdkDocs, sent);
-        if unseen {
+    // A conversation's memory joins its prompt once the session has frozen
+    // what its prompt says (see `session_prompt`); a summary reads none.
+    let (mut system_prompt, toolset, deferred, received_docs, loaded_skills, conversation) =
+        if summarizing {
             (
-                prompt,
-                Arc::clone(&native_tools.unseen),
+                SystemPrompt::from(instructions.unwrap_or_default()),
+                Arc::new(AsyncToolCollection::<InMemToolContext>::new()),
                 Arc::from(Vec::new()),
-                received_docs,
-                loaded_skills,
+                Vec::new(),
+                Vec::new(),
+                None,
             )
         } else {
-            (
-                prompt,
-                native_tools.for_turn(user_input.is_some()),
-                Arc::clone(&native_tools.deferred),
-                received_docs,
-                loaded_skills,
-            )
-        }
-    };
+            let user_messages: Vec<String> = messages
+                .iter()
+                .filter(|message| message.role == agent_loop::types::Role::User)
+                .filter_map(|message| message.content.user_message_text())
+                .collect();
+            let requested = user_messages.last().cloned().unwrap_or_default();
+            // Docs and skills route on the same request, so a follow-up keeps what
+            // the conversation is using.
+            let request = cognition_core::RoutingRequest {
+                latest: &requested,
+                previous: user_messages.iter().rev().nth(1).map(String::as_str),
+            };
+            // Routed turns leave area guidance out of the prompt; the entities the
+            // request needs bring theirs, with their indexes, on the request.
+            // An unseen turn is routed the same way, unless its opener gave the
+            // documentation (see `routes_documentation`).
+            let routed = routing.entities;
+            let picks = routes_documentation(delivery, instructions.as_deref());
+            let docs = async {
+                if !picks {
+                    return agent_code_mode_core::SelectedDocumentation::default();
+                }
+                agent_code_mode_core::select_documentation(
+                    &owner,
+                    request,
+                    base_context.cognition_tool_context.service.as_ref(),
+                    if routed || unseen {
+                        agent_code_mode_core::Guidance::Selected
+                    } else {
+                        agent_code_mode_core::Guidance::Inline
+                    },
+                    &cancel,
+                )
+                .await
+            };
+            let loaded_skills = async {
+                if !routing.routes || unseen {
+                    return Vec::new();
+                }
+                let selection = select_skills(
+                    &base_context,
+                    &owner,
+                    request,
+                    &routing.sessions.loaded_ids(session_id),
+                    &cancel,
+                )
+                .await;
+                routing.sessions.add(
+                    session_id,
+                    user_messages.len().saturating_sub(1),
+                    selection.loaded,
+                )
+            };
+            let (user_memory, sdk_docs, loaded_skills) =
+                tokio::join!(fetch_user_memory(memory, &owner), docs, loaded_skills);
+            let mut prompt = system_prompt(
+                if routed {
+                    &native_tools.routed_prompt
+                } else {
+                    &native_tools.prompt
+                },
+                session_id,
+                delivery,
+                identity.as_ref(),
+                instructions.as_deref(),
+                // Joins once the session has frozen it, below.
+                None,
+            );
+            let latest_request = user_messages.len().checked_sub(1);
+            let received_docs = routing.docs.add(session_id, &user_messages, sdk_docs);
+            // What this request carries: the parts of its selection no earlier
+            // request holds.
+            let sent = received_docs
+                .iter()
+                .find(|(request, _)| Some(*request) == latest_request)
+                .map_or("", |(_, docs)| docs.as_str());
+            prompt.record(PromptSection::SdkDocs, sent);
+            let conversation = Some((user_messages, user_memory));
+            if unseen {
+                (
+                    prompt,
+                    Arc::clone(&native_tools.unseen),
+                    Arc::from(Vec::new()),
+                    received_docs,
+                    loaded_skills,
+                    conversation,
+                )
+            } else {
+                (
+                    prompt,
+                    native_tools.for_turn(user_input.is_some()),
+                    Arc::clone(&native_tools.deferred),
+                    received_docs,
+                    loaded_skills,
+                    conversation,
+                )
+            }
+        };
     // Carry the feature on the context so AI calls made by tools are attributed to it,
     // and record whatever the tools spend as part of this session.
     let mut tool_context = base_context.clone();
@@ -976,6 +990,24 @@ async fn drive_turn(
         reviewed_tools,
         remote,
     });
+    // The memory and integrations the session's prompt began with stay in
+    // it; a change since rides on the request that first saw it.
+    let prompt_updates = match conversation {
+        Some((user_messages, user_memory)) => {
+            let frozen = routing.prompts.freeze(
+                session_id,
+                &user_messages,
+                agent_inmem_core::session_prompt::PromptFacts {
+                    memory: user_memory,
+                    integrations: toolset.searchable_toolset_names(),
+                },
+            );
+            push_memory(&mut system_prompt, frozen.facts.memory.as_deref());
+            agent_loop = agent_loop.with_connected_integrations(frozen.facts.integrations);
+            frozen.updates
+        }
+        None => Vec::new(),
+    };
     let session = agent_loop
         .session(toolset, Arc::new(tool_context), system_prompt, loop_usage)
         .await;
@@ -997,6 +1029,7 @@ async fn drive_turn(
     let mut messages = messages;
     agent_inmem_core::turn_docs::inject(&mut messages, &received_docs);
     agent_inmem_core::skill_routing::inject(&mut messages, &loaded_skills);
+    agent_inmem_core::turn_docs::inject(&mut messages, &prompt_updates);
     // Earlier turns read as their requests did, reasoning included, when
     // the model that wrote them serves this one too.
     let rig_messages =
@@ -1225,13 +1258,19 @@ fn system_prompt(
             &format!("\n{}", opener::NOT_OPENED),
         );
     }
+    push_memory(&mut prompt, user_memory);
+    prompt
+}
+
+/// Close the prompt with the owner's memory, after the instructions so a
+/// remembered fact is never read as an instruction.
+fn push_memory(prompt: &mut SystemPrompt, user_memory: Option<&str>) {
     if let Some(memory) = user_memory {
         prompt.push(
             PromptSection::Memory,
             &format!("\n<user_memory>\n{memory}\n</user_memory>"),
         );
     }
-    prompt
 }
 
 /// Whether a session's replies may open with the fast model's line, as far

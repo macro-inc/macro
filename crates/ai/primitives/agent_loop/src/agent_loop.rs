@@ -56,6 +56,8 @@ pub struct AgentLoop {
     /// A router bound to the agent's own key or the dedicated Gemini 4 client.
     router: Option<ModelRouter<MeteredHttpClient>>,
     gemini_replay: Option<crate::GeminiReplaySession>,
+    /// See [`Self::with_connected_integrations`].
+    connected_integrations: Option<Vec<String>>,
 }
 
 impl AgentLoop {
@@ -83,6 +85,7 @@ impl AgentLoop {
             stream_tool_calls: false,
             router: None,
             gemini_replay: None,
+            connected_integrations: None,
         }
     }
 
@@ -100,6 +103,15 @@ impl AgentLoop {
         router.route(&self.model)?;
         self.router = Some(router);
         Ok(self)
+    }
+
+    /// Name `names` as the connected integrations in the system prompt,
+    /// instead of the toolset's current ones. A session pins the list it
+    /// started with, since a prompt that changes between turns makes the
+    /// provider write the whole conversation to its cache again.
+    pub fn with_connected_integrations(mut self, names: Vec<String>) -> Self {
+        self.connected_integrations = Some(names);
+        self
     }
 
     /// Run a Gemini model's calls through private signature replay, on the
@@ -445,7 +457,11 @@ impl AgentLoop {
         // Tell the model which connected integrations it can reach via tool
         // search. The toolset names are the dynamic data injected here; the
         // section is omitted when nothing is connected.
-        if let Some(section) = crate::connected_toolsets::render(&searchable_toolset_names) {
+        let connected = self
+            .connected_integrations
+            .as_deref()
+            .unwrap_or(&searchable_toolset_names);
+        if let Some(section) = crate::connected_toolsets::render(connected) {
             system_prompt.push(
                 PromptSection::ConnectedIntegrations,
                 &format!("\n\n{section}"),

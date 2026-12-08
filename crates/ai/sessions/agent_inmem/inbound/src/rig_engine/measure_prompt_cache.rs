@@ -113,20 +113,27 @@ async fn turn(
         role: agent_loop::types::Role::User,
         attachments: None,
     }];
-    send(native, model, system_prompt, &messages).await.0
+    send(native, model, system_prompt, &messages, &[])
+        .await
+        .calls
 }
 
-/// Sends `messages` as one turn, returning each model call's (input, cache
-/// read, cache write) and the parts the turn persists.
+/// What one turn sent: each model call's (input, cache read, cache write),
+/// the parts it persists, and its model rounds.
+struct Sent {
+    calls: Vec<(u64, u64, u64)>,
+    parts: Vec<agent_loop::types::AssistantMessagePart>,
+    rounds: Option<agent_loop::AssistantRounds>,
+}
+
+/// Sends `messages` as one turn, replaying `rounds` as production does.
 async fn send(
     native: &NativeTools,
     model: &str,
     system_prompt: SystemPrompt,
     messages: &[agent_loop::types::ChatMessage],
-) -> (
-    Vec<(u64, u64, u64)>,
-    Vec<agent_loop::types::AssistantMessagePart>,
-) {
+    rounds: &[(usize, agent_loop::AssistantRounds)],
+) -> Sent {
     let tools: Arc<dyn AiToolSet<InMemToolContext> + Send + Sync> = Arc::new(DeferredToolSet::new(
         native.for_turn(false),
         Arc::clone(&native.deferred),
@@ -135,7 +142,7 @@ async fn send(
     let usage = UsageContext::new(AiFeature::AgentSession, user);
     let recorded = Arc::new(RecordedUsage::default());
     let metering = agent_loop::MeteringContext::tracking_only(recorded.clone(), usage.clone());
-    let parts = metering
+    let (parts, turn_rounds) = metering
         .scope(async {
             let mut session = AgentLoop::new(Arc::new(ai_usage_core::NoOpUsageRecorder))
                 .with_model(model)
@@ -147,14 +154,20 @@ async fn send(
                 )
                 .await;
             let mut stream = session
-                .send_message(agent_loop::to_rig_messages(messages))
+                .send_message(agent_loop::to_rig_messages_replaying(
+                    messages,
+                    &agent_loop::ToolResultLimit::default(),
+                    model,
+                    rounds,
+                ))
                 .await
                 .unwrap();
             let mut accumulator = agent_loop::StreamAccumulator::new();
             while let Some(part) = stream.next().await {
                 accumulator.push(part.unwrap());
             }
-            accumulator.into_parts()
+            let rounds = accumulator.rounds();
+            (accumulator.into_parts(), rounds)
         })
         .await;
     let calls = recorded
@@ -169,7 +182,11 @@ async fn send(
             other => panic!("unreported usage: {other:?}"),
         })
         .collect();
-    (calls, parts)
+    Sent {
+        calls,
+        parts,
+        rounds: turn_rounds,
+    }
 }
 
 fn print(label: &str, calls: &[(u64, u64, u64)]) {
@@ -242,21 +259,28 @@ async fn measure_sessions(model: &str) {
 
 /// Three turns of one code-mode session, each replaying the persisted
 /// history the way production does, with SDK documentation that differs per
-/// turn on each request. Turns 2 and 3 should read most of their input from
-/// the cache.
+/// turn on each request, and the owner's memory changing before turn 2.
+/// Runs the session twice: as turns ran before the replay fixes (reasoning
+/// dropped, memory rebuilt into the system prompt every turn), then as they
+/// run now (rounds and reasoning replayed, the prompt frozen and the change
+/// told on turn 2's request). Turns 2 and 3 should read most of their input
+/// from the cache.
 #[tokio::test]
 #[ignore = "calls the Anthropic API; run under doppler with --nocapture"]
 async fn measure_prompt_cache_turns() {
-    measure_turns(ANTHROPIC_MODEL).await;
+    measure_turns(ANTHROPIC_MODEL, false).await;
+    measure_turns(ANTHROPIC_MODEL, true).await;
 }
 
 #[tokio::test]
 #[ignore = "calls the OpenAI API; run under doppler with --nocapture"]
 async fn measure_openai_prompt_cache_turns() {
-    measure_turns(OPENAI_MODEL).await;
+    measure_turns(OPENAI_MODEL, false).await;
+    measure_turns(OPENAI_MODEL, true).await;
 }
 
-async fn measure_turns(model: &str) {
+async fn measure_turns(model: &str, fixed: bool) {
+    let label = if fixed { "fixed" } else { "before" };
     let native = NativeTools::new();
     let run = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -270,17 +294,25 @@ async fn measure_turns(model: &str) {
     };
     let session_id = agent_session_core::model::AgentSessionId::new();
     let session_docs = agent_inmem_core::turn_docs::SessionDocs::default();
+    let session_prompts = agent_inmem_core::session_prompt::SessionPrompts::default();
     let prompts = [
         "Call ExecuteCode once with source `export async function main() { return {data: 1}; }`. \
          After it answers, reply with the single word done.",
         "Reply with the single word hi. Do not call any tool.",
         "Reply with the single word bye. Do not call any tool.",
     ];
+    // The owner's memory, which changes between turns 1 and 2.
+    let memories = [
+        "Prefers short answers.",
+        "Prefers short answers. Works in Rust.",
+        "Prefers short answers. Works in Rust.",
+    ];
     // A long first request stands in for the history a real session carries
     // into its later turns.
-    let history = "The quarterly plan covers documents, tasks and email threads.\n".repeat(2000);
+    let history = "The quarterly plan covers documents, tasks and email threads.\n".repeat(1000);
     let mut messages: Vec<agent_loop::types::ChatMessage> = Vec::new();
     let mut requests: Vec<String> = Vec::new();
+    let mut rounds: Vec<(usize, agent_loop::AssistantRounds)> = Vec::new();
     for (index, prompt) in prompts.iter().enumerate() {
         let prompt = if index == 0 {
             format!("{history}{prompt}")
@@ -297,14 +329,6 @@ async fn measure_turns(model: &str) {
                     .repeat(60 * (index + 1))
             )],
         };
-        let system_prompt = system_prompt(
-            &native.prompt,
-            session_id,
-            ReplyDelivery::Streamed,
-            Some(&identity),
-            None,
-            None,
-        );
         requests.push(prompt.clone());
         messages.push(agent_loop::types::ChatMessage {
             content: agent_loop::types::ChatMessageContent::Text(prompt),
@@ -312,6 +336,27 @@ async fn measure_turns(model: &str) {
             attachments: None,
         });
         let received = session_docs.add(session_id, &requests, sdk_docs);
+        let (memory, updates) = if fixed {
+            let frozen = session_prompts.freeze(
+                session_id,
+                &requests,
+                agent_inmem_core::session_prompt::PromptFacts {
+                    memory: Some(memories[index].to_owned()),
+                    integrations: Vec::new(),
+                },
+            );
+            (frozen.facts.memory, frozen.updates)
+        } else {
+            (Some(memories[index].to_owned()), Vec::new())
+        };
+        let system_prompt = system_prompt(
+            &native.prompt,
+            session_id,
+            ReplyDelivery::Streamed,
+            Some(&identity),
+            None,
+            memory.as_deref(),
+        );
         // The model's copy, as each turn rebuilds it from the log.
         let mut model_copy: Vec<agent_loop::types::ChatMessage> = messages
             .iter()
@@ -322,18 +367,22 @@ async fn measure_turns(model: &str) {
             })
             .collect();
         agent_inmem_core::turn_docs::inject(&mut model_copy, &received);
-        let (calls, parts) = send(&native, model, system_prompt, &model_copy).await;
-        print(&format!("turn {}", index + 1), &calls);
+        agent_inmem_core::turn_docs::inject(&mut model_copy, &updates);
+        let sent = send(&native, model, system_prompt, &model_copy, &rounds).await;
+        print(&format!("{label} turn {}", index + 1), &sent.calls);
         if index > 0 {
-            let (input, read, write) = calls[0];
+            let (input, read, write) = sent.calls[0];
             println!(
-                "turn {} first call: {}% of input read from cache",
+                "{label} turn {} first call: {}% of input read from cache",
                 index + 1,
                 read * 100 / (input + read + write)
             );
         }
+        if fixed && let Some(turn_rounds) = sent.rounds {
+            rounds.push((messages.len(), turn_rounds));
+        }
         messages.push(agent_loop::types::ChatMessage {
-            content: agent_loop::types::ChatMessageContent::AssistantMessageParts(parts),
+            content: agent_loop::types::ChatMessageContent::AssistantMessageParts(sent.parts),
             role: agent_loop::types::Role::Assistant,
             attachments: None,
         });

@@ -41,6 +41,7 @@ pub mod model_options;
 pub mod models;
 pub mod replay;
 pub mod session;
+pub mod session_prompt;
 /// Which of the user's skills a turn loads on its own, and where they sit.
 pub mod skill_routing;
 /// Whether one of Macro's own tools may run in this turn.

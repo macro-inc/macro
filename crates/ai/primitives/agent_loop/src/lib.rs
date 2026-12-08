@@ -31,6 +31,7 @@ pub use assistant_rounds::{AssistantRounds, ModelRound};
 pub use completion::{
     complete, complete_about_image, complete_with_history, complete_with_history_and_params,
 };
+pub use connected_toolsets::render as render_connected_integrations;
 pub use convert::{
     merge_consecutive_parts, to_rig_messages, to_rig_messages_limited, to_rig_messages_replaying,
 };

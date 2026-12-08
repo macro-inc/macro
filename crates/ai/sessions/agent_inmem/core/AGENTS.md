@@ -16,6 +16,7 @@ The domain: models, ports and services. No I/O. Family guide: [`agent_inmem`](..
 - `models`: Models this runtime advertises, including routed Fireworks and Gemini ids.
 - `replay`: Rebuilding a session's model-facing conversation from its durable log.
 - `session`: Per-session conversational state, held in memory.
+- `session_prompt`: The memory and integrations a session's system prompt keeps while it runs.
 - `skill_routing`: Which of the user's skills a turn loads on its own, and where they sit.
 - `tool_gate`: Whether one of Macro's own tools may run in this turn.
 - also: `tool_mode`, `tool_stream`, `turn_docs`, `user_input`
