@@ -472,8 +472,12 @@ pub async fn update_search_with_raw_document(
         FileType::Pdf | FileType::Docx => {
             #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
             {
+                let span = tracing::Span::current();
                 let Some(pages_content) =
-                    parse_pdf_pages(content).context("unable to parse pdf")?
+                    tokio::task::spawn_blocking(move || span.in_scope(|| parse_pdf_pages(content)))
+                        .await
+                        .context("the pdf parser failed")?
+                        .context("unable to parse pdf")?
                 else {
                     return update_search_with_unreadable_file(
                         opensearch_client,

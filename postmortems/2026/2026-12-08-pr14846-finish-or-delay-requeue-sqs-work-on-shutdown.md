@@ -9,6 +9,7 @@ paths:
   - "services/search_processing_service/README.md"
   - "services/search_processing_service/src/main.rs"
   - "services/search_processing_service/src/process/context.rs"
+  - "services/search_processing_service/src/process/document/raw_document.rs"
   - "services/search_processing_service/src/process/worker.rs"
   - "services/search_processing_service/src/process/worker/test.rs"
 severity: user-facing
@@ -29,7 +30,7 @@ When `search_processing_service` scaled in on ECS, updates arriving on `search-e
 
 ## Fix
 
-Pinned one shared `StopDeadline` across all SQS workers on `SIGTERM` (via a lightweight watcher task in `run_search_processing_workers`) and kept processing batches whose in-flight `ReceiveMessage` answered after `SIGTERM` until `DRAIN_GRACE` (5 s) elapses (`STOPPED_RECEIVE_GRACE = 3 s < DRAIN_GRACE`), so fast updates finish and delete cleanly without spending extra receives. Replaced all `ChangeMessageVisibility(0)` shutdown hand-backs with `hand_back_on_stop`: any message still unfinished at `DRAIN_GRACE` (or arriving past it) is re-sent as a fresh copy with `DelaySeconds = 15` (strictly past ECS's 10 s `stopTimeout`) and an incremented `macro_shutdown_requeues` attribute (capped at SQS's 10-attribute limit), and the interrupted original is deleted only after the replacement send succeeds, all within one shared 3 s budget (2 s send timeout, remainder to delete). Once a message reaches `MAX_SHUTDOWN_REQUEUES = 3` or if the replacement send fails, it is left untouched for its visibility timeout (never visibility 0) so hanging messages still follow normal redrive.
+Pinned one shared `StopDeadline` across all SQS workers on `SIGTERM` (via a lightweight watcher task in `run_search_processing_workers`) and kept processing batches whose in-flight `ReceiveMessage` answered after `SIGTERM` until `DRAIN_GRACE` (5 s) elapses (`STOPPED_RECEIVE_GRACE = 3 s < DRAIN_GRACE`), so fast updates finish and delete cleanly without spending extra receives. Offloaded synchronous `parse_pdf_pages` extraction in `src/process/document/raw_document.rs` onto Tokio's blocking pool (`spawn_blocking`) so PDF parsing or PDFium's internal lock cannot block the worker task from polling `DRAIN_GRACE` or sibling batch items. Replaced all `ChangeMessageVisibility(0)` shutdown hand-backs with `hand_back_on_stop`: any message still unfinished at `DRAIN_GRACE` (or arriving past it) is re-sent as a fresh copy with `DelaySeconds = 15` (strictly past ECS's 10 s `stopTimeout`) and an incremented `macro_shutdown_requeues` attribute (capped at SQS's 10-attribute limit), followed by a best-effort delete of the interrupted original delivery within one shared 3 s budget (2 s send timeout, remainder to delete; if the delete fails or times out, the replacement is still delivered while the original may later redeliver or dead-letter on its visibility timeout). Once a message reaches `MAX_SHUTDOWN_REQUEUES = 3` or if the replacement send fails, it is left untouched for its visibility timeout (never visibility 0) so hanging messages still follow normal redrive.
 
 ## How it was found
 

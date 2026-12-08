@@ -652,8 +652,11 @@ enum Supervised<T> {
     /// message returns once its visibility lapses.
     TimedOut,
     /// Still running at [`DRAIN_GRACE`] after a stop (or arrived after the
-    /// drain grace already elapsed); re-sent with a delay and fresh receive
-    /// count, and the interrupted delivery deleted.
+    /// drain grace already elapsed); confirms the delayed replacement copy was
+    /// enqueued with a fresh receive count. Deleting the interrupted original
+    /// is best-effort within the remaining requeue budget — if the delete fails
+    /// or times out, the undeleted original may later redeliver or dead-letter
+    /// once its visibility timeout lapses.
     Requeued,
     /// Still running at [`DRAIN_GRACE`] after a stop, but could not be requeued
     /// (requeue cap reached or SQS send failed); left untouched for its
