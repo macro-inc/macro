@@ -114,6 +114,7 @@ fn sort_keys() -> Vec<SortKey> {
                 },
                 direction,
                 secondary: token("updated-at"),
+                index: None,
             });
         }
         // Option 4 has no rank, as a deleted option has none.
@@ -125,6 +126,7 @@ fn sort_keys() -> Vec<SortKey> {
                 },
                 direction,
                 secondary: token("updated-at"),
+                index: None,
             });
         }
     }

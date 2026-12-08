@@ -89,6 +89,7 @@ impl PropertySort {
             primary,
             direction,
             secondary: vocabulary::updated_at(),
+            index: None,
         })
     }
 }

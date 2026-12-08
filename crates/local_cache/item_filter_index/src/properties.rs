@@ -2,7 +2,10 @@
 //! Property snapshots are versioned independently of the immutable server capsules.
 
 use super::*;
-use predicate_index::{ExactFact, IntegerFact};
+use predicate_index::{
+    ExactFact, IndexDocument, IntegerFact, OptimisticUncertainty, SortKeyIndex, SortKeyIndexScope,
+    SortKeyOption, SortKeyWalk, pack_sort_key,
+};
 
 /// Select-option posting for one property definition (status, priority or tags).
 pub fn select_attribute(definition: Uuid) -> Token {
@@ -113,6 +116,262 @@ pub fn date_sort_fence(definition: Uuid) -> PredicateExpr {
             ))))),
         )),
     )
+}
+
+/// Due date: one of the date definitions whose sorts read the sort index.
+pub const DUE_DATE: Uuid = Uuid::from_u128(0x0000_0001_0000_0000_0000_0000_0000_0004);
+/// Start date: the other date definition whose sorts read the sort index.
+pub const START_DATE: Uuid = Uuid::from_u128(0x0000_0001_0000_0000_0000_0000_0000_0015);
+/// Status: one of the option definitions whose sorts read the sort index.
+pub const STATUS: Uuid = Uuid::from_u128(0x0000_0001_0000_0000_0000_0000_0000_0002);
+/// Priority: the other option definition whose sorts read the sort index.
+pub const PRIORITY: Uuid = Uuid::from_u128(0x0000_0001_0000_0000_0000_0000_0000_0003);
+
+/// The task date definitions the sort index holds (the system due and start
+/// dates). Sorts by any other date definition compute their key per match.
+pub const INDEXED_DATE_DEFINITIONS: [Uuid; 2] = [DUE_DATE, START_DATE];
+/// The task option definitions the sort index holds (system status and
+/// priority).
+pub const INDEXED_OPTION_DEFINITIONS: [Uuid; 2] = [STATUS, PRIORITY];
+
+/// Every sort index fact's attribute starts with this.
+const SORT_INDEX_PREFIX: &str = "psort-";
+
+/// The sort index fact of a task's `definition` date in `direction`: the
+/// date at offset zero and the task's update time, packed as
+/// [`predicate_index::SortKey::value`] packs them, a missing date included.
+pub fn sort_index_date_attribute(definition: Uuid, direction: SortDirection) -> Token {
+    let side = match direction {
+        SortDirection::Asc => 'a',
+        SortDirection::Desc => 'd',
+    };
+    Token::new(format!("{SORT_INDEX_PREFIX}{side}:{definition}"))
+        .expect("UUID attribute is bounded")
+}
+
+/// The sort index fact a task with `option` of `definition` holds: its
+/// update time packed as rank zero, so the option's tasks read in update
+/// order.
+pub fn sort_index_option_attribute(definition: Uuid, option: Uuid) -> Token {
+    Token::new(format!("{SORT_INDEX_PREFIX}o:{definition}:{option}"))
+        .expect("UUID attribute is bounded")
+}
+
+/// Exact fact on a task whose date facts of a definition (the value: its 16
+/// bytes) may be stale, so the sort index holds none for it: its document
+/// lacks [`document_date_facts_marker`], or has a row of the definition
+/// without [`date_facts_marker`]. Date sorts on it read the sort index only
+/// while no document has it.
+pub fn sort_index_unproven_attribute() -> Token {
+    Token::new(format!("{SORT_INDEX_PREFIX}u")).expect("attribute is bounded")
+}
+
+/// [`sort_index_unproven_attribute`] for `definition`.
+pub fn sort_index_unproven(definition: Uuid) -> ExactFact {
+    ExactFact {
+        attribute: sort_index_unproven_attribute(),
+        value: ExactValue::new(definition.as_bytes()).expect("UUID value is bounded"),
+    }
+}
+
+/// Whether an attribute is a sort index fact.
+pub fn is_sort_index_attribute(attribute: &Token) -> bool {
+    attribute.as_str().starts_with(SORT_INDEX_PREFIX)
+}
+
+/// The documents the sort index covers: tasks of the current Soup profile.
+pub fn sort_index_scope() -> SortKeyIndexScope {
+    SortKeyIndexScope {
+        partition: vocabulary::document_partition(),
+        required: (
+            vocabulary::document_sub_type(),
+            ExactValue::utf8("task").expect("sub-type is bounded"),
+        ),
+    }
+}
+
+/// The sort index a date sort of `definition` reads, `None` for a
+/// definition it does not hold.
+pub fn date_sort_index(definition: Uuid, direction: SortDirection) -> Option<SortKeyIndex> {
+    INDEXED_DATE_DEFINITIONS
+        .contains(&definition)
+        .then(|| SortKeyIndex {
+            scope: sort_index_scope(),
+            walk: SortKeyWalk::Date {
+                attribute: sort_index_date_attribute(definition, direction),
+            },
+        })
+}
+
+/// The sort index an option sort of `definition` reads, for these options,
+/// `None` for a definition it does not hold.
+pub fn option_sort_index(definition: Uuid, options: &[Uuid]) -> Option<SortKeyIndex> {
+    INDEXED_OPTION_DEFINITIONS
+        .contains(&definition)
+        .then(|| SortKeyIndex {
+            scope: sort_index_scope(),
+            walk: SortKeyWalk::Options {
+                options: options
+                    .iter()
+                    .map(|option| SortKeyOption {
+                        value: ExactValue::new(option.as_bytes()).expect("UUID value is bounded"),
+                        attribute: sort_index_option_attribute(definition, *option),
+                    })
+                    .collect(),
+            },
+        })
+}
+
+fn is_indexed_task(document: &IndexDocument) -> bool {
+    let scope = sort_index_scope();
+    document.profile == vocabulary::profile_v6()
+        && document.partition == scope.partition
+        && document
+            .exact_facts
+            .iter()
+            .any(|fact| fact.attribute == scope.required.0 && fact.value == scope.required.1)
+}
+
+/// The sort index facts a document's other facts give: none for a document
+/// outside [`sort_index_scope`].
+fn sort_index_facts(document: &IndexDocument) -> (Vec<IntegerFact>, Vec<ExactFact>) {
+    let mut sorts = Vec::new();
+    let mut exact = Vec::new();
+    if !is_indexed_task(document) {
+        return (sorts, exact);
+    }
+    let sort_fact = |attribute: &Token| {
+        document
+            .sort_facts
+            .iter()
+            .find(|fact| &fact.attribute == attribute)
+            .map(|fact| fact.value)
+    };
+    let has_exact = |fact: &ExactFact| document.exact_facts.contains(fact);
+    let updated = sort_fact(&vocabulary::updated_at());
+    let current = has_exact(&document_date_facts_marker());
+    for definition in INDEXED_DATE_DEFINITIONS {
+        let row = row_attribute(definition);
+        let has_row = document
+            .exact_facts
+            .iter()
+            .any(|fact| fact.attribute == row && fact.value != date_facts_marker(definition).value);
+        if !current || (has_row && !has_exact(&date_facts_marker(definition))) {
+            exact.push(sort_index_unproven(definition));
+            continue;
+        }
+        // As `SortKey::primary` reads it at offset zero: a timed value before
+        // a whole day.
+        let primary = sort_fact(&date_instant_attribute(definition))
+            .or_else(|| sort_fact(&date_day_attribute(definition)))
+            .map(|micros| micros.div_euclid(60_000_000));
+        for direction in [SortDirection::Asc, SortDirection::Desc] {
+            sorts.push(IntegerFact {
+                attribute: sort_index_date_attribute(definition, direction),
+                value: pack_sort_key(primary, direction, updated),
+            });
+        }
+    }
+    for definition in INDEXED_OPTION_DEFINITIONS {
+        let select = select_attribute(definition);
+        for fact in document
+            .exact_facts
+            .iter()
+            .filter(|fact| fact.attribute == select)
+        {
+            let Ok(option) = Uuid::from_slice(fact.value.as_bytes()) else {
+                continue;
+            };
+            sorts.push(IntegerFact {
+                attribute: sort_index_option_attribute(definition, option),
+                value: pack_sort_key(Some(0), SortDirection::Asc, updated),
+            });
+        }
+    }
+    (sorts, exact)
+}
+
+/// Replace a document's sort index facts with the ones its other facts
+/// give, returning whether that changed it. Every composed document passes
+/// through here (`cache_core`'s `derive_sort_facts`), so a projection, an
+/// optimistic patch and the backfill all write the same facts.
+pub fn derive_sort_index(document: &mut IndexDocument) -> bool {
+    let (sorts, exact) = sort_index_facts(document);
+    let held_sorts = document
+        .sort_facts
+        .iter()
+        .filter(|fact| is_sort_index_attribute(&fact.attribute))
+        .cloned()
+        .collect::<Vec<_>>();
+    let held_exact = document
+        .exact_facts
+        .iter()
+        .filter(|fact| is_sort_index_attribute(&fact.attribute))
+        .cloned()
+        .collect::<Vec<_>>();
+    let mut wanted_sorts = sorts.clone();
+    wanted_sorts.sort();
+    let mut wanted_exact = exact.clone();
+    wanted_exact.sort();
+    let mut sorted_held_sorts = held_sorts;
+    sorted_held_sorts.sort();
+    let mut sorted_held_exact = held_exact;
+    sorted_held_exact.sort();
+    if sorted_held_sorts == wanted_sorts && sorted_held_exact == wanted_exact {
+        return false;
+    }
+    document
+        .sort_facts
+        .retain(|fact| !is_sort_index_attribute(&fact.attribute));
+    document
+        .exact_facts
+        .retain(|fact| !is_sort_index_attribute(&fact.attribute));
+    document.sort_facts.extend(sorts);
+    document.exact_facts.extend(exact);
+    document.canonicalize();
+    true
+}
+
+/// A shadow's sort index facts are as uncertain as the facts they come from:
+/// its update time, date facts and markers, and options. A query that reads
+/// them depends on those sources too (`SortKey::attributes`), so this keeps
+/// the stored uncertainty truthful rather than deciding membership.
+pub fn sort_index_uncertainty(document: &IndexDocument, uncertainty: &mut OptimisticUncertainty) {
+    let mut derived = vec![sort_index_unproven_attribute()];
+    let mut sources = vec![
+        vocabulary::updated_at(),
+        vocabulary::document_sub_type(),
+        document_date_facts_marker().attribute,
+    ];
+    for definition in INDEXED_DATE_DEFINITIONS {
+        derived.push(sort_index_date_attribute(definition, SortDirection::Asc));
+        derived.push(sort_index_date_attribute(definition, SortDirection::Desc));
+        sources.extend([
+            row_attribute(definition),
+            date_instant_attribute(definition),
+            date_day_attribute(definition),
+        ]);
+    }
+    for definition in INDEXED_OPTION_DEFINITIONS {
+        sources.push(select_attribute(definition));
+        let select = select_attribute(definition);
+        derived.extend(
+            document
+                .exact_facts
+                .iter()
+                .filter(|fact| fact.attribute == select)
+                .filter_map(|fact| Uuid::from_slice(fact.value.as_bytes()).ok())
+                .map(|option| sort_index_option_attribute(definition, option)),
+        );
+    }
+    if sources
+        .iter()
+        .any(|attribute| uncertainty.affects(attribute))
+    {
+        uncertainty.mark(&derived);
+    } else {
+        uncertainty.clear(derived);
+    }
 }
 
 /// Whether a sort fact belongs to this property projection family.

@@ -16,8 +16,8 @@ mod test;
 
 pub use sort_key::{
     MAX_SORT_KEY_OFFSET_MINUTES, MAX_SORT_KEY_RANKS, SORT_KEY_MISSING_PRIMARY,
-    SORT_KEY_PRIMARY_LIMIT, SORT_KEY_SECONDARY_BITS, SORT_KEY_SECONDARY_MAX, SortKey,
-    SortKeyPrimary, SortRank, pack_sort_key,
+    SORT_KEY_PRIMARY_LIMIT, SORT_KEY_SECONDARY_BITS, SORT_KEY_SECONDARY_MAX, SortKey, SortKeyIndex,
+    SortKeyIndexScope, SortKeyOption, SortKeyPrimary, SortKeyWalk, SortRank, pack_sort_key,
 };
 
 /// Maximum expression depth accepted by the generic index.

@@ -355,6 +355,7 @@ fn derive_sort_facts(document: &mut IndexDocument) -> bool {
     for derivation in item_filter_index::SORT_FACT_DERIVATIONS {
         changed |= derivation.apply(document);
     }
+    changed |= item_filter_index::properties::derive_sort_index(document);
     changed
 }
 
@@ -399,6 +400,9 @@ fn derive_uncertainty(
     };
     for derivation in item_filter_index::SORT_FACT_DERIVATIONS {
         derivation.apply_uncertainty(state.profile(), uncertainty);
+    }
+    if let OptimisticProjectionState::Complete(document) = state {
+        item_filter_index::properties::sort_index_uncertainty(document, uncertainty);
     }
 }
 

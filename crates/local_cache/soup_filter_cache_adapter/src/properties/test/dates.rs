@@ -335,6 +335,7 @@ fn a_sort_key_reads_the_derived_facts() {
             },
             direction: SortDirection::Asc,
             secondary: vocabulary::updated_at(),
+            index: None,
         };
         // In UTC the whole day of the 19th starts after 20:00 on the 18th;
         // 300 minutes behind UTC, it starts at 05:00 UTC on the 19th; 300

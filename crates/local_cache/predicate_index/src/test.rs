@@ -565,6 +565,7 @@ fn date_key(direction: SortDirection, offset: i32) -> SortKey {
         },
         direction,
         secondary: token("updated-at"),
+        index: None,
     }
 }
 
@@ -641,6 +642,7 @@ fn sort_key_rank_is_the_lowest_known_option() {
         },
         direction: SortDirection::Asc,
         secondary: token("updated-at"),
+        index: None,
     };
     let mut document = document("GraphqlSoupDocument:1", "owner", 0);
     assert_eq!(key.primary(&document), None);
@@ -692,6 +694,7 @@ fn sort_key_queries_validate_bounds_and_refuse_a_keyset() {
         },
         direction: SortDirection::Asc,
         secondary: token("updated-at"),
+        index: None,
     };
     assert_eq!(
         ValidatedIndexQuery::new(sort_key_query(duplicate, SortDirection::Asc)),

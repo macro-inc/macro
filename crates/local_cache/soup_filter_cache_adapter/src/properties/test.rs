@@ -783,6 +783,7 @@ fn property_sort_requests_are_strict_and_compile_dates_in_the_viewer_offset() {
             },
             direction: predicate_index::SortDirection::Asc,
             secondary: vocabulary::updated_at(),
+            index: None,
         })
     );
 }

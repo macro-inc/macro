@@ -638,3 +638,12 @@ fn date_property_filters_use_server_queries_instead_of_partial_local_matches() {
         }
     }
 }
+
+#[test]
+fn sort_index_definitions_are_the_system_properties() {
+    use system_properties_core::model::SystemPropertyKey;
+    assert_eq!(properties::DUE_DATE, SystemPropertyKey::DUE_DATE_UUID);
+    assert_eq!(properties::START_DATE, SystemPropertyKey::START_DATE_UUID);
+    assert_eq!(properties::STATUS, SystemPropertyKey::STATUS_UUID);
+    assert_eq!(properties::PRIORITY, SystemPropertyKey::PRIORITY_UUID);
+}

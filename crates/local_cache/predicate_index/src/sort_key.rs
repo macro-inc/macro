@@ -52,6 +52,61 @@ pub struct SortKey {
     /// Sort fact (UTC microseconds) ordering documents with equal keys,
     /// latest first.
     pub secondary: Token,
+    /// Sort facts that hold this key ready to walk in order, so a first page
+    /// can stop near its limit instead of computing the key for every match.
+    /// `None` when no such facts exist: the key is computed per match.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<SortKeyIndex>,
+}
+
+/// Sort facts a [`SortKey`] can be read from in order. They are written
+/// only for documents of `scope`; a query uses them only when every
+/// partition it searches is `scope.partition` and requires `scope.required`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SortKeyIndex {
+    /// The documents that carry the facts.
+    pub scope: SortKeyIndexScope,
+    /// How the facts hold the key.
+    pub walk: SortKeyWalk,
+}
+
+/// The documents a [`SortKeyIndex`] covers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SortKeyIndexScope {
+    /// Their partition.
+    pub partition: Token,
+    /// An exact fact each of them has, which a query must require.
+    pub required: (Token, ExactValue),
+}
+
+/// How a [`SortKeyIndex`]'s facts hold the key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SortKeyWalk {
+    /// For a [`SortKeyPrimary::Date`] key: one fact per document holding
+    /// [`pack_sort_key`] of its date at offset zero in this key's direction,
+    /// a missing date included. A whole day (a document with the key's
+    /// `whole_day` fact) sorts its offset's minutes from where it is held.
+    Date {
+        /// The packed fact.
+        attribute: Token,
+    },
+    /// For a [`SortKeyPrimary::Rank`] key: per option, a fact on each document
+    /// that has it, holding [`pack_sort_key`] of rank zero and the secondary
+    /// in ascending order, so it orders a rank's documents by the secondary.
+    /// Documents with no ranked option are read by the secondary fact itself.
+    Options {
+        /// Each ranked option's fact, one per rank of the key.
+        options: Vec<SortKeyOption>,
+    },
+}
+
+/// One option's fact in a [`SortKeyWalk::Options`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SortKeyOption {
+    /// The option's value of the key's attribute.
+    pub value: ExactValue,
+    /// The fact it holds.
+    pub attribute: Token,
 }
 
 /// The key a [`SortKey`] orders by.
@@ -115,17 +170,45 @@ impl SortKey {
                 }
             }
         }
+        if let Some(index) = &self.index {
+            match (&self.primary, &index.walk) {
+                (SortKeyPrimary::Date { .. }, SortKeyWalk::Date { .. }) => {}
+                (SortKeyPrimary::Rank { ranks, .. }, SortKeyWalk::Options { options }) => {
+                    // Every ranked option is walked, once.
+                    let walked = |value: &ExactValue| {
+                        options
+                            .iter()
+                            .filter(|option| &option.value == value)
+                            .count()
+                            == 1
+                    };
+                    if options.len() != ranks.len() || !ranks.iter().all(|rank| walked(&rank.value))
+                    {
+                        return Err(ValidationError::SortKey);
+                    }
+                }
+                _ => return Err(ValidationError::SortKey),
+            }
+        }
         Ok(())
     }
 
     /// Every fact the value reads.
     pub fn attributes(&self) -> Vec<&Token> {
-        match &self.primary {
+        let mut attributes = match &self.primary {
             SortKeyPrimary::Date {
                 instant, whole_day, ..
             } => vec![instant, whole_day, &self.secondary],
             SortKeyPrimary::Rank { attribute, .. } => vec![attribute, &self.secondary],
+        };
+        match self.index.as_ref().map(|index| &index.walk) {
+            Some(SortKeyWalk::Date { attribute }) => attributes.push(attribute),
+            Some(SortKeyWalk::Options { options }) => {
+                attributes.extend(options.iter().map(|option| &option.attribute));
+            }
+            None => {}
         }
+        attributes
     }
 
     /// The document's key before direction and bounds, if it has one.
