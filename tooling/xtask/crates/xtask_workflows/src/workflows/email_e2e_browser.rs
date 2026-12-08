@@ -1,6 +1,6 @@
 //! `Email end-to-end (browser)` — the built web app in Chromium against the
 //! `email_e2e` stack (the real email services and the provider emulators),
-//! and the fixture-level browser suites of the email and calendar features.
+//! and the email renderer's browser fixtures.
 //! Generated into `email_e2e_browser.yml`.
 //!
 //! It runs on pushes to `main` that change the web app or backend code, one
@@ -202,9 +202,8 @@ fn download_recorded() -> Step<Use> {
         .step()
 }
 
-/// The built app against the stack and, beside it, the fixture tests of the
-/// email and calendar features: real components over scripted data, for
-/// what needs no backend.
+/// The built app against the stack and, beside it, the email renderer's
+/// browser fixtures.
 fn run_suite() -> Step<Run> {
     web_app_check_main::with_pr_wasm_env(
         Step::new("run the email browser suite").run(include_str!("scripts/email_e2e_browser.sh")),

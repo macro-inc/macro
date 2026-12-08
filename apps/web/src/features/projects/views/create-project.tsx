@@ -26,6 +26,7 @@ import { TemplateNameStrip } from '../../templates/components/template-name-stri
 import { TemplateOwnershipToggle } from '../../templates/components/template-ownership-toggle';
 import { TemplateDeleteAction } from '../../templates/template-delete-action';
 import { ProjectDescriptionComposer } from '../components/project-description-composer';
+import { ProjectLocationField } from '../components/project-location-picker';
 import { useProjectsContext } from '../context/projects-context';
 import { PROJECT_NAME_ATTRIBUTE } from '../new-project-name-focus';
 import {
@@ -315,6 +316,13 @@ export function CreateProject(props: {
           <div>
             {/* Often opened from a pill menu: pin a split's depth for its own. */}
             <EntityComposer.Properties depth={1}>
+              <Show when={!props.templateEditor}>
+                <ProjectLocationField
+                  parentFolderId={composer.parentFolderId()}
+                  disabled={fieldsDisabled()}
+                  onChange={composer.setParentFolderId}
+                />
+              </Show>
               <For each={pills()}>
                 {(property) => {
                   const templateDate = () => {

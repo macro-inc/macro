@@ -2502,6 +2502,7 @@ dependencies = [
  "ai_usage_core",
  "ai_usage_outbound",
  "anyhow",
+ "bots_core",
  "bots_outbound",
  "call_outbound",
  "channels_outbound",
@@ -5409,6 +5410,7 @@ dependencies = [
  "macro_user_id",
  "messages_core",
  "mockall",
+ "properties_core",
  "rand 0.9.4",
  "rootcause",
  "serde",
@@ -7312,6 +7314,7 @@ dependencies = [
  "email_inbound",
  "email_thread_id",
  "entity_access_core",
+ "entity_access_management_core",
  "entity_kind",
  "entity_mutation_core",
  "favorites_core",
@@ -11236,6 +11239,7 @@ dependencies = [
 name = "email_reply_writer_inbound"
 version = "0.1.0"
 dependencies = [
+ "ai_admission",
  "axum",
  "email_reply_writer_core",
  "macro_authorization_core",
@@ -29384,6 +29388,7 @@ dependencies = [
 name = "universal_input_inbound"
 version = "0.1.0"
 dependencies = [
+ "ai_admission",
  "ai_billing_core",
  "ai_usage_core",
  "axum",
