@@ -84,8 +84,11 @@ const _: () = {
         "an in-flight receive answered at a stop must still leave drain time"
     );
     assert!(
-        DRAIN_GRACE.as_secs() + STOP_REQUEUE_TIMEOUT.as_secs() < ECS_STOP_TIMEOUT_SECONDS,
-        "drain grace plus requeue bound must finish inside ECS stopTimeout"
+        DRAIN_GRACE.as_secs()
+            + STOP_REQUEUE_TIMEOUT.as_secs()
+            + crate::RUNTIME_SHUTDOWN_TIMEOUT.as_secs()
+            < ECS_STOP_TIMEOUT_SECONDS,
+        "drain grace plus requeue and runtime teardown bounds must finish inside ECS stopTimeout"
     );
     assert!(
         STOP_REQUEUE_DELAY_SECONDS > 0 && STOP_REQUEUE_DELAY_SECONDS <= SQS_MAX_DELAY_SECONDS,

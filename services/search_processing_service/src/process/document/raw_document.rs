@@ -277,6 +277,32 @@ async fn read_design_text(file_type: FileType, content: Vec<u8>) -> anyhow::Resu
         .unwrap_or_else(|e| Err(anyhow::anyhow!("the design engine failed: {e}")))
 }
 
+#[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
+static PDFIUM_GATE: std::sync::LazyLock<std::sync::Arc<tokio::sync::Semaphore>> =
+    std::sync::LazyLock::new(|| std::sync::Arc::new(tokio::sync::Semaphore::new(1)));
+
+/// Parses a PDF on Tokio's blocking pool behind a single-permit async gate.
+///
+/// `pdfium-render` serializes calls behind an internal blocking mutex; gating
+/// entry asynchronously ensures at most one blocking thread enters PDFium at a
+/// time so queued parses cancel cleanly at shutdown or timeout instead of
+/// piling up behind the mutex.
+#[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
+async fn parse_pdf_pages_offloaded(content: Vec<u8>) -> anyhow::Result<Option<Vec<String>>> {
+    let permit = std::sync::Arc::clone(&PDFIUM_GATE)
+        .acquire_owned()
+        .await
+        .context("pdf parser gate closed")?;
+    let span = tracing::Span::current();
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        span.in_scope(|| parse_pdf_pages(content))
+    })
+    .await
+    .context("the pdf parser failed")?
+    .context("unable to parse pdf")
+}
+
 /// Indexes a file its parser cannot read (a password-protected or damaged
 /// PDF, a design that is old, damaged, or too large to decode here, or a
 /// text file whose bytes are binary or in an unrecognized encoding) by
@@ -472,13 +498,7 @@ pub async fn update_search_with_raw_document(
         FileType::Pdf | FileType::Docx => {
             #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
             {
-                let span = tracing::Span::current();
-                let Some(pages_content) =
-                    tokio::task::spawn_blocking(move || span.in_scope(|| parse_pdf_pages(content)))
-                        .await
-                        .context("the pdf parser failed")?
-                        .context("unable to parse pdf")?
-                else {
+                let Some(pages_content) = parse_pdf_pages_offloaded(content).await? else {
                     return update_search_with_unreadable_file(
                         opensearch_client,
                         db,

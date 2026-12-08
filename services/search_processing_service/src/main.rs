@@ -130,6 +130,10 @@ struct PdfiumLib;
 #[cfg(feature = "processing")]
 const CONSUMER_RESTART_DELAY: Duration = Duration::from_secs(5);
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+/// Upper bound on Tokio runtime teardown after workers, consumers, publishes,
+/// and telemetry have already drained, so an abandoned blocking parse
+/// (PDF/design) cannot delay process exit past ECS's `stopTimeout`.
+pub(crate) const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[cfg(feature = "processing")]
 async fn supervise_event_consumer<L: Lane>(
@@ -197,8 +201,17 @@ async fn supervise_event_consumer<L: Lane>(
     );
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .context("building tokio runtime")?;
+    let result = runtime.block_on(run());
+    runtime.shutdown_timeout(RUNTIME_SHUTDOWN_TIMEOUT);
+    result
+}
+
+async fn run() -> anyhow::Result<()> {
     let telemetry = MacroEntrypoint::default().init();
 
     // Parse our configuration from the environment.
