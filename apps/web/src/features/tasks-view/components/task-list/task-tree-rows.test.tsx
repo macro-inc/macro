@@ -212,7 +212,7 @@ function groupSource(
   };
   const row = (
     entity: TaskEntityWithProperties,
-    groupId = GROUP
+    groupId: string = GROUP
   ): TasksDataSourceItem => ({
     kind: 'entity',
     id: rowOf(entity.id),
