@@ -215,7 +215,6 @@ BASELINE: dict[str, int] = {
     "crates/ai/sessions/agent_inmem/core/src/model_access/test.rs": 1,
     "crates/ai/sessions/agent_inmem/core/src/testing.rs": 1,
     "crates/ai/sessions/agent_inmem/inbound/src/rig_engine/measure_prompt_cache.rs": 1,
-    "crates/ai/sessions/agent_inmem/inbound/src/rig_engine/test.rs": 1,
     "crates/ai/sessions/agent_inmem/outbound/src/local_attachments/test.rs": 2,
     "crates/ai/sessions/agent_inmem/outbound/src/manager/test.rs": 1,
     "crates/ai/sessions/agent_runtime_protocol/core/src/tool_approval/test.rs": 1,

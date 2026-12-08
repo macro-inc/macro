@@ -33,7 +33,7 @@ use agent_tools::user_tool_review::{
 use agent_tools::{DeferredToolSet, ToolServiceContext};
 use ai_toolset::{AsyncToolCollection, ToolSet as AiToolSet};
 use axum::extract::FromRef;
-use futures::{FutureExt as _, StreamExt as _};
+use futures::FutureExt as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use memory_core::MemoryService;
 use model_owner::Owner;
@@ -690,11 +690,12 @@ async fn drive_turn(
         || "Macro".to_owned(),
         |identity| format!("{} (@{})", identity.name, identity.handle),
     );
-    // How the race went, on one span per turn. `outcome` is `complete` (the
-    // line was the whole reply), `opening` (the line opened the turn's
-    // reply), `silent` (no line fit this follow-up), `turn_first` (the
-    // turn's model spoke first), `no_verdict` (the
-    // fast model failed or answered without one) or `timeout`.
+    // How the race went, on one span per turn. `outcome` is `complete` (turn 1
+    // line was the whole reply), `opening` (the line opened the turn's reply),
+    // `silent` (no line fit this follow-up), `refused_complete` (a follow-up
+    // emitted `|true` and was dropped), `turn_first` (the turn's model spoke
+    // first), `no_verdict` (the fast model failed or answered without one) or
+    // `timeout`.
     let opener_span = if !opening {
         tracing::Span::none()
     } else {
@@ -707,8 +708,9 @@ async fn drive_turn(
             agent.opener.turn_first_part_ms = tracing::field::Empty,
         )
     };
+    let follow_up = opener::is_follow_up(&messages);
     // A closed receiver has no verdict, and the turn's own stream follows.
-    let mut opening_line = if !opening {
+    let opening_line = if !opening {
         mpsc::channel(1).1
     } else {
         opener_span.in_scope(|| {
@@ -721,6 +723,7 @@ async fn drive_turn(
                 },
                 &native_tools.tool_names,
                 &messages,
+                follow_up,
             )
         })
     };
@@ -995,139 +998,22 @@ async fn drive_turn(
     agent_inmem_core::skill_routing::inject(&mut messages, &loaded_skills);
     let rig_messages = agent_loop::to_rig_messages_limited(&messages, &tool_results);
     let result = async {
-        let mut stream = session.send_message(rig_messages).await?;
-        let mut turn_spoke = false;
-        // The opening line's model usually has its verdict long before this
-        // one's first prose. Thinking passes through while the race goes on;
-        // should this model write prose or call a tool first, its own opening
-        // stands and the line is dropped.
-        let race = {
-            let verdict =
-                tokio::time::timeout(opener::VERDICT_TIMEOUT, opener::verdict(&mut opening_line));
-            tokio::pin!(verdict);
-            loop {
-                tokio::select! {
-                    biased;
-                    part = stream.next() => {
-                        if !turn_spoke {
-                            turn_spoke = true;
-                            opener_span
-                                .record("agent.opener.turn_first_part_ms", elapsed_ms(started));
-                        }
-                        match part {
-                            Some(Ok(part @ (StreamPart::Thinking(_) | StreamPart::Usage(_)))) => {
-                                if parts.send(Ok(part)).await.is_err() {
-                                    loop_cancel.cancel();
-                                    return Ok(());
-                                }
-                            }
-                            part => break Race::TurnFirst(part),
-                        }
-                    }
-                    opening = &mut verdict => break Race::Opening(opening),
-                }
-            }
-        };
-        let mut separate = false;
-        match race {
-            Race::TurnFirst(None) => {
-                opener_span.record("agent.opener.outcome", "turn_first");
-                return Ok(());
-            }
-            Race::TurnFirst(Some(part)) => {
-                opener_span.record("agent.opener.outcome", "turn_first");
-                if parts.send(part).await.is_err() {
-                    loop_cancel.cancel();
-                    return Ok(());
-                }
-            }
-            Race::Opening(Ok(Some(verdict))) => {
-                opener_span.record("agent.opener.verdict_ms", elapsed_ms(started));
-                let (outcome, line) = match verdict {
-                    opener::Verdict::Complete(head) => ("complete", Some((true, head))),
-                    opener::Verdict::Opening(head) => ("opening", Some((false, head))),
-                    opener::Verdict::Silent => ("silent", None),
-                };
-                opener_span.record("agent.opener.outcome", outcome);
-                if let Some((complete, head)) = line {
-                    let deadline = tokio::time::Instant::now() + opener::LINE_TIMEOUT;
-                    let mut line_chars = 0;
-                    let mut finished = false;
-                    let mut delta = Some(head);
-                    while let Some(text) = delta {
-                        line_chars += text.chars().count();
-                        opener_span.record("agent.opener.line_chars", line_chars);
-                        if !text.is_empty()
-                            && parts.send(Ok(StreamPart::Content(text))).await.is_err()
-                        {
-                            loop_cancel.cancel();
-                            return Ok(());
-                        }
-                        delta = match tokio::time::timeout_at(deadline, opening_line.recv()).await {
-                            Ok(next) => {
-                                finished = next.is_none();
-                                next
-                            }
-                            Err(_) => None,
-                        };
-                    }
-                    // Only a whole line stands alone: one that stalled or
-                    // came out empty leaves the reply to this model.
-                    if complete && finished && line_chars > 0 {
-                        loop_cancel.cancel();
-                        return Ok(());
-                    }
-                    separate = line_chars > 0;
-                    // The line joins the reply's text, which Gemini's
-                    // replay state can no longer match.
-                    if separate && let Some(replay) = &gemini_replay {
-                        replay.discard();
-                    }
-                }
-            }
-            Race::Opening(Ok(None)) => {
-                opener_span.record("agent.opener.outcome", "no_verdict");
-            }
-            Race::Opening(Err(_)) => {
-                opener_span.record("agent.opener.outcome", "timeout");
-            }
-        }
-        drop(opening_line);
-        while let Some(part) = stream.next().await {
-            if !turn_spoke {
-                turn_spoke = true;
-                opener_span.record("agent.opener.turn_first_part_ms", elapsed_ms(started));
-            }
-            let part = match part {
-                Ok(StreamPart::Content(text)) if separate && !text.trim().is_empty() => {
-                    separate = false;
-                    Ok(StreamPart::Content(format!("\n\n{}", text.trim_start())))
-                }
-                other => other,
-            };
-            if parts.send(part).await.is_err() {
-                // The consumer is gone; stop the loop rather than keep
-                // spending tokens into the void.
-                loop_cancel.cancel();
-                break;
-            }
-        }
-        Ok(())
+        let stream = session.send_message(rig_messages).await?;
+        opener::forward_turn(
+            stream,
+            opening_line,
+            follow_up,
+            started,
+            &opener_span,
+            gemini_replay.as_ref(),
+            &loop_cancel,
+            parts,
+        )
+        .await
     }
     .await;
     forward.abort();
     result
-}
-
-/// Which spoke first: the turn's own model, or the opening line's.
-enum Race {
-    TurnFirst(Option<Result<StreamPart, AgentError>>),
-    /// The verdict, `None` without one, or `Err` past the verdict timeout.
-    Opening(Result<Option<opener::Verdict>, tokio::time::error::Elapsed>),
-}
-
-fn elapsed_ms(since: tokio::time::Instant) -> u64 {
-    u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 /// The turn's system prompt, ordered so the longest possible prefix is
