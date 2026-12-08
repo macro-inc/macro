@@ -38,10 +38,10 @@ impl SessionProjectRepo for InMemorySessionProjects {
         session: AgentSessionId,
         owner: &MacroUserIdStr<'static>,
         project: ProjectId,
-    ) -> Result<bool, AgentSessionError> {
+    ) -> Result<bool> {
         let mut stored = self.sessions.get(session).await?;
         if !stored.owner_id.is_user(owner) {
-            return Err(AgentSessionError::Forbidden);
+            return Err(AgentSessionError::Forbidden.into());
         }
         let changed = stored.project_id != Some(project.as_uuid());
         stored.project_id = Some(project.as_uuid());

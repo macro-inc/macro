@@ -1,6 +1,6 @@
 use super::*;
 use agent_session_core::pull_request::SessionPullRequestRepo;
-use agent_session_core::session_project::{ProjectId, SessionProjectRepo};
+use agent_session_core::session_project::{ProjectId, SessionProjectError, SessionProjectRepo};
 use agent_session_core::session_task::{SessionTaskRepo, SessionTaskWrite, TaskDocumentId};
 
 async fn insert_task(pool: &PgPool, id: &str) {
@@ -141,8 +141,23 @@ async fn stores_one_project_per_session_beside_its_task(pool: PgPool) {
     assert!(matches!(
         repo.set_project(session.id, &other, ProjectId::from_uuid(first))
             .await,
-        Err(AgentSessionError::Forbidden)
+        Err(SessionProjectError::Session(AgentSessionError::Forbidden))
     ));
+
+    // A project deleted after the caller's view check is not found, not an internal error.
+    let deleted = Uuid::parse_str("0199c0a8-7d3e-7c1a-9b5e-3f2a1c4d5e82").unwrap();
+    assert!(matches!(
+        repo.set_project(session.id, owner, ProjectId::from_uuid(deleted))
+            .await,
+        Err(SessionProjectError::ProjectNotFound)
+    ));
+    assert_eq!(
+        AgentSessionRepo::get(&repo, session.id)
+            .await
+            .unwrap()
+            .project_id,
+        Some(second)
+    );
 
     // Deleting the project unlinks it and keeps the session and its task.
     sqlx::query!("DELETE FROM initiative WHERE id = $1", second)

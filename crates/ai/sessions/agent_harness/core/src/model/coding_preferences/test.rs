@@ -65,6 +65,7 @@ fn tasks_name_the_tools_they_rely_on() {
         "macro.CreateDocument",
         "macro_internal.task_pull_requests",
         "macro_internal.link_task",
+        "macro_internal.link_project",
     ] {
         assert!(CREATE_TASKS_INSTRUCTIONS.contains(tool), "{tool}");
     }

@@ -110,13 +110,15 @@ pub trait ProjectDirectory: Send + Sync {
 
 /// Persist a session's project.
 pub trait SessionProjectRepo: Send + Sync {
-    /// Replace the owner's session project. Returns whether it changed.
+    /// Replace the owner's session project. Returns whether it changed, and
+    /// [`SessionProjectError::ProjectNotFound`] when the project is gone by the time it is
+    /// written.
     fn set_project(
         &self,
         session: AgentSessionId,
         owner: &MacroUserIdStr<'static>,
         project: ProjectId,
-    ) -> impl Future<Output = Result<bool, AgentSessionError>> + Send;
+    ) -> impl Future<Output = Result<bool>> + Send;
 }
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;

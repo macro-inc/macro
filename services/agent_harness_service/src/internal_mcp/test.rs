@@ -466,7 +466,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
             "tools/call",
             serde_json::json!({
                 "name": "link_project",
-                "arguments": {"project": "https://macro.com/app/initiative/launch"},
+                "arguments": {"project": "https://macro.com/app/initiative/0199c0a8-7d3e-7c1a-9b5e-3f2a1c4d5e6f"},
             }),
         )
         .await;
@@ -478,7 +478,7 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
             *projects.linked.lock().unwrap(),
             [(
                 session.id,
-                "https://macro.com/app/initiative/launch".to_owned()
+                "https://macro.com/app/initiative/0199c0a8-7d3e-7c1a-9b5e-3f2a1c4d5e6f".to_owned()
             )]
         );
         let (_, pull_requests) = rpc(
