@@ -47,6 +47,7 @@ import { archiveEmailThread } from '../integration';
 import {
   createGraphqlEmailThreadQuery,
   fetchGraphqlEmailThread,
+  mapGraphqlThreadError,
 } from './thread';
 
 const cachedPage: EmailThreadPageQuery = {
@@ -938,6 +939,121 @@ it('reads the server without storing the answer when the identity read fails, an
     root.dispose();
   }
 });
+
+it.each(['offline', 'FORBIDDEN', 'NOT_FOUND'] as const)(
+  'keeps loaded pages across a late same-thread identity answer without hiding %s',
+  async (outcome) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    initializeClientMock.mockReset();
+    executeQueryMock.mockReset();
+    cacheEnabledMock.mockReturnValue(true);
+    let answer = (_result: unknown) => {};
+    hostMock.mockReturnValue({
+      readRecordsByKeys: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      onCacheChanged: () => () => {},
+    });
+    const executions: Array<{
+      emit(data?: EmailThreadPageQuery, error?: CombinedError): void;
+    }> = [];
+    executeQueryMock.mockImplementation(
+      (
+        request: GraphQLRequest<
+          EmailThreadPageQuery,
+          EmailThreadPageQueryVariables
+        >,
+        context: Partial<OperationContext>
+      ) => {
+        const stream = makeSubject<OperationResult<EmailThreadPageQuery>>();
+        const operation = makeOperation('query', request, {
+          url: '/graphql',
+          requestPolicy: 'cache-first',
+          ...context,
+        });
+        executions.push({
+          emit: (data, error) =>
+            stream.next({
+              operation,
+              stale: false,
+              hasNext: false,
+              data,
+              error,
+            }),
+        });
+        return stream.source;
+      }
+    );
+    const root = createRoot((dispose) => ({
+      dispose,
+      ...createGraphqlEmailThreadQuery(
+        () => 'thread-1',
+        () => ({ enabled: true })
+      ),
+    }));
+    try {
+      // The cache lookup stays held until two server pages have loaded.
+      await vi.advanceTimersByTimeAsync(1000);
+      executions[0].emit({
+        user: {
+          ...cachedPage.user,
+          emailThread: {
+            ...cachedPage.user.emailThread!,
+            messages: threadMessages(0, 20),
+          },
+        },
+      });
+      const nextPage = root.query.fetchNextPage();
+      executions[1].emit({
+        user: {
+          ...cachedPage.user,
+          emailThread: {
+            ...cachedPage.user.emailThread!,
+            messages: threadMessages(20, 5),
+          },
+        },
+      });
+      await nextPage;
+      expect(root.query.data?.pageParams).toEqual([0, 20]);
+      const loaded = root.query.data;
+
+      // Going offline does not revoke this thread. A late identity answer
+      // only changes how the same ID is read and whether it can be stored.
+      answer({ revision: '1', records: [] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(executions).toHaveLength(3);
+      expect(root.query.data).toBe(loaded);
+      if (outcome === 'NOT_FOUND') {
+        executions[2].emit({ user: { ...cachedPage.user, emailThread: null } });
+      } else {
+        executions[2].emit(
+          undefined,
+          new CombinedError(
+            outcome === 'offline'
+              ? { networkError: new TypeError('Failed to fetch') }
+              : {
+                  graphQLErrors: [
+                    { message: 'Access denied', extensions: { code: outcome } },
+                  ],
+                }
+          )
+        );
+      }
+      expect(root.query.data).toBe(loaded);
+      expect(
+        root.query.data?.pages.flatMap((page) => page.messages)
+      ).toHaveLength(25);
+      expect(root.query.isError).toBe(true);
+      expect(mapGraphqlThreadError(root.query.error!).errors[0].code).toBe(
+        outcome === 'offline' ? 'UNKNOWN' : outcome
+      );
+    } finally {
+      root.dispose();
+      vi.useRealTimers();
+    }
+  }
+);
 
 it('reads the thread from the server when the cache does not answer its identity in time', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

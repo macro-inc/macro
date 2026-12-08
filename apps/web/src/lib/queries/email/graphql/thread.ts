@@ -374,7 +374,12 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
     context: unresolvedInCache(identity()?.kind)
       ? { persistResult: false }
       : undefined,
-    keepPreviousData: false,
+    // A late identity answer can change the policy without changing the
+    // loaded thread. Keep its pages through that read, including offline
+    // failures, but never carry them to another route or canonical ID.
+    keepPreviousData:
+      returnedIdentity()?.requested === threadId() &&
+      returnedIdentity()?.queried === queryThreadId(),
     onResult: (result, { pageIndex }) => {
       const canonical = result.data?.user.emailThread?.id;
       const queried = result.operation.variables.threadId;
