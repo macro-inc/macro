@@ -3,7 +3,8 @@
 import { waitFor } from '@solidjs/testing-library';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
-import { useDiffWorkers } from './diff-workers';
+import { createDiffWorkers, useDiffViewWorkers } from './diff-workers';
+import { PIERRE_LINE_DIFF_TYPE } from './theme';
 
 const mocks = vi.hoisted(() => ({
   construct: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock('@pierre/diffs/worker/worker.js?worker', () => ({
 
 describe('diff workers', () => {
   it('starts lazily, shares the pool, and terminates after the last body unmounts', async () => {
+    const useDiffWorkers = createDiffWorkers('test-workers', {}, 4);
     expect(mocks.construct).not.toHaveBeenCalled();
     let resolve!: () => void;
     mocks.initialize.mockReturnValue(
@@ -54,6 +56,7 @@ describe('diff workers', () => {
   });
 
   it('reports initialization failure without exposing a pool that falls back to the main thread', async () => {
+    const useDiffWorkers = createDiffWorkers('test-workers', {}, 4);
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.initialize.mockRejectedValue(new Error('worker unavailable'));
     const root = createRoot((dispose) => ({
@@ -64,5 +67,36 @@ describe('diff workers', () => {
     root.dispose();
     await Promise.resolve();
     error.mockRestore();
+  });
+
+  it('gives each set of render options its own pool, the diff view matching its renderer', async () => {
+    mocks.construct.mockClear();
+    mocks.initialize.mockResolvedValue(undefined);
+    const useAgentWorkers = createDiffWorkers(
+      'test-agent-workers',
+      { lineDiffType: 'none' },
+      4
+    );
+    const view = createRoot((dispose) => ({
+      dispose,
+      state: useDiffViewWorkers(),
+    }));
+    const agent = createRoot((dispose) => ({
+      dispose,
+      state: useAgentWorkers(),
+    }));
+    expect(mocks.construct).toHaveBeenCalledTimes(2);
+    expect(mocks.construct.mock.calls.map((call) => call[1])).toEqual([
+      { lineDiffType: PIERRE_LINE_DIFF_TYPE },
+      { lineDiffType: 'none' },
+    ]);
+    await waitFor(() => expect(view.state().kind).toBe('ready'));
+    await waitFor(() => expect(agent.state().kind).toBe('ready'));
+    const pools = [view.state(), agent.state()].map((state) =>
+      state.kind === 'ready' ? state.pool : undefined
+    );
+    expect(pools[0]).not.toBe(pools[1]);
+    view.dispose();
+    agent.dispose();
   });
 });
