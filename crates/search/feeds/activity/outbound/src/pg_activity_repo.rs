@@ -7,9 +7,9 @@ mod timeline;
 
 mod agent_activity;
 mod entity_history;
+mod entity_preview;
 mod user_activity;
 
-use std::collections::HashMap;
 use std::num::{NonZeroU32, NonZeroU64};
 use std::str::FromStr;
 
@@ -365,57 +365,19 @@ impl ActivityReads for PgActivityRepo {
         keys: &[(EntityType, String)],
         per_entity_limit: u32,
     ) -> Result<EntityActivityMap, Self::Err> {
-        if keys.is_empty() {
-            return Ok(HashMap::new());
-        }
-
-        // Dedupe: a repeated key would run its lateral twice and stack
-        // 2x the limit into that entity's map entry.
-        let mut seen = std::collections::HashSet::new();
-        let unique: Vec<&(EntityType, String)> =
-            keys.iter().filter(|key| seen.insert(*key)).collect();
-        let entity_types: Vec<String> = unique
-            .iter()
-            .map(|(entity_type, _)| entity_type.as_ref().to_owned())
-            .collect();
-        let entity_ids: Vec<String> = unique.iter().map(|(_, id)| id.clone()).collect();
-
-        // One lateral scan of the (entity_type, entity_id, occurred_at DESC,
-        // id DESC) index per requested entity, in a single round trip.
-        let rows = sqlx::query_as!(
-            StoredRow,
-            r#"
-            SELECT a.id AS "id!", a.agent_correlation_id, a.agent_verb, a.actor_id AS "actor_id!",
-                   a.action AS "action!", a.action_payload,
-                   a.subject_id AS "subject_id!",
-                   a.entity_type AS "entity_type!", a.entity_id AS "entity_id!",
-                   a.occurred_at AS "occurred_at!"
-            FROM UNNEST($1::text[], $2::text[]) AS k(entity_type, entity_id)
-            JOIN LATERAL (
-                SELECT * FROM activity_events e
-                WHERE e.entity_type = k.entity_type AND e.entity_id = k.entity_id
-                ORDER BY e.occurred_at DESC, e.id DESC
-                LIMIT $3
-            ) a ON TRUE
-            ORDER BY a.occurred_at DESC, a.id DESC
-            "#,
-            &entity_types,
-            &entity_ids,
-            i64::from(per_entity_limit),
-        )
-        .fetch_all(&self.pool)
-        .await?;
-
-        let mut by_entity = EntityActivityMap::new();
-        for row in rows {
-            let Some(record) = row.decode() else { continue };
-            by_entity
-                .entry((record.entity_type, record.entity_id.clone()))
-                .or_default()
-                .push(record);
-        }
-        Ok(by_entity)
+        let sources = keys.iter().map(|key| (key.clone(), key.clone())).collect();
+        self.read_entity_activity(&sources, per_entity_limit).await
     }
+
+    async fn entity_activity_from_sources(
+        &self,
+        _viewer: &macro_user_id::user_id::MacroUserIdStr<'_>,
+        sources: &activity_core::ports::EntityActivitySources,
+        per_entity_limit: u32,
+    ) -> Result<EntityActivityMap, Self::Err> {
+        self.read_entity_activity(sources, per_entity_limit).await
+    }
+
     async fn subject_overview(
         &self,
         subject_id: &str,

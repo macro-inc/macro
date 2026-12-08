@@ -39,6 +39,8 @@ declares topics and dispatches. Layers: [`core`](core/AGENTS.md), [`inbound`](in
   whole private property events, including malformed ones, and keep raw cursors.
   A CRM row under a merged-away record's old id is checked as the record it went
   into (`visible_crm_history`).
+  CRM entity previews authorize the current parent before expanding its retired
+  ids, then sort and limit the combined history once; preserve stored row ids.
 - External chats are excluded from activity ranking and Soup.
 
 Docs: `docs/architecture/agent-activity-correlation.md`.

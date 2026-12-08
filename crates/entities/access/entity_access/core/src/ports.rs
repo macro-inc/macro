@@ -386,6 +386,13 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         contact_ids: &[Uuid],
     ) -> impl Future<Output = Result<HashMap<Uuid, Uuid>, AccessError>> + Send;
 
+    /// Retired company/contact ids whose current records are in `entities`.
+    /// This inverse alias lookup grants nothing.
+    fn get_merged_crm_history_ids(
+        &self,
+        entities: &[(EntityType, String)],
+    ) -> impl Future<Output = Result<MergedCrmIds, AccessError>> + Send;
+
     /// Get the access level a user has for a CRM contact, with the contact's
     /// owning `team_id` (its parent company's team).
     ///
@@ -793,6 +800,30 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         }
     }
 
+    /// Sources for a current CRM record's history, including its own id.
+    /// Authorize the requested records exactly before finding their retired
+    /// ids: an old id alone must never open a record's history.
+    fn visible_crm_history_sources(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+        entities: &[(EntityType, String)],
+    ) -> impl Future<Output = Result<MergedCrmIds, AccessError>> + Send {
+        async move {
+            let visible: Vec<_> = self
+                .visible_crm_entities(user, entities)
+                .await?
+                .into_iter()
+                .collect();
+            let mut sources = self.merged_crm_history_ids(&visible).await?;
+            for (kind, id) in visible {
+                if let Ok(id) = id.parse() {
+                    sources.insert(kind, id, id);
+                }
+            }
+            Ok(sources)
+        }
+    }
+
     /// Mint view receipts for a distinct batch of email thread IDs.
     ///
     /// Implementations may override this to share authorization work across
@@ -1097,6 +1128,15 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
             }
             Ok(merged)
         }
+    }
+
+    /// Retired ids merged into the requested current records. Grants nothing;
+    /// use [`Self::visible_crm_history_sources`] for a viewer's entity panel.
+    fn merged_crm_history_ids(
+        &self,
+        _entities: &[(EntityType, String)],
+    ) -> impl Future<Output = Result<MergedCrmIds, AccessError>> + Send {
+        async { Ok(MergedCrmIds::default()) }
     }
 
     /// The id of the entity an id names now: for a company or contact merged

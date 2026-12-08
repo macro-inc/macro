@@ -385,6 +385,7 @@ export type SplitManager = {
   readonly events: Accessor<SplitEventWithType | undefined>;
 
   // methods
+  settled: () => Promise<void>;
   /** Get a split by its split id */
   getSplit: (id: SplitId) => SplitHandle | undefined;
 
@@ -2120,6 +2121,7 @@ export function createSplitLayout(
     },
     removeSplit,
     releaseHistoryRemoval,
+    settled: () => router.settled(),
     swapSplit,
     canSwapSplit,
     adjacentSplit,

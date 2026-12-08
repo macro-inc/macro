@@ -1,7 +1,7 @@
-import { UserIcon } from '@core/component/UserIcon';
 import { Key } from '@solid-primitives/keyed';
 import { AvatarGroup } from '@ui';
 import { Show } from 'solid-js';
+import { AssigneeAvatar } from '../agent-assignee/AgentPortrait';
 import type { Property } from '../types';
 import { getEntityValues, isEntityProperty } from '../utils';
 
@@ -31,7 +31,7 @@ export function PropertyUserStack(props: Props) {
       <AvatarGroup size="sm" class="-space-x-2">
         <Key each={display()} by="entity_id">
           {(entity) => (
-            <UserIcon
+            <AssigneeAvatar
               id={entity().entity_id}
               size="sm"
               suppressClick

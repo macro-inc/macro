@@ -1,7 +1,9 @@
 import { LogoStack } from '@app/features/sidebar-promotion/components/logo-stack';
 import { toast } from '@core/component/Toast/Toast';
+import { connectFailureMessage } from '@core/connectors/connect-failure';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
+import { appConnectorKey } from '@queries/connectors';
 import { ActionDialogShell, Dialog } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -90,7 +92,12 @@ function ImportDialogBody(props: {
         props.container()
       );
     } catch {
-      toast.failure(`Couldn't connect ${provider.name}`);
+      toast.failure(
+        connectFailureMessage(
+          appConnectorKey(provider.appSlug),
+          `Couldn't connect ${provider.name}`
+        )
+      );
     } finally {
       setConnecting(undefined);
     }

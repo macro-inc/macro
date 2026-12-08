@@ -1,7 +1,7 @@
 //! Machine behavior and the actor's log boundary.
 
 use agent_client_protocol::schema::v1::{
-    AgentCapabilities, HttpHeader, InitializeResponse, McpServer, McpServerHttp,
+    AgentCapabilities, HttpHeader, InitializeResponse, McpCapabilities, McpServer, McpServerHttp,
     NewSessionResponse, PermissionOption, PermissionOptionKind, RequestId,
     RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse, Response,
     ResumeSessionResponse, SelectedPermissionOutcome, SessionCapabilities,
@@ -1379,6 +1379,7 @@ fn a_session_on_an_initialized_connection_opens_without_handshaking() {
         restore: SessionRestoreSupport {
             resume: false,
             load: false,
+            http_mcp: false,
         },
     });
 
@@ -1404,6 +1405,7 @@ fn a_ready_connection_still_picks_resume_for_a_session_that_has_one() {
         restore: SessionRestoreSupport {
             resume: true,
             load: false,
+            http_mcp: false,
         },
     });
 
@@ -1424,6 +1426,7 @@ fn a_ready_connection_that_cannot_restore_stops_the_session() {
         restore: SessionRestoreSupport {
             resume: false,
             load: false,
+            http_mcp: false,
         },
     });
 
@@ -1448,6 +1451,7 @@ fn the_session_that_ran_the_handshake_ignores_being_told_it_is_ready() {
         restore: SessionRestoreSupport {
             resume: true,
             load: true,
+            http_mcp: false,
         },
     });
 
@@ -1471,7 +1475,8 @@ fn the_handshake_result_is_announced_for_the_connection() {
         announced,
         Some(SessionRestoreSupport {
             resume: false,
-            load: true
+            load: true,
+            http_mcp: false
         })
     );
 }
@@ -1619,6 +1624,7 @@ fn late_load_response_from_a_previous_actor_cannot_select_history() {
             restore: SessionRestoreSupport {
                 resume: false,
                 load: true,
+                http_mcp: false,
             },
         });
         let Effect::Send {
@@ -2198,6 +2204,7 @@ fn new_mcp_servers_resume_a_live_session_before_its_next_prompt() {
     );
     assert_eq!(machine.status(), RuntimeStatus::Handshaking);
 
+    assert!(machine.served_mcp_servers().is_empty(), "not taken yet");
     let queued = machine.handle(command("use linear", 1));
     assert!(queued.is_empty(), "the prompt waits for the resume");
 
@@ -2205,6 +2212,7 @@ fn new_mcp_servers_resume_a_live_session_before_its_next_prompt() {
         request_id(2),
         Ok(serde_json::to_value(ResumeSessionResponse::new()).unwrap()),
     )));
+    assert_eq!(machine.served_mcp_servers(), [connected_app("linear")]);
     assert_eq!(sent_methods(&resumed), ["session/prompt"]);
     assert!(matches!(
         resumed[..],
@@ -2258,6 +2266,10 @@ fn a_refused_mcp_refresh_keeps_the_session_live_and_sends_what_waited() {
 
     assert_eq!(sent_methods(&refused), ["session/prompt"]);
     assert!(
+        machine.served_mcp_servers().is_empty(),
+        "the session keeps the servers it had"
+    );
+    assert!(
         !refused
             .iter()
             .any(|effect| matches!(effect, Effect::Stop { .. }))
@@ -2275,6 +2287,23 @@ fn an_agent_that_cannot_resume_keeps_its_mcp_servers_until_the_next_attach() {
 
     assert!(replaced.is_empty());
     assert!(matches!(machine.status(), RuntimeStatus::Live { .. }));
+}
+
+#[test]
+fn a_session_serves_the_mcp_servers_of_the_request_the_agent_took() {
+    let mut machine = machine_with_a_server();
+    begin_opening(&mut machine);
+
+    // Replaced while the session/new carrying "macro" is out, for an agent
+    // that cannot resume to take the new ones.
+    let replaced = machine.handle(Input::ReplaceMcpServers(vec![connected_app("macro-b")]));
+    assert!(replaced.is_empty());
+    assert!(machine.served_mcp_servers().is_empty(), "not taken yet");
+    let opened = machine.handle(session_opened("acp-42"));
+
+    assert!(sent_methods(&opened).is_empty());
+    assert_eq!(machine.served_mcp_servers(), [connected_app("macro")]);
+    assert_eq!(machine.mcp_servers(), [connected_app("macro-b")]);
 }
 
 #[test]
@@ -2329,6 +2358,356 @@ fn mcp_servers_replaced_before_the_handshake_ride_on_session_new() {
     );
     let opened = machine.handle(session_opened("acp-42"));
     assert!(!sent_methods(&opened).contains(&"session/resume".to_owned()));
+}
+
+/// A machine handed one MCP server, as every harness session is.
+fn machine_with_a_server() -> SessionMachine<u32> {
+    SessionMachine::new(
+        AgentSessionId::TEST_A,
+        "/workspace".to_owned(),
+        vec![connected_app("macro")],
+        PermissionPolicy::AutoAccept,
+    )
+}
+
+/// The `mcpServers` of every request sent, by method. `session/resume` leaves
+/// an empty list out, which reads here as the empty list.
+fn sent_mcp_servers(effects: &[Effect<u32>]) -> Vec<(String, serde_json::Value)> {
+    effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Send {
+                message: ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(request))),
+                ..
+            } => Some((
+                request.method.to_string(),
+                match request.params.clone()?.into_value()["mcpServers"].clone() {
+                    serde_json::Value::Null => serde_json::json!([]),
+                    servers => servers,
+                },
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+/// How OpenClaw's ACP bridge answers a request carrying MCP servers.
+fn refused(n: u64) -> Input<u32> {
+    frame(RawJsonRpcMessage::response(
+        request_id(n),
+        Err(agent_client_protocol::Error::new(
+            -32603,
+            "ACP bridge mode does not support per-session MCP servers. Configure MCP on the gateway or agent instead.",
+        )),
+    ))
+}
+
+#[test]
+fn an_agent_that_refuses_mcp_servers_gets_its_session_without_them() {
+    let mut machine = machine_with_a_server();
+    machine.handle(command("hello", 1));
+    machine.handle(acp_ready());
+    let opening = machine.handle(initialized());
+    assert_eq!(
+        sent_mcp_servers(&opening),
+        [(
+            "session/new".to_owned(),
+            serde_json::json!([{
+                "type": "http",
+                "name": "macro",
+                "url": "https://egress.example.com/mcp/macro",
+                "headers": [],
+            }])
+        )]
+    );
+
+    let reopening = machine.handle(refused(1));
+
+    assert!(matches!(
+        reopening[..],
+        [Effect::Log { .. }, Effect::Send { .. }]
+    ));
+    assert_eq!(
+        sent_mcp_servers(&reopening),
+        [("session/new".to_owned(), serde_json::json!([]))]
+    );
+    assert_eq!(sent_request_ids(&reopening), [request_id(2)]);
+    assert_eq!(machine.status(), RuntimeStatus::Handshaking);
+
+    let opened = machine.handle(frame(RawJsonRpcMessage::response(
+        request_id(2),
+        Ok(serde_json::to_value(NewSessionResponse::new("acp-42")).unwrap()),
+    )));
+
+    assert_eq!(sent_methods(&opened), ["session/prompt"]);
+    assert!(opened.iter().any(|effect| matches!(
+        effect,
+        Effect::Complete {
+            token: 1,
+            result: Ok(())
+        }
+    )));
+    assert_eq!(machine.status().session_id().unwrap().to_string(), "acp-42");
+}
+
+#[test]
+fn a_session_refused_without_mcp_servers_too_stops() {
+    let mut machine = machine_with_a_server();
+    machine.handle(command("doomed", 1));
+    begin_opening(&mut machine);
+    machine.handle(refused(1));
+
+    let effects = machine.handle(refused(2));
+
+    assert!(matches!(
+        effects[..],
+        [
+            Effect::Log { .. },
+            Effect::Complete {
+                token: 1,
+                result: Err(AgentSessionError::Disconnected(_))
+            },
+            Effect::Stop {
+                reason: StopReason::SessionRefused
+            },
+        ]
+    ));
+    assert_eq!(machine.status(), RuntimeStatus::Dead);
+}
+
+#[test]
+fn a_refused_resume_is_asked_again_without_mcp_servers() {
+    let mut machine = SessionMachine::resume(
+        AgentSessionId::TEST_A,
+        "acp-42".into(),
+        "/workspace".to_owned(),
+        vec![connected_app("macro")],
+        PermissionPolicy::AutoAccept,
+    );
+    machine.handle(acp_ready());
+    machine.handle(initialized_with(
+        InitializeResponse::new(PROTOCOL_VERSION).agent_capabilities(
+            AgentCapabilities::new().session_capabilities(
+                SessionCapabilities::new().resume(SessionResumeCapabilities::new()),
+            ),
+        ),
+    ));
+
+    let reopening = machine.handle(refused(1));
+
+    assert_eq!(
+        sent_mcp_servers(&reopening),
+        [("session/resume".to_owned(), serde_json::json!([]))]
+    );
+    machine.handle(frame(RawJsonRpcMessage::response(
+        request_id(2),
+        Ok(serde_json::to_value(ResumeSessionResponse::new()).unwrap()),
+    )));
+    assert_eq!(machine.status().session_id().unwrap().to_string(), "acp-42");
+}
+
+#[test]
+fn an_agent_that_refused_mcp_servers_is_not_offered_new_ones() {
+    let mut machine = machine_with_a_server();
+    machine.handle(acp_ready());
+    machine.handle(initialized_with(
+        InitializeResponse::new(PROTOCOL_VERSION).agent_capabilities(
+            AgentCapabilities::new().session_capabilities(
+                SessionCapabilities::new().resume(SessionResumeCapabilities::new()),
+            ),
+        ),
+    ));
+    machine.handle(refused(1));
+    machine.handle(frame(RawJsonRpcMessage::response(
+        request_id(2),
+        Ok(serde_json::to_value(NewSessionResponse::new("acp-42")).unwrap()),
+    )));
+
+    let replaced = machine.handle(Input::ReplaceMcpServers(vec![connected_app("linear")]));
+
+    assert!(replaced.is_empty());
+    assert_eq!(
+        sent_methods(&machine.handle(command("next", 1))),
+        ["session/prompt"]
+    );
+}
+
+#[test]
+fn a_refusal_with_no_mcp_servers_to_drop_stops_at_once() {
+    let mut machine = machine();
+    begin_opening(&mut machine);
+
+    let effects = machine.handle(refused(1));
+
+    assert!(sent_request_ids(&effects).is_empty());
+    assert_eq!(machine.status(), RuntimeStatus::Dead);
+}
+
+#[test]
+fn servers_replaced_while_the_opening_is_out_do_not_decide_the_retry() {
+    // The refused request carried servers; the list is emptied before the
+    // refusal arrives.
+    let mut carried = machine_with_a_server();
+    begin_opening(&mut carried);
+    carried.handle(Input::ReplaceMcpServers(Vec::new()));
+
+    let reopening = carried.handle(refused(1));
+
+    assert_eq!(
+        sent_mcp_servers(&reopening),
+        [("session/new".to_owned(), serde_json::json!([]))]
+    );
+    assert_eq!(carried.status(), RuntimeStatus::Handshaking);
+
+    // The refused request carried none; servers arrive before the refusal.
+    let mut empty = machine();
+    begin_opening(&mut empty);
+    empty.handle(Input::ReplaceMcpServers(vec![connected_app("macro")]));
+
+    let effects = empty.handle(refused(1));
+
+    assert!(sent_request_ids(&effects).is_empty());
+    assert_eq!(empty.status(), RuntimeStatus::Dead);
+}
+
+#[test]
+fn a_refusal_that_does_not_name_mcp_stops_the_session() {
+    let mut machine = machine_with_a_server();
+    machine.handle(command("doomed", 1));
+    begin_opening(&mut machine);
+
+    let effects = machine.handle(session_refused());
+
+    assert!(sent_request_ids(&effects).is_empty());
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Stop {
+            reason: StopReason::SessionRefused
+        }
+    )));
+    assert_eq!(machine.status(), RuntimeStatus::Dead);
+}
+
+#[test]
+fn a_refusal_that_only_mentions_mcp_stops_the_session() {
+    for message in [
+        "MCP server authentication failed",
+        "MCP server authentication failed: unsupported OAuth grant type",
+        "MCP server: unsupported OAuth grant type",
+        "this agent does not support MCP server authentication",
+        "this agent does not support MCP server authentication by API key",
+        "the file mcp-servers-not-supported.txt is missing",
+        "could not reach MCP server macro: TLS version not supported",
+        "workspace /work/mcp-demo does not exist",
+        "workspace /work/mcp-support does not exist",
+    ] {
+        let mut machine = machine_with_a_server();
+        begin_opening(&mut machine);
+
+        let effects = machine.handle(frame(RawJsonRpcMessage::response(
+            request_id(1),
+            Err(agent_client_protocol::Error::new(-32603, message)),
+        )));
+
+        assert!(sent_request_ids(&effects).is_empty(), "{message}");
+        assert_eq!(machine.status(), RuntimeStatus::Dead, "{message}");
+    }
+}
+
+#[test]
+fn an_error_saying_mcp_is_unsupported_reopens_without_servers() {
+    for message in [
+        "MCP servers are not supported",
+        "mcpServers: unsupported",
+        "this agent doesn't support MCP servers",
+        "error: mcp_servers unsupported, configure them on the gateway",
+        "MCP servers are not supported by this cloud adapter",
+        "ACP bridge mode does not support MCP servers in a session; use the gateway",
+    ] {
+        let mut machine = machine_with_a_server();
+        begin_opening(&mut machine);
+
+        let effects = machine.handle(frame(RawJsonRpcMessage::response(
+            request_id(1),
+            Err(agent_client_protocol::Error::new(-32603, message)),
+        )));
+
+        assert_eq!(
+            sent_mcp_servers(&effects),
+            [("session/new".to_owned(), serde_json::json!([]))],
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn a_reload_offers_the_refused_mcp_servers_again() {
+    let mut machine = machine_with_a_server();
+    begin_opening(&mut machine);
+    machine.handle(refused(1));
+    machine.handle(frame(RawJsonRpcMessage::response(
+        request_id(2),
+        Ok(serde_json::to_value(NewSessionResponse::new("acp-42")).unwrap()),
+    )));
+    machine.initialization_persisted(macro_uuid::generate_uuid_v7());
+    assert!(machine.served_mcp_servers().is_empty());
+
+    let reloading = machine.handle(Input::Inbound(ToServerMessage::Event {
+        event: SystemEvent::ReloadRequired,
+    }));
+    let initialize = sent_request_ids(&reloading)[0].clone();
+    machine.initialization_persisted(macro_uuid::generate_uuid_v7());
+    let opening = machine.handle(frame(RawJsonRpcMessage::response(
+        initialize,
+        Ok(serde_json::to_value(
+            InitializeResponse::new(PROTOCOL_VERSION)
+                .agent_capabilities(AgentCapabilities::new().load_session(true)),
+        )
+        .unwrap()),
+    )));
+
+    let sent = sent_mcp_servers(&opening);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "session/load");
+    assert_eq!(sent[0].1[0]["name"], "macro");
+
+    // Refused again, the load is asked once more without them.
+    let load = sent_request_ids(&opening)[0].clone();
+    let reloading = machine.handle(frame(RawJsonRpcMessage::response(
+        load,
+        Err(agent_client_protocol::Error::new(
+            -32603,
+            "ACP bridge mode does not support per-session MCP servers. Configure MCP on the gateway or agent instead.",
+        )),
+    )));
+
+    assert_eq!(
+        sent_mcp_servers(&reloading),
+        [("session/load".to_owned(), serde_json::json!([]))]
+    );
+}
+
+#[test]
+fn an_agent_that_offers_mcp_servers_is_not_asked_again_without_them() {
+    let mut machine = machine_with_a_server();
+    machine.handle(command("doomed", 1));
+    machine.handle(acp_ready());
+    machine.handle(initialized_with(
+        InitializeResponse::new(PROTOCOL_VERSION).agent_capabilities(
+            AgentCapabilities::new().mcp_capabilities(McpCapabilities::new().http(true)),
+        ),
+    ));
+
+    let effects = machine.handle(refused(1));
+
+    assert!(sent_request_ids(&effects).is_empty());
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Stop {
+            reason: StopReason::SessionRefused
+        }
+    )));
+    assert_eq!(machine.status(), RuntimeStatus::Dead);
 }
 
 #[test]

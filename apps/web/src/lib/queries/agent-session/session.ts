@@ -10,9 +10,13 @@
  * follow-up, which no amount of polling can repair.
  */
 
-import { throwOnErr } from '@core/util/result';
+import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { agentHarnessServiceClient } from '@service-agent-harness/client';
-import { queryOptions, useQuery } from '@tanstack/solid-query';
+import {
+  type QueryClient,
+  queryOptions,
+  useQuery,
+} from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { agentSessionKeys } from './keys';
 
@@ -65,6 +69,20 @@ function agentSessionExternalUrlQueryOptions(id: string | undefined) {
 const STATUS_POLL_INTERVAL_MS = 5_000;
 const MAX_STATUS_POLLS = 120;
 
+/**
+ * The harness refuses a session the viewer has no grant on, or too low a
+ * grant, with a 401. Waiting does not change that: an approved access request
+ * re-reads the query (`access-requests`), as do a remount and a gateway
+ * reconnect, so a refused session is not polled. A 404 is a session whose
+ * create has not landed yet, so it still is.
+ */
+function sessionRefused(error: unknown) {
+  return (
+    thrownResultErrorHasCode(error, 'UNAUTHORIZED') ||
+    thrownResultErrorHasCode(error, 'FORBIDDEN')
+  );
+}
+
 export function agentSessionQueryOptions(id: string) {
   return queryOptions({
     queryKey: agentSessionKeys.detail(id).queryKey,
@@ -72,6 +90,8 @@ export function agentSessionQueryOptions(id: string) {
     staleTime: 0,
     retry: false,
     refetchInterval: (query) => {
+      // Without this, a refusal leaves no data, which reads as "starting".
+      if (sessionRefused(query.state.error)) return false;
       const attempts =
         query.state.dataUpdateCount + query.state.errorUpdateCount;
       if (attempts >= MAX_STATUS_POLLS) return false;
@@ -82,6 +102,20 @@ export function agentSessionQueryOptions(id: string) {
       return false;
     },
   });
+}
+
+/**
+ * Reads a session again after the viewer's access to it changed. With nothing
+ * cached, a refetch joins a read still in flight, whose refusal predates the
+ * change and would stop the poll again, so that read is cancelled first.
+ */
+export async function readAgentSessionAgain(client: QueryClient, id: string) {
+  const filters = {
+    queryKey: agentSessionKeys.detail(id).queryKey,
+    exact: true,
+  };
+  await client.cancelQueries(filters);
+  return client.invalidateQueries(filters);
 }
 
 /** Shared session metadata, polling only while the session is starting. */
