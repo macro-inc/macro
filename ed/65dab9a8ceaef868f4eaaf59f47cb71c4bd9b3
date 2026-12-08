@@ -1,0 +1,503 @@
+.github/workspace-dep-closures.json
+  s_615649c0b53a1a::t_35496882ceec8e 1403,1446,1463,1467,2048,2069,2495,2921,3315,3710,5048,5071,8269,8292,9476-9480,9523,9525,9529-9532,11818,16754,16768,16777,16780,19484,19490,19494-19497,19532,19540,19544-19547,19575,19581,19585-19588,19761,19769,19773-19776,19811,19819,19823-19826,19998,20004,20008-20011,20039,20045,20049-20052,20091,20096,20100-20103,20222,20233,20237,20321,20326,20330-20333,25582,25599,25604,25830,25841,25845
+.sqlx/query-045e5ac7405bf04a5ec30e36a788155e56413498ae97248f3e70161e9171a128.json
+  s_615649c0b53a1a::t_8a895c96ba3674 1-17
+.sqlx/query-0948da7dfc7f3a530ef0839e5063245b19e4a6f4267bceb0e702dd6d4fa79889.json
+  s_615649c0b53a1a::t_3733170d5b0a9c 1-14
+.sqlx/query-0e9cf0711ae9ce6d3505662c9e17bb84165a17d0b77013f69057b42fcb2a8de0.json
+  s_615649c0b53a1a::t_a25ef7cfd62953 1-18
+.sqlx/query-27129363e157c0f89d4c18789be37cf927bb611297f7ced756f829545ff7dae0.json
+  s_615649c0b53a1a::t_7342be116c86e2 1-16
+.sqlx/query-30d4e9049f2e35004baf0b87b2560c6a6c9a12f1bbb6e250418d69d91f9c2792.json
+  s_615649c0b53a1a::t_05b7314cc4ff02 1-15
+.sqlx/query-45bfa882e9b8ca94c1c8a8dc848277dbbee57ae8dca3305017ffe8930c3995a8.json
+  s_615649c0b53a1a::t_fd30bf4bd75f34 1-35
+.sqlx/query-55311136e9b59234f7bbef31c01f85e15017957d9b386a9e53dbd6d0acd91c7a.json
+  s_615649c0b53a1a::t_d289060a8c7e12 1-15
+.sqlx/query-5a143c50e12a262e2ff89df0a5e07b77be94315290ddb400f90edb0f1cddef84.json
+  s_615649c0b53a1a::t_44274f8d95b830 1-22
+.sqlx/query-5d07163a1b2a51710d8ce3985b4dd06268f226618574babf97fbf7b24dccbcdf.json
+  s_615649c0b53a1a::t_04091abd4d0275 1-46
+.sqlx/query-5fe9275e2d7a526d3467ca661dcb3cff22bc5db8aa05b4e6fe7764838c33b8c7.json
+  s_615649c0b53a1a::t_05aaba32076192 1-20
+.sqlx/query-670653d6680e00d537ef7301f66fd2889fe4cdf8dad5fede9c2db0c38d578e1c.json
+  s_615649c0b53a1a::t_c80b7a7c2a5459 1-22
+.sqlx/query-819cd73d01c23bb95529e5ec8d252d40312d50a79d94e375926bae1f30e359f2.json
+  s_615649c0b53a1a::t_2e1cd4c3f24c55 1-16
+.sqlx/query-847ada024b56d23c9ba8881fa238e34bf9d6deedceb5a1582bd65135ec9a0e8c.json
+  s_615649c0b53a1a::t_126fb2dc1f6be9 1-16
+.sqlx/query-8af41ef15ac2f47713b39b10624effac93c31a9298f0b22a507045aba8716d7a.json
+  s_615649c0b53a1a::t_2079a858fa8eb3 1-22
+.sqlx/query-ad9af4b10786fcee7ae7aa343d05b44cdb5ccc3766e50ead2f6afc885f1fe52c.json
+  s_615649c0b53a1a::t_6a77af595b70d2 1-14
+.sqlx/query-d82a18cb8363022b6791129ac60f7c0408c5e68d00b3cd3e452ca0a0085aa315.json
+  s_615649c0b53a1a::t_037b1d2ef3b4c8 1-15
+.sqlx/query-dcfb327c73dc320be40c4a8cdab37f7bd939cb6e735030843d06db25bbd8f316.json
+  s_615649c0b53a1a::t_d4c2bb380b5dd5 1-19
+.sqlx/query-e3e2163a0fc61970d294dec1a5317e3724d6270d793ffd713c82511e4d65945d.json
+  s_615649c0b53a1a::t_fff74203df5707 1-20
+.sqlx/query-fa3d6496b42675f1479c3ed2dcb61b83c51e0e5917f7288f7efa31debebcb095.json
+  s_615649c0b53a1a::t_d54ff9f3149ef9 1-47
+Cargo.lock
+  s_615649c0b53a1a::t_9e9e6e9f4b3c5a 7707-7734,7815,7817,7819-7820,7823-7824,7828-7829,7833,7840-7841,7843,32179,32197,32207
+Cargo.toml
+  s_615649c0b53a1a::t_c1ff911197d479 387,744,1157
+apps/docs/product/crm.mdx
+  s_615649c0b53a1a::t_d3a7989b7cccb5 37,87
+apps/web/package.json
+  s_615649c0b53a1a::t_233de03d2e7f7a 176
+apps/web/src/components/app/mobile/PickerSheet.tsx
+  s_615649c0b53a1a::t_04ee1f9ecb3d9c 69-70,96,107-110,138
+apps/web/src/components/ui/components/Dialog.tsx
+  s_615649c0b53a1a::t_d426a309c235e3 58-63,208-220,222-226,271
+apps/web/src/features/calendar-view/components/EventRsvpSection.tsx
+  s_615649c0b53a1a::t_8edd51035e7206 21
+apps/web/src/features/calendar-view/components/SelectedEventDetails.tsx
+  s_615649c0b53a1a::t_06fa45761751d9 20,36,54,201,305-307,344-355
+apps/web/src/features/calendar/components/EventRsvpScopeDialog.test.tsx
+  s_615649c0b53a1a::t_4812cbb2607080 1-85
+apps/web/src/features/calendar/components/EventRsvpScopeDialog.tsx
+  s_615649c0b53a1a::t_a9971784555266 33-64,72,91,96,165
+apps/web/src/features/calendar/context/event-rsvp-context.ts
+  s_615649c0b53a1a::t_512fa7b52f4964 5,14
+apps/web/src/features/calendar/types.test.ts
+  s_615649c0b53a1a::t_bd684b54330144 18,786-841
+apps/web/src/features/calendar/utils/event-interaction.ts
+  s_615649c0b53a1a::t_b76535b5c52f91 52-65
+apps/web/src/features/crm/README.md
+  s_615649c0b53a1a::t_53c830adb20f3e 221
+apps/web/src/features/crm/components/contact-email-property.tsx
+  s_615649c0b53a1a::t_c4d1b3a507c5f5 43-48,68-70,84,87
+apps/web/src/features/crm/components/contact-phones-property.tsx
+  s_615649c0b53a1a::t_943a1bad452998 1,12-19,21-30,33-39,49,68-69,71-78,81-86,88-103,108-111,114-126,129-139,144,147-148,154,156-162,164-172,177,184,204-205,212,248-251,260,329-361
+apps/web/src/features/crm/components/phone-country-picker-desktop.tsx
+  s_615649c0b53a1a::t_dba642158d1000 1-267
+apps/web/src/features/crm/components/phone-country-picker-mobile.tsx
+  s_615649c0b53a1a::t_2a0372a5cf9ea8 1-126
+apps/web/src/features/crm/components/phone-country-picker.tsx
+  s_615649c0b53a1a::t_5ec217e02225f0 1-48
+apps/web/src/features/crm/core/phone.test.ts
+  s_615649c0b53a1a::t_5eb816aef6a03a 1-386
+apps/web/src/features/crm/core/phone.ts
+  s_615649c0b53a1a::t_6558e6e3a943f8 1-509
+apps/web/src/features/crm/queries/pipeline-views.test.ts
+  s_615649c0b53a1a::t_5cc1bdb434ea4a 8,211-218,221-223,225,228-233,235-236,241-425
+apps/web/src/features/crm/queries/pipeline-views.ts
+  s_615649c0b53a1a::t_049903778cf87f 97-103,122-128,140,146,168-183,185,188-202,267-272,278-287,289-313,336-342,346-365,367-389
+apps/web/src/features/database/core/write-failure.ts
+  s_615649c0b53a1a::t_deae38022f238b 65-68,155
+apps/web/src/features/property/editors/popover/EditorPopover.tsx
+  s_615649c0b53a1a::t_88e0652915dd80 21-31,65,80,150-154,161
+apps/web/src/features/settings/connections/ai-grant-actions.tsx
+  s_615649c0b53a1a::t_caf3658a796d76 14-15,69-77
+apps/web/src/features/settings/connections/ai-provider.tsx
+  s_615649c0b53a1a::t_0de9ea453b2dd7 130
+apps/web/src/features/settings/connections/connector-callback-page.tsx
+  s_615649c0b53a1a::t_3b8bcc4c02c908 1-88
+apps/web/src/features/settings/connections/integrations-view.test.tsx
+  s_615649c0b53a1a::t_7f7f6ae92b75a1 29,58,87,426-448
+apps/web/src/features/settings/connections/integrations-view.tsx
+  s_615649c0b53a1a::t_5f76af5bb98b6c 16,33,48,61-65,248-254,266,270,273-282,288
+apps/web/src/features/settings/connections/leftover-row.tsx
+  s_615649c0b53a1a::t_3f1bd6fd4722c4 202-210,256-260
+apps/web/src/features/settings/connections/model.test.ts
+  s_615649c0b53a1a::t_bc8736a1fdcb3b 93
+apps/web/src/features/settings/connections/model.ts
+  s_615649c0b53a1a::t_f5323948d95cfd 28-32,56-57,149,161
+apps/web/src/features/settings/connections/provider-meta.tsx
+  s_615649c0b53a1a::t_1259309a4bbfac 31-43
+apps/web/src/index.tsx
+  s_615649c0b53a1a::t_514465f967b703 1-3
+apps/web/src/lib/core/connectors/capture-callback.ts
+  s_615649c0b53a1a::t_db3f81eeb9e269 1-5
+apps/web/src/lib/core/connectors/connector-callback.test.ts
+  s_615649c0b53a1a::t_5322984f2e76e9 1-56
+apps/web/src/lib/core/connectors/connector-callback.ts
+  s_615649c0b53a1a::t_5a420d1cd5993e 1-74
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_615649c0b53a1a::t_27bb1ecc57c043 1242-1254
+apps/web/src/lib/i18n/locales/en.ts
+  s_615649c0b53a1a::t_908d62bd5f9538 28-29,111-112
+apps/web/src/lib/i18n/locales/en/connector-callback.ts
+  s_615649c0b53a1a::t_3d8ee7656efeb5 1-7
+apps/web/src/lib/i18n/locales/en/connector-removal.ts
+  s_615649c0b53a1a::t_74eea0028644bb 1-8
+apps/web/src/lib/i18n/locales/en/crm.ts
+  s_615649c0b53a1a::t_eacea517c1601e 233-234,236-239
+apps/web/src/lib/queries/connectors/catalog.ts
+  s_615649c0b53a1a::t_dfeb1af026be8c 63-64,66-82,88,94-95
+apps/web/src/lib/queries/connectors/connect-v2.ts
+  s_615649c0b53a1a::t_19b1901238329a 1-14
+apps/web/src/lib/queries/connectors/connect.ts
+  s_615649c0b53a1a::t_e8d839079c0bd0 313-339
+apps/web/src/lib/queries/connectors/connectors.test.tsx
+  s_615649c0b53a1a::t_798e8fb99b5e0f 25-30,191,207-240,278
+apps/web/src/lib/queries/connectors/index.ts
+  s_615649c0b53a1a::t_c715d80424f7a3 8,10,12
+apps/web/src/lib/queries/connectors/mutations.ts
+  s_615649c0b53a1a::t_c1da8b564f90b1 1-2,12,15,92-93,96,99-100,104-126,157
+apps/web/src/lib/queries/connectors/wire.test.ts
+  s_615649c0b53a1a::t_9ccafb543ced0a 24
+apps/web/src/lib/service-clients/service-cognition/client.ts
+  s_615649c0b53a1a::t_19dc243bd627e8 22,28,221-232,243-244,248-251
+apps/web/src/lib/service-clients/service-cognition/generated/client.ts
+  s_615649c0b53a1a::t_e35ca3dd9414db 38,65,1417-1491,1568-1570,1598,4028-4030,4059
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connector.ts
+  s_615649c0b53a1a::t_1bde3fafb53fcb 27-30
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequest.ts
+  s_615649c0b53a1a::t_93fc09edbdf4b1 1-24
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequestCode.ts
+  s_615649c0b53a1a::t_2d478f9717a8d6 1-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequestError.ts
+  s_615649c0b53a1a::t_a4f62e8d0041d7 1-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequestIss.ts
+  s_615649c0b53a1a::t_0292c4008b6290 1-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/index.ts
+  s_615649c0b53a1a::t_d44a110bd32df6 168-171,313-314,454
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/removedConnector.ts
+  s_615649c0b53a1a::t_07b9b231556d52 1-14
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/removedConnectorVendorRevoke.ts
+  s_615649c0b53a1a::t_46b97fac4e812f 1-9
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/vendorRevoke.ts
+  s_615649c0b53a1a::t_f8194b84eda3b9 1-20
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_615649c0b53a1a::t_a53672d0491779 1214-1282,1379-1387,3481-3489,5071-5074,6183-6205,7867-7883,9151-9155
+apps/web/src/lib/service-clients/service-storage/databases.test.ts
+  s_615649c0b53a1a::t_3178d4a8883fbb 8,300-325
+apps/web/src/lib/service-clients/service-storage/databases.ts
+  s_615649c0b53a1a::t_3290bc21d24f31 48-52,366,373-376
+apps/web/src/routes/app-router-view.tsx
+  s_615649c0b53a1a::t_f1bbcac170c624 107,148,320-323
+apps/web/src/routes/pages.tsx
+  s_615649c0b53a1a::t_b724696a8f5e3e 96-106
+apps/web/src/routes/routes.ts
+  s_615649c0b53a1a::t_2e2c87e8879b9b 195-205
+apps/web/src/vite-env.d.ts
+  s_615649c0b53a1a::t_617aafb6ba95ed 53
+apps/web/tests/functional/crm-phone-picker.spec.ts
+  s_615649c0b53a1a::t_9a31160ebcd262 1-312
+apps/web/tests/functional/crm-phone-picker/fixture.tsx
+  s_615649c0b53a1a::t_8fed6d12c58472 1-71
+apps/web/tests/functional/crm-phone-picker/index.html
+  s_615649c0b53a1a::t_34f380ac0d380e 1-12
+apps/web/tests/functional/vite.config.ts
+  s_615649c0b53a1a::t_f971796b9b9c10 46
+bun.lock
+  s_615649c0b53a1a::t_ff0e933b325ac4 164,463,3439-3440
+checks/checks/python/crate_hex_split.py
+  s_615649c0b53a1a::t_3cbbb5d87815be 200
+crates/ai/primitives/agent_tools/src/connectors_config.rs
+  s_615649c0b53a1a::t_a61f38b9e89b48 10-12,19,39-42,46-48,104-109,191-321
+crates/ai/teammates/agent_egress/core/src/model.rs
+  s_615649c0b53a1a::t_48aa92d83f9ec4 26,31,173,186-189,207-208,227,1035-1068,1151-1154,1221-1223,1288-1294
+crates/ai/teammates/agent_egress/core/src/service.rs
+  s_615649c0b53a1a::t_82b9f49e88570c 14-19,23,408-409,452,476-478,501-502,741-793
+crates/ai/teammates/agent_egress/core/src/service/test.rs
+  s_615649c0b53a1a::t_2d6304ef9a9f19 1931
+crates/ai/teammates/agent_egress/core/src/service/test/connector.rs
+  s_615649c0b53a1a::t_1712d6ad6c8bde 1-188
+crates/ai/teammates/agent_egress/outbound/src/actor_mcp.rs
+  s_615649c0b53a1a::t_b4312f524f3370 4,20-23,45-47,60-65,69,82-91,96-98,105-109,140-159
+crates/ai/teammates/agent_egress/outbound/src/forwarder.rs
+  s_615649c0b53a1a::t_ae3d6370d6872c 12,19-21,49-62,72-77,87-94
+crates/ai/teammates/agent_egress/outbound/src/mcp_credentials.rs
+  s_615649c0b53a1a::t_058b803809c8b2 42-61,70-81,161-163,194-196,244-258
+crates/databases/crm/core/src/pipelines.rs
+  s_615649c0b53a1a::t_e7813a12abe858 281,283,292-301,432,453,1238,1853,2051,2056
+crates/databases/crm/core/src/pipelines/activity.rs
+  s_615649c0b53a1a::t_d5bfab9a05add9 354
+crates/databases/crm/outbound/AGENTS.md
+  s_615649c0b53a1a::t_9e4a69b5df2148 7,11-13,17,29,32,36,46,48-50
+crates/databases/crm/outbound/src/pipelines.rs
+  s_615649c0b53a1a::t_57f5297ed56bc7 8-9,565,577-579,618-619,627-635
+crates/importers/import_notion/outbound/src/connected.rs
+  s_615649c0b53a1a::t_4642ee526476b3 131-133
+crates/integrations/AGENTS.md
+  s_615649c0b53a1a::t_4f234cf03ed210 8
+crates/integrations/README.md
+  s_615649c0b53a1a::t_c230042de61e07 14
+crates/integrations/connector_client/AGENTS.md
+  s_615649c0b53a1a::t_a75281f27a72ae 1-34
+crates/integrations/connector_client/CLAUDE.md
+  s_615649c0b53a1a::t_84e676f32c347a 1
+crates/integrations/connector_client/Cargo.toml
+  s_615649c0b53a1a::t_d5dc756591a65b 1-32
+crates/integrations/connector_client/src/client.rs
+  s_615649c0b53a1a::t_480db22be64344 1-760
+crates/integrations/connector_client/src/client/test.rs
+  s_615649c0b53a1a::t_273ff6d18bc4d7 1-518
+crates/integrations/connector_client/src/jose.rs
+  s_615649c0b53a1a::t_3ddae1dc4507e3 1-136
+crates/integrations/connector_client/src/jose/test.rs
+  s_615649c0b53a1a::t_8ae04f8cbba98f 1-52
+crates/integrations/connector_client/src/lib.rs
+  s_615649c0b53a1a::t_1e95f5dcdd93c6 1-151
+crates/integrations/connector_client/src/proofs.rs
+  s_615649c0b53a1a::t_f58639bab5e235 1-186
+crates/integrations/connector_client/src/proxy.rs
+  s_615649c0b53a1a::t_9770eabf934664 1-197
+crates/integrations/connector_client/src/proxy/test.rs
+  s_615649c0b53a1a::t_9c4ba90afcc171 1-216
+crates/integrations/connector_client/src/set.rs
+  s_615649c0b53a1a::t_2a05b3fc34528f 1-213
+crates/integrations/connector_client/src/set/test.rs
+  s_615649c0b53a1a::t_d8200679ecb40b 1-119
+crates/integrations/connector_client/src/signer.rs
+  s_615649c0b53a1a::t_c8ec19b5f4f889 1-118
+crates/integrations/connector_client/src/wire.rs
+  s_615649c0b53a1a::t_35412457d74826 1-405
+crates/integrations/connectors/AGENTS.md
+  s_615649c0b53a1a::t_58f8ce8313328c 5-6,17-27,31-32,37-38
+crates/integrations/connectors/core/src/catalog.rs
+  s_615649c0b53a1a::t_91a108088012d2 1-3,5,80-101
+crates/integrations/connectors/core/src/models.rs
+  s_615649c0b53a1a::t_b6d365f48c85c6 230-266,286,304,308-321,628-630,642,656,823-858,869-880,884-888,912,1072-1079
+crates/integrations/connectors/core/src/ports.rs
+  s_615649c0b53a1a::t_3bda003c3eba64 1-2,11-12,26-28,38,103-106,138-148,195-217,249-258,308-317,357-366
+crates/integrations/connectors/core/src/resolve.rs
+  s_615649c0b53a1a::t_aa9f302ebb9495 4-19,24-25,27,39-60,69-71,74,76,85-87,108-109,150,185-192,194-216,221,226-230,243-244,259-266,269-271
+crates/integrations/connectors/core/src/resolve/test.rs
+  s_615649c0b53a1a::t_f1ae47f12487a1 2-6,18,80,116-117,119-125,348,350,590,592
+crates/integrations/connectors/core/src/resolve/test/connect_v2.rs
+  s_615649c0b53a1a::t_5d28ebd7d053f8 1-232
+crates/integrations/connectors/core/src/resolve/test/properties.rs
+  s_615649c0b53a1a::t_68749f2e4ddd5e 156-157,178,198,214,231,258,279,303,310-419
+crates/integrations/connectors/core/src/service.rs
+  s_615649c0b53a1a::t_8107965d7a0517 5,8-10,13-14,16,18,130-146,173-175,180,190-215,243,247-260,275-276,281-282,289-290,309,311,317-323,338,345,359-365,382-399,402-405,409-445,449,457,479,484,487-488,490-498,522,531-533,539,541,604-605,621-630,632,667-670,674-675,683,695,715,720-726,729,883,908,928-965,1036-1041,1043-1044,1047,1050
+crates/integrations/connectors/inbound/AGENTS.md
+  s_615649c0b53a1a::t_abeb6061847423 7-8
+crates/integrations/connectors/inbound/src/axum_router.rs
+  s_615649c0b53a1a::t_691e9406d5076c 10-11,211-214,255-257,263-264,578-640,709,724,740,745,748-750
+crates/integrations/connectors/inbound/src/axum_router/test.rs
+  s_615649c0b53a1a::t_70c6efb90cad83 301,360,452
+crates/integrations/connectors/inbound/src/connector_events.rs
+  s_615649c0b53a1a::t_737edab0cf6e54 1-87
+crates/integrations/connectors/inbound/src/connector_events/test.rs
+  s_615649c0b53a1a::t_565e550858a6db 1-70
+crates/integrations/connectors/inbound/src/dto.rs
+  s_615649c0b53a1a::t_23206327b553c0 268-273,288,418-492
+crates/integrations/connectors/inbound/src/dto/test.rs
+  s_615649c0b53a1a::t_047345aa59667d 198-213
+crates/integrations/connectors/inbound/src/lib.rs
+  s_615649c0b53a1a::t_7be2e32d500256 12-13
+crates/integrations/connectors/inbound/src/managed.rs
+  s_615649c0b53a1a::t_4103c3d10f46cb 329,344
+crates/integrations/connectors/inbound/src/managed/test.rs
+  s_615649c0b53a1a::t_888c4118cf5e1c 140
+crates/integrations/connectors/outbound/AGENTS.md
+  s_615649c0b53a1a::t_ffbeb3ceab04b1 7-10,20
+crates/integrations/connectors/outbound/Cargo.toml
+  s_615649c0b53a1a::t_e6f70d7c33ead9 21,23,27-30,35-36,43-44,50-51,54-55
+crates/integrations/connectors/outbound/fixtures/connector_users.sql
+  s_615649c0b53a1a::t_be8b77223616a8 1-4
+crates/integrations/connectors/outbound/src/app_directory.rs
+  s_615649c0b53a1a::t_166405385c1504 15-16
+crates/integrations/connectors/outbound/src/app_directory/connector.rs
+  s_615649c0b53a1a::t_52ca0c71013632 1-225
+crates/integrations/connectors/outbound/src/app_directory/connector/test.rs
+  s_615649c0b53a1a::t_91e2e206174dc1 1-208
+crates/integrations/connectors/outbound/src/app_directory/native.rs
+  s_615649c0b53a1a::t_4a2d04ca398269 83
+crates/integrations/connectors/outbound/src/composition.rs
+  s_615649c0b53a1a::t_232d58ed050e1c 2-5,7-9,12,15-20,37-38,40,46,63-64,73-75,93-110,139-141,147-149,165-166,181,208-222,230-259,261-262,270-280,285,293,306-316
+crates/integrations/connectors/outbound/src/composition/test.rs
+  s_615649c0b53a1a::t_a979c52b67b897 32-34
+crates/integrations/connectors/outbound/src/connect_v2_flag.rs
+  s_615649c0b53a1a::t_8b333590774ae0 1-89
+crates/integrations/connectors/outbound/src/connect_v2_flag/test.rs
+  s_615649c0b53a1a::t_2b3f314e3e9877 1-79
+crates/integrations/connectors/outbound/src/connector.rs
+  s_615649c0b53a1a::t_c7138f7b126a34 1-96
+crates/integrations/connectors/outbound/src/connector/access.rs
+  s_615649c0b53a1a::t_a580108b6db7f3 1-257
+crates/integrations/connectors/outbound/src/connector/apps.rs
+  s_615649c0b53a1a::t_9691a2df0b421c 1-55
+crates/integrations/connectors/outbound/src/connector/apps/test.rs
+  s_615649c0b53a1a::t_a3bdca5c94415b 1-60
+crates/integrations/connectors/outbound/src/connector/connection.rs
+  s_615649c0b53a1a::t_66abb55ab93cdd 1-422
+crates/integrations/connectors/outbound/src/connector/events.rs
+  s_615649c0b53a1a::t_2c6540eccf8ec1 1-72
+crates/integrations/connectors/outbound/src/connector/events/test.rs
+  s_615649c0b53a1a::t_f3584dbf8d0140 1-119
+crates/integrations/connectors/outbound/src/connector/flows.rs
+  s_615649c0b53a1a::t_834ad396efebd9 1-124
+crates/integrations/connectors/outbound/src/connector/grants.rs
+  s_615649c0b53a1a::t_8c9f4cc20ca60f 1-333
+crates/integrations/connectors/outbound/src/connector/grants/test.rs
+  s_615649c0b53a1a::t_3183ad14737d2a 1-156
+crates/integrations/connectors/outbound/src/connector/signing.rs
+  s_615649c0b53a1a::t_f49048c368e8ab 1-108
+crates/integrations/connectors/outbound/src/connector/source.rs
+  s_615649c0b53a1a::t_97e2e602778287 1-562
+crates/integrations/connectors/outbound/src/connector/source/test.rs
+  s_615649c0b53a1a::t_85f05d13fd99af 1-879
+crates/integrations/connectors/outbound/src/connector_connections.rs
+  s_615649c0b53a1a::t_2851acd8da4320 1-257
+crates/integrations/connectors/outbound/src/connector_connections/test.rs
+  s_615649c0b53a1a::t_6dad8b5c3a2ff6 1-49
+crates/integrations/connectors/outbound/src/fake.rs
+  s_615649c0b53a1a::t_5f57fbe1379bd7 18,112-118,210,212,229-249,315,319-324,355,365,370-374,414-428
+crates/integrations/connectors/outbound/src/fake/service_test.rs
+  s_615649c0b53a1a::t_ea50dabc033c13 13,19,45-46,49-50,61,72-82,106-110,127,149,250
+crates/integrations/connectors/outbound/src/fake/service_test/connect_v2.rs
+  s_615649c0b53a1a::t_2f0466bc806659 1-273
+crates/integrations/connectors/outbound/src/fake/source.rs
+  s_615649c0b53a1a::t_9937279a771fe9 48-50,95,173,273,412,423-424,427,441-459
+crates/integrations/connectors/outbound/src/lib.rs
+  s_615649c0b53a1a::t_3706f16995eef6 13-18,36-37
+crates/integrations/connectors/outbound/src/signed_mcp.rs
+  s_615649c0b53a1a::t_70bd062f9fd8d0 1-224
+crates/macro_db/macro_db_client/migrations/20261208123033_crm_multi_inbox_schema_foundation.sql
+  s_615649c0b53a1a::t_b917544bd174ea 1-274
+crates/macro_db/macro_db_client/migrations/20261208123957_crm_email_backfill_outbox_mailbox_link_fk.sql
+  s_615649c0b53a1a::t_ce66b8932ab4fd 1-55
+crates/macro_db/macro_db_client/migrations/20261208124007_crm_multi_inbox_owner_fks.sql
+  s_615649c0b53a1a::t_442a209d8e5aea 1-71
+crates/macro_db/macro_db_client/migrations/20261208133712_drop_legacy_crm_email_team_user_fks.sql
+  s_615649c0b53a1a::t_d1e091a7b7174a 1-29
+crates/macro_db/macro_db_client/migrations/20261208160000_create_connector_grants.sql
+  s_615649c0b53a1a::t_d5498d8a6e636d 1-28
+crates/macro_db/macro_db_client/migrations/20261208160100_create_connector_connections.sql
+  s_615649c0b53a1a::t_0ccf19b9603478 1-18
+crates/macro_db/macro_db_migrator/src/test.rs
+  s_615649c0b53a1a::t_6ac27f2a461676 1
+crates/macro_db/macro_db_migrator/src/test/crm_multi_inbox.rs
+  s_615649c0b53a1a::t_dcd017e51d4bd9 1-115
+crates/macro_db/macro_db_migrator/src/test/crm_multi_inbox_after.sql
+  s_615649c0b53a1a::t_3694ee17a5d044 1-401
+crates/macro_db/macro_db_migrator/src/test/crm_multi_inbox_before.sql
+  s_615649c0b53a1a::t_835ba9aa529817 1-180
+crates/macro_db/macro_db_migrator/src/test/crm_multi_inbox_legacy.sql
+  s_615649c0b53a1a::t_2ed238024905fe 1-108
+crates/platform/auth/macro_kms/src/aws.rs
+  s_615649c0b53a1a::t_91b22e96f4c30b 8,36-81
+crates/platform/config/service_urls/src/endpoints.rs
+  s_615649c0b53a1a::t_73d580cc5e36c9 105-124,536-539,603-604,647-648
+crates/platform/config/service_urls/src/test.rs
+  s_615649c0b53a1a::t_3b4e324d09eaf7 855-860
+crates/testing/backend_integration_tests/tests/crm/pipeline_workflows/http.rs
+  s_615649c0b53a1a::t_8509ed9fc175df 778-864
+crates/testing/backend_integration_tests/tests/crm/pipelines/requirements.rs
+  s_615649c0b53a1a::t_42566fcd8bb164 814-818,820-845,847-850
+docs/CRM_EMAIL_PRIVACY.md
+  s_615649c0b53a1a::t_ecad7acf4b5e90 468-502
+docs/agent-guide/calendar.md
+  s_615649c0b53a1a::t_4cf44a85b99dbe 667-671,1654-1658
+docs/agent-guide/crm.md
+  s_615649c0b53a1a::t_de7c9a10dd4c9a 893-897
+docs/agent-guide/settings.md
+  s_615649c0b53a1a::t_6e42e0bef38697 969-977
+docs/development/running-locally.md
+  s_615649c0b53a1a::t_b72f09bf42b51c 289-318
+infra/packages/shared/src/service_urls.ts
+  s_615649c0b53a1a::t_cf6e660138bb88 30-31,72-73,105-106
+nix-support/node_modules-hashes.json
+  s_615649c0b53a1a::t_562788fed30398 3-4
+packages/sdk/generated/cognition/index.ts
+  s_615649c0b53a1a::t_2944266b282ab8 4
+packages/sdk/generated/cognition/sdk.gen.ts
+  s_615649c0b53a1a::t_24e826afecb958 5,291-307
+packages/sdk/generated/cognition/types.gen.ts
+  s_615649c0b53a1a::t_53649fa05d0732 648-653,1071-1093,2213-2219,2971-2977,3745-3772,3836,5079
+packages/sdk/specs/cognition.json
+  s_615649c0b53a1a::t_57da32fe23a4ee 1214-1282,1379-1387,3481-3489,5071-5074,6183-6205,7867-7883,9151-9155
+packages/sdk/src/coverage/skipped.ts
+  s_615649c0b53a1a::t_087d377f7ff303 213
+postmortems/2026/2026-12-08-pr14755-report-busy-pipeline-view-saves-as-retryable.md
+  s_615649c0b53a1a::t_f4676a567e501f 1-82
+postmortems/2026/2026-12-08-pr14846-finish-or-delay-requeue-sqs-work-on-shutdown.md
+  s_615649c0b53a1a::t_e450d5144efc18 1-48
+postmortems/2026/2026-12-08-pr14870-focus-selected-scope-option-in-recurring-rsvp-dialog.md
+  s_615649c0b53a1a::t_d3fba917248f36 1-44
+postmortems/2026/2026-12-08-pr14871-pin-rsvp-footer-to-bottom-of-phone-event-details-sheet.md
+  s_615649c0b53a1a::t_4cc79c344612e4 1-47
+rules/ast-grep-tests/__snapshots__/rust-connect-v2-flag-in-policy-snapshot.yml
+  s_615649c0b53a1a::t_ed7c8d37262f51 1-23
+rules/ast-grep-tests/__snapshots__/ts-connection-state-through-connectors-queries-snapshot.yml
+  s_615649c0b53a1a::t_907ead815b84e1 160-171
+rules/ast-grep-tests/__snapshots__/tsx-connection-state-through-connectors-queries-snapshot.yml
+  s_615649c0b53a1a::t_65b739d337f1b7 160-171
+rules/ast-grep-tests/rust-connect-v2-flag-in-policy-test.yml
+  s_615649c0b53a1a::t_e381a49235b676 1-16
+rules/ast-grep-tests/ts-connection-state-through-connectors-queries-test.yml
+  s_615649c0b53a1a::t_e7ac31fee2be63 3-4,17-18
+rules/ast-grep-tests/tsx-connection-state-through-connectors-queries-test.yml
+  s_615649c0b53a1a::t_7e74885c51aa21 3-4,17-18
+rules/ast-grep/rust-connect-v2-flag-in-policy.yml
+  s_615649c0b53a1a::t_2afac78ac31f21 1-22
+rules/ast-grep/ts-connection-state-through-connectors-queries.yml
+  s_615649c0b53a1a::t_2598b0ad8defea 6,15-17,35-40
+rules/ast-grep/tsx-connection-state-through-connectors-queries.yml
+  s_615649c0b53a1a::t_f9bf105c32c24b 6,15-17,35-40
+rules/ast-grep/tsx-no-device-composition.yml
+  s_615649c0b53a1a::t_af05fc41165f65 94-95
+services/agent_harness_service/src/code_mode/test.rs
+  s_615649c0b53a1a::t_ef6e10c93c577c 431-433
+services/agent_harness_service/src/cognition/api.rs
+  s_615649c0b53a1a::t_ab3ea642e95682 189,203-211
+services/agent_harness_service/src/cognition/api/context.rs
+  s_615649c0b53a1a::t_91a46c9b552615 170-172
+services/agent_harness_service/src/cognition/api/context/test.rs
+  s_615649c0b53a1a::t_d042912934e449 860,884-886
+services/agent_harness_service/src/cognition/api/swagger.rs
+  s_615649c0b53a1a::t_5fc4474c02d301 29-30,145,324-326
+services/agent_harness_service/src/cognition/config.rs
+  s_615649c0b53a1a::t_199a29de6757e8 197,231-238
+services/agent_harness_service/src/cognition/server.rs
+  s_615649c0b53a1a::t_d13c65dafc05ff 1099
+services/agent_harness_service/src/lib.rs
+  s_615649c0b53a1a::t_8781ee2aa461f3 608,632-640
+services/search_processing_service/README.md
+  s_615649c0b53a1a::t_1efb2f7c1c0123 299
+services/search_processing_service/src/main.rs
+  s_615649c0b53a1a::t_5861c79820ce92 133-136,204-214,252-254,404,406-407,435-436
+services/search_processing_service/src/process/context.rs
+  s_615649c0b53a1a::t_787b159397e2c9 9-12
+services/search_processing_service/src/process/document/raw_document.rs
+  s_615649c0b53a1a::t_eb8ee1cbd8a4ad 280-305,501
+services/search_processing_service/src/process/worker.rs
+  s_615649c0b53a1a::t_19313ef134e5b1 1-5,7-8,13-14,16,24,26-31,33-56,64-65,67-152,157,159,163-164,171-179,200,203,213,225-226,229-233,241,261,268,272,274,280,296,313,318,325-350,352-368,371-396,411,418,422-425,427,429-442,446,452-499,502-523,527-528,540-577,580-586,595-602,606-647,652,657-667,671-673,675-676,678-681,687
+services/search_processing_service/src/process/worker/test.rs
+  s_615649c0b53a1a::t_f276fc2074fd41 1-6,10-11,13-26,28-29,34,36-41,44-48,51,57-102,105-110,113,115-119,126-137,148,153-155,165,171,175,179,181,185-202,206,208-210,220-222,226-286,289-292,294,298-305,308-326,329-429,433-447,450-460,463-464,468-472,475-476,479-483,485,487-488,491-506,510,512,521,523-532,544,553-575,579-583,585-586,624-628,648-786,788-792
+tooling/xtask/crates/xtask_local/Cargo.toml
+  s_615649c0b53a1a::t_322ce06a8db2fb 14-16
+tooling/xtask/crates/xtask_local/src/local.rs
+  s_615649c0b53a1a::t_b3ad0d3807b8df 25,1942-1950
+tooling/xtask/crates/xtask_local/src/local/connector.rs
+  s_615649c0b53a1a::t_7faa2bb81a07ae 1-471
+tooling/xtask/crates/xtask_local/src/local/connector/test.rs
+  s_615649c0b53a1a::t_7f806d133307dc 1-85
+tooling/xtask/crates/xtask_local/src/local/env_layer.rs
+  s_615649c0b53a1a::t_75c98393d42fea 206-212
+tooling/xtask/crates/xtask_local/src/local/gen_compose.rs
+  s_615649c0b53a1a::t_4488a470a8dd33 101-103,119,283-289
+tooling/xtask/crates/xtask_local/src/local/local_env.rs
+  s_615649c0b53a1a::t_e40a2542a16bfd 238-239
+tooling/xtask/crates/xtask_local/src/local/localstack.rs
+  s_615649c0b53a1a::t_d953ce17873cf4 108-115
+tooling/xtask/crates/xtask_local/src/local/resources.rs
+  s_615649c0b53a1a::t_512c48c9d838f0 67-73
+tooling/xtask/crates/xtask_local/src/local/stack.rs
+  s_615649c0b53a1a::t_1a56d738d68c28 542-544
+tooling/xtask/crates/xtask_local/src/local/summary.rs
+  s_615649c0b53a1a::t_71b8b52728d9d9 192-196
+tooling/xtask/crates/xtask_ports/src/layout.rs
+  s_615649c0b53a1a::t_ab6be1f687c34c 137-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ed65dab9a8ceaef868f4eaaf59f47cb71c4bd9b3",
+  "prompts": {},
+  "sessions": {
+    "s_615649c0b53a1a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ae997f1d-03c4-4411-b981-bbd2923b20ad",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
