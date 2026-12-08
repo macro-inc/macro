@@ -873,6 +873,10 @@ export type CrmCompanySearchResponseItem = {
      */
     createdAt: string;
     /**
+     * Custom static image id, absent for an automatic logo.
+     */
+    customLogoFileId?: string | null;
+    /**
      * Display description from the primary domain's directory entry.
      */
     description?: string | null;
@@ -885,7 +889,7 @@ export type CrmCompanySearchResponseItem = {
      */
     hidden: boolean;
     /**
-     * Logo URL resolved from the primary domain directory entry.
+     * Effective logo URL: custom static image, otherwise the primary domain logo.
      */
     iconUrl?: string | null;
     /**

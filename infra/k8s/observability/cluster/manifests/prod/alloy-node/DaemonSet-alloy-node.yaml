@@ -81,6 +81,9 @@ spec:
             - mountPath: /host/sys
               name: sys
               readOnly: true
+            - mountPath: /etc/alloy/forgejo
+              name: forgejo-metrics-token
+              readOnly: true
             - mountPath: /var/lib/alloy
               name: data
         - args:
@@ -124,6 +127,10 @@ spec:
         - hostPath:
             path: /sys
           name: sys
+        - name: forgejo-metrics-token
+          secret:
+            optional: true
+            secretName: forgejo-metrics-token
         - hostPath:
             path: /var/lib/alloy-node
             type: DirectoryOrCreate

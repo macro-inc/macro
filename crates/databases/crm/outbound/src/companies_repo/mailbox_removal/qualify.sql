@@ -98,6 +98,7 @@ untouched AS MATERIALIZED (
     JOIN crm_companies c ON c.id = cc.id
     WHERE NOT c.manually_created
       AND c.custom_name IS NULL
+      AND c.custom_logo_file_id IS NULL
       AND ((NOT c.hidden AND c.email_sync) OR (c.hidden AND $3::boolean))
       AND NOT EXISTS (SELECT 1 FROM listed l WHERE l.id = c.id::text)
       AND NOT EXISTS (SELECT 1 FROM entity_properties ep

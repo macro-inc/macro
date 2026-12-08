@@ -183,58 +183,38 @@ pub(super) async fn contacts_by_thread_ids(
     .collect())
 }
 
-#[tracing::instrument(err, skip_all)]
+/// Distinct effective labels of the given threads visible to `reader`.
+///
+/// The query walks thread ids to messages and messages to observed/pending
+/// label edges through fenced lateral subqueries (`OFFSET 0`), then resolves
+/// label metadata, queued label deletes, and the reader's inboxes once per
+/// distinct `(thread_id, label_id)`. With a plain join over
+/// `email_effective_message_labels`, wide thread lists, huge threads, or stale
+/// statistics could switch the planner to a hash join over a full sequential
+/// scan of `email_message_labels`.
+#[tracing::instrument(err, skip_all, fields(thread_count = thread_ids.len()))]
 pub(super) async fn labels_by_thread_ids(
     pool: &PgPool,
     thread_ids: &[Uuid],
     reader: Option<&MacroUserIdStr<'_>>,
 ) -> Result<Vec<Label>, sqlx::Error> {
-    Ok(sqlx::query_as!(
+    if thread_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut tx = pool.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '15s'")
+        .execute(&mut *tx)
+        .await?;
+    let rows = sqlx::query_file_as!(
         LabelDbRow,
-        r#"
-    SELECT
-        labels.id,
-        labels.thread_id as "thread_id!",
-        labels.link_id,
-        labels.provider_label_id,
-        labels.name,
-        labels.created_at,
-        labels.message_list_visibility as "message_list_visibility: _",
-        labels.label_list_visibility as "label_list_visibility: _",
-        labels.type as "type_: _"
-    FROM (
-        SELECT DISTINCT ON (l.id, m.thread_id)
-            l.id,
-            m.thread_id,
-            l.link_id,
-            l.provider_label_id,
-            l.name,
-            l.created_at,
-            l.message_list_visibility,
-            l.label_list_visibility,
-            l.type
-        FROM
-             email_messages m
-        JOIN email_effective_message_labels ml ON m.id = ml.message_id
-        JOIN email_labels l ON ml.label_id = l.id
-        WHERE m.thread_id = ANY($1)
-        -- Read before the reader's inboxes are checked: checked inside, the
-        -- planner reads every label to check it first.
-        OFFSET 0
-    ) labels
-    WHERE labels.type = 'System'
-        OR labels.link_id IN (
-            SELECT el.id FROM email_links el WHERE el.macro_id = $2
-            UNION ALL
-            SELECT mul.link_id FROM macro_user_links mul WHERE mul.primary_macro_id = $2
-        )
-    "#,
+        "src/email_pg_repo/preview/labels_by_thread_ids.sql",
         thread_ids,
         reader.map(|reader| reader.as_ref()),
     )
-    .fetch_all(pool)
-    .await?
-    .into_iter()
-    .map(LabelDbRow::mirror)
-    .collect())
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    Ok(rows.into_iter().map(LabelDbRow::mirror).collect())
 }

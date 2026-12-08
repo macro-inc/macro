@@ -1603,6 +1603,12 @@ export type NotifEvent = {
      */
     content: RuntimeAccessRemovedMetadata;
     tag: 'runtime_access_removed';
+} | {
+    /**
+     * A new member joined a team the recipient administers.
+     */
+    content: TeamMemberJoinedMetadata;
+    tag: 'team_member_joined';
 };
 
 /**
@@ -2065,6 +2071,37 @@ export type TaskAssignedMetadata = {
      * The name of the task (optional)
      */
     taskName?: string | null;
+};
+
+/**
+ * How a new member joined a team.
+ */
+export type TeamMemberJoinMethod = 'inviteAccepted' | 'domainAutoJoin' | 'inviteLink' | 'teamAgent';
+
+/**
+ * A new member joined a team the recipient administers.
+ */
+export type TeamMemberJoinedMetadata = {
+    /**
+     * How the member joined.
+     */
+    joinMethod: TeamMemberJoinMethod;
+    /**
+     * The new member's Macro user identifier.
+     */
+    memberId: string;
+    /**
+     * The new member's display name, when available.
+     */
+    memberName: string | null;
+    /**
+     * The team the member joined.
+     */
+    teamId: string;
+    /**
+     * The team's display name.
+     */
+    teamName: string;
 };
 
 export type UnsubscribeItemPathParams = {

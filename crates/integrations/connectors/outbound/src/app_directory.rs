@@ -12,6 +12,8 @@ use rootcause::compat::IntoRootcause as _;
 use std::collections::HashSet;
 use std::sync::Arc;
 
+/// The catalog of a user on the ConnectV2 rollout, and the per-user pick.
+pub(crate) mod connector;
 pub(crate) mod merged;
 pub(crate) mod native;
 #[cfg(test)]

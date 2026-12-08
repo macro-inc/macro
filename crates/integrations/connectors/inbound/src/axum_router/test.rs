@@ -298,7 +298,7 @@ async fn disable_rename_and_remove_round_trip() {
     let (status, _) = harness
         .send("DELETE", "/connectors/app/linear", "owner", None)
         .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert!(harness.find("owner", "app/linear").await.is_none());
     assert_eq!(harness.removed.lock().unwrap().len(), 1);
 }
@@ -357,7 +357,7 @@ async fn a_server_round_trips_by_its_key() {
     let (status, _) = harness
         .send("DELETE", &format!("/connectors/{key}"), "owner", None)
         .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert!(harness.list("owner").await.is_empty());
 }
 
@@ -449,7 +449,7 @@ async fn removing_github_unlinks_the_account() {
         .send("DELETE", "/connectors/app/github", "owner", None)
         .await;
 
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert!(harness.find("owner", "app/github").await.is_none());
     assert_eq!(
         *harness.removed.lock().unwrap(),

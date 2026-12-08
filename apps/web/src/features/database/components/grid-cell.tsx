@@ -653,14 +653,17 @@ export function GridCellPreview(props: {
   /** Other row values, including the denomination of monetary cells. */
   rowCells?: Record<string, DatabaseCellValue>;
   canEdit: boolean;
+  renderMentionValue?: GridCellProps['renderMentionValue'];
 }) {
+  const value = createMemo(() => props.value);
+  const entityIds = createMemo(() => multiEntityIds(props.column, value()));
   const muted = () => !(props.canEdit && canEditCell(props.column));
   const kind = () =>
     match({
       boolean:
         props.column.dataType === 'BOOLEAN' && !props.column.isMultiSelect,
       option: isOptionColumn(props.column),
-      // A mention's label is read per record, which is the cost being saved.
+      // Scalar mentions defer their label lookup until the live cell mounts.
       mention:
         props.column.dataType === 'ENTITY' &&
         !props.column.isMultiSelect &&
@@ -707,6 +710,17 @@ export function GridCellPreview(props: {
             </Show>
           </span>
         </Match>
+        <Match when={entityIds()}>
+          {(ids) => (
+            <span class="flex min-h-9 min-w-0 items-center px-2.5 py-1.5 text-[13px] leading-5 text-ink-muted">
+              <MultiEntityValue
+                ids={ids()}
+                entityType={props.column.specificEntityType}
+                renderMentionValue={props.renderMentionValue}
+              />
+            </span>
+          )}
+        </Match>
         <Match when={kind() === 'date'}>
           <span class="flex min-h-9 min-w-0 items-center px-2.5 py-1.5 text-[13px] leading-5 whitespace-nowrap text-ink-muted">
             <span class="truncate">
@@ -729,6 +743,44 @@ export function GridCellPreview(props: {
         </Match>
       </Switch>
     </div>
+  );
+}
+
+function multiEntityIds(
+  column: DatabaseViewColumn,
+  value: DatabaseCellValue
+): string[] | undefined {
+  if (column.dataType !== 'ENTITY' || !column.isMultiSelect || column.relation)
+    return undefined;
+  if (typeof value !== 'string') return [];
+
+  return databaseCellValues(value, column).filter((id): id is string => {
+    if (typeof id !== 'string' || !id.trim()) return false;
+    // The shared parser falls back to the original value for a legacy scalar.
+    // A broken JSON payload must not become an ID through that fallback.
+    return id !== value || !/^[[{"]/.test(id.trimStart());
+  });
+}
+
+function MultiEntityValue(props: {
+  ids: string[];
+  entityType: DatabaseViewColumn['specificEntityType'];
+  renderMentionValue?: GridCellProps['renderMentionValue'];
+}) {
+  return (
+    <Show
+      keyed
+      when={props.renderMentionValue && props.entityType}
+      fallback={<span class="truncate">{props.ids.join(', ')}</span>}
+    >
+      {(type) => (
+        <span class="flex min-w-0 flex-wrap gap-x-2 gap-y-1">
+          <For each={props.ids}>
+            {(id) => <>{props.renderMentionValue?.(id, type)}</>}
+          </For>
+        </span>
+      )}
+    </Show>
   );
 }
 
@@ -776,8 +828,15 @@ function TextCell(props: {
 }) {
   // Refreshes rebuild row objects; only a changed value may rerun renderers and remount previews.
   const value = createMemo(() => props.value);
+  const entityIds = createMemo(() => multiEntityIds(props.column, value()));
   const formatted = () =>
+    entityIds()?.join(', ') ??
     formatCellValue(props.column, value(), props.rowCells);
+  const hasMentionLabel = () =>
+    props.hasResolvedMentionLabel ||
+    (!!entityIds()?.length &&
+      !!props.column.specificEntityType &&
+      !!props.renderMentionValue);
   const renderedValue = () => {
     const current = value();
     if (typeof current !== 'string') return formatted();
@@ -798,21 +857,21 @@ function TextCell(props: {
       class="flex w-full min-w-0 items-center rounded px-2.5 py-1.5 text-left text-[13px] leading-5 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ink/50"
       classList={textCellClassList(props.look, {
         editable: props.editable,
-        placeholder: value() === null && !props.mentionPreview,
+        placeholder:
+          (value() === null || entityIds()?.length === 0) &&
+          !props.mentionPreview,
         string: props.column.dataType === 'STRING',
       })}
       aria-label={
-        props.hasResolvedMentionLabel
+        hasMentionLabel()
           ? undefined
           : `${props.column.name}: ${props.mentionPreview?.mention.label || formatted() || props.emptyLabel || 'Empty'}${hint() ? `. ${hint()}` : ''}`
       }
-      aria-description={
-        props.hasResolvedMentionLabel && hint() ? hint() : undefined
-      }
+      aria-description={hasMentionLabel() && hint() ? hint() : undefined}
       aria-readonly={!props.editable}
       title={
         props.mentionPreview?.mention.label ||
-        (!props.isEntity && formatted()) ||
+        (!props.isEntity && !hasMentionLabel() && formatted()) ||
         undefined
       }
       onContextMenu={(event) => {
@@ -872,7 +931,7 @@ function TextCell(props: {
         }
       }}
     >
-      <Show when={props.hasResolvedMentionLabel}>
+      <Show when={hasMentionLabel()}>
         <span class="sr-only">{props.column.name}: </span>
       </Show>
       <span
@@ -892,6 +951,15 @@ function TextCell(props: {
         >
           <Match when={props.mentionPreview}>
             {(preview) => preview().mention.label}
+          </Match>
+          <Match when={entityIds()?.length ? entityIds() : undefined}>
+            {(ids) => (
+              <MultiEntityValue
+                ids={ids()}
+                entityType={props.column.specificEntityType}
+                renderMentionValue={props.renderMentionValue}
+              />
+            )}
           </Match>
           <Match
             when={

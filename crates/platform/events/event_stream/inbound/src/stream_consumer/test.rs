@@ -105,3 +105,16 @@ fn positions_follow_each_partition_and_a_restart_reads_them() {
     assert_eq!(state.position("macro.document", 1), Some(3));
     assert_eq!(state.position("macro.channel", 0), None);
 }
+
+#[test]
+fn a_topic_switched_off_forgets_its_position_so_switching_it_on_starts_at_its_head() {
+    let mut state = StreamConsumerState::default();
+    advance(&mut state.positions, "macro.documents", 0, 7);
+    advance(&mut state.positions, "macro.email", 0, 40);
+
+    state.forget_unassigned(&["macro.documents"]);
+
+    assert_eq!(state.position("macro.documents", 0), Some(7));
+    // Assigned again, it has no position, so it starts at its end offset.
+    assert_eq!(state.position("macro.email", 0), None);
+}

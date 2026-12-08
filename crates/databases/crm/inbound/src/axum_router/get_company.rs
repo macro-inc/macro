@@ -61,6 +61,10 @@ pub struct CrmCompanyResponse {
     pub name: Option<String>,
     /// Display description from the primary domain's directory entry.
     pub description: Option<String>,
+    /// Effective company logo URL.
+    pub icon_url: Option<String>,
+    /// Custom static image id, absent for an automatic logo.
+    pub custom_logo_file_id: Option<Uuid>,
     /// Whether email sync is enabled for this company.
     pub email_sync: bool,
     /// Whether a team domain exclusion or legacy company veto blocks its mail.
@@ -90,6 +94,8 @@ impl From<CrmCompanyWithContacts> for CrmCompanyResponse {
             company,
             name,
             description,
+            icon_url,
+            custom_logo_file_id,
             contacts,
             email_blocked,
         } = record;
@@ -98,6 +104,8 @@ impl From<CrmCompanyWithContacts> for CrmCompanyResponse {
             team_id: company.team_id,
             name,
             description,
+            icon_url,
+            custom_logo_file_id,
             email_sync: company.email_sync,
             email_blocked,
             hidden: company.hidden,

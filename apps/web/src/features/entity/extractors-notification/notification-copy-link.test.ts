@@ -45,6 +45,7 @@ import {
   emailThreadRoute,
   legacyContentRoute,
   notFoundRoute,
+  settingsRoute,
 } from '@app/routes/routes';
 import type { EntityData } from '@entity/types/entity';
 import type { UnifiedNotification } from '@notifications';
@@ -60,6 +61,7 @@ const routes = createRoutesManifest({
       ...appRoute,
       children: [
         { ...emailSplitRoute, children: [emailThreadRoute] },
+        settingsRoute,
         legacyContentRoute,
         notFoundRoute,
       ],
@@ -440,4 +442,38 @@ it('copies a pinged calendar event as the calendar copies it', async () => {
   expect(mention?.getAttribute('data-document-mention')).toBe('true');
   expect(mocks.success).not.toHaveBeenCalled();
   expect(mocks.writeText).not.toHaveBeenCalled();
+});
+
+it('copies a Members link scoped to the team the member joined', async () => {
+  const teamId = '019a0000-0000-7000-8000-0000000000aa';
+  const notification: UnifiedNotification = {
+    id: 'notice-1',
+    entity_id: teamId,
+    entity_type: 'team',
+    notification_event_type: 'team_member_joined',
+    notification_metadata: {
+      tag: 'team_member_joined',
+      content: {
+        teamId,
+        teamName: 'Example team',
+        memberId: 'macro|member@example.com',
+        memberName: null,
+        joinMethod: 'inviteLink',
+      },
+    },
+    created_at: '2026-11-25T00:00:00Z',
+    updated_at: '2026-11-25T00:00:00Z',
+    sent: true,
+    state: 'unseen',
+  };
+
+  mocks.writeText.mockResolvedValue(undefined);
+  expect(await copyNotificationLink(notification)).toBe(true);
+  expect(openedRoute(copied())).toEqual({
+    id: settingsRoute.id,
+    params: { tab: 'team-members', teamId },
+  });
+  expect(
+    hasNotificationLink({ ...notification, entity_id: 'different-team' })
+  ).toBe(false);
 });

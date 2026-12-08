@@ -322,11 +322,14 @@ impl<'a, T, U> NotificationChannel<'a, T, U> {
 /// Message published to SQS after DB persistence.
 /// Contains everything needed for delivery.
 ///
-/// Fields are private — construct via [`QueueMessage::new`] which requires `T: Notification`.
+/// Construct with the helper for the delivery channel.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct QueueMessage<'a, T, U> {
     message_type: String,
     content: NotificationChannel<'a, T, U>,
+    /// W3C trace context from ingress. Older messages omit it.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    trace_context: HashMap<String, String>,
 }
 
 impl<'a, T, U> QueueMessage<'a, T, U> {
@@ -335,6 +338,7 @@ impl<'a, T, U> QueueMessage<'a, T, U> {
         Self {
             message_type: content.notif.notification_metadata.tag.as_ref().to_string(),
             content: NotificationChannel::ConnGateway(content),
+            trace_context: HashMap::new(),
         }
     }
 
@@ -345,6 +349,7 @@ impl<'a, T, U> QueueMessage<'a, T, U> {
         Self {
             message_type: typename.as_ref().to_string(),
             content: NotificationChannel::Email(content),
+            trace_context: HashMap::new(),
         }
     }
 
@@ -352,6 +357,7 @@ impl<'a, T, U> QueueMessage<'a, T, U> {
         Self {
             message_type: typename.as_ref().to_string(),
             content: NotificationChannel::Ios(Box::new(content)),
+            trace_context: HashMap::new(),
         }
     }
 
@@ -360,13 +366,24 @@ impl<'a, T, U> QueueMessage<'a, T, U> {
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
     ) -> Self {
-        let QueueMessage {
-            message_type,
-            content,
-        } = self;
-        QueueMessage {
-            message_type,
-            content: content.with_timestamps(created_at, updated_at),
+        Self {
+            content: self.content.with_timestamps(created_at, updated_at),
+            ..self
+        }
+    }
+
+    /// Carry the publishing span across the team-join delivery boundary.
+    pub(crate) fn with_delivery_trace_context(mut self) -> Self {
+        if self.message_type() == super::TEAM_MEMBER_JOINED_EVENT_TYPE {
+            self.trace_context = crate::trace_context::current();
+        }
+        self
+    }
+
+    /// Link the current delivery span to the ingress span carried by this message.
+    pub(crate) fn link_delivery_trace(&self) {
+        if self.message_type() == super::TEAM_MEMBER_JOINED_EVENT_TYPE {
+            crate::trace_context::link(&tracing::Span::current(), &self.trace_context);
         }
     }
 }
@@ -390,6 +407,7 @@ impl<'a, T, U> QueueMessage<'a, T, U> {
         Self {
             message_type,
             content,
+            trace_context: HashMap::new(),
         }
     }
 }
@@ -427,13 +445,8 @@ impl<'a, T, U> QueueMessageNeedsStateMachine<'a, T, U> {
 
         let mut indeterminates = Some(indeterminates);
 
-        let map_msg = move |msg: QueueMessage<'a, T, U>| {
-            let QueueMessage {
-                message_type,
-                mut content,
-            } = msg;
-
-            if let NotificationChannel::Ios(ios) = &mut content {
+        let map_msg = move |mut msg: QueueMessage<'a, T, U>| {
+            if let NotificationChannel::Ios(ios) = &mut msg.content {
                 if let Some(ref mut lookup) = indeterminates {
                     for (user_id, user_endpoints) in &mut ios.ios_device_endpoints {
                         if let Some(entry) = lookup.remove(user_id) {
@@ -444,10 +457,7 @@ impl<'a, T, U> QueueMessageNeedsStateMachine<'a, T, U> {
                 indeterminates = None;
             }
 
-            QueueMessage {
-                message_type,
-                content,
-            }
+            msg
         };
 
         self.0.into_iter().map(map_msg)

@@ -269,7 +269,7 @@ channel_labels_inbound = {workspace = true,  default-features = false}
 channel_labels_outbound = {workspace = true, features = ["postgres"], default-features = false}
 crm_core = {workspace = true, features = ["call_link", "search"], default-features = true}
 crm_inbound = {workspace = true, features = ["ai_tools", "call_link", "merge"], default-features = true}
-crm_outbound = {workspace = true, features = ["ai_tools", "call_link", "lookup", "merge", "search"], default-features = true}
+crm_outbound = {workspace = true, features = ["logo_images", "ai_tools", "call_link", "lookup", "merge", "search"], default-features = true}
 database_sql_runner_core = {workspace = true,  default-features = false}
 database_sql_runner_inbound = {workspace = true,  default-features = false}
 database_webhooks_inbound = {workspace = true,  default-features = false}
@@ -362,8 +362,8 @@ account_manager_outbound = {workspace = true, features = ["postgres"], default-f
 user_api_key_core = {workspace = true,  default-features = false}
 user_api_key_inbound = {workspace = true, default-features = false}
 user_api_key_outbound = {workspace = true, features = ["postgres"], default-features = false}
-webhook_core = {workspace = true, features = ["ingestion", "schema"], default-features = false}
-webhook_inbound = {workspace = true, features = ["consumer", "ingestion", "worker"], default-features = false}
+webhook_core = {workspace = true, features = ["schema"], default-features = false}
+webhook_inbound = {workspace = true, features = ["worker"], default-features = false}
 webhook_outbound = {workspace = true,  default-features = false}
 work_feed_core = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}

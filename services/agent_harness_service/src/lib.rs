@@ -605,7 +605,7 @@ pub async fn run() -> anyhow::Result<()> {
     // read users' connections through it. Native OAuth state shares the
     // Redis cognition's other state lives in.
     let connectors = connectors_outbound::composition::compose(
-        cognition_config.connectors_config()?,
+        cognition_config.connectors_config().await?,
         pool.clone(),
         Arc::new(
             redis::Client::open(cognition_config.redis_host.as_ref())
@@ -614,6 +614,18 @@ pub async fn run() -> anyhow::Result<()> {
         config.auth_service_client()?,
     )
     .map_err(|report| anyhow::anyhow!("failed to compose connectors: {report:?}"))?;
+
+    // One real signed login to the connector, so a key or JWKS mistake
+    // shows at deploy (an error naming the key), not on a user's first
+    // connect. Never fails startup and turns nothing on.
+    if let Some(check) = connectors.connector_login_check.clone() {
+        tokio::spawn(
+            async move {
+                check.run().await;
+            }
+            .in_current_span(),
+        );
+    }
 
     // The connection services every consumer below binds on.
     let connectors_service = Arc::new(connectors.connectors.clone());
@@ -629,7 +641,15 @@ pub async fn run() -> anyhow::Result<()> {
     // authentication_service holds; what this process hands out is always
     // single-user and minutes from expiry.
     let mcp_credentials = WithMacroMcp::new(
-        ConnectorsMcpCredentials::new(Arc::clone(&connectors_service)),
+        // The connector service's connections are signed per request and go
+        // only to its configured API origin (http on a local stack alone).
+        ConnectorsMcpCredentials::new(Arc::clone(&connectors_service)).with_connector(
+            agent_egress_outbound::mcp_credentials::ConnectorOrigin::new(
+                url::Url::parse(service_urls::ConnectorApiUrl::new()?.as_str())
+                    .context("the connector API is not a URL")?,
+                matches!(config.environment, Environment::Local),
+            ),
+        ),
         MacroApiTokenSigner::new(
             pool.clone(),
             config.macro_api_token_issuer.as_ref(),
@@ -845,26 +865,6 @@ pub async fn run() -> anyhow::Result<()> {
         None => None,
     };
     let service_shutdown = tokio_util::sync::CancellationToken::new();
-    let (http_listening, http_ready) = tokio::sync::watch::channel(false);
-    let scheduling_runtime = scheduling::build(
-        scheduling::config::Config::from_env()?
-            .resolve_remote_secrets(Environment::new_or_prod(), &secrets)
-            .await
-            .context("failed to resolve scheduling secrets")?,
-        pool.clone(),
-        std::net::SocketAddr::from(([127, 0, 0, 1], config.port)),
-        routine_code,
-        http_ready,
-        Arc::clone(&notifications),
-        search_service_client::SearchServiceClient::new(
-            config.document_storage_service_auth_key.clone(),
-            service_urls::DocumentStorageServiceUrl::new()?.to_string(),
-        ),
-        Arc::clone(&connectors_service),
-        owner_zones,
-    )
-    .await?;
-    let scheduling_router = scheduling_runtime.router.clone();
     let preview_router = preview::build(
         macro_config::ConfigLoader::load::<preview::config::Config>()?,
         config.database_url.as_ref(),
@@ -2447,18 +2447,38 @@ pub async fn run() -> anyhow::Result<()> {
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         non_user_owners,
     );
-    let routine_sessions = routine_sessions::router(
+    let routine_sessions = Arc::new(agent_session_core::routines::RoutineSessionsService::new(
         (*bots_directory).clone(),
         (*harness).clone(),
-        draining_sessions.clone(),
         external_session_requests::BrokerExternalSessionRequests::new(
             broker.clone(),
             session_repo.clone(),
             PgHarnessRepo::new(pool.clone()),
         ),
+        draining_sessions.clone(),
+        (*harness).clone(),
         routine_sessions::RoutineConnectedApps::new(Arc::clone(&connectors_service)),
-        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-    );
+    ));
+    let (http_listening, http_ready) = tokio::sync::watch::channel(false);
+    let scheduling_runtime = scheduling::build(
+        scheduling::config::Config::from_env()?
+            .resolve_remote_secrets(Environment::new_or_prod(), &secrets)
+            .await
+            .context("failed to resolve scheduling secrets")?,
+        pool.clone(),
+        routine_code,
+        http_ready,
+        Arc::clone(&notifications),
+        search_service_client::SearchServiceClient::new(
+            config.document_storage_service_auth_key.clone(),
+            service_urls::DocumentStorageServiceUrl::new()?.to_string(),
+        ),
+        Arc::clone(&connectors_service),
+        owner_zones,
+        Arc::clone(&routine_sessions),
+    )
+    .await?;
+    let scheduling_router = scheduling_runtime.router.clone();
     let coding_agents = coding_agents::router(
         coding_agents::AvailableCodingAgents::new(
             bots_core::service::BotServiceImpl::new(
@@ -2470,18 +2490,7 @@ pub async fn run() -> anyhow::Result<()> {
             pool.clone(),
             codex_connections,
         ),
-        agent_session_core::routines::RoutineSessionsService::new(
-            (*bots_directory).clone(),
-            (*harness).clone(),
-            external_session_requests::BrokerExternalSessionRequests::new(
-                broker.clone(),
-                session_repo.clone(),
-                PgHarnessRepo::new(pool.clone()),
-            ),
-            draining_sessions.clone(),
-            (*harness).clone(),
-            routine_sessions::RoutineConnectedApps::new(Arc::clone(&connectors_service)),
-        ),
+        routine_sessions,
         session_repo.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
@@ -2762,7 +2771,6 @@ pub async fn run() -> anyhow::Result<()> {
             .with_agent_correlation(correlation)
             .with_activity(agent_activity)
             .with_sharing(sharing)
-            .with_routine_sessions(routine_sessions)
             .with_conversations(conversations)
             .with_coding_agents(coding_agents)
             .with_claude_access(match (&computer_operator, &agent_waker) {

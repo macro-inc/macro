@@ -5,6 +5,7 @@ import type {
 } from '@service-agent-fold/generated/types';
 import { describe, expect, it } from 'vitest';
 import { isCodeModeSupportCall } from './code-mode-support';
+import { createCompanyLogoCompletions } from './company-logo-completions';
 import { liveToolSegment, rendersOwnView, segmentParts } from './tool-groups';
 
 const text = (): MessagePart => ({ kind: 'text', text: 'hi' });
@@ -570,4 +571,73 @@ describe('presented views', () => {
       { kind: 'tools', start: 2, end: 3 },
     ]);
   });
+});
+
+it('refreshes successful live logo changes once across replay, while ignoring history and failures', () => {
+  const companies: string[] = [];
+  const observer = createCompanyLogoCompletions(({ companyId }) =>
+    companies.push(companyId)
+  );
+  const observe = observer.message;
+  const completed = tool({
+    id: 'logo-call',
+    name: { kind: 'native', name: 'SetCompanyLogo' },
+    detail: {
+      kind: 'macro' as const,
+      input: {},
+      output: { companyId: 'company-1' },
+      error: null,
+    },
+  });
+  const message = {
+    agentSessionId: 'session-1',
+    key: '0:agent',
+    parts: [completed],
+  };
+  observe(message, true);
+  observe(message);
+  expect(companies).toEqual([]);
+  const live = { ...message, agentSessionId: 'session-2' };
+  observe({ ...live, parts: [{ ...completed, status: 'running' }] }, true);
+  observe(live, true);
+  observe(live);
+  expect(companies).toEqual(['company-1']);
+  observe({
+    ...message,
+    agentSessionId: 'session-3',
+    parts: [{ ...completed, status: 'failed' }],
+  });
+  observe({
+    ...message,
+    agentSessionId: 'session-4',
+    parts: [
+      {
+        ...completed,
+        detail: { kind: 'macro' as const, input: {}, output: {}, error: null },
+      },
+    ],
+  });
+  observe({
+    ...message,
+    agentSessionId: 'session-5',
+    parts: [
+      {
+        ...completed,
+        name: {
+          kind: 'mcp' as const,
+          server: 'external',
+          tool: 'SetCompanyLogo',
+        },
+      },
+    ],
+  });
+  expect(companies).toEqual(['company-1']);
+  observer.snapshot('session-6', []);
+  observer.snapshot('session-6', [{ ...message, agentSessionId: 'session-6' }]);
+  observer.snapshot('session-6', [{ ...message, agentSessionId: 'session-6' }]);
+  expect(companies).toEqual(['company-1', 'company-1']);
+  observer.beginLive('session-7');
+  observer.snapshot('session-7', [{ ...message, agentSessionId: 'session-7' }]);
+  observer.message({ ...message, agentSessionId: 'session-7' });
+  expect(companies).toEqual(['company-1', 'company-1', 'company-1']);
 });

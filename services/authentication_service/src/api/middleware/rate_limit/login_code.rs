@@ -1,17 +1,23 @@
-use std::borrow::Cow;
-
-use crate::{api::context::ApiContext, rate_limit_config::RATE_LIMIT_CONFIG};
+use crate::{
+    api::{context::ApiContext, login_code_email::LoginCodeEmail},
+    rate_limit_config::RATE_LIMIT_CONFIG,
+};
 use axum::{
-    body::Body,
     extract::{Query, Request, State},
     http::StatusCode,
     middleware::Next,
     response::{IntoResponse, Response},
 };
-use http_body_util::BodyExt;
+use macro_cache_client::MacroCache;
 use macro_middleware::tracking::ClientIp;
+use std::collections::HashMap;
 
-/// Rate limit for validating passwordless login code
+#[cfg(test)]
+mod test;
+
+/// Rate limit for validating passwordless login code. Counts the same
+/// address the handler looks the code up by ([`LoginCodeEmail`]), and counts
+/// before comparing, so concurrent requests can't all read one count.
 #[tracing::instrument(skip(ctx, req, next, ip_context), fields(client_ip=%ip_context), err(Debug))]
 pub(in crate::api) async fn handler(
     State(ctx): State<ApiContext>,
@@ -24,140 +30,94 @@ pub(in crate::api) async fn handler(
         return Ok(next.run(req).await);
     }
 
-    // Extract the query parameters without consuming the request
-    let email_param = Query::<std::collections::HashMap<String, String>>::try_from_uri(req.uri())
+    let email = Query::<HashMap<String, String>>::try_from_uri(req.uri())
         .ok()
-        .and_then(|params| params.get("email").cloned());
+        .and_then(|Query(params)| params.get("email").cloned())
+        .ok_or_else(|| (StatusCode::BAD_REQUEST, "email required").into_response())?;
+    let email = LoginCodeEmail::parse(&email).map_err(|e| {
+        tracing::warn!(error=%e, "refused login code email");
+        (StatusCode::BAD_REQUEST, "invalid email").into_response()
+    })?;
+    admit(&*ctx.macro_cache_client, &email.limit_key())
+        .await
+        .map_err(IntoResponse::into_response)?;
 
-    let (parts, body) = req.into_parts();
+    Ok(next.run(req).await)
+}
 
-    // this wont work if the body is an long running stream
-    let bytes = match body.collect().await {
-        Ok(bytes) => bytes.to_bytes(),
-        Err(e) => {
-            tracing::error!(error=?e, "failed to collect body");
-            return Err(StatusCode::INTERNAL_SERVER_ERROR.into_response());
-        }
-    };
+/// The per-address counters a login-code attempt spends from. Each call counts
+/// the attempt and returns the window's count, this one included.
+pub(in crate::api) trait LoginCodeAttempts {
+    async fn count_minute(&self, limit_key: &str) -> anyhow::Result<u64>;
+    async fn count_day(&self, limit_key: &str) -> anyhow::Result<u64>;
+}
 
-    if let Some(email_param) = email_param {
-        let email = email_param.to_lowercase();
-
-        if !email_validator::is_valid_email(&email) {
-            tracing::error!(email=%email, "invalid email");
-            return Err((StatusCode::BAD_REQUEST, "invalid email").into_response());
-        }
-
-        let email_without_alias = email_validator::remove_email_alias(&email)
-            .unwrap_or(Cow::Borrowed(email.as_str()))
-            .to_string();
-
-        let count = match ctx
-            .macro_cache_client
-            .get_code_rate_limit(&email_without_alias)
+impl LoginCodeAttempts for MacroCache {
+    async fn count_minute(&self, limit_key: &str) -> anyhow::Result<u64> {
+        self.count_code_attempt(limit_key, RATE_LIMIT_CONFIG.login_code.1)
             .await
-        {
-            Ok(count) => count,
-            Err(e) => {
-                tracing::error!(error=?e, "failed to get rate limit");
-                // This happens when the key does not exist
-                if !e
-                    .to_string()
-                    .contains("Response type not convertible to numeric.")
-                {
-                    return Err((
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "failed to get rate limit",
-                    )
-                        .into_response());
-                }
-                None
-            }
-        };
+    }
 
-        let count = count.unwrap_or(0);
-
-        if count >= RATE_LIMIT_CONFIG.login_code.0 {
-            tracing::error!(
-                email = email,
-                email_without_alias = email_without_alias,
-                rate_limit = RATE_LIMIT_CONFIG.login_code.0,
-                count = count,
-                rate_limit = "minute",
-                "rate_limit_exceeded"
-            );
-            return Err((StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded").into_response());
-        }
-
-        if let Err(e) = ctx
-            .macro_cache_client
-            .increment_code_rate_limit(&email_without_alias, RATE_LIMIT_CONFIG.login_code.1)
+    async fn count_day(&self, limit_key: &str) -> anyhow::Result<u64> {
+        self.count_daily_code_attempt(limit_key, RATE_LIMIT_CONFIG.login_code_daily.1)
             .await
-        {
-            tracing::error!(error=?e, "failed to increment rate limit");
-            return Err((
+    }
+}
+
+/// Why a login-code attempt was turned away before the code was compared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::api) enum Refused {
+    /// The address spent its minute or daily attempts.
+    Limited,
+    /// The counters could not be reached. Refused like a spent limit: an
+    /// attempt nobody counted is never let through.
+    CounterUnavailable,
+}
+
+impl IntoResponse for Refused {
+    fn into_response(self) -> Response {
+        match self {
+            Refused::Limited => (StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded"),
+            Refused::CounterUnavailable => (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "failed to increment rate limit",
-            )
-                .into_response());
+                "failed to get rate limit",
+            ),
         }
+        .into_response()
+    }
+}
 
-        let daily_count = match ctx
-            .macro_cache_client
-            .get_daily_code_rate_limit(&email_without_alias)
-            .await
-        {
-            Ok(count) => count,
-            Err(e) => {
-                tracing::error!(error=?e, "failed to get daily rate limit");
-                // This happens when the key does not exist
-                if !e
-                    .to_string()
-                    .contains("Response type not convertible to numeric.")
-                {
-                    return Err((
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "failed to get rate limit",
-                    )
-                        .into_response());
-                }
-                None
-            }
-        };
-
-        let daily_count = daily_count.unwrap_or(0);
-
-        if daily_count >= RATE_LIMIT_CONFIG.login_code_daily.0 {
-            tracing::error!(
-                email = email,
-                email_without_alias = email_without_alias,
-                rate_limit = RATE_LIMIT_CONFIG.login_code_daily.0,
-                daily_count = daily_count,
-                rate_limit = "daily",
-                "rate_limit_exceeded"
-            );
-            return Err(
-                (StatusCode::TOO_MANY_REQUESTS, "daily rate limit exceeded").into_response()
-            );
-        }
-
-        if let Err(e) = ctx
-            .macro_cache_client
-            .increment_daily_code_rate_limit(
-                &email_without_alias,
-                RATE_LIMIT_CONFIG.login_code_daily.1,
-            )
-            .await
-        {
-            tracing::error!(error=?e, "failed to increment daily rate limit");
-            return Err((
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "failed to increment daily rate limit",
-            )
-                .into_response());
-        }
-    };
-    // reform request
-    let request = Request::from_parts(parts, Body::from(bytes));
-    Ok(next.run(request).await)
+/// Counts the attempt first, then compares, so concurrent attempts each see
+/// their own count and any counter error refuses.
+pub(in crate::api) async fn admit(
+    attempts: &impl LoginCodeAttempts,
+    limit_key: &str,
+) -> Result<(), Refused> {
+    let minute = attempts.count_minute(limit_key).await.map_err(|e| {
+        tracing::error!(error=?e, "failed to count login code attempt");
+        Refused::CounterUnavailable
+    })?;
+    if minute > RATE_LIMIT_CONFIG.login_code.0 {
+        tracing::warn!(
+            rate_limit = RATE_LIMIT_CONFIG.login_code.0,
+            count = minute,
+            window = "minute",
+            "rate_limit_exceeded"
+        );
+        return Err(Refused::Limited);
+    }
+    let day = attempts.count_day(limit_key).await.map_err(|e| {
+        tracing::error!(error=?e, "failed to count daily login code attempt");
+        Refused::CounterUnavailable
+    })?;
+    if day > RATE_LIMIT_CONFIG.login_code_daily.0 {
+        tracing::warn!(
+            rate_limit = RATE_LIMIT_CONFIG.login_code_daily.0,
+            count = day,
+            window = "daily",
+            "rate_limit_exceeded"
+        );
+        return Err(Refused::Limited);
+    }
+    Ok(())
 }
