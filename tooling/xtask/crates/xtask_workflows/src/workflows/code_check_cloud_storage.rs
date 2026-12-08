@@ -283,6 +283,7 @@ fn check() -> Job {
         .add_step(steps::code_mode_assets())
         .add_step(cargo_fmt())
         .add_step(cargo_shear())
+        .add_step(check_rpc_ownership())
         .add_step(
             Step::new("verify KMS certificates with Rust mTLS")
                 .run(include_str!("scripts/check_rpc_kms_interop.sh"))
@@ -676,6 +677,17 @@ fn cargo_fmt() -> Step<Run> {
 /// manifest's `[package.metadata.cargo-shear] ignored`.
 fn cargo_shear() -> Step<Run> {
     Step::new("unused dependencies").run("cargo shear --format github")
+}
+
+/// Offline internal RPC certificate ownership check: verifies that every active
+/// deployed binary referencing `InternalRpcCredentials` or transitively
+/// depending on an internal `*_rpc` crate is declared under `internal_rpc` in
+/// `.github/services-config.json`. Runs without `DOPPLER_TOKEN`, including on
+/// fork pull requests.
+fn check_rpc_ownership() -> Step<Run> {
+    Step::new("check internal RPC certificate ownership").run(
+        "cargo run --locked --manifest-path tooling/xtask/Cargo.toml -- doppler-bins --check-rpc-ownership",
+    )
 }
 
 /// `cargo clippy`, scoped to the same package set as nextest.
