@@ -43,6 +43,7 @@ export default defineConfig(async (environment) => {
       sourcemap: false,
       rolldownOptions: {
         input: {
+          mailCache: resolve(directory, 'mail-cache/index.html'),
           optimisticMutations: resolve(
             directory,
             'optimistic-mutations/index.html'

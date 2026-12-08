@@ -1,16 +1,17 @@
+import { QueryClientProvider } from '@tanstack/solid-query';
 import { stringifyDocument } from '@urql/core';
 import { createSignal, For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import { cacheSessionGeneration } from '../../../../graphql-cache/session-generation';
-import {
-  SoupDocument,
-  SoupMailBackfillDocument,
-} from '../../../../service-clients/service-storage/graphql/generated/graphql';
+import { cacheSessionGeneration } from '../../../src/lib/graphql-cache/session-generation';
 import {
   emailFolderWrite,
   holdEmailRestore,
-} from '../../../email/trash-visibility';
-import { createSoupLiveQuery } from '../create-soup-live-query';
+} from '../../../src/lib/queries/email/trash-visibility';
+import { createSoupLiveQuery } from '../../../src/lib/queries/soup/graphql/create-soup-live-query';
+import {
+  SoupDocument,
+  SoupMailBackfillDocument,
+} from '../../../src/lib/service-clients/service-storage/graphql/generated/graphql';
 import {
   CACHED_IDS,
   id,
@@ -20,6 +21,7 @@ import {
   SERVER_IDS,
   VIEWER,
 } from './fixtures';
+import * as runtime from './runtime';
 import {
   cacheErrors,
   holdLocalReads,
@@ -57,7 +59,7 @@ function startRestore(n: number) {
   const write = emailFolderWrite();
   write.enqueued(crypto.randomUUID());
   restores.get(n)?.release();
-  restores.set(n, holdEmailRestore(write, [id(n)]));
+  restores.set(n, holdEmailRestore(write, [id(n)], [], host));
 }
 
 const api = {
@@ -90,7 +92,12 @@ declare global {
 window.mailFlicker = api;
 
 function MailList(props: { tab: MailTab }) {
-  const source = createSoupLiveQuery(() => input(props.tab));
+  const source = createSoupLiveQuery(
+    () => input(props.tab),
+    () => ({}),
+    {},
+    runtime
+  );
   const phase = () => {
     if (source.cachedMail()) return 'local';
     if (!source.isFetching() && pendingWrites() === 0) return 'network';
@@ -168,7 +175,14 @@ if (parameters.get('seed') !== 'false') {
     });
 }
 if (parameters.get('restore') === '18') startRestore(18);
-const dispose = render(() => <App />, container);
+const dispose = render(
+  () => (
+    <QueryClientProvider client={runtime.queryClient}>
+      <App />
+    </QueryClientProvider>
+  ),
+  container
+);
 window.addEventListener(
   'pagehide',
   () => {

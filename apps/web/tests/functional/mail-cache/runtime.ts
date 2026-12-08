@@ -1,12 +1,12 @@
 import { QueryClient } from '@tanstack/solid-query';
 import { createClient, fetchExchange } from '@urql/core';
 import { createSignal } from 'solid-js';
-import { normalizedCacheExchange } from '../../../../graphql-cache/exchange/normalized-cache-exchange';
-import type { CacheHost } from '../../../../graphql-cache/host/types';
-import { createWorkerCacheHost } from '../../../../graphql-cache/host/worker-host';
+import { normalizedCacheExchange } from '../../../src/lib/graphql-cache/exchange/normalized-cache-exchange';
+import type { CacheHost } from '../../../src/lib/graphql-cache/host/types';
+import { createWorkerCacheHost } from '../../../src/lib/graphql-cache/host/worker-host';
 import { VIEWER } from './fixtures';
 
-// Only application composition is replaced: the query source, exchange,
+// Explicit composition dependencies: the query source, exchange,
 // fragments, worker and persisted cache all run their production implementations.
 export const queryClient = new QueryClient();
 export const cacheErrors: string[] = [];
@@ -60,10 +60,9 @@ const NETWORK_CLIENT = createClient({
   exchanges: [fetchExchange],
 });
 
-// Vite redirects only the source's app singleton import to these real instances.
+// The query source receives these instances without changing module resolution.
 export const getGraphqlSoupClient = () => CLIENT;
 export const getGraphqlSoupNetworkClient = () => NETWORK_CLIENT;
 export const getGraphqlSoupCacheHost = () => host;
-export const getGraphqlCacheHost = () => host;
 export const hasGraphqlCacheHost = () => true;
 export const graphqlSoupProjectionSupported = () => true;

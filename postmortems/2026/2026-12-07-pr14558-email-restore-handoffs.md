@@ -9,10 +9,10 @@ paths:
   - "apps/web/src/lib/queries/soup/graphql/create-soup-live-query.ts"
   - "apps/web/src/lib/queries/soup/graphql/items.test.ts"
   - "apps/web/src/lib/queries/soup/graphql/email-restore-rows.ts"
-  - "apps/web/src/lib/queries/soup/graphql/browser-test/harness.tsx"
-  - "apps/web/src/lib/queries/soup/graphql/browser-test/runtime.ts"
-  - "apps/web/src/lib/queries/soup/graphql/browser-test/vite.config.ts"
-  - "apps/web/src/lib/queries/soup/graphql/browser-test/mail-flicker.browser.e2e.ts"
+  - "apps/web/tests/functional/mail-cache/harness.tsx"
+  - "apps/web/tests/functional/mail-cache/runtime.ts"
+  - "apps/web/tests/functional/vite.config.ts"
+  - "apps/web/tests/functional/optimistic-mutations.spec.ts"
 severity: user-facing
 source: written
 ---
@@ -31,7 +31,7 @@ The local projection accepted an old server baseline that had never included the
 
 ## Fix
 
-Merge newly returned restored email keys into the local projection without replacing earlier local restores or exclusions. Keep previously shown restored emails across successive server-page replacements under the same input and cache generation, and include them in the next local evaluation. Track the raw server baseline separately so releasing a restore hold cannot invalidate a completed local decision. A coherent local evaluation still decides membership, including genuine removals. Retained server rows never supply cache restore fields, while local pagination keeps ownership of its loading and error state. Other entity lists and cache worker scheduling are unchanged.
+Merge newly returned restored email keys into the local projection without replacing earlier local restores or exclusions. Keep previously shown restored emails across successive server-page replacements under the same input and cache generation, and include them in the next local evaluation. Track the raw server baseline separately so releasing a restore hold cannot invalidate a completed local decision. A coherent local evaluation still decides membership, including genuine removals. Incomplete restore provenance follows the row even if its first evaluation still has server support; it expires when both that support and its own hold end. Positively decided restores survive hold expiry until the next evaluation decides otherwise. Older native hosts compare omissions only to current server rows, keeping unclassified carried restores as temporary display evidence. Server pagination counts only actual server rows, and a mixed overlay pages from its local cursor even during server persistence. Retained server rows never supply cache restore fields, while local pagination keeps ownership of its loading and error state. Other entity lists and cache worker scheduling are unchanged.
 
 ## How it was found
 
@@ -39,7 +39,7 @@ Fixture-only browser rechecks recorded row membership, scroll position, server r
 
 ## Prevention
 
-The list-query regressions block evaluation across persistence and across first mount, verify continuous restored membership, preserve unrelated removals/new-page ordering, and then verify a later coherent negative evaluation removes the row. Simultaneous restores retain local exclusions, and mixed-source rows remain ineligible as cache restore snapshots, including an older incomplete projection held for another pending Undo. An N/2N call-site regression bounds reads to the same visible window. The backend-free browser harness records every DOM membership transition with the real cache worker. The recording continues through completed local settlement, including final ordering and cache errors. Successive-page regressions cover positive, negative, and incomplete cache answers plus hold release; mixed-row pagination keeps background failures non-blocking. Existing restore and stale-server regressions remain required.
+The list-query regressions block evaluation across persistence and across first mount, verify continuous restored membership, preserve unrelated removals/new-page ordering, and then verify a later coherent negative evaluation removes the row. Simultaneous restores retain local exclusions, and mixed-source rows remain ineligible as cache restore snapshots, including an older incomplete projection held for another pending Undo. An N/2N call-site regression bounds reads to the same visible window. The CI-wired functional browser suite records every DOM membership transition with the real cache worker, using explicit runtime dependencies and the shared app Vite configuration. Legacy module substitutions and the source-tree browser harness are removed. The recording continues through completed local settlement, including final ordering and cache errors. Successive-page regressions cover positive, negative, and incomplete cache answers plus hold release; mixed-row pagination keeps background failures non-blocking. Existing restore and stale-server regressions remain required.
 
 ## Prior art
 

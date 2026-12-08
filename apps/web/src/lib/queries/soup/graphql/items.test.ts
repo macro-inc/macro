@@ -5339,9 +5339,13 @@ describe('createGraphqlSoupItemsQuery', () => {
     }
   });
 
-  it.each([false, true])(
-    'keeps background Mail pagination non-blocking with mixed restore rows: %s',
-    async (mixed) => {
+  it.each([
+    { mixed: false, optimistic: true },
+    { mixed: true, optimistic: true },
+    { mixed: true, optimistic: false },
+  ])(
+    'keeps background Mail pagination non-blocking with mixed=$mixed and optimistic=$optimistic',
+    async ({ mixed, optimistic }) => {
       const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
       const fake = makeFakeClient();
       getGraphqlSoupClientMock.mockReturnValue(fake.client);
@@ -5359,7 +5363,7 @@ describe('createGraphqlSoupItemsQuery', () => {
         sortTimestamps: ['2025-01-01T00:00:00.000001Z'],
         nextCursor: args.mail.cursor ? null : 'local-next',
         // Only the first page shows a pending write.
-        optimistic: !args.mail.cursor,
+        optimistic: optimistic && !args.mail.cursor,
       }));
       readRecordsByKeysMock.mockImplementation(
         async (_host, _selection, requested) => ({
@@ -5417,7 +5421,12 @@ describe('createGraphqlSoupItemsQuery', () => {
               : [],
             next_cursor: 'server-cursor',
           }),
-          { source: 'normalized-cache-hit', revision: REVISION_0 }
+          optimistic
+            ? { source: 'normalized-cache-hit', revision: REVISION_0 }
+            : {
+                source: 'live-network',
+                persistence: deferred<string | undefined>().promise,
+              }
         );
         await query.fetchNextPage();
         expect(query.data()?.entities.map((entity) => entity.id)).toEqual(
@@ -5442,111 +5451,148 @@ describe('createGraphqlSoupItemsQuery', () => {
     }
   );
 
-  it('keeps fetching server pages behind a local Mail list until they are as deep', async () => {
-    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
-    const fake = makeFakeClient();
-    getGraphqlSoupClientMock.mockReturnValue(fake.client);
-    getGraphqlSoupCacheHostMock.mockReturnValue({
-      currentRevision: async () => REVISION_0,
-      entityFilter: entityFilterMock,
-      onCacheChanged: () => () => {},
-      onCacheGenerationChanged: () => () => {},
-    });
-    const all = ['one', 'two', 'three', 'four'].map(
-      (id) => `GraphqlSoupEmailThread:${id}`
-    );
-    entityFilterMock.mockImplementation(
-      async (args: {
-        limit: number;
-        mail: { cursor?: string; through?: string };
-      }) => {
-        const start = args.mail.cursor ? all.indexOf(args.mail.cursor) + 1 : 0;
-        const end = args.mail.through
-          ? Math.max(all.indexOf(args.mail.through) + 1, args.limit)
-          : start + args.limit;
-        const keys = all.slice(start, end);
-        return {
-          kind: 'mail-page',
-          retainedKeys: [],
-          revision: REVISION_0,
-          keys,
-          sortTimestamps: keys.map(() => '2025-01-01T00:00:00.000001Z'),
-          nextCursor: start + keys.length < all.length ? keys.at(-1) : null,
-          endCursor: keys.at(-1) ?? null,
-          optimistic: false,
-        };
-      }
-    );
-    readRecordsByKeysMock.mockImplementation(
-      async (_host, _selection, requested: string[]) => ({
-        revision: REVISION_0,
-        records: mailThreadRecords(requested),
-      })
-    );
-    let dispose!: () => void;
-    let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
-    createRoot((d) => {
-      dispose = d;
-      listInputMock.mockReturnValue({
-        initial: { emailView: 'ALL', sortMethod: 'UPDATED_AT', limit: 1 },
+  it.each([false, true])(
+    'keeps fetching actual server rows behind local Mail with carried restore=%s',
+    async (carried) => {
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+      const fake = makeFakeClient();
+      getGraphqlSoupClientMock.mockReturnValue(fake.client);
+      getGraphqlSoupCacheHostMock.mockReturnValue({
+        currentRevision: async () => REVISION_0,
+        entityFilter: entityFilterMock,
+        onCacheChanged: () => () => {},
+        onCacheGenerationChanged: () => () => {},
       });
-      query = createListQuery(
-        () => ({ params: {}, body: {} }) as never,
-        () => ({ enabled: true })
+      const all = ['one', 'two', 'three', 'four'].map(
+        (id) => `GraphqlSoupEmailThread:${id}`
       );
-    });
-    const serverPage = (id: string, next: string | null) =>
-      graphqlSoupPage({
-        items: [{ __typename: 'GraphqlSoupEmailThread', id }],
-        next_cursor: next,
+      entityFilterMock.mockImplementation(
+        async (args: {
+          limit: number;
+          mail: { cursor?: string; through?: string };
+        }) => {
+          const start = args.mail.cursor
+            ? all.indexOf(args.mail.cursor) + 1
+            : 0;
+          const end = args.mail.through
+            ? Math.max(all.indexOf(args.mail.through) + 1, args.limit)
+            : start + args.limit;
+          const keys = all.slice(start, end);
+          return {
+            kind: 'mail-page',
+            retainedKeys: [],
+            revision: REVISION_0,
+            keys,
+            sortTimestamps: keys.map(() => '2025-01-01T00:00:00.000001Z'),
+            nextCursor: start + keys.length < all.length ? keys.at(-1) : null,
+            endCursor: keys.at(-1) ?? null,
+            optimistic: false,
+          };
+        }
+      );
+      readRecordsByKeysMock.mockImplementation(
+        async (_host, _selection, requested: string[]) => ({
+          revision: REVISION_0,
+          records: mailThreadRecords(requested),
+        })
+      );
+      let dispose!: () => void;
+      let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
+      createRoot((d) => {
+        dispose = d;
+        listInputMock.mockReturnValue({
+          initial: { emailView: 'ALL', sortMethod: 'UPDATED_AT', limit: 1 },
+        });
+        query = createListQuery(
+          () => ({ params: {}, body: {} }) as never,
+          () => ({ enabled: true })
+        );
       });
-    const ids = () => query.data()?.entities.map((entity) => entity.id);
-    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-    try {
-      await vi.waitFor(() => expect(query.data()?.cachedMail).toBe(true));
-      fake.executions[0].next(serverPage('one', 's1'), {
-        source: 'normalized-cache-hit',
-        revision: REVISION_0,
-      });
-      // Two local pages while the first server page behind them is in flight.
-      await query.fetchNextPage();
-      await query.fetchNextPage();
-      expect(ids()).toEqual(['one', 'two', 'three']);
-      expect(fake.executions).toHaveLength(2);
-      fake.executions[1].next(serverPage('two', 's2'), {
-        source: 'normalized-cache-hit',
-        revision: REVISION_0,
-      });
-      // The server pages catch up with the third local row, then stop.
-      await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
-      expect(fake.executions[2].variables).toMatchObject({
-        input: { continuation: { cursor: 's2' } },
-      });
-      fake.executions[2].next(serverPage('three', 's3'), {
-        source: 'normalized-cache-hit',
-        revision: REVISION_0,
-      });
-      await tick();
-      expect(fake.executions).toHaveLength(3);
+      const serverPage = (id: string, next: string | null) =>
+        graphqlSoupPage({
+          items: [{ __typename: 'GraphqlSoupEmailThread', id }],
+          next_cursor: next,
+        });
+      const ids = () => query.data()?.entities.map((entity) => entity.id);
+      const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const evaluation = deferred<void>();
+      const write = emailFolderWrite();
+      write.enqueued('carried-restore');
+      const restore = holdEmailRestore(write, carried ? ['restored'] : []);
+      try {
+        await vi.waitFor(() => expect(query.data()?.cachedMail).toBe(true));
+        if (carried) {
+          const evaluate = entityFilterMock.getMockImplementation()!;
+          entityFilterMock.mockImplementation(async (args) => {
+            if (!args.mail.cursor) await evaluation.promise;
+            return evaluate(args);
+          });
+          fake.executions[0].next(serverPage('restored', 's0'), {
+            source: 'normalized-cache-hit',
+            revision: REVISION_0,
+          });
+        }
+        fake.executions[0].next(serverPage('one', 's1'), {
+          source: 'normalized-cache-hit',
+          revision: REVISION_0,
+        });
+        if (carried) {
+          const next = query.fetchNextPage();
+          await vi.waitFor(() => expect(fake.executions).toHaveLength(2));
+          expect(fake.executions[1].variables).toMatchObject({
+            input: { continuation: { cursor: 's1' } },
+          });
+          evaluation.resolve();
+          await next;
+          return;
+        }
+        // Two local pages while the first server page behind them is in flight.
+        await query.fetchNextPage();
+        await query.fetchNextPage();
+        expect(ids()).toEqual(
+          carried
+            ? ['one', 'two', 'three', 'restored']
+            : ['one', 'two', 'three']
+        );
+        expect(fake.executions).toHaveLength(2);
+        fake.executions[1].next(serverPage('two', 's2'), {
+          source: 'normalized-cache-hit',
+          revision: REVISION_0,
+        });
+        // The server pages catch up with the third local row, then stop.
+        await vi.waitFor(() => expect(fake.executions).toHaveLength(3));
+        expect(fake.executions[2].variables).toMatchObject({
+          input: { continuation: { cursor: 's2' } },
+        });
+        if (carried) return;
+        fake.executions[2].next(serverPage('three', 's3'), {
+          source: 'normalized-cache-hit',
+          revision: REVISION_0,
+        });
+        await tick();
+        expect(fake.executions).toHaveLength(3);
 
-      // A reset while a server page is in flight ends the catch-up: nothing
-      // fetches the pages it dropped again.
-      await query.fetchNextPage();
-      expect(fake.executions).toHaveLength(4);
-      query.resetToInitialPage();
-      await vi.waitFor(() => expect(ids()).toEqual(['one']));
-      fake.executions[3].next(serverPage('four', null), {
-        source: 'normalized-cache-hit',
-        revision: REVISION_0,
-      });
-      await tick();
-      expect(fake.executions).toHaveLength(4);
-      expect(ids()).toEqual(['one']);
-    } finally {
-      dispose();
-      online.mockRestore();
+        // A reset while a server page is in flight ends the catch-up: nothing
+        // fetches the pages it dropped again.
+        await query.fetchNextPage();
+        expect(fake.executions).toHaveLength(4);
+        query.resetToInitialPage();
+        await vi.waitFor(() => expect(ids()).toEqual(['one']));
+        fake.executions[3].next(serverPage('four', null), {
+          source: 'normalized-cache-hit',
+          revision: REVISION_0,
+        });
+        await tick();
+        expect(fake.executions).toHaveLength(4);
+        expect(ids()).toEqual(['one']);
+      } finally {
+        evaluation.resolve();
+        restore.release();
+        dispose();
+        online.mockRestore();
+      }
     }
-  });
+  );
 
   it('stays cache-maintained across a stale retry and stops on an engine handoff', async () => {
     const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
@@ -8202,6 +8248,118 @@ describe('email restore holds', () => {
     const late = [['one', 'two'], ['two'], ['one', 'two']];
     expect(await staleEvaluation('none')).toEqual(late);
     expect(await staleEvaluation('other thread')).toEqual(late);
+  });
+
+  it('keeps local and carried restores on a legacy host without retained keys', async () => {
+    const f = fixture();
+    const first = hold('restored thread');
+    const second = hold('other thread');
+    const evaluation = deferred<void>();
+    const started = deferred<void>();
+    try {
+      f.serve(['two']);
+      await f.cache('2', 'one', 'two');
+      const evaluate = entityFilterMock.getMockImplementation()!;
+      entityFilterMock.mockImplementation(async () => {
+        started.resolve();
+        await evaluation.promise;
+        const { retainedKeys: _retained, ...result } = await evaluate();
+        return result;
+      });
+      const write = deferred<string | undefined>();
+      f.read();
+      f.serve(['three', 'two'], write.promise);
+      f.push('3', 'one', 'two');
+      write.resolve('3');
+      await started.promise;
+      f.read();
+      f.serve(['two']);
+      f.push('4', 'one', 'two');
+      evaluation.resolve();
+      await localRowsPublishedAt('4');
+      expect(f.ids()).toEqual(['one', 'three', 'two']);
+      expect(f.source.cacheMaintained()).toBe(false);
+      expect(f.source.cachedMail()).toBe(false);
+      second.release();
+      expect(f.ids()).toEqual(['one', 'two']);
+    } finally {
+      evaluation.resolve();
+      first.release();
+      second.release();
+      f.dispose();
+    }
+  });
+
+  it.each([false, true])(
+    'expires an incomplete restore first evaluated while the server still listed it (continuation=%s)',
+    async (continuation) => {
+      const f = fixture();
+      const first = hold('restored thread');
+      const second = hold('other thread');
+      const evaluation = deferred<void>();
+      try {
+        const evaluate = entityFilterMock.getMockImplementation()!;
+        let continued = false;
+        entityFilterMock.mockImplementation(async (args) => {
+          if (args.mail.cursor) continued = true;
+          return {
+            ...(await evaluate()),
+            retainedKeys: !continuation || continued ? [threadKey('one')] : [],
+            nextCursor: continuation && !continued ? 'next' : null,
+            endCursor: 'end',
+          };
+        });
+        f.serve(['one', 'two']);
+        await f.cache('2', 'one', 'three', 'two');
+        if (continuation) await f.source.fetchNextPage();
+        expect(f.ids()).toEqual(['one', 'three', 'two']);
+        entityFilterMock.mockImplementation(async () => {
+          await evaluation.promise;
+          return evaluate();
+        });
+        f.read();
+        f.serve(['two']);
+        expect(f.ids()).toEqual(['one', 'three', 'two']);
+        first.release();
+        expect(f.ids()).toEqual(['three', 'two']);
+        expect(f.source.cacheMaintained()).toBe(false);
+      } finally {
+        evaluation.resolve();
+        first.release();
+        second.release();
+        f.dispose();
+      }
+    }
+  );
+
+  it('keeps a positively decided restore after its hold ends during a pending evaluation', async () => {
+    const f = fixture();
+    const restore = hold('restored thread');
+    const evaluation = deferred<void>();
+    try {
+      f.serve(['one', 'two']);
+      await f.cache('2', 'one', 'two');
+      const evaluate = entityFilterMock.getMockImplementation()!;
+      entityFilterMock.mockImplementation(async () => {
+        await evaluation.promise;
+        return evaluate();
+      });
+      const write = deferred<string | undefined>();
+      f.read();
+      f.serve(['two'], write.promise);
+      expect(f.ids()).toEqual(['one', 'two']);
+      restore.release();
+      expect(f.ids()).toEqual(['one', 'two']);
+      f.push('4', 'two');
+      write.resolve('3');
+      evaluation.resolve();
+      await localRowsPublishedAt('4');
+      expect(f.ids()).toEqual(['two']);
+    } finally {
+      evaluation.resolve();
+      restore.release();
+      f.dispose();
+    }
   });
 
   it('keeps a restored thread when a server page read before the restore lands', async () => {

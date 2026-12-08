@@ -322,8 +322,22 @@ function keptForRestore<
 export function createSoupLiveQuery(
   request: Accessor<SoupLiveQueryInput | undefined>,
   options: Accessor<SoupLiveQueryOptions> = () => ({}),
-  hooks: SoupLiveQueryHooks = {}
+  hooks: SoupLiveQueryHooks = {},
+  runtime = {
+    getGraphqlSoupClient,
+    getGraphqlSoupNetworkClient,
+    getGraphqlSoupCacheHost,
+    hasGraphqlCacheHost,
+    graphqlSoupProjectionSupported,
+  }
 ) {
+  const {
+    getGraphqlSoupClient,
+    getGraphqlSoupNetworkClient,
+    getGraphqlSoupCacheHost,
+    hasGraphqlCacheHost,
+    graphqlSoupProjectionSupported,
+  } = runtime;
   const pendingDeleteKeys = usePendingGraphqlSoupDeleteKeys();
   const pendingAppearance = usePendingEntityAppearance();
   const offline = createBrowserOfflineSignal();
@@ -412,8 +426,10 @@ export function createSoupLiveQuery(
     generation: number;
     baselineKeys: ReadonlySet<string>;
     serverBaselineKeys: ReadonlySet<string>;
-    /** Baseline-only restore rows the engine could not yet decide. */
+    /** Restored rows retained on baseline evidence, not a membership decision. */
     retainedRestoreKeys?: ReadonlySet<string>;
+    /** Restored rows positively evaluated by this projection. */
+    decidedRestoreKeys?: ReadonlySet<string>;
     displayedKeys: ReadonlySet<string>;
     withoutEmail: boolean;
     records: SoupLiveRecord[];
@@ -961,6 +977,8 @@ export function createSoupLiveQuery(
     { equals: arrayEquals }
   );
 
+  // A displayed Mail cursor can page while a server write is pending. Keep
+  // its query definition available; the evaluation effect still waits for persistence.
   const localSource = createMemo(() => {
     const input = firstPageInput();
     const queryOptions = options();
@@ -970,7 +988,10 @@ export function createSoupLiveQuery(
       !input ||
       !('initial' in input) ||
       !input.initial ||
-      (!cacheFirstEntities() && hasUnpersistedPages(input))
+      (!cacheFirstEntities() &&
+        hasUnpersistedPages(input) &&
+        (queryOptions.localReconciliation === 'without-email' ||
+          !isCachedMailView(input.initial?.emailView)))
     )
       return;
     const initial = input.initial;
@@ -1210,6 +1231,7 @@ export function createSoupLiveQuery(
       !definition ||
       !host ||
       revision === undefined ||
+      (Boolean(definition.mailView) && hasUnpersistedPages(input)) ||
       // A direct read's pages show alone until the cache answers, and a host
       // without live queries never does: its rows would mix the two sources.
       (cacheFirstEntities() && readChain()?.direct) ||
@@ -1314,7 +1336,9 @@ export function createSoupLiveQuery(
               result.kind === 'mail-page' &&
               result.retainedKeys === undefined &&
               records.some(
-                (record) => !result.keys.includes(soupItemKey(record))
+                (record) =>
+                  definition.serverBaselineKeys.has(soupItemKey(record)) &&
+                  !result.keys.includes(soupItemKey(record))
               )
             ) {
               setLocalProjection(undefined);
@@ -1339,25 +1363,51 @@ export function createSoupLiveQuery(
               setCurrentCacheRevision(selected.revision);
               continue;
             }
-            const reconciledRecords = selected.records;
-            const displayedKeys = new Set(reconciledRecords.map(soupItemKey));
+            // Legacy hosts cannot classify carried baseline rows. Keep only
+            // their held restore evidence, without treating it as cache data.
             const shown = untrack(localProjection);
             const before =
               shown && (untrack(() => keptForRestore(shown)) ?? shown);
+            const restoreKeys = untrack(restoredEmailKeys);
+            const legacyMail =
+              result.kind === 'mail-page' && result.retainedKeys === undefined;
+            const retainedRestoreKeys = new Set(
+              result.kind === 'mail-page'
+                ? (result.retainedKeys?.filter(
+                    (key) =>
+                      restoreKeys.has(key) ||
+                      before?.retainedRestoreKeys?.has(key) ||
+                      (definition.baselineKeys.has(key) &&
+                        !definition.serverBaselineKeys.has(key))
+                  ) ??
+                    records
+                      .map(soupItemKey)
+                      .filter((key) => !definition.serverBaselineKeys.has(key)))
+                : []
+            );
+            const reconciledRecords = legacyMail
+              ? withRestoredEmailRows(
+                  selected.records,
+                  records,
+                  untrack(restoredEmailKeys)
+                )
+              : selected.records;
+            const displayedKeys = new Set(reconciledRecords.map(soupItemKey));
             batch(() => {
               setLocalProjection({
                 input: definition.input,
                 generation: requestGeneration,
                 baselineKeys: definition.baselineKeys,
                 serverBaselineKeys: definition.serverBaselineKeys,
-                retainedRestoreKeys: new Set(
-                  result.kind === 'mail-page'
-                    ? result.retainedKeys?.filter(
-                        (key) =>
-                          definition.baselineKeys.has(key) &&
-                          !definition.serverBaselineKeys.has(key)
-                      )
-                    : []
+                retainedRestoreKeys,
+                decidedRestoreKeys: new Set(
+                  [
+                    ...(before?.decidedRestoreKeys ?? []),
+                    ...untrack(restoredEmailKeys),
+                  ].filter(
+                    (key) =>
+                      displayedKeys.has(key) && !retainedRestoreKeys.has(key)
+                  )
                 ),
                 displayedKeys,
                 heldOver:
@@ -1493,12 +1543,19 @@ export function createSoupLiveQuery(
     const restored = local.mail ? restoredEmailKeys() : undefined;
     const outdated = [...local.serverBaselineKeys].some(
       (key) =>
-        !keys.has(key) && !(restored?.has(key) && local.displayedKeys.has(key))
+        !keys.has(key) &&
+        !(
+          (restored?.has(key) || local.decidedRestoreKeys?.has(key)) &&
+          local.displayedKeys.has(key)
+        )
     );
     if (!outdated) return local;
     // Nor when it also leaves out another thread: the evaluation stands
     // until the cache evaluates the list against that page.
-    for (const key of restored ?? [])
+    for (const key of new Set([
+      ...(restored ?? []),
+      ...(local.decidedRestoreKeys ?? []),
+    ]))
       if (local.displayedKeys.has(key) && !keys.has(key)) return local;
     return undefined;
   };
@@ -1507,12 +1564,14 @@ export function createSoupLiveQuery(
   // evaluation.
   const networkDropsRestoredRows = (): boolean => {
     const restored = restoredEmailKeys();
-    if (restored.size === 0) return false;
     const local = displayLocalProjection();
     const fetched = fetchedRecords();
     if (!local?.mail || !fetched) return false;
     const fetchedKeys = new Set(fetched.map(soupItemKey));
-    for (const key of restored) {
+    for (const key of new Set([
+      ...restored,
+      ...(local.decidedRestoreKeys ?? []),
+    ])) {
       if (local.displayedKeys.has(key) && !fetchedKeys.has(key)) return true;
     }
     return false;
@@ -1673,7 +1732,7 @@ export function createSoupLiveQuery(
             catchUp.generation === pagingGeneration &&
             query.hasNextPage &&
             !offline() &&
-            (fetchedRows().records?.length ?? 0) < catchUp.rows
+            serverRecords().length < catchUp.rows
           ) {
             const pages = query.data?.pageParams.length ?? 0;
             inStepPageIndex = pages;
@@ -1690,13 +1749,14 @@ export function createSoupLiveQuery(
   // Mixed restore rows cannot supply snapshots, but the local cursor still
   // owns pagination and its background server continuation is non-blocking.
   const localMailPagination = () =>
-    !networkIsAuthoritative() && Boolean(displayLocalProjection()?.mail);
+    Boolean(displayLocalProjection()?.mail) &&
+    (Boolean(mailWithServerRestores()) || !networkIsAuthoritative());
   const hasRetainedRestoreRows = () => {
     const local = displayLocalProjection();
     return Boolean(
       local?.retainedRestoreKeys &&
-        [...local.retainedRestoreKeys].some((key) =>
-          local.displayedKeys.has(key)
+        [...local.retainedRestoreKeys].some(
+          (key) => local.displayedKeys.has(key) && !serverRecordKeys().has(key)
         )
     );
   };
@@ -1824,12 +1884,12 @@ export function createSoupLiveQuery(
     // mobile tab-loading bar or make the view report that it has no data.
     isPlaceholderData: () => false,
     hasNextPage: () =>
-      !networkIsAuthoritative() && displayLocalProjection()?.mail
+      localMailPagination()
         ? displayLocalProjection()?.mail?.nextCursor != null
         : query.hasNextPage,
     fetchNextPage: async () => {
       const local = displayLocalProjection();
-      if (!local?.mail || networkIsAuthoritative()) {
+      if (!local?.mail || !localMailPagination()) {
         inStepPageIndex = undefined;
         await fetchServerNextPage();
         return;
@@ -1925,11 +1985,29 @@ export function createSoupLiveQuery(
               ? new Set(
                   result.retainedKeys?.filter(
                     (key) =>
-                      definition.baselineKeys.has(key) &&
-                      !definition.serverBaselineKeys.has(key)
+                      untrack(restoredEmailKeys).has(key) ||
+                      local.retainedRestoreKeys?.has(key) ||
+                      (definition.baselineKeys.has(key) &&
+                        !definition.serverBaselineKeys.has(key))
                   )
                 )
-              : local.retainedRestoreKeys,
+              : new Set([
+                  ...(local.retainedRestoreKeys ?? []),
+                  ...(result.retainedKeys ?? []),
+                ]),
+            decidedRestoreKeys: new Set(
+              [
+                ...(local.decidedRestoreKeys ?? []),
+                ...untrack(restoredEmailKeys),
+              ].filter(
+                (key) =>
+                  keys.includes(key) &&
+                  !(
+                    result.retainedKeys?.includes(key) ||
+                    (!reconcile && local.retainedRestoreKeys?.has(key))
+                  )
+              )
+            ),
             displayedKeys: new Set(keys),
             mail: {
               nextCursor: result.nextCursor,
