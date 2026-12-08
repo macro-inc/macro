@@ -1,32 +1,22 @@
 use super::*;
-use {teams_core::model::BillingCadence, teams_core::model::SubscriptionTerms};
 
-/// A team whose subscription read answers with `answer`.
+/// A team whose billing status read returns `answer`.
 #[derive(Clone)]
 struct Team {
-    answer: fn() -> Result<TeamBillingTerms, TeamSubscriptionError>,
+    answer: fn() -> Result<TeamBillingStatus, TeamSubscriptionError>,
 }
 
 impl TeamBilling for Team {
-    async fn team_billing_terms(
+    async fn team_billing_status(
         &self,
         _: &Uuid,
-    ) -> Result<TeamBillingTerms, TeamSubscriptionError> {
+    ) -> Result<TeamBillingStatus, TeamSubscriptionError> {
         (self.answer)()
     }
 }
 
-fn terms(trialing: bool) -> SubscriptionTerms {
-    SubscriptionTerms {
-        current_period_end: chrono::Utc::now(),
-        interval: BillingCadence::Month,
-        currency: "usd".to_owned(),
-        trialing,
-    }
-}
-
 async fn check(
-    answer: fn() -> Result<TeamBillingTerms, TeamSubscriptionError>,
+    answer: fn() -> Result<TeamBillingStatus, TeamSubscriptionError>,
 ) -> Result<(), PaidPlanError> {
     TeamPaidPlan::new(Team { answer })
         .require_paid_plan(Uuid::nil())
@@ -34,14 +24,14 @@ async fn check(
 }
 
 #[tokio::test]
-async fn an_enterprise_team_may_get_a_computer_without_stripe_terms() {
-    assert!(check(|| Ok(TeamBillingTerms::Enterprise)).await.is_ok());
+async fn an_enterprise_team_may_get_a_computer_without_a_subscription() {
+    assert!(check(|| Ok(TeamBillingStatus::Enterprise)).await.is_ok());
 }
 
 #[tokio::test]
 async fn a_paying_team_may_get_a_computer() {
     assert!(
-        check(|| Ok(TeamBillingTerms::Subscription(terms(false))))
+        check(|| Ok(TeamBillingStatus::Subscription(SubscriptionStatus::Active)))
             .await
             .is_ok()
     );
@@ -50,13 +40,23 @@ async fn a_paying_team_may_get_a_computer() {
 #[tokio::test]
 async fn a_team_on_a_trial_is_refused() {
     assert!(matches!(
-        check(|| Ok(TeamBillingTerms::Subscription(terms(true)))).await,
+        check(|| Ok(TeamBillingStatus::Subscription(
+            SubscriptionStatus::Trialing
+        )))
+        .await,
         Err(PaidPlanError::TeamOnTrial)
     ));
 }
 
 #[tokio::test]
 async fn a_team_without_an_active_subscription_is_refused() {
+    assert!(matches!(
+        check(|| Ok(TeamBillingStatus::Subscription(
+            SubscriptionStatus::Inactive
+        )))
+        .await,
+        Err(PaidPlanError::NoSubscription)
+    ));
     assert!(matches!(
         check(|| Err(TeamSubscriptionError::NoSubscription)).await,
         Err(PaidPlanError::NoSubscription)

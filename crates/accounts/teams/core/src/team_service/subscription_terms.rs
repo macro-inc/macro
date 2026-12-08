@@ -1,5 +1,5 @@
 //! [`TeamBilling`] on the team service: reads enterprise billing
-//! status or the team's subscription terms.
+//! status or the team's subscription status.
 
 use macro_event_broker_core::MacroEventBroker;
 use notification_core::service::NotificationIngress;
@@ -12,7 +12,7 @@ use crate::{
     customer_repo::CustomerRepository,
     open_seat_release::OpenSeatRelease,
     owned_entity_cleanup::OwnedEntityCleanup,
-    subscription_terms::{TeamBilling, TeamBillingTerms, TeamSubscriptionError},
+    subscription_terms::{TeamBilling, TeamBillingStatus, TeamSubscriptionError},
     team_analytics::TeamAnalytics,
     team_channels::TeamChannels,
     team_crm_settings_repo::TeamCrmSettingsRepository,
@@ -68,16 +68,16 @@ where
     OEC: OwnedEntityCleanup,
 {
     #[tracing::instrument(skip(self), err)]
-    async fn team_billing_terms(
+    async fn team_billing_status(
         &self,
         team_id: &uuid::Uuid,
-    ) -> Result<TeamBillingTerms, TeamSubscriptionError> {
+    ) -> Result<TeamBillingStatus, TeamSubscriptionError> {
         match self
             .team_repository
             .get_team_enterprise_status(team_id)
             .await
         {
-            Ok(true) => return Ok(TeamBillingTerms::Enterprise),
+            Ok(true) => return Ok(TeamBillingStatus::Enterprise),
             Ok(false) => {}
             Err(crate::model::TeamError::TeamDoesNotExist) => {
                 return Err(TeamSubscriptionError::NoSubscription);
@@ -86,10 +86,10 @@ where
         }
 
         let subscription = self.team_subscription(team_id).await?;
-        let terms = self
+        let status = self
             .customer_repository
-            .subscription_terms(&subscription)
+            .subscription_status(&subscription)
             .await?;
-        Ok(TeamBillingTerms::Subscription(terms))
+        Ok(TeamBillingStatus::Subscription(status))
     }
 }
