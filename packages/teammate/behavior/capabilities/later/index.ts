@@ -218,10 +218,15 @@ export const later = ({
  * them on the computer: a task handed over when that is full waits its
  * turn, and `listLater` says where it is in line and why it waits.
  *
- * Use it for anything longer than a few quick reads, first, before looking
- * anything up, and for anything on your computer (the browser, a CAPTCHA,
- * the desktop): a reply run or a call only talks, and is ended after a few
- * minutes. `task` must stand alone (what was asked, by whom, the facts you
+ * Use it only for substantive user-facing work or multi-step deliverables
+ * (anything longer than a few quick reads or anything on your computer: the
+ * browser, a CAPTCHA, the desktop), first, before looking anything up: a
+ * reply run or a call only talks, and is ended after a few minutes. With
+ * `channelId`, it also creates a visible Macro task, so never use it for
+ * small internal brain or memory housekeeping (recording standing
+ * instructions, user preferences, persona/identity notes, or updating memory
+ * files): do those directly in the current run. `task` must stand alone (what
+ * was asked, by whom, the facts you
  * already have, what done looks like), because the run that does it won't
  * remember this one. `label` is the task's title: a short imperative about
  * the work, naming people by first name ("Ask Bo about leaving calls when
