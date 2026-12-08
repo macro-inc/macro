@@ -16,6 +16,7 @@ crates:
 paths:
   - ".sqlx/query-f5e6cf03b9244793f0ad2e6fb1d13491e4fa0bcfafd2bdcf6ccbb65cd01b128c.json"
   - "apps/docs/product/email.mdx"
+  - "apps/web/src/features/email-compose/primitives/draft-transfer-identity.test.ts"
   - "apps/web/src/features/email-compose/primitives/email-composer.test.ts"
   - "apps/web/src/features/email-compose/primitives/email-composer.ts"
   - "apps/web/src/features/email-compose/primitives/send-readiness.ts"
@@ -78,13 +79,15 @@ The server records a removal (`disconnect_requested_at`, then `deleting_at`) and
 
 ## Fix
 
-The domain derives `Removing` first from either timestamp. REST `/email/links` adds `removing: bool` (keeping `sync_status: INACTIVE` for released clients), and GraphQL `syncStatus` gains `REMOVING`. The web's links and Mail account queries leave removing inboxes out of every picker by default. Settings and Mail's account switcher list them as "Removing…" with no actions, and only the tab that successfully started an owned removal announces when that inbox leaves the list. Pending notices and confirmed removal state stay in that tab’s query-client memory and are cleared on sign-in changes. In-flight disconnects stay marked across concurrent refetches until each request settles; successful confirmations also keep older server responses and stale catalogs from offering the inbox again. A send rechecks its captured inbox after saving, so removal during persistence cannot route it through another inbox. Delegated removals announce success from the mutation lifecycle even if Settings unmounts.
+The domain derives `Removing` first from either timestamp. REST `/email/links` adds `removing: bool` (keeping `sync_status: INACTIVE` for released clients), and GraphQL `syncStatus` gains `REMOVING`. The web's links and Mail account queries leave removing inboxes out of every picker by default. Settings and Mail's account switcher list them as "Removing…" with no actions, and only the tab that successfully started an owned removal announces when that inbox leaves the list. Pending notices and confirmed removal state stay in that tab’s query-client memory and are cleared on sign-in changes. In-flight disconnects stay marked across concurrent refetches until each request settles; successful confirmations also keep older server responses and stale catalogs from offering the inbox again. A send rechecks its captured inbox after saving, so removal during persistence cannot route it through another inbox. Later draft captures retain that selected or persisted inbox even after it leaves the usable catalog. While an owned removal remains, a 30-second REST refetch recovers a missed completion event; it stops when none remain. Delegated removals announce success from the mutation lifecycle even if Settings unmounts.
 
 ## How it was found
 
 A user report of a disconnect that seemed not to take effect, then code reading of the disconnect path and the links reads.
 
 ## Prevention
+
+`draft-transfer-identity.test.ts` edits after a sender disappears during Send and checks the real local draft store retains the original inbox. `account-scope.test.tsx` uses a controlled clock to verify a missed removal event is recovered by the 30-second links refetch, with no polling for shared removals or after all owned removals finish.
 
 `link-removal.test.ts` covers own and delegated removals, concurrent pending disconnects and failed-request rollback, old-server refetches, reactive confirmation state, and completion notices confined to the initiating tab and session. `account-scope.test.tsx` verifies a failed disconnect refetches removal state committed by another tab instead of keeping its old rollback snapshot. `email-composer.test.ts` removes an explicit or implicit sender while persistence is pending, checks that nothing sends and text survives, then verifies a retry. A local stack walk covered Settings and Mail; `email/email_db_client/src/links/get/test.rs` and `email/email/outbound/src/email_pg_repo/test/link.rs` cover both inbox reads reporting removal from disconnect through deletion; `email/email/core/src/models/link/test.rs` covers the status precedence.
 

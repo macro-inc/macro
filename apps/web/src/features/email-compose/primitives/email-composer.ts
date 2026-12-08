@@ -554,7 +554,9 @@ export function createEmailComposer(props: EmailComposerOptions) {
     ...createDraftSaveNotice(props.notices.feedback),
     capture: () => ({
       draft: collectDraft(),
-      inboxId: activeInboxId(),
+      // Losing access pauses sending, but must not move later local edits to
+      // the adapter's primary inbox under the same saved draft identity.
+      inboxId: form.selectedInboxId() ?? persistedInboxId() ?? activeInboxId(),
       generation: identityVersion,
       revision: editVersion,
       attachments: [...form.attachments.list()],

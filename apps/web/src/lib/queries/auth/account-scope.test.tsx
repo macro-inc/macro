@@ -3,6 +3,7 @@ import { cleanup, render } from '@solidjs/testing-library';
 import {
   QueryClient,
   QueryClientProvider,
+  QueryObserver,
   useQuery,
 } from '@tanstack/solid-query';
 import type { Client } from '@urql/core';
@@ -372,6 +373,50 @@ it('reads server removal state after a failed disconnect rolls back an older sna
   // A normal read must not reuse the rollback's now-stale, usable snapshot.
   const refreshed = await client.fetchQuery(options);
   expect(refreshed.links[0].removing).toBe(true);
+});
+
+it('recovers a missed removal event only while an owned inbox is removing', async () => {
+  vi.useFakeTimers();
+  const account = currentQueryAccount();
+  const options = emailLinksQueryOptions(account, true);
+  const own = { id: 'own', macro_id: viewer(), removing: false };
+  const shared = {
+    id: 'shared',
+    macro_id: 'macro|other@example.com',
+    removing: true,
+  };
+  client.setQueryData(options.queryKey, { links: [own, shared] });
+  const observer = new QueryObserver(client, options);
+  const unsubscribe = observer.subscribe(() => {});
+  try {
+    // A usable owned inbox and a removing shared inbox need no recovery timer.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(api.links).not.toHaveBeenCalled();
+
+    const pending = { ...own, removing: true };
+    client.setQueryData(options.queryKey, { links: [pending, shared] });
+    api.links.mockResolvedValueOnce(ok({ links: [pending, shared] }));
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(api.links).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(api.links).toHaveBeenCalledOnce();
+    expect(
+      observer.getCurrentResult().data?.links.map((link) => link.id)
+    ).toEqual(['own', 'shared']);
+
+    // No gateway event or window focus: the next read learns the purge finished.
+    api.links.mockResolvedValue(ok({ links: [shared] }));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(
+      observer.getCurrentResult().data?.links.map((link) => link.id)
+    ).toEqual(['shared']);
+    expect(api.links).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(api.links).toHaveBeenCalledTimes(2);
+  } finally {
+    unsubscribe();
+    vi.useRealTimers();
+  }
 });
 
 it('does not send an old removal after cancellation awaits across an account switch', async () => {
