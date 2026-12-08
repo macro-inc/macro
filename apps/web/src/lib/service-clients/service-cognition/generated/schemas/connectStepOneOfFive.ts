@@ -7,15 +7,18 @@
 import type { ConnectStepOneOfFiveType } from './connectStepOneOfFiveType';
 
 /**
- * Open Nango's Connect UI with this short-lived connect-session token (the
-web: `@nangohq/frontend` in an iframe; native: `link` in the browser).
+ * Open Nango's Connect UI with this short-lived connect-session token
+(the web: `@nangohq/frontend`; native: `link` in the system
+browser). When it reports a connection, or closes, call
+`POST /connectors/{kind}/{id}/complete`; it answers 404 until the
+connection exists.
  */
 export type ConnectStepOneOfFive = {
   /** RFC 3339 expiry of the token. */
   expiresAt: string;
   /** Nango's hosted page that opens the same flow in a browser tab. */
   link: string;
-  /** The connect-session token Connect UI opens with. */
+  /** The connect-session token the Connect UI opens with. */
   token: string;
   type: ConnectStepOneOfFiveType;
 };

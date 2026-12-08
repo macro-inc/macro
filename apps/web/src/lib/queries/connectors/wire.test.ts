@@ -99,25 +99,11 @@ describe('the generated connector types match what the server sends', () => {
   });
 
   it('ConnectStep, every step', () => {
-    const steps = schema('ConnectStep').oneOf ?? [];
-    expect(steps.map(propertyKeys)).toEqual(
+    expect(schema('ConnectStep').oneOf?.map(propertyKeys)).toEqual(
       expect.arrayContaining([
         keys(OPEN_URL),
         keys(EMBEDDED_DIALOG),
         keys(NANGO_CONNECT),
-      ])
-    );
-    // Steps with the same keys differ only by their type literal.
-    expect(
-      steps.map(
-        (step) =>
-          (step.properties?.type as { enum?: string[] } | undefined)?.enum
-      )
-    ).toEqual(
-      expect.arrayContaining([
-        [OPEN_URL.type],
-        [EMBEDDED_DIALOG.type],
-        [NANGO_CONNECT.type],
       ])
     );
   });

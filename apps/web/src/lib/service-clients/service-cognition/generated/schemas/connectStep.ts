@@ -9,7 +9,8 @@ import type { ConnectStepOneOfFive } from './connectStepOneOfFive';
 import type { ConnectStepOneOfThree } from './connectStepOneOfThree';
 
 /**
- * What the user must do next to connect. It names the dialog the web opens, never which source counts.
+ * What the user must do next to connect. It names the dialog the web opens,
+never which source counts.
  */
 export type ConnectStep =
   | ConnectStepOneOf

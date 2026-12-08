@@ -5010,7 +5010,7 @@
           },
           {
             "type": "object",
-            "description": "Open Nango's Connect UI with this short-lived connect-session token (the\nweb: `@nangohq/frontend` in an iframe; native: `link` in the browser).",
+            "description": "Open Nango's Connect UI with this short-lived connect-session token\n(the web: `@nangohq/frontend`; native: `link` in the system\nbrowser). When it reports a connection, or closes, call\n`POST /connectors/{kind}/{id}/complete`; it answers 404 until the\nconnection exists.",
             "required": ["token", "expiresAt", "link", "type"],
             "properties": {
               "expiresAt": {
@@ -5023,7 +5023,7 @@
               },
               "token": {
                 "type": "string",
-                "description": "The connect-session token Connect UI opens with."
+                "description": "The connect-session token the Connect UI opens with."
               },
               "type": {
                 "type": "string",
@@ -5032,7 +5032,7 @@
             }
           }
         ],
-        "description": "What the user must do next to connect. It names the dialog the web opens, never which source counts."
+        "description": "What the user must do next to connect. It names the dialog the web opens,\nnever which source counts."
       },
       "ConnectedServer": {
         "type": "object",
