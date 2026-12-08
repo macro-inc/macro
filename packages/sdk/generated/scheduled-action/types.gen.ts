@@ -58,11 +58,7 @@ export type ActionConfigurationUpdate = {
      * update is made for the routine's owner; skipped for anyone else.
      */
     appearance?: EntityAppearance;
-    /**
-     * The routine's own limit on runs agents, bots and other routines
-     * start; absent keeps the stored one.
-     */
-    automated_runs?: AutomatedRuns;
+    automated_runs?: null | AutomatedRuns;
     /**
      * An empty string clears it.
      */
@@ -341,7 +337,7 @@ export type CascadeRunResponse = CascadeRunRoutine & {
      */
     depth: number;
     /**
-     * The event, for an event trigger.
+     * The event, for an event trigger of the reader's own routine.
      */
     event_id?: string | null;
     /**
@@ -353,13 +349,13 @@ export type CascadeRunResponse = CascadeRunRoutine & {
      */
     outcome: CascadeRunOutcome;
     /**
-     * That run's routine.
+     * That run's routine, when the reader owns it.
      */
-    parent_routine_id: string;
+    parent_routine_id?: string | null;
     /**
-     * The run that started it.
+     * The run that started it, when that run is shown.
      */
-    parent_run_id: string;
+    parent_run_id?: string | null;
     /**
      * How it was launched: an event, run now, or a once trigger.
      */
@@ -375,20 +371,19 @@ export type CascadeRunRoutine = {
      */
     deleted?: boolean;
     /**
-     * Its owner, when someone else owns it; absent when the reader does or
-     * it was deleted.
+     * Whether someone else owns it: shown without its name, owner or id.
      */
-    owner?: string | null;
+    others?: boolean;
     /**
-     * The routine.
+     * The routine, when the reader owns it.
      */
-    routine_id: string;
+    routine_id?: string | null;
     /**
      * Its name, when the reader owns it.
      */
     routine_name?: string | null;
     /**
-     * The run, when it started: its history record's id.
+     * The run, when it started and is shown: its history record's id.
      */
     run_id?: string | null;
 };
@@ -2072,9 +2067,9 @@ export type RunCascade = {
 };
 
 /**
- * A run's chain of routines, for its page: the chain's first run and every
- * run started, or kept from starting, since. Routines another person owns
- * are named only by their owner; deleted ones by nothing.
+ * A run's chain of routines, for its page, as its reader may see it: the
+ * reader's own runs, the runs that started them and the runs they started.
+ * Other runs are only counted; another person's routine is never named.
  */
 export type RunCascadeResponse = {
     /**
@@ -2082,7 +2077,12 @@ export type RunCascadeResponse = {
      */
     cascade_id: string;
     /**
-     * The chain's first run: nothing started it.
+     * Further runs in the chain the reader isn't shown.
+     */
+    hidden_runs: number;
+    /**
+     * The chain's first run: nothing started it. Without its `run_id` when
+     * it is someone else's and didn't start one of the reader's runs.
      */
     root: CascadeRunRoutine;
     /**

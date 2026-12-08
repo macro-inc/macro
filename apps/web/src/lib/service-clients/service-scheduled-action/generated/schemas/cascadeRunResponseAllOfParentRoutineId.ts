@@ -7,7 +7,6 @@
  */
 
 /**
- * Its owner, when someone else owns it; absent when the reader does or
-it was deleted.
+ * That run's routine, when the reader owns it.
  */
-export type CascadeRunRoutineOwner = string | null;
+export type CascadeRunResponseAllOfParentRoutineId = string | null;

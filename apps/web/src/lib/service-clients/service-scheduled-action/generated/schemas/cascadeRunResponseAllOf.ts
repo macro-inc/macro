@@ -8,6 +8,8 @@
 
 import type { CascadeRunOutcome } from './cascadeRunOutcome';
 import type { CascadeRunResponseAllOfEventId } from './cascadeRunResponseAllOfEventId';
+import type { CascadeRunResponseAllOfParentRoutineId } from './cascadeRunResponseAllOfParentRoutineId';
+import type { CascadeRunResponseAllOfParentRunId } from './cascadeRunResponseAllOfParentRunId';
 import type { CascadeVia } from './cascadeVia';
 
 export type CascadeRunResponseAllOf = {
@@ -23,16 +25,16 @@ export type CascadeRunResponseAllOf = {
    * @minimum 0
    */
   depth: number;
-  /** The event, for an event trigger. */
+  /** The event, for an event trigger of the reader's own routine. */
   event_id?: CascadeRunResponseAllOfEventId;
   /** The lineage row's id; a refused trigger's history record has it too. */
   id: string;
   /** Admitted, or why not. */
   outcome: CascadeRunOutcome;
-  /** That run's routine. */
-  parent_routine_id: string;
-  /** The run that started it. */
-  parent_run_id: string;
+  /** That run's routine, when the reader owns it. */
+  parent_routine_id?: CascadeRunResponseAllOfParentRoutineId;
+  /** The run that started it, when that run is shown. */
+  parent_run_id?: CascadeRunResponseAllOfParentRunId;
   /** How it was launched: an event, run now, or a once trigger. */
   via: CascadeVia;
 };

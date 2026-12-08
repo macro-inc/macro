@@ -1716,13 +1716,13 @@ where
         routine.run_id = %run_id,
         routine.cascade_id = tracing::field::Empty,
         runs = tracing::field::Empty,
+        hidden_runs = tracing::field::Empty,
     ))]
     async fn run_cascade(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         run_id: Uuid,
     ) -> Result<crate::models::RunCascadeResponse> {
-        use crate::models::{CascadeRunResponse, CascadeRunRoutine, RunCascadeResponse};
         let action = self.load_granted(&receipt).await?;
         let Some(id) = action.id else {
             bail!("cannot read a run's chain without an id");
@@ -1746,51 +1746,9 @@ where
         ids.sort_unstable();
         ids.dedup();
         let routines = self.repo.chain_routines(&ids).await?;
-        // Names only for the reader's own routines; another owner's routine
-        // is a 404 to them and stays one.
-        let routine = |routine_id: Uuid, run_id: Option<Uuid>| match routines.get(&routine_id) {
-            Some(found) if found.owner == reader.as_ref() => CascadeRunRoutine {
-                routine_id,
-                routine_name: Some(found.name.clone()),
-                owner: None,
-                deleted: false,
-                run_id,
-            },
-            Some(found) => CascadeRunRoutine {
-                routine_id,
-                routine_name: None,
-                owner: Some(found.owner.clone()),
-                deleted: false,
-                run_id,
-            },
-            None => CascadeRunRoutine {
-                routine_id,
-                routine_name: None,
-                owner: None,
-                deleted: true,
-                run_id,
-            },
-        };
-        Ok(RunCascadeResponse {
-            cascade_id: chain.cascade_id,
-            root: routine(chain.root_routine_id, Some(chain.cascade_id)),
-            runs: chain
-                .runs
-                .into_iter()
-                .map(|run| CascadeRunResponse {
-                    id: run.id,
-                    routine: routine(run.action_id, run.run_id),
-                    parent_run_id: run.caused_by.run_id,
-                    parent_routine_id: run.caused_by.routine_id,
-                    depth: run.depth,
-                    via: run.via,
-                    event_id: run.event_id,
-                    outcome: run.blocked.into(),
-                    blocked_count: run.blocked_count,
-                    created_at: run.created_at,
-                })
-                .collect(),
-        })
+        let view = crate::cascade::reader_view(chain, &routines, reader.as_ref());
+        span.record("hidden_runs", view.hidden_runs);
+        Ok(view)
     }
 
     async fn get_execution_records(

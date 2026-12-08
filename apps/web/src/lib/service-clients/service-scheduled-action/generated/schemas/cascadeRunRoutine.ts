@@ -5,7 +5,7 @@
  * API for managing scheduled actions
  * OpenAPI spec version: 0.1.0
  */
-import type { CascadeRunRoutineOwner } from './cascadeRunRoutineOwner';
+import type { CascadeRunRoutineRoutineId } from './cascadeRunRoutineRoutineId';
 import type { CascadeRunRoutineRoutineName } from './cascadeRunRoutineRoutineName';
 import type { CascadeRunRoutineRunId } from './cascadeRunRoutineRunId';
 
@@ -15,13 +15,12 @@ import type { CascadeRunRoutineRunId } from './cascadeRunRoutineRunId';
 export interface CascadeRunRoutine {
   /** Whether it was deleted since. */
   deleted?: boolean;
-  /** Its owner, when someone else owns it; absent when the reader does or
-it was deleted. */
-  owner?: CascadeRunRoutineOwner;
-  /** The routine. */
-  routine_id: string;
+  /** Whether someone else owns it: shown without its name, owner or id. */
+  others?: boolean;
+  /** The routine, when the reader owns it. */
+  routine_id?: CascadeRunRoutineRoutineId;
   /** Its name, when the reader owns it. */
   routine_name?: CascadeRunRoutineRoutineName;
-  /** The run, when it started: its history record's id. */
+  /** The run, when it started and is shown: its history record's id. */
   run_id?: CascadeRunRoutineRunId;
 }
