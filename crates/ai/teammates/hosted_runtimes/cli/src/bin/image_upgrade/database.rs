@@ -15,6 +15,9 @@ use zeroize::Zeroizing;
 // The same regional RDS bundle pinned by the database collector.
 const RDS_CA: &[u8] = include_bytes!("rds-us-east-1-bundle.pem");
 const DATABASE: &str = "macrodb";
+// RDS instance names are unique only within an account and region. Bind the
+// supplied endpoint to the DNS namespace of the dev database's RDS account.
+const DEV_RDS_DOMAIN: &str = "ctkwyjgndnfr.us-east-1.rds.amazonaws.com";
 
 pub(super) fn check_process_overrides(
     keys: impl IntoIterator<Item = OsString>,
@@ -56,15 +59,10 @@ pub(super) fn database_options(value: &str, instance: &str) -> Result<PgConnectO
     }
     let url =
         Url::parse(value).map_err(|_| report!("invalid PostgreSQL URL in database URL file"))?;
-    let Some(host) = url.host_str().filter(|host| {
-        host.strip_suffix(".us-east-1.rds.amazonaws.com")
-            .and_then(|host| host.split_once('.'))
-            .is_some_and(|(label, suffix)| {
-                label == instance
-                    && !suffix.is_empty()
-                    && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
-            })
-    }) else {
+    let Some(host) = url
+        .host_str()
+        .filter(|host| host.split_once('.') == Some((instance, DEV_RDS_DOMAIN)))
+    else {
         return Err(report!(
             "database URL must point to the {instance} RDS primary"
         ));
@@ -145,7 +143,7 @@ pub(super) mod test {
 
     pub(crate) const DEV_DSN: &str = concat!(
         "postgres://operator:password-placeholder",
-        "@macro-db-dev.example.us-east-1.rds.amazonaws.com/macrodb"
+        "@macro-db-dev.ctkwyjgndnfr.us-east-1.rds.amazonaws.com/macrodb"
     );
 
     #[test]
@@ -154,7 +152,7 @@ pub(super) mod test {
             let options = database_options(&format!("{DEV_DSN}{suffix}"), "macro-db-dev").unwrap();
             assert_eq!(
                 options.get_host(),
-                "macro-db-dev.example.us-east-1.rds.amazonaws.com"
+                "macro-db-dev.ctkwyjgndnfr.us-east-1.rds.amazonaws.com"
             );
             assert_eq!(options.get_database(), Some("macrodb"));
             assert_eq!(options.get_port(), 5432);
@@ -169,9 +167,10 @@ pub(super) mod test {
             DEV_DSN.replace("macro-db-dev", "macro-db-prod"),
             DEV_DSN.replace("macro-db-dev", "macro-db-\ndev"),
             DEV_DSN.replace("macro-db-dev", "macro-db-dev-read-replica"),
+            DEV_DSN.replace("ctkwyjgndnfr", "anotheraccount"),
             DEV_DSN.replace("us-east-1", "us-west-2"),
             DEV_DSN.replace(
-                "macro-db-dev.example.us-east-1.rds.amazonaws.com",
+                "macro-db-dev.ctkwyjgndnfr.us-east-1.rds.amazonaws.com",
                 "localhost",
             ),
             DEV_DSN.replace("amazonaws.com", "amazonaws.com.example.org"),

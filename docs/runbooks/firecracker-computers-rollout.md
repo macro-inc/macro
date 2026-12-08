@@ -168,8 +168,14 @@ not shared across `zfs send`.
   Subsequent rollouts of the same version and source commit reuse its
   published manifest. For a manual rollout to named dev computers, use the
   [`image-upgrade` CLI](../../crates/ai/teammates/hosted_runtimes/cli/AGENTS.md#image-upgrades)
-  with a verified dev database URL file and confirm the target. An upgrade
-  stages the image on the hosts of the named computers and on every
+  with a verified dev database URL file and confirm the target. Its
+  `--manifest` is a JSON object with `image` (the immutable image version)
+  and `sources` (an array of objects). For each entry in the published
+  `files.json` object's `files` array, put the entry (`name`, `sha256`, and
+  `bytes`) in `file` and the compressed artifact's host-accessible HTTPS
+  address in `url`.
+
+  An upgrade stages the image on the hosts of the named computers and on every
   admitting Firecracker host (checked by hash), has each build the image's
   golden for every shape new
   computers are created in (`new_computer_shapes`) and for the shapes of the

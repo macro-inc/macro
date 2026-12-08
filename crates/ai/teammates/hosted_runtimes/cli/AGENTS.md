@@ -17,7 +17,7 @@ Keep domain behavior in the core crate and I/O in the adapter crates.
 monitors it. Both require `--environment dev` (alias `--env`) and
 `--database-url-file <path>`. The file must contain the PostgreSQL URL for
 the `macro-db-dev` RDS primary in `us-east-1`, on port 5432 and database
-`macrodb`. The CLI always verifies the RDS hostname and regional CA. Unset
+`macrodb`. The CLI verifies the exact RDS hostname and regional CA. Unset
 `DATABASE_URL`, uppercase `PG*`, `LOG_SENSITIVE_BODIES`, and AWS endpoint overrides.
 
 ```sh
@@ -28,6 +28,8 @@ image-upgrade wait --environment dev --database-url-file db.url --upgrade-id <id
 ```
 
 Use `--every-agent-computer` to target every agent computer in dev.
+See the [rollout runbook](../../../../../docs/runbooks/firecracker-computers-rollout.md)
+for the `--manifest` format.
 `start` prompts on stderr with the target and requires terminals on both
 stdin and stderr. Automation passes `--yes` to approve the write.
 
