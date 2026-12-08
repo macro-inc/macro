@@ -11,7 +11,7 @@ mod test;
 
 pub(crate) mod sample_bodies;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -26,11 +26,13 @@ use email_types::email::service::link::UserProvider;
 use email_types::email::service::message::Message;
 use email_types::email::service::thread::Thread;
 use futures::stream::{self, StreamExt};
+use macro_user_id::email::EmailStr;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::config::SeedCliContext;
+use crate::inbound::{parse_email, parse_positive_usize};
 
 /// Arguments for the `email` entity subcommand.
 #[derive(Debug, Args)]
@@ -56,13 +58,13 @@ pub struct BulkGenerateArgs {
     #[arg(long)]
     pub user_id: String,
     /// The email address of the user
-    #[arg(long)]
-    pub email_address: String,
+    #[arg(long, value_parser = parse_email)]
+    pub email_address: EmailStr<'static>,
     /// Number of threads to generate
     #[arg(long, default_value = "10")]
     pub thread_count: u32,
     /// Max messages per thread (actual count is random between 1 and this value)
-    #[arg(long, default_value = "10")]
+    #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u32).range(1..))]
     pub max_messages_per_thread: u32,
     /// Inbox/Other/All split as three comma-separated floats that sum to 1.0.
     /// "inbox" = INBOX + CATEGORY_PERSONAL, "other" = INBOX without CATEGORY_PERSONAL,
@@ -76,7 +78,7 @@ pub struct BulkGenerateArgs {
     pub inbox_other_all_split: Vec<f64>,
     /// Output file name for the generated JSON (written to seed_cli/seed/)
     #[arg(long, default_value = "emails.json")]
-    pub output: String,
+    pub output: PathBuf,
 }
 
 /// Arguments for importing email data from a file.
@@ -84,12 +86,12 @@ pub struct BulkGenerateArgs {
 pub struct SeedArgs {
     /// Path to the JSON file containing email data to import (defaults to seed/emails.json)
     #[arg(long)]
-    pub file_path: Option<String>,
+    pub file_path: Option<PathBuf>,
     /// Existing email link ID to import into (skips link creation)
     #[arg(long)]
     pub link_id: Option<Uuid>,
     /// Max concurrent database insertions
-    #[arg(long, default_value = "95")]
+    #[arg(long, default_value_t = 95, value_parser = parse_positive_usize)]
     pub concurrency: usize,
 }
 
@@ -211,17 +213,25 @@ pub(crate) const SUBJECTS: &[&str] = &[
 ];
 
 impl EmailArgs {
+    /// Human description of this mutation, or `None` for local fixture generation.
+    pub fn mutation_action(&self) -> Option<String> {
+        match &self.command {
+            EmailCommand::BulkGenerate(_) => None,
+            EmailCommand::Seed(_) => Some("seed email data into database".to_owned()),
+        }
+    }
+
     /// Execute the email command.
     pub async fn execute(self, ctx: SeedCliContext) -> anyhow::Result<()> {
         match self.command {
-            EmailCommand::BulkGenerate(args) => bulk_generate(args).await,
+            EmailCommand::BulkGenerate(args) => bulk_generate(&args),
             EmailCommand::Seed(args) => seed(args, ctx).await,
         }
     }
 }
 
 #[tracing::instrument(err)]
-async fn bulk_generate(args: BulkGenerateArgs) -> anyhow::Result<()> {
+pub(crate) fn bulk_generate(args: &BulkGenerateArgs) -> anyhow::Result<()> {
     tracing::info!("generating email seed data");
 
     anyhow::ensure!(
@@ -252,7 +262,7 @@ async fn bulk_generate(args: BulkGenerateArgs) -> anyhow::Result<()> {
         .collect();
 
     let owner_contact = ContactInfo {
-        email: args.email_address.clone(),
+        email: args.email_address.0.as_ref().to_owned(),
         name: Some("Me".to_string()),
         photo_url: None,
     };
@@ -362,8 +372,8 @@ async fn bulk_generate(args: BulkGenerateArgs) -> anyhow::Result<()> {
     }
 
     let seed_data = SeedEmailData {
-        user_id: args.user_id,
-        email_address: args.email_address,
+        user_id: args.user_id.clone(),
+        email_address: args.email_address.0.as_ref().to_owned(),
         provider: UserProvider::Gmail,
         labels,
         threads,
@@ -399,10 +409,7 @@ async fn seed(args: SeedArgs, ctx: SeedCliContext) -> anyhow::Result<()> {
     let default_path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("seed")
         .join("emails.json");
-    let file_path = args
-        .file_path
-        .map(std::path::PathBuf::from)
-        .unwrap_or(default_path);
+    let file_path = args.file_path.unwrap_or(default_path);
 
     let content = std::fs::read_to_string(&file_path)
         .with_context(|| format!("failed to read json file: {}", file_path.display()))?;
@@ -496,7 +503,7 @@ async fn seed(args: SeedArgs, ctx: SeedCliContext) -> anyhow::Result<()> {
                 }
                 Err(e) => {
                     tracing::error!(error=?e, subject = subject_label, "failed to create thread");
-                    println!("Failed to create thread \"{subject_label}\": {e}");
+                    eprintln!("Failed to create thread \"{subject_label}\": {e}");
                     failed.fetch_add(1, Ordering::Relaxed);
                 }
             }
