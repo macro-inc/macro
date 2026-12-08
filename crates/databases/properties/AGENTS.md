@@ -23,8 +23,9 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
   Duplicate bulk targets intersect every supplied viewer's definition scope.
   `activity_visibility.rs` applies that same policy to retained activity values.
 
+- Assignees rules for agents: README "Agents in Assignees".
 - `get_property_values` reads explicit definition ids on one authorized
-  entity; empty ids return nothing, never the whole catalog.
+  entity; empty ids return nothing, not the catalog.
 - `outbound/src/record_merge.rs` moves a merged CRM record's values inside the
   merging domain's transaction, locking rows in key order.
 - CRM records use `entity_access` CRM rules. Legacy deal writes stay frozen

@@ -900,6 +900,21 @@ impl TaskPropertiesPort for NoOpTaskProperties {
     ) -> anyhow::Result<()> {
         Ok(())
     }
+    async fn check_new_task_assignees(
+        &self,
+        _principal: &model_owner::CreationPrincipal,
+        _value: &properties_types::api::requests::SetPropertyValue,
+    ) -> Result<(), documents_core::models::DocumentError> {
+        Ok(())
+    }
+    async fn attach_entity_property(
+        &self,
+        _principal: &model_owner::CreationPrincipal,
+        _entity_id: &str,
+        _property_definition_id: uuid::Uuid,
+    ) -> anyhow::Result<()> {
+        Ok(())
+    }
     async fn copy_task_properties(
         &self,
         _from_task_id: &str,
@@ -985,6 +1000,44 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
             .set_entity_property(&entity_access_receipt, property_definition_id, value)
             .await
             .map(|_| ())
+            .map_err(Into::into)
+    }
+
+    async fn check_new_task_assignees(
+        &self,
+        principal: &model_owner::CreationPrincipal,
+        value: &properties_types::api::requests::SetPropertyValue,
+    ) -> Result<(), documents_core::models::DocumentError> {
+        use documents_core::models::DocumentError;
+        use properties_core::PropertiesService as _;
+
+        match self
+            .properties
+            .check_new_entity_assignees(principal.user(), properties_types::EntityType::Task, value)
+            .await
+        {
+            Ok(()) => Ok(()),
+            Err(properties_core::PropertiesErr::Validation(reason)) => {
+                Err(DocumentError::BadRequest(reason))
+            }
+            Err(error) => Err(DocumentError::Internal(error.into())),
+        }
+    }
+
+    async fn attach_entity_property(
+        &self,
+        principal: &model_owner::CreationPrincipal,
+        entity_id: &str,
+        property_definition_id: uuid::Uuid,
+    ) -> anyhow::Result<()> {
+        use properties_core::PropertiesService as _;
+
+        let entity_access_receipt =
+            task_property_edit_receipt(self.entity_access_service.as_ref(), principal, entity_id)
+                .await?;
+        self.properties
+            .attach_entity_property(&entity_access_receipt, property_definition_id)
+            .await
             .map_err(Into::into)
     }
 
@@ -1439,6 +1492,11 @@ fn properties_service_with_events(
             ),
             Some(NoOpNotificationService),
         )
+        .with_agent_assignees(Arc::new(
+            bots_core::assignee_agents::BotRepoAgentAssignees::new(
+                bots_outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
+            ),
+        ))
         .with_initiative_assignees(Arc::new(project_outbound::InitiativeAssigneeAdapter::new(
             project_outbound::PgInitiativeRepo::new(pool),
         )))

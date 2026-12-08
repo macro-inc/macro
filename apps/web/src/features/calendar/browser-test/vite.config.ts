@@ -48,6 +48,9 @@ export const STUBS: Record<string, string> = {
   [source('features/calendar/hooks/use-composer-task-search.ts')]: stub(
     'composer-task-search.ts'
   ),
+  [source('features/calendar-view/views/shared/calendar-tasks-list.tsx')]: stub(
+    'calendar-tasks-list.tsx'
+  ),
 };
 
 // Sidebar sections these pages never mount: each listed export renders
@@ -62,9 +65,6 @@ export const EMPTY_COMPONENTS: Record<string, string[]> = {
   [source('features/video-tutorials/index.ts')]: ['TutorialSidebarItem'],
   [source('features/calendar-view/calendar-call-sidebar.tsx')]: [
     'CalendarCallSidebar',
-  ],
-  [source('features/calendar-view/views/shared/calendar-tasks-list.tsx')]: [
-    'CalendarTasksList',
   ],
   [source('features/calendar-view/components/CalendarCreateItems.tsx')]: [
     'CalendarCreateBookingLinkItem',

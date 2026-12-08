@@ -46,6 +46,26 @@ nested model specifies otherwise.
 the row remains attached without a value. UUID and timestamp fields serialize as
 strings.
 
+`attach_entity_property` (a new task's empty pinned fields) attaches a row
+without a value only where the entity has none and publishes nothing: no value
+changes, and a `null` update would read as a clear.
+
+### Agents in Assignees
+
+A task's or project's Assignees hold at most one agent (a `bot|` user; hosted
+teammates are `macro|` users, so people). A write that adds an agent is refused
+when the result would hold more than one, or when the writer can't use the
+agent (the bots domain's `AgentAssignees` port: system agents that run
+sessions, or active agents the person owns or shares through their team).
+Writes that add no agent pass, so an entity saved with several agents stays
+editable. When a task joins a project, `inherit_project_agent_assignees` adds
+the project's agent (the last listed, for a project saved with several) only if
+the task holds no agent, under the property's locks in one transaction, and
+publishes `entity_property.updated` with `inherited_from_project`; a task with
+an agent publishes nothing. A project's own Assignees change touches no task.
+Every host that builds the service calls `with_agent_assignees`; without it,
+a write that adds an agent fails closed (`service_impl/agent_assignees.rs`).
+
 ### Keys and ordering
 
 Keys are exact, bare ID strings with no domain prefix:

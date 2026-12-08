@@ -18,9 +18,10 @@ depend on its service trait and models, never its adapters.
 - Catalog mutations (`src/catalog.rs`) call the same properties-domain method
   as REST, with the same team receipt and managed-definition policy. Add writes
   through `PropertyCatalogWriter`, whose defaults refuse them.
-- Refusals carry `extensions.code` (`BAD_REQUEST`, `NOT_FOUND`, `CONFLICT`,
-  `FORBIDDEN`, `INTERNAL`); a conflict names what it hit in
-  `extensions.reason` (`RESERVED_NAME`, `NAME_TAKEN`, `OPTION_VALUE_TAKEN`).
+- Catalog and entity-property refusals carry their own message, never report
+  locations or spans; `extensions.code` is `BAD_REQUEST`, `NOT_FOUND`, `CONFLICT`,
+  `FORBIDDEN` or `INTERNAL`. Conflicts name their cause in `extensions.reason`
+  (`RESERVED_NAME`, `NAME_TAKEN`, `OPTION_VALUE_TAKEN`).
   A promotion name conflict is a `GraphqlTagPromotionConflict` result, not
   an error.
 - Deletes answer `GraphqlCacheDeletion` even when the target is already gone,

@@ -67,6 +67,7 @@ import {
 } from './in-flight-options';
 import { propertiesKeys } from './keys';
 import type { EntityPropertyOptionSelection } from './option-deltas';
+import { propertySaveRefusal } from './save-refusal';
 
 function toPropertyTargetEntityType(
   entityType: EntityType | PropertyTargetEntityType
@@ -681,7 +682,7 @@ async function reportBulkPropertySaveFailure(
       : undefined;
   if (!blockedError) {
     Telemetry.error(error, { surface: 'task-properties' });
-    toast.failure('Failed to save properties');
+    toast.failure(propertySaveRefusal(error) ?? 'Failed to save properties');
     return;
   }
   const item = variables.properties.find(
