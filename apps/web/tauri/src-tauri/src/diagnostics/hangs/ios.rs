@@ -181,7 +181,8 @@ unsafe fn capture(main: MainThread, out: &mut [u64; MAX_FRAMES]) -> usize {
         while count < MAX_FRAMES
             && frame.is_multiple_of(8)
             && frame >= main.stack_low
-            && frame + 16 <= main.stack_high
+            // Never `frame + 16`: an unmasked frame pointer may be near u64::MAX.
+            && frame <= main.stack_high.saturating_sub(16)
         {
             // SAFETY: bounds-checked to the suspended thread's stack above.
             let (caller, returns_to) = unsafe {
