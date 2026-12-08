@@ -17,6 +17,10 @@ export interface EmailThreadOrganizationStatus {
   announceRead: Accessor<boolean>;
 }
 
+export type DraftReplyState =
+  | { phase: 'closed' }
+  | { phase: 'editing' | 'writing' | 'error'; instruction: string };
+
 /** Macro writing a reply draft to the thread's latest message. */
 export interface EmailThreadDraftReply {
   /** Whether the person can ask for one here: their own inbox, with the feature on. */
@@ -27,6 +31,14 @@ export interface EmailThreadDraftReply {
   offline: Accessor<boolean>;
   /** Ask for a reply draft; the thread reads again once it is saved. */
   draft(): void;
+  state: Accessor<DraftReplyState>;
+  cancel(): void;
+  submit(instruction: string): void;
+  /** Generate replacement text; persistence remains owned by the composer. */
+  rewrite(
+    instruction: string,
+    currentDraft: string
+  ): Promise<string | undefined>;
   /**
    * The reply drafts it saved in this view. They show even for a message
    * whose earlier draft the person discarded this session.
@@ -57,8 +69,7 @@ export interface EmailThreadViewContext {
      * What the host knows about where a saved reply draft came from, drawn
      * as the footer of the card that holds its composer, or on touch of the
      * card that previews it; nothing for a draft it knows nothing about.
-     * `onRewrite` is called when the footer asks an agent to rewrite the
-     * draft, so the reply reads the draft again once that agent finishes.
+     * `onRewrite` opens the inline instruction row in the reply composer.
      */
     renderDraftOrigin?: (
       draftId: string,

@@ -8,8 +8,8 @@ nothing.
 
 Use it for what only the whole path can decide: what the composer really
 sends, what the list and thread view do with what the services answer, what
-reaches the provider. Logic of one component belongs in that feature's
-`browser-test/` fixture suite, which needs no backend and is much cheaper.
+reaches the provider. Isolated component interactions belong in the CI-wired `tests/functional/`
+suite, which uses the app's Vite configuration and needs no backend.
 
 ## Running
 

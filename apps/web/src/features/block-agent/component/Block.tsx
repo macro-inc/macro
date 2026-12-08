@@ -7,6 +7,10 @@ import {
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import {
+  usePaneContext,
+  useSplitRouter,
+} from '@app/lib/split-router/solid/context';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { SidePanel, useSidePanel } from '@components/app/side-panel';
@@ -21,6 +25,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { nativeNetworkStatus } from '@core/mobile/native-network-status';
 import { createMethodRegistration } from '@core/orchestrator';
 import { blockHandleSignal } from '@core/signal/load';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { NotificationSource } from '@notifications/notification-source';
 import type { AgentSessionResponse } from '@service-agent-harness/generated/schemas';
 import { isSessionArchived } from '@service-agent-harness/session-archive';
@@ -38,6 +43,7 @@ import {
 import { AgentSessionProvider } from '../agent-session-provider';
 import { useAgentSession } from '../context/AgentSessionContext';
 import { parseAgentMessageTarget } from '../core/search-location';
+import { leaveDeletedAgentSession } from '../leave-deleted-agent-session';
 import { createAgentRouteTarget } from '../primitives/create-agent-route-target';
 import { AgentSessionHeader } from '../views/agent-session-header';
 import { MobileAgentSessionHeader } from '../views/mobile/redesigned-session-header/redesigned-session-header';
@@ -58,16 +64,39 @@ function AgentBlockHeader(props: {
   title: Accessor<string | undefined>;
 }) {
   const header = useAgentSessionHeader(props);
-  useBlockEntityCommands({ resolveEntity: header.entity });
+  const router = useSplitRouter();
+  const { pane } = usePaneContext();
+  const onDeleted = (id: string) => {
+    fireAndForget(
+      leaveDeletedAgentSession(router, id, pane()),
+      'agent-session'
+    );
+  };
+  useBlockEntityCommands({
+    resolveEntity: header.entity,
+    onDeleted: (entities) => {
+      for (const entity of entities) {
+        if (entity.type === 'agent_session') onDeleted(entity.id);
+      }
+    },
+  });
 
   return (
     <Show
       when={isTouchDevice()}
       fallback={
-        <AgentSessionHeader session={props.session()} header={header} />
+        <AgentSessionHeader
+          session={props.session()}
+          header={header}
+          onDelete={onDeleted}
+        />
       }
     >
-      <MobileAgentSessionHeader session={props.session()} header={header} />
+      <MobileAgentSessionHeader
+        session={props.session()}
+        header={header}
+        onDelete={onDeleted}
+      />
     </Show>
   );
 }

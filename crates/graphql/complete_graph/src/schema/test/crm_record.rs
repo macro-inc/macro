@@ -151,7 +151,7 @@ impl PipelineService for RecordingPipelines {
     ) -> Result<StorageRows, PipelineError> {
         unimplemented!()
     }
-    async fn read_import_rows(
+    async fn read_stored_rows(
         &self,
         _: EntityAccessReceipt<ViewAccessLevel>,
         _: &[RowId],

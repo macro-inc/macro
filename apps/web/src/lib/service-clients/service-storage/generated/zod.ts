@@ -7784,7 +7784,7 @@ export const postChannelBotWebhookBody = zod
       .enum(['Default', 'MentionsOnly', 'Silent'])
       .optional()
       .describe(
-        'Who hears about a posted message. A caller may choose it for its own\nchannel message, since every choice only narrows who is notified.'
+        'Who hears about a posted message. A caller may choose it for its own\nmessage or comment, since every choice only narrows who is notified.'
       ),
   })
   .describe('Request to post a channel webhook message.');
@@ -53359,6 +53359,22 @@ export const getGithubPullRequestChangesPatchResponse = zod
   );
 
 /**
+ * @summary Get an attachment image of the pull request behind a foreign entity record the caller can
+view.
+ */
+export const getGithubPullRequestImageParams = zod.object({
+  id: zod
+    .uuid()
+    .describe("The caller's foreign entity record for the pull request"),
+});
+
+export const getGithubPullRequestImageQueryParams = zod.object({
+  url: zod
+    .string()
+    .describe("The attachment URL as the pull request's Markdown writes it"),
+});
+
+/**
  * Unauthenticated by design: the daemon has no credential yet - obtaining one
 is the point. The pairing releases nothing until a signed-in user approves
 it, and creation is throttled in the domain service.
@@ -85220,7 +85236,7 @@ export const entityMessageCreateBody = zod
       .enum(['Default', 'MentionsOnly', 'Silent'])
       .optional()
       .describe(
-        'Who hears about a posted message. A caller may choose it for its own\nchannel message, since every choice only narrows who is notified.'
+        'Who hears about a posted message. A caller may choose it for its own\nmessage or comment, since every choice only narrows who is notified.'
       ),
     thread_id: zod
       .uuid()

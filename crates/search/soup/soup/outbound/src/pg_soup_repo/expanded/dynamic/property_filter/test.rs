@@ -1,6 +1,8 @@
 use super::{PropertyProbe, predicate};
 use filter_ast::Expr;
-use item_filters::ast::properties::{PropertiesLiteral, PropertyEntityType, PropertyMatchValue};
+use item_filters::ast::properties::{
+    EntityRefId, PropertiesLiteral, PropertyEntityType, PropertyMatchValue,
+};
 use uuid::{Uuid, uuid};
 
 const STATUS: Uuid = uuid!("00000001-0000-0000-0000-000000000002");
@@ -55,9 +57,11 @@ fn options_of_one_definition_share_one_exists() {
 
 #[test]
 fn a_lone_option_keeps_its_key_test() {
+    // Fenced on a planned arm too: as a semi-join it read every task holding
+    // the option.
     assert_eq!(
         squash(&predicate(&status(BLOCKED), "d.id", PropertyProbe::Planned)),
-        exists("", STATUS, &format!("? '{BLOCKED}'"))
+        exists("", STATUS, &format!("? '{BLOCKED}' OFFSET 0"))
     );
 }
 
@@ -66,7 +70,7 @@ fn a_repeated_option_keeps_its_key_test() {
     let expr = Expr::or(status(BLOCKED), status(BLOCKED));
     assert_eq!(
         squash(&predicate(&expr, "d.id", PropertyProbe::Planned)),
-        exists("", STATUS, &format!("? '{BLOCKED}'"))
+        exists("", STATUS, &format!("? '{BLOCKED}' OFFSET 0"))
     );
 }
 
@@ -94,7 +98,7 @@ fn options_group_by_definition_and_entity_type() {
                 STATUS,
                 &format!("?| ARRAY['{NOT_STARTED}', '{IN_PROGRESS}']::text[] OFFSET 0")
             ),
-            exists("", PRIORITY, &format!("? '{LOW}'")),
+            exists("", PRIORITY, &format!("? '{LOW}' OFFSET 0")),
         )
     );
 }
@@ -121,9 +125,9 @@ fn negation_and_conjunction_close_the_or_region() {
         squash(&predicate(&split, "d.id", PropertyProbe::Planned)),
         format!(
             "(({} AND {}) OR {})",
-            exists("", STATUS, &format!("? '{BLOCKED}'")),
-            exists("", PRIORITY, &format!("? '{LOW}'")),
-            exists("", STATUS, &format!("? '{NOT_STARTED}'")),
+            exists("", STATUS, &format!("? '{BLOCKED}' OFFSET 0")),
+            exists("", PRIORITY, &format!("? '{LOW}' OFFSET 0")),
+            exists("", STATUS, &format!("? '{NOT_STARTED}' OFFSET 0")),
         )
     );
 }
@@ -136,13 +140,25 @@ fn per_candidate_probes_fence_every_exists() {
     );
     let planned = squash(&predicate(&expr, "d.id", PropertyProbe::Planned));
     let fenced = squash(&predicate(&expr, "d.id", PropertyProbe::PerCandidate));
-    // The `?|` test is fenced on every arm; per candidate also fences the
-    // lone option.
-    assert_eq!(planned.matches("OFFSET 0 )").count(), 1);
+    // Options are fenced on every arm, the `?|` test and the lone option alike.
+    assert_eq!(planned.matches("OFFSET 0 )").count(), 2);
     assert_eq!(fenced.matches("EXISTS").count(), 2);
-    assert_eq!(fenced.matches("OFFSET 0 )").count(), 2);
-    assert_eq!(
-        fenced.replace(&format!("'{LOW}' OFFSET 0 )"), &format!("'{LOW}' )")),
-        planned
-    );
+    assert_eq!(fenced, planned);
+}
+
+#[test]
+fn per_candidate_probes_fence_references_only_when_asked() {
+    let assignee = Expr::val(PropertiesLiteral {
+        property_definition_id: uuid!("00000001-0000-0000-0000-000000000001"),
+        entity_type: None,
+        value: PropertyMatchValue::EntityRef(
+            EntityRefId::new("macro|someone@example.com".to_owned()).expect("entity ref"),
+        ),
+    });
+    let planned = squash(&predicate(&assignee, "d.id", PropertyProbe::Planned));
+    let fenced = squash(&predicate(&assignee, "d.id", PropertyProbe::PerCandidate));
+    // A reference names the viewer's own rows, so a broad arm may still be
+    // planned from them.
+    assert!(!planned.contains("OFFSET 0"));
+    assert!(fenced.ends_with("OFFSET 0 )"));
 }

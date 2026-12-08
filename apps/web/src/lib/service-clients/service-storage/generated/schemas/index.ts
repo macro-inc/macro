@@ -1990,6 +1990,7 @@ export * from './getDocumentsResponseData';
 export * from './getDocumentsResponseMessage';
 export * from './getDocumentUserAccessLevelResponse';
 export * from './getGithubPullRequestChangesPatchParams';
+export * from './getGithubPullRequestImageParams';
 export * from './getInitiativeActivityParams';
 export * from './getInstructionsDocumentResponse';
 export * from './getItemsSoupParams';

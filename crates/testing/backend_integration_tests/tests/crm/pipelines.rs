@@ -1,5 +1,9 @@
+#![recursion_limit = "256"]
+
 //! Pipeline policy and access boundaries, exercised through real domain services.
 
+#[path = "pipelines/activity.rs"]
+mod activity;
 #[path = "pipelines/commercial.rs"]
 mod commercial;
 #[path = "pipelines/entries.rs"]
@@ -232,7 +236,7 @@ async fn private_defaults_team_sharing_and_revocation_cover_database_and_rows(po
         .table(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
         .await
         .unwrap();
-    assert_eq!(detail.columns.len(), 6);
+    assert_eq!(detail.columns.len(), 7);
     let columns = &detail.columns;
     assert_eq!(
         columns
@@ -245,7 +249,8 @@ async fn private_defaults_team_sharing_and_revocation_cover_database_and_rows(po
             "Outcome",
             "Owner",
             "Revenue",
-            "Revenue currency"
+            "Revenue currency",
+            "Last Interaction"
         ]
     );
     let stage = &columns[1].definition;

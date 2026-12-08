@@ -1,7 +1,7 @@
 use super::*;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
-    matchers::{header, method, path},
+    matchers::{body_string, header, method, path},
 };
 
 #[tokio::test]
@@ -10,6 +10,7 @@ async fn asks_the_email_service_to_draft_as_the_owner() {
     let thread_id = Uuid::now_v7();
     Mock::given(method("POST"))
         .and(path(format!("/internal/threads/{thread_id}/draft-reply")))
+        .and(body_string(""))
         .and(header(INTERNAL_API_KEY_HEADER, "internal-key"))
         .and(header(
             INTERNAL_MACRO_USER_ID_HEADER,
