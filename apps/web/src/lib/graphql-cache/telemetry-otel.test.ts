@@ -98,7 +98,7 @@ describe('cache OpenTelemetry sink', () => {
     expect(span.end).toHaveBeenCalledOnce();
   });
 
-  it('exports the proof time and failure of a write', () => {
+  it('exports the proof time and failure of a write, and where its slices spent their time', () => {
     createOtelCacheTelemetrySink().emit({
       browserFamily: 'chromium',
       browserVersion: '152',
@@ -115,11 +115,21 @@ describe('cache OpenTelemetry sink', () => {
       queueDepth: 0,
       proofMs: 3,
       proofFailed: true,
+      prepareMs: 30,
+      slices: 3,
+      longestSliceMs: 12,
+      writeCommitMs: 25,
+      readsBetweenMs: 900,
     });
 
     expect(Object.fromEntries(span.setAttr.mock.calls)).toMatchObject({
       'cache.proof_ms': 3,
       'cache.proof_failed': true,
+      'cache.write.prepare_ms': 30,
+      'cache.write.slices': 3,
+      'cache.write.longest_slice_ms': 12,
+      'cache.write.commit_ms': 25,
+      'cache.write.reads_between_ms': 900,
     });
   });
 

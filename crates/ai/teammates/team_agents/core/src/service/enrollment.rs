@@ -141,16 +141,6 @@ where
             tracing::error!(error = ?error, "could not mint the agent's API key");
             AgentEnrollmentError::IssuanceFailed
         })?;
-        // The computer's own credential for its browser network, which the
-        // agent never sees; it replaces the last guest's.
-        let browser_network_key = BrowserNetworkKey::mint();
-        self.repository
-            .set_browser_network_key(&agent, Some(browser_network_key.hash()))
-            .await
-            .map_err(|error| {
-                tracing::error!(error = ?error, "could not store the computer's browser network key");
-                AgentEnrollmentError::IssuanceFailed
-            })?;
         let repo = self
             .repos
             .create(&agent, record.team_id, &record.persona_seed)
@@ -173,13 +163,6 @@ where
                 tracing::error!(error = ?error, "could not revoke a released computer's agent key");
                 AgentEnrollmentError::IssuanceFailed
             })?;
-            self.repository
-                .set_browser_network_key(&agent, None)
-                .await
-                .map_err(|error| {
-                    tracing::error!(error = ?error, "could not revoke a released computer's browser network key");
-                    AgentEnrollmentError::IssuanceFailed
-                })?;
             self.repos.delete(&agent).await.map_err(|error| {
                 tracing::error!(error = ?error, "could not delete a released computer's repository");
                 AgentEnrollmentError::IssuanceFailed
@@ -225,9 +208,6 @@ where
         Ok(Some(AgentEnrollment {
             agent_user_id: agent,
             env,
-            // Beside the environment, never in it: an older harness forwards
-            // the environment whole, which an older image hands the agent.
-            browser_network_key: Some(AgentSecret::new(browser_network_key.expose().to_owned())),
         }))
     }
 }

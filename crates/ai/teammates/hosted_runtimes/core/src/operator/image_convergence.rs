@@ -59,6 +59,11 @@ where
         }
     }
 
+    /// The image catalog it converges by.
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+
     /// Count every family's computers and, unless an upgrade is under way,
     /// start one: staging the newest release no upgrade staged, if any,
     /// else moving the due computers of the first family that has some.

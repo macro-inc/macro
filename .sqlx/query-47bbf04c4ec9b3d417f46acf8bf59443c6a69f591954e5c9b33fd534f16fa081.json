@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT p.id, pp.\"sharePermissionId\" AS \"permission_id?\"\n        FROM \"Project\" p\n        LEFT JOIN \"ProjectPermission\" pp ON pp.\"projectId\" = p.id\n        WHERE p.initiative_id = $1\n          AND p.\"deletedAt\" IS NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "permission_id?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "47bbf04c4ec9b3d417f46acf8bf59443c6a69f591954e5c9b33fd534f16fa081"
+}

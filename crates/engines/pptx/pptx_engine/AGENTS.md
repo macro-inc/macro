@@ -6,7 +6,7 @@ gaps) before `src/lib.rs`.
 
 ## Checks
 
-- `cargo test -p pptx_engine` runs the corpus regression against
+- `cargo test -p pptx_native_engine` runs the corpus regression against
   `tests/corpus/baseline.json`; see `tests/corpus/README.md` to update it.
 - `just pptx-loop` (repo root): LibreOffice-referenced fidelity score,
   round-trip, and a scoreboard row (`tests/corpus/README.md`).
@@ -21,3 +21,9 @@ gaps) before `src/lib.rs`.
 - Font files are unpacked by `font_db` (WOFF/WOFF2), the shared font crate;
   the font database in `src/font.rs` is meant to move there, so add shared
   font code to `font_db` rather than here.
+- Wire types (outlines, ops, results) also derive `specta::Type` under
+  `typescript`; after changing one, run `just gen-pptx-engine-types` in
+  `apps/web`. Never edit `pptx-engine/generated/types.ts` by hand.
+- A closed set of names an outline reports is an enum in
+  `src/inspect/names.rs` with `Unrecognized(String)`, never a `String` or a
+  parse that drops an unknown name.

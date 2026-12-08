@@ -40,3 +40,22 @@ pub(crate) fn daemon_restart(
     };
     ["systemctl", "restart", unit]
 }
+
+/// The root command that restarts a running guest's enrollment after it was
+/// replaced: `macrod enroll` and macrod on a person's computer, the teammate
+/// guest daemon (which claims at start) on an agent's.
+#[cfg(feature = "fleet")]
+pub(crate) fn enrollment_restart(
+    role: hosted_runtimes_core::enrollment::ComputerRole,
+) -> &'static [&'static str] {
+    use hosted_runtimes_core::enrollment::ComputerRole;
+    match role {
+        ComputerRole::Person => &[
+            "systemctl",
+            "restart",
+            "macrod-enroll.service",
+            "macrod.service",
+        ],
+        ComputerRole::Agent => &["systemctl", "restart", "teammate-guest.service"],
+    }
+}

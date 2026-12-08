@@ -1,5 +1,6 @@
 import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import type { TaskDependencyRecipe } from '../authority.generated';
 import type { IdentityBindingWire } from '../protocol';
 /**
  * Typed entry point for durable optimistic GraphQL mutations.
@@ -129,6 +130,7 @@ export type OptimisticMutationOptions = {
   uuid: string;
   /** Opaque durable client correlation; never included in GraphQL variables. */
   clientMetadata?: Record<string, unknown>;
+  taskDependencyRecipe?: TaskDependencyRecipe;
   identityBindings?: readonly IdentityBindingWire[];
   /** Runs after durable layer installation, independently of HTTP settlement,
    * with the queue's transaction (none when a disabled cache sends it on). */
@@ -164,6 +166,7 @@ export type OptimisticMutationContext<TData = unknown> = {
   optimisticResponse: TData;
   /** Opaque durable client correlation; never included in GraphQL variables. */
   clientMetadata?: Record<string, unknown>;
+  taskDependencyRecipe?: TaskDependencyRecipe;
   identityBindings?: IdentityBindingWire[];
   linkPatches: OptimisticLinkPatchWire[];
   revalidations: QueryRevalidationWire[];
@@ -221,6 +224,7 @@ export function withoutOptimisticSnapshot(operation: Operation): Operation {
     [OPTIMISTIC_MUTATION_CONTEXT_KEY]: {
       ...context,
       snapshotRejected: true,
+      taskDependencyRecipe: undefined,
       optimisticResponse: undefined,
       linkPatches: [],
       revalidations,
@@ -593,6 +597,7 @@ export function optimisticMutationContext<TData>(
   const context: OptimisticMutationContext<TData> = {
     uuid,
     snapshotRejected: options.snapshotRejected,
+    taskDependencyRecipe: options.taskDependencyRecipe,
     waitForQueue: options.waitForQueue,
     clientMetadata: options.clientMetadata,
     optimisticResponse: optimisticData,
@@ -650,6 +655,7 @@ export function optimisticContextOf(
     return {
       uuid: context.uuid,
       snapshotRejected: context.snapshotRejected,
+      taskDependencyRecipe: context.taskDependencyRecipe,
       waitForQueue: context.waitForQueue === true,
       clientMetadata: context.clientMetadata,
       optimisticResponse: context.optimisticResponse,

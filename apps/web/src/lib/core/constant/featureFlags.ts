@@ -919,18 +919,8 @@ export const enableAgentNotifications = defineFlag({
   default: LOCAL_ONLY || undefined,
 });
 
-// The unified notifications view: the /notifications route (redirects to Home
-// when off), the rail bell, its go-to hotkey, and the mobile dock bell's
-// target. PostHog-gated with a dev-mode default; override with
-// VITE_ENABLE_UNIFIED_NOTIFICATIONS.
-export const enableUnifiedNotifications = defineFlag({
-  key: 'enable-unified-notifications',
-  env: 'ENABLE_UNIFIED_NOTIFICATIONS',
-  default: onInDev,
-});
-
 // Keep navigation numbers off in every environment while unread counts are
-// being investigated. Unified unread dots continue to use the subscription.
+// being investigated. Unread dots continue to use the subscription.
 export const enableNavigationUnreadCounts = defineFlag({
   env: 'ENABLE_NAVIGATION_UNREAD_COUNTS',
   default: false,
@@ -975,8 +965,8 @@ export const enableCodexAgents = defineFlag({
 });
 
 // Macro's built-in routine templates (Sort my inbox, Morning brief, ...): the
-// strip above the routines list and New routine's Templates section. Not
-// shared templates, which follow enable-routine-sharing.
+// desktop preview, Discover library, and New routine's Templates section.
+// Shared templates follow enable-routine-sharing.
 export const enableRoutineStarterTemplates = defineFlag({
   key: 'enable-routine-starter-templates',
   env: 'ENABLE_ROUTINE_STARTER_TEMPLATES',
