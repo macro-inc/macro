@@ -131,6 +131,17 @@ pub trait CompaniesRepository:
         entity_types: &[properties_types::EntityType],
     ) -> impl Future<Output = Result<Vec<super::association::CrmActivityEdge>, CrmError>> + Send;
 
+    /// Recover live-mail hints from currently eligible stored messages. The
+    /// write must still recheck eligibility; this read grants no authority.
+    fn live_contact_interactions(
+        &self,
+        team: uuid::Uuid,
+        link: uuid::Uuid,
+        email: &str,
+    ) -> impl Future<
+        Output = Result<Option<crate::email_policy_work::EmailPolicyInteraction>, CrmError>,
+    > + Send;
+
     /// Idempotently ingest eligible stored mailbox history for a contact.
     /// The transaction rechecks current team membership, explicit consent for
     /// this exact primary mailbox, and both team and contributor exclusions.
@@ -177,10 +188,6 @@ pub trait CompaniesRepository:
     /// 3. Records the `crm_contact_sources` row for `link_id`.
     ///
     /// [`populate_contact`]: CompaniesRepository::populate_contact
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "mirrors populate_contact's inputs"
-    )]
     fn populate_unfiled_contact(
         &self,
         team_id: &uuid::Uuid,
@@ -188,9 +195,6 @@ pub trait CompaniesRepository:
         domain: &str,
         email: &str,
         name: Option<&str>,
-        first_at: DateTime<Utc>,
-        last_at: DateTime<Utc>,
-        is_sent: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// Manually creates a contact for `team_id` without a company, with

@@ -1180,7 +1180,11 @@ results that change under the same search (another page, a refetch, the same
 matches derived again when a live update changes the channel directory, or no
 results for a moment) keep the current match, found again by message id (or
 the one now at its place once it leaves the list), without scrolling
-(`createFindBarController`). Closing it
+(`createFindBarController`). At the last loaded match, Enter waits for the
+next page and advances once; repeated Enter presses while it loads do not
+skip matches. Both directions wrap only once all pages are loaded. Changing
+the search, stepping backward, or closing the bar cancels a waiting advance.
+Closing it
 (Escape, its close button, `Cmd+F` again) gives the focus back to what had it
 when the bar opened, or to where the person was when they last went back into
 the field (`Cmd+F`, a click or a tap). An editor takes it back through its

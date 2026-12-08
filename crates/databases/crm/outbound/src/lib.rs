@@ -35,6 +35,9 @@ pub mod crm_trash;
 #[cfg(feature = "merge")]
 pub mod record_merge;
 
+/// Primary-backed record visibility facts and remote rollout.
+pub mod record_visibility;
+
 /// Atomic pipeline storage over the databases domain writer.
 pub mod pipelines;
 

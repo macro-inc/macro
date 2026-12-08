@@ -83,6 +83,7 @@ pub use graphql_properties::{
     EntityPropertiesLoader, EntityPropertyReader, EntityPropertyWriter, NoOpEntityPropertyReader,
     PropertiesEntityPropertyReader, PropertiesEntityPropertyWriter, PropertiesMutationRoot,
     PropertiesTaskDependencyReader, entity_properties_loader, task_dependency_loader,
+    task_state_property_loader,
 };
 pub use graphql_work_feed::{WorkFeedGraphqlContext, WorkFeedGraphqlService};
 pub use mail_cache_profile::{MAIL_CACHE_PROFILE_HEADER, MailCacheProfile};

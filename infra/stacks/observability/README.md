@@ -1030,7 +1030,8 @@ contact point's alerts with 401 and Grafana shows it as failing.
 
 ### Escalation
 
-Both policies have one step, webhook `http://127.0.0.1:8090/goalert`. The
+Both policies have one step, a webhook to `goalert-bot` (the relay at
+`http://127.0.0.1:8090/goalert` stays allowed as a fallback). The
 channel sees every new alert, acknowledgement and close. `Macro prod` repeats
 its step 5 times every 60 minutes, so an unacknowledged page is posted again
 hourly; `Macro notify` posts once, so warnings stay quiet after their first
@@ -1043,6 +1044,12 @@ post.
 - Acknowledge an alert to stop its escalation, close it when handled; Grafana
   closes it on recovery. To silence a whole service for a while, use its
   maintenance mode.
+- Message bundles are off (`General.DisableMessageBundles` in `goalert.nix`):
+  each alert posts on its own and its acknowledgement and close thread under
+  it, with no "N alerts on Notify" count posts.
+- GoAlert's Grafana handler keeps only the first 10 alerts of a notification,
+  so Grafana's GoAlert routes send one alert per notification (`group_by =
+  [ "..." ]` in `alerting.nix`); a dropped resolve leaves the alert open for good.
 
 ### Recovery
 

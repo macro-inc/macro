@@ -307,13 +307,14 @@ fn records_a_permission_change_retires_come_back_whole_on_the_next_run() {
         run_stream(&mut engine, &mut run, &stream).await.unwrap();
 
         // A denial retires the records the lane fetched, then access returns.
-        let retiring = engine
-            .begin_authority_transition("session", granted.generation, "team:denied".into(), true)
-            .await
-            .unwrap();
-        engine.delete_keys(&[task_key(1)]).await.unwrap();
         engine
-            .complete_authority_transition(retiring)
+            .transition_authority(
+                "session",
+                granted.generation,
+                "team:denied".into(),
+                true,
+                |_, _| {},
+            )
             .await
             .unwrap();
 

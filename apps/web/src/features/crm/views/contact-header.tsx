@@ -1,4 +1,6 @@
+import { t } from '@app/lib/i18n';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
+import { ShareStatusBadge } from '@core/component/TopBar/ShareStatusBadge';
 import { formatDateAndTime, formatRelativeTimestamp } from '@entity';
 import ContactIcon from '@icon/system/regular/address-book.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
@@ -7,7 +9,10 @@ import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
 import { useCrmContext } from '../context/crm-context';
-import type { CrmContact as CrmContactResponse } from '../core/contact';
+import {
+  type CrmContact as CrmContactResponse,
+  contactArchived,
+} from '../core/contact';
 import {
   ContactCompanyField,
   ContactEmailField,
@@ -99,6 +104,16 @@ export function ContactHeader(props: {
             {(contact) => <TitleEditor contact={contact()} />}
           </Show>
         </h1>
+        <Show when={props.contact}>
+          <ShareStatusBadge
+            label={t('crmRecord.teamVisibility')}
+            tooltip={t(
+              props.contact && contactArchived(props.contact)
+                ? 'crmRecord.sharedWithAdmins'
+                : 'crmRecord.sharedWithTeam'
+            )}
+          />
+        </Show>
         <Show when={props.contact}>
           {(contact) => (
             <ContactVisibilityButton

@@ -80,7 +80,7 @@ it('fans every call out when opened, and folds them back with Show less', async 
 it('opens from a click on the newest call itself', async () => {
   renderStack(['newest', 'middle']);
 
-  await userEvent.click(screen.getByRole('heading', { name: 'Ada Lovelace' }));
+  await userEvent.click(screen.getByText('Ada Lovelace'));
   expect(joinButtons()).toHaveLength(2);
 });
 

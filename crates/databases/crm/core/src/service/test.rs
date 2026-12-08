@@ -108,6 +108,15 @@ struct ContactListCall {
 }
 
 impl CompaniesRepository for StubRepo {
+    async fn live_contact_interactions(
+        &self,
+        _: uuid::Uuid,
+        _: uuid::Uuid,
+        _: &str,
+    ) -> Result<Option<crate::email_policy_work::EmailPolicyInteraction>, CrmError> {
+        unimplemented!()
+    }
+
     async fn current_member_access(&self, _: &str) -> Result<Option<(uuid::Uuid, bool)>, CrmError> {
         Ok(None)
     }
@@ -268,9 +277,6 @@ impl CompaniesRepository for StubRepo {
         _domain: &str,
         _email: &str,
         _name: Option<&str>,
-        _first_at: DateTime<Utc>,
-        _last_at: DateTime<Utc>,
-        _is_sent: bool,
     ) -> Result<(), CrmError> {
         unimplemented!()
     }

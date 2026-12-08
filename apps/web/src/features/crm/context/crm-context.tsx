@@ -31,7 +31,6 @@ import type { Pipeline } from '../core/pipeline';
 import type { PipelineEntryRecord } from '../core/pipeline-entry';
 import type { CrmRecordScope, CrmTaskRecord } from '../core/record';
 import type {
-  BlockedDomainsSource,
   CompanyContactsFilter,
   CompanyContactsSource,
   CompanyImporter,
@@ -310,7 +309,6 @@ export type CrmContext = {
   createContactSource(id: Accessor<string>): ContactSource;
   createTeamSource(): TeamSource;
   createTeamConfigSource(): TeamConfigSource;
-  createBlockedDomains(): BlockedDomainsSource;
   createCapabilities(): CrmCapabilities;
   createPersonalViews(): PersonalViewsSource;
   createTeamViews(): TeamViewsSource;

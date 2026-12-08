@@ -37,12 +37,12 @@ CRM: companies, contacts, pipelines, email population and HTTP/AI/GraphQL surfac
 - Pipeline `edit` refuses `sharing` from a scoped agent session
   (`refuse_sharing`); new sharing fields join it.
 - Phone rollout and rollback floor: [guide](../../../docs/agent-guide/crm.md#phone-rollout).
-- The Sales migration is forward-only: revert reading code, never data.
-  `team_crm_settings.default_stages` is template-only; `crm_company_deal_copies`
-  lets cleanup remove only values matching `source_values` / `stage_label`.
-  Restore copies uncopied deals in its visibility/email transaction; archived
-  values remain private until then. Keep the ledger/copy operation for them.
-- Keep duplicated SQL identical: `SoupItem::name` sort keys, the search
+- Sales migrations are forward-only. `team_crm_settings.default_stages` is
+  template-only. Cleanup retries the copy, then deletes complete ledger/Stage-label
+  matches in 100-company pages; any unproved field retains the whole deal.
+  Restore copies archived deals transactionally. Keep definitions/options,
+  ledger, retirement ids and pipeline pointers while archived values need them.
+- Keep duplicate SQL identical: `SoupItem::name` sort keys, the search
   predicate in both company list files, the company-domain contact expression.
 
 ## Related

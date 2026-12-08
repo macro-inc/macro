@@ -1,9 +1,9 @@
 # email_service
 
-The service behind the gateway's `/email` prefix: the email API and the SQS
+The `/email` service: the email API and SQS
 workers (`pubsub_workers`: sync, backfill, label writes, link management,
 attachments, CRM). Policy lives in `crates/email`; see the
-[architecture](../../docs/architecture/email-backend.md).
+[architecture and CRM workers](../../docs/architecture/email-backend.md#crm-population).
 
 ## Checks
 

@@ -223,7 +223,7 @@ test("a static image is read as the agent, through the relay a script's SDK goes
   }
 });
 
-test('a static image that fails to download throws', async () => {
+test("a static image Macro won't hand over is tried every way, and says what was tried", async () => {
   const relay = startRelay({
     gate: async () => undefined,
     targets: { 'static-files': 'http://127.0.0.1:1' },
@@ -235,9 +235,16 @@ test('a static image that fails to download throws', async () => {
       auth: { type: 'user', apiKey: relay.token },
       hosts: { 'static-files': `${relay.url}/static-files` },
     });
-    await expect(
-      fetchAttachment(macro, { type: 'static/image', id: 'i1' }, noEmail)
-    ).rejects.toThrow('502');
+    expect(
+      await fetchAttachment(macro, { type: 'static/image', id: 'i1' }, noEmail)
+    ).toEqual({
+      kind: 'unreachable',
+      reason: 'the image could not be fetched from Macro',
+      tried: [
+        "downloaded it from Macro's file store: the image could not be fetched (502)",
+        "read its record from Macro's file store: the record could not be read (502)",
+      ],
+    });
   } finally {
     relay.stop();
   }
@@ -424,4 +431,111 @@ test('viewAttachment shows what chat fetched, and records only its kind and outc
       'chat.attachment.outcome': 'text',
     },
   ]);
+});
+
+test('a download whose request never starts (its auth headers hang) is stopped at its deadline too', async () => {
+  await expect(
+    download(() => new Promise<Response>(() => undefined), 'image', 50)
+  ).rejects.toThrow('the image took over 0.05s to download');
+});
+
+/**
+ * Macro's file store for one static image, served for real: its first
+ * download fails, its record says whether it was uploaded, and a second
+ * download succeeds or fails as asked. Says which ways were taken.
+ */
+const flakyImage = (record: {
+  readonly uploaded: boolean;
+  readonly secondTry: 'ok' | 'fails';
+}) => {
+  const ways: string[] = [];
+  let downloads = 0;
+  const files = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch: (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === '/api/file/metadata/i1') {
+        ways.push('record');
+        return Response.json({
+          content_type: 'image/png',
+          file_id: 'i1',
+          file_name: 'shot.png',
+          is_uploaded: record.uploaded,
+        });
+      }
+      downloads += 1;
+      ways.push(`download ${downloads}`);
+      return downloads === 1 || record.secondTry === 'fails'
+        ? new Response('no', { status: 503 })
+        : new Response(new Uint8Array([4, 2]));
+    },
+  });
+  const macro = new Macro({
+    auth: { type: 'user', apiKey: 'agent-key' },
+    hosts: { 'static-files': `http://127.0.0.1:${files.port}` },
+  });
+  return { macro, ways, stop: () => files.stop(true) };
+};
+
+test("an image that fails once is downloaded again once its record says it is there, and one never uploaded is said so", async () => {
+  const recovers = flakyImage({ uploaded: true, secondTry: 'ok' });
+  expect(
+    await fetchAttachment(
+      recovers.macro,
+      { type: 'static/image', id: 'i1' },
+      noEmail
+    )
+  ).toEqual({ kind: 'image', bytes: new Uint8Array([4, 2]) });
+  expect(recovers.ways).toEqual(['download 1', 'record', 'download 2']);
+  recovers.stop();
+
+  const stays = flakyImage({ uploaded: true, secondTry: 'fails' });
+  expect(
+    await fetchAttachment(stays.macro, { type: 'static/image', id: 'i1' }, noEmail)
+  ).toEqual({
+    kind: 'unreachable',
+    reason: 'the image could not be fetched from Macro',
+    tried: [
+      "downloaded it from Macro's file store: the image could not be fetched (503)",
+      "read its record from Macro's file store: image/png, uploaded",
+      'downloaded it again: the image could not be fetched (503)',
+    ],
+  });
+  stays.stop();
+
+  const never = flakyImage({ uploaded: false, secondTry: 'ok' });
+  expect(
+    await fetchAttachment(never.macro, { type: 'static/image', id: 'i1' }, noEmail)
+  ).toEqual({
+    kind: 'unreachable',
+    reason: "the image's upload never finished, so Macro has no file to show",
+    tried: [
+      "downloaded it from Macro's file store: the image could not be fetched (503)",
+      "read its record from Macro's file store: image/png, never finished uploading",
+    ],
+  });
+  // Nothing to download: no second try.
+  expect(never.ways).toEqual(['download 1', 'record']);
+  never.stop();
+});
+
+test('what could not be fetched is shown as not viewable, with why and what was tried', async () => {
+  expect(
+    await viewed(
+      {
+        kind: 'unreachable',
+        reason: 'the image could not be fetched from Macro',
+        tried: ["downloaded it from Macro's file store: it failed"],
+      },
+      noShrink
+    )
+  ).toEqual({
+    viewed: {
+      kind: 'not_viewable',
+      reason: 'the image could not be fetched from Macro',
+      tried: ["downloaded it from Macro's file store: it failed"],
+    },
+    outcome: 'unreachable',
+  });
 });

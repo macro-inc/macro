@@ -27,7 +27,7 @@ describe('buildHomeSoupInput', () => {
       tab: 'signal',
       facets: {},
       facetContext: {},
-      capabilities: { foreignEntities: true, notifiedSort: true },
+      capabilities: { notifiedSort: true },
       userId: 'macro|viewer@example.com',
     };
     expect(buildHomeSoupInput(context).initial.sortMethod).toBe('NOTIFIED_AT');

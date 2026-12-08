@@ -3,7 +3,7 @@ import {
   crmAccessAuthority,
 } from '@service-storage/crm-access-authority';
 import { expect, it, vi } from 'vitest';
-import { crmProtectedQueryKey } from './crm-cache-scope';
+import { retiredByCrmDenial } from './crm-cache-scope';
 import type { PersistedQueryEntry } from './persistence/per-query-idb';
 
 const fixture = vi.hoisted(() => ({
@@ -42,7 +42,7 @@ it('persists mail before the first proof and retires it only on proven denial', 
   configureCrmAccessAuthority({
     fetchProof,
     retire: async (scope) => {
-      if (scope) await queryPersistence.retire(crmProtectedQueryKey);
+      if (scope) await queryPersistence.retire(retiredByCrmDenial);
     },
   });
   crmAccessAuthority.setSession('viewer');
