@@ -191,13 +191,15 @@ describe('normalizeGithubMarkdown', () => {
           `<img width="600" alt='\`a"b\`' src="https://example.com/a.png">`,
           '',
           `See <img alt='\`c"d\`' src="https://example.com/b.png"> here`,
+          '',
+          '<table><tr><td>x <img alt="`e|f`" src="https://example.com/c.png"></td></tr></table>',
         ].join('\n')
       )
     );
     editor.read(() => {
       expect(
         collect($getRoot(), $isImageNode).map((image) => image.getAlt())
-      ).toEqual(['`a"b`', '`c"d`']);
+      ).toEqual(['`a"b`', '`c"d`', '`e|f`']);
     });
   });
 

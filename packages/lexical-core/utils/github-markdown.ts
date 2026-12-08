@@ -176,8 +176,9 @@ function inlineImages(line: string, saved: string[]): string {
           PLACEHOLDER_PATTERN,
           (_placeholder, index: string) => saved[Number(index)] ?? ''
         );
-      const plainAlt = restore(alt.replace(/\\([[\]|])/g, '$1'));
-      const url = restore(src.replace(/\\\|/g, '|'));
+      // Restore first: a table cell escaped the pipes of the spans it holds.
+      const plainAlt = restore(alt).replace(/\\([[\]|])/g, '$1');
+      const url = restore(src).replace(/\\\|/g, '|');
       const size = titleSize(title);
       if (!imageOnly) {
         return inlineImageTag({
