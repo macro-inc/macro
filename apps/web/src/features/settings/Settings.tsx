@@ -57,6 +57,7 @@ import {
   parseComputerSetupParam,
   requestComputerSetup,
 } from './computers/primitives/setup-request';
+import { useMobileSettings } from './context/mobile-settings';
 import {
   type SettingsSearchResult,
   searchSettings,
@@ -91,9 +92,10 @@ export function SettingsPanelComponentWrapper() {
 
 /** Old settings URLs still open their section, over the restored app surface. */
 function MobileSettingsDeepLink() {
-  const params = useParams<{ tab?: string }>();
+  const params = useParams<{ tab?: string; teamId?: string }>();
+  const mobileSettings = useMobileSettings();
   const [searchParams] = useSearchParams();
-  const { openSettings, restoreMobileDeepLink } = useSettingsState();
+  const { restoreMobileDeepLink } = useSettingsState();
 
   onMount(() => {
     // Restoring the app surface drops the URL, so a computer setup link is
@@ -102,7 +104,10 @@ function MobileSettingsDeepLink() {
       searchParams[COMPUTER_SETUP_PARAM]
     );
     if (computerId) requestComputerSetup(computerId);
-    openSettings(settingsSlugToTab(params.tab ?? '') ?? 'Account');
+    mobileSettings.openSettings(
+      settingsSlugToTab(params.tab ?? '') ?? 'Account',
+      params.teamId
+    );
     restoreMobileDeepLink();
   });
 
@@ -115,6 +120,7 @@ type SettingsPanelProps = {
 
 export function SettingsPanel(props: SettingsPanelProps) {
   const { closeSettings, activeTabId, selectTab } = useSettingsState();
+  const params = useParams<{ teamId?: string }>();
   const splitNavigate = useSplitNavigate();
   const { groups, searchGroups } = useSettingsTabs();
   const navGroups = useTeamSettingsGroups(groups);
@@ -207,7 +213,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
             searchSelection()?.tab === tab() ? searchSelection() : undefined
           }
         >
-          <SettingsTabContent tab={tab()} />
+          <SettingsTabContent tab={tab()} teamId={params.teamId} />
         </SettingsSearchTarget>
       )}
     </Show>

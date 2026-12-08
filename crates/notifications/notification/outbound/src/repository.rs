@@ -19,7 +19,8 @@ use notification_core::models::request::{
 };
 use notification_core::models::{
     DeviceEndpoint, DisabledNotificationType, NotificationIdAndCollapseKey,
-    SendNotificationRequestBuilder, TaggedContent, UserNotificationRow,
+    SendNotificationRequestBuilder, TEAM_MEMBER_JOINED_EVENT_TYPE, TaggedContent,
+    UserNotificationRow,
 };
 use notification_core::ports::NotificationRepository;
 use notification_core::section_settings::{ChannelSection, SectionNotificationSettings};
@@ -33,6 +34,34 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::str::FromStr;
 use std::sync::Arc;
 use uuid::Uuid;
+
+#[tracing::instrument(skip_all, fields(%team_id), err)]
+async fn team_join_recipients(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    team_id: Uuid,
+    recipients: &HashSet<MacroUserIdStr<'_>>,
+) -> Result<HashSet<String>, Report> {
+    let user_ids: Vec<String> = recipients.iter().map(ToString::to_string).collect();
+    sqlx::query!("SET LOCAL statement_timeout = '5s'")
+        .execute(&mut **tx)
+        .await?;
+
+    // Keep matching roles stable through the notification insert.
+    let admin_ids = sqlx::query_scalar!(
+        r#"
+        SELECT user_id
+        FROM team_user
+        WHERE team_id = $1 AND user_id = ANY($2) AND team_role IN ('owner', 'admin')
+        FOR SHARE
+        "#,
+        team_id,
+        &user_ids,
+    )
+    .fetch_all(&mut **tx)
+    .await?;
+
+    Ok(admin_ids.into_iter().collect())
+}
 
 type UserNotificationListRow = (
     String,
@@ -699,7 +728,7 @@ impl NotificationDbOps for PgPool {
 
     async fn create_notification<'a, T: Serialize + Send + Sync>(
         &self,
-        request: SendNotificationRequestBuilder<'a, TaggedContent<T>>,
+        mut request: SendNotificationRequestBuilder<'a, TaggedContent<T>>,
         notification_id: Uuid,
         service_name: &str,
         apns_collapse_key: Option<&str>,
@@ -734,10 +763,35 @@ impl NotificationDbOps for PgPool {
         )
         .fetch_optional(tx.as_mut())
         .await?;
-        if let Some(existing) = existing {
-            if existing.publication_complete {
-                return Ok(None);
+        if existing
+            .as_ref()
+            .is_some_and(|row| row.publication_complete)
+        {
+            return Ok(None);
+        }
+
+        let team_member_joined = typename == TEAM_MEMBER_JOINED_EVENT_TYPE;
+        if team_member_joined {
+            if request.notification_entity.entity_type != EntityType::Team {
+                return Err(rootcause::report!(
+                    "team join notification must target a team"
+                ));
             }
+            let team_id: Uuid = existing
+                .as_ref()
+                .map_or(request.notification_entity.entity_id.as_ref(), |row| {
+                    row.event_item_id.as_str()
+                })
+                .parse()?;
+            if !request.recipient_ids.is_empty() {
+                let admins = team_join_recipients(&mut tx, team_id, &request.recipient_ids).await?;
+                request
+                    .recipient_ids
+                    .retain(|id| admins.contains(id.as_ref()));
+            }
+        }
+
+        if let Some(existing) = existing {
             let entity = request
                 .notification_entity
                 .entity_type
@@ -772,6 +826,15 @@ impl NotificationDbOps for PgPool {
                 })
                 .collect::<Result<Vec<_>, Report>>()?;
             tx.commit().await?;
+            if team_member_joined {
+                // Keep persisted recipients, restricted to the admins who still
+                // pass current ingress preferences on this retry.
+                return Ok(Some(
+                    rows.into_iter()
+                        .filter(|row| request.recipient_ids.contains(&row.owner_id))
+                        .collect(),
+                ));
+            }
             return Ok(Some(rows));
         }
         if request.recipient_ids.is_empty() {

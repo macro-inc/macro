@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { getFaviconUrl } from '@app/util/favicon';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
 import { markdownToPlainText } from '@macro-inc/lexical-core';
@@ -27,6 +28,7 @@ import {
   getNotificationSenderAvatarUrl,
   UNKNOWN_SENDER_NAME,
 } from './notification-sender';
+import { joinedMemberName, teamJoinMethod } from './team-member-joined';
 import type { UnifiedNotification } from './types';
 
 /// the interface for a singular notification on this device
@@ -144,6 +146,16 @@ export async function toPlatformNotificationData(
         body: markdownToPlainText(metadata.content.description),
         icon,
       },
+    };
+  }
+
+  if (metadata.tag === 'team_member_joined') {
+    return {
+      title: t('notificationsInbox.memberJoinedTeam', {
+        member: joinedMemberName(metadata.content),
+        team: metadata.content.teamName,
+      }),
+      options: { body: teamJoinMethod(metadata.content), icon },
     };
   }
 

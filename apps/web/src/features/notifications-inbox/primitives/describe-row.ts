@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { groupChatName } from '@channel/group-chat-name';
 import {
   type ChannelPlaceContent,
@@ -17,6 +18,7 @@ import {
   getNotificationSenderFallbackName,
   UNKNOWN_SENDER_NAME,
 } from '@notifications/notification-sender';
+import { joinedMemberName } from '@notifications/team-member-joined';
 import type { UnifiedNotification } from '@notifications/types';
 import { match, P } from 'ts-pattern';
 import type {
@@ -210,6 +212,12 @@ function describeNotification(
     .with({ tag: 'password_access_requested' }, (metadata) => ({
       action: join(actor, 'requested access to'),
       subject: metadata.content.itemName,
+    }))
+    .with({ tag: 'team_member_joined' }, ({ content }) => ({
+      action: t('notificationsInbox.memberJoined', {
+        member: joinedMemberName(content),
+      }),
+      subject: content.teamName,
     }))
     .with({ tag: 'crm_email_sharing_changed' }, () => ({
       action: 'Your CRM email sharing changed',
@@ -531,6 +539,11 @@ export function describeInboxCard(
       'access_removed',
       () => ({ who: single.action, what: single.subject })
     )
+    .with('team_member_joined', () => ({
+      who: single.action,
+      what: single.subject,
+      body: spoken,
+    }))
     .with('email_sharing_changed', 'other', () => ({
       who: single.action,
       body: single.subject,
@@ -570,6 +583,7 @@ export function inboxCardKind(row: NotificationInboxRow): InboxCardKind {
     .with('discussion_messages', () => 'comment')
     .with('email', () => (metadata?.tag === 'reminder' ? 'reminder' : 'email'))
     .with('email_sharing_changed', () => 'email')
+    .with('team_member_joined', () => 'team_member_joined')
     .with('agent', () => 'agent')
     .with('task', () => 'task')
     .with('pull_request', () => 'pull_request')
@@ -597,6 +611,10 @@ export function describeStackItem(
     id: notification.id,
     by: match(notification.notification_metadata.tag)
       .with('ping', () => pingedBy(sender))
+      .with(
+        'team_member_joined',
+        () => describeNotification(row, notification, sender).action
+      )
       // Its text already says "Reacted 👍 to: …".
       .with('channel_message_reaction', () => sender ?? UNKNOWN_SENDER_NAME)
       // From no one: it says what changed, as its row does.
@@ -605,7 +623,10 @@ export function describeStackItem(
         () => describeNotification(row, notification, sender).action
       )
       .otherwise(() => join(sender, stackVerb(notification))),
-    text: describeNotification(row, notification, sender).subject,
+    text:
+      notification.notification_metadata.tag === 'team_member_joined'
+        ? (getNotificationContent(notification) ?? '')
+        : describeNotification(row, notification, sender).subject,
     at: new Date(notification.created_at),
   };
 }

@@ -322,7 +322,8 @@ where
                 notified_recipients: HashSet::new(),
             }));
         }
-        // A retry uses the original recipients, including when current filters changed.
+        // A retry starts with the original recipients. The repository may
+        // restrict them for events that require current eligibility.
         request.req.recipient_ids = n.iter().map(|row| row.owner_id.clone()).collect();
         let notified_recipients = request.req.recipient_ids.clone();
         let (queue_messages, _) = self

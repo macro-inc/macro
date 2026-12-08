@@ -108,3 +108,61 @@ fn malformed_metadata_is_rejected_before_graphql_resolution() {
 
     assert!(!error.to_string().is_empty());
 }
+
+#[tokio::test]
+async fn team_join_projects_the_join_method_and_keeps_older_selections_valid() {
+    let team_id = "00000000-0000-0000-0000-000000000001";
+    let mut row = raw_notification(json!({
+        "teamId": team_id,
+        "teamName": "Engineering",
+        "memberId": "macro|member@example.com",
+        "memberName": null,
+        "joinMethod": "domainAutoJoin",
+    }));
+    row.notification_event_type = "team_member_joined".into();
+    row.entity = EntityType::Team.with_entity_str(team_id);
+    let notification = GraphqlNotification::try_from(row).unwrap();
+    let schema = Schema::new(Query { notification }, EmptyMutation, EmptySubscription);
+
+    let legacy = schema
+        .execute(
+            "{ notification { eventType entityId targetEntityType metadata {
+                __typename
+                ... on GraphqlTaskAssignedMetadata { taskId }
+            } } }",
+        )
+        .await;
+    assert!(legacy.errors.is_empty(), "{:?}", legacy.errors);
+    assert_eq!(
+        legacy.data.into_json().unwrap(),
+        json!({
+            "notification": {
+                "eventType": "team_member_joined",
+                "entityId": team_id,
+                "targetEntityType": "TEAM",
+                "metadata": { "__typename": "GraphqlTeamMemberJoinedMetadata" },
+            }
+        })
+    );
+
+    let current = schema
+        .execute(
+            "{ notification { metadata { ... on GraphqlTeamMemberJoinedMetadata {
+                teamId teamName memberId memberName joinMethod
+            } } } }",
+        )
+        .await;
+    assert!(current.errors.is_empty(), "{:?}", current.errors);
+    assert_eq!(
+        current.data.into_json().unwrap(),
+        json!({
+            "notification": { "metadata": {
+                "teamId": team_id,
+                "teamName": "Engineering",
+                "memberId": "macro|member@example.com",
+                "memberName": null,
+                "joinMethod": "DOMAIN_AUTO_JOIN",
+            } }
+        })
+    );
+}

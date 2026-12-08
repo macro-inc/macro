@@ -2504,3 +2504,158 @@ async fn get_user_display_name_joins_the_set_name_parts(
 
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("teams"))
+)]
+async fn the_join_outbox_survives_revocation_and_leases_each_admission_once(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use teams_core::join_notification::{
+        TeamJoinNotification, TeamJoinOutbox, TeamMemberJoinMethod,
+    };
+
+    let repo = TeamRepositoryImpl::new(pool.clone());
+    let team = "11111111-1111-1111-1111-111111111111".parse()?;
+    let owner = repo.get_team_owner(&team).await?;
+    let admin = repo
+        .get_all_team_members(&team)
+        .await?
+        .into_iter()
+        .find(|member| member.role == TeamRole::Member)
+        .expect("the fixture's existing member")
+        .user_id
+        .into_owned();
+    let joiner_id = sqlx::query_scalar!(
+        r#"SELECT id FROM "User" WHERE macro_user_id = $1"#,
+        "a3333333-3333-3333-3333-333333333333".parse::<uuid::Uuid>()?,
+    )
+    .fetch_one(&pool)
+    .await?;
+    let joiner = MacroUserIdStr::parse_from_str(&joiner_id)?.into_owned();
+
+    sqlx::query!(
+        "UPDATE team_user SET team_role = 'admin' WHERE user_id = $1",
+        admin.as_ref()
+    )
+    .execute(&pool)
+    .await?;
+    assert!(repo.add_user_to_team(&team, &joiner, true).await?.is_some());
+    let id = uuid::Uuid::now_v7();
+    let join = TeamJoinNotification {
+        id,
+        team_id: team,
+        member_id: joiner.clone(),
+        method: TeamMemberJoinMethod::TeamAgent,
+        confirmed: false,
+        traceparent: None,
+    };
+    repo.record_member_join(&join).await?;
+    repo.record_member_join(&join).await?;
+    assert!(repo.claim().await?.is_empty());
+
+    // A late confirmation takes over the held job and invalidates its lease.
+    sqlx::query!(
+        "UPDATE team_join_notification_outbox SET available_at = now() WHERE id = $1",
+        id
+    )
+    .execute(&pool)
+    .await?;
+    let mut held = repo.claim().await?;
+    assert_eq!(held.len(), 1);
+    let held = held.pop().unwrap();
+    assert!(!repo.can_dispatch(&held).await?);
+    repo.park_unconfirmed(&held).await?;
+    assert!(repo.claim().await?.is_empty());
+    repo.confirm_member_join(id).await?;
+    repo.confirm_member_join(id).await?;
+    repo.park_unconfirmed(&held).await?;
+    assert!(!repo.can_dispatch(&held).await?);
+    let malformed_id = uuid::Uuid::now_v7();
+    sqlx::query!(
+        r#"
+        INSERT INTO team_join_notification_outbox
+            (id, team_id, member_id, method, available_at)
+        VALUES ($1, $2, 'invalid-id', 'invite_link', now())
+        "#,
+        malformed_id,
+        team,
+    )
+    .execute(&pool)
+    .await?;
+
+    // Test exclusion even when the joining account is now an admin, and
+    // ensure the owner and a second admin are both present.
+    sqlx::query!(
+        "UPDATE team_user SET team_role = 'admin' WHERE user_id = $1",
+        joiner.as_ref()
+    )
+    .execute(&pool)
+    .await?;
+    let audience = repo.audience(&join).await?.unwrap();
+    assert_eq!(
+        audience.recipient_ids,
+        std::collections::HashSet::from([owner.clone(), admin.clone()])
+    );
+
+    repo.remove_user_from_team(&team, &joiner).await?;
+    sqlx::query!(
+        "UPDATE team_user SET team_role = 'member' WHERE user_id = $1",
+        admin.as_ref()
+    )
+    .execute(&pool)
+    .await?;
+    let audience = repo.audience(&join).await?.unwrap();
+    assert_eq!(
+        audience.recipient_ids,
+        std::collections::HashSet::from([owner])
+    );
+
+    let mut first = repo.claim().await?;
+    assert_eq!(first.len(), 1);
+    let stale = first.pop().unwrap();
+    assert_eq!(stale.join.id, id);
+    assert!(repo.can_dispatch(&stale).await?);
+    assert!(
+        sqlx::query_scalar!(
+            r#"SELECT available_at = 'infinity' AS "parked!" FROM team_join_notification_outbox WHERE id = $1"#,
+            malformed_id,
+        )
+        .fetch_one(&pool)
+        .await?
+    );
+    assert!(repo.claim().await?.is_empty());
+
+    sqlx::query!(
+        "UPDATE team_join_notification_outbox SET available_at = now() WHERE id = $1",
+        id
+    )
+    .execute(&pool)
+    .await?;
+    let mut second = repo.claim().await?;
+    assert_eq!(second.len(), 1);
+    let current = second.pop().unwrap();
+    assert_eq!(current.join.id, id);
+    assert_ne!(current.lease_id, stale.lease_id);
+    assert!(!repo.can_dispatch(&stale).await?);
+    repo.acknowledge(&stale).await?;
+    assert!(repo.can_dispatch(&current).await?);
+    repo.acknowledge(&current).await?;
+
+    assert!(repo.add_user_to_team(&team, &joiner, true).await?.is_some());
+    let rejoined_id = uuid::Uuid::now_v7();
+    repo.record_member_join(&TeamJoinNotification {
+        id: rejoined_id,
+        ..join
+    })
+    .await?;
+    assert!(repo.claim().await?.is_empty());
+    repo.confirm_member_join(rejoined_id).await?;
+    let third = repo.claim().await?;
+    assert_eq!(third.len(), 1);
+    assert_eq!(third[0].join.id, rejoined_id);
+    assert_ne!(third[0].join.id, id);
+
+    Ok(())
+}

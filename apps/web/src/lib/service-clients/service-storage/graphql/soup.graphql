@@ -773,6 +773,13 @@ fragment SoupNotificationNavigationMetadataFields on GraphqlNotifEvent {
 	... on GraphqlInboxReauthRequiredMetadata {
 		inboxReauthRequiredEmailAddress: emailAddress
 	}
+	... on GraphqlTeamMemberJoinedMetadata {
+		teamMemberJoinedTeamId: teamId
+		teamMemberJoinedTeamName: teamName
+		teamMemberJoinedMemberId: memberId
+		teamMemberJoinedMemberName: memberName
+		teamMemberJoinedJoinMethod: joinMethod
+	}
 	... on GraphqlCrmEmailSharingChangedMetadata {
 		crmEmailSharingChangedTeamId: teamId
 		crmEmailSharingChangedReason: reason

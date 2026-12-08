@@ -831,6 +831,7 @@ impl BootStubEnv {
         // Local stacks run a computer fleet, so the agents worker that takes
         // back agent teammates of released computers is on.
         env.insert("COMPUTERS_AGENT_EFFECTS".into(), "true".into());
+        env.insert("TEAM_JOIN_NOTIFICATION_DELIVERY".into(), "false".into());
         // authentication_service's third-party OAuth/Stripe config. The Google
         // pair is the client the stack's Gmail emulator is given (see
         // google_emulator.rs); the FusionAuth kickstart only creates the

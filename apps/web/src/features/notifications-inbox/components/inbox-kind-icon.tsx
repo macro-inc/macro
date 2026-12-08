@@ -28,7 +28,7 @@ const iconFor = (kind: InboxCardKind) =>
     .with('reaction', () => SmileyIcon)
     .with('email', () => EnvelopeIcon)
     .with('comment', () => ChatTeardropIcon)
-    .with('invite', () => UserPlusIcon)
+    .with('invite', 'team_member_joined', () => UserPlusIcon)
     .with('access', () => LockKeyIcon)
     .with('agent', () => RobotIcon)
     // A ping shows what it is about; see `InboxKindIcon`.
@@ -50,6 +50,9 @@ export const inboxKindLabel = (kind: InboxCardKind) =>
     .with('email', () => t('notificationsInbox.kindEmail'))
     .with('comment', () => t('notificationsInbox.kindComment'))
     .with('invite', () => t('notificationsInbox.kindInvite'))
+    .with('team_member_joined', () =>
+      t('notificationsInbox.kindTeamMemberJoined')
+    )
     .with('access', () => t('notificationsInbox.kindAccess'))
     .with('agent', () => t('notificationsInbox.kindAgent'))
     .with('ping', () => t('notificationsInbox.kindPing'))
