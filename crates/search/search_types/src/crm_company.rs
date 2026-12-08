@@ -37,6 +37,8 @@ pub struct CrmCompanySearchResponseItem {
     pub name_highlighted: Option<String>,
     /// Display description from the primary domain's directory entry.
     pub description: Option<String>,
+    /// Logo URL resolved from the primary domain directory entry.
+    pub icon_url: Option<String>,
     /// Whether the company is hidden from CRM listings.
     pub hidden: bool,
     /// When the company was created.

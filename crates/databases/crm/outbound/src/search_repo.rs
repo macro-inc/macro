@@ -228,7 +228,8 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
                 d.domain            AS "domain?",
                 d.created_at        AS "domain_created_at?",
                 COALESCE(c.custom_name, dd.name) AS "display_name?",
-                dd.description      AS "dir_description?"
+                dd.description      AS "dir_description?",
+                dd.icon_url         AS "dir_icon_url?"
             FROM crm_companies c
             LEFT JOIN crm_domains d ON d.company_id = c.id
             LEFT JOIN crm_domain_directory dd
@@ -264,6 +265,7 @@ impl CrmSearchRepository for CrmSearchRepositoryImpl {
                     },
                     name: row.display_name,
                     description: row.dir_description,
+                    icon_url: row.dir_icon_url,
                     // Search results aren't resolved against per-user view
                     // history; the soup listing path supplies viewed_at.
                     viewed_at: None,

@@ -24,7 +24,7 @@ import { mergeFill, transparencyOf } from '../core/fill';
 import { boxOf } from '../core/geometry';
 import type { PaneSection } from '../core/panes';
 import { unionBounds } from '../core/selection';
-import { directionChoices } from '../core/text-direction';
+import { directionChoices, knownDirection } from '../core/text-direction';
 import { ApplyBackgroundToAll, BackgroundFields } from './background-dialog';
 import { EffectsPaneSections, PicturePaneSections } from './effects-pane';
 import { FillControls } from './fill-controls';
@@ -439,7 +439,7 @@ export function FormatPane(props: {
           />
           <PaneSelect<TextDirection>
             label="Text direction"
-            value={c.textDirection()}
+            value={knownDirection(c.textDirection())}
             disabled={ro()}
             testId="pptx-pane-text-direction"
             options={directionOptions()}

@@ -20,7 +20,8 @@ permissions; desktop discussion stays inline and never uses this.
 - Render avatars through channel `SenderIcon` with `MessageProvider` and
   `interactive={false}`, so photos, bot marks, guests and fallbacks match.
 - Surviving replies stay reachable when every root is deleted; Start a
-  discussion (no avatars) shows only when no messages remain.
+  discussion (no avatars) shows only when no messages remain and posting is
+  allowed. View-only readers see the access notice instead.
 - Entity conversations say messages and replies (Add to the discussion…);
   anchored annotations and the legacy PR review renderer keep "comment".
 - Keep the composer draft when the sheet closes; focus only after a user opens

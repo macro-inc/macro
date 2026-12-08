@@ -89,11 +89,24 @@ afterEach(() => {
 });
 
 function openPane(url: string) {
+  const browser = createMemoryHistory(url);
+  /** Entry ids the tab keeps in session storage, which a reload passes over. */
+  const forgotten = new Set<string>();
   const router = createRoot((dispose) => {
     disposeRouter = dispose;
     return createSplitRouter({
       routes,
-      history: createMemoryHistory(url),
+      history: {
+        ...browser,
+        forget(entryIds) {
+          for (const id of entryIds) forgotten.add(id);
+          const remember = browser.forget(entryIds);
+          return () => {
+            for (const id of entryIds) forgotten.delete(id);
+            remember();
+          };
+        },
+      },
       paneStore: createMemoryPaneStore<Entry>(),
       policy: createTestPolicy().policy,
     });
@@ -117,9 +130,21 @@ function openPane(url: string) {
   };
   return {
     router,
+    browser,
     pane,
     open: (path: string) => router.navigatePane(pane, path),
     history,
+    /** What every pane shows. */
+    shown: () => router.panes().map((of) => describeEntry(router.entry(of)!)),
+    /** Browser entries showing a project that Back still reaches after a reload. */
+    reachableAfterReload: (shown: string) =>
+      browser
+        .entries()
+        .filter((entry) => entry.path.includes(shown))
+        .filter(
+          (entry) => !entry.state?.panes.some((of) => forgotten.has(of.entry))
+        )
+        .map((entry) => entry.path),
     /** Deletes a project from the page a pane shows. */
     leave: (deleted: string, from: PaneId = pane) =>
       leaveDeletedProject(router, deleted, {
@@ -159,6 +184,79 @@ describe('leaveDeletedProject', () => {
       entries: ['tasks-projects'],
       current: 'tasks-projects',
     });
+  });
+
+  it('closes the split of a project nothing came before, leaving the list beside it', async () => {
+    const pane = openPane('/tasks/projects');
+    await pane.router.open(`/tasks/projects/${deleted}/overview`, {
+      newPane: true,
+      source: pane.pane,
+    });
+    const beside = pane.router.panes()[1]!;
+
+    await pane.leave(deleted, beside);
+
+    expect(pane.shown()).toEqual(['tasks-projects']);
+    expect(pane.reachableAfterReload(deleted)).toEqual([]);
+    pane.browser.back();
+    await pane.router.settled();
+    expect(pane.shown()).toEqual(['tasks-projects']);
+    pane.browser.forward();
+    await pane.router.settled();
+    expect(pane.shown()).toEqual(['tasks-projects']);
+  });
+
+  it('keeps the other sections of a closed split out of reach after a reload', async () => {
+    const pane = openPane('/tasks/projects');
+    await pane.router.open(`/tasks/projects/${deleted}/overview`, {
+      newPane: true,
+      source: pane.pane,
+    });
+    const beside = pane.router.panes()[1]!;
+    await pane.router.navigatePane(beside, `/tasks/projects/${deleted}/tasks`);
+
+    await pane.leave(deleted, beside);
+
+    expect(pane.shown()).toEqual(['tasks-projects']);
+    expect(pane.reachableAfterReload(deleted)).toEqual([]);
+  });
+
+  it('keeps the project of a closed split out of reach after a reload once the split beside it moved on', async () => {
+    const pane = openPane('/tasks/projects');
+    await pane.router.open(`/tasks/projects/${deleted}/overview`, {
+      newPane: true,
+      source: pane.pane,
+    });
+    const beside = pane.router.panes()[1]!;
+    await pane.open('/home');
+
+    await pane.leave(deleted, beside);
+
+    expect(pane.router.panes()).toEqual([pane.pane]);
+    expect(pane.reachableAfterReload(deleted)).toEqual([]);
+  });
+
+  it('keeps the split of a project whose tab went to the background, so the tab shows again', async () => {
+    const pane = openPane('/tasks/projects');
+    await pane.router.open(`/tasks/projects/${deleted}/overview`, {
+      newPane: true,
+      source: pane.pane,
+    });
+    const beside = pane.router.panes()[1]!;
+    await pane.router.openLayout(
+      pane.router.layoutFromHref(`/home/~/tasks/projects/${other}/overview`)
+    );
+    expect(pane.router.panes()).toHaveLength(2);
+
+    await pane.leave(deleted, beside);
+
+    expect(pane.history(beside)).toEqual({
+      entries: ['tasks-projects'],
+      current: 'tasks-projects',
+    });
+    const shown = await pane.router.showLayout([pane.pane, beside]);
+    expect(shown.status).toBe('committed');
+    expect(pane.router.panes()).toEqual([pane.pane, beside]);
   });
 
   it('returns to the project before it and keeps that one', async () => {
@@ -258,4 +356,67 @@ describe('leaveDeletedProject', () => {
       current: `${other}/overview`,
     });
   });
+});
+
+describe('deleted projects currently shown in parked tabs', () => {
+  const deleted = '01992d2f-8444-7000-8000-0000000000d1';
+
+  it.each([false, true])(
+    'leaves the parked project with a prior page: %s',
+    async (hasPrior) => {
+      const app = openPane(
+        hasPrior ? '/home' : `/tasks/projects/${deleted}/overview`
+      );
+      if (hasPrior) await app.open(`/tasks/projects/${deleted}/overview`);
+      const parked = app.pane;
+      await app.router.openLayout(
+        app.router.layoutFromHref(`/tasks/projects/${deleted}/overview`)
+      );
+      const active = app.router.panes()[0]!;
+
+      await app.leave(deleted, active);
+
+      expect(app.router.panes()).toEqual([active]);
+      expect(app.router.retainedPanes()).toContain(parked);
+      expect(app.history(parked)).toEqual({
+        entries: [hasPrior ? 'view-home' : 'tasks-projects'],
+        current: hasPrior ? 'view-home' : 'tasks-projects',
+      });
+      await app.router.showLayout([parked]);
+      expect(app.shown()).toEqual([hasPrior ? 'view-home' : 'tasks-projects']);
+      expect(app.router.canGo(parked, -1)).toBe(false);
+      expect(app.router.canGo(parked, 1)).toBe(false);
+      expect(app.reachableAfterReload(deleted)).toEqual([]);
+    }
+  );
+
+  it('uses the list rather than a forward page when nothing came before the parked project', async () => {
+    const app = openPane(`/tasks/projects/${deleted}/overview`);
+    await app.open('/home');
+    await app.router.navigatePane(app.pane, -1);
+    await app.router.openLayout(app.router.layoutFromHref('/tasks/projects'));
+    const active = app.router.panes()[0]!;
+
+    await app.forget(deleted);
+
+    expect(app.router.panes()).toEqual([active]);
+    expect(app.history().current).toBe('tasks-projects');
+    expect(app.history().entries).not.toContain(`${deleted}/overview`);
+  });
+});
+
+it('returns a parked deleted project to its previous project even when the active tab shows that project', async () => {
+  const deleted = '01992d2f-8444-7000-8000-0000000000d1';
+  const prior = '01992d2f-8444-7000-8000-0000000000d2';
+  const app = openPane(`/tasks/projects/${prior}/overview`);
+  await app.open(`/tasks/projects/${deleted}/overview`);
+  await app.router.openLayout(
+    app.router.layoutFromHref(`/tasks/projects/${prior}/overview`)
+  );
+  const active = app.router.panes()[0]!;
+
+  await app.forget(deleted);
+
+  expect(app.router.panes()).toEqual([active]);
+  expect(app.history().current).toBe(`${prior}/overview`);
 });

@@ -6,7 +6,7 @@ area: "calendar"
 crates:
   - "web"
 paths:
-  - "apps/web/src/features/calendar/browser-test/pager/pager.browser.e2e.ts"
+  - "apps/web/src/features/calendar/components/CalendarPagerContext.test.tsx"
   - "apps/web/src/features/calendar/components/CalendarPagerContext.tsx"
   - "apps/web/src/features/calendar/components/StagedCalendarPages.tsx"
   - "docs/agent-guide/calendar.md"
@@ -47,10 +47,11 @@ User report, then timed view switches and CPU profiles on dev.
 
 ## Prevention
 
-`pager.browser.e2e.ts` switches views with idle time held: a switch leaves one
-page built, on the date shown, and fails with seven when the staging is not
-keyed on the view. A page turn right after a switch never paints a frame
-without a grid, and the hour scrolled to survives Week, Day, Month and back.
+`CalendarPagerContext.test.tsx` changes the view on a date away from today and
+checks the pager shows the new view on that date in one update, with the view
+change's trace, and fails when the view moves outside that update. The browser
+suite that also checked one built page per switch was removed from the repo
+with the other stubbed calendar suites (#14544).
 
 ## Prior art
 

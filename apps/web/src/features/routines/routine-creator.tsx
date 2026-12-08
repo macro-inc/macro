@@ -8,11 +8,18 @@ import {
   enableRoutineBackgroundDrafts,
   enableRoutineStarterTemplates,
 } from '@core/constant/featureFlags';
-import { type ComponentProps, Show } from 'solid-js';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { type JSX, Show } from 'solid-js';
+import { useRoutineSuggestionsEnabled } from '../routine-suggestions/queries/routine-suggestions';
+import type { ScheduleDraft } from './core/draft';
+import { clampDescription } from './core/routine-draft';
+import { availableTemplates, newRoutineDraft } from './core/routine-templates';
 import { useRoutineCatalog } from './queries/catalog';
 import { RoutineAiComposer } from './routine-ai-composer';
 import { RoutineBackgroundDrafts } from './routine-background-drafts';
 import { startRoutineDraft } from './routine-draft-start';
+import { routineContent, routineListSearch } from './routine-navigation';
+import { MobileRoutineCreatorView } from './views/mobile/routine-creator';
 import { RoutineCreatorView } from './views/routine-creator';
 
 /**
@@ -28,46 +35,72 @@ export function RoutineCreator(
   const panel = useSplitPanelOrThrow();
   const layout = useSplitLayout();
   const hasPaidAccess = useHasPaidAccess();
-  const templates = useFeatureFlag(enableRoutineStarterTemplates);
   const defaultModel = () => defaultModelForPlan(hasPaidAccess());
-  const catalog = useRoutineCatalog();
   const background = useFeatureFlag(enableRoutineBackgroundDrafts);
+  const starterTemplates = useFeatureFlag(enableRoutineStarterTemplates);
+  const catalog = useRoutineCatalog();
+  const suggestionsEnabled = useRoutineSuggestionsEnabled();
   // The page reads its first draft from the unsent-draft store.
   const open = () => {
     panel.handle.close();
     if (props.onStart) props.onStart();
     else openAgentsPage(layout, 'routines', { routineId: 'new' });
   };
-  const view = (
-    slots: Pick<
-      ComponentProps<typeof RoutineCreatorView>,
-      'renderComposer' | 'drafting'
+  const start = (draft: ScheduleDraft) => {
+    startRoutineDraft(draft);
+    open();
+  };
+  const context = () => ({ defaultModel: defaultModel(), codeSteps: true });
+  const blank = () => newRoutineDraft(undefined, context());
+  const startFresh = () => start(blank());
+  const apply = (draft: ScheduleDraft, description: string) => {
+    const asked = clampDescription(description);
+    start(asked ? { ...draft, description: asked } : draft);
+  };
+
+  // Discover is where the whole template library is.
+  const browseDiscover = () => {
+    panel.handle.close();
+    layout.openWithSplit(routineContent(), {
+      activate: true,
+      search: { [routineListSearch.namespace]: { tab: ['discover'] } },
+    });
+  };
+
+  const view = (slots: CreatorSlots) => (
+    <Show
+      when={isTouchDevice()}
+      fallback={
+        <RoutineCreatorView
+          templates={
+            starterTemplates().enabled
+              ? availableTemplates(catalog(), true)
+              : []
+          }
+          describe={slots.describe()}
+          drafting={slots.drafting}
+          onBrowseDiscover={suggestionsEnabled() ? browseDiscover : undefined}
+          onStartFresh={startFresh}
+          onTemplate={(template) => start(newRoutineDraft(template, context()))}
+          onClose={() => panel.handle.close()}
+        />
+      }
     >
-  ) => (
-    <RoutineCreatorView
-      defaultModel={defaultModel()}
-      decisionsEnabled
-      templatesEnabled={templates().enabled}
-      catalog={catalog()}
-      codeSteps
-      renderComposer={slots.renderComposer}
-      drafting={slots.drafting}
-      onClose={() => panel.handle.close()}
-      onStart={(draft) => {
-        startRoutineDraft(draft);
-        open();
-      }}
-    />
+      <MobileRoutineCreatorView
+        describe={slots.describe()}
+        drafting={slots.drafting}
+      />
+    </Show>
   );
+
   return (
     <Show
       when={background().enabled}
       fallback={view({
-        renderComposer: (apply, current, initialDescription) => (
+        describe: () => (
           <RoutineAiComposer
             apply={apply}
-            current={current}
-            initialDescription={initialDescription}
+            current={blank}
             defaultModel={defaultModel()}
             decisionsEnabled
           />
@@ -79,15 +112,13 @@ export function RoutineCreator(
         decisionsEnabled
         open={open}
       >
-        {(slots) =>
-          view({
-            renderComposer: () => slots.describe(),
-            get drafting() {
-              return slots.drafting;
-            },
-          })
-        }
+        {view}
       </RoutineBackgroundDrafts>
     </Show>
   );
 }
+
+type CreatorSlots = {
+  describe(): JSX.Element;
+  drafting?: JSX.Element;
+};
