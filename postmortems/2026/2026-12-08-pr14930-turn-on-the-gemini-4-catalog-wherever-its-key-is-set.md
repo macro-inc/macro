@@ -1,5 +1,5 @@
 ---
-pr: 14908
+pr: 14930
 title: "fix(ai): turn on the Gemini 4 catalog wherever its key is set"
 date: 2026-12-08
 area: "ai"
@@ -9,7 +9,7 @@ crates:
   - "docs"
 paths:
   - "docs/agent-guide/ai-chat.md"
-  - "postmortems/2026/2026-12-08-pr14908-turn-on-the-gemini-4-catalog-wherever-its-key-is-set.md"
+  - "postmortems/2026/2026-12-08-pr14930-turn-on-the-gemini-4-catalog-wherever-its-key-is-set.md"
   - "services/agent_harness_service/src/config.rs"
   - "services/agent_harness_service/src/config/test.rs"
   - "services/agent_harness_service/src/lib.rs"
@@ -20,7 +20,7 @@ source: written
 
 # fix(ai): turn on the Gemini 4 catalog wherever its key is set
 
-[#14908](https://github.com/macro-inc/macro/pull/14908).
+[#14930](https://github.com/macro-inc/macro/pull/14930).
 
 ## Symptom
 
