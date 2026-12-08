@@ -46,12 +46,13 @@ cache still held them. Two gaps kept them there:
 ## Fix
 
 `soupUpdates` now answers a missing document with a `GraphqlCacheDeletion`, as
-it already did for calls. `deleteItem` treats a 404 or 410 on the access read as
-"already gone" and drops the cached record (`forgetMissingEntity`). It fails
-the delete on any other failed read, instead of reporting a history removal
-as success. A 401 or 403 still removes the document from history. After
-dropping the record it reads again the lists the cache does not maintain
-(every list without a live cache), so those stop showing it too.
+it already did for calls. On the web, a delete of a document the caller can no
+longer open (404, 410, 401 or 403 on the access read) drops the cached record
+(`forgetMissingEntity`, fenced against reads in flight) and reads again the
+lists the cache does not maintain; a refused one also leaves history. Any other
+failed read fails the delete instead of reporting success. `trashEntity`, which
+Drive and project files call directly, does the same when the server refuses
+the trash of a document it no longer has.
 
 ## How it was found
 
@@ -63,8 +64,8 @@ going to the history endpoint.
 
 `soup_patches` tests assert that a missing document update emits a tombstone
 while other kinds still omit it. `itemOperations` tests cover a missing
-document (cache record dropped, no history call), a failed access read (delete
-fails), and a refused one (history removal).
+document with and without a live cache, a refused one, a failed access read,
+and a trash the server refuses for a missing and for an existing document.
 
 ## Prior art
 

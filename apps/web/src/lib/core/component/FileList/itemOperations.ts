@@ -5,10 +5,12 @@ import { removeHistoryItem } from '@queries/history/history';
 import { duplicateDatabase } from '@queries/storage/databases';
 import { getDeletedTree } from '@queries/storage/deleted';
 import {
+  type DocumentDeleteAccess,
   duplicateEntity,
   forgetMissingEntity,
   type OnSoupDeletion,
   permanentlyDeleteEntity,
+  readDocumentDeleteAccess,
   restoreEntity,
   trashEntity,
 } from '@queries/storage/entity-mutations';
@@ -95,38 +97,17 @@ export async function setFileType(args: {
   return true;
 }
 
-type DeleteAccess =
-  | { kind: 'level'; level: string | undefined }
-  | { kind: 'missing' }
-  | { kind: 'unknown' };
-
-const MISSING_DOCUMENT_CODES = new Set(['NOT_FOUND', 'GONE']);
-const REFUSED_DOCUMENT_CODES = new Set(['FORBIDDEN', 'UNAUTHORIZED']);
-
-/** A document's access as a delete needs it. A 404 or 410 means the server no
- * longer has it; a refusal means the caller is not its owner. Any other failed
- * read (offline, a server error) says nothing about ownership. Other kinds
- * keep `getItemAccessLevel`'s answer. */
+/** Documents read their access with `readDocumentDeleteAccess`, which tells a
+ * missing or refused document from a failed read; other kinds keep
+ * `getItemAccessLevel`'s answer, where a failed read is a non-owner. */
 async function deleteAccess(
   itemType: ItemType,
   id: string
-): Promise<DeleteAccess> {
-  if (itemType !== 'document')
-    return {
-      kind: 'level',
-      level: await getItemAccessLevel({ itemType, id }),
-    };
-  const metadata = await storageServiceClient.getDocumentMetadata({
-    documentId: id,
-  });
-  if (metadata.isOk())
-    return { kind: 'level', level: metadata.value.userAccessLevel };
-  const codes = metadata.error.map((error) => error.code);
-  if (codes.some((code) => MISSING_DOCUMENT_CODES.has(code)))
-    return { kind: 'missing' };
-  if (codes.some((code) => REFUSED_DOCUMENT_CODES.has(code)))
-    return { kind: 'level', level: undefined };
-  return { kind: 'unknown' };
+): Promise<
+  DocumentDeleteAccess | { kind: 'level'; level: string | undefined }
+> {
+  if (itemType === 'document') return readDocumentDeleteAccess(id);
+  return { kind: 'level', level: await getItemAccessLevel({ itemType, id }) };
 }
 
 export async function deleteItem(
@@ -139,9 +120,13 @@ export async function deleteItem(
   const access = await deleteAccess(itemType, id);
   if (session !== queryAccountSession()) return false;
   if (access.kind === 'unknown') return false;
-  if (access.kind === 'missing') {
-    // Only a stale copy on this device is left: a history removal would
-    // report success and leave it listed.
+  if (access.kind === 'missing' || access.kind === 'refused') {
+    // A document the caller can no longer open belongs in none of their
+    // lists; any copy left is stale on this device, and a history removal
+    // alone would report success and leave it listed. Removing the history
+    // row first also proves the session is still signed in.
+    if (access.kind === 'refused' && !(await removeHistoryItem(itemType, id)))
+      return false;
     const forgotten = await forgetMissingEntity(
       { type: 'DOCUMENT', id },
       onGraphqlDeletion

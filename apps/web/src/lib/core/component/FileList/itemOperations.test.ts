@@ -57,6 +57,7 @@ vi.mock('@service-cognition/client', () => ({
   },
 }));
 
+import { trashEntity } from '@queries/storage/entity-mutations';
 import { getOperationAST } from 'graphql';
 import {
   canDuplicateItemType,
@@ -185,12 +186,81 @@ describe('entity callers', () => {
     expect(mocks.mutation).not.toHaveBeenCalled();
   });
 
-  it('keeps a refused document as a history removal', async () => {
+  it('removes a refused document from history and drops its stale copy', async () => {
     mocks.metadata.mockResolvedValue(
       err([{ code: 'FORBIDDEN', message: 'Forbidden' }])
     );
+    mocks.deleteRecords.mockResolvedValue({ affected: [] });
+    mocks.host = { deleteRecords: mocks.deleteRecords };
     expect(await deleteItem({ itemType: 'document', id: 'lost' })).toBe(true);
     expect(mocks.removeHistory).toHaveBeenCalledWith('document', 'lost');
+    expect(mocks.deleteRecords).toHaveBeenCalledWith([
+      'GraphqlSoupDocument:lost',
+    ]);
+    expect(mocks.mutation).not.toHaveBeenCalled();
+  });
+
+  it('keeps the cached copy of a refused document when history removal fails', async () => {
+    mocks.metadata.mockResolvedValue(
+      err([{ code: 'UNAUTHORIZED', message: 'Unauthorized access' }])
+    );
+    mocks.removeHistory.mockResolvedValue(false);
+    mocks.host = { deleteRecords: mocks.deleteRecords };
+    expect(await deleteItem({ itemType: 'document', id: 'lost' })).toBe(false);
+    expect(mocks.deleteRecords).not.toHaveBeenCalled();
+  });
+
+  it('treats a trash refused for a document the server no longer has as done', async () => {
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        data: {
+          trashEntities: {
+            results: [
+              {
+                __typename: 'GraphqlMutationError',
+                errorCode: 'FORBIDDEN',
+                message: 'Forbidden',
+              },
+            ],
+          },
+        },
+      }),
+    });
+    mocks.metadata.mockResolvedValue(
+      err([{ code: 'NOT_FOUND', message: 'Resource not found' }])
+    );
+    mocks.deleteRecords.mockResolvedValue({ affected: [] });
+    mocks.host = { deleteRecords: mocks.deleteRecords };
+    await expect(
+      trashEntity({ type: 'DOCUMENT', id: 'gone' })
+    ).resolves.toBeUndefined();
+    expect(mocks.deleteRecords).toHaveBeenCalledWith([
+      'GraphqlSoupDocument:gone',
+    ]);
+  });
+
+  it('still fails a trash refused for a document the server has', async () => {
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        data: {
+          trashEntities: {
+            results: [
+              {
+                __typename: 'GraphqlMutationError',
+                errorCode: 'FORBIDDEN',
+                message: 'Forbidden',
+              },
+            ],
+          },
+        },
+      }),
+    });
+    mocks.metadata.mockResolvedValue(ok({ userAccessLevel: 'view' }));
+    mocks.host = { deleteRecords: mocks.deleteRecords };
+    await expect(
+      trashEntity({ type: 'DOCUMENT', id: 'shared' })
+    ).rejects.toThrow();
+    expect(mocks.deleteRecords).not.toHaveBeenCalled();
   });
 
   it('does not send a delete after a login changes during the access lookup', async () => {
