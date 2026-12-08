@@ -4,23 +4,25 @@
 //! this process: the agent session and feature when the call has one, its run
 //! otherwise. The comparison works on the request as sent, reduced to hashes
 //! (model, tier, effort, tools, system prompt, and each conversation item
-//! without cache markers), so it covers every provider and keeps no content.
-//! A miss gets the first part that changed, in the order a provider's cache
-//! prefix reads, or `unexplained` when none did: the provider routed the call
-//! elsewhere, evicted the entry, or let it expire.
+//! without Anthropic cache breakpoint markers), so it covers every provider
+//! and keeps no content. A miss gets the first part that changed, in the order
+//! a provider's cache prefix reads, or `unexplained` when no request-side
+//! change was detected (for example provider routing, eviction, or TTL).
 //!
 //! OpenAI Responses and Anthropic Messages also diagnose a miss themselves
-//! when a request names the previous response of the same model. These
-//! fields only ask for a diagnosis and never change caching; they are sent
-//! to the providers' own hosts only, where both were verified to accept them
-//! on every model Macro routes there.
+//! when a request names the previous response of the same lineage, model,
+//! official HTTPS endpoint, and credential scope. These fields only ask for a
+//! diagnosis and never change caching; unrecognized provider reasons and tiers
+//! collapse to `"unknown"` before reaching spans or storage.
 
 #[cfg(test)]
 mod test;
 
+use std::collections::hash_map::RandomState;
 use std::future::Future;
-use std::hash::{DefaultHasher, Hasher as _};
+use std::hash::{BuildHasher as _, DefaultHasher, Hasher as _};
 use std::num::NonZeroUsize;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use ai_usage_core::financial::{ProviderOutcome, RunId, UsageEvidence};
@@ -31,6 +33,7 @@ use ai_usage_core::{
 use genai_telemetry::{GenAiSpanExt as _, attr};
 use lru::LruCache;
 use macro_uuid::Uuid;
+use rig_core::http_client::{HeaderMap, Request};
 use serde_json::{Value, json};
 
 use super::Facts;
@@ -39,10 +42,27 @@ use crate::system_prompt::MeasuredSection;
 
 /// The only Anthropic host asked for cache diagnostics.
 const ANTHROPIC_HOST: &str = "api.anthropic.com";
+/// The only Anthropic path asked for cache diagnostics.
+const ANTHROPIC_PATH: &str = "/v1/messages";
 /// The only OpenAI host asked for cache diagnostics.
 const OPENAI_HOST: &str = "api.openai.com";
+/// The only OpenAI path asked for cache diagnostics.
+const OPENAI_PATH: &str = "/v1/responses";
 const ANTHROPIC_PROVIDER: &str = "anthropic";
 const OPENAI_PROVIDER: &str = "openai";
+
+/// Maximum accepted length of a provider response id reused for diagnostics.
+const MAX_RESPONSE_ID_LEN: usize = 128;
+
+/// Headers whose values scope a request's credential/org identity. Hashed
+/// with a process-local random key; raw header values are never retained.
+const CREDENTIAL_HEADERS: [&str; 5] = [
+    "authorization",
+    "x-api-key",
+    "openai-organization",
+    "openai-project",
+    "anthropic-organization",
+];
 
 /// Sessions whose previous call is remembered; the least recent is dropped.
 const REMEMBERED_SESSIONS: NonZeroUsize = match NonZeroUsize::new(4096) {
@@ -50,14 +70,13 @@ const REMEMBERED_SESSIONS: NonZeroUsize = match NonZeroUsize::new(4096) {
     None => NonZeroUsize::MIN,
 };
 
-/// Tokens a call may read short of the previous call's whole prompt and still
+/// Tokens a call may read short of the comparable prompt length and still
 /// count as a hit: providers cache in blocks (OpenAI rounds down to 128
 /// tokens on older models) and the last block of a prompt can stay unwritten.
 const PARTIAL_MISS_TOLERANCE: u64 = 1024;
 
-/// The longest provider word (a reason or tier) recorded as it came.
-const MAX_PROVIDER_WORD_CHARS: usize = 64;
-
+static NEXT_CALL_SEQUENCE: AtomicU64 = AtomicU64::new(1);
+static CREDENTIAL_HASH_STATE: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 static PREVIOUS_CALLS: LazyLock<Mutex<LruCache<Lineage, PreviousCall>>> =
     LazyLock::new(|| Mutex::new(LruCache::new(REMEMBERED_SESSIONS)));
 
@@ -75,6 +94,89 @@ pub(crate) async fn with_prompt_sections<F: Future>(
         Some(sections) => PROMPT_SECTIONS.scope(sections, call).await,
         None => call.await,
     }
+}
+
+/// Official provider endpoints that accept and return prompt cache
+/// diagnostics. Both recording a comparison id / provider diagnosis and
+/// reusing a comparison id require the exact same official HTTPS endpoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum DiagnosticEndpoint {
+    AnthropicMessages,
+    OpenAiResponses,
+}
+
+impl DiagnosticEndpoint {
+    pub(super) fn from_request<B>(
+        provider: &str,
+        protocol: WireProtocol,
+        request: &Request<B>,
+    ) -> Option<Self> {
+        let uri = request.uri();
+        if uri.scheme_str() != Some("https")
+            || !matches!(uri.port_u16(), None | Some(443))
+            || uri.query().is_some()
+        {
+            return None;
+        }
+        match (protocol, provider, uri.host(), uri.path()) {
+            (WireProtocol::Anthropic, ANTHROPIC_PROVIDER, Some(ANTHROPIC_HOST), ANTHROPIC_PATH) => {
+                Some(Self::AnthropicMessages)
+            }
+            (WireProtocol::Responses, OPENAI_PROVIDER, Some(OPENAI_HOST), OPENAI_PATH) => {
+                Some(Self::OpenAiResponses)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Opaque binding of a comparison id to the transport client instance and
+/// credential headers that produced it. Raw credentials are never stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct CredentialScope {
+    client_scope: u64,
+    header_fingerprint: u64,
+}
+
+impl CredentialScope {
+    pub(super) fn of(client_scope: u64, headers: &HeaderMap) -> Self {
+        let mut hasher = CREDENTIAL_HASH_STATE.build_hasher();
+        for name in CREDENTIAL_HEADERS {
+            hasher.write_usize(name.len());
+            hasher.write(name.as_bytes());
+            let mut count = 0usize;
+            for value in headers.get_all(name) {
+                let bytes = value.as_bytes();
+                hasher.write_usize(bytes.len());
+                hasher.write(bytes);
+                count += 1;
+            }
+            hasher.write_usize(count);
+        }
+        Self {
+            client_scope,
+            header_fingerprint: hasher.finish(),
+        }
+    }
+}
+
+/// Validate a provider response id before recording or reusing it for
+/// cache-miss comparison.
+pub(super) fn valid_response_id(endpoint: DiagnosticEndpoint, id: &str) -> bool {
+    if id.is_empty() || id.len() > MAX_RESPONSE_ID_LEN {
+        return false;
+    }
+    let prefix = match endpoint {
+        DiagnosticEndpoint::AnthropicMessages => "msg_",
+        DiagnosticEndpoint::OpenAiResponses => "resp_",
+    };
+    let Some(rest) = id.strip_prefix(prefix) else {
+        return false;
+    };
+    !rest.is_empty()
+        && rest
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
 /// The calls one cache comparison runs over.
@@ -123,38 +225,62 @@ struct RequestShape {
 
 impl RequestShape {
     fn of(protocol: WireProtocol, model: &str, body: &Value) -> Self {
-        let mut system = Vec::new();
-        let mut history = Vec::new();
-        match protocol {
-            WireProtocol::Anthropic => {
-                system.extend(body.get("system"));
-                history.extend(items(body.get("messages")));
-            }
-            WireProtocol::Gemini => {
-                system.extend(body.get("systemInstruction"));
-                history.extend(items(body.get("contents")));
-            }
+        let (tools, system, history) = match protocol {
+            WireProtocol::Anthropic => (
+                hash_anthropic_tools(body.get("tools"), body.get("tool_choice")),
+                hash_anthropic_system(body.get("system")),
+                items(body.get("messages"))
+                    .map(hash_anthropic_message)
+                    .collect(),
+            ),
+            WireProtocol::Gemini => (
+                hash_values([
+                    body.get("tools"),
+                    body.get("tool_choice"),
+                    body.get("toolConfig"),
+                ]),
+                hash_values([body.get("systemInstruction")]),
+                items(body.get("contents")).map(hash_value).collect(),
+            ),
             WireProtocol::Responses | WireProtocol::ChatCompletions => {
-                system.extend(body.get("instructions"));
+                let mut system_items = Vec::new();
+                let mut history_items = Vec::new();
+                system_items.extend(body.get("instructions"));
                 let conversation = if protocol == WireProtocol::Responses {
                     body.get("input")
                 } else {
                     body.get("messages")
                 };
-                // System and developer items that lead the conversation are
-                // the system prompt; any later one is part of the history.
-                let mut leading = true;
-                for item in items(conversation) {
-                    let role = item.get("role").and_then(Value::as_str);
-                    leading = leading && matches!(role, Some("system" | "developer"));
-                    if leading {
-                        system.push(item);
-                    } else {
-                        history.push(item);
+                match conversation {
+                    Some(value @ Value::String(_)) if protocol == WireProtocol::Responses => {
+                        history_items.push(value);
+                    }
+                    _ => {
+                        // System and developer items that lead the conversation are
+                        // the system prompt; any later one is part of the history.
+                        let mut leading = true;
+                        for item in items(conversation) {
+                            let role = item.get("role").and_then(Value::as_str);
+                            leading = leading && matches!(role, Some("system" | "developer"));
+                            if leading {
+                                system_items.push(item);
+                            } else {
+                                history_items.push(item);
+                            }
+                        }
                     }
                 }
+                (
+                    hash_values([
+                        body.get("tools"),
+                        body.get("tool_choice"),
+                        body.get("toolConfig"),
+                    ]),
+                    hash_values(system_items.into_iter().map(Some)),
+                    history_items.into_iter().map(hash_value).collect(),
+                )
             }
-        }
+        };
         Self {
             model: model.to_owned(),
             tier: hash_values([body.get("service_tier"), body.get("speed")]),
@@ -165,13 +291,9 @@ impl RequestShape {
                 body.get("output_config"),
                 body.pointer("/generationConfig/thinkingConfig"),
             ]),
-            tools: hash_values([
-                body.get("tools"),
-                body.get("tool_choice"),
-                body.get("toolConfig"),
-            ]),
-            system: hash_values(system.into_iter().map(Some)),
-            history: history.into_iter().map(hash_value).collect(),
+            tools,
+            system,
+            history,
             sections: PROMPT_SECTIONS.try_with(Arc::clone).ok(),
         }
     }
@@ -217,12 +339,26 @@ impl RequestShape {
     }
 }
 
+/// A validated provider response id bound to the official endpoint, model,
+/// and credential scope that issued it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ComparisonReference {
+    endpoint: DiagnosticEndpoint,
+    credential: CredentialScope,
+    model: String,
+    response_id: String,
+}
+
 /// The last call of a lineage, kept to compare the next one with.
 #[derive(Debug, Clone)]
 struct PreviousCall {
+    /// Monotonic start sequence; an older in-flight call completing late never
+    /// overwrites a newer call's baseline.
+    sequence: u64,
     shape: RequestShape,
-    /// The provider's id for its response, which a diagnosis names.
-    response_id: Option<String>,
+    /// Validated provider response id bound to its official endpoint and
+    /// credential scope.
+    comparison: Option<ComparisonReference>,
     /// Every prompt token it sent, cached or not.
     prompt_tokens: u64,
 }
@@ -230,6 +366,9 @@ struct PreviousCall {
 /// One metered call's cache comparison, from request to response.
 pub(super) struct CacheProbe {
     lineage: Lineage,
+    sequence: u64,
+    endpoint: Option<DiagnosticEndpoint>,
+    credential: CredentialScope,
     shape: RequestShape,
     previous: Option<PreviousCall>,
 }
@@ -242,9 +381,12 @@ impl CacheProbe {
         protocol: WireProtocol,
         model: &str,
         context: &MeteringContext,
+        endpoint: Option<DiagnosticEndpoint>,
+        credential: CredentialScope,
         body: &Value,
     ) -> Self {
         let lineage = Lineage::of(context);
+        let sequence = NEXT_CALL_SEQUENCE.fetch_add(1, Ordering::SeqCst);
         let shape = RequestShape::of(protocol, model, body);
         let previous = PREVIOUS_CALLS
             .lock()
@@ -265,33 +407,43 @@ impl CacheProbe {
         }
         Self {
             lineage,
+            sequence,
+            endpoint,
+            credential,
             shape,
             previous,
         }
     }
 
+    pub(super) fn endpoint(&self) -> Option<DiagnosticEndpoint> {
+        self.endpoint
+    }
+
     /// Ask the provider to diagnose a miss against the previous response of
-    /// the same lineage and model, where the provider's own host serves the
-    /// call. Returns whether `body` changed.
-    pub(super) fn request_diagnostics(
-        &self,
-        provider: &str,
-        protocol: WireProtocol,
-        host: Option<&str>,
-        body: &mut Value,
-    ) -> bool {
+    /// the same lineage, official endpoint, credential scope, and model.
+    /// Returns whether `body` changed.
+    pub(super) fn request_diagnostics(&self, body: &mut Value) -> bool {
+        let Some(endpoint) = self.endpoint else {
+            return false;
+        };
         let previous_response = self
             .previous
             .as_ref()
-            .filter(|previous| previous.shape.model == self.shape.model)
-            .and_then(|previous| previous.response_id.clone());
+            .and_then(|previous| previous.comparison.as_ref())
+            .filter(|reference| {
+                reference.endpoint == endpoint
+                    && reference.credential == self.credential
+                    && reference.model == self.shape.model
+                    && valid_response_id(endpoint, &reference.response_id)
+            })
+            .map(|reference| reference.response_id.clone());
         let Some(object) = body.as_object_mut() else {
             return false;
         };
-        match (protocol, provider, host) {
+        match endpoint {
             // Anthropic keeps a fingerprint only of requests that carry the
             // object, so the first call of a lineage opts in with a null id.
-            (WireProtocol::Anthropic, ANTHROPIC_PROVIDER, Some(ANTHROPIC_HOST)) => {
+            DiagnosticEndpoint::AnthropicMessages => {
                 if object.contains_key("diagnostics") {
                     return false;
                 }
@@ -301,7 +453,7 @@ impl CacheProbe {
                 );
                 true
             }
-            (WireProtocol::Responses, OPENAI_PROVIDER, Some(OPENAI_HOST)) => {
+            DiagnosticEndpoint::OpenAiResponses => {
                 let Some(previous_response) = previous_response else {
                     return false;
                 };
@@ -320,19 +472,17 @@ impl CacheProbe {
                 );
                 true
             }
-            _ => false,
         }
     }
 
     /// Diagnose the call from its response, record it on `span`, and keep
-    /// the call as its lineage's previous one.
+    /// the call as its lineage's previous one if no newer call already landed.
     pub(super) fn finish(self, facts: &Facts, span: &tracing::Span) -> CallDiagnostics {
         let service_tier = facts
             .delivered_speed()
-            .map(|tier| provider_word(tier).parse::<ServiceTier>())
-            .and_then(Result::ok);
-        if let Some(tier) = &service_tier {
-            span.set_str(attr::MACRO_RESPONSE_SERVICE_TIER, tier.to_string());
+            .and_then(|tier| tier.parse::<ServiceTier>().ok());
+        if let Some(tier) = service_tier {
+            span.set_str(attr::MACRO_RESPONSE_SERVICE_TIER, tier.as_str());
         }
         let UsageEvidence::Reported(tokens) = facts.evidence() else {
             return CallDiagnostics {
@@ -345,51 +495,85 @@ impl CacheProbe {
             .input()
             .saturating_add(read)
             .saturating_add(tokens.cache_write());
-        let outcome = match &self.previous {
-            _ if read == 0 => PromptCacheOutcome::Miss,
-            Some(previous)
-                if read.saturating_add(PARTIAL_MISS_TOLERANCE) < previous.prompt_tokens =>
-            {
-                PromptCacheOutcome::PartialMiss
-            }
-            _ => PromptCacheOutcome::Hit,
+        if prompt_tokens == 0 {
+            return CallDiagnostics {
+                service_tier,
+                prompt_cache: None,
+            };
+        }
+        let comparable_previous = self
+            .previous
+            .as_ref()
+            .filter(|previous| previous.shape.model == self.shape.model);
+        let outcome = if read == 0 {
+            PromptCacheOutcome::Miss
+        } else if let Some(previous) = comparable_previous
+            && read.saturating_add(PARTIAL_MISS_TOLERANCE)
+                < previous.prompt_tokens.min(prompt_tokens)
+        {
+            PromptCacheOutcome::PartialMiss
+        } else {
+            PromptCacheOutcome::Hit
         };
         let (derived_reason, changed_section) = match (&self.previous, outcome) {
             (_, PromptCacheOutcome::Hit) => (None, None),
             (None, _) => (Some(DerivedCacheMiss::FirstCall), None),
-            (Some(previous), _) => (
-                Some(self.shape.changed_since(&previous.shape)),
-                self.shape.changed_section(&previous.shape),
-            ),
+            (Some(previous), _) => {
+                let reason = self.shape.changed_since(&previous.shape);
+                let section = (reason == DerivedCacheMiss::SystemChanged)
+                    .then(|| self.shape.changed_section(&previous.shape))
+                    .flatten();
+                (Some(reason), section)
+            }
         };
         let diagnosis = PromptCacheDiagnosis {
             outcome,
-            provider_reason: facts.provider_cache_miss.clone(),
+            provider_reason: self.endpoint.and(facts.provider_cache_miss),
             derived_reason,
             changed_section,
         };
-        span.set_str(attr::MACRO_PROMPT_CACHE_OUTCOME, outcome.to_string());
-        if let Some(reason) = &diagnosis.provider_reason {
-            span.set_str(attr::MACRO_PROMPT_CACHE_PROVIDER_REASON, reason.to_string());
+        span.set_str(attr::MACRO_PROMPT_CACHE_OUTCOME, outcome.as_str());
+        if let Some(reason) = diagnosis.provider_reason {
+            span.set_str(attr::MACRO_PROMPT_CACHE_PROVIDER_REASON, reason.as_str());
         }
         if let Some(reason) = derived_reason {
-            span.set_str(attr::MACRO_PROMPT_CACHE_DERIVED_REASON, reason.to_string());
+            span.set_str(attr::MACRO_PROMPT_CACHE_DERIVED_REASON, reason.as_str());
         }
         if let Some(section) = changed_section {
             span.set_str(attr::MACRO_PROMPT_CACHE_CHANGED_SECTION, section);
         }
-        // A failed call cached nothing a later call can count on.
+        // A failed call cached nothing a later call can count on, and a slow
+        // earlier call completing after a newer one must not rewind the baseline.
         if facts.outcome == ProviderOutcome::Succeeded
             && let Ok(mut calls) = PREVIOUS_CALLS.lock()
         {
-            calls.put(
-                self.lineage,
-                PreviousCall {
-                    shape: self.shape,
-                    response_id: facts.response_id.clone(),
-                    prompt_tokens,
-                },
-            );
+            let stale = calls
+                .peek(&self.lineage)
+                .is_some_and(|current| current.sequence >= self.sequence);
+            if !stale {
+                let comparison = self.endpoint.and_then(|endpoint| {
+                    let response_id = facts
+                        .response_id
+                        .as_deref()
+                        .filter(|id| valid_response_id(endpoint, id))?
+                        .to_owned();
+                    Some(ComparisonReference {
+                        endpoint,
+                        credential: self.credential,
+                        model: self.shape.model.clone(),
+                        response_id,
+                    })
+                });
+                calls.put(
+                    self.lineage,
+                    PreviousCall {
+                        sequence: self.sequence,
+                        shape: self.shape,
+                        comparison,
+                        prompt_tokens,
+                    },
+                );
+            }
         }
         CallDiagnostics {
             service_tier,
@@ -398,17 +582,18 @@ impl CacheProbe {
     }
 }
 
-/// The provider's own cache diagnosis in a response (OpenAI Responses'
-/// response object, Anthropic's message), or `None` when it reports none or
-/// a hit.
+/// The provider's own cache diagnosis in a response from an official endpoint
+/// (OpenAI Responses' response object, Anthropic's message), or `None` when it
+/// reports none or a hit. Unrecognized reasons collapse to
+/// [`ProviderCacheMiss::Unknown`] (`"unknown"`).
 pub(super) fn provider_cache_miss(
-    protocol: WireProtocol,
+    endpoint: DiagnosticEndpoint,
     response: &Value,
 ) -> Option<ProviderCacheMiss> {
-    let word = match protocol {
+    let word = match endpoint {
         // `diagnostics: null` means nothing diverged; a null reason means
         // the comparison had not finished.
-        WireProtocol::Anthropic => match response
+        DiagnosticEndpoint::AnthropicMessages => match response
             .get("diagnostics")?
             .as_object()?
             .get("cache_miss_reason")
@@ -417,30 +602,20 @@ pub(super) fn provider_cache_miss(
             Some(Value::Null) => "pending",
             _ => return None,
         },
-        WireProtocol::Responses => {
+        DiagnosticEndpoint::OpenAiResponses => {
             let diagnostics = response.get("prompt_cache_diagnostics")?;
             match diagnostics.get("type")?.as_str()? {
                 "cache_hit" => return None,
                 "cache_miss" => diagnostics
                     .get("reason")
                     .and_then(Value::as_str)
-                    .unwrap_or("cache_miss"),
+                    .filter(|reason| !reason.is_empty())
+                    .unwrap_or("unknown"),
                 other => other,
             }
         }
-        WireProtocol::ChatCompletions | WireProtocol::Gemini => return None,
     };
-    provider_word(word).parse().ok()
-}
-
-/// A word a provider chose, kept only when it reads as an identifier.
-fn provider_word(word: &str) -> &str {
-    let identifier = !word.is_empty()
-        && word.len() <= MAX_PROVIDER_WORD_CHARS
-        && word
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
-    if identifier { word } else { "unrecognized" }
+    word.parse().ok()
 }
 
 fn items(list: Option<&Value>) -> impl Iterator<Item = &Value> {
@@ -472,8 +647,127 @@ fn hash_all(hashes: &[u64]) -> u64 {
     hasher.finish()
 }
 
-/// Hash a JSON value's structure and text, leaving out `cache_control`
-/// markers, which move to the newest message on every call.
+/// Hash an Anthropic `system` field, stripping `cache_control` only on top-level
+/// system block objects.
+fn hash_anthropic_system(value: Option<&Value>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    match value {
+        Some(Value::Array(blocks)) => {
+            hasher.write_u8(4);
+            hasher.write_usize(blocks.len());
+            for block in blocks {
+                feed_object_without_cache_control(&mut hasher, block);
+            }
+        }
+        Some(other) => feed(&mut hasher, other),
+        None => hasher.write_u8(0xff),
+    }
+    hasher.finish()
+}
+
+/// Hash Anthropic `tools` and `tool_choice`, stripping `cache_control` only on
+/// the top level of each tool definition (never inside `input_schema`).
+fn hash_anthropic_tools(tools: Option<&Value>, tool_choice: Option<&Value>) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    match tools {
+        Some(Value::Array(defs)) => {
+            hasher.write_u8(4);
+            hasher.write_usize(defs.len());
+            for def in defs {
+                feed_object_without_cache_control(&mut hasher, def);
+            }
+        }
+        Some(other) => feed(&mut hasher, other),
+        None => hasher.write_u8(0xff),
+    }
+    match tool_choice {
+        Some(choice) => feed(&mut hasher, choice),
+        None => hasher.write_u8(0xff),
+    }
+    hasher.finish()
+}
+
+/// Hash one Anthropic message, stripping `cache_control` only at Anthropic
+/// protocol breakpoint locations: the message object, its `content` block
+/// objects, and nested block objects inside a `tool_result` block's `content`
+/// array. Payloads such as `tool_use.input` are hashed verbatim.
+fn hash_anthropic_message(message: &Value) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    match message {
+        Value::Object(object) => {
+            hasher.write_u8(5);
+            for (key, value) in object {
+                if key == "cache_control" {
+                    continue;
+                }
+                hasher.write_usize(key.len());
+                hasher.write(key.as_bytes());
+                if key == "content"
+                    && let Value::Array(blocks) = value
+                {
+                    hasher.write_u8(4);
+                    hasher.write_usize(blocks.len());
+                    for block in blocks {
+                        feed_anthropic_content_block(&mut hasher, block);
+                    }
+                } else {
+                    feed(&mut hasher, value);
+                }
+            }
+            hasher.write_u8(6);
+        }
+        other => feed(&mut hasher, other),
+    }
+    hasher.finish()
+}
+
+fn feed_anthropic_content_block(hasher: &mut DefaultHasher, block: &Value) {
+    let Value::Object(object) = block else {
+        feed(hasher, block);
+        return;
+    };
+    let is_tool_result = object.get("type").and_then(Value::as_str) == Some("tool_result");
+    hasher.write_u8(5);
+    for (key, value) in object {
+        if key == "cache_control" {
+            continue;
+        }
+        hasher.write_usize(key.len());
+        hasher.write(key.as_bytes());
+        if is_tool_result
+            && key == "content"
+            && let Value::Array(nested) = value
+        {
+            hasher.write_u8(4);
+            hasher.write_usize(nested.len());
+            for item in nested {
+                feed_object_without_cache_control(hasher, item);
+            }
+        } else {
+            feed(hasher, value);
+        }
+    }
+    hasher.write_u8(6);
+}
+
+fn feed_object_without_cache_control(hasher: &mut DefaultHasher, value: &Value) {
+    let Value::Object(object) = value else {
+        feed(hasher, value);
+        return;
+    };
+    hasher.write_u8(5);
+    for (key, value) in object {
+        if key == "cache_control" {
+            continue;
+        }
+        hasher.write_usize(key.len());
+        hasher.write(key.as_bytes());
+        feed(hasher, value);
+    }
+    hasher.write_u8(6);
+}
+
+/// Hash a JSON value's structure and text verbatim.
 fn feed(hasher: &mut DefaultHasher, value: &Value) {
     match value {
         Value::Null => hasher.write_u8(0),
@@ -500,9 +794,6 @@ fn feed(hasher: &mut DefaultHasher, value: &Value) {
         Value::Object(object) => {
             hasher.write_u8(5);
             for (key, value) in object {
-                if key == "cache_control" {
-                    continue;
-                }
                 hasher.write_usize(key.len());
                 hasher.write(key.as_bytes());
                 feed(hasher, value);

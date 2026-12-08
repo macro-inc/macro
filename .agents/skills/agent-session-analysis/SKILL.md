@@ -30,7 +30,8 @@ Two sources, used together:
 - **Per-call cache misses** (`ai_usage_observation`, one row per provider
   attempt, never sampled): `prompt_cache_outcome`, the provider's
   `prompt_cache_provider_reason`, Macro's `prompt_cache_derived_reason` (what
-  changed since the session's previous call; `unexplained` is provider-side)
+  changed since the session's previous call; `unexplained` means no
+  request-side change was detected, e.g. provider routing, eviction, or TTL)
   and `service_tier`. The same fields are `macro.genai.prompt_cache.*` on
   `chat`/`chat_streaming`.
 

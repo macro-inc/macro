@@ -7,12 +7,12 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, types::Json};
 
 use super::pg_financial_usage_repo::{StateData, infrastructure_error};
-use ai_usage_core::CallDiagnostics;
 use ai_usage_core::financial::*;
 use ai_usage_core::ports::{AiFeature, FinancialFuture};
 use ai_usage_core::tracking::{
     TrackedInvocation, UsageTracking, UsageTrackingRepo, observation_state,
 };
+use ai_usage_core::{CallDiagnostics, DerivedCacheMiss, ProviderCacheMiss, ServiceTier};
 
 #[cfg(test)]
 mod test;
@@ -105,14 +105,14 @@ impl UsageTracking for PgTrackingRepo {
                        WHERE invocation_id = $1"#,
                     id.as_uuid(),
                     data as _,
-                    diagnostics.service_tier.as_ref().map(ToString::to_string),
-                    cache.map(|cache| cache.outcome.to_string()),
+                    diagnostics.service_tier.map(ServiceTier::as_str),
+                    cache.map(|cache| cache.outcome.as_str()),
                     cache
-                        .and_then(|cache| cache.provider_reason.as_ref())
-                        .map(ToString::to_string),
+                        .and_then(|cache| cache.provider_reason)
+                        .map(ProviderCacheMiss::as_str),
                     cache
                         .and_then(|cache| cache.derived_reason)
-                        .map(|reason| reason.to_string()),
+                        .map(DerivedCacheMiss::as_str),
                     cache.and_then(|cache| cache.changed_section),
                 )
                 .execute(&mut *tx)

@@ -547,7 +547,7 @@ impl Attempt {
                         // the subsequent evidence or generate another execution ID.
                         match service.begin(request.clone()).await {
                             Ok(_) => service
-                                .finalize(evidence.clone(), diagnostics.clone())
+                                .finalize(evidence.clone(), diagnostics)
                                 .await
                                 .map(|_| ()),
                             Err(error) => Err(error),

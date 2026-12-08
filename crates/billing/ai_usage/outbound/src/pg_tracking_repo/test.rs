@@ -48,14 +48,14 @@ async fn observations_are_idempotent_and_never_enter_financial_accounting(pool: 
         service_tier: Some(ServiceTier::Priority),
         prompt_cache: Some(PromptCacheDiagnosis {
             outcome: PromptCacheOutcome::PartialMiss,
-            provider_reason: Some(ProviderCacheMiss::Unknown("region_changed".to_owned())),
+            provider_reason: Some(ProviderCacheMiss::Unknown),
             derived_reason: Some(DerivedCacheMiss::SystemChanged),
             changed_section: Some("memory"),
         }),
     };
     let (first, second) = tokio::join!(
-        service.finalize(evidence.clone(), diagnostics.clone()),
-        service.finalize(evidence.clone(), diagnostics.clone()),
+        service.finalize(evidence.clone(), diagnostics),
+        service.finalize(evidence.clone(), diagnostics),
     );
     let dispositions = [first.unwrap(), second.unwrap()];
     assert!(dispositions.contains(&WriteDisposition::Inserted));
@@ -87,10 +87,7 @@ async fn observations_are_idempotent_and_never_enter_financial_accounting(pool: 
     .unwrap();
     assert_eq!(row.service_tier.as_deref(), Some("priority"));
     assert_eq!(row.prompt_cache_outcome.as_deref(), Some("partial_miss"));
-    assert_eq!(
-        row.prompt_cache_provider_reason.as_deref(),
-        Some("region_changed")
-    );
+    assert_eq!(row.prompt_cache_provider_reason.as_deref(), Some("unknown"));
     assert_eq!(
         row.prompt_cache_derived_reason.as_deref(),
         Some("system_changed")

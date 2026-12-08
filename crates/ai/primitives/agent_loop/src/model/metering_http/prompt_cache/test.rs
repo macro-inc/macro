@@ -18,10 +18,14 @@ fn anthropic_diagnosis_reads_null_as_no_divergence_and_a_null_reason_as_pending(
             json!({"diagnostics":{"cache_miss_reason":{"type":"previous_message_not_found"}}}),
             Some(ProviderCacheMiss::ComparisonNotFound),
         ),
+        (
+            json!({"diagnostics":{"cache_miss_reason":{"type":"alice_smith"}}}),
+            Some(ProviderCacheMiss::Unknown),
+        ),
     ];
     for (response, expected) in cases {
         assert_eq!(
-            provider_cache_miss(WireProtocol::Anthropic, &response),
+            provider_cache_miss(DiagnosticEndpoint::AnthropicMessages, &response),
             expected,
             "{response}"
         );
@@ -29,7 +33,7 @@ fn anthropic_diagnosis_reads_null_as_no_divergence_and_a_null_reason_as_pending(
 }
 
 #[test]
-fn openai_diagnosis_reads_hits_as_none_and_keeps_new_reasons_bounded() {
+fn openai_diagnosis_reads_hits_as_none_and_collapses_unknowns_to_fixed_unknown() {
     let cases = [
         (json!({"id":"resp_1"}), None),
         (
@@ -46,27 +50,170 @@ fn openai_diagnosis_reads_hits_as_none_and_keeps_new_reasons_bounded() {
         ),
         (
             json!({"prompt_cache_diagnostics":{"type":"cache_miss","reason":"region_changed"}}),
-            Some(ProviderCacheMiss::Unknown("region_changed".to_owned())),
+            Some(ProviderCacheMiss::Unknown),
+        ),
+        (
+            json!({"prompt_cache_diagnostics":{"type":"cache_miss","reason":"alice_smith"}}),
+            Some(ProviderCacheMiss::Unknown),
+        ),
+        (
+            json!({"prompt_cache_diagnostics":{"type":"cache_miss","reason":"5551234567"}}),
+            Some(ProviderCacheMiss::Unknown),
         ),
         (
             json!({"prompt_cache_diagnostics":{"type":"cache_miss","reason":"Not An Identifier!"}}),
-            Some(ProviderCacheMiss::Unknown("unrecognized".to_owned())),
+            Some(ProviderCacheMiss::Unknown),
+        ),
+        (
+            json!({"prompt_cache_diagnostics":{"type":"cache_miss","reason":""}}),
+            Some(ProviderCacheMiss::Unknown),
         ),
     ];
     for (response, expected) in cases {
+        let got = provider_cache_miss(DiagnosticEndpoint::OpenAiResponses, &response);
+        assert_eq!(got, expected, "{response}");
+        if let Some(reason) = got
+            && reason == ProviderCacheMiss::Unknown
+        {
+            assert_eq!(reason.as_str(), "unknown");
+        }
+    }
+}
+
+#[test]
+fn diagnostic_endpoint_requires_exact_official_https_endpoint() {
+    let req = |uri: &str| Request::builder().uri(uri).body(()).unwrap();
+    assert_eq!(
+        DiagnosticEndpoint::from_request(
+            "anthropic",
+            WireProtocol::Anthropic,
+            &req("https://api.anthropic.com/v1/messages")
+        ),
+        Some(DiagnosticEndpoint::AnthropicMessages)
+    );
+    assert_eq!(
+        DiagnosticEndpoint::from_request(
+            "anthropic",
+            WireProtocol::Anthropic,
+            &req("https://api.anthropic.com:443/v1/messages")
+        ),
+        Some(DiagnosticEndpoint::AnthropicMessages)
+    );
+    assert_eq!(
+        DiagnosticEndpoint::from_request(
+            "openai",
+            WireProtocol::Responses,
+            &req("https://api.openai.com/v1/responses")
+        ),
+        Some(DiagnosticEndpoint::OpenAiResponses)
+    );
+    for (provider, protocol, uri) in [
+        (
+            "anthropic",
+            WireProtocol::Anthropic,
+            "http://api.anthropic.com/v1/messages",
+        ),
+        (
+            "anthropic",
+            WireProtocol::Anthropic,
+            "https://api.anthropic.com:8443/v1/messages",
+        ),
+        (
+            "anthropic",
+            WireProtocol::Anthropic,
+            "https://api.anthropic.com/v1/complete",
+        ),
+        (
+            "anthropic",
+            WireProtocol::Anthropic,
+            "https://api.anthropic.com/v1/messages?foo=bar",
+        ),
+        (
+            "openai",
+            WireProtocol::Responses,
+            "http://api.openai.com/v1/responses",
+        ),
+        (
+            "openai",
+            WireProtocol::Responses,
+            "https://api.openai.com:8443/v1/responses",
+        ),
+        (
+            "openai",
+            WireProtocol::Responses,
+            "https://api.openai.com/v1/chat/completions",
+        ),
+        (
+            "openai",
+            WireProtocol::ChatCompletions,
+            "https://api.openai.com/v1/responses",
+        ),
+        (
+            "fireworks",
+            WireProtocol::Responses,
+            "https://api.openai.com/v1/responses",
+        ),
+        (
+            "openai",
+            WireProtocol::Responses,
+            "https://proxy.example.test/v1/responses",
+        ),
+    ] {
         assert_eq!(
-            provider_cache_miss(WireProtocol::Responses, &response),
-            expected,
-            "{response}"
+            DiagnosticEndpoint::from_request(provider, protocol, &req(uri)),
+            None,
+            "{provider} {protocol:?} {uri}"
         );
     }
-    assert_eq!(
-        provider_cache_miss(
-            WireProtocol::Gemini,
-            &json!({"prompt_cache_diagnostics":{"type":"cache_miss","reason":"tools_changed"}})
-        ),
-        None
-    );
+}
+
+#[test]
+fn response_id_validation_rejects_empty_wrong_prefix_malformed_and_oversized_ids() {
+    assert!(valid_response_id(
+        DiagnosticEndpoint::AnthropicMessages,
+        "msg_01XFDUDYJgAACzvnptvVoYEL"
+    ));
+    assert!(valid_response_id(
+        DiagnosticEndpoint::OpenAiResponses,
+        "resp_67ccd2bf17f0819081ff3bb2cf6508e6"
+    ));
+    let exact_max = format!("resp_{}", "a".repeat(MAX_RESPONSE_ID_LEN - 5));
+    let too_long = format!("resp_{}", "a".repeat(MAX_RESPONSE_ID_LEN - 4));
+    assert!(valid_response_id(
+        DiagnosticEndpoint::OpenAiResponses,
+        &exact_max
+    ));
+    assert!(!valid_response_id(
+        DiagnosticEndpoint::OpenAiResponses,
+        &too_long
+    ));
+
+    for bad in [
+        "",
+        "msg_",
+        "resp_1",
+        "msg_bad/path",
+        "msg_with space",
+        "msg_bad\nid",
+    ] {
+        assert!(
+            !valid_response_id(DiagnosticEndpoint::AnthropicMessages, bad),
+            "anthropic should reject {bad:?}"
+        );
+    }
+    for bad in [
+        "",
+        "resp_",
+        "msg_1",
+        "resp_bad/path",
+        "resp_with space",
+        "resp_bad.dot",
+    ] {
+        assert!(
+            !valid_response_id(DiagnosticEndpoint::OpenAiResponses, bad),
+            "openai should reject {bad:?}"
+        );
+    }
 }
 
 #[test]
@@ -74,17 +221,117 @@ fn moving_cache_markers_and_appending_turns_change_nothing() {
     let before = RequestShape::of(
         WireProtocol::Anthropic,
         "claude-opus-4-8",
-        &json!({"system":[{"type":"text","text":"s","cache_control":{"type":"ephemeral"}}],
-            "messages":[{"role":"user","content":[{"type":"text","text":"a","cache_control":{"type":"ephemeral"}}]}]}),
+        &json!({
+            "tools":[{"name":"search","input_schema":{"type":"object"},"cache_control":{"type":"ephemeral"}}],
+            "system":[{"type":"text","text":"s","cache_control":{"type":"ephemeral"}}],
+            "messages":[
+                {"role":"user","content":[{"type":"text","text":"a","cache_control":{"type":"ephemeral"}}]},
+                {"role":"user","content":[{"type":"tool_result","tool_use_id":"1","content":[{"type":"text","text":"ok","cache_control":{"type":"ephemeral"}}]}]}
+            ]
+        }),
     );
     let after = RequestShape::of(
         WireProtocol::Anthropic,
         "claude-opus-4-8",
-        &json!({"system":[{"type":"text","text":"s"}],
-            "messages":[{"role":"user","content":[{"type":"text","text":"a"}]},
-                {"role":"assistant","content":"b","cache_control":{"type":"ephemeral"}}]}),
+        &json!({
+            "tools":[{"name":"search","input_schema":{"type":"object"}}],
+            "system":[{"type":"text","text":"s"}],
+            "messages":[
+                {"role":"user","content":[{"type":"text","text":"a"}]},
+                {"role":"user","content":[{"type":"tool_result","tool_use_id":"1","content":[{"type":"text","text":"ok"}]}]},
+                {"role":"assistant","content":"b","cache_control":{"type":"ephemeral"}}
+            ]
+        }),
     );
     assert_eq!(after.changed_since(&before), DerivedCacheMiss::Unexplained);
+}
+
+#[test]
+fn cache_control_inside_tool_schemas_and_payloads_is_not_stripped() {
+    let tool_v1 = RequestShape::of(
+        WireProtocol::Anthropic,
+        "claude-opus-4-8",
+        &json!({
+            "tools":[{
+                "name":"http_fetch",
+                "input_schema":{"type":"object","properties":{"cache_control":{"type":"string"}}}
+            }],
+            "messages":[{"role":"user","content":"hi"}]
+        }),
+    );
+    let tool_v2 = RequestShape::of(
+        WireProtocol::Anthropic,
+        "claude-opus-4-8",
+        &json!({
+            "tools":[{
+                "name":"http_fetch",
+                "input_schema":{"type":"object","properties":{"cache_control":{"type":"boolean"}}}
+            }],
+            "messages":[{"role":"user","content":"hi"}]
+        }),
+    );
+    assert_eq!(
+        tool_v2.changed_since(&tool_v1),
+        DerivedCacheMiss::ToolsChanged
+    );
+
+    let payload_v1 = RequestShape::of(
+        WireProtocol::Anthropic,
+        "claude-opus-4-8",
+        &json!({
+            "messages":[{"role":"assistant","content":[{"type":"tool_use","id":"1","name":"http_fetch","input":{"cache_control":"no-store"}}]}]
+        }),
+    );
+    let payload_v2 = RequestShape::of(
+        WireProtocol::Anthropic,
+        "claude-opus-4-8",
+        &json!({
+            "messages":[{"role":"assistant","content":[{"type":"tool_use","id":"1","name":"http_fetch","input":{"cache_control":"public"}}]}]
+        }),
+    );
+    assert_eq!(
+        payload_v2.changed_since(&payload_v1),
+        DerivedCacheMiss::HistoryChanged
+    );
+
+    let responses_v1 = RequestShape::of(
+        WireProtocol::Responses,
+        "gpt-6-astra",
+        &json!({"input":[{"role":"user","content":"a","cache_control":{"type":"ephemeral"}}]}),
+    );
+    let responses_v2 = RequestShape::of(
+        WireProtocol::Responses,
+        "gpt-6-astra",
+        &json!({"input":[{"role":"user","content":"a"}]}),
+    );
+    assert_eq!(
+        responses_v2.changed_since(&responses_v1),
+        DerivedCacheMiss::HistoryChanged
+    );
+}
+
+#[test]
+fn openai_responses_string_input_is_hashed_as_history() {
+    let first = RequestShape::of(
+        WireProtocol::Responses,
+        "gpt-6-astra",
+        &json!({"model":"gpt-6-astra","instructions":"be brief","input":"hello"}),
+    );
+    let same = RequestShape::of(
+        WireProtocol::Responses,
+        "gpt-6-astra",
+        &json!({"model":"gpt-6-astra","instructions":"be brief","input":"hello"}),
+    );
+    let edited = RequestShape::of(
+        WireProtocol::Responses,
+        "gpt-6-astra",
+        &json!({"model":"gpt-6-astra","instructions":"be brief","input":"goodbye"}),
+    );
+    assert_eq!(same.changed_since(&first), DerivedCacheMiss::Unexplained);
+    assert_eq!(
+        edited.changed_since(&first),
+        DerivedCacheMiss::HistoryChanged
+    );
 }
 
 #[test]

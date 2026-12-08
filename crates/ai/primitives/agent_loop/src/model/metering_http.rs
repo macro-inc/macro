@@ -8,6 +8,7 @@
 //! from Gemini streams so Rig's span records the final counts
 //! ([`interim_usage`]).
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -26,7 +27,7 @@ use {
 use super::gemini_replay::{Capture as GeminiReplayCapture, GeminiReplaySession};
 use super::metering::{Attempt, MeteringContext, MeteringError, WireProtocol};
 use ai_usage_core::CallDiagnostics;
-use prompt_cache::CacheProbe;
+use prompt_cache::{CacheProbe, CredentialScope, DiagnosticEndpoint};
 
 mod interim_usage;
 pub mod passthrough;
@@ -41,6 +42,12 @@ const DRAIN_TIMEOUT: Duration = Duration::from_secs(300);
 /// Bound transient SSE parsing memory; never retain or journal model content.
 const MAX_EVENT_BYTES: usize = 1024 * 1024;
 
+static NEXT_CLIENT_SCOPE: AtomicU64 = AtomicU64::new(1);
+
+fn next_client_scope() -> u64 {
+    NEXT_CLIENT_SCOPE.fetch_add(1, Ordering::Relaxed)
+}
+
 /// HTTP adapter installed when building a Rig provider client. Attribution is
 /// obtained from the request scope, never stored on this shared client.
 #[derive(Debug, Clone)]
@@ -48,6 +55,9 @@ pub struct MeteredHttpClient<H = http_client::ReqwestClient> {
     inner: H,
     provider: String,
     protocol: WireProtocol,
+    /// Opaque token tying cache-miss comparison ids to this client instance
+    /// (and thus its configured credentials/endpoint).
+    client_scope: u64,
     /// Whether the key is Macro's own, so a suspended or out-of-credit
     /// response is a Macro outage worth alerting on.
     macro_account: bool,
@@ -101,6 +111,7 @@ impl<H> MeteredHttpClient<H> {
             inner,
             provider: provider.into(),
             protocol,
+            client_scope: next_client_scope(),
             macro_account: true,
             gemini_4: None,
             gemini_replay: None,
@@ -111,6 +122,7 @@ impl<H> MeteredHttpClient<H> {
     /// failures are the agent owner's billing, not a Macro outage.
     pub fn with_agent_api_key(mut self) -> Self {
         self.macro_account = false;
+        self.client_scope = next_client_scope();
         self
     }
 
@@ -244,13 +256,17 @@ impl<H> MeteredHttpClient<H> {
             .begin(model, self.protocol, &mut body)
             .await
             .map_err(http_error)?;
-        let cache = CacheProbe::start(self.protocol, &model_name, &context, &body);
-        let diagnosed = cache.request_diagnostics(
-            &self.provider,
+        let endpoint = DiagnosticEndpoint::from_request(&self.provider, self.protocol, &request);
+        let credential = CredentialScope::of(self.client_scope, request.headers());
+        let cache = CacheProbe::start(
             self.protocol,
-            request.uri().host(),
-            &mut body,
+            &model_name,
+            &context,
+            endpoint,
+            credential,
+            &body,
         );
+        let diagnosed = cache.request_diagnostics(&mut body);
         if !context.activated() && !diagnosed {
             // Preserve the exact body and headers, including all request budgets.
             return Ok((request, Some((attempt, cache))));
@@ -344,7 +360,8 @@ impl<H: HttpClientExt + Clone + 'static> HttpClientExt for MeteredHttpClient<H> 
                                 attempt.protocol,
                                 attempt.zero_usage_is_missing,
                                 request_id(&parts.headers),
-                            );
+                            )
+                            .with_diagnostic_endpoint(cache.endpoint());
                             facts.response(&bytes);
                             let pricing =
                                 attempt.record_cost(facts.evidence(), facts.delivered_speed());
@@ -498,7 +515,8 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
                 attempt.protocol,
                 attempt.zero_usage_is_missing,
                 request_id(&parts.headers),
-            );
+            )
+            .with_diagnostic_endpoint(cache.endpoint());
             let (tx, mut rx) = tokio::sync::mpsc::channel(8);
             tokio::spawn(async move {
                 let mut attempt = Some((attempt, cache));
@@ -623,14 +641,16 @@ async fn finish_failure(attempt: Attempt, error: &http_client::Error) -> http_cl
 /// absent counters with zeros and overlap cache/reasoning totals.
 struct Facts {
     protocol: WireProtocol,
+    endpoint: Option<DiagnosticEndpoint>,
     zero_usage_is_missing: bool,
     request_id: Option<ProviderRequestId>,
     usage: Option<Value>,
     service_tier: Option<String>,
-    /// The provider's id for its response (`msg_...`, `resp_...`), which a
-    /// later call names to ask for a cache diagnosis.
+    /// The provider's id for its response (`msg_...`, `resp_...`), captured
+    /// only on validated official endpoints after format validation.
     response_id: Option<String>,
-    /// The provider's own diagnosis of a prompt cache miss.
+    /// The provider's own diagnosis of a prompt cache miss, captured only on
+    /// validated official endpoints.
     provider_cache_miss: Option<ai_usage_core::ProviderCacheMiss>,
     /// Why the provider stopped generating, in its own words (`end_turn`,
     /// `refusal`, `max_output_tokens`, `STOP`, ...).
@@ -648,6 +668,7 @@ impl Facts {
     ) -> Self {
         Self {
             protocol,
+            endpoint: None,
             zero_usage_is_missing,
             request_id,
             usage: None,
@@ -659,6 +680,11 @@ impl Facts {
             invalid: false,
             outcome: ProviderOutcome::Succeeded,
         }
+    }
+
+    fn with_diagnostic_endpoint(mut self, endpoint: Option<DiagnosticEndpoint>) -> Self {
+        self.endpoint = endpoint;
+        self
     }
 
     fn identify(&mut self, value: &Value) {
@@ -805,19 +831,20 @@ impl Facts {
         }
     }
 
-    /// Keep the id and cache diagnosis of a response object (Anthropic's
-    /// message, OpenAI's response).
+    /// Keep the validated id and cache diagnosis of a response object
+    /// (Anthropic's message, OpenAI's response) only on official endpoints.
     fn note_response(&mut self, response: &Value) {
-        if !matches!(
-            self.protocol,
-            WireProtocol::Anthropic | WireProtocol::Responses
-        ) {
+        let Some(endpoint) = self.endpoint else {
             return;
-        }
-        if let Some(id) = response.get("id").and_then(Value::as_str) {
+        };
+        if let Some(id) = response
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| prompt_cache::valid_response_id(endpoint, id))
+        {
             self.response_id = Some(id.to_owned());
         }
-        self.provider_cache_miss = prompt_cache::provider_cache_miss(self.protocol, response);
+        self.provider_cache_miss = prompt_cache::provider_cache_miss(endpoint, response);
     }
 
     fn note_stop_reason(&mut self, reason: Option<&Value>) {

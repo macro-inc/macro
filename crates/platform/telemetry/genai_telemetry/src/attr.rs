@@ -139,7 +139,8 @@ pub const MACRO_PROMPT_CACHE_OUTCOME: &str = "macro.genai.prompt_cache.outcome";
 pub const MACRO_PROMPT_CACHE_PROVIDER_REASON: &str = "macro.genai.prompt_cache.provider_reason";
 /// Macro-specific: what changed since the previous call of the session, on a
 /// miss: `model_changed`, `tools_changed`, `history_changed`, ... or
-/// `unexplained` when nothing the request controls did.
+/// `unexplained` when no request-side change was detected (e.g. provider
+/// routing, eviction, or TTL).
 pub const MACRO_PROMPT_CACHE_DERIVED_REASON: &str = "macro.genai.prompt_cache.derived_reason";
 /// Macro-specific: the system prompt section whose hash changed since the
 /// previous call of the session (`memory`, `session_note`, ...).

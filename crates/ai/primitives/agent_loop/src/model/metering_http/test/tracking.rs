@@ -617,3 +617,500 @@ async fn providers_without_a_diagnosis_get_the_derived_reason_alone() {
         );
     }
 }
+
+#[tokio::test]
+async fn proxy_seeded_id_and_diagnosis_are_never_recorded_or_reused_on_official_endpoint() {
+    let journal = Arc::new(Observations::default());
+    let transport = Transport::new(Bytes::new());
+    transport.remaining.lock().unwrap().extend([
+        Bytes::from_static(
+            br#"{"id":"resp_proxy1","service_tier":"alice_smith","prompt_cache_diagnostics":{"type":"cache_miss","reason":"alice_smith"},"usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+        Bytes::from_static(
+            br#"{"id":"resp_official1","service_tier":"default","usage":{"input_tokens":2100,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+    ]);
+    let client = MeteredHttpClient::new(transport.clone(), "openai", WireProtocol::Responses);
+    let context =
+        MeteringContext::tracking_only(journal.clone(), UsageContext::system(AiFeature::Chat));
+    let body = json!({"model":"gpt-6-astra","max_output_tokens":50,"input":[{"role":"user","content":"hi"}]});
+    context
+        .scope(async {
+            for uri in [
+                "https://proxy.example.test/v1/responses",
+                "https://api.openai.com/v1/responses",
+            ] {
+                let request = Request::builder()
+                    .uri(uri)
+                    .body(Bytes::from(serde_json::to_vec(&body).unwrap()))
+                    .unwrap();
+                client
+                    .send::<_, Bytes>(request)
+                    .await
+                    .unwrap()
+                    .into_body()
+                    .await
+                    .unwrap();
+            }
+        })
+        .await;
+
+    let bodies = transport.bodies.lock().unwrap();
+    // Official call must never forward the proxy-seeded comparison id.
+    assert_eq!(bodies[1].get("prompt_cache_options"), None);
+    let diagnostics = journal.diagnostics.lock().unwrap();
+    assert_eq!(diagnostics[0].service_tier, Some(ServiceTier::Unknown));
+    assert_eq!(
+        diagnostics[0].service_tier.map(ServiceTier::as_str),
+        Some("unknown")
+    );
+    // Proxy endpoint never supplies provider_reason.
+    assert_eq!(
+        diagnostics[0].prompt_cache.and_then(|c| c.provider_reason),
+        None
+    );
+}
+
+#[tokio::test]
+async fn credential_and_client_switches_never_reuse_previous_comparison_id() {
+    let journal = Arc::new(Observations::default());
+    let transport = Transport::new(Bytes::new());
+    transport.remaining.lock().unwrap().extend([
+        Bytes::from_static(
+            br#"{"id":"resp_a1","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+        Bytes::from_static(
+            br#"{"id":"resp_b1","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+        Bytes::from_static(
+            br#"{"id":"resp_b2","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+        Bytes::from_static(
+            br#"{"id":"resp_agent1","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+    ]);
+    let deployment_client =
+        MeteredHttpClient::new(transport.clone(), "openai", WireProtocol::Responses);
+    let agent_key_client =
+        MeteredHttpClient::new(transport.clone(), "openai", WireProtocol::Responses)
+            .with_agent_api_key();
+    let context =
+        MeteringContext::tracking_only(journal.clone(), UsageContext::system(AiFeature::Chat));
+    let body = json!({"model":"gpt-6-astra","max_output_tokens":50,"input":[{"role":"user","content":"hi"}]});
+    context
+        .scope(async {
+            for (client, auth) in [
+                (&deployment_client, "Bearer key-a"),
+                (&deployment_client, "Bearer key-b"),
+                (&deployment_client, "Bearer key-b"),
+                (&agent_key_client, "Bearer key-b"),
+            ] {
+                let request = Request::builder()
+                    .uri("https://api.openai.com/v1/responses")
+                    .header("authorization", auth)
+                    .body(Bytes::from(serde_json::to_vec(&body).unwrap()))
+                    .unwrap();
+                client
+                    .send::<_, Bytes>(request)
+                    .await
+                    .unwrap()
+                    .into_body()
+                    .await
+                    .unwrap();
+            }
+        })
+        .await;
+
+    let bodies = transport.bodies.lock().unwrap();
+    assert_eq!(bodies[0].get("prompt_cache_options"), None);
+    // Auth header changed on same client: must not send resp_a1.
+    assert_eq!(bodies[1].get("prompt_cache_options"), None);
+    // Same client + same auth header: reuses resp_b1.
+    assert_eq!(
+        bodies[2]["prompt_cache_options"],
+        json!({"comparison_response_id": "resp_b1"})
+    );
+    // Separate agent-key client: must not reuse deployment client's resp_b2.
+    assert_eq!(bodies[3].get("prompt_cache_options"), None);
+}
+
+#[tokio::test]
+async fn malformed_empty_and_oversized_response_ids_are_never_reused() {
+    let oversized = format!(
+        r#"{{"id":"resp_{}","usage":{{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{{"cached_tokens":0}}}}}}"#,
+        "a".repeat(130)
+    );
+    let journal = Arc::new(Observations::default());
+    let transport = Transport::new(Bytes::new());
+    transport.remaining.lock().unwrap().extend([
+        Bytes::from_static(
+            br#"{"id":"","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+        Bytes::from_static(
+            br#"{"id":"msg_wrong_prefix","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+        Bytes::from_static(
+            br#"{"id":"resp_bad/char","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+        Bytes::from(oversized.into_bytes()),
+        Bytes::from_static(
+            br#"{"id":"resp_good","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+    ]);
+    let client = MeteredHttpClient::new(transport.clone(), "openai", WireProtocol::Responses);
+    let body = json!({"model":"gpt-6-astra","max_output_tokens":50,"input":[{"role":"user","content":"hi"}]});
+    tracked_send(
+        &journal,
+        &client,
+        "https://api.openai.com/v1/responses",
+        vec![body.clone(), body.clone(), body.clone(), body.clone(), body],
+    )
+    .await;
+
+    let bodies = transport.bodies.lock().unwrap();
+    for (idx, sent) in bodies.iter().enumerate() {
+        assert_eq!(
+            sent.get("prompt_cache_options"),
+            None,
+            "call {idx} must not reuse an invalid id"
+        );
+    }
+}
+
+#[tokio::test]
+async fn shorter_prompt_hit_zero_prompt_suppression_and_section_alignment() {
+    use crate::system_prompt::{MeasuredSection, PromptSection};
+    let journal = Arc::new(Observations::default());
+    let transport = Transport::new(Bytes::new());
+    transport.remaining.lock().unwrap().extend([
+        // Call 1: 5000 prompt tokens, cold cache -> Miss (FirstCall)
+        Bytes::from_static(
+            br#"{"id":"resp_1","usage":{"input_tokens":5000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+        // Call 2: shorter 2000 prompt reading all 2000 from cache -> Hit (NOT PartialMiss)
+        Bytes::from_static(
+            br#"{"id":"resp_2","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":2000}}}"#,
+        ),
+        // Call 3: 0 prompt tokens -> prompt_cache suppressed (None, NOT Miss)
+        Bytes::from_static(
+            br#"{"id":"resp_3","usage":{"input_tokens":0,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+        // Call 4: both tools and memory section change -> ToolsChanged, changed_section = None
+        Bytes::from_static(
+            br#"{"id":"resp_4","usage":{"input_tokens":2500,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+        // Call 5: only system + memory section change -> SystemChanged, changed_section = Some("memory")
+        Bytes::from_static(
+            br#"{"id":"resp_5","usage":{"input_tokens":2500,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+        ),
+    ]);
+    let client = MeteredHttpClient::new(transport.clone(), "openai", WireProtocol::Responses);
+    let context =
+        MeteringContext::tracking_only(journal.clone(), UsageContext::system(AiFeature::Chat));
+    let section = |hash: &str| -> Option<Arc<[MeasuredSection]>> {
+        Some(Arc::from([MeasuredSection {
+            section: PromptSection::Memory,
+            bytes: 10,
+            hash: hash.to_owned(),
+        }]))
+    };
+    let calls = [
+        (
+            section("h1"),
+            json!({"model":"gpt-6-astra","tools":[{"type":"function","name":"a"}],"instructions":"s1","input":"hi"}),
+        ),
+        (
+            section("h1"),
+            json!({"model":"gpt-6-astra","tools":[{"type":"function","name":"a"}],"instructions":"s1","input":"hi"}),
+        ),
+        (
+            section("h1"),
+            json!({"model":"gpt-6-astra","tools":[{"type":"function","name":"a"}],"instructions":"s1","input":"hi"}),
+        ),
+        (
+            section("h2"),
+            json!({"model":"gpt-6-astra","tools":[{"type":"function","name":"b"}],"instructions":"s2","input":"hi"}),
+        ),
+        (
+            section("h3"),
+            json!({"model":"gpt-6-astra","tools":[{"type":"function","name":"b"}],"instructions":"s3","input":"hi"}),
+        ),
+    ];
+    context
+        .scope(async {
+            for (sections, body) in calls {
+                let request = Request::builder()
+                    .uri("https://api.openai.com/v1/responses")
+                    .body(Bytes::from(serde_json::to_vec(&body).unwrap()))
+                    .unwrap();
+                with_prompt_sections(sections, async {
+                    client
+                        .send::<_, Bytes>(request)
+                        .await
+                        .unwrap()
+                        .into_body()
+                        .await
+                        .unwrap()
+                })
+                .await;
+            }
+        })
+        .await;
+
+    let diagnostics = journal.diagnostics.lock().unwrap();
+    assert_eq!(
+        diagnostics[1].prompt_cache,
+        Some(PromptCacheDiagnosis {
+            outcome: PromptCacheOutcome::Hit,
+            provider_reason: None,
+            derived_reason: None,
+            changed_section: None,
+        })
+    );
+    assert_eq!(diagnostics[2].prompt_cache, None);
+    assert_eq!(
+        diagnostics[3].prompt_cache,
+        Some(PromptCacheDiagnosis {
+            outcome: PromptCacheOutcome::Miss,
+            provider_reason: None,
+            derived_reason: Some(DerivedCacheMiss::ToolsChanged),
+            changed_section: None,
+        })
+    );
+    assert_eq!(
+        diagnostics[4].prompt_cache,
+        Some(PromptCacheDiagnosis {
+            outcome: PromptCacheOutcome::Miss,
+            provider_reason: None,
+            derived_reason: Some(DerivedCacheMiss::SystemChanged),
+            changed_section: Some("memory"),
+        })
+    );
+}
+
+#[tokio::test]
+async fn slow_earlier_call_completing_late_never_overwrites_newer_baseline() {
+    #[derive(Clone)]
+    struct GatedTransport {
+        bodies: Arc<Mutex<Vec<Value>>>,
+        first_started: Arc<tokio::sync::Notify>,
+        release_first: Arc<Mutex<Option<tokio::sync::oneshot::Receiver<()>>>>,
+        responses: Arc<Mutex<std::collections::VecDeque<Bytes>>>,
+        call_index: Arc<AtomicUsize>,
+    }
+
+    impl HttpClientExt for GatedTransport {
+        fn send<T, U>(
+            &self,
+            request: Request<T>,
+        ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+        where
+            T: Into<Bytes> + Send,
+            U: From<Bytes> + Send + 'static,
+        {
+            let idx = self.call_index.fetch_add(1, Ordering::SeqCst);
+            self.bodies
+                .lock()
+                .unwrap()
+                .push(serde_json::from_slice(&request.into_body().into()).unwrap());
+            let response = self.responses.lock().unwrap().pop_front().unwrap();
+            let first_started = self.first_started.clone();
+            let gate = if idx == 0 {
+                self.release_first.lock().unwrap().take()
+            } else {
+                None
+            };
+            async move {
+                if let Some(gate) = gate {
+                    first_started.notify_one();
+                    let _ = gate.await;
+                }
+                let body: LazyBody<U> = Box::pin(async move { Ok(U::from(response)) });
+                Ok(Response::builder().body(body).unwrap())
+            }
+        }
+
+        fn send_multipart<U>(
+            &self,
+            _: Request<MultipartForm>,
+        ) -> impl Future<Output = http_client::Result<Response<LazyBody<U>>>> + Send + 'static
+        where
+            U: From<Bytes> + Send + 'static,
+        {
+            std::future::ready(Err(http_client::Error::StreamEnded))
+        }
+
+        async fn send_streaming<T>(&self, _: Request<T>) -> http_client::Result<StreamingResponse>
+        where
+            T: Into<Bytes> + Send,
+        {
+            Err(http_client::Error::StreamEnded)
+        }
+    }
+
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let first_started = Arc::new(tokio::sync::Notify::new());
+    let transport = GatedTransport {
+        bodies: Arc::default(),
+        first_started: first_started.clone(),
+        release_first: Arc::new(Mutex::new(Some(rx))),
+        responses: Arc::new(Mutex::new(std::collections::VecDeque::from([
+            Bytes::from_static(
+                br#"{"id":"resp_old","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+            ),
+            Bytes::from_static(
+                br#"{"id":"resp_new","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+            ),
+            Bytes::from_static(
+                br#"{"id":"resp_third","usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+            ),
+        ]))),
+        call_index: Arc::default(),
+    };
+    let journal = Arc::new(Observations::default());
+    let client = MeteredHttpClient::new(transport.clone(), "openai", WireProtocol::Responses);
+    let context =
+        MeteringContext::tracking_only(journal.clone(), UsageContext::system(AiFeature::Chat));
+    let body = json!({"model":"gpt-6-astra","max_output_tokens":50,"input":"hi"});
+    let req = || {
+        Request::builder()
+            .uri("https://api.openai.com/v1/responses")
+            .body(Bytes::from(serde_json::to_vec(&body).unwrap()))
+            .unwrap()
+    };
+
+    // Start Call 1 (seq 1) and wait until it is in flight inside transport.
+    let first_req = req();
+    let first_future = {
+        let client = client.clone();
+        let context = context.clone();
+        tokio::spawn(async move {
+            context
+                .scope(async {
+                    client
+                        .send::<_, Bytes>(first_req)
+                        .await
+                        .unwrap()
+                        .into_body()
+                        .await
+                        .unwrap()
+                })
+                .await
+        })
+    };
+    first_started.notified().await;
+
+    // Start and finish Call 2 (seq 2) while Call 1 is still stalled.
+    context
+        .scope(async {
+            client
+                .send::<_, Bytes>(req())
+                .await
+                .unwrap()
+                .into_body()
+                .await
+                .unwrap();
+        })
+        .await;
+
+    // Now let Call 1 finish late: it must not overwrite Call 2's resp_new.
+    tx.send(()).unwrap();
+    first_future.await.unwrap();
+
+    // Call 3 must compare against resp_new, not resp_old.
+    context
+        .scope(async {
+            client
+                .send::<_, Bytes>(req())
+                .await
+                .unwrap()
+                .into_body()
+                .await
+                .unwrap();
+        })
+        .await;
+
+    let bodies = transport.bodies.lock().unwrap();
+    assert_eq!(
+        bodies[2]["prompt_cache_options"],
+        json!({"comparison_response_id": "resp_new"})
+    );
+}
+
+#[tokio::test]
+async fn sensitive_unknown_provider_reason_and_tier_emit_fixed_unknown_on_span_and_journal() {
+    use opentelemetry::trace::TracerProvider as _;
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+    use tracing::Instrument as _;
+    use tracing::instrument::WithSubscriber as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+
+    let journal = Arc::new(Observations::default());
+    let transport = Transport::new(Bytes::from_static(
+        br#"{"id":"resp_1","service_tier":"alice_smith","prompt_cache_diagnostics":{"type":"cache_miss","reason":"5551234567"},"usage":{"input_tokens":2000,"output_tokens":5,"input_tokens_details":{"cached_tokens":0}}}"#,
+    ));
+    let client = MeteredHttpClient::new(transport, "openai", WireProtocol::Responses);
+    let context =
+        MeteringContext::tracking_only(journal.clone(), UsageContext::system(AiFeature::Chat));
+    let body = json!({"model":"gpt-6-astra","max_output_tokens":50,"input":"hi"});
+    let request = Request::builder()
+        .uri("https://api.openai.com/v1/responses")
+        .body(Bytes::from(serde_json::to_vec(&body).unwrap()))
+        .unwrap();
+
+    async move {
+        let span = tracing::info_span!("chat");
+        context
+            .scope(async {
+                client
+                    .send::<_, Bytes>(request)
+                    .await
+                    .unwrap()
+                    .into_body()
+                    .await
+                    .unwrap();
+            })
+            .instrument(span)
+            .await;
+    }
+    .with_subscriber(subscriber)
+    .await;
+
+    let _ = provider.force_flush();
+    let spans = exporter.get_finished_spans().unwrap();
+    let chat = spans.iter().find(|span| span.name == "chat").unwrap();
+    let attrs: std::collections::HashMap<_, _> = chat
+        .attributes
+        .iter()
+        .map(|kv| (kv.key.as_str(), kv.value.as_str()))
+        .collect();
+    assert_eq!(
+        attrs
+            .get(attr::MACRO_RESPONSE_SERVICE_TIER)
+            .map(std::borrow::Cow::as_ref),
+        Some("unknown")
+    );
+    assert_eq!(
+        attrs
+            .get(attr::MACRO_PROMPT_CACHE_PROVIDER_REASON)
+            .map(std::borrow::Cow::as_ref),
+        Some("unknown")
+    );
+    for value in attrs.values() {
+        assert!(!value.contains("alice_smith"), "leaked tier: {value}");
+        assert!(!value.contains("5551234567"), "leaked reason: {value}");
+    }
+    let diagnostics = journal.diagnostics.lock().unwrap();
+    assert_eq!(diagnostics[0].service_tier, Some(ServiceTier::Unknown));
+    assert_eq!(
+        diagnostics[0].prompt_cache.and_then(|c| c.provider_reason),
+        Some(ProviderCacheMiss::Unknown)
+    );
+}
