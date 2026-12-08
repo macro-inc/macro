@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-08-pr14886-stop-dss-consumers-fetching-and-decoding-unused-kafka-topics.md
+  s_7bd6f0ebfa267b::t_416144f3c760a7 1-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "72dc03a252a4224ce5c5af61d9197b9f1149253d",
+  "prompts": {},
+  "sessions": {
+    "s_7bd6f0ebfa267b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a9825f17-3ccd-419e-a87c-cdee9f17d206",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
