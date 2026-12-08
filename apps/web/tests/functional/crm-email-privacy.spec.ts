@@ -176,25 +176,36 @@ test('non-admin members see no archived-company note or Open company actions', a
   ).toBeVisible();
 });
 
-test('phone sheet at 390x844 fits all modes and blocked domains without horizontal overflow', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const mode of ['all', 'rules', 'off'] as const) {
-    await page.goto(`${fixture}?mode=${mode}&sheet=1`);
-    await expect(
-      page.getByRole('button', { name: 'Change', exact: true })
-    ).toBeVisible();
-    const overviewOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth
-    );
-    expect(overviewOverflow).toBeLessThanOrEqual(1);
+test.describe('phone sheet', () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
 
-    await page.getByRole('button', { name: 'Change', exact: true }).click();
-    await expect(page.getByText('Current', { exact: true })).toHaveCount(1);
-    const modeOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth
-    );
-    expect(modeOverflow).toBeLessThanOrEqual(1);
-  }
+  test('phone sheet at 390x844 fits all modes and blocked domains without horizontal overflow', async ({
+    page,
+  }) => {
+    for (const mode of ['all', 'rules', 'off'] as const) {
+      await page.goto(`${fixture}?mode=${mode}&sheet=1`);
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-touch-device',
+        'true'
+      );
+      await expect(
+        page.getByRole('button', { name: 'Change', exact: true })
+      ).toBeVisible();
+      const overviewOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(overviewOverflow).toBeLessThanOrEqual(1);
+
+      await page.getByRole('button', { name: 'Change', exact: true }).click();
+      await expect(page.getByText('Current', { exact: true })).toHaveCount(1);
+      const modeOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(modeOverflow).toBeLessThanOrEqual(1);
+    }
+  });
 });

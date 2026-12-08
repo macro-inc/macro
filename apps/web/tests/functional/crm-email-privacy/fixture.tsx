@@ -18,6 +18,8 @@ import { analytics } from '@app/lib/analytics/analytics';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { enableCrmSelectiveEmailContribution } from '@core/constant/featureFlags';
+import { DEFAULT_THEMES } from '@theme/constants';
+import { applyTheme } from '@theme/utils/themeUtils';
 import { ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -391,4 +393,13 @@ function CrmEmailPrivacyFixture() {
 }
 
 const root = document.getElementById('root');
-if (root) render(() => <CrmEmailPrivacyFixture />, root);
+if (root) {
+  document.documentElement.setAttribute(
+    'data-touch-device',
+    String(initialSheet)
+  );
+  const darkTheme =
+    DEFAULT_THEMES.find((theme) => theme.mode === 'dark') ?? DEFAULT_THEMES[0];
+  applyTheme(darkTheme.id);
+  render(() => <CrmEmailPrivacyFixture />, root);
+}
