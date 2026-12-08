@@ -158,7 +158,7 @@ impl ServerBuilder {
         }
         self.routes
             .add_service(health_service)
-            .add_service(reflection.build_v1()?);
+            .add_service(DrainingReflection(reflection.build_v1()?));
         Ok(RpcServer {
             routes: self.routes.routes().prepare(),
             health,
@@ -168,8 +168,9 @@ impl ServerBuilder {
     }
 }
 
-/// `grpc.health.v1`, its `Watch` streams ended at [`Draining`]: a watcher
-/// lasts as long as it wants, and a stop must not wait on it.
+/// `grpc.health.v1`, its `Watch` streams ended at [`Draining`] (a watcher
+/// lasts as long as it wants, and a stop must not wait on it) or at the
+/// caller's deadline.
 struct DrainingHealth(tonic_health::server::HealthService);
 
 // `#[async_trait]`: tonic-health's generated trait is declared with it.
@@ -192,11 +193,113 @@ impl tonic_health::pb::health_server::Health for DrainingHealth {
         request: tonic::Request<tonic_health::pb::HealthCheckRequest>,
     ) -> Result<tonic::Response<Self::WatchStream>, tonic::Status> {
         let draining = Draining::of(&request);
+        let deadline = crate::deadline::caller_deadline(&request);
         let statuses = self.0.watch(request).await?.into_inner();
-        let statuses = end_on_drain(statuses, draining, || {
+        let statuses = Box::pin(end_on_drain(statuses, draining, || {
             tonic::Status::unavailable("the server is stopping")
+        }));
+        let statuses = crate::deadline::bounded(statuses, deadline, || {
+            tonic::Status::deadline_exceeded("the caller's deadline passed")
         });
         Ok(tonic::Response::new(Box::pin(statuses)))
+    }
+}
+
+/// Reflection, its streams ended at [`Draining`]: a client (`grpcurl`,
+/// `grpcui`) keeps its stream open as long as it likes, and a stop must not
+/// wait on it. End both bodies because the reflection service reads the
+/// request in a separate task that can outlive the response stream.
+#[derive(Clone)]
+struct DrainingReflection<Inner>(Inner);
+
+impl<Inner: NamedService> NamedService for DrainingReflection<Inner> {
+    const NAME: &'static str = Inner::NAME;
+}
+
+impl<Inner> tower::Service<http::Request<tonic::body::Body>> for DrainingReflection<Inner>
+where
+    Inner: tower::Service<
+            http::Request<tonic::body::Body>,
+            Response = http::Response<tonic::body::Body>,
+            Error = Infallible,
+        >,
+    Inner::Future: Send + 'static,
+{
+    type Response = http::Response<tonic::body::Body>;
+    type Error = Infallible;
+    type Future =
+        std::pin::Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn poll_ready(
+        &mut self,
+        context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        self.0.poll_ready(context)
+    }
+
+    fn call(&mut self, request: http::Request<tonic::body::Body>) -> Self::Future {
+        let Some(Draining(token)) = request.extensions().get::<Draining>().cloned() else {
+            return Box::pin(self.0.call(request));
+        };
+        let request = request.map(|body| DrainingBody::wrap(body, token.clone(), false));
+        let answer = self.0.call(request);
+        Box::pin(async move {
+            let answer = answer.await?;
+            Ok(answer.map(|body| DrainingBody::wrap(body, token, true)))
+        })
+    }
+}
+
+/// Close the request body and send `UNAVAILABLE` on the response at drain.
+struct DrainingBody {
+    body: Option<tonic::body::Body>,
+    drained: std::pin::Pin<Box<tokio_util::sync::WaitForCancellationFutureOwned>>,
+    send_status: bool,
+}
+
+impl DrainingBody {
+    fn wrap(
+        body: tonic::body::Body,
+        token: CancellationToken,
+        send_status: bool,
+    ) -> tonic::body::Body {
+        tonic::body::Body::new(Self {
+            body: Some(body),
+            drained: Box::pin(token.cancelled_owned()),
+            send_status,
+        })
+    }
+}
+
+impl http_body::Body for DrainingBody {
+    type Data = bytes::Bytes;
+    type Error = tonic::Status;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<http_body::Frame<Self::Data>, Self::Error>>> {
+        use std::task::Poll;
+        if self.body.is_some() && self.drained.as_mut().poll(context).is_ready() {
+            self.body = None;
+            if self.send_status {
+                let mut trailers = http::HeaderMap::new();
+                let stopping = tonic::Status::unavailable("the server is stopping");
+                return Poll::Ready(Some(match stopping.add_header(&mut trailers) {
+                    Ok(()) => Ok(http_body::Frame::trailers(trailers)),
+                    Err(status) => Err(status),
+                }));
+            }
+        }
+        self.body.as_mut().map_or(Poll::Ready(None), |body| {
+            std::pin::Pin::new(body).poll_frame(context)
+        })
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.body
+            .as_ref()
+            .is_none_or(http_body::Body::is_end_stream)
     }
 }
 

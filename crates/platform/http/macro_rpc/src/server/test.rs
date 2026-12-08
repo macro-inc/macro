@@ -108,6 +108,73 @@ async fn shutdown_ends_a_health_watch_instead_of_waiting_on_it() {
     assert_eq!(ended.code(), tonic::Code::Unavailable);
 }
 
+#[tokio::test]
+async fn shutdown_ends_a_reflection_stream_instead_of_waiting_on_it() {
+    use tonic_reflection::pb::v1::server_reflection_client::ServerReflectionClient;
+    use tonic_reflection::pb::v1::server_reflection_request::MessageRequest;
+    use tonic_reflection::pb::v1::{ServerReflectionRequest, ServerReflectionResponse};
+
+    let server = ServerBuilder::new(ServerSettings::default())
+        .build()
+        .await
+        .unwrap();
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let mut reflection = ServerReflectionClient::new(connect(&server, &tasks, &shutdown).await);
+    let (requests, outgoing) = tokio::sync::mpsc::unbounded_channel();
+    requests
+        .send(ServerReflectionRequest {
+            host: String::new(),
+            message_request: Some(MessageRequest::ListServices(String::new())),
+        })
+        .unwrap();
+    let outgoing = futures::stream::poll_fn({
+        let mut outgoing = outgoing;
+        move |context| outgoing.poll_recv(context)
+    });
+    let mut answers = reflection
+        .server_reflection_info(outgoing)
+        .await
+        .unwrap()
+        .into_inner();
+    let first: Option<ServerReflectionResponse> = answers.message().await.unwrap();
+    assert!(first.is_some());
+
+    shutdown.cancel();
+    tasks.close();
+    tokio::time::timeout(Duration::from_secs(10), tasks.wait())
+        .await
+        .unwrap();
+
+    let ended = answers.message().await.unwrap_err();
+    assert_eq!(ended.code(), tonic::Code::Unavailable);
+    drop(requests);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_health_watch_ends_at_its_callers_deadline() {
+    let server = ServerBuilder::new(ServerSettings::default())
+        .build()
+        .await
+        .unwrap();
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let mut health = HealthClient::new(connect(&server, &tasks, &shutdown).await);
+    let mut watch = tonic::Request::new(HealthCheckRequest {
+        service: String::new(),
+    });
+    watch.set_timeout(Duration::from_secs(5));
+    let mut statuses = health.watch(watch).await.unwrap().into_inner();
+    assert_eq!(
+        statuses.message().await.unwrap().unwrap().status(),
+        ServingStatus::Serving
+    );
+
+    let ended = statuses.message().await.unwrap_err();
+
+    assert_eq!(ended.code(), tonic::Code::DeadlineExceeded);
+}
+
 #[test]
 fn a_persistent_accept_error_backs_off_and_one_connections_does_not() {
     let out_of_files = std::io::Error::from_raw_os_error(24);
