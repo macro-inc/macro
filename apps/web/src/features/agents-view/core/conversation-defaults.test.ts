@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  defaultModelChoice,
+  defaultModelLabel,
   isOnDefault,
   resolveConversationDefault,
   savedConversationDefault,
@@ -130,30 +132,149 @@ describe('isOnDefault', () => {
       isOnDefault(
         saved,
         { agentId: 'macro', model: 'chat-default' },
-        'chat-default'
+        'chat-default',
+        catalog.models
       )
     ).toBe(true);
     expect(
-      isOnDefault(saved, { agentId: 'macro', model: 'opus' }, 'chat-default')
+      isOnDefault(
+        saved,
+        { agentId: 'macro', model: 'opus' },
+        'chat-default',
+        catalog.models
+      )
     ).toBe(false);
     expect(
       isOnDefault(
         saved,
         { agentId: CODER, model: 'chat-default' },
-        'chat-default'
+        'chat-default',
+        catalog.models
+      )
+    ).toBe(false);
+  });
+
+  it('matches a channel default on the model the channel runs on now', () => {
+    const saved = { agentId: 'macro', model: 'channel:astra' };
+    const models = [
+      { id: 'openai/gpt-6-astra', name: 'GPT-6 Astra' },
+      { id: 'openai/gpt-6.1-astra', name: 'GPT-6.1 Astra' },
+    ];
+    expect(
+      isOnDefault(
+        saved,
+        { agentId: 'macro', model: 'openai/gpt-6.1-astra' },
+        undefined,
+        models
+      )
+    ).toBe(true);
+    expect(
+      isOnDefault(
+        saved,
+        { agentId: 'macro', model: 'openai/gpt-6-astra' },
+        undefined,
+        models
       )
     ).toBe(false);
   });
 });
 
+describe('a channel default', () => {
+  const astra = {
+    available: true,
+    models: [
+      { id: 'chat-default' },
+      { id: 'openai/gpt-6-astra', name: 'GPT-6 Astra' },
+      { id: 'openai/gpt-6.1-astra', name: 'GPT-6.1 Astra' },
+    ],
+  };
+  const base = {
+    agents: roster(true),
+    settling: false,
+    paidModels: ['anthropic/claude-opus-5-5'],
+    hasPaidAccess: true,
+  };
+
+  it('starts while the catalog has a member, and stays a channel until sent', () => {
+    const resolved = resolveConversationDefault({
+      ...base,
+      catalog: astra,
+      saved: { agentId: 'macro', model: 'channel:astra' },
+    });
+    expect(resolved?.model).toBe('channel:astra');
+    expect(resolved?.problem).toBeUndefined();
+  });
+
+  it('falls back once a complete catalog has no member of it', () => {
+    const resolved = resolveConversationDefault({
+      ...base,
+      catalog: { available: true, models: [{ id: 'chat-default' }] },
+      saved: { agentId: 'macro', model: 'channel:astra' },
+    });
+    expect(resolved?.model).toBeUndefined();
+    expect(resolved?.problem).toMatchObject({
+      kind: 'model-unavailable',
+      model: 'channel:astra',
+      needsPlan: false,
+    });
+  });
+
+  it('needs a plan when the channel is paid models only', () => {
+    const resolved = resolveConversationDefault({
+      ...base,
+      hasPaidAccess: false,
+      catalog: { available: true, models: [{ id: 'chat-default' }] },
+      saved: { agentId: 'macro', model: 'channel:opus' },
+    });
+    expect(resolved?.problem).toMatchObject({ needsPlan: true });
+  });
+
+  it('is what a pick of any model in the channel saves', () => {
+    expect(defaultModelChoice('openai/gpt-6-astra', astra.models)).toBe(
+      'channel:astra'
+    );
+    expect(defaultModelChoice('openai/gpt-6.1-astra', astra.models)).toBe(
+      'channel:astra'
+    );
+    expect(defaultModelChoice('channel:sol', [])).toBe('channel:sol');
+    expect(defaultModelChoice('chat-default', astra.models)).toBe(
+      'chat-default'
+    );
+  });
+
+  it('is named after the model it runs on now', () => {
+    expect(defaultModelLabel('channel:astra', astra.models)).toBe(
+      'GPT-6.1 Astra'
+    );
+    expect(defaultModelLabel('channel:astra', [])).toBe('Astra');
+  });
+});
+
 describe('savedConversationDefault', () => {
-  it('reads a default saved on a retired model as its replacement', () => {
-    expect(
-      savedConversationDefault(CODER, 'anthropic/claude-haiku-4-5')
-    ).toEqual({ agentId: CODER, model: 'anthropic/claude-haiku-5-5' });
+  it('reads a model id saved before channels as its channel', () => {
     expect(
       savedConversationDefault(CODER, 'anthropic/claude-opus-5-5')
-    ).toEqual({ agentId: CODER, model: 'anthropic/claude-opus-5-5' });
+    ).toEqual({ agentId: CODER, model: 'channel:opus' });
+    expect(savedConversationDefault(CODER, 'openai/gpt-6-astra')).toEqual({
+      agentId: CODER,
+      model: 'channel:astra',
+    });
+    expect(savedConversationDefault(CODER, 'channel:sol')).toEqual({
+      agentId: CODER,
+      model: 'channel:sol',
+    });
+    expect(savedConversationDefault(CODER, 'chat-default')).toEqual({
+      agentId: CODER,
+      model: 'chat-default',
+    });
+    // A retired model maps to its replacement first, then to that channel.
+    expect(savedConversationDefault(CODER, 'openai/gpt-5.6')).toEqual({
+      agentId: CODER,
+      model: 'channel:sol',
+    });
+    expect(savedConversationDefault(CODER, 'google/gemini-3.8-flash')).toEqual(
+      { agentId: CODER, model: 'channel:hydrogen' }
+    );
     expect(savedConversationDefault(CODER, null)).toEqual({
       agentId: CODER,
       model: undefined,

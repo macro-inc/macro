@@ -322,3 +322,179 @@ async fn two_teammates_send_receive_and_reply_and_removal_deletes_the_mailbox(po
     let (_, page) = call(routes, BEN, "GET", "/messages", Value::Null).await;
     assert_eq!(page["messages"], json!([]));
 }
+
+#[cfg(unix)]
+mod registration_cli {
+    use std::{env, fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+
+    use serde_json::json;
+
+    const WEBHOOK_CLI: &str = env!("CARGO_BIN_EXE_register_deadsimple_webhook");
+    const FAKE_DOPPLER: &str = r#"#!/bin/sh
+printf '%s\n' "$@" > "$FIXTURE_DOPPLER_CALL"
+printf '%s\n' "$FIXTURE_DOPPLER_JSON"
+"#;
+
+    fn executable(path: &Path, contents: &str) {
+        fs::write(path, contents).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    fn registration_command(dir: &Path) -> Command {
+        let mut command = Command::new(WEBHOOK_CLI);
+        // A PATH consisting only of the fixture directory prevents a real
+        // Doppler invocation even if the fixture is missing.
+        command
+            .env("PATH", dir)
+            .env("DOPPLER_TOKEN", "fixture-service-token")
+            .env("FIXTURE_DOPPLER_CALL", dir.join("called"))
+            .env_remove("DOPPLER_API_HOST")
+            .env_remove("DOPPLER_VERIFY_TLS")
+            .env_remove("OVERRIDE_DEAD_SIMPLE_API_URL")
+            .env_remove("OVERRIDE_EMAIL_SERVICE_URL");
+        command
+    }
+
+    #[test]
+    fn registration_cli_pins_doppler_transport_and_checks_returned_scope() {
+        let dir = tempfile::tempdir().unwrap();
+        executable(&dir.path().join("doppler"), FAKE_DOPPLER);
+
+        for (project, config, diagnostic) in [
+            ("other-project", "dev", "a different project or config"),
+            ("email-service", "prd", "a different project or config"),
+            ("email-service", "dev", "Invalid provider API key"),
+        ] {
+            let reply = json!({
+                "DOPPLER_PROJECT": {"computed": project},
+                "DOPPLER_CONFIG": {"computed": config},
+                "DEADSIMPLE_API_KEY": {"computed": "invalid\nfixture secret"},
+            });
+            let output = registration_command(dir.path())
+                .args(["--env", "dev"])
+                .env("FIXTURE_DOPPLER_JSON", reply.to_string())
+                .output()
+                .unwrap();
+
+            assert_eq!(output.status.code(), Some(1));
+            assert!(output.stdout.is_empty());
+            let stderr = String::from_utf8(output.stderr).unwrap();
+            assert!(stderr.contains(diagnostic), "{stderr}");
+            assert!(!stderr.contains("fixture secret"));
+            assert_eq!(
+                fs::read_to_string(dir.path().join("called"))
+                    .unwrap()
+                    .lines()
+                    .collect::<Vec<_>>(),
+                [
+                    "secrets",
+                    "get",
+                    "DOPPLER_PROJECT",
+                    "DOPPLER_CONFIG",
+                    "DEADSIMPLE_API_KEY",
+                    "--json",
+                    "--silent",
+                    "--no-check-version",
+                    "--api-host",
+                    "https://api.doppler.com",
+                    "--no-verify-tls=false",
+                    "--project",
+                    "email-service",
+                    "--config",
+                    "dev",
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn registration_cli_refuses_noncanonical_doppler_settings_before_spawn() {
+        let dir = tempfile::tempdir().unwrap();
+        executable(&dir.path().join("doppler"), FAKE_DOPPLER);
+
+        for (setting, value) in [
+            ("DOPPLER_API_HOST", "https://example.com"),
+            ("DOPPLER_VERIFY_TLS", "false"),
+        ] {
+            let output = registration_command(dir.path())
+                .args(["--env", "dev"])
+                .env(setting, value)
+                .output()
+                .unwrap();
+
+            assert_eq!(output.status.code(), Some(1));
+            assert!(output.stdout.is_empty());
+            assert!(String::from_utf8_lossy(&output.stderr).contains(setting));
+            assert!(!dir.path().join("called").exists());
+        }
+    }
+
+    #[test]
+    fn registration_cli_production_refusal_never_invokes_doppler() {
+        let dir = tempfile::tempdir().unwrap();
+        executable(&dir.path().join("doppler"), FAKE_DOPPLER);
+
+        let output = registration_command(dir.path())
+            .args(["--env", "prod", "--json"])
+            .output()
+            .unwrap();
+
+        assert_eq!(output.status.code(), Some(3));
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("Registration refused"));
+        assert!(!dir.path().join("called").exists());
+    }
+
+    #[test]
+    fn registration_cli_wrapper_forwards_flags_and_exit_status() {
+        let dir = tempfile::tempdir().unwrap();
+        executable(
+            &dir.path().join("cargo"),
+            "#!/bin/sh\nprintf '%s\\n' \"$SQLX_OFFLINE\" \"$@\"\nprintf '%s\\n' 'fixture diagnostic' >&2\nexit 3\n",
+        );
+        let wrapper = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../../tooling/scripts/register-deadsimple-webhook.sh");
+        assert!(
+            Command::new("bash")
+                .arg("-n")
+                .arg(&wrapper)
+                .status()
+                .unwrap()
+                .success()
+        );
+
+        let path = env::var_os("PATH").unwrap();
+        let fixture_path =
+            env::join_paths(std::iter::once(dir.path().to_owned()).chain(env::split_paths(&path)))
+                .unwrap();
+        let output = Command::new("bash")
+            .arg(wrapper)
+            .args(["prod", "--yes", "--json"])
+            .env("PATH", fixture_path)
+            .output()
+            .unwrap();
+
+        assert_eq!(output.status.code(), Some(3));
+        assert_eq!(output.stderr, b"fixture diagnostic\n");
+        assert_eq!(
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .lines()
+                .collect::<Vec<_>>(),
+            [
+                "true",
+                "run",
+                "--quiet",
+                "-p",
+                "agent_mailbox_cli",
+                "--bin",
+                "register_deadsimple_webhook",
+                "--",
+                "--env",
+                "prod",
+                "--yes",
+                "--json",
+            ]
+        );
+    }
+}

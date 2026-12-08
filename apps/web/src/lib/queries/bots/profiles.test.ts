@@ -9,7 +9,8 @@ vi.mock('@service-storage/client', () => ({
   },
 }));
 
-import { botProfileLoader } from './profiles';
+import { MACRO_CODER_BOT_ID } from '@core/constant/macroCoder';
+import { botProfileLoader, liveTeamBotId } from './profiles';
 
 const DEPLOY_BOT = '5f0c8a4e-2d1b-4c3a-9e7f-6a5b4c3d2e1f';
 const TRIAGE_BOT = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -134,5 +135,36 @@ describe('botProfileLoader', () => {
         result.status === 'rejected' ? result.reason.message : result.status
       )
     ).toEqual(['bot profiles unavailable', 'bot profiles unavailable']);
+  });
+});
+
+describe('liveTeamBotId', () => {
+  it('treats missing or whitespace-only triggered_via as a team bot lookup', () => {
+    expect(liveTeamBotId({ type: 'bot', id: DEPLOY_BOT, name: 'Old' })).toBe(
+      DEPLOY_BOT
+    );
+    expect(
+      liveTeamBotId({
+        type: 'bot',
+        id: DEPLOY_BOT,
+        name: 'Old',
+        triggered_via: '   ',
+      })
+    ).toBe(DEPLOY_BOT);
+  });
+
+  it('keeps non-blank MCP client labels and first-party bots off the live lookup', () => {
+    expect(
+      liveTeamBotId({
+        type: 'bot',
+        id: DEPLOY_BOT,
+        name: 'Old',
+        triggered_via: 'Claude Code',
+      })
+    ).toBe('');
+    expect(liveTeamBotId({ type: 'bot', id: MACRO_CODER_BOT_ID })).toBe('');
+    expect(liveTeamBotId({ type: 'user', id: 'macro|ada@example.com' })).toBe(
+      ''
+    );
   });
 });

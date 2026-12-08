@@ -19,6 +19,8 @@ pub mod company_domains;
 pub mod contact_emails;
 /// Set or remove a contact's LinkedIn profile.
 pub mod contact_linkedin;
+/// Read and replace contact phone numbers.
+pub mod contact_phones;
 pub mod set_contact_company;
 pub mod set_contact_email;
 /// Set the display name (`name`) on a `crm_contacts` row.
@@ -279,6 +281,11 @@ where
             put(set_contact_name::handler::<C, St, Eas, Auth>),
         )
         .route(
+            "/contacts/{contact_id}/phones",
+            put(contact_phones::set_handler::<C, St, Eas, Auth>)
+                .get(contact_phones::get_handler::<C, St, Eas, Auth>),
+        )
+        .route(
             "/contacts/{contact_id}/linkedin",
             put(contact_linkedin::set_handler::<C, St, Eas, Auth>)
                 .delete(contact_linkedin::remove_handler::<C, St, Eas, Auth>),
@@ -366,6 +373,12 @@ impl IntoResponse for CrmHttpError {
                 StatusCode::FORBIDDEN,
                 Json(ErrorResponse {
                     message: "thread exclusions are not available".into(),
+                }),
+            ),
+            CrmError::ContactPhonesUnavailable => (
+                StatusCode::FORBIDDEN,
+                Json(ErrorResponse {
+                    message: "phone numbers are not available".into(),
                 }),
             ),
             CrmError::SelectiveEmailUnavailable => (

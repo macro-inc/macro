@@ -24,6 +24,11 @@ import type {
   SplitContent,
 } from '@components/app/split-layout/layoutManager';
 import type { PromptSubmitSurface } from '@core/agent-session/prompt-telemetry';
+import {
+  isChannelRef,
+  resolveSelection,
+  selectionChannel,
+} from '@core/component/AI/constant/model-channels';
 import { useChatInputContext } from '@core/component/AI/context';
 import type { ItemMention } from '@core/component/LexicalMarkdown/plugins';
 import { toast } from '@core/component/Toast/Toast';
@@ -216,17 +221,28 @@ export function createInputActions(
       message ? people.destinations : person,
       !message
     );
-  /** The default's model, unless a complete catalog no longer offers it. */
-  const defaultModel = () => {
+  /** The default's model choice, unless a complete catalog no longer offers it. */
+  const defaultChoice = () => {
     const model = fields().botId ? undefined : chatDefault()?.model;
     if (!model) return;
+    const resolved = resolveSelection(model, catalog.models());
     const retired =
       catalog.available() &&
-      !catalog.models().some((option) => option.id === model);
+      !catalog.models().some((option) => option.id === resolved);
     return retired ? undefined : model;
   };
+  /** What the draft starts on: its own pick, else the default; a channel as picked. */
+  const choice = () => fields().model || defaultChoice() || undefined;
+  // The session starts on a channel's newest model.
   const model = () =>
-    fields().model || defaultModel() || (catalog.currentModel() ?? '');
+    resolveSelection(choice(), catalog.models()) ??
+    catalog.currentModel() ??
+    '';
+  /** The channel the sent model came from, only when it resolved to one. */
+  const sentChannel = () =>
+    resolveSelection(choice(), catalog.models())
+      ? selectionChannel(choice())
+      : undefined;
   const attachmentCount = () => chat.attachments.attached().length;
   const validateEmailDraft: InputCapabilities['validateEmailDraft'] = (
     input
@@ -293,6 +309,20 @@ export function createInputActions(
     if (input.intent === 'message') return validateMessage(input.fields);
     if (input.intent === 'ai' && selectedAgent()?.unavailableReason)
       return selectedAgent()?.unavailableReason;
+    // A channel runs on its newest model in the agent's list. Without the
+    // list, the session would start on the agent's saved default instead.
+    // A default's channel the loaded list no longer has falls back instead.
+    const picked = input.fields.model || undefined;
+    const fromDefault =
+      picked || input.fields.botId ? undefined : chatDefault()?.model;
+    const unresolved = (selection: string | undefined) =>
+      isChannelRef(selection) && !resolveSelection(selection, catalog.models());
+    if (
+      input.intent === 'ai' &&
+      (unresolved(picked) ||
+        (!catalog.available() && unresolved(fromDefault)))
+    )
+      return catalog.pending() ? 'Loading models' : 'Could not load models';
   };
   const emailDrafts = new Map<string, SubmissionDraft>();
   // Each submission saves into one draft and keeps it until the submission
@@ -384,6 +414,7 @@ export function createInputActions(
           prompt,
           botId: agent?.botId,
           modelOverride: model() || undefined,
+          modelChannel: sentChannel(),
           modelFallback: catalog.pending(),
           userId: userId,
           submitSurface: host.submitSurface ?? 'other',
@@ -582,7 +613,7 @@ export function createInputActions(
     roster: roster.roster,
     rosterLoading: roster.loading,
     aiAgent: selectedAgent,
-    aiModel: () => fields().model || defaultModel() || undefined,
+    aiModel: choice,
     connectAgent: (agent: RosterAgent) => {
       if (agent.harness === 'cursor') openSettings('Harness');
     },

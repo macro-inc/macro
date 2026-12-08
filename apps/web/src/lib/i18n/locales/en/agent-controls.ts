@@ -72,4 +72,6 @@ export default {
   defaultsReset: 'Reset',
   defaultsPickerChat: 'Default model or agent for chat',
   defaultsPickerCode: 'Default model or agent for code',
+  loadingModels: 'Loading models',
+  modelsUnavailable: 'Could not load models',
 };

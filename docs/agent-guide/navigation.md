@@ -50,6 +50,12 @@ and each tab keeps its own instance, scroll, and history. Within one tab an
 entity still has one split: opening it again focuses that split, while
 Cmd+click or **Open in new tab** on it opens another instance in a new tab.
 
+Deleting a project, document, or task removes it from Back and Forward in
+parked tabs as well as the active tab. A parked split currently showing the
+deleted item returns to its preceding page, or its list when nothing came
+before it; it stays in its tab. The active tab and its focus stay unchanged.
+Browser Back and Forward also skip the deleted item.
+
 Reference captures (browser fixture with the desktop gates forced):
 [a three-split tab beside a second tab](media/desktop-tabs/three-split-tab.png)
 and [tabs restored after a reload](media/desktop-tabs/restored-tabs.png).
@@ -445,7 +451,7 @@ cleared; a late cache answer still joins them. A picked
 category narrows the request with its `type:` names before the service's page
 limit (All asks for every kind; People and Projects don't ask), and nothing is
 asked with the search service off or for text it doesn't search (quotes alone). Selecting a
-project opens its overview; Shift-selection opens a new split. The global Create menu also offers `Project` (C, then P), including
+project opens its overview; Shift-selection opens a new split. The global Create menu also offers `Project` (C, then P with search mode off), including
 the full mobile Create sheet. Project opens the same popover host as task creation: a dialog
 on desktop and a bottom drawer on touch. It keeps focus in the project-name
 input, and `Continue editing in split` transfers the current draft. Existing
@@ -1225,11 +1231,10 @@ the default; the preference persists across opens. Search filters both Recents
 and categories; a recent choice appears only under Recents, not again in its
 category. Up/Down moves through the displayed order and scrolls the selected row into view; Left/Right
 edits the search input. Enter creates the selected item, Shift+Enter opens it in a
-new split where supported, and Escape closes the launcher. The first key after
-the **C** shortcut runs its entity shortcut in either mode, so **C then E**
-creates an email even with search on; after that key, and whenever the launcher
-was opened another way, typing in search mode only searches. Switching modes
-preserves selection and dimensions.
+new split where supported, and Escape closes the launcher. Typing in search mode
+never runs an entity shortcut, including the first key after **C**: **C then E**
+types `e` with search on and creates an email only with search off. Switching
+modes preserves selection and dimensions.
 
 The detailed layout replaces the old desktop launcher, including the onboarding
 Create lesson. The PostHog flag `enable-carousel-create-menu` opts into the
@@ -2193,7 +2198,8 @@ restart rules still apply.
   navigation keys and `g` sequences included); `?` again closes it. Only the
   key opens it: the command menu does not list it, since run from there it
   would describe the menu. A view's `g` letters are listed under that view.
-- `c` then `d`/`t`/`e`/`m`/`a` — create doc / task / email / channel / AI chat.
+- `c` then `d`/`t`/`e`/`g`/`a` — create doc / task / email / channel / agent,
+  with the create menu's search mode off (with it on, the letter types into the search).
   Single-letter shortcuts only work when no editor has focus; press `Escape` first.
 - `/` — search everything, from every view including Email. `j`/`k` — move in
   lists. `e` — mark done.

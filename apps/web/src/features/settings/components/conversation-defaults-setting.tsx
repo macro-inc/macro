@@ -1,6 +1,8 @@
 import { kindForMode } from '@app/features/agents-view/core/agent-kind';
 import {
   type ConversationDefaultProblem,
+  defaultModelChoice,
+  defaultModelLabel,
   resolveConversationDefault,
 } from '@app/features/agents-view/core/conversation-defaults';
 import type { AgentsMode } from '@app/features/agents-view/core/mode';
@@ -18,7 +20,6 @@ import { AgentModelPicker } from '@app/features/agents-view/views/agent-model-pi
 import { t } from '@app/lib/i18n';
 import { useHasPaidAccess } from '@core/auth/license';
 import { PAID_MODELS } from '@core/component/AI/constant';
-import { catalogModelLabel } from '@core/component/AI/constant/model-label';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button } from '@ui';
@@ -34,8 +35,10 @@ type Hosts = {
  * Settings › Agents › Defaults: the model or agent new conversations start
  * with, per composer mode. The composer's own selector picks either a model
  * (on Macro, or on the row's agent) or an agent (which fixes the runtime it
- * runs on). Saves on pick; the composer still lets a conversation switch
- * without changing it.
+ * runs on). A model is saved as its release channel, so the default
+ * follows the line's newest release; the picker leads with the channels.
+ * Saves on pick; the composer still lets a conversation switch without
+ * changing it.
  */
 export function ConversationDefaultsSetting(props: Hosts) {
   const roster = createAgentRosterSource();
@@ -106,7 +109,7 @@ function DefaultRow(
       return t('agentControls.defaultAgentMissing');
     if (problem.kind === 'agent-unavailable')
       return problem.agent.unavailableReason ?? '';
-    const model = catalogModelLabel(problem.model, catalog.models());
+    const model = defaultModelLabel(problem.model, catalog.models());
     return problem.needsPlan
       ? t('agentControls.defaultModelNeedsPlan', { model })
       : t('agentControls.defaultModelRetired', { model });
@@ -114,9 +117,15 @@ function DefaultRow(
 
   const save = async (agent: RosterAgent | undefined, model?: string) => {
     try {
+      // Picking only an agent saves its own default, which then follows it.
+      // A model is saved as its channel, so the default follows the
+      // channel's newest release.
+      const known = agent?.id === savedAgent()?.id ? catalog.models() : [];
       const value = agent
-        ? // Picking only an agent saves its own default, which then follows it.
-          { agentId: agent.id, model }
+        ? {
+            agentId: agent.id,
+            model: model ? defaultModelChoice(model, known) : undefined,
+          }
         : undefined;
       if (!(await props.defaults.save(props.mode, value))) return;
       toast.success(t('agentControls.defaultUpdated'));

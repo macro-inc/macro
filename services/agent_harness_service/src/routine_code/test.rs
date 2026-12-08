@@ -334,6 +334,7 @@ impl RoutineCredentials for SignedTokens {
                 routine_id: Some(routine_id),
                 routine_run: None,
                 agent_scope: scope.map(|scope| scope.as_str().to_owned()),
+                artifact_id: None,
             },
         )
     }

@@ -36,6 +36,7 @@ fn channel_message() -> ChannelMessagePostedMetadata {
 
 fn posted(parent: MessageParent, thread_id: Option<Uuid>) -> MessagePostedMetadata {
     MessagePostedMetadata {
+        silent: false,
         parent,
         message_id: Uuid::from_u128(2),
         thread_id,
@@ -148,6 +149,7 @@ fn parent_aware_events_name_their_parent_and_are_new_variants() {
 #[test]
 fn task_assignment_round_trips_and_opens_on_its_discussion() {
     let message = MessagePostedMetadata {
+        silent: false,
         content: "Complete the assigned task".to_owned(),
         ..posted(document(), None)
     };
@@ -454,6 +456,7 @@ fn a_mention_is_attributed_to_whoever_posted_it() {
     let by_agent = NewAgentSessionEvent::Mentioned(AgentMentionedEvent {
         bot_id: BotId::TEST_A,
         message: MessagePostedMetadata {
+            silent: false,
             sender: ChannelSender::new_from_bot(BotId::TEST_B),
             triggered_by: Some(user.as_ref().to_owned()),
             ..message.clone()
@@ -475,6 +478,7 @@ fn a_mention_is_attributed_to_whoever_posted_it() {
     let unprompted = NewAgentSessionEvent::Mentioned(AgentMentionedEvent {
         bot_id: BotId::TEST_A,
         message: MessagePostedMetadata {
+            silent: false,
             sender: ChannelSender::new_from_bot(BotId::TEST_B),
             triggered_by: None,
             ..message
