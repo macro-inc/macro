@@ -35,14 +35,21 @@ export function SettingsSidebar(props: {
   let root: HTMLDivElement | undefined;
   const closeOverlay = () => {
     if (!shell.aside.isOverlay()) return;
+    const overlay = root?.closest<HTMLElement>('[data-view-shell-aside]');
     const panel = root?.closest<HTMLElement>('[data-settings-panel]');
     shell.aside.collapse();
-    // Unmounting or making the overlay inert drops focus to document.body;
-    // return focus to the settings panel unless selection focused a target.
+    // Unmounting or making the overlay inert drops focus to document.body
+    // (immediately under reduced motion, or after the exit animation); move
+    // focus to the panel unless selection focused a target outside the overlay.
     queueMicrotask(() => {
       if (!panel?.isConnected) return;
       const active = document.activeElement;
-      if (!active || active === document.body || !panel.contains(active)) {
+      if (
+        !active ||
+        active === document.body ||
+        !panel.contains(active) ||
+        overlay?.contains(active)
+      ) {
         panel.focus({ preventScroll: true });
       }
     });

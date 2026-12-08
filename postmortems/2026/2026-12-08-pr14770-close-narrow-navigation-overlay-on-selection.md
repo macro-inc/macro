@@ -6,9 +6,13 @@ area: "settings"
 crates:
   - "web"
 paths:
-  - "apps/web/src/features/settings/components/settings-sidebar.test.tsx"
   - "apps/web/src/features/settings/components/settings-sidebar.tsx"
   - "apps/web/tests/email-e2e/full-stack-crm.spec.ts"
+  - "apps/web/tests/functional/settings-navigation.spec.ts"
+  - "apps/web/tests/functional/settings-navigation/fixture.tsx"
+  - "apps/web/tests/functional/settings-navigation/index.html"
+  - "apps/web/tests/functional/vite.config.ts"
+  - "apps/web/tests/ui/i18n/menus.tsx"
   - "docs/agent-guide/settings.md"
 severity: user-facing
 source: written
@@ -36,7 +40,7 @@ Phone-width full-stack CRM excluded-domain cases in `apps/web/tests/email-e2e/fu
 
 ## Prevention
 
-Added unmocked `ViewShell` + `SettingsSidebar` + `SettingsSearchTarget` tests in `apps/web/src/features/settings/components/settings-sidebar.test.tsx` (which fail before the fix) and a backdrop-gone assertion in `apps/web/tests/email-e2e/full-stack-crm.spec.ts`.
+Added CI-wired Chromium Playwright tests in `apps/web/tests/functional/settings-navigation.spec.ts` covering narrow search selection, pointer (normal and reduced motion) and keyboard section selection, focus retention, and wide docked behavior, wrapped `apps/web/tests/ui/i18n/menus.tsx` in the real `ViewShell.Root` composition, and added a backdrop-gone assertion in `apps/web/tests/email-e2e/full-stack-crm.spec.ts`.
 
 ## Prior art
 
