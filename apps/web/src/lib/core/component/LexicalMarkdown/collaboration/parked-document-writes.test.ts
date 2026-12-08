@@ -57,7 +57,8 @@ function editorStateOf(manager: Manager): SerializedEditorState {
 }
 
 const settle = async () => {
-  for (let i = 0; i < 5; i += 1) await new Promise(queueMicrotask);
+  for (let i = 0; i < 5; i += 1)
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
 };
 
 /** An editor wired to its Loro manager as CollabProvider wires them. */
