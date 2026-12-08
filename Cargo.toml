@@ -208,7 +208,6 @@ members = [
   "crates/calendar/calendar_scheduling/inbound",
   "crates/calendar/calendar_scheduling/outbound",
   "crates/clients/services/computer_wake_client",
-  "crates/clients/services/connect_client",
   "crates/clients/services/firecracker_host_api",
   "crates/clients/vendors/gmail_client",
   "crates/clients/vendors/loops_client",
@@ -1150,7 +1149,6 @@ computer_screen_core = { path = "crates/ai/teammates/computer_screen/core", defa
 computer_screen_outbound = { path = "crates/ai/teammates/computer_screen/outbound", default-features = false }
 computer_types = { path = "crates/types/models/computer_types" }
 computer_wake_client = { path = "crates/clients/services/computer_wake_client" }
-connect_client = { path = "crates/clients/services/connect_client" }
 connection_core = { path = "crates/comms/connection/core", default-features = false }
 connection_gateway = { path = "services/connection_gateway_service" }
 connection_gateway_client = { path = "crates/clients/services/connection_gateway_client" }

@@ -387,8 +387,7 @@ At desktop and phone widths, verify scrolling over the cards moves the page,
 the last row remains reachable, and Continue stays fully visible after searching.
 
 GitHub connects like any other tool: the server answers how (the Macro
-GitHub account link through `/app/connect/github`, or Macro Connect's consent
-page for someone on Connect), and the tile reads **Connected** only when the
+GitHub account link through `/app/connect/github`), and the tile reads **Connected** only when the
 server says GitHub is. Once it is, a **Configure GitHub repositories** action
 opens native GitHub App installation; repository access must not be inferred
 from the connection. No catalog GitHub card is offered. The same setup remains

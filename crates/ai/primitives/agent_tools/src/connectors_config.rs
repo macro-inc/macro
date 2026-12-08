@@ -7,9 +7,7 @@ use macro_env::Environment;
 use macro_env_var::maybe_env_var;
 use secretsmanager_client::{SecretManager, SecretsManager};
 use {
-    connectors_outbound::composition::AesKey, connectors_outbound::composition::ConnectConfig,
-    connectors_outbound::composition::ConnectorsConfig,
-    connectors_outbound::composition::FeatureFlagsConfig,
+    connectors_outbound::composition::AesKey, connectors_outbound::composition::ConnectorsConfig,
     connectors_outbound::composition::OAuthClientMetadata,
     connectors_outbound::composition::PIPEDREAM_DEFAULT_API_URL,
     connectors_outbound::composition::PIPEDREAM_DEFAULT_MCP_URL,
@@ -35,17 +33,8 @@ maybe_env_var! {
         PipedreamApiUrl,
         /// Base URL of the Pipedream MCP server.
         PipedreamMcpUrl,
-        /// Macro's customer key for the Macro Connect API.
-        ConnectCustomerKey,
-        /// PostHog project token.
-        PosthogApiKey,
-        /// Regional PostHog origin; defaults to the US origin.
-        PosthogHost,
     }
 }
-
-/// PostHog's US ingestion origin, used when `POSTHOG_HOST` is unset.
-const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
 /// The connectors configuration of a host that reads the shared AI-tools
 /// environment, or `None` without the MCP credentials key (no connectors on
@@ -102,11 +91,6 @@ pub async fn connectors_config_from_env(
         mcp_oauth_client: mcp_oauth_client()?,
         mcp_pre_registered: pre_registered_providers(),
         pipedream,
-        connect: connect_config(value!(connect_customer_key).as_deref())?,
-        feature_flags: feature_flags_config(
-            value!(posthog_api_key).as_deref(),
-            value!(posthog_host).as_deref(),
-        ),
     }))
 }
 
@@ -163,30 +147,6 @@ pub fn pipedream_settings(
     })
 }
 
-/// Macro Connect for `customer_key`, or `None` without a key (Connect off).
-/// Connect sends consent back to the cognition service's callback page,
-/// whichever host builds it.
-pub fn connect_config(customer_key: Option<&str>) -> anyhow::Result<Option<ConnectConfig>> {
-    let Some(customer_key) = customer_key.filter(|key| !key.trim().is_empty()) else {
-        return Ok(None);
-    };
-    Ok(Some(ConnectConfig {
-        api_url: service_urls::ConnectApiUrl::new()?.to_string(),
-        customer_key: customer_key.to_owned(),
-        callback_url: connect_callback_url()?,
-    }))
-}
-
-/// Where Macro Connect sends the browser after consent.
-fn connect_callback_url() -> anyhow::Result<url::Url> {
-    let public_url = service_urls::CognitionPublicUrl::new()?;
-    url::Url::parse(&format!(
-        "{}/pipedream/mcp/connect/callback",
-        public_url.as_str().trim_end_matches('/')
-    ))
-    .context("Connect callback is not a URL")
-}
-
 /// The OAuth client Macro signs in to users' MCP servers as: its metadata
 /// document and callback are served by cognition's public origin.
 pub fn mcp_oauth_client() -> anyhow::Result<OAuthClientMetadata> {
@@ -210,21 +170,5 @@ pub fn pre_registered_providers() -> PreRegisteredProviders {
     PreRegisteredProviders::from_env().unwrap_or_else(|error| {
         tracing::info!(error = ?error, "pre-registered MCP providers are not configured on this host");
         PreRegisteredProviders::empty()
-    })
-}
-
-/// The PostHog project the rollout flag is read from, or `None` without a
-/// project token: nobody is on Macro Connect.
-pub fn feature_flags_config(
-    api_key: Option<&str>,
-    host: Option<&str>,
-) -> Option<FeatureFlagsConfig> {
-    let api_key = api_key.filter(|key| !key.trim().is_empty())?;
-    Some(FeatureFlagsConfig {
-        host: host
-            .filter(|host| !host.trim().is_empty())
-            .unwrap_or(DEFAULT_POSTHOG_HOST)
-            .to_owned(),
-        api_key: api_key.to_owned(),
     })
 }
