@@ -1,0 +1,151 @@
+apps/web/src/lib/service-clients/service-notification/generated/schemas/index.ts
+  s_46b25d283ea5d8::t_7c25354d81cb77 198-199,325,328
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEvent.ts
+  s_46b25d283ea5d8::t_e348ee88e71d36 8,97-98
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEventOneOfEightone.ts
+  s_46b25d283ea5d8::t_c6eebd4ed92e49 1-20
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEventOneOfEightoneTag.ts
+  s_46b25d283ea5d8::t_9efef7e36fbb21 1-14
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEventOneOfSevenfive.ts
+  s_46b25d283ea5d8::t_5c6d94d4f57236 7,11-12,15-17
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEventOneOfSevenfiveTag.ts
+  s_46b25d283ea5d8::t_42950a4fa5009c 13
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEventOneOfSevennine.ts
+  s_46b25d283ea5d8::t_cd7d4e4dfbdccf 9,12-13,16-18
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEventOneOfSevennineTag.ts
+  s_46b25d283ea5d8::t_205a1e313f5528 13
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEventOneOfSevenseven.ts
+  s_46b25d283ea5d8::t_cdf9dd369ff726 7,11-12,15-17
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEventOneOfSevensevenTag.ts
+  s_46b25d283ea5d8::t_5fa2dbd5012cb1 13
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEventOneOfSeventhree.ts
+  s_46b25d283ea5d8::t_6048ba09ef6f2b 7,9,12-13,16-18
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEventOneOfSeventhreeTag.ts
+  s_46b25d283ea5d8::t_09fe7ce900855f 13
+apps/web/src/lib/service-clients/service-notification/generated/schemas/routineNotStartedReason.ts
+  s_46b25d283ea5d8::t_95853144edab3f 1-22
+apps/web/src/lib/service-clients/service-notification/generated/schemas/routineRunsNotStartedMetadata.ts
+  s_46b25d283ea5d8::t_110eb57b31b894 1-24
+apps/web/src/lib/service-clients/service-notification/generated/zod.ts
+  s_46b25d283ea5d8::t_a6a942a9f11624 2889-2923,5381-5415,7823-7857,10186-10218
+apps/web/src/lib/service-clients/service-notification/openapi.json
+  s_46b25d283ea5d8::t_88889fc319fa7d 4029-4043,4534-4544,4577-4601
+apps/web/src/lib/service-clients/service-scheduled-action/generated/client.ts
+  s_46b25d283ea5d8::t_b8a2641ea98fd2 14,50,1771,1967-2034
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/actionConfiguration.ts
+  s_46b25d283ea5d8::t_2ccb2daa293cc9 11,25-27
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/actionConfigurationUpdate.ts
+  s_46b25d283ea5d8::t_378eea9031ea1a 14,27-29
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/automatedRuns.ts
+  s_46b25d283ea5d8::t_af0e0944e690c9 1-15
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/automatedRunsOneOf.ts
+  s_46b25d283ea5d8::t_afae8980e446d6 1-21
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/automatedRunsOneOfKind.ts
+  s_46b25d283ea5d8::t_557f216a852b60 1-15
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/automatedRunsOneOfThree.ts
+  s_46b25d283ea5d8::t_b90eb59e18bad2 1-15
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/automatedRunsOneOfThreeKind.ts
+  s_46b25d283ea5d8::t_f9f7c9c0585708 1-15
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/blockReason.ts
+  s_46b25d283ea5d8::t_47f111a2086a13 1-21
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/blockedRun.ts
+  s_46b25d283ea5d8::t_f59e0d3d5a8162 1-41
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/blockedRunCausedBy.ts
+  s_46b25d283ea5d8::t_817abeec2bc62c 1-10
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/blockedRunEntityId.ts
+  s_46b25d283ea5d8::t_51383f752e8908 1-12
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/blockedRunEvent.ts
+  s_46b25d283ea5d8::t_14ce6b595b0c47 1-12
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/blockedRunLimit.ts
+  s_46b25d283ea5d8::t_aa83b2e1de4981 1-13
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/cascadeRefusedBody.ts
+  s_46b25d283ea5d8::t_254d75ea661a5d 1-25
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/cascadeRefusedCode.ts
+  s_46b25d283ea5d8::t_b7906f339ddea7 1-19
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/cascadeRunOutcome.ts
+  s_46b25d283ea5d8::t_31872077ac8973 1-23
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/cascadeRunResponse.ts
+  s_46b25d283ea5d8::t_36c71db15a068f 1-15
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/cascadeRunResponseAllOf.ts
+  s_46b25d283ea5d8::t_e347693bce439d 1-38
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/cascadeRunResponseAllOfEventId.ts
+  s_46b25d283ea5d8::t_e3627fc33e4265 1-12
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/cascadeRunRoutine.ts
+  s_46b25d283ea5d8::t_71000925ac5266 1-27
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/cascadeRunRoutineOwner.ts
+  s_46b25d283ea5d8::t_2659e3b7aea9ae 1-13
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/cascadeRunRoutineRoutineName.ts
+  s_46b25d283ea5d8::t_62bb864d517eaf 1-12
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/cascadeRunRoutineRunId.ts
+  s_46b25d283ea5d8::t_55a69402e28739 1-12
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/cascadeVia.ts
+  s_46b25d283ea5d8::t_210d33a3c6fde3 1-19
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/causedBy.ts
+  s_46b25d283ea5d8::t_794b3bb78b30f6 1-17
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/executionResult.ts
+  s_46b25d283ea5d8::t_a2d5f030d9658a 8,21
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/executionResultBlocked.ts
+  s_46b25d283ea5d8::t_940fe6d3514d08 1-10
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/index.ts
+  s_46b25d283ea5d8::t_e601a83fdc7943 45-66,71,157,305-306,308,316-323
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runCascade.ts
+  s_46b25d283ea5d8::t_3462b3e42777d3 1-21
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runCascadeResponse.ts
+  s_46b25d283ea5d8::t_c0dd4e6096dc9e 1-24
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runInfo.ts
+  s_46b25d283ea5d8::t_db0180c365be87 8,21
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runInfoCascade.ts
+  s_46b25d283ea5d8::t_1056ab7f934352 1-10
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runStart.ts
+  s_46b25d283ea5d8::t_9b05e35a5266ff 9-10,15
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runStartOneOf.ts
+  s_46b25d283ea5d8::t_612e65789b3ae7 8,15
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runStartOneOfCausedBy.ts
+  s_46b25d283ea5d8::t_da5af4dd387778 1-10
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runStartOneOfEight.ts
+  s_46b25d283ea5d8::t_2ea9d28904dd72 8-9,14,17-18
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runStartOneOfEightCausedBy.ts
+  s_46b25d283ea5d8::t_a1b1c341aa2f58 1-10
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runStartOneOfEightKind.ts
+  s_46b25d283ea5d8::t_811a1898f21978 9-10,13
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runStartOneOfFour.ts
+  s_46b25d283ea5d8::t_b52103c70565ba 8-10,15-16,18,21
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runStartOneOfFourCausedBy.ts
+  s_46b25d283ea5d8::t_10bdda2000b53f 1-10
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runStartOneOfFourEntityId.ts
+  s_46b25d283ea5d8::t_4abf0b6400de40 12
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/runStartOneOfFourKind.ts
+  s_46b25d283ea5d8::t_5542bc1048134a 9-10,13
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/scheduledAction.ts
+  s_46b25d283ea5d8::t_211af580bf62af 11,26-28
+apps/web/src/lib/service-clients/service-scheduled-action/openapi.json
+  s_46b25d283ea5d8::t_45812965dabe2b 210,756,1705,1707,1709,1891-1959,3703-3706,3742-3745,4073-4316,4415-4431,5440-5450,7107-7147,7158-7168,7219-7229,7249-7259,7283-7293,7436-7439
+apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts
+  s_f12e51ff953b44::t_46b75478291ab5 5291,5364,5414,5465,5518,5571,5624,5668,5712,5765,5818,5871,5920,5973,6045,6098,6142,6191,6235,6293,6346,6390,6444,6497,6550,6603,6647,6691,6744,6797,6850,6899,6952,7024,7077,7121,7170,7214,7272,7325,7369,7468,7521,7574,7627,7671,7715,7768,7821,7874,7923,7976,8048,8101,8145,8194,8238,8296,8349,8393,8835,9103,9156,9209,9262,9306,9350,9403,9456,9509,9558,9611,9683,9736,9780,9829,9873,9931,9984,10028,10086,10139,10192,10245,10289,10333,10386,10439,10492,10541,10594,10666,10719,10763,10812,10856,10914,10967,11011,11069,11122,11175,11228,11272,11316,11369,11422,11475,11524,11577,11649,11702,11746,11795,11839,11897,11950,11994,12052,12105,12158,12211,12255,12299,12352,12405,12458,12507,12560,12632,12685,12729,12778,12822,12880,12933,12977,13035,13088,13141,13194,13238,13282,13335,13388,13441,13490,13543,13615,13668,13712,13761,13805,13863,13916,13960,14018,14071,14124,14177,14221,14265,14318,14371,14424,14473,14526,14598,14651,14695,14744,14788,14846,14899,14943,15001,15054,15107,15160,15204,15248,15301,15354,15407,15456,15509,15581,15634,15678,15727,15771,15829,15882,15926,16326,16389,16453,16512,16779,16843,16930,16989,17054,17107,17160,17213,17257,17301,17354,17407,17460,17509,17562,17634,17687,17731,17780,17824,17882,17935,17979,18036,18089,18142,18195,18239,18283,18336,18389,18442,18491,18544,18616,18669,18713,18762,18806,18864,18917,18961,19136,19189,19242,19295,19339,19383,19436,19489,19542,19591,19644,19716,19769,19813,19862,19906,19964,20017,20061,20119,20172,20225,20278,20322,20366,20419,20472,20525,20574,20627,20699,20752,20796,20845,20889,20947,21000,21044,21102,21155,21208,21261,21305,21349,21402,21455,21508,21557,21610,21682,21735,21779,21828,21872,21930,21983,22027,22085,22138,22191,22244,22288,22332,22385,22438,22491,22540,22593,22665,22718,22762,22811,22855,22913,22966,23010,23068,23121,23174,23227,23271,23315,23368,23421,23474,23523,23576,23648,23701,23745,23794,23838,23896,23949,23993,24051,24104,24157,24210,24254,24298,24351,24404,24457,24506,24559,24631,24684,24728,24777,24821,24879,24932,24976,25034,25087,25140,25193,25237,25281,25334,25387,25440,25489,25542,25614,25667,25711,25760,25804,25862,25915,25959,26018,26071,26124,26177,26221,26265,26318,26371,26424,26473,26526,26598,26651,26695,26744,26788,26846,26899,26943,27525,27578,27631,27684,27728,27772,27825,27878,27931,27980,28033,28105,28158,28202,28251,28295,28353,28406,28450,29013,29213,29424,29636,29866,30073,30280,30351,30395,31343,31396,31449,31502,31546,31590,31643,31696,31749,31798,31851,31923,31976,32020,32069,32113,32171,32224,32268,32325,32378,32431,32484,32528,32572,32625,32678,32731,32780,32833,32905,32958,33002,33051,33095,33153,33206,33250,33303,33356,33409,33462,33506,33550,33603,33656,33709,33758,33811,33883,33936,33980,34029,34073,34131,34184,34228,34281,34334,34387,34440,34484,34528,34581,34634,34687,34736,34789,34861,34914,34958,35007,35051,35109,35162,35206,35579,35632,35685,35738,35782,35826,35879,35932,35985,36034,36087,36164,36217,36261,36310,36354,36412,36465,36509,36561,36614,36667,36720,36764,36808,36861,36914,36967,37016,37069,37141,37194,37238,37287,37331,37389,37442,37486,37538,37591,37644,37697,37741,37785,37838,37891,37944,37993,38046,38118,38171,38215,38264,38308,38366,38419,38463,38544,38598,38652,38706,38751,38796,38850,38904,38958,39008,39062,39135,39189,39234,39284,39329,39388,39442,39487,39747,39801,39855,39909,39954,39999,40053,40107,40161,40211,40265,40338,40392,40437,40487,40532,40591,40645,40690,40950,40995,41040,41085,41130,41175,41220,41265,41310,41355,41400,41445,41490,41535,41580,41625,41670,41715,41760,41938,42022-42023,42069,42151-42152,42198,43110,43154,43198,43242,43286,43330,43374,43418,43462,43506,43550,43594,43638,43682,43726,43770,43814,43858,43902,43948,43993,44038,44083,44128,44173,44218,44263,44308,44353,44398,44443,44488,44533,44578,44623,44668,44713,44758,44831,44875,44919,44963,45007,45051,45095,45139,45183,45227,45271,45315,45359,45403,45447,45491,45535,45579,45623,45822,46022,46233,46445,46652
+static_assets/schema.graphql
+  s_f12e51ff953b44::t_659e76f9bf90c8 8383,9425-9447
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0f4d92f4f045620021449a24dbf3aee74e5afc29",
+  "prompts": {},
+  "sessions": {
+    "s_46b25d283ea5d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6fbac81-eba5-4f01-b25c-110cb17aef21",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f12e51ff953b44": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4bae6f45-4335-42a3-924f-fc8c714cab10",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
