@@ -65,6 +65,10 @@ export default {
   helpEmail: 'Email {{email}}',
   signedInAs: 'Signed in as {{name}}',
 
+  // Rail width
+  expandSidebar: 'Expand sidebar',
+  collapseSidebar: 'Collapse sidebar',
+
   // Customize sidebar
   customizeSidebar: 'Customize sidebar',
   customizeSidebarDescription:

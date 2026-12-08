@@ -17,18 +17,22 @@ export type SidebarPrefs = {
   hidden: Set<string>;
   /** Custom rail order. Missing ids fall back to the default catalog order. */
   order: string[];
+  /** Whether the rail shows each button's label beside its icon. */
+  expanded: boolean;
 };
 
 type StoredPrefs = {
   version?: 1 | 2;
   hidden?: string[];
   order?: string[];
+  expanded?: boolean;
 };
 
 function defaultPrefs(): SidebarPrefs {
   return {
     hidden: new Set(DEFAULT_HIDDEN_IDS),
     order: [],
+    expanded: false,
   };
 }
 
@@ -53,6 +57,7 @@ export function loadSidebarPrefs(): SidebarPrefs {
       return {
         hidden: new Set(hidden),
         order: Array.isArray(parsed.order) ? parsed.order : [],
+        expanded: parsed.expanded === true,
       };
     }
 
@@ -64,7 +69,11 @@ export function loadSidebarPrefs(): SidebarPrefs {
         const pinnedSet = new Set(pinned as string[]);
         const hidden = DEFAULT_HIDDEN_IDS.filter((id) => !pinnedSet.has(id));
         localStorage.removeItem(LEGACY_PINNED_KEY);
-        const prefs = { hidden: new Set(hidden), order: [] as string[] };
+        const prefs = {
+          hidden: new Set(hidden),
+          order: [] as string[],
+          expanded: false,
+        };
         savePrefs(prefs);
         return prefs;
       }
@@ -81,6 +90,7 @@ function savePrefs(prefs: SidebarPrefs): void {
       version: 2,
       hidden: [...prefs.hidden],
       order: prefs.order,
+      expanded: prefs.expanded,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
@@ -144,8 +154,15 @@ export const [SidebarPrefsProvider, useSidebarPrefs] =
       updatePrefs((current) => ({ ...current, order: nextOrder }));
     }
 
+    /** Show or hide the rail's labels beside its icons. */
+    function setRailExpanded(expanded: boolean): void {
+      updatePrefs((current) => ({ ...current, expanded }));
+    }
+
     return {
       prefs,
+      railExpanded: () => prefs().expanded,
+      setRailExpanded,
       hideSidebarItem,
       setSidebarItemVisible,
       reorderSidebarItems,

@@ -21,6 +21,7 @@ import { Show } from 'solid-js';
 import { unreadDescription } from '../unread-description';
 import { NavGlyph } from './nav-glyph';
 import type { SidebarNextNavItem } from './nav-items';
+import { RailItemFace } from './rail-item-face';
 import { SidebarUnreadDot } from './unread-dot';
 import { useSidebarPrefs } from './use-sidebar-prefs';
 
@@ -45,16 +46,17 @@ export type ListNavProps = {
  * behind it — active detection, navigation, shift-click into a new split, the
  * open-in-split context menu.
  *
- * There is no room for a label in a 40px square, so it lives in the tooltip
- * along with the full `g`-leader shortcut. After `g` is pressed, a small
- * badge in the corner shows the destination key, as the legacy sidebar did.
+ * Collapsed, there is no room for a label in a 40px square, so it lives in the
+ * tooltip along with the full `g`-leader shortcut; expanded, the label sits
+ * beside the icon instead. After `g` is pressed, a small badge in the icon's
+ * corner shows the destination key, as the legacy sidebar did.
  *
  * Named for the shape it grows into: each nav is expected to expand into a list
  * of its own live items (Email accounts, Chat channels, Drive files). The slot
  * for that is deliberately absent until there is a data source to fill it.
  */
 export const ListNav = (props: ListNavProps) => {
-  const { hideSidebarItem } = useSidebarPrefs();
+  const { hideSidebarItem, railExpanded } = useSidebarPrefs();
   const analytics = useAnalytics();
   const layout = useSplitLayout();
   const router = useSplitRouter();
@@ -143,7 +145,7 @@ export const ListNav = (props: ListNavProps) => {
       content={content}
       onOpenChange={props.onContextMenuOpenChange}
       // The trigger defaults to `w-full h-7`, which clips the round button.
-      triggerClass="size-10"
+      triggerClass={railExpanded() ? 'h-10 w-full' : 'size-10'}
       additionalActions={
         <>
           <MenuSeparator />
@@ -159,7 +161,10 @@ export const ListNav = (props: ListNavProps) => {
         variant="ghost"
         size="icon-md"
         class={cn(
-          'size-10 cursor-default rounded-xl',
+          'cursor-default rounded-xl',
+          railExpanded()
+            ? 'aspect-auto h-10 w-full justify-start gap-0'
+            : 'size-10',
           isActive() && 'bg-hover text-ink'
         )}
         aria-description={
@@ -175,6 +180,7 @@ export const ListNav = (props: ListNavProps) => {
         tooltip={{
           content: t('nav.goTo', { label: props.item.label }),
           placement: 'right',
+          disabled: railExpanded(),
           hotkey: props.item.hotkeyToken
             ? [TOKENS.sidebar.goToLeader, props.item.hotkeyToken]
             : undefined,
@@ -194,47 +200,49 @@ export const ListNav = (props: ListNavProps) => {
         onMouseDown={onMouseDown}
         onClick={onClick}
       >
-        <NavGlyph
-          icon={props.item.icon}
-          iconActive={props.item.iconActive}
-          filled={isActive()}
-          class="size-5"
-        />
-        <Show
-          when={props.activeCall}
-          fallback={
-            <SidebarUnreadDot
-              active={props.unread}
-              count={unreadLabel(props.unreadCount)}
-            />
-          }
-        >
-          {/* Sits outside the button box: the glyph is inset from the
-              corner, so a badge flush to it lands on the icon. The rail's
-              horizontal padding absorbs the overhang. */}
-          <span
-            aria-hidden="true"
-            class="pointer-events-none absolute -top-0.5 -right-0.5 flex size-3 items-center justify-center text-accent"
+        <RailItemFace label={props.item.label}>
+          <NavGlyph
+            icon={props.item.icon}
+            iconActive={props.item.iconActive}
+            filled={isActive()}
+            class="size-5"
+          />
+          <Show
+            when={props.activeCall}
+            fallback={
+              <SidebarUnreadDot
+                active={props.unread}
+                count={unreadLabel(props.unreadCount)}
+              />
+            }
           >
-            <PhoneCallIcon class="size-full" />
-          </span>
-        </Show>
-        <Show when={!isGoToLeaderActive() && props.badge}>
-          {(badge) => <NextMeetingBadgePill label={badge()} />}
-        </Show>
-        <Show when={isGoToLeaderActive() && props.item.hotkeyToken}>
-          {(token) => (
+            {/* Sits outside the icon square: the glyph is inset from the
+                corner, so a badge flush to it lands on the icon. The rail's
+                horizontal padding absorbs the overhang. */}
             <span
               aria-hidden="true"
-              data-sidebar-goto-hint
-              class="pointer-events-none absolute right-0.5 bottom-0.5 flex size-4 items-center justify-center overflow-hidden rounded-xs bg-page text-xs"
+              class="pointer-events-none absolute -top-0.5 -right-0.5 flex size-3 items-center justify-center text-accent"
             >
-              <span class="flex size-full items-center justify-center rounded-xs border border-accent/30 bg-accent/10 text-accent">
-                <Hotkey token={token()} />
-              </span>
+              <PhoneCallIcon class="size-full" />
             </span>
-          )}
-        </Show>
+          </Show>
+          <Show when={!isGoToLeaderActive() && props.badge}>
+            {(badge) => <NextMeetingBadgePill label={badge()} />}
+          </Show>
+          <Show when={isGoToLeaderActive() && props.item.hotkeyToken}>
+            {(token) => (
+              <span
+                aria-hidden="true"
+                data-sidebar-goto-hint
+                class="pointer-events-none absolute right-0.5 bottom-0.5 flex size-4 items-center justify-center overflow-hidden rounded-xs bg-page text-xs"
+              >
+                <span class="flex size-full items-center justify-center rounded-xs border border-accent/30 bg-accent/10 text-accent">
+                  <Hotkey token={token()} />
+                </span>
+              </span>
+            )}
+          </Show>
+        </RailItemFace>
       </Button>
     </SidebarOpenInSplitMenu>
   );

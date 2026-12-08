@@ -6,6 +6,7 @@ import { DEFAULT_HIDDEN_IDS } from './use-sidebar-prefs';
 const prefs = (order: string[]) => ({
   hidden: new Set<string>(DEFAULT_HIDDEN_IDS),
   order,
+  expanded: false,
 });
 
 describe('resolveDefaultPage', () => {

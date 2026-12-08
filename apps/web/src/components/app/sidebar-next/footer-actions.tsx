@@ -18,7 +18,9 @@ import { createMemo, Show } from 'solid-js';
 import { useAppUpdate } from './app-update';
 import { HelpMenu } from './help-menu';
 import { NavGlyph } from './nav-glyph';
+import { RailItemFace } from './rail-item-face';
 import { UpdateButton } from './update-button';
+import { useSidebarPrefs } from './use-sidebar-prefs';
 
 /**
  * Sizes the gear and punches a gap around the avatar badge (16px, centred at
@@ -47,6 +49,7 @@ export const DownloadsButton = () => {
   const analytics = useAnalytics();
   const { openSettings, openSettingsInSplit, activeTabId } = useSettingsState();
   const isTabAvailable = useSettingsTabAvailable();
+  const { railExpanded } = useSidebarPrefs();
 
   const isActive = () => isSettingsActive() && activeTabId() === 'Downloads';
 
@@ -64,17 +67,26 @@ export const DownloadsButton = () => {
         variant="ghost"
         size="icon-md"
         class={cn(
-          'size-10 cursor-default rounded-xl',
+          'cursor-default rounded-xl',
+          railExpanded()
+            ? 'aspect-auto h-10 w-full justify-start gap-0'
+            : 'size-10',
           isActive() && 'bg-hover text-ink'
         )}
-        tooltip={{ content: t('nav.downloads'), placement: 'right' }}
+        tooltip={{
+          content: t('nav.downloads'),
+          placement: 'right',
+          disabled: railExpanded(),
+        }}
         draggable={false}
         aria-current={isActive() ? 'page' : undefined}
         data-active={isActive() ? '' : undefined}
         data-sidebar-next-item="downloads"
         {...pressHandlers(open)}
       >
-        <NavGlyph icon={DownloadIcon} class="size-6" />
+        <RailItemFace label={t('nav.downloads')}>
+          <NavGlyph icon={DownloadIcon} class="size-6" />
+        </RailItemFace>
       </Button>
     </Show>
   );
@@ -96,6 +108,7 @@ export const FooterActions = (props: {
   const userId = useUserId();
   const email = useEmail();
   const userName = useOwnUserName();
+  const { railExpanded } = useSidebarPrefs();
 
   // Prefer the user's real name (first/last); fall back to their email.
   const accountName = createMemo(() => {
@@ -117,7 +130,7 @@ export const FooterActions = (props: {
   };
 
   return (
-    <div class="flex w-full shrink-0 flex-col items-center gap-1">
+    <div class="flex w-full shrink-0 flex-col items-start gap-1">
       {/* Keyed by id: a new update remounts the button, so its popover opens again. */}
       <Show when={!isTouchDevice() && update()?.id} keyed>
         {(_id) => (
@@ -135,14 +148,17 @@ export const FooterActions = (props: {
         onOpenCurrentSplit={() => openSettings(currentTab())}
         onOpenNewSplit={() => openSettingsInSplit(currentTab())}
         onOpenChange={props.onMenuOpenChange}
-        triggerClass="size-10"
+        triggerClass={railExpanded() ? 'h-10 w-full' : 'size-10'}
       >
         <Button
           aria-label={t('nav.settings')}
           variant="ghost"
           size="icon-md"
           class={cn(
-            'size-10 cursor-default rounded-xl',
+            'cursor-default rounded-xl',
+            railExpanded()
+              ? 'aspect-auto h-10 w-full justify-start gap-0'
+              : 'size-10',
             isSettingsActive() && 'bg-hover text-ink'
           )}
           aria-description={
@@ -153,6 +169,7 @@ export const FooterActions = (props: {
           tooltip={{
             content: t('nav.settings'),
             placement: 'right',
+            disabled: railExpanded(),
             hotkey: TOKENS.global.toggleSettings,
           }}
           draggable={false}
@@ -161,29 +178,31 @@ export const FooterActions = (props: {
           data-sidebar-next-item="settings"
           {...pressHandlers(open)}
         >
-          <div class="pointer-events-none relative size-6">
-            <NavGlyph
-              icon={GearIcon}
-              iconActive={GearFillIcon}
-              filled={isSettingsActive()}
-              class={AVATAR_CUTOUT}
-            />
-            <div class="absolute -right-1.5 -bottom-1.5 size-4 rounded-full">
-              <Show
-                when={userId()}
-                fallback={<div class="size-full rounded-full bg-ink/10" />}
-              >
-                {(id) => (
-                  <UserIcon
-                    id={id()}
-                    size="fill"
-                    suppressClick
-                    showTooltip={false}
-                  />
-                )}
-              </Show>
+          <RailItemFace label={t('nav.settings')}>
+            <div class="pointer-events-none relative size-6">
+              <NavGlyph
+                icon={GearIcon}
+                iconActive={GearFillIcon}
+                filled={isSettingsActive()}
+                class={AVATAR_CUTOUT}
+              />
+              <div class="absolute -right-1.5 -bottom-1.5 size-4 rounded-full">
+                <Show
+                  when={userId()}
+                  fallback={<div class="size-full rounded-full bg-ink/10" />}
+                >
+                  {(id) => (
+                    <UserIcon
+                      id={id()}
+                      size="fill"
+                      suppressClick
+                      showTooltip={false}
+                    />
+                  )}
+                </Show>
+              </div>
             </div>
-          </div>
+          </RailItemFace>
         </Button>
       </SidebarOpenInSplitMenu>
     </div>

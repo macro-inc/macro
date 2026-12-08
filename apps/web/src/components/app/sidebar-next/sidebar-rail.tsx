@@ -12,6 +12,7 @@ import {
 } from '@core/dom-selectors';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
+import { cn } from '@ui';
 import {
   createMemo,
   createSignal,
@@ -32,6 +33,7 @@ import { railNavFitCount } from './rail-fit';
 import { ReturnToCallButton } from './return-to-call-button';
 import { SearchRailButton } from './search-bar-button';
 import { useNavItemGates } from './use-nav-item-gates';
+import { useSidebarPrefs } from './use-sidebar-prefs';
 
 const RunningTimerRail = lazyNamed(
   () => import('../../../features/time-tracking/running-timer-indicator'),
@@ -49,11 +51,14 @@ function CalendarListNav(props: Omit<ListNavProps, 'badge'>) {
 }
 
 /**
- * The app sidebar: a single always-narrow column of 40px icon buttons, labels
- * in tooltips.
+ * The app sidebar: a column of 40px icon buttons. Collapsed, labels live in
+ * tooltips; expanded, each label sits beside its icon. Every icon keeps its
+ * place in both states, so expanding only widens the column.
  *
- * Always narrow by design — there is no slim mode or hover-peek overlay.
- * `cmd+.` toggles navigation in the active workspace. The `g`-prefixed
+ * Clicking the empty stretch above the footer expands or collapses it, and
+ * the More menu offers the same toggle. The choice is saved with the rail's
+ * other preferences on this device. `cmd+.` toggles navigation in the active
+ * workspace. The `g`-prefixed
  * nav shortcuts are registered by `GoToHotkeys`, which `Layout` mounts
  * separately. Each button's tooltip carries its shortcut, and after `g` is
  * pressed each button shows its destination key in a corner badge.
@@ -68,6 +73,7 @@ export const SidebarRail = () => {
   const layout = useSplitLayout();
   const unread = useNavigationUnread();
   const [calendarPreferences] = useCalendarPreferences();
+  const { railExpanded, setRailExpanded } = useSidebarPrefs();
 
   // The nav and the spacer under More share the rail's free height: the
   // spacer (flex-basis 0) only takes what the nav leaves, and an overflowing
@@ -110,7 +116,11 @@ export const SidebarRail = () => {
     <div
       {...hotkeyScopeNeutralAttribute}
       data-ui="sidebar-rail"
-      class="relative flex h-full w-14 shrink-0 flex-col items-center gap-1 overflow-hidden bg-page px-2 pb-3 pt-2"
+      data-expanded={railExpanded() ? '' : undefined}
+      class={cn(
+        'relative flex h-full shrink-0 flex-col items-start gap-1 overflow-hidden bg-page px-2 pb-3 pt-2',
+        railExpanded() ? 'w-56' : 'w-14'
+      )}
     >
       <SidebarRailCreateButton />
       <SearchRailButton />
@@ -118,12 +128,12 @@ export const SidebarRail = () => {
       <nav
         ref={nav}
         {...appNavigationAttribute}
-        class="min-h-0 overflow-y-auto pt-4"
+        class="min-h-0 w-full overflow-y-auto pt-4"
       >
-        <ul class="flex flex-col items-center gap-1">
+        <ul class="flex flex-col items-start gap-1">
           <For each={railItems()}>
             {(item) => (
-              <li class="flex">
+              <li class="flex w-full">
                 <Switch
                   fallback={
                     <ListNav
@@ -169,7 +179,19 @@ export const SidebarRail = () => {
 
       <MoreMenu gates={gates()} overflowItems={overflowItems()} />
 
-      <div ref={spacer} class="min-h-0 flex-1" />
+      {/* Pointer-only, like a resize edge; keyboards use the More menu.
+          Mousedown is cancelled so a click leaves focus where it was. */}
+      <div
+        ref={spacer}
+        aria-hidden="true"
+        data-sidebar-rail-toggle
+        class={cn(
+          'min-h-0 w-full flex-1',
+          railExpanded() ? 'cursor-w-resize' : 'cursor-e-resize'
+        )}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => setRailExpanded(!railExpanded())}
+      />
 
       <ReturnToCallButton />
       <Show when={timeTrackingFlag().enabled}>

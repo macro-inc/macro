@@ -5,13 +5,16 @@ import { globalSplitManager } from '@app/signal/splitLayout';
 import { navigateToSidebarView } from '@components/app/app-sidebar/sidebar';
 import { TOKENS } from '@core/hotkey/tokens';
 import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
-import { Button } from '@ui';
+import { Button, cn } from '@ui';
 import { useSplitLayout } from '../split-layout/layout';
+import { RailItemFace } from './rail-item-face';
+import { useSidebarPrefs } from './use-sidebar-prefs';
 
 /** Opens Search from the compact rail; Shift+click opens it in a new split. */
 export const SearchRailButton = () => {
   const analytics = useAnalytics();
   const { openWithSplit } = useSplitLayout();
+  const { railExpanded } = useSidebarPrefs();
 
   const openSearch = (newSplit: boolean) => {
     analytics.track('sidebar_click', { view: 'search' });
@@ -48,13 +51,21 @@ export const SearchRailButton = () => {
       tooltip={{
         content: t('nav.search'),
         placement: 'right',
+        disabled: railExpanded(),
         hotkey: TOKENS.sidebar.goTo.search,
       }}
       data-sidebar-next-search=""
-      class="size-10 shrink-0 rounded-xl"
+      class={cn(
+        'shrink-0 rounded-xl',
+        railExpanded()
+          ? 'aspect-auto h-10 w-full justify-start gap-0'
+          : 'size-10'
+      )}
       onClick={(event: MouseEvent) => openSearch(event.shiftKey)}
     >
-      <MagnifyingGlassIcon class="size-5" />
+      <RailItemFace label={t('nav.search')}>
+        <MagnifyingGlassIcon class="size-5" />
+      </RailItemFace>
     </Button>
   );
 };

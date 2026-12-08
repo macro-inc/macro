@@ -670,7 +670,12 @@ stay centered and the preview body fills the remaining height below the divider.
 
 ## Sidebar (a11y names are load-bearing)
 
-The outer sidebar is an icon rail; labels appear in tooltips.
+The outer sidebar is an icon rail; collapsed, labels appear in tooltips.
+Clicking the rail's empty stretch above the footer (an `e-resize` cursor)
+expands it, showing each label beside its icon; clicking it again (`w-resize`)
+collapses it. **More → Expand sidebar** / **Collapse sidebar** does the same.
+Icons keep their positions in both states. The choice is saved with the other
+sidebar preferences.
 
 Open **More → Customize sidebar** to show, hide, or reorder available apps.
 On desktop, drag an app by its **Reorder <name>** handle; Up/Down on the focused
