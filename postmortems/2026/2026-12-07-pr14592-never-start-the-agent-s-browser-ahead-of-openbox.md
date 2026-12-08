@@ -65,8 +65,9 @@ A `macro-box` VM subtest stops the desktop, sends the switcher's request,
 and asserts the browser, Openbox and the display stay down; then starts
 the desktop and asserts the Chromium window is maximized at 1920 px wide,
 and that a request while the browser runs still restarts it.
-The desktop test searches the upload fixture's cached accessibility
-snapshot so it can find controls beyond the inline tree.
+The desktop upload test opens the picker by keyboard. On slow runners,
+AT-SPI traversal could stop before it reached the file input. The
+native-app test exercises AT-SPI actions and tree discovery.
 The Firecracker restore test waits for home setup to finish before
 checking the adapter symlink that setup creates after the mount.
 
