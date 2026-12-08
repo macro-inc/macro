@@ -278,6 +278,7 @@ dependencies = [
  "base64 0.22.1",
  "block2 0.6.2",
  "clap",
+ "dispatch2",
  "futures-util",
  "graphql_cache_plugin",
  "gtk",

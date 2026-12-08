@@ -2,13 +2,35 @@ import { analytics } from '@app/lib/analytics';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import { invoke } from '@tauri-apps/api/core';
-import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { listen } from '@tauri-apps/api/event';
 import { ResultAsync } from 'neverthrow';
 import type { MainThreadHang } from './generated/native-hangs';
 
 /** Emitted by the iOS watchdog when a hang report is waiting. */
 const HANG_EVENT = 'native-main-thread-hang';
 const SURFACE = 'native-main-thread-hangs';
+
+/** The IPC and telemetry this reporter uses; tests pass their own. */
+export type HangReportingPorts = {
+  /** Resolves to a stop function, which resolves once unlistened. */
+  listen: (onHang: () => void) => Promise<() => Promise<void> | void>;
+  take: () => Promise<MainThreadHang[]>;
+  report: (hang: MainThreadHang) => void;
+};
+
+const NATIVE_PORTS: HangReportingPorts = {
+  listen: (onHang) => listen(HANG_EVENT, onHang),
+  take: () => invoke<MainThreadHang[]>('take_main_thread_hangs'),
+  report: (hang) => {
+    const attributes = hangAttributes(hang);
+    analytics.track('native_main_thread_hang', attributes);
+    Telemetry.recordSample(
+      'native.main_thread.hang',
+      attributes,
+      hang.startedAtMs
+    );
+  },
+};
 
 /**
  * Event attributes for one hang. Stacks are code locations (`image+0xoffset`
@@ -25,38 +47,45 @@ export function hangAttributes(hang: MainThreadHang) {
 }
 
 /** Sends the hangs the native app holds, each once: taking them clears them. */
-export async function reportMainThreadHangs(): Promise<void> {
+export async function reportMainThreadHangs(
+  ports: HangReportingPorts = NATIVE_PORTS
+): Promise<void> {
   // Native builds from before the watchdog lack the command.
-  const hangs = await ResultAsync.fromPromise(
-    invoke<MainThreadHang[]>('take_main_thread_hangs'),
-    () => undefined
-  );
+  const hangs = await ResultAsync.fromPromise(ports.take(), () => undefined);
   if (hangs.isErr()) return;
-  for (const hang of hangs.value) {
-    const attributes = hangAttributes(hang);
-    analytics.track('native_main_thread_hang', attributes);
-    Telemetry.recordSample(
-      'native.main_thread.hang',
-      attributes,
-      hang.startedAtMs
-    );
-  }
+  for (const hang of hangs.value) ports.report(hang);
 }
 
 /**
- * Reports hangs from before this document started, then each one as it ends.
- * See `tauri/src-tauri/README.md#main-thread-hangs`.
+ * Listens for hangs, then sends the ones from before this document started.
+ * Listening first means no hang can end unseen between the two.
+ * See `tauri/src-tauri/README.md#main-thread-hangs-ios`.
  */
-export function startMainThreadHangReporting(): () => void {
-  fireAndForget(reportMainThreadHangs(), SURFACE);
-  const unlisten = listen(HANG_EVENT, () =>
-    fireAndForget(reportMainThreadHangs(), SURFACE)
-  );
-  return () => fireAndForget(stopListening(unlisten), SURFACE);
-}
-
-async function stopListening(unlisten: Promise<UnlistenFn>): Promise<void> {
-  const stop = await unlisten;
-  // UnlistenFn returns the unlisten IPC promise despite its void type.
-  fireAndForget(stop(), SURFACE);
+export function startMainThreadHangReporting(
+  ports: HangReportingPorts = NATIVE_PORTS
+): () => void {
+  let disposed = false;
+  let stop: (() => Promise<void> | void) | undefined;
+  const unlisten = () => {
+    const pending = stop?.();
+    if (pending) fireAndForget(pending, SURFACE);
+  };
+  async function initialize(): Promise<void> {
+    const listening = await ResultAsync.fromPromise(
+      ports.listen(() => fireAndForget(reportMainThreadHangs(ports), SURFACE)),
+      () => undefined
+    );
+    if (listening.isErr()) return;
+    stop = listening.value;
+    if (disposed) {
+      unlisten();
+      return;
+    }
+    await reportMainThreadHangs(ports);
+  }
+  fireAndForget(initialize(), SURFACE);
+  return () => {
+    disposed = true;
+    unlisten();
+  };
 }

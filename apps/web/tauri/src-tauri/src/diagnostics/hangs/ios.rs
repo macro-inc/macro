@@ -58,7 +58,6 @@ fn watch<R: tauri::Runtime>(app: tauri::AppHandle<R>, main: MainThread) {
     loop {
         std::thread::sleep(PING_INTERVAL);
         let answer = answers.clone();
-        let sent_at = SystemTime::now();
         DispatchQueue::main().exec_async(move || {
             let _ = answer.send(());
         });
@@ -80,7 +79,10 @@ fn watch<R: tauri::Runtime>(app: tauri::AppHandle<R>, main: MainThread) {
         let Some(duration) = hang.hang() else {
             continue;
         };
-        let report = samples.into_hang(epoch_ms(sent_at), duration, describe_stack);
+        // Wall-clock time runs on through device sleep and `duration` does not,
+        // so count back from now.
+        let started_at_ms = epoch_ms(SystemTime::now()).saturating_sub(duration.as_millis() as u64);
+        let report = samples.into_hang(started_at_ms, duration, describe_stack);
         tracing::warn!(
             duration_ms = report.duration_ms,
             stack = %report.stack.join(" | "),
@@ -174,7 +176,8 @@ unsafe fn capture(main: MainThread, out: &mut [u64; MAX_FRAMES]) -> usize {
         push(out, &mut count, state.pc);
         // A leaf function has not saved its return address yet.
         push(out, &mut count, state.lr);
-        let mut frame = state.fp & ADDRESS_MASK;
+        // Frame pointers are not signed, only return addresses.
+        let mut frame = state.fp;
         while count < MAX_FRAMES
             && frame.is_multiple_of(8)
             && frame >= main.stack_low
@@ -183,7 +186,7 @@ unsafe fn capture(main: MainThread, out: &mut [u64; MAX_FRAMES]) -> usize {
             // SAFETY: bounds-checked to the suspended thread's stack above.
             let (caller, returns_to) = unsafe {
                 (
-                    std::ptr::read_volatile(frame as *const u64) & ADDRESS_MASK,
+                    std::ptr::read_volatile(frame as *const u64),
                     std::ptr::read_volatile((frame + 8) as *const u64),
                 )
             };
