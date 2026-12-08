@@ -115,14 +115,17 @@ export function CalendarComposerHost(
     setPinnedOccurrence,
     invalidatedOccurrence: calendarView.invalidatedOccurrence,
   });
-  useBeforeLeave(async ({ signal, onCommit }) => {
-    const session = sessions.state.session;
-    if (!session) return true;
-    const approved = await session.guard.confirmClose();
-    if (!approved || signal.aborted) return false;
-    onCommit(() => sessions.completeClose(session.key));
-    return true;
-  });
+  useBeforeLeave(
+    async ({ signal, onCommit }) => {
+      const session = sessions.state.session;
+      if (!session) return true;
+      const approved = await session.guard.confirmClose();
+      if (!approved || signal.aborted) return false;
+      onCommit(() => sessions.completeClose(session.key));
+      return true;
+    },
+    { protectsWork: sessions.hasUnsavedChanges }
+  );
   createAutomaticReloadHold(sessions.hasUnsavedChanges);
   onMount(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {

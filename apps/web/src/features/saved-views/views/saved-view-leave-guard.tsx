@@ -86,7 +86,11 @@ export function SavedViewLeaveGuard(props: {
       });
       return true;
     },
-    { search: Object.keys(props.selection), descendants: true }
+    {
+      search: Object.keys(props.selection),
+      descendants: true,
+      protectsWork: props.creation.dirty,
+    }
   );
 
   // Some view controls change local settings before publishing their route.

@@ -28,8 +28,9 @@ leaves only, never stores, queries or session state, so data keeps syncing.
 Correctness checks (mark-read, channel view records, document presence) read
 `usePaneShown()`, which ignores the flag. A view with running work (an agent
 turn, a call) calls `keepPaneMounted(busy)` so its tab is exempt from the tab
-manager's idle discard (`PARKED_IDLE_MS`), as is a tab whose view registered a
-`useBeforeLeave` guard (it may hold unsaved work). An evicted tab's capture
+manager's idle discard (`PARKED_IDLE_MS`), as is a tab whose `useBeforeLeave`
+guard reports unsaved work (`protectsWork`, an accessor the view passes only
+where its guard protects a draft). An evicted tab's capture
 carries its views' entry state (`withEntryStates`). View polls use
 `usePanePoll` (`lib/queries/pane-poll.ts`): no interval while parked, one
 refetch on show.

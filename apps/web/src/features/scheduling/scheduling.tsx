@@ -131,8 +131,10 @@ export function BookingLinksWorkspace() {
   let beforeLeave:
     | ((signal: AbortSignal) => boolean | Promise<boolean>)
     | undefined;
+  let unsaved: (() => boolean) | undefined;
   useBeforeLeave(({ signal }) => beforeLeave?.(signal) ?? true, {
     search: [bookingLinksSearch.namespace],
+    protectsWork: () => unsaved?.() ?? false,
   });
   return (
     <SplitPanel.Root>
@@ -143,10 +145,14 @@ export function BookingLinksWorkspace() {
               registerSearchFocus={(focus) => (focusSearch = focus)}
               search={search}
               onSearchChange={(patch) => setSearch(patch)}
-              registerBeforeLeave={(guard) => {
+              registerBeforeLeave={(guard, hasChanges) => {
                 beforeLeave = guard;
+                unsaved = hasChanges;
                 return () => {
-                  if (beforeLeave === guard) beforeLeave = undefined;
+                  if (beforeLeave === guard) {
+                    beforeLeave = undefined;
+                    unsaved = undefined;
+                  }
                 };
               }}
             />

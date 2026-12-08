@@ -120,11 +120,12 @@ export type LeaveGuardOptions = {
   /** Also guard opening or replacing a child route while this view stays mounted. */
   descendants?: boolean;
   /**
-   * The guard protects a view's unsaved work, which only it can save or
-   * discard: its pane is never unmounted without asking it, so a parked
-   * pane holding it is not discarded for being idle.
+   * Whether the view holds unsaved work the guard protects (a dirty draft,
+   * a save in flight). While true, a parked pane holding it is not
+   * discarded for being idle, which unmounts without asking guards. Pass it
+   * only where the guard really protects work.
    */
-  protectsWork?: boolean;
+  protectsWork?: () => boolean;
 };
 
 export type RouteMatchInfo = {

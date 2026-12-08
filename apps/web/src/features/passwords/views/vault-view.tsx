@@ -545,7 +545,11 @@ export function createFocusSelection(
 }
 
 export function VaultView(props: {
-  onGuard?: (guard: () => Promise<boolean>) => void;
+  onGuard?: (
+    guard: () => Promise<boolean>,
+    /** Whether the vault has unsaved changes the guard protects. */
+    dirty: () => boolean
+  ) => void;
   /** Absent when the agent vault is off: no agent controls render. */
   agentRequests?: AgentRequestSource;
   focus?: PasswordsFocus;
@@ -601,7 +605,7 @@ export function VaultView(props: {
         resolve(allow);
       });
     });
-  });
+  }, vault.dirty);
   usePending('passwords.vault', vault.listLoading);
 
   const destination = () => {

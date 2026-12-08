@@ -85,7 +85,9 @@ export function BookingWorkspaceView(props: {
   search: BookingLinksState;
   onSearchChange: (patch: Partial<BookingLinksState>) => void;
   registerBeforeLeave?: (
-    guard: (signal: AbortSignal) => boolean | Promise<boolean>
+    guard: (signal: AbortSignal) => boolean | Promise<boolean>,
+    /** Whether the page has unsaved changes the guard protects. */
+    hasChanges: () => boolean
   ) => void | (() => void);
   registerSearchFocus?: (focus: (() => boolean) | undefined) => void;
 }) {
@@ -169,7 +171,8 @@ export function BookingWorkspaceView(props: {
     },
   });
   const unregisterBeforeLeave = props.registerBeforeLeave?.(
-    pageLeave.requestLeave
+    pageLeave.requestLeave,
+    hasPageChanges
   );
   if (unregisterBeforeLeave) onCleanup(unregisterBeforeLeave);
   const beforeUnload = (event: BeforeUnloadEvent) => {

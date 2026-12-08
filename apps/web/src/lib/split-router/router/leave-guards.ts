@@ -41,10 +41,10 @@ export function createLeaveGuards() {
       };
     },
 
-    /** Whether a view in `pane` guards unsaved work (`protectsWork`). */
+    /** Whether a view in `pane` holds unsaved work now (`protectsWork`). */
     protectsWork(pane: PaneId): boolean {
       return registered.some(
-        (item) => item.pane === pane && item.options.protectsWork === true
+        (item) => item.pane === pane && item.options.protectsWork?.() === true
       );
     },
 

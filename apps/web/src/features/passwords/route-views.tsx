@@ -85,7 +85,8 @@ function PasswordsTeamView() {
     { equals: (previous, next) => previous?.key === next?.key }
   );
   let guard: () => Promise<boolean> = async () => true;
-  useBeforeLeave(() => guard());
+  let unsaved: () => boolean = () => false;
+  useBeforeLeave(() => guard(), { protectsWork: () => unsaved() });
   // A notification opens Passwords on one of its items; a request for another
   // team than the viewer's current one opens the vault without a selection.
   const panel = useSplitPanel();
@@ -170,8 +171,9 @@ function PasswordsTeamView() {
                   }}
                 >
                   <VaultView
-                    onGuard={(next) => {
+                    onGuard={(next, dirty) => {
                       guard = next;
+                      unsaved = dirty;
                     }}
                     agentRequests={
                       agentTeammatesOn()
