@@ -73,8 +73,10 @@ import {
 import { isSameLocalDate } from '../utils/calendar-date';
 import {
   type CalendarEventTimeChange,
+  type CalendarEventTimeLock,
   calendarEventRenderId,
   calendarEventRenderIds,
+  calendarEventTimeLock,
 } from '../utils/event-interaction';
 import { dayDraftSelectionPlugin } from '../utils/fullcalendar-day-draft';
 import {
@@ -91,6 +93,7 @@ import { TIME_GRID_OPENING_SCROLL_TIME } from '../utils/time-grid-scroller';
 import { mergeWorkingLocationEvents } from '../utils/working-location-events';
 import { DayDraftContent } from './DayDraftContent';
 import { EventContent } from './EventContent';
+import { LockedEventDragFeedback } from './LockedEventDragFeedback';
 import {
   SessionBlockContent,
   SessionDragPreview,
@@ -375,6 +378,7 @@ function CalendarGridHost(props: {
   initialScrollTop?: number;
   eventElements: Map<string, HTMLElement>;
   chipMounts: Accessor<undefined>;
+  lockOf: (chip: HTMLElement) => CalendarEventTimeLock | undefined;
   children?: CalendarGridProps['children'];
 }) {
   const calendar = useFullCalendar();
@@ -405,6 +409,18 @@ function CalendarGridHost(props: {
           class="calendar-view-host size-full min-w-0 min-h-0 overflow-hidden"
         />
       </div>
+      <LockedEventDragFeedback
+        host={element()}
+        lockOf={props.lockOf}
+        longPressDelay={() => {
+          // The hold a finger takes to lift an event that moves.
+          const api = calendar.api();
+          return (
+            api?.getOption('eventLongPressDelay') ??
+            api?.getOption('longPressDelay')
+          );
+        }}
+      />
       {props.children?.(handle)}
     </>
   );
@@ -605,6 +621,20 @@ export function CalendarGrid(props: CalendarGridProps) {
         ]
       : []),
   ]);
+  // Only a grid that moves events explains why one won't; the composer's
+  // preview is left alone, as it is on click.
+  const timeLockOf = (chip: HTMLElement) => {
+    if (
+      !props.onEventTimeChange ||
+      chip.classList.contains('fc-event-draggable') ||
+      chip.classList.contains('calendar-composer-preview')
+    )
+      return undefined;
+    const id = chipEventIds.get(chip);
+    if (id === undefined) return undefined;
+    const event = eventByRenderId(id);
+    return event ? calendarEventTimeLock(event) : undefined;
+  };
   const handleEventClick = ({ el, event, jsEvent }: EventClickArg) => {
     jsEvent.preventDefault();
     if (
@@ -902,6 +932,7 @@ export function CalendarGrid(props: CalendarGridProps) {
         initialScrollTop={props.initialScrollTop}
         eventElements={eventElements}
         chipMounts={chipMounts}
+        lockOf={timeLockOf}
         children={props.children}
       />
     </FullCalendar.Root>

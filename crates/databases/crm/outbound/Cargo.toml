@@ -15,6 +15,7 @@ search = ["crm_core/search"]
 # The CRM Trash's expiry, for the deleted-item poller. Pulls only sqlx.
 
 [dependencies]
+phone_number = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 async-trait = { workspace = true }

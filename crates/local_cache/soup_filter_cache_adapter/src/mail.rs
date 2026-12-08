@@ -23,6 +23,7 @@ use std::borrow::Cow;
 
 pub(crate) mod reconciliation;
 mod retention;
+pub mod trash_restore;
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod test;

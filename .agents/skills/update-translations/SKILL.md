@@ -62,7 +62,7 @@ file, in the key's namespace, in the same order as English.
    its text: shorten that translation rather than widening the menu. The
    check renders every key in the context-menu namespaces; a label in another
    namespace that renders in a narrow space gets added to `MENUS` in
-   `src/lib/i18n/browser-test/menus.tsx`.
+   `tests/ui/i18n/menus.tsx`.
 4. Converted any literals in step 2? `bunx --yes @ast-grep/cli@0.44.1 scan`
    from the repository root, and the tests of the touched features.
 

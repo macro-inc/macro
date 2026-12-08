@@ -248,6 +248,7 @@ export function ModelSelectionList(props: {
             />
             <Input
               ref={search}
+              variant="bare"
               value={nav.query()}
               aria-label={
                 nav.page() === 'agentModels'
@@ -261,7 +262,7 @@ export function ModelSelectionList(props: {
               }
               onInput={(event) => nav.setQuery(event.currentTarget.value)}
               class={cn(
-                'h-full min-w-0 flex-1 border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 text-sm leading-5',
+                'h-full min-w-0 flex-1 rounded-none border-0 p-0 text-sm leading-5',
                 props.mobile && 'text-base leading-6'
               )}
             />
