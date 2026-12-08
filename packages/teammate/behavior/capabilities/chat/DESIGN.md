@@ -107,7 +107,8 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
   read falls back to its stored file. When all fail, `not_viewable` carries why and `tried`,
   each way and what came of it, and the reply prompt asks the agent to use what else it has
   and say what it tried. The `chat.attachment.view` span records the kind, the outcome and
-  whether the image was resized, never an id, a name or content.
+  whether the image was resized, never an id, a name or content. An image fit that takes over
+  30 seconds returns `not_viewable` with a timeout reason and records a `timeout` outcome.
 - A message is never empty or a bare flag (`--help` is a mistyped command, not something to send).
 - The charter and reply prompt require plain descriptions of actions, never the agent's own
   tool, function, script or command names. Outgoing posts, replies and DMs (including calls
