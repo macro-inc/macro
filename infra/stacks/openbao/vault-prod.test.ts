@@ -113,9 +113,9 @@ describe('prod account vault', () => {
     }
     expect(
       ofType('aws:ec2/networkInterface:NetworkInterface').map(
-        (networkInterface) => networkInterface.inputs.privateIp
+        (networkInterface) => networkInterface.inputs.privateIps
       )
-    ).toEqual(['10.90.0.10', '10.90.1.11', '10.90.2.12']);
+    ).toEqual([['10.90.0.10'], ['10.90.1.11'], ['10.90.2.12']]);
   });
 
   test('tags and names everything for prod', () => {

@@ -632,12 +632,13 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       { ...inAccount, ...DURABLE }
     );
     // A pinned address: even if the interface is ever re-created, the node
-    // keeps its Raft address.
+    // keeps its Raft address. `privateIps` is what the provider sends at
+    // creation; `privateIp` is only read back, so setting it pins nothing.
     const networkInterface = new aws.ec2.NetworkInterface(
       `${name}-node-${index}-address`,
       {
         subnetId: network.subnetIds[zoneIndex],
-        privateIp: plan.nodeIp,
+        privateIps: [plan.nodeIp],
         securityGroups: [nodeSecurityGroup.id],
         description: `OpenBao node ${nodeId}: its stable Raft address`,
         tags: nodeTags,
@@ -646,6 +647,9 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
         ...inAccount,
         ...DURABLE,
         dependsOn: network.nodeAddressReservations,
+        // An interface's primary address can't change in place: a different
+        // address is a replacement, which `protect` refuses loudly.
+        replaceOnChanges: ['privateIps'],
       }
     );
     return { ...plan, nodeTags, volume, networkInterface };
