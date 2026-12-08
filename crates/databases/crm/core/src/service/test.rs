@@ -233,6 +233,14 @@ impl CompaniesRepository for StubRepo {
         Err(CrmError::CompanyNotFoundForTeam)
     }
 
+    async fn create_contact_with_domain_company(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact: crate::companies_repo::NewDomainContact<'_>,
+    ) -> Result<(CrmContact, bool), CrmError> {
+        unimplemented!()
+    }
+
     async fn reserve_import_request(
         &self,
         _request: &crate::import_requests::ImportRequest,

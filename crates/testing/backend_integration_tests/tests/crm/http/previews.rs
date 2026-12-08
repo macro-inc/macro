@@ -952,4 +952,67 @@ async fn private_csv_lookup_refuses_private_and_archived_domains_without_abortin
             .unwrap(),
         Created::New(_)
     ));
+
+    // A private contact's further alias on an untracked domain must leave
+    // neither a company nor a contact behind when CSV contact creation runs
+    // atomically, while an unused address on that same domain creates both.
+    sqlx::query!(
+        "INSERT INTO crm_contact_emails(contact_id, email) VALUES ($1, 'private-alias@untracked-alias.example.com')",
+        ids(&[1002])[0]
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for actor in OTHER_VIEWERS {
+        let viewer = Viewer {
+            user_id: MacroUserIdStr::parse_from_str(actor).unwrap().into_owned(),
+            acting_bot: None,
+        };
+        assert_eq!(
+            records
+                .contact(&viewer, "private-alias@untracked-alias.example.com")
+                .await
+                .unwrap(),
+            None
+        );
+        assert!(matches!(
+            records
+                .create_contact_with_company(
+                    &viewer,
+                    "[dev-verify] untracked alias dup",
+                    "private-alias@untracked-alias.example.com",
+                )
+                .await
+                .unwrap(),
+            crm_core::crm_transfer::ContactWithCompanyCreated::ContactExists
+        ));
+    }
+    let orphan_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_domains WHERE team_id = $1 AND LOWER(domain) = 'untracked-alias.example.com'",
+    )
+    .bind(Uuid::from_u128(0x0a))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(orphan_count, 0);
+
+    assert!(matches!(
+        records
+            .create_contact_with_company(
+                &teammate_viewer,
+                "[dev-verify] untracked unused",
+                "unused@untracked-alias.example.com",
+            )
+            .await
+            .unwrap(),
+        crm_core::crm_transfer::ContactWithCompanyCreated::New { .. }
+    ));
+    let created_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_domains WHERE team_id = $1 AND LOWER(domain) = 'untracked-alias.example.com'",
+    )
+    .bind(Uuid::from_u128(0x0a))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(created_count, 1);
 }

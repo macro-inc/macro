@@ -134,6 +134,24 @@ pub enum Created {
     Refused(String),
 }
 
+/// What atomically creating a contact alongside a missing company did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContactWithCompanyCreated {
+    /// The contact was created under the resolved or newly created company.
+    New {
+        /// The new contact's id.
+        contact_id: Uuid,
+        /// The company's id (for subsequent rows at the same domain).
+        company_id: Uuid,
+    },
+    /// The contact already exists where the viewer cannot see it; no company was created.
+    ContactExists,
+    /// The contact itself was refused without creating a company.
+    ContactRefused(String),
+    /// The domain itself cannot hold a new company for this viewer.
+    DomainRefused(String),
+}
+
 /// Why an import or export did not run.
 #[derive(Debug, thiserror::Error)]
 pub enum TransferError {
@@ -237,6 +255,16 @@ pub trait TransferRecords: Send + Sync + 'static {
         name: &str,
         email: &str,
     ) -> impl Future<Output = Result<Created, TransferError>> + Send;
+
+    /// Atomically resolve or create the company for `email`'s domain and
+    /// create the contact named `name` under it in one transaction, so a
+    /// refused contact reservation never leaves an orphan company behind.
+    fn create_contact_with_company(
+        &self,
+        viewer: &Viewer,
+        name: &str,
+        email: &str,
+    ) -> impl Future<Output = Result<ContactWithCompanyCreated, TransferError>> + Send;
 }
 
 /// Reads and saves CSV files in Macro, as the viewer.

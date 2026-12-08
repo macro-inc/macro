@@ -8,6 +8,23 @@ use crate::model::{
 };
 use chrono::{DateTime, Utc};
 
+/// Input for [`CompaniesRepository::create_contact_with_domain_company`].
+#[derive(Debug, Clone, Copy)]
+pub struct NewDomainContact<'a> {
+    /// Normalized domain for the company to find or create.
+    pub domain: &'a str,
+    /// Display name for a newly created company.
+    pub company_name: &'a str,
+    /// Normalized email address for the new contact.
+    pub email: &'a str,
+    /// Display name for the new contact.
+    pub contact_name: &'a str,
+    /// Interaction seed timestamp for newly created rows.
+    pub now: DateTime<Utc>,
+    /// Authenticated member creating the record, if any.
+    pub actor: Option<&'a str>,
+}
+
 /// Sort order for [`CompaniesRepository::list_companies_for_soup`]. All
 /// variants tiebreak on `id DESC` for deterministic pagination. The two
 /// `Viewed*` variants require a `user_id` (the `UserHistory` join is
@@ -260,8 +277,11 @@ pub trait CompaniesRepository:
     /// files the contact under the team's company for the address's domain,
     /// creating that company as [`Self::populate_contact`] does when the team
     /// has none (no name of its own, not `manually_created`, interactions
-    /// seeded from `now`). The contact stays without a company when the team
-    /// blocks the domain or its company is hidden. Returns
+    /// seeded from `now`). For Team companies, the contact stays without a
+    /// company when the team blocks the domain or its company is hidden; for
+    /// the caller's own private company, an active company links the contact
+    /// even when its domain is blocked and an archived one returns
+    /// [`CrmError::CompanyHidden`]. Returns
     /// [`CrmError::ContactAlreadyExistsForCompany`] when that company, or a
     /// contact without a company, already has the address. Records no mailbox
     /// source and reads no mail. A company privately reserved by another member
@@ -296,6 +316,18 @@ pub trait CompaniesRepository:
         now: DateTime<Utc>,
         options: ManualCreateOptions<'_>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// Atomically resolves or creates an active visible company for
+    /// `contact.domain` and inserts a `manually_created` contact under it in
+    /// one transaction. Checks private-domain and private-contact-email
+    /// reservations under the privacy and domain locks before committing either
+    /// row so a refused reservation leaves neither record behind. Returns the
+    /// created contact and whether the company was newly created.
+    fn create_contact_with_domain_company(
+        &self,
+        team_id: &uuid::Uuid,
+        contact: NewDomainContact<'_>,
+    ) -> impl Future<Output = Result<(CrmContact, bool), CrmError>> + Send;
 
     /// The domains `team_id` keeps out of email sync, alphabetically.
     fn list_blocked_domains(

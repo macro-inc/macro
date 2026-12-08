@@ -175,6 +175,48 @@ where
             .await
     }
 
+    pub(super) async fn create_contact_with_domain_company_as(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        name: &str,
+        email: &str,
+    ) -> Result<CrmContact, CrmError> {
+        access.check_access(&self.companies_repository).await?;
+        let email = normalize_contact_email(email.trim())?;
+        let (_, raw_domain) = email
+            .split_once('@')
+            .ok_or_else(|| CrmError::InvalidRequest("contact email must contain '@'".into()))?;
+        let domain = normalize_company_domain(raw_domain)?;
+        if is_generic_email_domain(&domain) {
+            return Err(CrmError::InvalidRequest(
+                "generic email provider domains cannot be added as crm companies; omit the domain to create a company by name".into(),
+            ));
+        }
+        let company_name = validate_display_name(&domain)?;
+        let contact_name = validate_display_name(name)?;
+        let (contact, company_created) = self
+            .companies_repository
+            .create_contact_with_domain_company(
+                &access.team_id(),
+                crate::companies_repo::NewDomainContact {
+                    domain: &domain,
+                    company_name,
+                    email: &email,
+                    contact_name,
+                    now: Utc::now(),
+                    actor: access.member_user(),
+                },
+            )
+            .await?;
+        if company_created && let Err(err) = self.ensure_domain_directory_entry(&domain).await {
+            tracing::warn!(
+                ?err,
+                "failed to seed domain directory entry after atomic company creation"
+            );
+        }
+        Ok(contact)
+    }
+
     /// What `request`'s receipt says it made, when it made one: the record
     /// now (its merge survivor), or unavailable once deleted.
     async fn made_record(

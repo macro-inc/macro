@@ -13,7 +13,7 @@ mod records;
 #[cfg(test)]
 mod test;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use databases_core::models::Viewer;
@@ -35,8 +35,9 @@ use super::{
 };
 
 pub use models::{
-    CompanyImportOutcome, Created, CsvFile, CsvFiles, CsvInput, PipelineCsv, PipelineDestination,
-    PipelineExport, PipelineImportOutcome, SkippedRecord, TransferError, TransferRecords,
+    CompanyImportOutcome, ContactWithCompanyCreated, Created, CsvFile, CsvFiles, CsvInput,
+    PipelineCsv, PipelineDestination, PipelineExport, PipelineImportOutcome, SkippedRecord,
+    TransferError, TransferRecords,
 };
 pub use records::CrmTransferRecords;
 
@@ -369,8 +370,10 @@ where
     }
 
     /// Each row's contact: found by email, or created under its domain's
-    /// company. Missing companies are created first, once per domain, so
-    /// contacts at one new domain share it.
+    /// company. Rows at an untracked domain serialize per domain and create
+    /// the missing company and contact in one repository transaction, so a
+    /// refused contact reservation leaves neither record behind and later rows
+    /// at that domain reuse the company.
     async fn contacts(
         &self,
         viewer: &Viewer,
@@ -383,11 +386,12 @@ where
                 .collect(),
         )
         .await;
-        let mut lookups = Vec::new();
+        let mut unresolved = Vec::new();
         let mut found = Vec::new();
         for (row, result) in results {
             match result {
-                Ok(id) => lookups.push((row, id)),
+                Ok(Some(id)) => found.push((row.key.clone(), Ok((id, false)))),
+                Ok(None) => unresolved.push(row),
                 Err(TransferError::Crm(CrmError::InvalidRequest(reason))) => {
                     // A refused lookup must never fall through to record creation.
                     found.push((row.key.clone(), Err(reason)));
@@ -396,68 +400,64 @@ where
             }
         }
 
-        let mut new_domains: Vec<String> = lookups
-            .iter()
-            .filter(|(_, id)| id.is_none())
-            .filter_map(|(row, _)| email_domain(&row.key).map(str::to_owned))
-            .filter(|domain| domains.get(domain).is_none())
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
-        new_domains.sort();
-        let mut refused = HashMap::new();
-        for result in bounded(
-            new_domains
-                .iter()
-                .map(|domain| async move {
-                    let found = self.company(viewer, domains, domain, domain).await?;
-                    Ok::<_, TransferError>((domain.clone(), found.err()))
-                })
-                .collect(),
-        )
-        .await
-        {
-            if let (domain, Some(reason)) = result? {
-                refused.insert(domain, reason);
-            }
+        let mut by_domain: BTreeMap<String, Vec<&RecordRow>> = BTreeMap::new();
+        for row in unresolved {
+            let domain = email_domain(&row.key).unwrap_or_default().to_owned();
+            by_domain.entry(domain).or_default().push(row);
         }
 
-        let refused = &refused;
-        let resolved = bounded(
-            lookups
-                .iter()
-                .map(|&(row, existing)| async move {
-                    if let Some(id) = existing {
-                        return Ok((row.key.clone(), Ok((id, false))));
+        let groups = bounded(
+            by_domain
+                .into_iter()
+                .map(|(domain, group_rows)| async move {
+                    let mut group_found = Vec::with_capacity(group_rows.len());
+                    for row in group_rows {
+                        let outcome = match domains.get(&domain) {
+                            Some(Ok(company)) => match self
+                                .records
+                                .create_contact(viewer, company, &row.name, &row.key)
+                                .await?
+                            {
+                                Created::New(id) => Ok((id, true)),
+                                Created::Exists => {
+                                    Err("the contact exists where the user cannot see it".into())
+                                }
+                                Created::Refused(reason) => Err(reason),
+                            },
+                            Some(Err(reason)) => {
+                                Err(format!("its company could not be added: {reason}"))
+                            }
+                            None => match self
+                                .records
+                                .create_contact_with_company(viewer, &row.name, &row.key)
+                                .await?
+                            {
+                                ContactWithCompanyCreated::New {
+                                    contact_id,
+                                    company_id,
+                                } => {
+                                    domains.insert_id(&domain, company_id);
+                                    Ok((contact_id, true))
+                                }
+                                ContactWithCompanyCreated::ContactExists => {
+                                    Err("the contact exists where the user cannot see it".into())
+                                }
+                                ContactWithCompanyCreated::ContactRefused(reason) => Err(reason),
+                                ContactWithCompanyCreated::DomainRefused(reason) => {
+                                    domains.insert_refusal(&domain, reason.clone());
+                                    Err(format!("its company could not be added: {reason}"))
+                                }
+                            },
+                        };
+                        group_found.push((row.key.clone(), outcome));
                     }
-                    let domain = email_domain(&row.key).unwrap_or_default();
-                    let Some(company) = domains.get(domain).and_then(Result::ok) else {
-                        let reason = refused
-                            .get(domain)
-                            .map_or("it could not be created", String::as_str);
-                        return Ok((
-                            row.key.clone(),
-                            Err(format!("its company could not be added: {reason}")),
-                        ));
-                    };
-                    let found = match self
-                        .records
-                        .create_contact(viewer, company, &row.name, &row.key)
-                        .await?
-                    {
-                        Created::New(id) => Ok((id, true)),
-                        Created::Exists => {
-                            Err("the contact exists where the user cannot see it".into())
-                        }
-                        Created::Refused(reason) => Err(reason),
-                    };
-                    Ok::<_, TransferError>((row.key.clone(), found))
+                    Ok::<_, TransferError>(group_found)
                 })
                 .collect(),
         )
         .await;
-        for result in resolved {
-            found.push(result?);
+        for group in groups {
+            found.extend(group?);
         }
         Ok(found)
     }

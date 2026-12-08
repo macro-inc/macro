@@ -595,6 +595,24 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         request_id: Option<uuid::Uuid>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
+    /// Atomically resolves or creates an active visible company for `email`'s
+    /// domain and inserts a manual contact under it in one repository
+    /// transaction. Used by CSV contact imports so a refused contact
+    /// reservation never leaves an orphan company behind.
+    fn create_contact_with_domain_company(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        name: &str,
+        email: &str,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        let _ = (access, name, email);
+        async {
+            Err(CrmError::InvalidRequest(
+                "atomic company-and-contact creation is unsupported".into(),
+            ))
+        }
+    }
+
     /// Create a company for another CRM's import `request`, or return what
     /// the request made before (its merge survivor), or
     /// [`ImportedRecord::Unavailable`] once that was deleted. A caller no
@@ -1961,6 +1979,17 @@ where
         .await
     }
 
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
+    async fn create_contact_with_domain_company(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        name: &str,
+        email: &str,
+    ) -> Result<CrmContact, CrmError> {
+        self.create_contact_with_domain_company_as(access, name, email)
+            .await
+    }
+
     async fn import_company(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
@@ -2473,6 +2502,15 @@ impl CrmService for NoOpCrmService {
         _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!("NoOpCrmService.create_team_contact")
+    }
+
+    async fn create_contact_with_domain_company(
+        &self,
+        _access: &CrmTeamReceipt<MemberTeamRole>,
+        _name: &str,
+        _email: &str,
+    ) -> Result<CrmContact, CrmError> {
+        unimplemented!("NoOpCrmService.create_contact_with_domain_company")
     }
 
     async fn list_blocked_domains(

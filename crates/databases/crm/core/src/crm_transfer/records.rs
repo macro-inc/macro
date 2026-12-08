@@ -12,10 +12,11 @@ use uuid::Uuid;
 
 use super::super::{
     auth::{CrmCompanyReceipt, CrmTeamReceipt},
+    generic_email_domains::is_generic_email_domain,
     model::CrmError,
     service::CrmService,
 };
-use super::models::{Created, TransferError, TransferRecords};
+use super::models::{ContactWithCompanyCreated, Created, TransferError, TransferRecords};
 use entity_access_core::models::{MemberTeamRole, ViewAccessLevel};
 
 /// [`TransferRecords`] through [`CrmService`].
@@ -162,6 +163,65 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
         match self.crm.create_contact(&receipt, name, Some(email)).await {
             Ok(contact) => Ok(Created::New(contact.id)),
             Err(error) => refusal(error),
+        }
+    }
+
+    async fn create_contact_with_company(
+        &self,
+        viewer: &Viewer,
+        name: &str,
+        email: &str,
+    ) -> Result<ContactWithCompanyCreated, TransferError> {
+        let team = self.team(viewer).await?;
+        match self
+            .crm
+            .create_contact_with_domain_company(&team, name, email)
+            .await
+        {
+            Ok(contact) => {
+                let company_id = contact.company_id.ok_or_else(|| {
+                    TransferError::Invalid("contact created without a company".into())
+                })?;
+                Ok(ContactWithCompanyCreated::New {
+                    contact_id: contact.id,
+                    company_id,
+                })
+            }
+            Err(CrmError::CompanyDomainPrivate) => Ok(ContactWithCompanyCreated::DomainRefused(
+                CrmError::CompanyDomainPrivate.to_string(),
+            )),
+            Err(CrmError::CompanyAlreadyExistsForTeam) => {
+                Ok(ContactWithCompanyCreated::DomainRefused(
+                    "the team already tracks this domain on a hidden company".into(),
+                ))
+            }
+            Err(CrmError::CompanyHidden) => Ok(ContactWithCompanyCreated::DomainRefused(
+                "its company is hidden".into(),
+            )),
+            Err(CrmError::Contended) => Ok(ContactWithCompanyCreated::ContactRefused(
+                CrmError::Contended.to_string(),
+            )),
+            Err(
+                CrmError::ContactAlreadyExistsForCompany | CrmError::ContactAlreadyExistsForTeam,
+            ) => Ok(ContactWithCompanyCreated::ContactExists),
+            Err(CrmError::InvalidRequest(reason)) => {
+                let domain_invalid = email
+                    .trim()
+                    .split_once('@')
+                    .map(|(_, d)| d.trim().to_ascii_lowercase())
+                    .is_some_and(|d| {
+                        d.is_empty()
+                            || d.len() > 253
+                            || is_generic_email_domain(&d)
+                            || !d.contains('.')
+                    });
+                if domain_invalid {
+                    Ok(ContactWithCompanyCreated::DomainRefused(reason))
+                } else {
+                    Ok(ContactWithCompanyCreated::ContactRefused(reason))
+                }
+            }
+            Err(other) => Err(other.into()),
         }
     }
 }

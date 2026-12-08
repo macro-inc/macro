@@ -1736,6 +1736,131 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         Ok(contact)
     }
 
+    #[tracing::instrument(skip_all, fields(%team_id), err)]
+    async fn create_contact_with_domain_company(
+        &self,
+        team_id: &uuid::Uuid,
+        new: crm_core::companies_repo::NewDomainContact<'_>,
+    ) -> Result<(CrmContact, bool), CrmError> {
+        let normalized_domain = new.domain.to_ascii_lowercase();
+        let normalized_email = new.email.to_ascii_lowercase();
+
+        async {
+            let mut tx = self.begin_population().await?;
+            sqlx::query!("SET LOCAL statement_timeout = '15s'")
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            Self::lock_email_privacy(&mut tx, *team_id, false).await?;
+            Self::lock_team_domain(&mut tx, team_id, &normalized_domain).await?;
+
+            if !Self::team_exists(&mut tx, team_id).await? {
+                return Err(CrmError::CrmDisabledForTeam);
+            }
+
+            let existing =
+                Self::find_company_by_domain(&mut tx, team_id, &normalized_domain).await?;
+            let existing_company = match existing {
+                Some((id, _)) => sqlx::query!(
+                    "SELECT id, hidden, CASE WHEN visibility = 'private' THEN user_id END AS private_owner FROM crm_companies WHERE id = $1 AND team_id = $2 FOR UPDATE",
+                    id,
+                    team_id,
+                )
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?,
+                None => None,
+            };
+
+            if let Some(company) = &existing_company
+                && matches!(
+                    crm_core::company_domains::reserved_company_conflict(
+                        company.private_owner.as_deref(),
+                        new.actor,
+                    ),
+                    CrmError::CompanyDomainPrivate
+                )
+            {
+                return Err(CrmError::CompanyDomainPrivate);
+            }
+
+            // Check private-contact email reservations before inserting any
+            // new company row so a refused contact never leaves an orphan
+            // company behind.
+            Self::refuse_private_contact_email(&mut tx, team_id, &normalized_email, new.actor)
+                .await?;
+
+            let (company_id, company_created) = match existing_company {
+                Some(company) if company.hidden => {
+                    return Err(if company.private_owner.is_some() {
+                        CrmError::CompanyHidden
+                    } else {
+                        CrmError::CompanyAlreadyExistsForTeam
+                    });
+                }
+                Some(company) => (company.id, false),
+                None => {
+                    let (id, created) = Self::insert_company(
+                        &mut tx,
+                        uuid::Uuid::now_v7(),
+                        team_id,
+                        Some(&normalized_domain),
+                        Some(new.company_name),
+                        true,
+                        new.now,
+                        new.now,
+                        new.actor,
+                    )
+                    .await?;
+                    if !created {
+                        return Err(CrmError::CompanyAlreadyExistsForTeam);
+                    }
+                    (id, true)
+                }
+            };
+
+            let inserted = sqlx::query_scalar!(
+                r#"
+                INSERT INTO crm_contacts
+                    (team_id, company_id, email, name, first_interaction, last_interaction, manually_created, id, created_by)
+                SELECT $1, $2, $3, $4, $5, $5, TRUE, COALESCE($6, gen_random_uuid()), $7
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM crm_contacts
+                    WHERE team_id = $1 AND LOWER(email) = $3 AND company_id IS NULL
+                )
+                ON CONFLICT (company_id, email) DO NOTHING
+                RETURNING id
+                "#,
+                team_id,
+                company_id,
+                Some(normalized_email.as_str()),
+                new.contact_name,
+                new.now,
+                None::<uuid::Uuid>,
+                new.actor,
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+            let Some(contact_id) = inserted else {
+                return Err(CrmError::ContactAlreadyExistsForCompany);
+            };
+
+            let contact = Self::read_contact(&mut *tx, team_id, &contact_id, true)
+                .await?
+                .ok_or(CrmError::ContactNotFoundForTeam)?;
+
+            tx.commit()
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+            Ok((contact, company_created))
+        }
+        .await
+        .map_err(lock_timeout_as_contended)
+    }
+
     #[tracing::instrument(skip(self), err)]
     async fn list_blocked_domains(
         &self,

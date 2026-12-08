@@ -242,6 +242,7 @@ struct Records {
     contacts: HashMap<String, Uuid>,
     ambiguous_contacts: HashSet<String>,
     unavailable_contacts: HashSet<String>,
+    reserved_contacts: HashSet<String>,
     private_domains: HashSet<String>,
     contended_domains: Mutex<HashSet<String>>,
     domain_batches: Mutex<Vec<Vec<String>>>,
@@ -328,6 +329,9 @@ impl TransferRecords for Records {
         _: &str,
         email: &str,
     ) -> Result<Created, TransferError> {
+        if self.reserved_contacts.contains(email) {
+            return Ok(Created::Exists);
+        }
         self.contacts_created
             .lock()
             .unwrap()
@@ -336,6 +340,42 @@ impl TransferRecords for Records {
             &Uuid::NAMESPACE_OID,
             email.as_bytes(),
         )))
+    }
+
+    async fn create_contact_with_company(
+        &self,
+        viewer: &Viewer,
+        name: &str,
+        email: &str,
+    ) -> Result<ContactWithCompanyCreated, TransferError> {
+        let domain = email_domain(email).unwrap_or_default();
+        if self.private_domains.contains(domain) {
+            return Ok(ContactWithCompanyCreated::DomainRefused(
+                CrmError::CompanyDomainPrivate.to_string(),
+            ));
+        }
+        if self.reserved_contacts.contains(email) {
+            return Ok(ContactWithCompanyCreated::ContactExists);
+        }
+        let company_id = match self.create_company(viewer, domain, domain).await? {
+            Created::New(id) => id,
+            Created::Exists => {
+                return Ok(ContactWithCompanyCreated::DomainRefused(
+                    "the team already tracks this domain on a hidden company".into(),
+                ));
+            }
+            Created::Refused(reason) => {
+                return Ok(ContactWithCompanyCreated::DomainRefused(reason));
+            }
+        };
+        match self.create_contact(viewer, company_id, name, email).await? {
+            Created::New(contact_id) => Ok(ContactWithCompanyCreated::New {
+                contact_id,
+                company_id,
+            }),
+            Created::Exists => Ok(ContactWithCompanyCreated::ContactExists),
+            Created::Refused(reason) => Ok(ContactWithCompanyCreated::ContactRefused(reason)),
+        }
     }
 }
 
@@ -1007,4 +1047,71 @@ async fn private_domain_refusal_keeps_other_csv_rows_importable() {
     assert_eq!(pipeline.added, 1);
     let unresolved_keys: Vec<&str> = pipeline.unresolved.iter().map(|r| r.key.as_str()).collect();
     assert_eq!(unresolved_keys, failed_keys);
+}
+
+#[tokio::test]
+async fn reserved_contact_at_untracked_domain_leaves_no_orphan_company() {
+    let mut contacts = overview(PipelineRecordType::Contact);
+    contacts.fields[0].name = "Contact".into();
+    let pipeline = contacts.pipeline.pipeline.id;
+    let known = Uuid::now_v7();
+
+    // A reserved address on an untracked domain must leave neither a company
+    // nor a contact behind while still reusing visible contacts and creating
+    // both records for an unused address on another (or the same) domain.
+    let service = CrmTransferServiceImpl::new(
+        Arc::new(Workflows::new(contacts)),
+        Records {
+            contacts: HashMap::from([("known@acme.example.com".into(), known)]),
+            reserved_contacts: HashSet::from([
+                "reserved@orphan.example.com".into(),
+                "reserved@shared.example.com".into(),
+            ]),
+            ..Records::default()
+        },
+        Files::default(),
+    );
+    let outcome = service
+        .import_to_pipeline(
+            &viewer(),
+            pipeline,
+            CsvInput::Text(
+                "Contact,Email\n\
+                 Reserved Only,reserved@orphan.example.com\n\
+                 Known,known@acme.example.com\n\
+                 Reserved Shared,reserved@shared.example.com\n\
+                 Unused Shared,unused@shared.example.com\n"
+                    .into(),
+            ),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!((outcome.added, outcome.created_records), (2, 1));
+    assert_eq!(
+        outcome.unresolved,
+        [
+            SkippedRecord {
+                key: "reserved@orphan.example.com".into(),
+                reason: "the contact exists where the user cannot see it".into(),
+            },
+            SkippedRecord {
+                key: "reserved@shared.example.com".into(),
+                reason: "the contact exists where the user cannot see it".into(),
+            },
+        ]
+    );
+    // `orphan.example.com` was never created; `shared.example.com` was created
+    // once for the valid row only.
+    assert_eq!(
+        *service.records.companies_created.lock().unwrap(),
+        ["shared.example.com"]
+    );
+    assert_eq!(
+        *service.records.contacts_created.lock().unwrap(),
+        [(
+            id_of("shared.example.com"),
+            "unused@shared.example.com".into()
+        )]
+    );
 }
