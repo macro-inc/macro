@@ -323,7 +323,11 @@ for (const provider of PROVIDERS) {
         expect(
           (await crm<Privacy>(mailbox, '/email-privacy')).team_domains
         ).toEqual([domain]);
-        await page.keyboard.press('Escape');
+        await expect(details).not.toHaveAttribute('data-transitioning');
+        // A phone dismisses the details sheet by tapping its backdrop.
+        const bounds = await details.boundingBox();
+        expect(bounds?.y).toBeGreaterThan(100);
+        await page.touchscreen.tap(195, 100);
         await expect(details).toHaveCount(0);
         await blocked.tap();
         const settings = page.getByRole('dialog', {
