@@ -1,3 +1,4 @@
+import { leaveDeletedAgentSession } from '@app/features/block-agent/leave-deleted-agent-session';
 import { leaveDeletedTasks } from '@app/features/tasks-view/leave-deleted-tasks';
 import {
   createMemoryHistory,
@@ -10,7 +11,10 @@ import {
 import { createTestPolicy } from '@app/lib/split-router/tests/fixtures';
 import { paneRoute } from '@app/routes/app-route';
 import {
+  agentsRoute,
+  agentsViewRoute,
   appRoute,
+  codersRoute,
   driveFolderDocumentRoute,
   driveFolderRoute,
   driveRootDocumentRoute,
@@ -38,6 +42,9 @@ const routes: SplitRoutes = {
       ...appRoute,
       children: [
         homeSplitRoute,
+        agentsRoute,
+        agentsViewRoute,
+        codersRoute,
         {
           ...driveSplitRoute,
           children: [
@@ -364,5 +371,57 @@ describe('deleting directly opened tasks', () => {
       `tasks-task:${other}`,
       'tasks-time',
     ]);
+  });
+});
+
+describe('leaving a deleted agent conversation', () => {
+  it('closes a fresh conversation split beside Agents without reopening it', async () => {
+    const app = openApp('/agents', '/agents');
+    const beside = await app.openBeside(`/agents/${deleted}`);
+
+    await leaveDeletedAgentSession(app.router, deleted, beside);
+
+    expect(app.shown()).toEqual(['view-agents']);
+    expect(await app.traverse('back')).toEqual(['view-agents']);
+    expect(await app.traverse('forward')).toEqual(['view-agents']);
+  });
+
+  it('returns to the surviving conversation before it and prunes its route aliases', async () => {
+    const app = openApp('/agents', '/agents');
+    await app.open(`/agents/${other}`);
+    await app.open(`/coders/${deleted}`);
+    await app.open(`/agents/${deleted}`);
+
+    await leaveDeletedAgentSession(app.router, deleted, app.pane);
+
+    expect(app.history()).toEqual(['view-agents', `agents:${other}`]);
+    expect(app.shown()).toEqual([`agents:${other}`]);
+    expect(await app.traverse('forward')).toEqual([`agents:${other}`]);
+  });
+
+  it.each(['/agents', '/coders', '/agent'])(
+    'opens the composer for a lone direct conversation at %s',
+    async (path) => {
+      const app = openApp(`${path}/${deleted}`, '/agents');
+
+      await leaveDeletedAgentSession(app.router, deleted, app.pane);
+
+      expect(app.history()).toEqual(['view-agents']);
+      expect(app.browser.entries().map((entry) => entry.path)).toEqual([
+        '/agents',
+      ]);
+      expect(await app.traverse('back')).toEqual(['view-agents']);
+      expect(await app.traverse('forward')).toEqual(['view-agents']);
+    }
+  );
+
+  it('returns a standalone phone conversation to the page before it', async () => {
+    const app = openApp('/home', '/agents');
+    await app.open(`/agent/${deleted}`);
+
+    await leaveDeletedAgentSession(app.router, deleted, app.pane);
+
+    expect(app.history()).toEqual(['view-home']);
+    expect(await app.traverse('forward')).toEqual(['view-home']);
   });
 });
