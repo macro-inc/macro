@@ -20,7 +20,7 @@ behind the `enable-ios-app-review-prompt` flag.
   Sends made outside the composer are not counted.
 - Older binaries reject the command and the web side stops asking for the
   session, so bridge-only changes use `skip-ios-update`
-  ([optional plugins](../../.agents/native-releases.md#optional-native-plugins-that-do-not-raise-the-floor)).
+  ([optional plugins](../../.agents/native/release-compatibility.md#optional-native-plugins-that-do-not-raise-the-floor)).
 
 ## Checks
 

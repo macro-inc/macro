@@ -13,6 +13,7 @@ Read when framing a collection view (a list with navigation and a detail), its h
 - **DO** use `ListHeader` as a list's top bar: the title, then islands that scroll in the remaining width, with `ListHeaderSearch` for its search.
 - **DO** put collection controls in `ViewShell.Header` under the top bar; it also reserves the touch top inset.
 - **DO** use `ViewBreadcrumbs` (`Root`, `Item`, `Button`, `Separator`, `Outlet`) for drill-down inside a view.
+- **DO** give `ViewShell.Content` `class="flex flex-col"` when its children are `min-h-0 flex-1` scrollers; it is a block box, so they grow instead of scrolling.
 
 ```tsx
 <ViewShell.Root

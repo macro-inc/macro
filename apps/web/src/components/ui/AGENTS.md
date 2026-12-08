@@ -17,4 +17,4 @@
 
 ## Related
 
-- Focus rings and Button states: [UI components](../../../.agents/ui-components.md)
+- Focus rings and Button states: [UI components](../../../.agents/ui-components/primitives.md)

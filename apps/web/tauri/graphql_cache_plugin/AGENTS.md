@@ -19,7 +19,7 @@ the web side is `src/lib/graphql-cache/host/tauri-host.ts`.
 ## Gotchas
 
 - Register new commands in `../src-tauri/src/lib.rs` and
-  `apps/web/native-commands.json` ([Tauri IPC](../../.agents/native.md#tauri-ipc-fe-56)).
+  `apps/web/native-commands.json` ([Tauri IPC](../../.agents/native/tauri-ipc.md)).
 - Adding fields to a strict DTO needs a new command name; never fall back to
   unscoped writes after a guarded failure.
 - Accept an older bundle that omits `generation`, but reject stale supplied
@@ -46,4 +46,4 @@ the web side is `src/lib/graphql-cache/host/tauri-host.ts`.
 
 - [`crates/clients`](../../../../crates/clients/AGENTS.md) ·
   [streamed sync](../../../../docs/architecture/streamed-cache-sync.md)
-- [CRM cache compatibility](../../.agents/native-releases.md#crm-cache-command-compatibility)
+- [CRM cache compatibility](../../.agents/native/release-compatibility.md#crm-cache-command-compatibility)

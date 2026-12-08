@@ -19,7 +19,7 @@ save picker or share sheet after loading authenticated file bytes.
 
 - `available` is an optional capability probe: older binaries reject it and
   keep Web Share. Keep that fallback until the native floor is raised
-  ([optional plugins](../../.agents/native-releases.md#optional-native-plugins-that-do-not-raise-the-floor));
+  ([optional plugins](../../.agents/native/release-compatibility.md#optional-native-plugins-that-do-not-raise-the-floor));
   bridge-only changes use `skip-ios-update`.
 - Each export caps at 500 MB and four staged transfers, as on Android. Shared
   files survive 24 hours for asynchronous recipients; other finished staging

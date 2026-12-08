@@ -33,4 +33,4 @@ session generation fencing, people index, and durable mutation queue.
 - [Cache design](../../../../../docs/design/graphql-normalized-cache-plan.md) ·
   [`crates/local_cache`](../../../../../crates/local_cache/README.md) ·
   [Tauri plugin](../../../tauri/graphql_cache_plugin/AGENTS.md) ·
-  [cache tests](../../../.agents/testing.md#graphql-cache)
+  [cache tests](../../../.agents/testing/graphql-cache.md)
