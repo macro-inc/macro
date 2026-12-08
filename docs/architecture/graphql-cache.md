@@ -670,6 +670,36 @@ attribute limit are marked incomplete, as the derived sort backfill does. Record
 the storage version stay. An attachment record the cache does not hold gives no kind
 until a response names it with its type.
 
+Property date sort facts come from a Soup document's Date property values, by the
+server's whole-day rule (`grouping.rs` `property_date_expression`): a value with
+`hasTime` true or not at UTC midnight is an instant (`property-date-at:{definition}`,
+UTC microseconds); a midnight value with `hasTime` false is a whole day
+(`property-date-day:{definition}`, the day's UTC-midnight microseconds), which a
+sort reads at the request's UTC offset; a midnight value without `hasTime`, a null
+or a missing value gives none (`item_filter_index::properties::date_sort_fact`). A
+value that does not parse makes the document incomplete, as other malformed
+property rows do. Markers say the facts are current: each complete snapshot writes
+`property-row:00000000-0000-0000-0000-000000000000` = `dates:1`, and each Date or
+null row writes `property-row:{definition}` = `dates:1` beside its row fact. A build
+without the facts replaces a snapshot whole and rewrites a changed definition's row
+facts, so either loses its marker. A date sort is answered locally only when
+`date_sort_fence(definition)` matches no document in its partitions: one without
+the document marker, or with a row of the definition and without its marker. An
+optimistic write of a timed value patches the instant; one of a whole day, a null,
+or a snapshot drops the marker, so the document reads the server until the write
+settles. A cache written before the facts gets them after the Mail attachment
+facts, in the same idle batches (`storage/property_dates.rs`): 64 complete
+authoritative Soup documents per batch, partition by partition, each given the
+facts and markers of the property records its row facts name in place of any it
+held. A document a record of which the cache lacks or holds in a shape the
+projection refuses keeps what it had, and stays fenced. Shadows are not rewritten:
+their next composition gives them facts, and until then the fence holds. The list
+records them as `property-date-facts:1`, and while the batches run the next one
+(`property-date-facts:1@{partition}.{id}`); an older build drops the entry, and the
+next open starts over. Until the last batch the storage reports the date attributes
+as backfilling. A 20,000-document cache with eleven property rows each takes 317
+batches of about 15 ms (native, release).
+
 ## Local filter execution
 
 Single-partition queries first probe at most `max(64, 2 * limit)` sort-index
@@ -818,8 +848,9 @@ points:
   WAL and what an open after a crash reads back.
 - A healthy close copies the WAL and empties its file.
 
-Before the idle copy, an engine still writing Mail attachment facts into an older
-cache (see the Mail attachment kind facts above) writes one batch per idle turn,
+Before the idle copy, an engine still writing Mail attachment facts or property date
+facts into an older cache (see the Mail attachment kind facts above) writes one batch
+per idle turn,
 and the next right after it while no request has arrived. On the web each batch is
 a `graphql_cache.attachment_facts` event (`cache.count` threads read,
 `cache.duration_ms` the batch took); on native hosts each is a
