@@ -395,9 +395,10 @@ impl OutcomeRecord {
 
 /// Result of decoding and attempting a channel handoff.
 ///
-/// Successful handoffs, coalesced rereads, events that change nothing indexed,
-/// and malformed records are safe to commit. A closed worker channel must leave the current record uncommitted so
-/// supervision can restart the consumer and redeliver it.
+/// Successful handoffs, coalesced rereads, ignored or index-irrelevant events,
+/// and malformed records are safe to commit. A closed worker channel must
+/// leave the current record uncommitted so supervision can restart the
+/// consumer and redeliver it.
 #[derive(Debug)]
 enum HandoffOutcome<E> {
     HandedOff,
@@ -406,6 +407,8 @@ enum HandoffOutcome<E> {
     Coalesced,
     /// The event cannot change anything the search index holds.
     NoIndexChange,
+    /// Search indexing is disabled for this event type.
+    Ignored,
     MalformedRecord(E),
     WorkerClosed,
 }
@@ -509,6 +512,7 @@ struct WorkerPool {
     senders: Vec<mpsc::Sender<ReceivedEvent>>,
     pending_rereads: Arc<PendingRereads>,
     metrics: IndexMetrics,
+    calendar_search_enabled: bool,
 }
 
 impl WorkerPool {
@@ -517,6 +521,7 @@ impl WorkerPool {
         senders: Vec<mpsc::Sender<ReceivedEvent>>,
         pending_rereads: Arc<PendingRereads>,
         metrics: IndexMetrics,
+        calendar_search_enabled: bool,
     ) -> Self {
         assert!(
             !senders.is_empty(),
@@ -526,6 +531,7 @@ impl WorkerPool {
             senders,
             pending_rereads,
             metrics,
+            calendar_search_enabled,
         }
     }
 
@@ -555,7 +561,12 @@ impl WorkerPool {
             })
             .unzip();
         (
-            Self::new(senders, pending_rereads, context.metrics.clone()),
+            Self::new(
+                senders,
+                pending_rereads,
+                context.metrics.clone(),
+                context.calendar_search_enabled,
+            ),
             workers,
         )
     }
@@ -571,6 +582,17 @@ impl WorkerPool {
             Ok(event) => event,
             Err(error) => return HandoffOutcome::MalformedRecord(error),
         };
+        if !self.calendar_search_enabled
+            && matches!(&event.event, DeclaredMacroEvent::CalendarMacroEvent(_))
+        {
+            record_outcome(
+                &self.metrics,
+                &processing_span(&event),
+                &event,
+                OutcomeRecord::skipped(EventOutcome::Ignored),
+            );
+            return HandoffOutcome::Ignored;
+        }
         // Before any reread claim: an event that changes nothing must not hold
         // one and absorb a later event that does.
         if !changes_search_index(&event.event) {
@@ -1002,9 +1024,9 @@ fn commit_logged<L: Lane>(consumer: &LaneConsumer<L>, message: &BorrowedMessage<
 }
 
 /// Updates `ledger` for a record whose handoff ended in `outcome`. A handed-off
-/// record stays open until its worker reports it; a coalesced, malformed or
-/// index-irrelevant one is finished now; a record the closed worker never took
-/// stays open.
+/// record stays open until its worker reports it; a coalesced, malformed,
+/// ignored or index-irrelevant one is finished now; a record the closed worker
+/// never took stays open.
 fn track_handoff<E>(
     ledger: &mut OffsetLedger,
     position: RecordPosition,
@@ -1014,6 +1036,7 @@ fn track_handoff<E>(
         HandoffOutcome::HandedOff | HandoffOutcome::WorkerClosed => {}
         HandoffOutcome::Coalesced
         | HandoffOutcome::NoIndexChange
+        | HandoffOutcome::Ignored
         | HandoffOutcome::MalformedRecord(_) => ledger.skipped(position),
     }
 }
@@ -1123,7 +1146,8 @@ async fn poll_events<L: Lane>(
                 match outcome {
                     HandoffOutcome::HandedOff
                     | HandoffOutcome::Coalesced
-                    | HandoffOutcome::NoIndexChange => {}
+                    | HandoffOutcome::NoIndexChange
+                    | HandoffOutcome::Ignored => {}
                     HandoffOutcome::MalformedRecord(error) => {
                         record_span_error(&span, &error);
                         workers

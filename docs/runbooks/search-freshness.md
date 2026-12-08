@@ -41,6 +41,9 @@ Kafka timestamp, so it includes time the event waited behind others.
   - Look for a backlog on one live topic, such as a document reindex.
   - Look for one key, such as a busy agent session or document, that fills its
     worker.
+  - Disabled calendar events report `outcome:ignored` at admission and never
+    enter worker queues. Enabled calendar events still share live workers;
+    long document processing can hold those queues even without calendar work.
 - **Levers**:
   - Add tasks to the service. Autoscaling already adds them on a backlog, up
     to its ceiling (see [Adding tasks](#adding-tasks)). More tasks help only

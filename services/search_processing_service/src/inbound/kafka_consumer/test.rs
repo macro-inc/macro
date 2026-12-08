@@ -168,7 +168,7 @@ fn unread_metrics() -> IndexMetrics {
 fn test_pool(workers: usize, capacity: usize) -> (WorkerPool, Vec<mpsc::Receiver<ReceivedEvent>>) {
     let (senders, receivers) = (0..workers).map(|_| mpsc::channel(capacity)).unzip();
     (
-        WorkerPool::new(senders, Arc::default(), unread_metrics()),
+        WorkerPool::new(senders, Arc::default(), unread_metrics(), true),
         receivers,
     )
 }
@@ -2510,6 +2510,161 @@ async fn malformed_missing_key_and_unsupported_schema_messages_are_commit_safe()
 }
 
 #[tokio::test]
+async fn disabled_calendar_events_finish_admission_while_the_worker_queue_is_full() {
+    use super::metrics::{LAG, test::Recorded};
+    use futures::FutureExt as _;
+
+    let recorded = Recorded::new();
+    let (sender, mut receiver) = mpsc::channel(1);
+    let pool = WorkerPool::new(
+        vec![sender],
+        Arc::default(),
+        recorded.metrics.clone(),
+        false,
+    );
+    assert!(matches!(
+        pool.handoff(Ok::<_, EventBrokerError>(received_thread_backfilled_event(
+            EMAIL_THREAD_ID,
+            1
+        )))
+        .await,
+        HandoffOutcome::HandedOff
+    ));
+    let mut ledger = OffsetLedger::default();
+    let metadata = CalendarEventMetadata {
+        event_id: Uuid::from_u128(42),
+        owner_id: "macro|user".to_owned(),
+    };
+    let changes = [
+        CalendarTopicEvent::Created(metadata.clone()),
+        CalendarTopicEvent::Updated(metadata.clone()),
+        CalendarTopicEvent::Deleted(metadata),
+    ];
+    for (offset, change) in (2..).zip(changes) {
+        let mut event = attach_event_coordinates(
+            Ok::<_, EventBrokerError>(DeclaredMacroEvent::CalendarMacroEvent(
+                CalendarMacroEvent::for_change(change),
+            )),
+            0,
+            offset,
+            tracing::Span::none(),
+        )
+        .expect("calendar event");
+        event.produced_at_ms = Some(Utc::now().timestamp_millis());
+        let position = RecordPosition {
+            topic: MacroCalendarTopic::TOPIC_STR,
+            partition: 0,
+            offset,
+        };
+        ledger.received(position, event.produced_at_ms);
+        let outcome = pool
+            .handoff(Ok::<_, EventBrokerError>(event))
+            .now_or_never()
+            .expect("disabled calendar admission must not wait for worker capacity");
+        assert!(matches!(outcome, HandoffOutcome::Ignored));
+        track_handoff(&mut ledger, position, &outcome);
+        assert!(
+            ledger.queued().is_empty(),
+            "the skipped delivery must not be rewound at shutdown"
+        );
+        assert!(
+            ledger
+                .oldest_open(MacroCalendarTopic::TOPIC_STR, 0)
+                .is_none()
+        );
+    }
+    assert_eq!(
+        receiver.recv().await.expect("original queued event").offset,
+        1
+    );
+    assert!(matches!(
+        receiver.try_recv(),
+        Err(mpsc::error::TryRecvError::Empty)
+    ));
+    let points = recorded.points(LAG);
+    assert_eq!(points.len(), 3);
+    for point in points {
+        assert_eq!(point.tags["outcome"], "ignored");
+        assert_eq!(point.tags["delivery"], "kafka");
+        assert_eq!(point.value, 1);
+    }
+}
+
+#[tokio::test]
+async fn disabled_calendar_events_bypass_a_closed_worker_but_enabled_ones_do_not() {
+    for enabled in [false, true] {
+        let (sender, receiver) = mpsc::channel(1);
+        let pool = WorkerPool::new(vec![sender], Arc::default(), unread_metrics(), enabled);
+        drop(receiver);
+        let event = attach_event_coordinates(
+            Ok::<_, EventBrokerError>(DeclaredMacroEvent::CalendarMacroEvent(
+                CalendarMacroEvent::for_change(CalendarTopicEvent::Updated(
+                    CalendarEventMetadata {
+                        event_id: Uuid::from_u128(42),
+                        owner_id: "macro|user".to_owned(),
+                    },
+                )),
+            )),
+            0,
+            2,
+            tracing::Span::none(),
+        )
+        .expect("calendar event");
+        let outcome = pool.handoff(Ok::<_, EventBrokerError>(event)).await;
+        if enabled {
+            assert!(matches!(outcome, HandoffOutcome::WorkerClosed));
+        } else {
+            assert!(matches!(outcome, HandoffOutcome::Ignored));
+        }
+    }
+}
+
+#[tokio::test]
+async fn enabled_calendar_events_still_wait_for_worker_capacity() {
+    let (pool, mut receivers) = test_pool(1, 1);
+    assert!(matches!(
+        pool.handoff(Ok::<_, EventBrokerError>(received_thread_backfilled_event(
+            EMAIL_THREAD_ID,
+            1
+        )))
+        .await,
+        HandoffOutcome::HandedOff
+    ));
+    let event = attach_event_coordinates(
+        Ok::<_, EventBrokerError>(DeclaredMacroEvent::CalendarMacroEvent(
+            CalendarMacroEvent::for_change(CalendarTopicEvent::Updated(CalendarEventMetadata {
+                event_id: Uuid::from_u128(42),
+                owner_id: "macro|user".to_owned(),
+            })),
+        )),
+        0,
+        2,
+        tracing::Span::none(),
+    )
+    .expect("calendar event");
+    let mut handoff = std::pin::pin!(pool.handoff(Ok::<_, EventBrokerError>(event)));
+    assert!(futures::poll!(handoff.as_mut()).is_pending());
+    assert_eq!(
+        receivers[0]
+            .recv()
+            .await
+            .expect("original queued event")
+            .offset,
+        1
+    );
+    assert!(matches!(handoff.await, HandoffOutcome::HandedOff));
+    let received = receivers[0]
+        .recv()
+        .await
+        .expect("calendar event queued after capacity is available");
+    assert_eq!(received.offset, 2);
+    assert!(matches!(
+        received.event,
+        DeclaredMacroEvent::CalendarMacroEvent(_)
+    ));
+}
+
+#[tokio::test]
 async fn successful_handoff_carries_event_partition_and_offset() {
     let event = archived_event();
     let message = encoded_message(
@@ -2882,7 +3037,12 @@ async fn agent_session_flood_does_not_delay_email_events_on_other_partitions() {
 async fn hint_arriving_mid_reread_queues_the_next_reread() {
     let (sender, receiver) = mpsc::channel(WORKER_CHANNEL_CAPACITY);
     let pending_rereads = Arc::new(PendingRereads::default());
-    let pool = WorkerPool::new(vec![sender], Arc::clone(&pending_rereads), unread_metrics());
+    let pool = WorkerPool::new(
+        vec![sender],
+        Arc::clone(&pending_rereads),
+        unread_metrics(),
+        true,
+    );
     let (started_sender, mut started) = mpsc::channel(4);
     let resume = Arc::new(tokio::sync::Notify::new());
     let worker_resume = Arc::clone(&resume);
@@ -3237,6 +3397,42 @@ fn kafka_record(
         offset,
         None,
     )
+}
+
+#[tokio::test]
+async fn disabled_calendar_admission_keeps_its_correlated_ignored_trace() {
+    let capture = OtelCapture::install();
+    let (sender, _receiver) = mpsc::channel(1);
+    let pool = WorkerPool::new(vec![sender], Arc::default(), unread_metrics(), false);
+    let id = Uuid::from_u128(42);
+    let record = kafka_record(MacroCalendarTopic::TOPIC_STR, id.to_string(), 3, 7);
+    for _ in 0..2 {
+        capture.rearm();
+        let event = DeclaredMacroEvent::CalendarMacroEvent(CalendarMacroEvent::for_change(
+            CalendarTopicEvent::Updated(CalendarEventMetadata {
+                event_id: id,
+                owner_id: "macro|user".to_owned(),
+            }),
+        ));
+        let (span, received) = receive_record(&record, || Ok::<_, EventBrokerError>(event));
+        assert!(matches!(
+            pool.handoff(received).instrument(span.clone()).await,
+            HandoffOutcome::Ignored
+        ));
+        drop(span);
+    }
+    let records = capture.finished("kafka.process");
+    let processing = capture.finished("process_event");
+    let ([record], [processing]) = (records.as_slice(), processing.as_slice()) else {
+        panic!("expected one record and processing span: {records:?} {processing:?}");
+    };
+    assert_eq!(processing.parent_span_id, record.span_context.span_id());
+    assert_eq!(attribute(processing, "outcome").as_deref(), Some("ignored"));
+    assert_eq!(attribute(processing, "attempts").as_deref(), Some("0"));
+    assert_eq!(attribute(processing, "delivery").as_deref(), Some("kafka"));
+    assert_eq!(attribute(processing, "partition").as_deref(), Some("3"));
+    assert_eq!(attribute(processing, "offset").as_deref(), Some("7"));
+    assert!(record.end_time >= processing.end_time);
 }
 
 #[tokio::test]
@@ -4012,7 +4208,7 @@ async fn an_event_committed_at_handoff_records_its_lag_there() {
 
     let recorded = Recorded::new();
     let (sender, _receiver) = mpsc::channel(4);
-    let pool = WorkerPool::new(vec![sender], Arc::default(), recorded.metrics.clone());
+    let pool = WorkerPool::new(vec![sender], Arc::default(), recorded.metrics.clone(), true);
     for offset in [1, 2] {
         let mut received = received_agent_session_event(AGENT_SESSION_ID, offset);
         received.produced_at_ms = Some(Utc::now().timestamp_millis());

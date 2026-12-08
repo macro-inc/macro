@@ -8,7 +8,7 @@ indexing fence, rollout, backfills): read it before changing this.
 ## Checks
 
 - `cargo test -p search_processing_service --no-default-features --features processing,service`
-- `cargo test -p agent_fold`, `cargo test -p opensearch_client`; with local
+- `cargo test -p agent_fold_core`, `cargo test -p opensearch_client`; with local
   OpenSearch on port 9200, `empty_index_accepts_both_authors -- --ignored`.
 
 ## Gotchas
@@ -25,6 +25,8 @@ indexing fence, rollout, backfills): read it before changing this.
   stalls its lane: never shard thread events by mailbox.
 - `coalescible_reread_key` takes only kinds whose handler rereads the whole
   entity; `changes_search_index` drops no-op events before any reread claim.
+- Skip disabled calendar events before worker handoff, close their ledger entries,
+  and preserve `ignored` outcomes; SQS replays still need the processing guard.
 - Freshness metric names and closed tag sets (never ids) are the Search
   dashboard's contract; the scaling metric is the infra stack's.
 - A Word document with a live copy (DSS `live-word-blocks`, owner flag
