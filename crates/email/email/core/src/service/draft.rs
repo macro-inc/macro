@@ -568,6 +568,7 @@ where
             );
         }
         let resolved = ResolvedDraftInput {
+            cascade: None,
             draft_generation: input.draft_generation,
             db_id: message_db_id,
             provider_id: input.provider_id,

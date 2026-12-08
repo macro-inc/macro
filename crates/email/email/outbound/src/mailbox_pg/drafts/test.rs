@@ -856,6 +856,7 @@ async fn deletion_retains_a_fenced_remote_cleanup_intent(db: PgPool) {
 async fn a_discard_while_the_worker_writes_a_save_runs_after_that_write(db: PgPool) {
     let (sync, repo, input, link) = setup(&db, false).await;
     let second = ResolvedDraftInput {
+        cascade: None,
         db_id: Uuid::now_v7(),
         ..input.clone()
     };

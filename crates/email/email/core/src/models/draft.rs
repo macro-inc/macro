@@ -118,6 +118,10 @@ pub struct ResolvedDraftInput {
     /// Client thread handle to bind to `thread_db_id` in the insert
     /// transaction.
     pub thread_client_id: Option<Uuid>,
+    /// The routine run's cascade that queued the send, snapshotted from its
+    /// schedule, so the mail carries a signed `X-Macro-Cascade` header.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cascade: Option<agent_attribution::Cascade>,
 }
 
 /// The row IDs a save actually settled on, reported back by the insert.

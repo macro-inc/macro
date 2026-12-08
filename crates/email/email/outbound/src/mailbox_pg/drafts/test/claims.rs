@@ -33,6 +33,7 @@ async fn second_draft(
     link: Uuid,
 ) -> Uuid {
     let second = ResolvedDraftInput {
+        cascade: None,
         db_id: Uuid::now_v7(),
         ..input.clone()
     };

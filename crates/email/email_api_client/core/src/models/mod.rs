@@ -27,4 +27,4 @@ pub use permit::{IMPORT_CONCURRENT_REQUESTS, MailboxLoad, RequestPermit};
 pub use provider::*;
 pub use send::PreparedSendMessage;
 pub(crate) use send::validate_message_id;
-pub use send::{SendRequest, SentIds};
+pub use send::{CASCADE_HEADER, SendRequest, SentIds};

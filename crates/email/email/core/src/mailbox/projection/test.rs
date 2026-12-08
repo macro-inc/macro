@@ -440,3 +440,26 @@ async fn a_category_written_in_macro_keeps_who_wrote_it() {
     assert!(metadata.automated);
     assert_eq!(metadata.origin, EmailEventOrigin::UserAction);
 }
+
+/// Outlook mail a routine run sent from another Macro inbox carries its run's
+/// chain on its received event, only with a header that verifies.
+#[test]
+fn received_outlook_mail_is_stamped_by_a_verified_cascade_header() {
+    let key = crate::cascade_header::CascadeHeaderKey::derive(b"fixture").unwrap();
+    let cascade = agent_attribution::Cascade::root(Uuid::now_v7(), Uuid::now_v7());
+    let event = |context: &ProjectionContext, key| {
+        let event = live_event(context, true, false, false, None).unwrap();
+        let event = received_in_cascade(event, context, key);
+        macro_event_broker_core::MacroEvent::event(&event).cascade
+    };
+    let mut stamped = context();
+    stamped.message.as_mut().unwrap().message.headers_json = Some(serde_json::json!([
+        { "name": "X-Macro-Cascade", "value": key.sign(&cascade).unwrap() },
+    ]));
+    assert_eq!(event(&stamped, Some(key)), Some(cascade));
+    // Another key's header, or no key to check it with, stamps nothing.
+    let other = crate::cascade_header::CascadeHeaderKey::derive(b"other").unwrap();
+    assert_eq!(event(&stamped, Some(other)), None);
+    assert_eq!(event(&stamped, None), None);
+    assert_eq!(event(&context(), Some(key)), None);
+}

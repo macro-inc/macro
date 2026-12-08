@@ -203,6 +203,31 @@ async fn creation_atomically_sets_correlation_and_rfc_reply_metadata() {
     assert_eq!(result.version.as_deref(), Some("W/\"version\""));
 }
 
+/// A routine run's draft carries its signed cascade as an internet message
+/// header when it is created; an update can't set one, and sends none.
+#[tokio::test]
+async fn a_routine_runs_draft_carries_its_cascade_header_on_creation() {
+    let (server, api, token) = setup().await;
+    let mut request = request();
+    request.content.cascade_header = Some("v1.cGF5bG9hZA.dGFn".into());
+    Mock::given(method("POST"))
+        .and(path("/v1.0/me/messages"))
+        .and(body_partial_json(json!({"internetMessageHeaders":[
+            {"name":"X-Macro-Cascade","value":"v1.cGF5bG9hZA.dGFn"}
+        ]})))
+        .respond_with(ResponseTemplate::new(201).set_body_json(draft()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    api.create_draft(&token, &request).await.unwrap();
+    let update = draft_body(&request, Write::Update).unwrap();
+    assert!(update.get("internetMessageHeaders").is_none());
+    let plain = draft_body(&self::request(), Write::Create).unwrap();
+    assert!(plain.get("internetMessageHeaders").is_none());
+    request.content.cascade_header = Some("v1.a\r\nBcc: x".into());
+    assert!(draft_body(&request, Write::Create).is_err());
+}
+
 #[tokio::test]
 async fn draft_update_requires_the_exact_observed_version_and_surfaces_conflicts() {
     let (server, api, token) = setup().await;

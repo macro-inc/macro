@@ -45,6 +45,7 @@ fn user(value: &str) -> MacroUserIdStr<'static> {
 
 fn reply_to(replying_to: &str, thread: &str) -> ResolvedDraftInput {
     ResolvedDraftInput {
+        cascade: None,
         draft_generation: 0,
         db_id: Uuid::now_v7(),
         provider_id: None,

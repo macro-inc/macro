@@ -26,6 +26,7 @@ async fn admit(pool: &PgPool) -> anyhow::Result<SendAttemptId> {
         photo_url: None,
     };
     let message = ResolvedDraftInput {
+        cascade: None,
         draft_generation: 0,
         db_id: message(),
         provider_id: Some("provider-draft".into()),

@@ -43,6 +43,9 @@ pub struct DraftContentService<R, B, A> {
     pub repository: R,
     pub bytes: B,
     pub access: A,
+    /// Signs the `X-Macro-Cascade` header on a routine run's mail, so it
+    /// stays in the run's chain if it lands in another Macro inbox.
+    pub cascade_header: Option<crate::cascade_header::CascadeHeaderKey>,
 }
 
 impl<R: DraftContentRepository, B: DraftContentBytes, A: EntityAccessService>
@@ -188,7 +191,10 @@ where
             references.push(parent.clone());
         }
         let request = SendRequest {
-            cascade_header: None,
+            cascade_header: input
+                .cascade
+                .zip(self.cascade_header)
+                .and_then(|(cascade, key)| key.sign(&cascade)),
             message_id: None,
             message: MessageToSend {
                 db_id: Some(lease.message_id),

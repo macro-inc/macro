@@ -341,6 +341,7 @@ async fn waiting_transition_observes_committed_claim(pool: Pool<Postgres>) -> an
 
 fn stale_input(message: Uuid) -> ResolvedDraftInput {
     ResolvedDraftInput {
+        cascade: None,
         draft_generation: 0,
         db_id: message,
         provider_id: None,

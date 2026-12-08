@@ -127,6 +127,7 @@ async fn sixty_four_resting_drafts_stay_inside_one_transaction_deadline(db: PgPo
     let mut ids = vec![input.db_id];
     for _ in 1..64 {
         let next = ResolvedDraftInput {
+            cascade: None,
             db_id: Uuid::now_v7(),
             ..input.clone()
         };
@@ -183,6 +184,7 @@ async fn a_scope_that_does_not_fit_the_remainder_waits_for_a_fresh_budget(db: Pg
     let mut ids = vec![input.db_id];
     for _ in 1..43 {
         let next = ResolvedDraftInput {
+            cascade: None,
             db_id: Uuid::now_v7(),
             ..input.clone()
         };
