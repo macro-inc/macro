@@ -1,5 +1,4 @@
 use super::*;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str("macro|user@example.com").unwrap()
@@ -41,7 +40,7 @@ fn entry(slug: &str, name: &str, icon: Option<&str>) -> ConnectorCatalogApp {
 }
 
 fn connector_directory(apps: Vec<ConnectorCatalogApp>) -> ConnectorAppDirectory {
-    ConnectorAppDirectory::new(Arc::new(Listing(apps)), shipped())
+    ConnectorAppDirectory::new(Some(Arc::new(Listing(apps))), shipped())
 }
 
 fn ids(page: &CatalogPage) -> Vec<&str> {
@@ -101,73 +100,19 @@ async fn a_connector_entry_without_an_icon_keeps_the_shipped_icon_and_descriptio
     assert_eq!(sentry.categories, ["Developer Tools"]);
 }
 
-/// Answers `on`, or fails.
-struct Flag(Result<bool, ()>);
-
-impl ConnectV2FlagReader for Flag {
-    async fn read(&self, _user: &MacroUserIdStr<'static>) -> Result<bool, Report> {
-        self.0.map_err(|()| rootcause::report!("flags down"))
-    }
-}
-
-/// A directory that says which one answered.
-struct Named(&'static str, AtomicBool);
-
-#[async_trait::async_trait]
-impl AppDirectory for Named {
-    async fn search(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-        _search: Option<&str>,
-        _cursor: Option<&str>,
-        _limit: u32,
-    ) -> Result<CatalogPage, Report> {
-        self.1.store(true, Ordering::SeqCst);
-        Ok(CatalogPage {
-            apps: vec![CatalogApp {
-                id: app(self.0),
-                name: self.0.to_owned(),
-                description: None,
-                icon_url: None,
-                categories: Vec::new(),
-            }],
-            next_cursor: None,
-        })
-    }
-
-    async fn retrieve(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-        _app: &ConnectorId,
-    ) -> Result<Option<CatalogApp>, Report> {
-        Ok(None)
-    }
-
-    async fn tools(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-        _app: &ConnectorId,
-    ) -> Result<Vec<AppTool>, Report> {
-        Ok(Vec::new())
-    }
-}
-
-async fn answered_by(flag: Result<bool, ()>, with_connector: bool) -> String {
-    let off: Arc<dyn AppDirectory> = Arc::new(Named("today", AtomicBool::new(false)));
-    let on: Arc<dyn AppDirectory> = Arc::new(Named("connector", AtomicBool::new(false)));
-    let directory = FlaggedAppDirectory::new(Flag(flag), off, with_connector.then_some(on));
-    let page = directory.search(&user(), None, None, 10).await.unwrap();
-    page.apps[0].id.as_str().to_owned()
-}
-
+/// A process that is not the connector's client lists GitHub alone.
 #[tokio::test]
-async fn the_flag_picks_the_catalog() {
-    assert_eq!(answered_by(Ok(false), true).await, "today");
-    assert_eq!(answered_by(Ok(true), true).await, "connector");
-    // A failed read is off.
-    assert_eq!(answered_by(Err(()), true).await, "today");
-    // Without the connector's client config nobody is on it.
-    assert_eq!(answered_by(Ok(true), false).await, "today");
+async fn without_the_connector_the_catalog_is_github_alone() {
+    let directory = ConnectorAppDirectory::new(None, shipped());
+
+    let page = directory.search(&user(), None, None, 50).await.unwrap();
+    let tools = directory
+        .tools(&user(), &ConnectorId::github())
+        .await
+        .unwrap();
+
+    assert_eq!(ids(&page), ["github"]);
+    assert!(tools.is_empty());
 }
 
 /// A provider takes Macro's shipped icon and categories only where an entry

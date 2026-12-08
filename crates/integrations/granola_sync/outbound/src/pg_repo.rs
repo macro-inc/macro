@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-/// What new rows store in `account_id`. Sync used to follow one Pipedream
+/// What new rows store in `account_id`. Sync used to follow one hosted
 /// account; it now follows whatever Granola connection the connectors
 /// services count for the user, which names no account, so the column only
 /// keeps older rows' values.

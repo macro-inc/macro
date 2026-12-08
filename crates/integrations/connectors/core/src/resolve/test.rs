@@ -1,13 +1,11 @@
 //! Section 2's rules, one named case per table cell and numbered rule, plus
 //! properties over random inputs.
-//!
-//! The cases in this file are the rules with `connect-v2` off, unchanged from
-//! before the flag existed (only [`run`] passes the flag); [`connect_v2`]
-//! holds the cases with it on.
 
 use super::*;
 use crate::catalog::Overlays;
-use crate::models::{ApiRequest, ApiResponse, PermitRefused, Selection, ServerUrl, Upstream};
+use crate::models::{
+    ApiRequest, ApiResponse, PermitRefused, Selection, ServerUrl, Upstream,
+};
 use crate::ports::{ApiConnection, GrantState, McpConnection};
 
 use std::sync::Arc;
@@ -15,7 +13,6 @@ use std::sync::Arc;
 /// Resolving never dials, so the tests need no real session type.
 pub(super) struct NoSession;
 
-mod connect_v2;
 mod properties;
 
 /// A connection the rules may pick but no test dials.
@@ -77,7 +74,7 @@ fn overlays() -> Overlays {
 /// where the source can, an API. Its name says which source it came from.
 fn held(source: SourceKind, key: ConnectorKey) -> SourceConnection<NoSession> {
     let api: Option<Arc<dyn ApiConnection>> = match source {
-        SourceKind::Pipedream | SourceKind::ConnectV2 => Some(Arc::new(Undialed)),
+        SourceKind::ConnectV2 => Some(Arc::new(Undialed)),
         SourceKind::Native | SourceKind::GithubLink => None,
     };
     SourceConnection {
@@ -113,16 +110,19 @@ fn without_a_grant(connection: SourceConnection<NoSession>) -> SourceConnection<
     }
 }
 
-/// The rules with `connect-v2` off: the connector serves apps, but none of
-/// it is read.
+/// The connector serves Slack, Linear, Asana (with an API) and Stripe (an
+/// overlaid app); not Figma, Jira or Confluence.
+fn connector() -> ConnectorSupport {
+    ConnectorSupport::new([
+        (app("slack"), Surfaces::new(true, false)),
+        (app("linear"), Surfaces::new(true, true)),
+        (app("asana"), Surfaces::new(true, true)),
+        (app("stripe"), Surfaces::new(true, false)),
+    ])
+}
+
 fn run(connections: Vec<SourceConnection<NoSession>>) -> Resolution<NoSession> {
-    resolve(
-        &user(),
-        ConnectV2Flag::Off,
-        &overlays(),
-        &ConnectorSupport::default(),
-        connections,
-    )
+    resolve(&user(), &overlays(), &connector(), connections)
 }
 
 /// The name of the connection whose handle is offered for `key`.
@@ -137,7 +137,7 @@ fn handle_name(resolution: &Resolution<NoSession>, key: &ConnectorKey) -> Option
 fn every_source(key: ConnectorKey) -> Vec<SourceConnection<NoSession>> {
     vec![
         held(SourceKind::GithubLink, key.clone()),
-        held(SourceKind::Pipedream, key),
+        held(SourceKind::ConnectV2, key),
     ]
 }
 
@@ -154,49 +154,96 @@ fn github_counts_the_account_link() {
     );
 }
 
-// The table: an overlaid app.
+// The table: an app the connector serves.
 
 #[test]
-fn overlaid_app_counts_native() {
+fn an_app_the_connector_serves_counts_the_connector() {
     let resolution = run(vec![
-        held(SourceKind::Native, server_key(STRIPE_SERVER)),
-        held(SourceKind::Pipedream, app_key("stripe")),
-    ]);
-
-    assert_eq!(
-        handle_name(&resolution, &app_key("stripe")).as_deref(),
-        Some("Native")
-    );
-    assert_eq!(resolution.mcp.resolved().len(), 1);
-}
-
-#[test]
-fn overlaid_app_native_row_without_a_grant_needs_reauth() {
-    let resolution = run(vec![without_a_grant(held(
-        SourceKind::Native,
-        server_key(STRIPE_SERVER),
-    ))]);
-
-    assert_eq!(
-        resolution.mcp.status(&app_key("stripe")),
-        Status::NeedsReauth
-    );
-    assert_eq!(resolution.mcp.handles().count(), 0);
-}
-
-// The table: any other catalog app.
-
-#[test]
-fn catalog_app_counts_pipedream() {
-    let resolution = run(vec![
-        held(SourceKind::Pipedream, app_key("linear")),
+        held(SourceKind::ConnectV2, app_key("linear")),
         held(SourceKind::Native, server_key("https://mcp.linear.app/mcp")),
     ]);
 
     assert_eq!(
         handle_name(&resolution, &app_key("linear")).as_deref(),
-        Some("Pipedream")
+        Some("ConnectV2")
     );
+}
+
+#[test]
+fn slack_comes_through_the_connector() {
+    let resolution = run(vec![held(SourceKind::ConnectV2, app_key("slack_v2"))]);
+
+    assert_eq!(resolution.mcp.status(&app_key("slack")), Status::Connected);
+    assert_eq!(
+        handle_name(&resolution, &app_key("slack")).as_deref(),
+        Some("ConnectV2")
+    );
+}
+
+#[test]
+fn an_overlaid_app_the_connector_serves_counts_the_connector() {
+    let resolution = run(vec![
+        held(SourceKind::Native, server_key(STRIPE_SERVER)),
+        held(SourceKind::ConnectV2, app_key("stripe")),
+    ]);
+
+    assert_eq!(
+        handle_name(&resolution, &app_key("stripe")).as_deref(),
+        Some("ConnectV2")
+    );
+    assert_eq!(resolution.mcp.resolved().len(), 1);
+}
+
+#[test]
+fn a_dead_connector_grant_needs_reauth() {
+    let resolution = run(vec![unauthorized(held(
+        SourceKind::ConnectV2,
+        app_key("linear"),
+    ))]);
+
+    assert_eq!(
+        resolution.mcp.status(&app_key("linear")),
+        Status::NeedsReauth
+    );
+    assert_eq!(resolution.mcp.handles().count(), 0);
+}
+
+// The table: any other app, overlaid or not.
+
+#[test]
+fn a_connector_connection_to_an_app_it_no_longer_serves_is_not_connected() {
+    let resolution = run(vec![held(SourceKind::ConnectV2, app_key("notion"))]);
+
+    assert_eq!(
+        resolution.mcp.status(&app_key("notion")),
+        Status::NotConnected
+    );
+    assert!(resolution.api.is_empty());
+}
+
+/// The native MCP overlays are not served: a native row at an overlaid
+/// app's server is that app (rule 5), and nothing native counts for it,
+/// whether or not the connector serves the app.
+#[test]
+fn a_native_overlay_never_counts() {
+    let resolution = run(vec![
+        held(SourceKind::Native, server_key(FIGMA_SERVER)),
+        held(SourceKind::Native, server_key(STRIPE_SERVER)),
+    ]);
+
+    assert_eq!(
+        resolution.mcp.status(&app_key("figma")),
+        Status::NotConnected
+    );
+    assert_eq!(
+        resolution.mcp.status(&app_key("stripe")),
+        Status::NotConnected
+    );
+    assert_eq!(
+        resolution.mcp.status(&server_key(FIGMA_SERVER)),
+        Status::NotConnected
+    );
+    assert_eq!(resolution.mcp.handles().count(), 0);
 }
 
 // The table: a server added by URL.
@@ -241,11 +288,11 @@ fn url_server_whose_grant_is_dead_needs_reauth() {
 // Rule 1: any other source is ignored.
 
 #[test]
-fn rule1_pipedream_connection_to_an_overlaid_app_is_ignored() {
-    let resolution = run(vec![held(SourceKind::Pipedream, app_key("figma"))]);
+fn rule1_a_connector_connection_to_github_is_ignored() {
+    let resolution = run(vec![held(SourceKind::ConnectV2, app_key("github"))]);
 
     assert_eq!(
-        resolution.mcp.status(&app_key("figma")),
+        resolution.mcp.status(&app_key("github")),
         Status::NotConnected
     );
     assert!(resolution.api.is_empty());
@@ -257,7 +304,7 @@ fn rule1_pipedream_connection_to_an_overlaid_app_is_ignored() {
 fn rule2_disabled_connection_is_not_connected() {
     let url = "https://tools.example.com/mcp";
     let resolution = run(vec![
-        disabled(held(SourceKind::Pipedream, app_key("linear"))),
+        disabled(held(SourceKind::ConnectV2, app_key("linear"))),
         disabled(held(SourceKind::Native, server_key(url))),
     ]);
 
@@ -274,8 +321,8 @@ fn rule2_disabled_connection_is_not_connected() {
 #[test]
 fn rule2_disabled_counted_connection_does_not_fall_back_to_another_source() {
     let resolution = run(vec![
-        disabled(held(SourceKind::Native, server_key(STRIPE_SERVER))),
-        held(SourceKind::Pipedream, app_key("stripe")),
+        disabled(held(SourceKind::ConnectV2, app_key("stripe"))),
+        held(SourceKind::Native, server_key(STRIPE_SERVER)),
     ]);
 
     assert_eq!(resolution.mcp.status(&app_key("stripe")), Status::Disabled);
@@ -287,8 +334,8 @@ fn rule2_disabled_counted_connection_does_not_fall_back_to_another_source() {
 #[test]
 fn rule3_two_connections_to_one_app_give_one_answer() {
     let resolution = run(vec![
-        held(SourceKind::Pipedream, app_key("slack_v2")),
-        held(SourceKind::Pipedream, app_key("slack")),
+        held(SourceKind::ConnectV2, app_key("linear")),
+        held(SourceKind::ConnectV2, app_key("linear")),
         held(
             SourceKind::Native,
             server_key("https://tools.example.com/mcp"),
@@ -306,10 +353,10 @@ fn rule3_two_connections_to_one_app_give_one_answer() {
 
 #[test]
 fn rule3_the_usable_connection_wins() {
-    let mut usable = held(SourceKind::Pipedream, app_key("slack"));
+    let mut usable = held(SourceKind::ConnectV2, app_key("slack"));
     usable.source_id = "slack_v2".to_owned();
     usable.name = "usable".to_owned();
-    let mut off = disabled(held(SourceKind::Pipedream, app_key("slack")));
+    let mut off = disabled(held(SourceKind::ConnectV2, app_key("slack")));
     off.source_id = "slack".to_owned();
 
     for connections in [
@@ -332,7 +379,7 @@ fn rule3_the_usable_connection_wins() {
 fn rule4_slack_v2_is_slack() {
     assert_eq!(app("slack_v2"), app("slack"));
 
-    let resolution = run(vec![held(SourceKind::Pipedream, app_key("slack_v2"))]);
+    let resolution = run(vec![held(SourceKind::ConnectV2, app_key("slack_v2"))]);
 
     assert_eq!(resolution.mcp.status(&app_key("slack")), Status::Connected);
 }
@@ -345,32 +392,37 @@ fn rule4_an_overlay_under_the_alias_is_the_app() {
     )]);
     let resolution = resolve(
         &user(),
-        ConnectV2Flag::Off,
         &overlays,
-        &ConnectorSupport::default(),
+        &connector(),
         vec![held(
             SourceKind::Native,
             server_key("https://mcp.slack.com/mcp"),
         )],
     );
 
-    assert_eq!(resolution.mcp.status(&app_key("slack")), Status::Connected);
+    // The row is Slack's, not a server added by URL, and only the
+    // connector's connection counts for Slack.
+    assert_eq!(
+        resolution.mcp.status(&server_key("https://mcp.slack.com/mcp")),
+        Status::NotConnected
+    );
+    assert_eq!(resolution.mcp.status(&app_key("slack")), Status::NotConnected);
 }
 
 // Rule 5: a native row is an app only at that app's overlay URL.
 
 #[test]
-fn rule5_native_row_at_the_overlay_url_is_the_app() {
+fn rule5_native_row_at_the_overlay_url_is_the_app_not_a_server() {
     let resolution = run(vec![held(
         SourceKind::Native,
         server_key("https://MCP.stripe.com/"),
     )]);
 
-    assert_eq!(resolution.mcp.status(&app_key("stripe")), Status::Connected);
     assert_eq!(
         resolution.mcp.status(&server_key(STRIPE_SERVER)),
         Status::NotConnected
     );
+    assert_eq!(resolution.mcp.handles().count(), 0);
 }
 
 #[test]
@@ -378,7 +430,7 @@ fn rule5_native_row_to_a_vendor_that_is_not_overlaid_is_a_url_server() {
     let linear_server = "https://mcp.linear.app/mcp";
     let resolution = run(vec![
         held(SourceKind::Native, server_key(linear_server)),
-        held(SourceKind::Pipedream, app_key("linear")),
+        held(SourceKind::ConnectV2, app_key("linear")),
     ]);
 
     assert_eq!(
@@ -387,20 +439,20 @@ fn rule5_native_row_to_a_vendor_that_is_not_overlaid_is_a_url_server() {
     );
     assert_eq!(
         handle_name(&resolution, &app_key("linear")).as_deref(),
-        Some("Pipedream")
+        Some("ConnectV2")
     );
     assert_eq!(resolution.mcp.handles().count(), 2);
 }
 
 #[test]
-fn rule5_native_row_alone_does_not_connect_an_app_that_is_not_overlaid() {
+fn rule5_native_row_alone_does_not_connect_an_app() {
     let resolution = run(vec![held(
         SourceKind::Native,
-        server_key("https://mcp.notion.com/mcp"),
+        server_key("https://mcp.linear.app/mcp"),
     )]);
 
     assert_eq!(
-        resolution.mcp.status(&app_key("notion")),
+        resolution.mcp.status(&app_key("linear")),
         Status::NotConnected
     );
 }
@@ -423,39 +475,42 @@ fn rule5_native_row_on_another_path_of_the_overlay_host_is_a_url_server() {
 // Rule 5 with a shared overlay address: one row stands for every app there.
 
 #[test]
-fn shared_overlay_address_row_counts_for_every_app_there() {
+fn shared_overlay_address_row_is_every_app_there_and_no_server() {
     let resolution = run(vec![held(SourceKind::Native, server_key(ATLASSIAN_SERVER))]);
 
-    assert_eq!(resolution.mcp.status(&app_key("jira")), Status::Connected);
-    assert_eq!(
-        resolution.mcp.status(&app_key("confluence")),
-        Status::Connected
-    );
     assert_eq!(
         resolution.mcp.status(&server_key(ATLASSIAN_SERVER)),
         Status::NotConnected
     );
-    let keys: Vec<_> = resolution
-        .mcp
-        .handles()
-        .map(|handle| handle.key().clone())
-        .collect();
-    assert_eq!(keys, vec![app_key("confluence"), app_key("jira")]);
+    assert_eq!(resolution.mcp.status(&app_key("jira")), Status::NotConnected);
+    assert_eq!(
+        resolution.mcp.status(&app_key("confluence")),
+        Status::NotConnected
+    );
+    assert_eq!(resolution.mcp.handles().count(), 0);
 }
 
 // Rule 6: API access comes from the counted connection.
 
 #[test]
-fn rule6_pipedream_provides_an_api_for_every_app() {
-    let resolution = run(vec![held(SourceKind::Pipedream, app_key("asana"))]);
+fn rule6_api_comes_from_the_connector_where_its_catalog_lists_one() {
+    let resolution = run(vec![
+        held(SourceKind::ConnectV2, app_key("linear")),
+        held(SourceKind::ConnectV2, app_key("slack")),
+    ]);
 
-    assert_eq!(resolution.api.len(), 1);
-    assert_eq!(resolution.api[0].app(), &app("asana"));
+    let apps: Vec<_> = resolution
+        .api
+        .iter()
+        .map(|handle| handle.app().as_str().to_owned())
+        .collect();
+    assert_eq!(apps, ["linear"]);
 }
 
 #[test]
 fn rule6_native_and_the_github_link_never_provide_an_api() {
-    let mut native = held(SourceKind::Native, server_key(STRIPE_SERVER));
+    let url = "https://tools.example.com/mcp";
+    let mut native = held(SourceKind::Native, server_key(url));
     native.api = Some(Arc::new(Undialed));
     let mut link = held(SourceKind::GithubLink, app_key("github"));
     link.api = Some(Arc::new(Undialed));
@@ -468,15 +523,15 @@ fn rule6_native_and_the_github_link_never_provide_an_api() {
 
 #[test]
 fn rule6_the_api_comes_from_the_connection_that_counts() {
-    let pipedream = held(SourceKind::Pipedream, app_key("linear"));
-    let pipedream_api = pipedream.api.clone().unwrap();
+    let connector = held(SourceKind::ConnectV2, app_key("linear"));
+    let connector_api = connector.api.clone().unwrap();
     let mut native = held(SourceKind::Native, server_key("https://mcp.linear.app/mcp"));
     native.api = Some(Arc::new(Undialed));
 
-    let resolution = run(vec![native, pipedream]);
+    let resolution = run(vec![native, connector]);
 
     assert_eq!(resolution.api.len(), 1);
-    assert!(Arc::ptr_eq(resolution.api[0].connection(), &pipedream_api));
+    assert!(Arc::ptr_eq(resolution.api[0].connection(), &connector_api));
 }
 
 // Rule 7: an agent reaches only the apps it was given.
@@ -485,10 +540,11 @@ fn rule6_the_api_comes_from_the_connection_that_counts() {
 fn rule7_selected_apps_reach_only_those_apps() {
     let url = "https://tools.example.com/mcp";
     let resolution = run(vec![
-        held(SourceKind::Pipedream, app_key("linear")),
-        held(SourceKind::Pipedream, app_key("asana")),
-        held(SourceKind::Native, server_key(url)),
-    ]);
+            held(SourceKind::ConnectV2, app_key("linear")),
+            held(SourceKind::ConnectV2, app_key("asana")),
+            held(SourceKind::Native, server_key(url)),
+        ],
+    );
     let scoped = resolution.mcp.scoped(&Selection::Apps(vec![app("linear")]));
 
     let keys: Vec<_> = scoped
@@ -510,7 +566,8 @@ fn rule7_selected_apps_reach_only_those_apps() {
 
 #[test]
 fn rule7_selected_app_not_connected_is_advertised_and_asks_to_connect() {
-    let resolution = run(vec![held(SourceKind::Pipedream, app_key("linear"))]);
+    let resolution = run(vec![held(SourceKind::ConnectV2, app_key("linear"))],
+    );
     let scoped = resolution
         .mcp
         .scoped(&Selection::Apps(vec![app("linear"), app("notion")]));
@@ -527,7 +584,8 @@ fn rule7_selected_app_not_connected_is_advertised_and_asks_to_connect() {
 
 #[test]
 fn rule7_all_apps_still_gets_a_connect_prompt_for_an_unconnected_app() {
-    let resolution = run(vec![held(SourceKind::Pipedream, app_key("linear"))]);
+    let resolution = run(vec![held(SourceKind::ConnectV2, app_key("linear"))],
+    );
     let scoped = resolution.mcp.scoped(&Selection::All);
 
     assert_eq!(scoped.destinations(), vec![app_key("linear")]);
@@ -540,9 +598,10 @@ fn rule7_all_apps_still_gets_a_connect_prompt_for_an_unconnected_app() {
 #[test]
 fn rule7_scoping_again_only_narrows() {
     let resolution = run(vec![
-        held(SourceKind::Pipedream, app_key("linear")),
-        held(SourceKind::Pipedream, app_key("asana")),
-    ]);
+            held(SourceKind::ConnectV2, app_key("linear")),
+            held(SourceKind::ConnectV2, app_key("asana")),
+        ],
+    );
     let scoped = resolution
         .mcp
         .scoped(&Selection::Apps(vec![app("linear")]))
@@ -561,9 +620,10 @@ fn rule7_scoping_again_only_narrows() {
 #[test]
 fn rule8_github_link_with_a_dead_token_needs_reauth() {
     let resolution = run(vec![unauthorized(held(
-        SourceKind::GithubLink,
-        app_key("github"),
-    ))]);
+            SourceKind::GithubLink,
+            app_key("github"),
+        ))],
+    );
 
     assert_eq!(
         resolution.mcp.status(&app_key("github")),
@@ -576,68 +636,30 @@ fn rule8_github_link_with_a_dead_token_needs_reauth() {
     );
 }
 
-// ClickUp, handed back to Pipedream (no overlay) for its importer.
+// The table, read by source.
 
-const CLICKUP_SERVER: &str = "https://mcp.clickup.com/mcp";
-
-/// While ClickUp was overlaid, its Pipedream grant did not count and its
-/// native sign-in was the app, with no API.
 #[test]
-fn clickup_overlaid_counts_only_its_native_sign_in() {
-    let overlaid = Overlays::new([(app("clickup"), ServerUrl::parse(CLICKUP_SERVER).unwrap())]);
-    let resolution = resolve(
-        &user(),
-        ConnectV2Flag::Off,
-        &overlaid,
-        &ConnectorSupport::default(),
-        vec![
-            held(SourceKind::Native, server_key(CLICKUP_SERVER)),
-            held(SourceKind::Pipedream, app_key("clickup")),
-        ],
-    );
+fn counted_source_table() {
+    let connector = connector();
+    let counted = |slug: &str| counted_source(&app(slug), &connector);
 
-    assert_eq!(
-        handle_name(&resolution, &app_key("clickup")).as_deref(),
-        Some("Native")
-    );
-    assert!(resolution.api.is_empty());
+    assert_eq!(counted("github"), Some(SourceKind::GithubLink));
+    assert_eq!(counted("stripe"), Some(SourceKind::ConnectV2));
+    assert_eq!(counted("linear"), Some(SourceKind::ConnectV2));
+    assert_eq!(counted("figma"), None);
+    assert_eq!(counted("notion"), None);
 }
 
-/// After the hand-back, a user who only signed in natively keeps that
-/// sign-in as a server added by URL; the ClickUp app reads as not connected
-/// and gives no API until they connect it again.
 #[test]
-fn clickup_native_only_grant_is_a_url_server_after_the_hand_back() {
-    let resolution = run(vec![held(SourceKind::Native, server_key(CLICKUP_SERVER))]);
+fn which_sources_can_count_for_what() {
+    let linear = app("linear");
+    let github = ConnectorId::github();
 
-    assert_eq!(
-        resolution.mcp.status(&server_key(CLICKUP_SERVER)),
-        Status::Connected
-    );
-    assert_eq!(
-        resolution.mcp.status(&app_key("clickup")),
-        Status::NotConnected
-    );
-    assert!(resolution.api.is_empty());
-}
-
-/// After the hand-back, an existing Pipedream ClickUp grant counts again and
-/// gives the importer ClickUp's API, beside any native sign-in.
-#[test]
-fn clickup_pipedream_grant_counts_with_api_after_the_hand_back() {
-    let resolution = run(vec![
-        held(SourceKind::Native, server_key(CLICKUP_SERVER)),
-        held(SourceKind::Pipedream, app_key("clickup")),
-    ]);
-
-    assert_eq!(
-        handle_name(&resolution, &app_key("clickup")).as_deref(),
-        Some("Pipedream")
-    );
-    assert_eq!(
-        resolution.mcp.status(&server_key(CLICKUP_SERVER)),
-        Status::Connected
-    );
-    assert_eq!(resolution.api.len(), 1);
-    assert_eq!(resolution.api[0].app(), &app("clickup"));
+    assert!(can_count(SourceKind::Native, Sought::Servers));
+    assert!(!can_count(SourceKind::Native, Sought::App(&linear)));
+    assert!(can_count(SourceKind::ConnectV2, Sought::App(&linear)));
+    assert!(!can_count(SourceKind::ConnectV2, Sought::Servers));
+    assert!(can_count(SourceKind::GithubLink, Sought::App(&github)));
+    assert!(!can_count(SourceKind::GithubLink, Sought::App(&linear)));
+    assert!(!can_count(SourceKind::GithubLink, Sought::Servers));
 }

@@ -306,32 +306,12 @@ pub enum ConnectStepResponse {
         /// The page.
         url: String,
     },
-    /// Open the embedded connect dialog with this short-lived token. When it
-    /// reports success, call `POST /connectors/{kind}/{id}/complete`.
-    EmbeddedDialog {
-        /// The token the dialog opens with.
-        token: String,
-        /// RFC 3339 expiry of the token.
-        #[serde(rename = "expiresAt")]
-        expires_at: String,
-        /// A page that opens the same flow in a browser tab.
-        link: String,
-    },
 }
 
 impl From<ConnectStep> for ConnectStepResponse {
     fn from(step: ConnectStep) -> Self {
         match step {
             ConnectStep::OpenUrl(url) => Self::OpenUrl { url: url.into() },
-            ConnectStep::EmbeddedDialog {
-                token,
-                expires_at,
-                link,
-            } => Self::EmbeddedDialog {
-                token,
-                expires_at,
-                link: link.into(),
-            },
         }
     }
 }

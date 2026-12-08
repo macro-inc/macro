@@ -1,25 +1,13 @@
-//! The catalog Macro serves without the hosted directory: the apps a user
-//! can connect through a native source.
-//!
-//! That is every overlaid app (the vendor's own MCP server) and GitHub (the
-//! account link). Their names, descriptions, icons and categories come from
-//! the metadata shipped with this crate (`native_apps.json`).
-//!
-//! `native_apps.json` holds an entry for every overlaid app, keyed by slug
-//! (a test checks the migrated overlay table against it). Its copy was
-//! written from each vendor's MCP registry entry and home page, its icons
-//! are the vendor's own, and its categories are the hosted directory's
-//! vocabulary. Add an entry with every overlay a migration adds; an app
-//! without one is listed under its slug, with no icon or description.
+//! The metadata shipped with this crate for the catalog's apps
+//! (`native_apps.json`): names, descriptions, icons and categories, keyed by
+//! slug. The connector's own listing wins where it has one; an app with
+//! neither is listed under its slug, with no icon or description.
 
-use connectors_core::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage};
+use connectors_core::discovery::{CatalogApp, CatalogPage};
 use connectors_core::models::ConnectorId;
-use connectors_core::ports::OverlayCatalog;
-use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 
 #[cfg(test)]
 mod test;
@@ -78,8 +66,7 @@ impl ShippedMetadata {
     }
 
     /// `app`'s metadata, or its slug spelled as a name when none was
-    /// shipped: an app added to the overlay table before its metadata is
-    /// still listed.
+    /// shipped.
     pub(crate) fn app(&self, app: &ConnectorId) -> CatalogApp {
         self.get(app).cloned().unwrap_or_else(|| CatalogApp {
             id: app.clone(),
@@ -105,61 +92,9 @@ fn name_from_slug(slug: &str) -> String {
         .join(" ")
 }
 
-/// One app in the native catalog.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct NativeApp {
-    /// The app as the catalog shows it.
-    pub(crate) app: CatalogApp,
-    /// Whether the hosted directory lists it too. Overlaid apps and GitHub
-    /// are hosted-directory slugs.
-    pub(crate) hosted_lists_it: bool,
-}
-
-/// [`AppDirectory`] over the native sources.
-pub(crate) struct NativeAppDirectory<O> {
-    overlays: O,
-    shipped: Arc<ShippedMetadata>,
-}
-
-impl<O> NativeAppDirectory<O>
-where
-    O: OverlayCatalog,
-{
-    /// The native catalog over the overlay table.
-    pub(crate) fn new(overlays: O, shipped: Arc<ShippedMetadata>) -> Self {
-        Self { overlays, shipped }
-    }
-
-    /// Every app a user can connect through a native source, by name.
-    pub(crate) async fn apps(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-    ) -> Result<Vec<NativeApp>, Report> {
-        let overlays = self.overlays.overlays().await?;
-        let apps: HashMap<ConnectorId, NativeApp> = overlays
-            .apps()
-            .chain(std::iter::once(&ConnectorId::github()))
-            .map(|id| {
-                let app = NativeApp {
-                    app: self.shipped.app(id),
-                    hosted_lists_it: true,
-                };
-                (id.clone(), app)
-            })
-            .collect();
-
-        let mut apps: Vec<NativeApp> = apps.into_values().collect();
-        apps.sort_by(|left, right| {
-            (left.app.name.to_lowercase(), &left.app.id)
-                .cmp(&(right.app.name.to_lowercase(), &right.app.id))
-        });
-        Ok(apps)
-    }
-}
-
 /// One page of `apps` matching `search`, from the offset `cursor` holds.
 pub(crate) fn page(
-    apps: Vec<NativeApp>,
+    apps: Vec<CatalogApp>,
     search: Option<&str>,
     cursor: Option<&str>,
     limit: u32,
@@ -173,7 +108,6 @@ pub(crate) fn page(
     let search = search.map(str::to_lowercase);
     let matching: Vec<CatalogApp> = apps
         .into_iter()
-        .map(|app| app.app)
         .filter(|app| {
             search.as_deref().is_none_or(|search| {
                 app.name.to_lowercase().contains(search) || app.id.as_str().contains(search)
@@ -187,43 +121,4 @@ pub(crate) fn page(
     let apps = matching.into_iter().skip(offset).take(limit).collect();
 
     Ok(CatalogPage { apps, next_cursor })
-}
-
-#[async_trait::async_trait]
-impl<O> AppDirectory for NativeAppDirectory<O>
-where
-    O: OverlayCatalog,
-{
-    async fn search(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        search: Option<&str>,
-        cursor: Option<&str>,
-        limit: u32,
-    ) -> Result<CatalogPage, Report> {
-        page(self.apps(user).await?, search, cursor, limit)
-    }
-
-    async fn retrieve(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        app: &ConnectorId,
-    ) -> Result<Option<CatalogApp>, Report> {
-        Ok(self
-            .apps(user)
-            .await?
-            .into_iter()
-            .find(|native| native.app.id == *app)
-            .map(|native| native.app))
-    }
-
-    /// None: a native app's server lists its tools only to a signed-in
-    /// user, so nothing is advertised before connecting.
-    async fn tools(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-        _app: &ConnectorId,
-    ) -> Result<Vec<AppTool>, Report> {
-        Ok(Vec::new())
-    }
 }

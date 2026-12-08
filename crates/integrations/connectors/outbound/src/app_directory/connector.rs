@@ -1,15 +1,10 @@
-//! The catalog for a user on the ConnectV2 rollout (`connect-v2`): one entry
-//! per connector provider (one OAuth client, one grant), and GitHub, Macro's
-//! own (the account link). No Pipedream directory and no native overlays.
-//!
-//! [`FlaggedAppDirectory`] picks per user: the flag off (or unreadable, or a
-//! process without the connector) answers exactly as the catalog did before
-//! the flag; on, [`ConnectorAppDirectory`] answers.
+//! The catalog: one entry per connector provider (one OAuth client, one
+//! grant), and GitHub, Macro's own (the account link). A process without the
+//! connector lists GitHub alone.
 
-use super::native::{NativeApp, ShippedMetadata, page};
+use super::native::{ShippedMetadata, page};
 use connectors_core::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage};
 use connectors_core::models::ConnectorId;
-use connectors_core::ports::ConnectV2FlagReader;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::collections::HashMap;
@@ -42,13 +37,14 @@ pub(crate) trait ConnectorAppCatalog: Send + Sync {
 
 /// [`AppDirectory`] over the connector's catalog and GitHub.
 pub(crate) struct ConnectorAppDirectory {
-    connector: Arc<dyn ConnectorAppCatalog>,
+    /// `None` in a process that is not the connector's client.
+    connector: Option<Arc<dyn ConnectorAppCatalog>>,
     shipped: Arc<ShippedMetadata>,
 }
 
 impl ConnectorAppDirectory {
     pub(crate) fn new(
-        connector: Arc<dyn ConnectorAppCatalog>,
+        connector: Option<Arc<dyn ConnectorAppCatalog>>,
         shipped: Arc<ShippedMetadata>,
     ) -> Self {
         Self { connector, shipped }
@@ -57,17 +53,16 @@ impl ConnectorAppDirectory {
     /// GitHub and every app the connector serves, by name. The connector's
     /// name, description and icon win where it lists them; otherwise the
     /// shipped ones stay (it lists no categories at all).
-    async fn apps(&self) -> Result<Vec<NativeApp>, Report> {
+    async fn apps(&self) -> Result<Vec<CatalogApp>, Report> {
         let github = ConnectorId::github();
-        let mut apps: HashMap<ConnectorId, NativeApp> = HashMap::from([(
-            github.clone(),
-            NativeApp {
-                app: self.shipped.app(&github),
-                hosted_lists_it: false,
-            },
-        )]);
+        let mut apps: HashMap<ConnectorId, CatalogApp> =
+            HashMap::from([(github.clone(), self.shipped.app(&github))]);
 
-        for connector_app in self.connector.apps().await? {
+        let listed = match &self.connector {
+            Some(connector) => connector.apps().await?,
+            None => Vec::new(),
+        };
+        for connector_app in listed {
             for id in &connector_app.ids {
                 // GitHub is Macro's own: the account link, never the
                 // connector's.
@@ -88,24 +83,20 @@ impl ConnectorAppDirectory {
                     .or_else(|| shipped.and_then(|shipped| shipped.icon_url.clone()));
                 apps.insert(
                     id.clone(),
-                    NativeApp {
-                        app: CatalogApp {
-                            id: id.clone(),
-                            name: connector_app.name.clone(),
-                            description,
-                            icon_url,
-                            categories,
-                        },
-                        hosted_lists_it: false,
+                    CatalogApp {
+                        id: id.clone(),
+                        name: connector_app.name.clone(),
+                        description,
+                        icon_url,
+                        categories,
                     },
                 );
             }
         }
 
-        let mut apps: Vec<NativeApp> = apps.into_values().collect();
+        let mut apps: Vec<CatalogApp> = apps.into_values().collect();
         apps.sort_by(|left, right| {
-            (left.app.name.to_lowercase(), &left.app.id)
-                .cmp(&(right.app.name.to_lowercase(), &right.app.id))
+            (left.name.to_lowercase(), &left.id).cmp(&(right.name.to_lowercase(), &right.id))
         });
         Ok(apps)
     }
@@ -145,8 +136,7 @@ impl AppDirectory for ConnectorAppDirectory {
             .apps()
             .await?
             .into_iter()
-            .find(|listed| listed.app.id == *app)
-            .map(|listed| listed.app))
+            .find(|listed| listed.id == *app))
     }
 
     /// None: the connector's apps list their tools only through a grant, so
@@ -157,69 +147,5 @@ impl AppDirectory for ConnectorAppDirectory {
         _app: &ConnectorId,
     ) -> Result<Vec<AppTool>, Report> {
         Ok(Vec::new())
-    }
-}
-
-/// The catalog each user sees under their `connect-v2` flag: `off` with it
-/// off, unreadable, or without the connector; `on` with it on.
-pub(crate) struct FlaggedAppDirectory<F> {
-    flag: F,
-    off: Arc<dyn AppDirectory>,
-    on: Option<Arc<dyn AppDirectory>>,
-}
-
-impl<F: ConnectV2FlagReader> FlaggedAppDirectory<F> {
-    pub(crate) fn new(
-        flag: F,
-        off: Arc<dyn AppDirectory>,
-        on: Option<Arc<dyn AppDirectory>>,
-    ) -> Self {
-        Self { flag, off, on }
-    }
-
-    async fn directory(&self, user: &MacroUserIdStr<'static>) -> &Arc<dyn AppDirectory> {
-        let Some(on) = &self.on else {
-            return &self.off;
-        };
-        match self.flag.read(user).await {
-            Ok(true) => on,
-            Ok(false) => &self.off,
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not read the ConnectV2 rollout flag; listing the catalog as if it were off");
-                &self.off
-            }
-        }
-    }
-}
-
-#[async_trait::async_trait]
-impl<F: ConnectV2FlagReader> AppDirectory for FlaggedAppDirectory<F> {
-    async fn search(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        search: Option<&str>,
-        cursor: Option<&str>,
-        limit: u32,
-    ) -> Result<CatalogPage, Report> {
-        self.directory(user)
-            .await
-            .search(user, search, cursor, limit)
-            .await
-    }
-
-    async fn retrieve(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        app: &ConnectorId,
-    ) -> Result<Option<CatalogApp>, Report> {
-        self.directory(user).await.retrieve(user, app).await
-    }
-
-    async fn tools(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        app: &ConnectorId,
-    ) -> Result<Vec<AppTool>, Report> {
-        self.directory(user).await.tools(user, app).await
     }
 }

@@ -11,7 +11,7 @@ mod test;
 /// GitHub's slug, the app the Macro account link connects.
 pub(crate) const GITHUB_SLUG: &str = "github";
 
-/// Pipedream slugs that name the same app as another slug, with the slug
+/// App slugs that name the same app as another slug, with the slug
 /// they fold to.
 const ALIASES: &[(&str, &str)] = &[("slack_v2", "slack")];
 
@@ -33,42 +33,27 @@ pub fn slugs_of(app: &ConnectorId) -> Vec<&str> {
     std::iter::once(app.as_str()).chain(aliases).collect()
 }
 
-/// Catalog apps served by the vendor's own MCP server (`mcp_overlays`).
+/// Catalog apps once served by the vendor's own MCP server
+/// (`mcp_overlays`). Nothing serves them natively any more; the table only
+/// says which native rows are to an app rather than a server added by URL
+/// (rule 5).
 ///
 /// Addresses are not unique: several slugs can name one server, and a user's
 /// one row at that server stands for every app there.
 #[derive(Clone, Debug, Default)]
 pub struct Overlays {
-    servers: HashMap<ConnectorId, ServerUrl>,
     apps: HashMap<ServerUrl, BTreeSet<ConnectorId>>,
 }
 
 impl Overlays {
     /// The overlay table.
     pub fn new(entries: impl IntoIterator<Item = (ConnectorId, ServerUrl)>) -> Self {
-        let mut servers = HashMap::new();
         let mut apps: HashMap<ServerUrl, BTreeSet<ConnectorId>> = HashMap::new();
         for (app, url) in entries {
-            apps.entry(url.clone()).or_default().insert(app.clone());
-            servers.insert(app, url);
+            apps.entry(url).or_default().insert(app);
         }
 
-        Self { servers, apps }
-    }
-
-    /// Whether `app` is overlaid.
-    pub fn is_overlaid(&self, app: &ConnectorId) -> bool {
-        self.servers.contains_key(app)
-    }
-
-    /// Every overlaid app, in no particular order.
-    pub fn apps(&self) -> impl Iterator<Item = &ConnectorId> {
-        self.servers.keys()
-    }
-
-    /// The server `app` is overlaid at, if it is overlaid.
-    pub(crate) fn server_of(&self, app: &ConnectorId) -> Option<&ServerUrl> {
-        self.servers.get(app)
+        Self { apps }
     }
 
     /// Every overlaid app whose server is exactly `url`, in slug order;

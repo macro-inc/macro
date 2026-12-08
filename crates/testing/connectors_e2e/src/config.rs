@@ -10,8 +10,6 @@ use crate::api::{Account, AccountKind};
 pub const FLAGGED_API_KEY: &str = "CONNECTORS_E2E_FLAGGED_API_KEY";
 /// The API key of the other test account. A secret.
 pub const UNFLAGGED_API_KEY: &str = "CONNECTORS_E2E_UNFLAGGED_API_KEY";
-/// An app the unflagged account connected through Pipedream.
-pub const PIPEDREAM_APP: &str = "CONNECTORS_E2E_PIPEDREAM_APP";
 /// Set when the unflagged account has linked its GitHub account.
 pub const GITHUB_LINKED: &str = "CONNECTORS_E2E_GITHUB_LINKED";
 /// A real MCP server that needs no sign-in; the suite adds and removes it.
@@ -33,8 +31,6 @@ pub struct Suite {
 /// that needs one skips when it is not set.
 #[derive(Debug, Clone, Default)]
 pub struct Fixtures {
-    /// An app slug the unflagged account connected through Pipedream.
-    pub pipedream_app: Option<String>,
     /// Whether the unflagged account has linked its GitHub account.
     pub github_linked: bool,
     /// A real MCP server that needs no sign-in.
@@ -61,7 +57,6 @@ impl Suite {
             flagged: Account::new(AccountKind::Flagged, &flagged)?,
             unflagged: Account::new(AccountKind::Unflagged, &unflagged)?,
             fixtures: Fixtures {
-                pipedream_app: setting(PIPEDREAM_APP),
                 github_linked: setting(GITHUB_LINKED).is_some(),
                 mcp_server_url: setting(MCP_SERVER_URL),
                 notion_page: setting(NOTION_PAGE),

@@ -112,9 +112,7 @@ async fn an_unusable_app_connection_resolves_as_not_connected() {
         Some(FakeConnection::app("datadog").disabled()),
         Some(FakeConnection::app("datadog").needs_reauth()),
     ] {
-        let mut fake = FakeConnectors::new()
-            .with_connect_app("datadog", false)
-            .with_macro_connect_enabled(&owner());
+        let mut fake = FakeConnectors::new().with_connector_app("datadog", false);
         if let Some(connection) = connection {
             fake = fake.with_connection(&owner(), connection);
         }

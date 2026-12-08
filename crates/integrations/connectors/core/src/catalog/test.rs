@@ -41,6 +41,5 @@ fn a_shared_server_is_every_app_overlaid_at_it() {
         let apps: Vec<_> = overlays.apps_at(&url).cloned().collect();
 
         assert_eq!(apps, vec![first.clone(), second.clone()]);
-        assert!(overlays.is_overlaid(&first) && overlays.is_overlaid(&second));
     }
 }

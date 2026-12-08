@@ -1,8 +1,8 @@
 # connectors_e2e
 
 End-to-end suite for integrations (`crates/integrations/connectors`): Macro on dev, driven
-through its public API and an agent session, as two test accounts, against the
-real Pipedream, a native MCP server and the GitHub link.
+through its public API and an agent session, as two test accounts, against a
+native MCP server and the GitHub link.
 `tests/connectors.rs` holds the scenarios. An agent check ends its turn with a
 `CONNECTORS-E2E <nonce> tools=… called=… ok=…` line and archives the session.
 
@@ -15,9 +15,8 @@ fixture is unset skips the same way. CI reads secrets and repository variables
 - Secrets: `CONNECTORS_E2E_FLAGGED_API_KEY` and
   `CONNECTORS_E2E_UNFLAGGED_API_KEY` (the two test accounts),
   `CONNECTORS_E2E_ALERT_BOT_TOKEN`.
-- Variables: `CONNECTORS_E2E_PIPEDREAM_APP` (an app slug the unflagged
-  account connected), `CONNECTORS_E2E_GITHUB_LINKED`
-  (non-empty when linked), `CONNECTORS_E2E_MCP_SERVER_URL` (no sign-in),
+- Variables: `CONNECTORS_E2E_GITHUB_LINKED` (non-empty when the unflagged
+  account linked GitHub), `CONNECTORS_E2E_MCP_SERVER_URL` (no sign-in),
   `CONNECTORS_E2E_NOTION_PAGE`, `CONNECTORS_E2E_ALERT_WEBHOOK_URL`.
 
 ## Checks

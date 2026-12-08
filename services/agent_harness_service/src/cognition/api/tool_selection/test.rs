@@ -132,7 +132,7 @@ fn tool_names(tools: &connectors_outbound::mcp_runtime::UserMcpTools) -> Vec<Str
 }
 
 /// Chat loads the tools of exactly the connections the rules leave usable:
-/// an enabled Pipedream app and a server added by URL, never a disabled app
+/// an enabled connector app and a server added by URL, never a disabled app
 /// or one whose grant needs authorizing again.
 #[tokio::test]
 async fn chat_loads_the_tools_of_usable_connections_only() {

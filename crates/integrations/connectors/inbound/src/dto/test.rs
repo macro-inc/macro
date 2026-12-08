@@ -138,24 +138,10 @@ fn connect_steps_never_say_whose_flow_they_are() {
     let open = ConnectStepResponse::from(ConnectStep::OpenUrl(
         url::Url::parse("https://connect.example.com/start?x=1").unwrap(),
     ));
-    let dialog = ConnectStepResponse::from(ConnectStep::EmbeddedDialog {
-        token: "ctok_1".to_owned(),
-        expires_at: "2026-11-22T00:00:00Z".to_owned(),
-        link: url::Url::parse("https://connect.example.com/link").unwrap(),
-    });
 
     assert_eq!(
         serde_json::to_value(open).unwrap(),
         json!({"type": "openUrl", "url": "https://connect.example.com/start?x=1"})
-    );
-    assert_eq!(
-        serde_json::to_value(dialog).unwrap(),
-        json!({
-            "type": "embeddedDialog",
-            "token": "ctok_1",
-            "expiresAt": "2026-11-22T00:00:00Z",
-            "link": "https://connect.example.com/link",
-        })
     );
 }
 

@@ -64,16 +64,6 @@ pub enum ConnectStep {
         /// The page.
         url: String,
     },
-    /// Open the embedded connect dialog with this token.
-    #[serde(rename_all = "camelCase")]
-    EmbeddedDialog {
-        /// The dialog's token.
-        token: String,
-        /// When the token expires, RFC 3339.
-        expires_at: String,
-        /// The dialog's page.
-        link: String,
-    },
 }
 
 /// The key of the catalog app `slug`.

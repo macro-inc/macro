@@ -40,7 +40,6 @@ const comparisons: readonly FeatureComparison[] = [
     ],
     sources: [
       '/calls#guide',
-      'https://pipedream.com/apps/granola/integrations/slack-v2',
       '/agents#guide',
       'https://support.google.com/meet/answer/9308681',
       'https://support.google.com/meet/answer/18481437',
@@ -87,7 +86,6 @@ const comparisons: readonly FeatureComparison[] = [
       'https://docs.granola.ai/help-center/feature-requests',
       'https://www.granola.ai/security',
       'https://www.granola.ai/mcp',
-      'https://pipedream.com/apps/granola/integrations/slack-v2',
       'https://www.granola.ai/integrations',
       'https://docs.granola.ai/help-center/consent-security-privacy/security-privacy-data-faqs',
       'https://docs.granola.ai/help-center/sharing/integrations/mcp',

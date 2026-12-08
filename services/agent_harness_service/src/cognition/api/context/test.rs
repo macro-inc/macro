@@ -867,7 +867,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
 }
 
 /// The real connectors composition over the test database, with no hosted
-/// source and no flag provider: every user holds only native servers.
+/// source: every user holds only native servers.
 fn test_connectors(pool: sqlx::PgPool) -> connectors_outbound::composition::Composed {
     connectors_outbound::composition::compose(
         connectors_outbound::composition::ConnectorsConfig {
@@ -880,10 +880,7 @@ fn test_connectors(pool: sqlx::PgPool) -> connectors_outbound::composition::Comp
                 "http://localhost/mcp/servers/auth/callback".to_string(),
             ),
             mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::empty(),
-            pipedream: None,
             connector: None,
-            feature_flags: None,
-            connect_v2_local_rollout: false,
         },
         pool,
         Arc::new(redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url")),

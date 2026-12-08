@@ -1,7 +1,6 @@
 //! End-to-end tests of connectors on dev: Macro's public HTTP API
 //! (`/connectors`, an import) and an agent session, driven as two test
-//! accounts against the real Pipedream, a native MCP server
-//! and the GitHub account link.
+//! accounts against a native MCP server and the GitHub account link.
 //!
 //! A scenario starts with [`Suite::from_env`], which reads the accounts'
 //! API keys and the fixtures from the environment and answers `None` when a
@@ -17,7 +16,7 @@ mod connector;
 pub use agent::{AgentReport, parse_report};
 pub use api::{Account, AccountKind, ApiError, Response};
 pub use config::{
-    FLAGGED_API_KEY, Fixtures, GITHUB_LINKED, MCP_SERVER_URL, NOTION_PAGE, PIPEDREAM_APP, Suite,
+    FLAGGED_API_KEY, Fixtures, GITHUB_LINKED, MCP_SERVER_URL, NOTION_PAGE, Suite,
     UNFLAGGED_API_KEY, skip,
 };
 pub use connector::{ConnectStep, Connector, Status, Target, app_key};

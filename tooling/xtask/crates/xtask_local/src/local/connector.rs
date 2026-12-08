@@ -251,7 +251,6 @@ pub fn env(
             "OVERRIDE_CONNECTOR_API_URL".to_owned(),
             format!("http://{SERVICE}:{PRIVATE_PORT}"),
         ),
-        ("CONNECT_V2_LOCAL_ROLLOUT".to_owned(), "true".to_owned()),
         (
             "CONNECTOR_GRANT_KMS_KEY_ID".to_owned(),
             resources::CONNECTOR_GRANT_KMS_ALIAS.to_owned(),

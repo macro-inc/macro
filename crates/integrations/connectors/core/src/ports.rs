@@ -1,5 +1,4 @@
-//! What the domain needs from each source, from the ConnectV2 flag and from
-//! the overlay table. Only the `connectors_*` crates implement or name these.
+//! What the domain needs from each source and from the overlay table. Only the `connectors_*` crates implement or name these.
 //!
 //! `Source`, `McpConnection` and `ApiConnection` use `#[async_trait]`
 //! because they must be object-safe: one user's answer holds connections
@@ -21,8 +20,6 @@ pub enum SourceKind {
     Native,
     /// GitHub, authorized by the user's Macro account link.
     GithubLink,
-    /// Pipedream Connect (`pipedream_mcp_connections`, provider `pipedream`).
-    Pipedream,
     /// The connector service (ConnectV2), with Macro as its OAuth client
     /// (`connector_connections`, `connector_grants`).
     ConnectV2,
@@ -35,7 +32,7 @@ impl SourceKind {
     pub(crate) fn signed_in_account_only(self) -> bool {
         match self {
             Self::GithubLink => true,
-            Self::Native | Self::Pipedream | Self::ConnectV2 => false,
+            Self::Native | Self::ConnectV2 => false,
         }
     }
 }
@@ -170,19 +167,6 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
         &self,
         app: &ConnectorId,
     ) -> Result<Vec<MacroUserIdStr<'static>>, rootcause::Report>;
-
-    /// How to reach `app` for a user who holds no usable connection to it
-    /// here, when this source can address them anyway: one that scopes a
-    /// call by user and app, so listing the app's tools works and calling
-    /// one fails until they connect. `None` for a source that needs the
-    /// user's own connection to reach the app at all.
-    async fn address_unconnected(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-        _app: &ConnectorId,
-    ) -> Result<Option<Upstream>, rootcause::Report> {
-        Ok(None)
-    }
 
     /// Begin connecting `key` for the user: an app, or signing in to a
     /// server added by URL.
@@ -354,18 +338,9 @@ pub trait ApiConnection: Send + Sync {
     }
 }
 
-/// The ConnectV2 rollout flag (`connect-v2`) for a user. Read in one place
-/// only, through one cache; the resolver counts a failed read as off.
-pub trait ConnectV2FlagReader: Send + Sync + 'static {
-    /// Whether the flag is on for `user`.
-    fn read(
-        &self,
-        user: &MacroUserIdStr<'static>,
-    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
-}
-
-/// The `mcp_overlays` table: catalog apps served by the vendor's own MCP
-/// server through the native source.
+/// The `mcp_overlays` table: catalog apps once served by the vendor's own
+/// MCP server through the native source. Read only to recognise a native
+/// row at such a server as that app (rule 5).
 pub trait OverlayCatalog: Send + Sync + 'static {
     /// Every overlaid app with its server.
     fn overlays(&self) -> impl Future<Output = Result<Overlays, rootcause::Report>> + Send;

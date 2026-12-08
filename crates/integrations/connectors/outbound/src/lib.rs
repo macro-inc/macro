@@ -6,12 +6,10 @@
 //! HTTP client they share. Nothing here is visible outside the crate except
 //! the address-guarded HTTP client the crate root re-exports.
 
-/// The catalog's directory over the hosted app directory.
+/// The catalog's directory: the connector's apps and GitHub.
 pub(crate) mod app_directory;
 /// Builds the services from configuration: the only constructor of the adapters.
 pub mod composition;
-/// The ConnectV2 rollout flag (`connect-v2`), read through a per-user cache.
-pub mod connect_v2_flag;
 /// The connector service (ConnectV2) as a source of connections.
 pub mod connector;
 /// The connector source's connection rows (`connector_connections`).
@@ -23,15 +21,11 @@ pub mod fake;
 pub(crate) mod github_link;
 /// Address-guarded HTTP clients for user-chosen servers.
 pub mod guarded_http;
-/// The table hosted sources keep their connections in.
-pub(crate) mod hosted_connections;
 /// The rmcp client the connectors dial with, and a user's MCP tools.
 pub mod mcp_runtime;
 /// MCP servers users connect to directly by URL.
 pub(crate) mod native;
 /// The overlay table, for the domain's catalog.
 pub(crate) mod overlays;
-/// Pipedream as a source of connections.
-pub(crate) mod pipedream;
 /// MCP over the connector's proxy, each request signed (DPoP) as it is sent.
 pub mod signed_mcp;

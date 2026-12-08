@@ -13,18 +13,18 @@ fn account() -> AgentAccount {
 }
 
 fn agent_row(source: SourceKind, key: ConnectorKey) -> FakeRow {
-    let api = matches!(source, SourceKind::Pipedream);
+    let api = matches!(source, SourceKind::ConnectV2);
     FakeRow::new(agent(), source, key, api)
 }
 
 #[tokio::test]
 async fn removing_everything_removes_each_connection_in_every_source_and_no_one_elses() {
     let world = World::new()
-        .holding(agent_row(SourceKind::Pipedream, app_key("notion")))
-        .holding(agent_row(SourceKind::Pipedream, app_key("linear")))
+        .holding(agent_row(SourceKind::ConnectV2, app_key("notion")))
+        .holding(agent_row(SourceKind::ConnectV2, app_key("linear")))
         .holding(agent_row(SourceKind::GithubLink, app_key("github")))
         .holding(agent_row(SourceKind::Native, server_key(STRIPE_SERVER)))
-        .holding(row(SourceKind::Pipedream, app_key("notion")));
+        .holding(row(SourceKind::ConnectV2, app_key("notion")));
     let connectors = world.connectors();
 
     let closed = connectors.remove_all(&account()).await;
@@ -48,9 +48,9 @@ async fn removing_everything_from_someone_holding_nothing_removes_nothing() {
 #[tokio::test]
 async fn a_failed_removal_fails_the_call_and_reports_the_rest_as_removed() {
     let world = World::new()
-        .holding(agent_row(SourceKind::Pipedream, app_key("notion")))
+        .holding(agent_row(SourceKind::ConnectV2, app_key("notion")))
         .holding(agent_row(SourceKind::Native, server_key(STRIPE_SERVER)))
-        .removal_down(SourceKind::Pipedream);
+        .removal_down(SourceKind::ConnectV2);
 
     let closed = world.connectors().remove_all(&account()).await;
 
@@ -58,15 +58,15 @@ async fn a_failed_removal_fails_the_call_and_reports_the_rest_as_removed() {
     assert_eq!(closed.removed, [server_key(STRIPE_SERVER)]);
     let rows = world.rows();
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].source, SourceKind::Pipedream);
+    assert_eq!(rows[0].source, SourceKind::ConnectV2);
 }
 
 #[tokio::test]
 async fn a_source_that_cannot_list_fails_the_call_after_the_others_are_removed() {
     let world = World::new()
         .holding(agent_row(SourceKind::Native, server_key(STRIPE_SERVER)))
-        .holding(agent_row(SourceKind::Pipedream, app_key("notion")))
-        .source_down(SourceKind::Pipedream);
+        .holding(agent_row(SourceKind::ConnectV2, app_key("notion")))
+        .source_down(SourceKind::ConnectV2);
 
     let closed = world.connectors().remove_all(&account()).await;
 
@@ -75,7 +75,7 @@ async fn a_source_that_cannot_list_fails_the_call_after_the_others_are_removed()
 
     let rows = world.rows();
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].source, SourceKind::Pipedream);
+    assert_eq!(rows[0].source, SourceKind::ConnectV2);
 }
 
 #[test]

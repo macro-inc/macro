@@ -23,8 +23,8 @@ use {
     macro_authorization_outbound::NoopMacroAuthJwtValidator,
 };
 
-/// ClickUp is imported through its REST API, so a Pipedream ClickUp
-/// connection (which provides it) offers Import.
+/// ClickUp is imported through its REST API, so a connector ClickUp
+/// connection that provides it offers Import.
 #[tokio::test]
 async fn connected_clickup_reports_import_available_through_its_api() {
     let owner = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
@@ -107,7 +107,7 @@ async fn listed(owner: &MacroUserIdStr<'static>, connectors: &FakeConnectors) ->
 #[tokio::test]
 async fn attio_offers_import_only_through_a_connection_that_names_its_account() {
     let owner = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
-    let pipedream = FakeConnectors::new()
+    let named = FakeConnectors::new()
         .with_catalog_app("attio")
         .with_connection(&owner, FakeConnection::app("attio").named("Attio"));
     let unnamed = FakeConnectors::new()
@@ -119,7 +119,7 @@ async fn attio_offers_import_only_through_a_connection_that_names_its_account() 
                 .naming_no_account(),
         );
 
-    for (connectors, offered) in [(pipedream, true), (unnamed, false)] {
+    for (connectors, offered) in [(named, true), (unnamed, false)] {
         let rows = listed(&owner, &connectors).await;
         let attio = rows.iter().find(|row| row["key"] == "app/attio").unwrap();
         assert_eq!(attio["status"], "connected");

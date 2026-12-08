@@ -14,7 +14,7 @@ use url::Url;
 #[cfg(test)]
 mod test;
 
-/// An app's identity in the catalog: its Pipedream app slug, with aliases
+/// An app's identity in the catalog: its app slug, with aliases
 /// folded so that `slack` and `slack_v2` are one app.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ConnectorId(String);
@@ -164,14 +164,14 @@ impl Surfaces {
     }
 
     /// The same surfaces, their API connection naming the vendor account it
-    /// reads when `names` (Pipedream's does).
+    /// reads when `names`.
     pub const fn naming_account(mut self, names: bool) -> Self {
         self.api_names_account = self.api && names;
         self
     }
 
     /// The same surfaces, their API connection downloading file contents
-    /// byte for byte when `downloads` (Pipedream's does).
+    /// byte for byte when `downloads`.
     pub const fn downloading(mut self, downloads: bool) -> Self {
         self.api_downloads = self.api && downloads;
         self
@@ -206,15 +206,6 @@ impl Surfaces {
 pub enum ConnectStep {
     /// Open this page in the browser.
     OpenUrl(Url),
-    /// Open the embedded connect dialog with this short-lived token.
-    EmbeddedDialog {
-        /// The token the dialog opens with.
-        token: String,
-        /// RFC 3339 expiry of the token.
-        expires_at: String,
-        /// A page that opens the same flow in a browser tab.
-        link: Url,
-    },
 }
 
 /// Whose connection is being made: the signed-in account's own, or a managed
@@ -516,26 +507,11 @@ impl fmt::Debug for ApiHandle {
     }
 }
 
-/// Proof that a session's scope allows a destination. Only
-/// [`McpConnections::permit`] and [`McpConnections::permit_unconnected`]
-/// build one.
-///
-/// From `permit`, the destination is connected. From `permit_unconnected`,
-/// it is an app the user cannot use yet, which
-/// [`McpConnectionsService::upstream`](crate::service::McpConnectionsService::upstream)
-/// still addresses for them where the app's counted source can: listing its
-/// tools then works, and calling one is the caller's to answer with how to
-/// connect it.
+/// Proof that a session's scope allows a destination and the user holds a
+/// usable connection to it. Only [`McpConnections::permit`] builds one.
 pub struct Permitted<'a, Server> {
     user: &'a MacroUserIdStr<'static>,
-    reach: Reach<'a, Server>,
-}
-
-enum Reach<'a, Server> {
-    /// A connection the rules count and allow.
-    Connected(&'a McpHandle<Server>),
-    /// An app in scope the user holds no usable connection to.
-    Unconnected(ConnectorKey),
+    handle: &'a McpHandle<Server>,
 }
 
 // Clone and Debug written out so they do not require `Server: Clone + Debug`.
@@ -543,7 +519,7 @@ impl<Server> Clone for Permitted<'_, Server> {
     fn clone(&self) -> Self {
         Self {
             user: self.user,
-            reach: self.reach.clone(),
+            handle: self.handle,
         }
     }
 }
@@ -553,56 +529,20 @@ impl<Server> fmt::Debug for Permitted<'_, Server> {
         formatter
             .debug_struct("Permitted")
             .field("user", &self.user)
-            .field("reach", &self.reach)
+            .field("handle", &self.handle)
             .finish()
-    }
-}
-
-impl<Server> Clone for Reach<'_, Server> {
-    fn clone(&self) -> Self {
-        match self {
-            Self::Connected(handle) => Self::Connected(handle),
-            Self::Unconnected(key) => Self::Unconnected(key.clone()),
-        }
-    }
-}
-
-impl<Server> fmt::Debug for Reach<'_, Server> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Connected(handle) => formatter.debug_tuple("Connected").field(handle).finish(),
-            Self::Unconnected(key) => formatter.debug_tuple("Unconnected").field(key).finish(),
-        }
     }
 }
 
 impl<'a, Server> Permitted<'a, Server> {
     /// The permitted app or server.
     pub fn key(&self) -> &ConnectorKey {
-        match &self.reach {
-            Reach::Connected(handle) => &handle.key,
-            Reach::Unconnected(key) => key,
-        }
+        &self.handle.key
     }
 
-    /// Whether the user has a usable connection to it. When not, its
-    /// upstream (if it has one) lists tools but must not be sent a call.
-    pub fn is_connected(&self) -> bool {
-        matches!(self.reach, Reach::Connected(_))
-    }
-
-    /// The user the destination is reached for.
-    pub(crate) fn user(&self) -> &'a MacroUserIdStr<'static> {
-        self.user
-    }
-
-    /// The permitted connection; `None` for a destination the user cannot
-    /// use yet.
-    pub(crate) fn handle(&self) -> Option<&'a McpHandle<Server>> {
-        match &self.reach {
-            Reach::Connected(handle) => Some(handle),
-            Reach::Unconnected(_) => None,
-        }
+    /// The permitted connection.
+    pub(crate) fn handle(&self) -> &'a McpHandle<Server> {
+        self.handle
     }
 }
 
@@ -770,34 +710,9 @@ impl<Server> McpConnections<Server> {
         match &resolved.mcp {
             Some(handle) => Ok(Permitted {
                 user: &self.user,
-                reach: Reach::Connected(handle),
+                handle,
             }),
             None => Err(PermitRefused::NotUsable(resolved.status)),
-        }
-    }
-
-    /// Proof that `key`, an app in scope the user cannot use yet (never
-    /// connected, or turned off), may still be addressed for them, so a
-    /// client can list its tools before they connect it.
-    ///
-    /// Whether it can be addressed is the app's counted source's to say:
-    /// [`McpConnectionsService::upstream`](crate::service::McpConnectionsService::upstream)
-    /// refuses one whose source needs the user's own connection to reach it.
-    /// An app outside the scope is refused outright, a server added by URL
-    /// is never addressable without its row, and an app the user can use is
-    /// permitted as [`Self::permit`] permits it.
-    pub fn permit_unconnected(
-        &self,
-        key: &ConnectorKey,
-    ) -> Result<Permitted<'_, Server>, PermitRefused> {
-        match self.permit(key) {
-            Err(PermitRefused::NotUsable(_)) if matches!(key, ConnectorKey::App(_)) => {
-                Ok(Permitted {
-                    user: &self.user,
-                    reach: Reach::Unconnected(key.clone()),
-                })
-            }
-            answer => answer,
         }
     }
 

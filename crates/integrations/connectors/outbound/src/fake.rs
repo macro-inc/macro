@@ -15,12 +15,12 @@ use connectors_core::discovery::Catalog;
 use connectors_core::models::{
     ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
 };
-use connectors_core::ports::{ConnectV2FlagReader, GrantState, OverlayCatalog, Source, SourceKind};
+use connectors_core::ports::{GrantState, OverlayCatalog, Source, SourceKind};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use source::{ApiCall, Responder};
@@ -63,9 +63,10 @@ enum FakeKey {
 }
 
 impl FakeConnection {
-    /// A connection to the catalog app `slug`, held in whichever source the
-    /// rules count: the account link for GitHub, the native server for an
-    /// overlaid app, and Pipedream (with API access) for any other.
+    /// A connection to the catalog app `slug`: the account link for GitHub,
+    /// otherwise the connector's (with API access), which then serves
+    /// `slug`. For an overlaid app the connector does not serve, the native
+    /// row at its server that the rules no longer count.
     pub fn app(slug: &str) -> Self {
         Self::new(FakeKey::App(slug.to_owned()))
     }
@@ -206,23 +207,22 @@ impl FakeAccounts {
 #[derive(Default)]
 pub struct FakeConnectors {
     store: SharedStore,
-    pipedream_apps: HashSet<ConnectorId>,
     connector_apps: HashMap<ConnectorId, Surfaces>,
     overlays: Vec<(ConnectorId, ServerUrl)>,
-    flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
     held: Vec<(MacroUserIdStr<'static>, FakeConnection)>,
     unreachable: Vec<MacroUserIdStr<'static>>,
 }
 
 impl FakeConnectors {
-    /// No apps, no connections, nobody flagged.
+    /// No apps, no connections.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// `slug` is in Pipedream's directory.
+    /// The connector serves `slug`, with an API that names the vendor
+    /// account and downloads file contents.
     pub fn with_catalog_app(mut self, slug: &str) -> Self {
-        self.pipedream_apps.insert(app(slug));
+        self.connector_apps.insert(app(slug), full_surfaces());
         self
     }
 
@@ -231,19 +231,6 @@ impl FakeConnectors {
     pub fn with_connector_app(mut self, slug: &str, api: bool) -> Self {
         self.connector_apps
             .insert(app(slug), Surfaces::new(true, api));
-        self
-    }
-
-    /// The `connect-v2` rollout is on for `user`.
-    pub fn with_connect_v2_enabled(mut self, user: &MacroUserIdStr<'static>) -> Self {
-        self.flags.insert(user.clone(), Ok(true));
-        self
-    }
-
-    /// Reading the `connect-v2` flag for `user` fails.
-    pub fn with_connect_v2_flag_failing(mut self, user: &MacroUserIdStr<'static>) -> Self {
-        self.flags
-            .insert(user.clone(), Err("the flag service is down".to_owned()));
         self
     }
 
@@ -260,12 +247,19 @@ impl FakeConnectors {
         self
     }
 
-    /// `user` holds `connection`.
+    /// `user` holds `connection`. An app other than GitHub or an overlaid
+    /// one is then served by the connector, unless set up already.
     pub fn with_connection(
         mut self,
         user: &MacroUserIdStr<'static>,
         connection: FakeConnection,
     ) -> Self {
+        if let FakeKey::App(slug) = &connection.key {
+            let id = app(slug);
+            if id != ConnectorId::github() && !self.overlays.iter().any(|(app, _)| *app == id) {
+                self.connector_apps.entry(id).or_insert_with(full_surfaces);
+            }
+        }
         self.held.push((user.clone(), connection));
         self
     }
@@ -278,11 +272,10 @@ impl FakeConnectors {
     /// On a slug or URL that does not parse: a test set-up mistake.
     pub fn build(&self) -> Connectors {
         let overlays = Overlays::new(self.overlays.clone());
-        let mut pipedream_apps = self.pipedream_apps.clone();
         let rows = self
             .held
             .iter()
-            .map(|(user, connection)| self.row(user, connection, &mut pipedream_apps))
+            .map(|(user, connection)| self.row(user, connection))
             .collect();
         *lock(&self.store) = FakeStore {
             rows,
@@ -296,32 +289,15 @@ impl FakeConnectors {
             supported,
             overlays: overlays.clone(),
         };
-        let pipedream_supported = pipedream_apps
-            .into_iter()
-            .map(|app| {
-                (
-                    app,
-                    Surfaces::new(true, true)
-                        .naming_account(true)
-                        .downloading(true),
-                )
-            })
-            .collect();
         let github_supported = HashMap::from([(ConnectorId::github(), Surfaces::new(true, false))]);
         let sources: Vec<Arc<dyn Source<McpServer>>> = vec![
             Arc::new(source(SourceKind::Native, HashMap::new())),
             Arc::new(source(SourceKind::GithubLink, github_supported)),
-            Arc::new(source(SourceKind::Pipedream, pipedream_supported)),
             Arc::new(source(SourceKind::ConnectV2, self.connector_apps.clone())),
         ];
         let servers = Arc::new(source(SourceKind::Native, HashMap::new()));
 
-        Connectors::new(
-            sources,
-            Some(servers),
-            FakeConnectV2Flag(self.flags.clone()),
-            FakeOverlays(overlays),
-        )
+        Connectors::new(sources, Some(servers), FakeOverlays(overlays))
     }
 
     /// The services and an empty catalog for testing routes without a hosted directory.
@@ -344,15 +320,8 @@ impl FakeConnectors {
         lock(&self.store).api_calls.clone()
     }
 
-    /// The row `connection` is stored as for `user`, in the source that
-    /// counts for it.
-    fn row(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        connection: &FakeConnection,
-        pipedream_apps: &mut HashSet<ConnectorId>,
-    ) -> FakeRow {
-        let flagged = matches!(self.flags.get(user), Some(Ok(true)));
+    /// The row `connection` is stored as for `user`.
+    fn row(&self, user: &MacroUserIdStr<'static>, connection: &FakeConnection) -> FakeRow {
         let (source, key, api) = match &connection.key {
             FakeKey::Server(url) => (
                 SourceKind::Native,
@@ -362,7 +331,7 @@ impl FakeConnectors {
             FakeKey::App(slug) => {
                 let app = app(slug);
                 let overlay = self.overlays.iter().find(|(overlaid, _)| *overlaid == app);
-                let served = flagged.then(|| self.connector_apps.get(&app)).flatten();
+                let served = self.connector_apps.get(&app);
                 match overlay {
                     _ if app == ConnectorId::github() => {
                         (SourceKind::GithubLink, ConnectorKey::App(app), false)
@@ -375,10 +344,7 @@ impl FakeConnectors {
                     Some((_, url)) => {
                         (SourceKind::Native, ConnectorKey::Server(url.clone()), false)
                     }
-                    None => {
-                        pipedream_apps.insert(app.clone());
-                        (SourceKind::Pipedream, ConnectorKey::App(app), true)
-                    }
+                    None => (SourceKind::ConnectV2, ConnectorKey::App(app), true),
                 }
             }
         };
@@ -411,22 +377,14 @@ fn server_url(url: &str) -> ServerUrl {
     ServerUrl::parse(url).unwrap_or_else(|error| panic!("fake set-up: {error}"))
 }
 
-/// The `connect-v2` flag as set up; unset users are off.
-pub(crate) struct FakeConnectV2Flag(
-    pub(crate) HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
-);
-
-impl ConnectV2FlagReader for FakeConnectV2Flag {
-    async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
-        match self.0.get(user) {
-            Some(Ok(on)) => Ok(*on),
-            Some(Err(message)) => Err(rootcause::report!("{message}")),
-            None => Ok(false),
-        }
-    }
+/// MCP, and an API that names the vendor account and downloads file
+/// contents.
+fn full_surfaces() -> Surfaces {
+    Surfaces::new(true, true)
+        .naming_account(true)
+        .downloading(true)
 }
 
-/// The overlay table as set up.
 /// The overlay table as a fixed value, for tests that build services by hand.
 pub struct FakeOverlays(pub Overlays);
 

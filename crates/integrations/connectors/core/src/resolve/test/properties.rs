@@ -29,13 +29,13 @@ const GRANTS: &[GrantState] = &[GrantState::Working, GrantState::Missing, GrantS
 const SOURCES: &[SourceKind] = &[
     SourceKind::Native,
     SourceKind::GithubLink,
-    SourceKind::Pipedream,
+    SourceKind::ConnectV2,
 ];
 
 /// Any connection a source could report. Native rows are servers and every
-/// other source names an app. As in the model, every connection provides
-/// MCP and Pipedream always an API; native and link rows sometimes offer
-/// one, to check the resolver decides. `index` keeps ids distinct.
+/// other source names an app. Every connection provides MCP and the
+/// connector's always an API; native and link rows sometimes offer one, to
+/// check the resolver decides. `index` keeps ids distinct.
 fn any_connection(index: usize) -> impl Strategy<Value = SourceConnection<NoSession>> {
     (
         0..SOURCES.len(),
@@ -50,7 +50,7 @@ fn any_connection(index: usize) -> impl Strategy<Value = SourceConnection<NoSess
                 SourceKind::Native => server_key(SERVERS[target % SERVERS.len()]),
                 _ => app_key(APPS[target % APPS.len()]),
             };
-            let api = api || source == SourceKind::Pipedream;
+            let api = api || source == SourceKind::ConnectV2;
             let api: Option<Arc<dyn ApiConnection>> = api.then(|| Arc::new(Undialed) as _);
             SourceConnection {
                 source,
@@ -78,15 +78,27 @@ fn any_selection() -> impl Strategy<Value = Selection> {
 }
 
 /// The source the model designates for `app`, written out independently of
-/// the resolver.
-fn designated(app: &ConnectorId) -> SourceKind {
+/// the resolver: `None` for an app nothing serves.
+fn designated(app: &ConnectorId, connector: &ConnectorSupport) -> Option<SourceKind> {
     if app.as_str() == "github" {
-        SourceKind::GithubLink
-    } else if overlays().is_overlaid(app) {
-        SourceKind::Native
+        Some(SourceKind::GithubLink)
+    } else if connector.surfaces(app).is_some() {
+        Some(SourceKind::ConnectV2)
     } else {
-        SourceKind::Pipedream
+        None
     }
+}
+
+/// Which apps the connector serves, and of those which with an API.
+fn any_connector_support() -> impl Strategy<Value = ConnectorSupport> {
+    proptest::collection::vec((any::<bool>(), any::<bool>()), APPS.len()).prop_map(|served| {
+        ConnectorSupport::new(
+            APPS.iter()
+                .zip(served)
+                .filter(|(_, (serves, _))| *serves)
+                .map(|(slug, (_, api))| (app(slug), Surfaces::new(true, api))),
+        )
+    })
 }
 
 /// The input connection a handle's MCP connection came from.
@@ -152,9 +164,10 @@ proptest! {
     fn one_answer_per_app(
         (connections, shuffled) in any_connections()
             .prop_flat_map(|connections| (Just(connections.clone()), Just(connections).prop_shuffle())),
+        connector in any_connector_support(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections);
-        let reordered = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), shuffled);
+        let resolution = resolve(&user(), &overlays(), &connector, connections);
+        let reordered = resolve(&user(), &overlays(), &connector, shuffled);
 
         let mut keys: Vec<_> = resolution.mcp.resolved().iter().map(|r| r.key.clone()).collect();
         let count = keys.len();
@@ -174,8 +187,9 @@ proptest! {
     #[test]
     fn status_matches_use(
         connections in any_connections(),
+        connector in any_connector_support(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections);
+        let resolution = resolve(&user(), &overlays(), &connector, connections);
 
         for resolved in resolution.mcp.resolved() {
             prop_assert_eq!(resolved.status == Status::Connected, resolved.mcp.is_some());
@@ -189,18 +203,21 @@ proptest! {
         }
     }
 
-    /// OverlaidAppsNeverUsePipedream: every app handle comes from the source
-    /// the table designates, and every URL server from a native row.
+    /// OnlyTheConnectorAndMacrosOwnApps: every app handle comes from the
+    /// source the table designates (the connector where it serves the app,
+    /// the GitHub link for GitHub; never a native overlay), and every URL
+    /// server from a native row.
     #[test]
     fn handles_come_only_from_the_designated_source(
         connections in any_connections(),
+        connector in any_connector_support(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections.clone());
+        let resolution = resolve(&user(), &overlays(), &connector, connections.clone());
 
         for handle in resolution.mcp.handles() {
             let source = mcp_input(&connections, handle).source;
             match app_of(handle.key()) {
-                Some(app) => prop_assert_eq!(source, designated(app)),
+                Some(app) => prop_assert_eq!(Some(source), designated(app, &connector)),
                 None => prop_assert_eq!(source, SourceKind::Native),
             }
         }
@@ -210,8 +227,9 @@ proptest! {
     #[test]
     fn disabled_is_never_used(
         connections in any_connections(),
+        connector in any_connector_support(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections.clone());
+        let resolution = resolve(&user(), &overlays(), &connector, connections.clone());
 
         for handle in resolution.mcp.handles() {
             prop_assert!(mcp_input(&connections, handle).enabled);
@@ -227,13 +245,15 @@ proptest! {
     #[test]
     fn api_comes_from_the_counted_connection(
         connections in any_connections(),
+        connector in any_connector_support(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections.clone());
+        let resolution = resolve(&user(), &overlays(), &connector, connections.clone());
 
         for handle in resolution.mcp.handles() {
             let Some(app) = app_of(handle.key()) else { continue };
             let input = mcp_input(&connections, handle);
-            let source_has_api = designated(app) == SourceKind::Pipedream;
+            let source_has_api = designated(app, &connector) == Some(SourceKind::ConnectV2)
+                && connector.surfaces(app).is_some_and(|surfaces| surfaces.api());
             let api = resolution.api.iter().find(|api| api.app() == app);
 
             prop_assert_eq!(api.is_some(), source_has_api && input.api.is_some());
@@ -243,28 +263,26 @@ proptest! {
         }
         for handle in &resolution.api {
             let source = api_input(&connections, handle).source;
-            prop_assert!(source == SourceKind::Pipedream);
+            prop_assert_eq!(source, SourceKind::ConnectV2);
         }
     }
 
-    /// UrlServersAreNeverAnApp: a native row counts as an app only at that
-    /// app's overlay server, and a row at an overlay server is never also a
-    /// URL server.
+    /// UrlServersAreNeverAnApp: a native row only ever counts as a URL
+    /// server, and a row at an overlay server never does.
     #[test]
     fn url_servers_are_never_an_app(
         connections in any_connections(),
+        connector in any_connector_support(),
     ) {
         let overlays = overlays();
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays, &ConnectorSupport::default(), connections.clone());
+        let resolution = resolve(&user(), &overlays, &connector, connections.clone());
 
         for handle in resolution.mcp.handles() {
             let input = mcp_input(&connections, handle);
             let ConnectorKey::Server(url) = &input.key else { continue };
             let overlaid_here: Vec<_> = overlays.apps_at(url).collect();
-            match app_of(handle.key()) {
-                Some(app) => prop_assert!(overlaid_here.contains(&app)),
-                None => prop_assert!(overlaid_here.is_empty()),
-            }
+            prop_assert!(app_of(handle.key()).is_none());
+            prop_assert!(overlaid_here.is_empty());
         }
     }
 
@@ -274,9 +292,10 @@ proptest! {
     #[test]
     fn selection_is_a_permission(
         connections in any_connections(),
+        connector in any_connector_support(),
         selection in any_selection(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections);
+        let resolution = resolve(&user(), &overlays(), &connector, connections);
         let scoped = resolution.mcp.scoped(&selection);
 
         let owners: Vec<_> = resolution.mcp.handles().map(|handle| handle.key().clone()).collect();
@@ -299,121 +318,12 @@ proptest! {
     #[test]
     fn only_the_owners_connections(
         connections in any_connections(),
+        connector in any_connector_support(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections);
+        let resolution = resolve(&user(), &overlays(), &connector, connections);
 
         for handle in &resolution.api {
             prop_assert_eq!(handle.user(), &user());
-        }
-    }
-}
-
-/// Any connection, the connector's included.
-fn any_connection_with_the_connector(
-    index: usize,
-) -> impl Strategy<Value = SourceConnection<NoSession>> {
-    (any_connection(index), any::<bool>(), 0..APPS.len()).prop_map(
-        |(connection, connector, target)| {
-            if !connector {
-                return connection;
-            }
-            SourceConnection {
-                source: SourceKind::ConnectV2,
-                key: app_key(APPS[target]),
-                ..connection
-            }
-        },
-    )
-}
-
-fn any_connections_with_the_connector() -> impl Strategy<Value = Vec<SourceConnection<NoSession>>> {
-    (0..12usize).prop_flat_map(|count| {
-        (0..count)
-            .map(any_connection_with_the_connector)
-            .collect::<Vec<_>>()
-    })
-}
-
-/// Which apps the connector serves, and of those which with an API.
-fn any_connector_support() -> impl Strategy<Value = ConnectorSupport> {
-    proptest::collection::vec((any::<bool>(), any::<bool>()), APPS.len()).prop_map(|served| {
-        ConnectorSupport::new(
-            APPS.iter()
-                .zip(served)
-                .filter(|(_, (serves, _))| *serves)
-                .map(|(slug, (_, api))| (app(slug), Surfaces::new(true, api))),
-        )
-    })
-}
-
-/// Everything the answer says, API handles included.
-fn full_summary(
-    resolution: &Resolution<NoSession>,
-) -> (Vec<(ConnectorKey, String, Status, bool)>, Vec<ConnectorId>) {
-    (
-        summary(resolution),
-        resolution
-            .api
-            .iter()
-            .map(|handle| handle.app().clone())
-            .collect(),
-    )
-}
-
-proptest! {
-    /// With `connect-v2` off the answer is the one from before the flag:
-    /// whatever the connector holds or serves changes nothing.
-    #[test]
-    fn flag_off_ignores_the_connector(
-        connections in any_connections_with_the_connector(),
-        connector in any_connector_support(),
-    ) {
-        let without: Vec<_> = connections
-            .iter()
-            .filter(|connection| connection.source != SourceKind::ConnectV2)
-            .cloned()
-            .collect();
-
-        let flagged_off = resolve(&user(), ConnectV2Flag::Off, &overlays(), &connector, connections);
-        let before_the_flag = resolve(
-            &user(),
-            ConnectV2Flag::Off,
-            &overlays(),
-            &ConnectorSupport::default(),
-            without,
-        );
-
-        prop_assert_eq!(full_summary(&flagged_off), full_summary(&before_the_flag));
-    }
-
-    /// With `connect-v2` on, an app counts only through the connector (where
-    /// it serves the app) or the GitHub link (GitHub alone): never
-    /// Pipedream, never a native overlay. Servers by URL still count.
-    #[test]
-    fn flag_on_counts_only_the_connector_and_macros_own_apps(
-        connections in any_connections_with_the_connector(),
-        connector in any_connector_support(),
-    ) {
-        let inputs = connections.clone();
-        let resolution = resolve(&user(), ConnectV2Flag::On, &overlays(), &connector, connections);
-
-        for handle in resolution.mcp.handles() {
-            let input = mcp_input(&inputs, handle);
-            match handle.key() {
-                ConnectorKey::App(app) if app.as_str() == "github" => {
-                    prop_assert_eq!(input.source, SourceKind::GithubLink);
-                }
-                ConnectorKey::App(app) => {
-                    prop_assert_eq!(input.source, SourceKind::ConnectV2);
-                    prop_assert!(connector.surfaces(app).is_some());
-                }
-                ConnectorKey::Server(_) => prop_assert_eq!(input.source, SourceKind::Native),
-            }
-        }
-        for handle in &resolution.api {
-            let input = api_input(&inputs, handle);
-            prop_assert_eq!(input.source, SourceKind::ConnectV2);
-            prop_assert!(connector.surfaces(handle.app()).is_some_and(|surfaces| surfaces.api()));
         }
     }
 }

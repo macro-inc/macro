@@ -2,8 +2,7 @@
 
 The apps and MCP servers a user connects, which connection counts for each app,
 and how chat, agents, the sandbox proxy, imports and the web reach them. No
-other crate may name a source (native, GitHub link, Pipedream, the connector
-service)
+other crate may name a source (native, GitHub link, the connector service)
 or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
@@ -36,14 +35,14 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
 - Revalidate a REST credential after an async fetch with
   `ApiHandle::uses_same_credential`; callers that must revalidate refuse a
   source that names no account up front.
-- `pipedream_mcp_connections` is keyed `(user_id, app_slug)` across hosted
-  providers: completing through Pipedream replaces any other provider's row.
-  Rows the original Macro Connect left (`provider = 'connect'`) are no
-  longer read; their data stays.
+- The retired hosted providers' connection table is no longer read; its
+  data stays.
 - GitHub's `mcp_servers` row stores only the link's toggle and name; the link
   source owns GitHub.
-- Deleting an app's `mcp_overlays` row changes which source counts for it as
-  soon as the migration runs; old overlay connections become custom servers.
+- `mcp_overlays` is no longer served: it only marks a native row at an
+  overlaid app's server as that app, which nothing native counts, so it never
+  shows as a server added by URL. Deleting a row turns such old connections
+  into custom servers as soon as the migration runs.
 - OAuth state lives in Redis apart from the server row: a surviving row does
   not mean its sign-in finished.
 - A URL server with no grant is connected; one with a dead grant needs reauth.
