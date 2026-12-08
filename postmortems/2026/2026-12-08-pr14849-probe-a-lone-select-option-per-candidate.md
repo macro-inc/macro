@@ -53,5 +53,5 @@ fence on lone options.
 ## Prior art
 
 - #10915 (`2026-11-16-pr10915-probe-each-candidate-for-or-ed-select-options.md`): fenced OR'ed options for the same misestimate; the lone option stayed planned.
-- #6352: earlier stale-statistics flip in Soup's property filters; fences are load-bearing.
-- #11159, #10855, #10835: counted grants, after-filter candidates and named caps that bound the candidate set the fence relies on.
+- #6352 (`2026-09-11-pr6352-group-by-query-performance.md`): the grouped query enumerated accessible items before selective filters; apply filters on a bounded set.
+- #11159, #10855, #10835: counted grants, access after named-id filters, and fixed-statement CRM task pages, which bound the candidate set the fence relies on.
