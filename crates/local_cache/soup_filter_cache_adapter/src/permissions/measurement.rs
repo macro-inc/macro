@@ -42,6 +42,37 @@ fn row(kind: &str, id: &str) -> Record {
     }
 }
 
+async fn refill_contacts<S: Storage>(storage: &mut S, fanout: usize) {
+    for batch in 0..200 {
+        let mut records = Vec::new();
+        let mut projections = Vec::new();
+        for offset in 0..500 {
+            let id = format!("{:06}", batch * 500 + offset);
+            let key = EntityKey::entity("GraphqlSoupCrmContact", &[&id]);
+            let properties = (0..fanout)
+                .map(|index| EntityKey::entity("GraphqlProperty", &[&format!("{id}-{index}")]))
+                .collect::<Vec<_>>();
+            let mut contact = row("GraphqlSoupCrmContact", &id);
+            contact.fields.insert(
+                "properties".into(),
+                CacheValue::List(properties.iter().cloned().map(CacheValue::Ref).collect()),
+            );
+            records.push((key.clone(), contact));
+            projections.push(ProjectionMutation::Replace(projection(&key)));
+            for property in properties {
+                records.push((
+                    property.clone(),
+                    row("GraphqlProperty", property.id().unwrap()),
+                ));
+            }
+        }
+        storage
+            .put_batch_with_projections(records, projections)
+            .await
+            .unwrap();
+    }
+}
+
 #[test]
 #[ignore = "file-backed full retirement measurement; run explicitly"]
 fn measure_full_permission_retirement_with_properties_and_pending_commands() {
@@ -56,36 +87,7 @@ fn measure_full_permission_retirement_with_properties_and_pending_commands() {
                 "permission phase=seed_start contacts=100000 fanout={fanout} pending={queue_size} path={}",
                 directory.path().display()
             );
-            for batch in 0..200 {
-                let mut records = Vec::new();
-                let mut projections = Vec::new();
-                for offset in 0..500 {
-                    let id = format!("{:06}", batch * 500 + offset);
-                    let key = EntityKey::entity("GraphqlSoupCrmContact", &[&id]);
-                    let properties = (0..fanout)
-                        .map(|index| {
-                            EntityKey::entity("GraphqlProperty", &[&format!("{id}-{index}")])
-                        })
-                        .collect::<Vec<_>>();
-                    let mut contact = row("GraphqlSoupCrmContact", &id);
-                    contact.fields.insert(
-                        "properties".into(),
-                        CacheValue::List(properties.iter().cloned().map(CacheValue::Ref).collect()),
-                    );
-                    records.push((key.clone(), contact));
-                    projections.push(ProjectionMutation::Replace(projection(&key)));
-                    for property in properties {
-                        records.push((
-                            property.clone(),
-                            row("GraphqlProperty", property.id().unwrap()),
-                        ));
-                    }
-                }
-                storage
-                    .put_batch_with_projections(records, projections)
-                    .await
-                    .unwrap();
-            }
+            refill_contacts(&mut storage, fanout).await;
             eprintln!(
                 "permission phase=base_seeded pending={queue_size} fanout={fanout} elapsed={:?}",
                 seeded.elapsed()
@@ -345,7 +347,49 @@ fn measure_full_permission_retirement_with_properties_and_pending_commands() {
                 reopened.storage().load_mutation_queue().await.unwrap(),
                 after
             );
-            reopened.into_storage().try_close().unwrap();
+            if queue_size == 100 && fanout == 1 {
+                // Regrant before refilling synthetic CRM content. This measures
+                // local normalized records and projections, not network fetch,
+                // GraphQL normalization, or rendering.
+                transition_crm_authority(
+                    &mut reopened,
+                    "profile",
+                    completed.authority.generation,
+                    "team:allowed".into(),
+                )
+                .await
+                .unwrap();
+                let mut storage = reopened.into_storage();
+                let refill_started = Instant::now();
+                refill_contacts(&mut storage, fanout).await;
+                let refill_elapsed = refill_started.elapsed();
+                assert!(
+                    storage
+                        .get_batch(&sample[..3])
+                        .await
+                        .unwrap()
+                        .iter()
+                        .all(Option::is_some)
+                );
+                assert!(
+                    storage
+                        .load_projection_states(&[
+                            RecordKey::new(sample[0].to_string()).unwrap(),
+                            RecordKey::new(sample[1].to_string()).unwrap(),
+                        ])
+                        .await
+                        .unwrap()
+                        .iter()
+                        .all(Option::is_some)
+                );
+                assert_eq!(storage.load_mutation_queue().await.unwrap(), after);
+                storage.try_close().unwrap();
+                eprintln!(
+                    "permission local_refill contacts=100000 properties=100000 projections=100000 pending=100 batch=500: {refill_elapsed:?}"
+                );
+            } else {
+                reopened.into_storage().try_close().unwrap();
+            }
             eprintln!(
                 "permission retirement contacts=100000 properties={} pending={queue_size} shadows={queue_size}: {elapsed:?}; unchanged policy {unchanged_elapsed:?}; verification {:?}",
                 100_000 * fanout,

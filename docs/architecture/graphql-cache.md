@@ -952,8 +952,8 @@ source text becomes an empty overlay, so a corrupted copy cannot leave the cache
 half-closed.
 The request, retry state and authored recovery metadata remain dispatchable.
 
-The owner publishes the committed authority to every window. Each window
-announces a storage reset that preserves the queue, restarting backfill and
+The owner publishes the committed authority to every window. A window with a
+prior authority snapshot announces a storage reset that preserves the queue, restarting backfill and
 other reset listeners without interrupting claimed writes. Page-side session
 and response-generation fences remain. TanStack snapshots retire except for
 the owner's privacy controls; unknown query families retire. A same-team regrant

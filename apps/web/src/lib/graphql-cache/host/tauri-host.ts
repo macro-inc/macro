@@ -474,12 +474,16 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     (event) => {
       const parsed = CacheAuthoritySchema.safeParse(event.payload);
       if (!parsed.success || parsed.data.identity !== options.scope) return;
+      const previous = authorityObserver.snapshot();
       authorityObserver.reset();
       // Publish the owner-issued generation before any async refresh so retained
       // query callbacks are fenced by the application's retirement epoch too.
       authorityObserver.observe(parsed.data);
       pendingReads.clear();
       liveQueries.clear();
+      if (authorityClearedStorage(previous, parsed.data))
+        for (const cb of [...generationChangeSubscribers])
+          cb({ storage: 'reset', queue: 'preserved' });
       fireAndForget(currentAuthority(), 'graphql_cache.authority');
     }
   );
