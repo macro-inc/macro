@@ -1274,6 +1274,16 @@ impl CompaniesRepositoryImpl {
 }
 
 impl CompaniesRepository for CompaniesRepositoryImpl {
+    async fn live_contact_interactions(
+        &self,
+        team: uuid::Uuid,
+        link: uuid::Uuid,
+        email: &str,
+    ) -> Result<Option<crm_core::email_policy_work::EmailPolicyInteraction>, CrmError> {
+        self.population_interactions(team, link, &email.trim().to_ascii_lowercase(), None)
+            .await
+    }
+
     async fn reserve_import_request(
         &self,
         request: &ImportRequest,
@@ -1415,9 +1425,6 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         domain: &str,
         email: &str,
         name: Option<&str>,
-        _first_at: DateTime<Utc>,
-        _last_at: DateTime<Utc>,
-        _is_sent: bool,
     ) -> Result<(), CrmError> {
         self.populate_personal_contact(
             team_id,
