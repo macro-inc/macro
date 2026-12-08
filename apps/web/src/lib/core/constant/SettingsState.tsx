@@ -115,6 +115,7 @@ export const useSettingsState = () => {
     clearTimeout(focusTimer);
     focusTimer = setTimeout(() => {
       focusTimer = undefined;
+      if (settingsTarget()) return;
       const settingsSplit = getSettingsSplit();
 
       if (!settingsSplit) return;
@@ -183,6 +184,7 @@ export const useSettingsState = () => {
 
   // Opt-in: open settings in a new split beside the current one.
   const openSettingsInSplit = (activeTabId?: SettingsTab) => {
+    setSettingsTarget(undefined);
     if (isMobile()) {
       openSettings(activeTabId);
 
