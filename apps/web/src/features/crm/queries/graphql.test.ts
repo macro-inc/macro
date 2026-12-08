@@ -2,13 +2,23 @@ import type { CacheHost, SearchDocumentWire } from '@graphql-cache/index';
 import { INITIAL_CACHE_REVISION } from '@graphql-cache/index';
 import type { GraphqlCrmCompanyQuickAccessFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { materializeCachedGraphqlCrmCompanies } from './graphql';
+import { materializeCachedGraphqlCrmCompanies as materializePage } from './graphql';
 
 const access = vi.hoisted(() => ({ allowed: true }));
-const hydration = vi.hoisted(() => ({ run: vi.fn() }));
-vi.mock('@service-storage/graphql-soup-fetch', () => ({
-  hydrateGraphqlSoup: hydration.run,
-}));
+const hydration = { run: vi.fn() };
+async function materializeCachedGraphqlCrmCompanies(
+  cache: Pick<CacheHost, 'readRecordsByKeys'>,
+  documents: SearchDocumentWire[],
+  signal?: AbortSignal
+) {
+  const page = await materializePage(
+    cache,
+    documents,
+    { hydrateCompanies: hydration.run },
+    signal
+  );
+  return page.complete ? await page.complete : page.items;
+}
 vi.mock('@service-storage/crm-access-authority', () => ({
   crmAccessAllowed: () => access.allowed,
 }));
@@ -211,11 +221,8 @@ it('refreshes pre-upgrade company hits without scanning other companies', async 
     },
   };
   // Missing iconUrl makes the old record incomplete for the new selection.
-  hydration.run.mockImplementation(async (_document, { input }) => {
-    expect(input.initial.filters.crmCompanyFilter).toEqual({
-      literal: { id: 'company-1' },
-    });
-    expect(input.initial.limit).toBe(1);
+  hydration.run.mockImplementation(async (ids: readonly string[]) => {
+    expect(ids).toEqual(['company-1']);
     records.set('GraphqlSoupCrmCompany:company-1', company);
     return { nextCursor: null };
   });
@@ -288,20 +295,7 @@ it.each([51, 500])(
         }),
       }),
     };
-    type Filter = {
-      literal?: { id: string };
-      or?: { left: Filter; right: Filter };
-    };
-    function ids(filter: Filter): string[] {
-      return filter.literal
-        ? [filter.literal.id]
-        : filter.or
-          ? [...ids(filter.or.left), ...ids(filter.or.right)]
-          : [];
-    }
-    hydration.run.mockImplementation(async (_document, { input }) => {
-      const batch = ids(input.initial.filters.crmCompanyFilter);
-      expect(input.initial.limit).toBe(batch.length);
+    hydration.run.mockImplementation(async (batch: string[]) => {
       batches.push(batch);
       for (const id of batch)
         returned.set(`GraphqlSoupCrmCompany:${id}`, company);
@@ -321,3 +315,66 @@ it.each([51, 500])(
     expect(batches.flat().sort()).toEqual(missing.sort());
   }
 );
+
+it('publishes complete cached rows while company hydration remains pending', async () => {
+  let release!: () => void;
+  hydration.run.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        release = resolve;
+      })
+  );
+  const cache = host();
+  const page = await materializePage(
+    cache,
+    [
+      hit('GraphqlSoupCrmCompany:company-1'),
+      hit('GraphqlSoupCrmCompany:old-company'),
+    ],
+    { hydrateCompanies: hydration.run }
+  );
+  expect(page.items).toMatchObject([
+    { id: 'company-1', iconUrl: company.iconUrl },
+  ]);
+  expect(page.pendingIds).toEqual(['old-company']);
+  expect(page.complete).toBeDefined();
+  cache.readRecordsByKeys.mockResolvedValue({
+    revision: INITIAL_CACHE_REVISION,
+    records: [
+      { recordKey: 'GraphqlSoupCrmCompany:company-1', record: company },
+      {
+        recordKey: 'GraphqlSoupCrmCompany:old-company',
+        record: { ...company, iconUrl: null },
+      },
+    ],
+  });
+  release();
+  expect(await page.complete).toMatchObject([
+    { id: 'company-1' },
+    { id: 'old-company', iconUrl: null },
+  ]);
+});
+
+it('preserves cached rows when the deferred cache reread fails', async () => {
+  const cache = host();
+  // The first read succeeds; only the refresh read sees the disconnected host.
+  cache.readRecordsByKeys
+    .mockReset()
+    .mockResolvedValueOnce({
+      revision: INITIAL_CACHE_REVISION,
+      records: [
+        { recordKey: 'GraphqlSoupCrmCompany:company-1', record: company },
+      ],
+    })
+    .mockRejectedValue(new Error('disconnected'));
+  const page = await materializePage(
+    cache,
+    [
+      hit('GraphqlSoupCrmCompany:company-1'),
+      hit('GraphqlSoupCrmCompany:old-company'),
+    ],
+    { hydrateCompanies: hydration.run }
+  );
+  expect(page.items).toHaveLength(1);
+  expect(await page.complete).toEqual(page.items);
+});
