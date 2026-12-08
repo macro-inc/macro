@@ -10,7 +10,11 @@ import { createRenderQueue } from '@app/lib/utils/create-render-queue';
 import ArrowsInIcon from '@icon/system/regular/arrows-in.svg';
 import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import { DIFFS_TAG_NAME, type FileDiffOptions } from '@pierre/diffs';
+import {
+  DIFFS_TAG_NAME,
+  type FileDiffOptions,
+  Virtualizer,
+} from '@pierre/diffs';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { debounce } from '@solid-primitives/scheduled';
 import { Button, Card, cn, Tabs } from '@ui';
@@ -25,6 +29,7 @@ import {
   type JSX,
   on,
   onCleanup,
+  onMount,
   type ParentProps,
   Show,
   useContext,
@@ -36,7 +41,11 @@ import { DiffCounts } from './DiffCounts';
 import { type DiffFile, type DiffStyle, splitPath } from './model/diff-file';
 import type { LineAnnotation, LineRange } from './model/lines';
 import { type DiffEntry, matchFilesToDiffs, parsePatch } from './model/patch';
-import { PierreFileDiff } from './pierre/PierreFileDiff';
+import {
+  needsLineWindowing,
+  PierreFileDiff,
+  type PierreFileDiffHandle,
+} from './pierre/PierreFileDiff';
 import { createThemeType, type ThemeType } from './pierre/theme';
 import { StatusLetter } from './StatusLetter';
 
@@ -188,7 +197,20 @@ function Stack(props: DiffListProps) {
   const [flashing, setFlashing] = createSignal<string>();
   let stack!: HTMLDivElement;
   const scroller = () => props.scrollElement ?? stack;
-  const diffReveal = createDiffReveal(scroller);
+  const diffReveal = createDiffReveal(
+    scroller,
+    (path) => path === anchoredPath || path === pendingSelection
+  );
+  // Pierre windows a long diff's lines against the scroll owner: it renders
+  // the rows near the viewport and estimates, then measures, the rest. Only
+  // long diffs connect, since every connected file is re-measured whenever
+  // the page resizes. Webviews without IntersectionObserver render every line.
+  const virtualizer =
+    typeof IntersectionObserver === 'undefined' ? undefined : new Virtualizer();
+  let column!: HTMLDivElement;
+  onMount(() => virtualizer?.setup(scroller(), column));
+  onCleanup(() => virtualizer?.cleanUp());
+  const diffHandles = new Map<string, PierreFileDiffHandle>();
   let anchoredPath: string | undefined;
   let pendingSelection = activePath();
   let scrollingToAnchor = false;
@@ -196,6 +218,8 @@ function Stack(props: DiffListProps) {
   // The line a code link revealed, held centred while files above it still
   // render, until the user takes over scrolling.
   let revealed: Element | undefined;
+  // A line Pierre has not rendered yet, scrolled to from its estimated offset.
+  let linePending: LineRange | undefined;
   const keepRevealed = () => {
     if (!revealed?.isConnected) return;
     const box = revealed.getBoundingClientRect();
@@ -206,6 +230,7 @@ function Stack(props: DiffListProps) {
     }
   };
   const alignAnchor = () => {
+    if (linePending) return;
     const card = anchoredPath ? diffReveal.card(anchoredPath) : undefined;
     if (!card?.isConnected) return;
     const margin =
@@ -227,9 +252,10 @@ function Stack(props: DiffListProps) {
   const revealLine = () => {
     const range = props.reveal?.();
     if (!anchoredPath || range?.path !== anchoredPath) return;
-    const root = diffReveal
+    const diffElement = diffReveal
       .card(anchoredPath)
-      ?.querySelector(DIFFS_TAG_NAME)?.shadowRoot;
+      ?.querySelector(DIFFS_TAG_NAME);
+    const root = diffElement?.shadowRoot;
     // Split view numbers each column's rows by its own side; unified view
     // has one column, where the other side's changed rows share numbers.
     const otherSide =
@@ -238,10 +264,43 @@ function Stack(props: DiffListProps) {
     const line =
       root?.querySelector(`[data-${range.side}] ${row}`) ??
       root?.querySelector(row);
-    if (!line) return;
+    if (!line) {
+      scrollToUnrenderedLine(range, diffElement);
+      return;
+    }
     releaseAnchor();
     revealed = line;
     line.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+  // A windowed diff renders rows only near the viewport, so a line deep in a
+  // long file has none yet. Jump to where Pierre places it; the row renders
+  // there, and the next settle or resize finds it and centres it smoothly.
+  // The estimate moves while the body first renders, so each try re-aims.
+  const scrollToUnrenderedLine = (
+    range: LineRange,
+    diffElement: Element | null | undefined
+  ) => {
+    if (!diffElement) return;
+    const top = diffHandles
+      .get(range.path)
+      ?.lineTop(range.lineNumber, range.side);
+    if (top === undefined) return;
+    linePending = range;
+    const element = scroller();
+    const wanted =
+      element.scrollTop +
+      diffElement.getBoundingClientRect().top -
+      element.getBoundingClientRect().top +
+      top -
+      element.clientHeight / 2;
+    const target = Math.min(
+      Math.max(0, wanted),
+      element.scrollHeight - element.clientHeight
+    );
+    if (Math.abs(target - element.scrollTop) < 2) return;
+    scrollingToAnchor = true;
+    element.scrollTo({ top: target, behavior: 'instant' });
+    settleAnchor();
   };
   // Wait for a quiet scroll interval so resize corrections do not interrupt
   // the initial smooth jump. Scroll events extend the interval on every frame.
@@ -255,6 +314,7 @@ function Stack(props: DiffListProps) {
   }, 120);
   const releaseAnchor = () => {
     revealed = undefined;
+    linePending = undefined;
     anchoredPath = undefined;
     pendingSelection = undefined;
     scrollingToAnchor = false;
@@ -356,6 +416,7 @@ function Stack(props: DiffListProps) {
         </Skeleton.Root>
       </Show>
       <div
+        ref={column}
         class={cn('flex min-w-0 flex-col gap-3 p-3 pb-24', props.contentClass)}
       >
         <For each={view.entries()}>
@@ -429,45 +490,87 @@ function Stack(props: DiffListProps) {
                     <Show
                       when={diffReveal.visible(path())}
                       fallback={
-                        <Skeleton.Root
-                          label={`Loading diff for ${path()}`}
-                          class="h-40 px-4 py-3"
+                        <Show
+                          when={diffReveal.height(path())}
+                          fallback={
+                            <Skeleton.Root
+                              label={`Loading diff for ${path()}`}
+                              class="h-40 px-4 py-3"
+                            >
+                              <Skeleton.Text
+                                lines={6}
+                                size="xs"
+                                widths={[
+                                  '3/4',
+                                  '1/2',
+                                  '2/3',
+                                  '4/5',
+                                  '2/5',
+                                  '3/5',
+                                ]}
+                              />
+                            </Skeleton.Root>
+                          }
                         >
-                          <Skeleton.Text
-                            lines={6}
-                            size="xs"
-                            widths={['3/4', '1/2', '2/3', '4/5', '2/5', '3/5']}
-                          />
-                        </Skeleton.Root>
-                      }
-                    >
-                      <Show
-                        when={!entry.note}
-                        fallback={
-                          props.renderNote?.(entry) ?? (
-                            <DiffNote>{entry.note}</DiffNote>
-                          )
-                        }
-                      >
-                        <Show when={entry.diff}>
-                          {(diff) => (
-                            <PierreFileDiff
-                              path={path()}
-                              diff={diff()}
-                              diffStyle={view.diffStyle()}
-                              themeType={view.themeType()}
-                              annotations={props.annotations?.(entry) ?? []}
-                              renderAnnotation={(key) =>
-                                props.renderAnnotation?.(entry, key)
-                              }
-                              selection={selection()}
-                              onSelectLines={props.onSelectLines}
-                              unsafeCSS={props.unsafeCSS}
-                              hunkSeparators={props.hunkSeparators}
+                          {/* A released body is far from the viewport; it keeps
+                              only its measured height until it comes back. */}
+                          {(height) => (
+                            <div
+                              aria-hidden="true"
+                              style={{ height: `${height()}px` }}
                             />
                           )}
                         </Show>
-                      </Show>
+                      }
+                    >
+                      <div
+                        ref={(element) =>
+                          diffReveal.registerBody(path(), element)
+                        }
+                        onPointerDown={() => diffReveal.pin(path())}
+                        onFocusIn={() => diffReveal.pin(path())}
+                      >
+                        <Show
+                          when={!entry.note}
+                          fallback={
+                            props.renderNote?.(entry) ?? (
+                              <DiffNote>{entry.note}</DiffNote>
+                            )
+                          }
+                        >
+                          <Show when={entry.diff}>
+                            {(diff) => (
+                              <PierreFileDiff
+                                path={path()}
+                                diff={diff()}
+                                diffStyle={view.diffStyle()}
+                                themeType={view.themeType()}
+                                annotations={props.annotations?.(entry) ?? []}
+                                renderAnnotation={(key) =>
+                                  props.renderAnnotation?.(entry, key)
+                                }
+                                selection={selection()}
+                                onSelectLines={props.onSelectLines}
+                                unsafeCSS={props.unsafeCSS}
+                                hunkSeparators={props.hunkSeparators}
+                                virtualizer={
+                                  needsLineWindowing(diff())
+                                    ? virtualizer
+                                    : undefined
+                                }
+                                ref={(handle) => {
+                                  const key = path();
+                                  diffHandles.set(key, handle);
+                                  onCleanup(() => {
+                                    if (diffHandles.get(key) === handle)
+                                      diffHandles.delete(key);
+                                  });
+                                }}
+                              />
+                            )}
+                          </Show>
+                        </Show>
+                      </div>
                     </Show>
                     {props.footer?.(entry)}
                   </Show>

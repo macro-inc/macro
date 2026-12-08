@@ -6,14 +6,21 @@
  * Pierre renders inside a shadow root but slots annotation content from
  * the light DOM, so the host's content is ordinary Solid markup mounted
  * with `render` into the elements Pierre asks for.
+ *
+ * Given a `virtualizer`, the diff is a `VirtualizedFileDiff`: Pierre renders
+ * only the lines near the scroll viewport, and a file far from it keeps just
+ * a placeholder of its estimated (then measured) height.
  */
 
 import {
+  DIFFS_TAG_NAME,
   type DiffLineAnnotation,
   FileDiff,
   type FileDiffMetadata,
   type FileDiffOptions,
   type SelectedLineRange,
+  VirtualizedFileDiff,
+  type Virtualizer,
 } from '@pierre/diffs';
 import {
   createEffect,
@@ -58,6 +65,22 @@ const GUTTER_UTILITY_CSS =
 const LIT_LINE_CSS =
   '[data-line][data-selected-line] { --mix-selection-dark: 85%; }';
 
+/** Diffs with more rows than this render only the rows near their viewport. */
+const WINDOWED_ROW_COUNT = 500;
+
+/** Whether a diff is long enough to render through a `virtualizer`. */
+export function needsLineWindowing(diff: FileDiffMetadata) {
+  return (
+    diff.hunks.reduce((total, hunk) => total + hunk.unifiedLineCount, 0) >
+    WINDOWED_ROW_COUNT
+  );
+}
+
+export type PierreFileDiffHandle = {
+  /** A line's offset below the diff's top edge, known before it renders. */
+  lineTop: (lineNumber: number, side: LineRange['side']) => number | undefined;
+};
+
 export function PierreFileDiff(props: {
   path: string;
   diff: FileDiffMetadata;
@@ -74,14 +97,31 @@ export function PierreFileDiff(props: {
   /** CSS injected into Pierre's shadow root. */
   unsafeCSS?: string;
   hunkSeparators?: FileDiffOptions<string>['hunkSeparators'];
+  /** Windows the diff's lines against this scroll owner; omit to render every line. */
+  virtualizer?: Virtualizer;
+  /** Where a line sits below the top of this diff, for lines not rendered yet. */
+  ref?: (handle: PierreFileDiffHandle) => void;
 }) {
   const owner = getOwner();
   let container!: HTMLDivElement;
-  let instance: FileDiff<string> | undefined;
-  const roots = new Map<string, () => void>();
+  let instance: FileDiff<string> | VirtualizedFileDiff<string> | undefined;
+  // Pierre creates an annotation's element again when rows before it change,
+  // on a layout switch, and when a windowed file returns from its placeholder.
+  // Each key keeps one Solid root, so a reply being written survives those.
+  const roots = new Map<
+    string,
+    { element: HTMLElement; dispose: () => void }
+  >();
+  const resizes =
+    props.virtualizer && typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => {
+          if (instance instanceof VirtualizedFileDiff)
+            props.virtualizer?.requestHeightReconcile(instance);
+        })
+      : undefined;
 
   const disposeRoots = () => {
-    for (const dispose of roots.values()) dispose();
+    for (const root of roots.values()) root.dispose();
     roots.clear();
   };
 
@@ -95,14 +135,33 @@ export function PierreFileDiff(props: {
 
   const renderAnnotation = (annotation: DiffLineAnnotation<string>) => {
     const key = annotation.metadata;
-    roots.get(key)?.();
+    const existing = roots.get(key);
+    if (existing) return existing.element;
     const element = document.createElement('div');
-    roots.set(
-      key,
-      render(() => props.renderAnnotation(key), element, undefined, { owner })
-    );
+    roots.set(key, {
+      element,
+      dispose: render(() => props.renderAnnotation(key), element, undefined, {
+        owner,
+      }),
+    });
+    // A windowed diff estimates line heights; an annotation that grows later
+    // (a reply composer, an image) asks Pierre to measure its row again.
+    resizes?.observe(element);
     return element;
   };
+
+  // Annotations that leave the list take their roots with them.
+  createEffect(
+    on(annotations, (list) => {
+      const keys = new Set(list.map((annotation) => annotation.metadata));
+      for (const [key, root] of roots) {
+        if (keys.has(key)) continue;
+        resizes?.unobserve(root.element);
+        root.dispose();
+        roots.delete(key);
+      }
+    })
+  );
 
   // A unified drag can run from deleted lines into added ones; its ends are
   // then in different numberings, so they are kept as given, not reordered.
@@ -140,8 +199,25 @@ export function PierreFileDiff(props: {
       : undefined,
   });
 
+  // A windowed diff needs its container in the document before the first
+  // render, so the virtualizer can observe where it sits. A plain diff lets
+  // Pierre create its container inside the wrapper.
+  let fileContainer: HTMLElement | undefined;
+
   onMount(() => {
-    instance = new FileDiff<string>(currentOptions());
+    if (props.virtualizer) {
+      fileContainer = document.createElement(DIFFS_TAG_NAME);
+      container.append(fileContainer);
+    }
+    instance = props.virtualizer
+      ? new VirtualizedFileDiff<string>(currentOptions(), props.virtualizer)
+      : new FileDiff<string>(currentOptions());
+    props.ref?.({
+      lineTop: (lineNumber, side) =>
+        instance instanceof VirtualizedFileDiff
+          ? instance.getLinePosition(lineNumber, side)?.top
+          : undefined,
+    });
   });
 
   // A new diff or layout re-renders from scratch; a change to the
@@ -157,7 +233,9 @@ export function PierreFileDiff(props: {
         instance.setOptions(currentOptions());
         instance.render({
           fileDiff: diff,
-          containerWrapper: container,
+          ...(fileContainer
+            ? { fileContainer }
+            : { containerWrapper: container }),
           lineAnnotations: list,
           forceRender: previous !== undefined && previous[1] !== diffStyle,
         });
@@ -197,6 +275,7 @@ export function PierreFileDiff(props: {
   );
 
   onCleanup(() => {
+    resizes?.disconnect();
     disposeRoots();
     instance?.cleanUp();
     instance = undefined;
