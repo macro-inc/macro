@@ -6,6 +6,7 @@
 -- Trash; mailbox teardown deletes it, with $3 false, and so does the teardown
 -- of one correspondent, with $4.
 --
+-- Private records and the people of private companies never qualify.
 -- A person qualifies when the mailbox is their only source and nobody made,
 -- edited, noted, favorited, set a reminder on, shared by rule or referenced
 -- them. A company qualifies when it has people, every one qualifies, and
@@ -28,6 +29,7 @@ WITH sourced AS MATERIALIZED (
     WHERE s.link_id = $2 AND $4::uuid IS NULL
       AND ct.team_id = $1
       AND NOT ct.manually_created
+      AND ct.visibility = 'team'
     UNION ALL
     SELECT ct.id, ct.company_id
     FROM crm_contact_sources s
@@ -35,6 +37,7 @@ WITH sourced AS MATERIALIZED (
     WHERE s.link_id = $2 AND s.contact_id = $4
       AND ct.team_id = $1
       AND NOT ct.manually_created
+      AND ct.visibility = 'team'
 ),
 people AS MATERIALIZED (
     SELECT p.id, p.company_id
@@ -97,6 +100,7 @@ untouched AS MATERIALIZED (
     FROM candidates cc
     JOIN crm_companies c ON c.id = cc.id
     WHERE NOT c.manually_created
+      AND c.visibility = 'team'
       AND c.custom_name IS NULL
       AND ((NOT c.hidden AND c.email_sync) OR (c.hidden AND $3::boolean))
       AND NOT EXISTS (SELECT 1 FROM listed l WHERE l.id = c.id::text)

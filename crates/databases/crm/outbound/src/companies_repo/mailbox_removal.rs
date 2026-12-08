@@ -441,10 +441,12 @@ impl CompaniesRepositoryImpl {
         sqlx::query!(
             r#"INSERT INTO crm_companies (id, team_id, email_sync, created_at, hidden, updated_at,
                                          first_interaction, last_interaction, custom_name, manually_created,
-                                         archive_preserves_email)
+                                         archive_preserves_email, visibility, user_id, created_by)
                SELECT c.id, $2, c.email_sync, c.created_at, c.hidden, now(),
                       c.first_interaction, c.last_interaction, c.custom_name, c.manually_created,
-                      COALESCE(c.archive_preserves_email, FALSE)
+                      COALESCE(c.archive_preserves_email, FALSE),
+                      COALESCE(c.visibility, 'team'), c.user_id,
+                      (SELECT u.id FROM "User" u WHERE u.id = c.created_by)
                FROM crm_removed_records r
                CROSS JOIN LATERAL jsonb_populate_record(NULL::crm_companies, r.snapshot->'company') c
                WHERE r.removal_id = $1 AND r.record_type = 'company' AND r.record_id = ANY($3)"#,
@@ -472,14 +474,17 @@ impl CompaniesRepositoryImpl {
         // company it was merged into since; without either, under none.
         sqlx::query!(
             r#"INSERT INTO crm_contacts (id, company_id, email, created_at, name, hidden, updated_at,
-                                        first_interaction, last_interaction, manually_created, team_id)
+                                        first_interaction, last_interaction, manually_created, team_id,
+                                        visibility, user_id, created_by)
                SELECT c.id,
                       COALESCE((SELECT x.id FROM crm_companies x WHERE x.id = c.company_id AND x.team_id = $2),
                                (SELECT x.id FROM crm_company_aliases a
                                 JOIN crm_companies x ON x.id = a.company_id AND x.team_id = $2
                                 WHERE a.retired_id = c.company_id)),
                       c.email, c.created_at, c.name, c.hidden, now(),
-                      c.first_interaction, c.last_interaction, c.manually_created, $2
+                      c.first_interaction, c.last_interaction, c.manually_created, $2,
+                      COALESCE(c.visibility, 'team'), c.user_id,
+                      (SELECT u.id FROM "User" u WHERE u.id = c.created_by)
                FROM crm_removed_records r
                CROSS JOIN LATERAL jsonb_populate_record(NULL::crm_contacts, r.snapshot->'contact') c
                WHERE r.removal_id = $1 AND r.record_type = 'contact' AND r.record_id = ANY($3)"#,
