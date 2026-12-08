@@ -113,6 +113,21 @@ export type TasksDataSource = ListDataSource<TasksDataSourceItem> & {
   dependencyLoad?: TaskDependencyLoad;
 };
 
+/** What the rows are built from: one task list, or one task list per group. */
+type TaskRowSource =
+  | { tasks: TaskEntityWithProperties[] }
+  | { groups: SoupGroup<TaskEntityWithProperties>[] };
+
+function hasRows(source: TaskRowSource): boolean {
+  return ('groups' in source ? source.groups : source.tasks).length > 0;
+}
+
+function buildTaskRows(source: TaskRowSource): TasksDataSourceItem[] {
+  return 'groups' in source
+    ? buildGroupedSoupRows(source.groups)
+    : buildFlatSoupRows(source.tasks);
+}
+
 type TaskGroupContinuationReader = {
   entities: (groupId: string) => TaskEntityWithProperties[];
   hasMore: (groupId: string) => boolean;
@@ -473,11 +488,11 @@ export function useTasksDataSource(
     return results;
   }, []);
 
-  const builtRows = createMemo<SoupRow<TaskEntityWithProperties>[]>(
+  const rowSource = createMemo<TaskRowSource>(
     (previous) => {
       if (
         !search.isSearching() &&
-        (query.isLoading || (query.isPlaceholderData && previous.length > 0))
+        (query.isLoading || (query.isPlaceholderData && hasRows(previous)))
       ) {
         return previous;
       }
@@ -485,7 +500,7 @@ export function useTasksDataSource(
       const groups = search.isSearching() ? undefined : query.data?.groups;
       const currentTasks = tasks();
       if (!groups || state.groupBy === 'none') {
-        return buildFlatSoupRows(currentTasks);
+        return { tasks: currentTasks };
       }
 
       const tasksById = new Map(currentTasks.map((task) => [task.id, task]));
@@ -527,10 +542,11 @@ export function useTasksDataSource(
         taskGroups.push(taskGroup);
       }
 
-      return buildGroupedSoupRows(taskGroups);
+      return { groups: taskGroups };
     },
-    []
+    { tasks: [] }
   );
+  const builtRows = createMemo(() => buildTaskRows(rowSource()));
   const rows = createSoupRowStore(builtRows);
 
   const items = createMemo(() => {
