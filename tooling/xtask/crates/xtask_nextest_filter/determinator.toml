@@ -29,3 +29,8 @@ globs = [
   "packages/sdk/**",
 ]
 mark-changed = ["code_mode_assets"]
+
+# xtask_doppler_bins offline tests read .github/services-config.json directly.
+[[path-rule]]
+globs = [".github/services-config.json"]
+mark-changed = ["xtask_doppler_bins"]

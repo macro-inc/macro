@@ -39,15 +39,30 @@ fn doppler_gate_covers_the_bin_triggers() {
     }
 }
 
-/// path-check stays compile-free on a warm cache: the Doppler bins moved to
-/// their own job, and validation no longer rides on clippy.
+/// path-check stays compile-free on a warm cache: the live Doppler bins moved
+/// to their own job, and live Doppler validation no longer rides on clippy.
+/// The offline `--check-rpc-ownership` gate runs in `check` without secrets so
+/// fork PRs and `services/**/src/**`-only edits cannot bypass ownership checks.
 #[test]
 fn doppler_work_is_off_path_check_and_check() {
-    for job in [path_check(), check()] {
-        let job = serde_json::to_string(&job).unwrap();
-        assert!(!job.contains("doppler-bins"), "{job}");
-        assert!(!job.contains("validate Doppler configs"), "{job}");
-    }
+    let path_check_job = serde_json::to_string(&path_check()).unwrap();
+    assert!(!path_check_job.contains("doppler-bins"), "{path_check_job}");
+    assert!(
+        !path_check_job.contains("validate Doppler configs"),
+        "{path_check_job}"
+    );
+
+    let check_job = serde_json::to_string(&check()).unwrap();
+    assert!(
+        !check_job.contains("validate Doppler configs"),
+        "{check_job}"
+    );
+    assert!(!check_job.contains("DOPPLER_TOKEN"), "{check_job}");
+    assert!(
+        check_job.contains("doppler-bins --check-rpc-ownership"),
+        "{check_job}"
+    );
+
     let job = serde_json::to_string(&doppler_config()).unwrap();
     assert!(job.contains("doppler-bins") && job.contains("validate Doppler configs"));
     assert!(job.contains("steps.doppler-bins.outputs.doppler_config_bins"));

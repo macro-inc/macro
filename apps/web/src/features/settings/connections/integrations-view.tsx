@@ -13,6 +13,7 @@ import {
   createConnectorCatalogSearch,
   GITHUB_CONNECTOR_KEY,
   readConnectors,
+  useConnectV2Enabled,
 } from '@queries/connectors';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { Button } from '@ui';
@@ -29,6 +30,7 @@ import {
   Show,
   Suspense,
 } from 'solid-js';
+import { GRANOLA_APP_SLUG } from '../../granola-connect/core/granola';
 import { SettingsRowsSkeleton } from '../components/settings-skeletons';
 import { SettingsPage } from '../primitives';
 import { AddCustomMcpDialog } from './add-custom-mcp-dialog';
@@ -43,6 +45,7 @@ import {
   useGranolaItem,
 } from './integration-items';
 import {
+  type IntegrationItem,
   IntegrationItemRow,
   IntegrationsTable,
   matchesIntegration,
@@ -55,7 +58,11 @@ import {
   type ProviderId,
 } from './model';
 import { ConnectorsOutageBanner } from './outage-banner';
-import { CATALOG_HIDDEN_SLUGS, OWN_ROW_APPS } from './provider-meta';
+import {
+  CATALOG_HIDDEN_SLUGS,
+  CONNECT_V2_CATALOG_HIDDEN_SLUGS,
+  OWN_ROW_APPS,
+} from './provider-meta';
 import { SlackChannelImportFlow } from './slack-channel-import/SlackChannelImportFlow';
 import { useConnectionsModel } from './use-connections-model';
 import {
@@ -238,7 +245,13 @@ function IntegrationsOverview(
   const [query, setQuery] = createSignal('');
   const [addingCustom, setAddingCustom] = createSignal(false);
   const view = useConnectionsView();
-  const catalog = createConnectorCatalogSearch(() => CATALOG_HIDDEN_SLUGS);
+  // With `connect-v2` on, the catalog the server returns is the list of
+  // apps to connect: featured rows show only once held, and the rest come
+  // from the catalog like any other app.
+  const connectV2 = useConnectV2Enabled();
+  const catalog = createConnectorCatalogSearch(() =>
+    connectV2() ? CONNECT_V2_CATALOG_HIDDEN_SLUGS : CATALOG_HIDDEN_SLUGS
+  );
   const search = (value: string) => {
     setQuery(value);
     catalog.onSearchInput(value);
@@ -250,17 +263,29 @@ function IntegrationsOverview(
     useAgentProviderItem(props.model, 'notion'),
   ];
   const emailItems = useEmailItems(props);
+  const granola = useGranolaItem();
   const otherItems = [
     useGithubItem(props.model),
     ...agentTools,
-    useGranolaItem(),
+    granola,
     ...aiAppItems(props),
   ];
+  const held = (item: IntegrationItem) =>
+    agentTools.includes(item)
+      ? props.model().capabilities.some((row) => row.provider === item.id)
+      : props
+          .model()
+          .leftovers.some(
+            (row) => row.kind === 'app' && row.appSlug === GRANOLA_APP_SLUG
+          );
+  const featured = (item: IntegrationItem) =>
+    agentTools.includes(item) || item === granola;
   // Agent tool rows need connector records; without them their state is unknown.
   const matching = () =>
     [...emailItems(), ...otherItems].filter(
       (item) =>
         (props.agentToolsAvailable || !agentTools.includes(item)) &&
+        (!connectV2() || !featured(item) || held(item)) &&
         matchesIntegration(item, query())
     );
   const inUse = () => matching().filter((item) => item.status !== 'available');
