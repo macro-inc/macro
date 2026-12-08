@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT set_config('statement_timeout', CASE WHEN current_setting('statement_timeout') = '0' THEN '60s' ELSE current_setting('statement_timeout') END, true)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "set_config",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d050aa2dce36d15167432b5a966775c41cc8784b757237c617cc13deef395e35"
+}

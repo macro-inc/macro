@@ -3,48 +3,45 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import { cn, Dropdown, InlineCheckbox, MenuLayer } from '@ui';
 import { type JSX, type ParentProps, Show } from 'solid-js';
 import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
-import { ComposerRowIconSlot, useComposerRowIcon } from '../rows/ComposerRow';
 import { composerSelectTriggerClasses } from './ComposerFieldRow';
 
 /**
- * The composer's one choice-field trigger: a value pill, or with `field` a
- * full-width value field that lists several chosen values.
+ * The composer's one choice-field trigger: a value pill; with `field` a
+ * full-width value field that lists several chosen values; with `plain` a
+ * row's full-width value with no fill until it's hovered, pressed or open.
  */
 export function ComposerMenuTrigger(
   props: ParentProps<{
     label: string;
     disabled?: boolean;
     field?: boolean;
+    plain?: boolean;
     describedBy?: string;
     /** A mark before the value, such as a calendar's color. */
     leading?: JSX.Element;
-    /** The row's value: it draws the row's icon, which its hover covers. */
-    row?: boolean;
   }>
 ) {
-  const icon = props.row ? useComposerRowIcon() : undefined;
   return (
     <Dropdown.Trigger
-      variant="value"
+      variant={props.plain ? 'row' : 'value'}
       finish="flat"
       size="md"
       // No focus ring: an open menu shows itself; keyboard focus takes the hover fill.
       class={composerSelectTriggerClasses(
         cn(
-          'h-9 focus-visible:outline-none keyboard:focus-visible:ring-0 keyboard:popup-open:ring-0 not-touch:not-data-disabled:hover:bg-control not-touch:not-data-disabled:hover:overlay-button-tertiary-hover keyboard:focus-visible:overlay-button-tertiary-hover',
-          icon && 'gap-2 -ml-3 w-[calc(100%+--spacing(3))]'
+          'h-9 focus-visible:outline-none keyboard:focus-visible:ring-0 keyboard:popup-open:ring-0',
+          props.plain
+            ? 'gap-2'
+            : 'not-touch:not-data-disabled:hover:bg-control not-touch:not-data-disabled:hover:overlay-button-tertiary-hover keyboard:focus-visible:overlay-button-tertiary-hover'
         )
       )}
-      fullWidth={props.field}
+      fullWidth={props.field || props.plain}
       disabled={props.disabled}
       aria-label={props.label}
       aria-describedby={props.describedBy}
     >
-      <Show when={icon}>
-        {(icon) => <ComposerRowIconSlot icon={icon()()} />}
-      </Show>
       {props.leading}
-      <Show when={props.field} fallback={props.children}>
+      <Show when={props.field || props.plain} fallback={props.children}>
         <span class="min-w-0 flex-1 truncate text-left">{props.children}</span>
       </Show>
       <CaretDownIcon class="size-3.5 shrink-0 text-ink-extra-muted" />

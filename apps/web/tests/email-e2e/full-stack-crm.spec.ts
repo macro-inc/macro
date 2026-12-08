@@ -6,6 +6,7 @@
 // CRM, and has one contact, at a company domain no other test writes to.
 
 import type { Page } from '@playwright/test';
+import type { CrmCompanyResponse } from '../../src/lib/service-clients/service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactResponse } from '../../src/lib/service-clients/service-storage/generated/schemas/crmContactResponse';
 import { body, loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
@@ -39,6 +40,7 @@ async function crm<T>(
       `the CRM answered ${path} with ${answer.status}:\n${await answer.text()}`
     );
   }
+  if (answer.status === 204) return undefined as T;
   return (await answer.json()) as T;
 }
 
@@ -94,6 +96,9 @@ async function openPrivacy(page: Page, mailbox: Mailbox) {
   if (await navigation.isVisible()) await navigation.click();
   await settings.getByRole('searchbox').fill('blocked');
   await settings.getByRole('button', { name: /^Blocked domains/ }).click();
+  await expect(
+    settings.getByRole('button', { name: 'Close navigation backdrop' })
+  ).toHaveCount(0);
   await expect(
     settings.locator('[data-settings-target="blocked-domains"]')
   ).toBeFocused();
@@ -160,28 +165,65 @@ for (const provider of PROVIDERS) {
         phones: [{ phone: '+12025550143' }],
       });
 
-      await page.getByText('+1 202-555-0143', { exact: true }).hover();
       await page
-        .getByRole('button', { name: 'Edit phone', exact: true })
+        .getByRole('button', { name: 'Add phone', exact: true })
         .click();
-      await input.fill('+1 202 555 0144');
+      await input.fill('+1 202 555 0192');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
-      const changed = page.getByRole('link', {
-        name: 'Call +1 202-555-0144',
+      const phoneGroup = page.getByRole('group', {
+        name: 'Phone',
         exact: true,
       });
-      await expect(changed).toHaveAttribute('href', 'tel:+12025550144');
+      const firstRow = phoneGroup.locator('a[href="tel:+12025550143"]');
+      const secondRow = phoneGroup.locator('a[href="tel:+12025550192"]');
+      await expect(secondRow).toBeVisible();
+      const labelBox = await page
+        .getByText('Phone', { exact: true })
+        .first()
+        .boundingBox();
+      const firstBox = await firstRow.boundingBox();
+      const secondBox = await secondRow.boundingBox();
+      if (!labelBox || !firstBox || !secondBox)
+        throw new Error('Phone row elements did not render');
+      expect(Math.abs(labelBox.y - firstBox.y)).toBeLessThan(12);
+      expect(labelBox.y + labelBox.height).toBeLessThan(secondBox.y + 4);
+
+      await firstRow.hover();
+      await page
+        .getByRole('button', { name: 'Edit phone', exact: true })
+        .first()
+        .click();
+      await input.fill('+1 202 555 0195');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      const changed = page.getByRole('link', {
+        name: 'Call +1 202-555-0195',
+        exact: true,
+      });
+      await expect(changed).toHaveAttribute('href', 'tel:+12025550195');
       expect(
         await crm(mailbox, `/contacts/${contact.id}/phones`)
       ).toMatchObject({
-        phones: [{ phone: '+12025550144' }],
+        phones: [{ phone: '+12025550195' }, { phone: '+12025550192' }],
       });
+      await expect(
+        phoneGroup.locator('a[href^="tel:"]').nth(0)
+      ).toHaveAttribute('href', 'tel:+12025550195');
+      await expect(
+        phoneGroup.locator('a[href^="tel:"]').nth(1)
+      ).toHaveAttribute('href', 'tel:+12025550192');
 
-      await page.getByText('+1 202-555-0144', { exact: true }).hover();
+      await phoneGroup.locator('a[href="tel:+12025550195"]').hover();
       await page
         .getByRole('button', { name: 'Remove phone', exact: true })
+        .first()
         .click();
       await expect(changed).toHaveCount(0);
+      await phoneGroup.locator('a[href="tel:+12025550192"]').hover();
+      await page
+        .getByRole('button', { name: 'Remove phone', exact: true })
+        .first()
+        .click();
+      await expect(phoneGroup.locator('a[href^="tel:"]')).toHaveCount(0);
       expect(
         await crm(mailbox, `/contacts/${contact.id}/phones`)
       ).toMatchObject({
@@ -288,6 +330,184 @@ for (const provider of PROVIDERS) {
         listed.getByText('Next steps', { exact: true })
       ).toBeVisible();
       confirmed('F-165');
+    });
+
+    test('blocked record status follows changes to the team list', async ({
+      page,
+      mailbox,
+    }) => {
+      const { domain: contactDomain } = await teamWithContact(mailbox);
+      const domain = `blocked-${contactDomain}`;
+      const company = await crm<{ id: string }>(mailbox, '/companies', {
+        method: 'POST',
+        body: { name: 'Example company', domain },
+      });
+      const contact = await crm<{ id: string }>(
+        mailbox,
+        `/companies/${company.id}/contacts`,
+        {
+          method: 'POST',
+          body: {
+            name: 'Example contact',
+            email: 'person@personal-provider.test',
+          },
+        }
+      );
+      await crm(mailbox, `/companies/${company.id}/email-sync`, {
+        method: 'PUT',
+        body: { email_sync: false },
+      });
+      expect(
+        (await crm<Privacy>(mailbox, '/email-privacy')).team_domains
+      ).toEqual([domain]);
+      await mailbox.open(`/app/companies/contact/${contact.id}`);
+      await expect(
+        page.getByText('Email blocked', { exact: true })
+      ).toBeVisible();
+      await mailbox.open(`/app/companies/company/${company.id}`);
+      await page
+        .getByRole('button', { name: 'Email blocked', exact: true })
+        .click();
+      await expect(
+        page.getByText('Blocked domains', { exact: true })
+      ).toHaveCount(1);
+      const remove = page.getByRole('button', { name: `Remove ${domain}` });
+      await expect(remove).toBeVisible();
+      await remove.click();
+      await expect(remove).toHaveCount(0);
+      await mailbox.open(`/app/companies/company/${company.id}`);
+      await expect(
+        page.getByRole('heading', { name: 'Example company', exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Email blocked', exact: true })
+      ).toHaveCount(0);
+      await mailbox.open(`/app/companies/contact/${contact.id}`);
+      await expect(
+        page.getByRole('heading', { name: 'Example contact', exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByText('Email blocked', { exact: true })
+      ).toHaveCount(0);
+    });
+
+    test.describe('on a phone', () => {
+      test.use({
+        hasTouch: true,
+        isMobile: true,
+        viewport: { width: 390, height: 844 },
+      });
+
+      test('archive cancellation preserves blocked mail and search finds the list', async ({
+        page,
+        mailbox,
+      }) => {
+        const { domain: contactDomain } = await teamWithContact(mailbox);
+        const domain = `phone-${contactDomain}`;
+        const company = await crm<CrmCompanyResponse>(mailbox, '/companies', {
+          method: 'POST',
+          body: { name: 'Example company', domain },
+        });
+        await crm(mailbox, `/companies/${company.id}/email-sync`, {
+          method: 'PUT',
+          body: { email_sync: false },
+        });
+        await mailbox.open(`/app/companies/company/${company.id}`);
+        const blocked = page.getByRole('button', {
+          name: 'Email blocked',
+          exact: true,
+        });
+        await expect(blocked).toBeVisible();
+        await page.getByRole('button', { name: /^Show details/ }).tap();
+        const details = page.getByRole('dialog', {
+          name: 'Item details',
+          exact: true,
+        });
+        await expect(details).toBeInViewport({ ratio: 1 });
+        await expect(details).not.toHaveAttribute('data-transitioning');
+        await details
+          .getByRole('button', { name: 'Archive company', exact: true })
+          .tap();
+        const dialog = page.getByRole('dialog').filter({
+          has: page.getByText('Archive company?', { exact: true }),
+        });
+        await expect(
+          dialog.getByText(/team email syncing will be turned off/i)
+        ).toBeVisible();
+        await dialog.getByRole('button', { name: 'Cancel', exact: true }).tap();
+        await expect(dialog).toHaveCount(0);
+        const unchanged = await crm<CrmCompanyResponse>(
+          mailbox,
+          `/companies/${company.id}`
+        );
+        expect(unchanged.hidden).toBe(false);
+        expect(unchanged.emailSync).toBe(false);
+        expect(unchanged.emailBlocked).toBe(true);
+        expect(
+          (await crm<Privacy>(mailbox, '/email-privacy')).team_domains
+        ).toEqual([domain]);
+        await expect(details).not.toHaveAttribute('data-transitioning');
+        // A phone dismisses the details sheet by tapping its backdrop.
+        const bounds = await details.boundingBox();
+        expect(bounds?.y).toBeGreaterThan(100);
+        await page.touchscreen.tap(195, 100);
+        await expect(details).toHaveCount(0);
+        await blocked.tap();
+        const settings = page.getByRole('dialog', {
+          name: 'Settings',
+          exact: true,
+        });
+        await expect(
+          settings.getByLabel('Domain to block for the team')
+        ).toBeVisible();
+        await expect(settings).not.toHaveAttribute('data-transitioning');
+        await settings
+          .getByRole('button', { name: 'Back to settings', exact: true })
+          .tap();
+        await settings
+          .getByRole('searchbox', { name: 'Search settings', exact: true })
+          .fill('blocked');
+        await settings.getByRole('button', { name: /^Blocked domains/ }).tap();
+        await expect(
+          settings.locator('[data-settings-target="blocked-domains"]')
+        ).toBeFocused();
+      });
+
+      test('phone label aligns with the first number in the details sheet', async ({
+        page,
+        mailbox,
+      }) => {
+        const { contact } = await teamWithContact(mailbox);
+        await crm(mailbox, `/contacts/${contact.id}/phones`, {
+          method: 'PUT',
+          body: { phones: ['+1 202 555 0143', '+1 202 555 0192'] },
+        });
+        await mailbox.open(`/app/companies/contact/${contact.id}`);
+        await page.getByRole('button', { name: /^Show details/ }).tap();
+        const details = page.getByRole('dialog', {
+          name: 'Item details',
+          exact: true,
+        });
+        await expect(details).toBeInViewport({ ratio: 1 });
+        await expect(details).not.toHaveAttribute('data-transitioning');
+        const phoneGroup = details.getByRole('group', {
+          name: 'Phone',
+          exact: true,
+        });
+        const firstRow = phoneGroup.locator('a[href="tel:+12025550143"]');
+        const secondRow = phoneGroup.locator('a[href="tel:+12025550192"]');
+        await expect(secondRow).toBeVisible();
+        const labelBox = await details
+          .getByText('Phone', { exact: true })
+          .first()
+          .boundingBox();
+        const firstBox = await firstRow.boundingBox();
+        const secondBox = await secondRow.boundingBox();
+        if (!labelBox || !firstBox || !secondBox)
+          throw new Error('Phone sheet elements did not render');
+        expect(Math.abs(labelBox.y - firstBox.y)).toBeLessThan(12);
+        expect(labelBox.y + labelBox.height).toBeLessThan(secondBox.y + 4);
+      });
     });
 
     // When this fails, a domain a member excludes is not kept, or mail with

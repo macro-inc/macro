@@ -222,6 +222,7 @@ deny = [
   { crate = "tracing-subscriber", wrappers = [
     "agent_loop",                # GenAI span tests
     "agent_git_integration_tests", # Repo create span tests only (dev-dependency)
+    "agent_mailbox_cli",         # Standalone CLI logs to stderr and keeps credential handoff on stdout
     "agent_harness_service",     # Code-execution trace parenting tests only (dev-dependency)
     "agent_session_core",             # GenAI span tests
     "agent_session_inbound",     # Session route trace-context tests only (dev-dependency)
@@ -232,15 +233,17 @@ deny = [
     "calendar_service",          # HTTP server span export tests only (dev-dependency)
     "channels_inbound",          # Dev logging only
     "code_execution_outbound",   # Deno exit span field tests only (dev-dependency)
+    "connection_gateway_client", # HTTP trace propagation wire tests only (dev-dependency)
     "connectors_outbound",       # Pipedream proxy span redaction tests only (dev-dependency)
     "macrod",                    # Standalone daemon logging setup
     "contacts_inbound",          # Worker-round trace and no-email span tests only (dev-dependency)
     "contacts_outbound",         # Queue trace tests only (dev-dependency)
     "convert_service",           # process_message span status tests only (dev-dependency)
     "cursor_cloud_agents_cli",   # Standalone ACP binary logging; stdout is the protocol, so macro_entrypoint cannot own it
+    "databases_cli",             # Formula backfill filters dependency logs and writes diagnostics to stderr
     "dictation_inbound",         # Metadata tracing and content-redaction tests only
     "document_storage_service",  # GraphQL telemetry span and log tests only (dev-dependency)
-    "documents_cli",             # Dev logging only
+    "documents_cli",             # Markdown backfill sends operator diagnostics to stderr
     "documents_core",            # Import-create no-user span tests only (dev-dependency)
     "email_api_client_outbound", # Outlook transport span tests only
     "email_db_client",           # Purge phase span tests only
@@ -290,6 +293,7 @@ deny = [
     "tracing-panic",             # External crate allowed to use tracing-subscriber
     "tracing-tree",
     "tracing-web",               # External WASM tracing layer
+    "teammate_dm_backfill",       # Operator CLI logging to stderr with credential tracing suppressed
     "turso_core",                # External Turso crate requires tracing-subscriber directly
     "whatsapp_session_service",  # Notification span propagation test only
     "whatsmeow",                 # Span hierarchy and JID-redaction tests only

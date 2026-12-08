@@ -846,6 +846,7 @@ impl Modify for StableTags {
         github_pull_requests_inbound::axum_router::get_github_pull_request_handler,
         github_pull_requests_inbound::changes_router::get_github_pull_request_changes_handler,
         github_pull_requests_inbound::changes_router::get_github_pull_request_changes_patch_handler,
+        github_pull_requests_inbound::images_router::get_github_pull_request_image_handler,
 
         // threads
         threads::edit_thread::edit_thread_handler,

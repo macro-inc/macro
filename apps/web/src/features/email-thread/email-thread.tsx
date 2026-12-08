@@ -113,12 +113,11 @@ export function EmailThread(props: EmailThreadProps) {
       ) =>
         draftReply.renderOrigin(
           draftId,
-          () => ({ id: props.threadId(), name: props.title }),
           actions,
           <SuggestionDraftOrigin
             draftId={draftId}
-            thread={{ id: props.threadId(), name: props.title }}
             onRewrite={actions.onRewrite}
+            rewriteDisabled={!draftReply.capability.available()}
           />
         ),
       renderTags: () => (

@@ -114,22 +114,3 @@ export function inputReadsCrmEmail(input: unknown): boolean {
     inputFilters(input)?.crmAssociation != null
   );
 }
-
-/**
- * A list that reads email on one of `domains`: the company-email lists
- * (`company-emails.ts`) by their CRM scope, which the input holds lowercased
- * and so matches `domains` in any case, and any email tree naming one.
- */
-export function inputReadsCompanyEmail(
-  input: unknown,
-  domains: string[]
-): boolean {
-  const email = inputFilters(input)?.emailFilter;
-  if (!email) return false;
-  const lowered = domains.map((d) => d.toLowerCase());
-  if (email.crmScope?.domains?.some((d) => lowered.includes(d))) return true;
-  if (email.tree == null) return false;
-  const serialized = JSON.stringify(email.tree);
-  // Quote-wrap each domain so "example.com" can't match "sub.example.com".
-  return domains.some((d) => serialized.includes(JSON.stringify(d)));
-}

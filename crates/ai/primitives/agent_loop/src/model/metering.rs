@@ -18,17 +18,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use chrono::Utc;
 use serde_json::Value;
 use {
-    ai_usage_core::FinancialUsage, ai_usage_core::TrackedInvocation, ai_usage_core::UsageContext,
-    ai_usage_core::UsageRecorder, ai_usage_core::UsageTracking,
+    ai_usage_core::CallDiagnostics, ai_usage_core::financial::BeginInvocation,
+    ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::FinancialCapability,
+    ai_usage_core::financial::FinancialError, ai_usage_core::financial::FinancialMode,
+    ai_usage_core::financial::InvocationId, ai_usage_core::financial::ProviderModel,
+    ai_usage_core::financial::ProviderOutcome, ai_usage_core::financial::ProviderRequestId,
+    ai_usage_core::financial::RunId, ai_usage_core::financial::TrustedTokenUsage,
+    ai_usage_core::financial::UnresolvedReason, ai_usage_core::financial::UsageEvidence,
+    ai_usage_core::financial::WriteDisposition,
 };
 use {
-    ai_usage_core::financial::BeginInvocation, ai_usage_core::financial::FinalizeInvocation,
-    ai_usage_core::financial::FinancialCapability, ai_usage_core::financial::FinancialError,
-    ai_usage_core::financial::FinancialMode, ai_usage_core::financial::InvocationId,
-    ai_usage_core::financial::ProviderModel, ai_usage_core::financial::ProviderOutcome,
-    ai_usage_core::financial::ProviderRequestId, ai_usage_core::financial::RunId,
-    ai_usage_core::financial::TrustedTokenUsage, ai_usage_core::financial::UnresolvedReason,
-    ai_usage_core::financial::UsageEvidence, ai_usage_core::financial::WriteDisposition,
+    ai_usage_core::FinancialUsage, ai_usage_core::TrackedInvocation, ai_usage_core::UsageContext,
+    ai_usage_core::UsageRecorder, ai_usage_core::UsageTracking,
 };
 
 #[cfg(test)]
@@ -314,6 +315,16 @@ impl MeteringContext {
         Some(context)
     }
 
+    /// The logical run every attempt in this scope belongs to.
+    pub(crate) fn run_id(&self) -> RunId {
+        self.run_id
+    }
+
+    /// The attribution every attempt in this scope records.
+    pub(crate) fn usage(&self) -> &UsageContext {
+        &self.usage
+    }
+
     pub(crate) fn records_per_call(&self) -> bool {
         self.per_call.is_some()
     }
@@ -506,6 +517,7 @@ impl Attempt {
         outcome: ProviderOutcome,
         usage: UsageEvidence,
         provider_request_id: Option<ProviderRequestId>,
+        diagnostics: CallDiagnostics,
     ) -> Result<(), MeteringError> {
         if self.context.activated()
             && matches!(
@@ -534,7 +546,10 @@ impl Attempt {
                         // Retry begin as well: a lost acknowledgement must not lose
                         // the subsequent evidence or generate another execution ID.
                         match service.begin(request.clone()).await {
-                            Ok(_) => service.finalize(evidence.clone()).await.map(|_| ()),
+                            Ok(_) => service
+                                .finalize(evidence.clone(), diagnostics)
+                                .await
+                                .map(|_| ()),
                             Err(error) => Err(error),
                         }
                     }

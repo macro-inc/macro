@@ -600,11 +600,11 @@ pub trait CompaniesRepository:
     /// via [`set_contact_hidden`]; un-hide blanket-resets contacts to
     /// visible regardless of how each one got hidden.
     ///
-    /// Hide additionally forces `email_sync = false`, blocking ingestion and
-    /// team email access. Unhide enables sync unless a company domain or its parent
-    /// is explicitly team-blocked, and schedules consent-aware history in the
-    /// same transaction when eligibility returns. Refuse hiding when that
-    /// exclusion covers a team member's primary connected mailbox domain.
+    /// Unmarked archives still disable email until the follow-up activation.
+    /// Archive retries and unhide preserve a marked archive's sync state;
+    /// older archives resume sync unless a domain or parent is explicitly blocked. Only
+    /// archive-derived blocks are removed. Consent-aware history is scheduled
+    /// in the same transaction when eligibility returns.
     ///
     /// Both branches hold the same per-`(team, domain)` advisory locks
     /// [`populate_contact`] takes so a populate-vs-hide race can't

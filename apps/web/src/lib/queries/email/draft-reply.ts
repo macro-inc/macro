@@ -1,10 +1,10 @@
-import { isAiUsageLimitError } from '@app/lib/service-clients/ai-usage-limit';
 import { useUserId } from '@core/context/user';
-import { ThrownResultError, throwOnErr } from '@core/util/result';
+import { throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { emailClient } from '@service-email/client';
 import type {
+  DraftReplyInput,
   DraftReplyResponse,
   DraftReplySettings,
 } from '@service-email/generated/schemas';
@@ -142,13 +142,24 @@ export function useDraftReplyMutation(threadId: Accessor<string>) {
     mutationFn: async (args: {
       threadId: string;
       refetchThread: () => Promise<unknown>;
+      input: DraftReplyInput;
     }) =>
       Telemetry.span('email.draft_reply', async (span) => {
         span.setAttr('email.thread_id', args.threadId);
+        span.setAttr(
+          'email.draft_reply.instruction_length',
+          args.input.instruction?.length ?? 0
+        );
+        span.setAttr(
+          'email.draft_reply.current_draft_length',
+          args.input.current_draft?.length ?? 0
+        );
         const result: DraftReplyResponse = await throwOnErr(
-          async () => await emailClient.draftReply(args.threadId, span)
+          async () =>
+            await emailClient.draftReply(args.threadId, args.input, span)
         );
         span.setAttr('email.draft_reply.outcome', result.outcome);
+        if (result.outcome === 'rewritten') return result;
         await Promise.all([
           args.refetchThread(),
           queryClient.invalidateQueries({
@@ -158,16 +169,6 @@ export function useDraftReplyMutation(threadId: Accessor<string>) {
         return result;
       }),
   }));
-}
-
-/**
- * Whether a draft failed on the AI usage limit, which the app's usage-limit
- * dialog shows for every failed mutation.
- */
-export function draftReplyHitUsageLimit(error: unknown): boolean {
-  return (
-    error instanceof ThrownResultError && error.errors.some(isAiUsageLimitError)
-  );
 }
 
 const PENDING_DRAFT_REPLIES = {

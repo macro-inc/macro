@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SoupCrmCompanySoupPropertiesFieldAllOfTwoDescription } from './soupCrmCompanySoupPropertiesFieldAllOfTwoDescription';
+import type { SoupCrmCompanySoupPropertiesFieldAllOfTwoIconUrl } from './soupCrmCompanySoupPropertiesFieldAllOfTwoIconUrl';
 import type { SoupCrmCompanySoupPropertiesFieldAllOfTwoName } from './soupCrmCompanySoupPropertiesFieldAllOfTwoName';
 import type { SoupCrmCompanySoupPropertiesFieldAllOfTwoViewedAt } from './soupCrmCompanySoupPropertiesFieldAllOfTwoViewedAt';
 import type { SoupCrmDomain } from './soupCrmDomain';
@@ -22,6 +23,8 @@ ascending (primary first). */
   /** Whether the company is hidden from CRM listings. Soup filters
 these out by default. */
   hidden: boolean;
+  /** Logo URL resolved from the primary domain directory entry. */
+  iconUrl?: SoupCrmCompanySoupPropertiesFieldAllOfTwoIconUrl;
   /** The id of the company. */
   id: string;
   /** Display name from the primary domain's directory entry, or

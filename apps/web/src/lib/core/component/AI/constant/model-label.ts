@@ -49,21 +49,32 @@ function formatToken(token: string): string {
 }
 
 /**
+ * The words of a model id: the vendor prefix goes and the rest splits on
+ * `-`, `_` and spaces, so `anthropic/claude-haiku-4-5` reads as `claude`,
+ * `haiku`, `4`, `5`. A pinned release date ("claude-3-7-sonnet-20250219",
+ * "gpt-6-astra-2026-05-01") is plumbing and is dropped.
+ */
+export function modelIdTokens(id: string): string[] {
+  const tokens = id
+    .trim()
+    .replace(/^[\w.-]+\//, '')
+    .replace(/[-_]\d{4}-\d{2}-\d{2}$/, '')
+    .split(/[-_\s]+/)
+    .filter(Boolean);
+  if (tokens.length > 1 && /^\d{6,}$/.test(tokens.at(-1) ?? '')) tokens.pop();
+  return tokens;
+}
+
+/**
  * A slug nobody has a name for, read as a name: `anthropic/claude-sonnet-3.8`
  * becomes "Sonnet 3.8" and `openai/gpt-5-mini` becomes "GPT-5 mini". The
  * vendor prefix goes because the provider logo beside the label already says
  * it, and split version parts (`haiku-4-5`) rejoin as one number.
  */
 function humanizeModelId(id: string): string {
-  const tokens = id
-    .trim()
-    .replace(/^[\w.-]+\//, '')
-    .split(/[-_\s]+/)
-    .filter(Boolean);
+  const tokens = modelIdTokens(id);
   if (tokens.length > 1 && tokens[0]?.toLowerCase() === 'claude')
     tokens.shift();
-  // A pinned release date ("claude-3-7-sonnet-20250219") is plumbing.
-  if (tokens.length > 1 && /^\d{6,}$/.test(tokens.at(-1) ?? '')) tokens.pop();
   if (tokens.length === 0) return id;
 
   return tokens.reduce((label, token, index) => {
@@ -94,11 +105,48 @@ function defaultModelName(
     return undefined;
   const text = description?.trim();
   if (!text) return undefined;
-  const resolved = (
-    /\bcurrently ([^)·]+)/i.exec(text)?.[1] ?? text.split(' · ')[0]
+  const lead = (
+    /\bcurrently ((?:[^()·]|\([^()]*\))+)/i.exec(text)?.[1] ??
+    text.split(' · ')[0]
   )?.trim();
+  // "Opus 5 with 1M context" names Opus 5; the rest is about the listing.
+  const resolved = lead?.replace(/\s+with\b.*$/i, '');
   if (!resolved || /^default\b/i.test(resolved)) return undefined;
   return resolved;
+}
+
+const VERSIONED = /\d+(?:\.\d+)*/;
+
+/**
+ * The release a versionless listing stands for, read from its description.
+ * Claude Code lists aliases the harness keeps on the newest release (`opus`,
+ * `sonnet`, `opus[1m]`) and versionless names ("Fable"), and opens each
+ * description with the model it runs now ("Opus 5 with 1M context · …",
+ * "Haiku 4.5 · …"). Such a listing reads as "Opus 5 (1M context)", keeping
+ * any parenthetical its name had. `undefined` when the name already has a
+ * version or the description does not open with the same name and one.
+ */
+function describedModelName(
+  id: string,
+  name: string | undefined,
+  description: string | null | undefined
+): string | undefined {
+  const lead = description?.split(' · ')[0]?.trim();
+  if (!lead) return undefined;
+  const reported = name?.trim();
+  const base = reported && reported !== id.trim() ? reported : undefined;
+  const label = base ?? humanizeModelId(id.replace(/\[[^\]]*\]/g, ''));
+  const core = label.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  // A vendor word alone ("Claude") is no model's name.
+  if (!core || VERSIONED.test(core) || /^claude$/i.test(core)) return undefined;
+  const escaped = core.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const version = new RegExp(
+    `^${escaped}[\\s-]+(\\d+(?:\\.\\d+)*)\\b`,
+    'i'
+  ).exec(lead)?.[1];
+  if (!version) return undefined;
+  const suffix = label.slice(core.length).trim();
+  return [core, version, suffix].filter(Boolean).join(' ');
 }
 
 /**
@@ -106,7 +154,8 @@ function defaultModelName(
  * the runtime's own display name, otherwise the id read as a name. `name` is
  * ignored when it is just the id again, which is how a runtime says it has
  * no name for the model. A runtime's `default` choice reads as the model its
- * `description` names, "Opus 4.8 (default)".
+ * `description` names, "Opus 4.8 (default)", and a versionless alias as the
+ * release its description names, "Opus 5 (1M context)".
  */
 export function modelLabel(
   id: string | undefined,
@@ -115,14 +164,20 @@ export function modelLabel(
 ): string {
   if (!id) return 'Model';
   const resolvedDefault = defaultModelName(id, name, description);
-  if (resolvedDefault)
-    return `${modelLabel(resolvedDefault, resolvedDefault)} (default)`;
+  if (resolvedDefault) {
+    // A slug is read as a name; a name ("Opus 5 (1M context)") is kept.
+    const resolvedName =
+      /\s/.test(resolvedDefault) && /[A-Z]/.test(resolvedDefault)
+        ? resolvedDefault.replace(/^Claude /, '')
+        : modelLabel(resolvedDefault, resolvedDefault);
+    return `${resolvedName} (default)`;
+  }
   const pretty =
     MODEL_PRETTYNAME[id as Model] ??
     MODEL_PRETTYNAME[`anthropic/${id}` as Model] ??
     HARNESS_PRETTYNAME[id.replace(/^[\w.-]+\//, '')];
   if (pretty) return pretty;
-  const reported = name?.trim();
+  const reported = describedModelName(id, name, description) ?? name?.trim();
   if (reported && reported !== id.trim())
     return reported
       .replace(/^(anthropic|openai|google|fireworks)\//, '')

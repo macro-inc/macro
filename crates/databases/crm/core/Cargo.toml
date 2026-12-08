@@ -40,7 +40,7 @@ tracing = { workspace = true }
 url = { workspace = true }
 utoipa = {workspace = true}
 uuid = { workspace = true }
-tokio = {workspace = true, features = ["rt"]}
+tokio = {workspace = true, features = ["rt", "sync", "time"]}
 
 [dev-dependencies]
 macro_user_id = { workspace = true }

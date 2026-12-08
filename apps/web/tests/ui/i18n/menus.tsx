@@ -1,5 +1,6 @@
 import '@fontsource-variable/inter';
 import '../../../src/index.css';
+import { ViewShell } from '@app/components/view-shell';
 import { MenuItem } from '@core/component/ContextMenu';
 import { SETTINGS_TAB_GROUPS } from '@core/constant/settingsTabsConfig';
 import { UserContextProvider } from '@core/context/user';
@@ -177,30 +178,37 @@ function Fixture() {
   return (
     <QueryClientProvider client={queryClient}>
       <UserContextProvider>
-        <div class="flex gap-6 bg-panel p-6 text-ink">
-          <div class="w-60 shrink-0" data-surface="settings-sidebar">
-            <SettingsSidebar
-              groups={groups}
-              results={[]}
-              searchable
-              searchQuery=""
-              onSearchQueryChange={() => {}}
-              isItemActive={(tab) => tab === 'Appearance'}
-              onSelect={() => {}}
-              onSelectResult={() => {}}
-            />
-          </div>
-          <div class="flex flex-1 flex-col gap-6">
-            <div class="flex flex-col flex-wrap content-start gap-x-4 h-[56rem]">
-              <For each={MENUS}>{(menu) => <Menu {...menu} />}</For>
-              <div
-                class="@container w-[36rem]"
-                data-surface="language-settings"
-              >
-                <LanguageSettings />
+        <div class="h-[60rem] w-full bg-panel p-6 text-ink">
+          <ViewShell.Root
+            asidePinned
+            aside={{ width: 240, min: 240, max: 240 }}
+          >
+            <ViewShell.Aside data-surface="settings-sidebar">
+              <SettingsSidebar
+                groups={groups}
+                results={[]}
+                searchable
+                searchQuery=""
+                onSearchQueryChange={() => {}}
+                isItemActive={(tab) => tab === 'Appearance'}
+                onSelect={() => {}}
+                onSelectResult={() => {}}
+              />
+            </ViewShell.Aside>
+            <ViewShell.Main class="pl-6">
+              <div class="flex flex-1 flex-col gap-6">
+                <div class="flex flex-col flex-wrap content-start gap-x-4 h-[56rem]">
+                  <For each={MENUS}>{(menu) => <Menu {...menu} />}</For>
+                  <div
+                    class="@container w-[36rem]"
+                    data-surface="language-settings"
+                  >
+                    <LanguageSettings />
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            </ViewShell.Main>
+          </ViewShell.Root>
         </div>
         <div class="flex flex-wrap items-start gap-4 bg-panel p-6">
           <For each={LABEL_MENUS}>{(menu) => <Menu {...menu} />}</For>

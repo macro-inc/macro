@@ -561,6 +561,10 @@ export type {
   SessionAutoArchive,
 } from './entities/agent-sessions/agent-session';
 export type { CodeResult } from './entities/agent-sessions/code-execution';
+export type {
+  ConversationDefault,
+  ConversationDefaults,
+} from './entities/agents/conversation-defaults';
 export {
   AgentConversation,
   ConversationTurn,
