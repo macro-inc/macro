@@ -27,7 +27,7 @@ On desktop, replying Yes, Maybe, or No to a recurring event opened the "RSVP to 
 
 ## Fix
 
-`EventRsvpScopeDialog.tsx` overrides desktop `Dialog` `onOpenAutoFocus` to prevent Kobalte's default focus and focus the checked radio input inside `RadioGroup` (`preventScroll: true`), falling back to the first radio input. Both desktop and mobile radio groups also call `onConfirm` on unmodified, non-repeating `Enter`. `docs/agent-guide/calendar.md` records this behavior.
+`EventRsvpScopeDialog.tsx` overrides desktop `Dialog` `onOpenAutoFocus` to prevent Kobalte's default focus and focus the checked radio input inside `RadioGroup` (`preventScroll: true`), falling back to the first radio input. Both desktop and mobile radio groups also call `onConfirm` on unmodified, non-repeating, non-composing, non-prevented `Enter`. `docs/agent-guide/calendar.md` records this behavior.
 
 ## How it was found
 
@@ -35,7 +35,7 @@ Observed during a desktop Week-view walkthrough when replying to an occurrence o
 
 ## Prevention
 
-Added unmocked Vitest regression tests in `apps/web/src/features/calendar/components/EventRsvpScopeDialog.test.tsx` asserting that desktop initial focus lands on the selected scope radio (`This event` or `All events`) rather than `Close RSVP`, and that unmodified `Enter` confirms while repeated or modified `Enter` does not.
+Added unmocked Vitest regression tests in `apps/web/src/features/calendar/components/EventRsvpScopeDialog.test.tsx` asserting that desktop initial focus lands on the selected scope radio (`This event` or `All events`) rather than `Close RSVP`, and that unmodified `Enter` confirms while repeated `Enter` and `Shift+Enter` do not.
 
 ## Prior art
 
