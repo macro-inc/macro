@@ -236,8 +236,9 @@ async fn main() -> anyhow::Result<()> {
 
     let aws_config = macro_aws_config::get_macro_aws_config().await;
     let search_event_queue = macro_queues::SearchEventQueue::new();
-    let sqs_client = sqs_client::SQS::new(aws_sdk_sqs::Client::new(&aws_config))
-        .search_event_queue(&search_event_queue);
+    let raw_sqs_client = aws_sdk_sqs::Client::new(&aws_config);
+    let sqs_client =
+        sqs_client::SQS::new(raw_sqs_client.clone()).search_event_queue(&search_event_queue);
 
     let s3_client = Arc::new(s3_client::S3::new(macro_aws_config::s3_client().await));
 
@@ -387,9 +388,10 @@ async fn main() -> anyhow::Result<()> {
             config.internal_api_key.to_string(),
         )?);
 
+        let search_event_queue_url = search_event_queue.to_string();
         let worker = sqs_worker::SQSWorker::new(
-            aws_sdk_sqs::Client::new(&aws_config),
-            search_event_queue.to_string(),
+            raw_sqs_client.clone(),
+            search_event_queue_url.clone(),
             config.queue_max_messages,
             config.queue_wait_time_seconds,
         );
@@ -417,6 +419,8 @@ async fn main() -> anyhow::Result<()> {
             db: db.clone(),
             email_indexer: email_indexer.clone(),
             worker: Arc::new(worker.clone()),
+            sqs_client: raw_sqs_client,
+            search_event_queue_url,
             document_storage_bucket: config.document_storage_bucket.to_string(),
             s3_client: s3_client.clone(),
             opensearch_client: opensearch_client.clone(),
