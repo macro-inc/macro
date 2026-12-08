@@ -44,6 +44,8 @@ export function ValueEditor(props: {
   additionalContentRef?: () => HTMLElement | undefined;
   /** Return `true` when a nested popup handled Escape and the editor should stay open. */
   onEscape?: () => boolean;
+  /** Optional `tabIndex` override for the desktop menu wrapper element. */
+  contentTabIndex?: number;
   anchor(): DOMRect | undefined;
   trigger: JSX.Element;
   children: JSX.Element;
@@ -65,6 +67,7 @@ export function ValueEditor(props: {
               class={props.popoverClass}
               additionalContentRef={props.additionalContentRef}
               onEscape={props.onEscape}
+              contentTabIndex={props.contentTabIndex}
               onClose={() => props.onOpenChange(false)}
             >
               {props.children}

@@ -24,6 +24,12 @@ type EditorPopoverProps = {
    */
   onEscape?: () => boolean;
   /**
+   * Optional `tabIndex` override for the menu wrapper element (e.g. `-1` when
+   * inner controls own the Tab cycle). Omitted by default to keep Kobalte's
+   * standard menu wrapper tabIndex.
+   */
+  contentTabIndex?: number;
+  /**
    * Called on ESC or outside-interaction. Default: <Property.Root>'s closeEditor.
    * Override to save-on-close, or to host the popover outside a Property.Root.
    */
@@ -141,16 +147,18 @@ export function EditorPopover(props: EditorPopoverProps) {
       event.preventDefault();
   };
 
+  const contentTabIndexProps = () =>
+    props.contentTabIndex !== undefined
+      ? { tabIndex: props.contentTabIndex }
+      : {};
+
   return (
     // Virtual anchors normally use the body portal. Modal hosts opt into
     // their own portal scope to keep focus and outside interactions local.
     <Dropdown.Content
       portalScope={props.portalScope}
       mount={props.mount}
-      // Keep the menu container itself out of Tab order so FocusScope wraps
-      // directly between the editor's first and last controls instead of
-      // stopping on the wrapper div.
-      tabIndex={-1}
+      {...contentTabIndexProps()}
       class={cn(
         'max-h-96 overflow-hidden flex flex-col w-full max-w-70 p-0 text-sm',
         isInsideHoverCard && 'z-nested-action-menu!',

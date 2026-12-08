@@ -240,6 +240,7 @@ export function ContactPhonesList(props: {
         popoverClass="portal-scope min-w-80 w-96 max-w-[calc(100vw-2rem)] overflow-visible"
         additionalContentRef={pickerContent}
         onEscape={() => escapeHandler?.() ?? false}
+        contentTabIndex={-1}
         anchor={() => trigger?.getBoundingClientRect()}
         trigger={
           <>
