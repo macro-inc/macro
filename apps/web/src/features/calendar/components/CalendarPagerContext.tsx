@@ -2,6 +2,7 @@ import { beginInteraction } from '@app/observability/flow';
 import { createAssertedContextProvider } from '@core/context/createContext';
 import { isMobile } from '@core/mobile/isMobile';
 import type { Calendar } from '@fullcalendar/core';
+import type { TraceContext } from '@macro-inc/observability';
 import { createSnapPager } from '@ui/components/SnapPager/SnapPager';
 import {
   differenceInCalendarDays,
@@ -112,6 +113,9 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
   let scrollViewportSize: { width: number; height: number } | undefined;
   let todayTarget: Date | undefined;
   let todayFrame: number | undefined;
+  let viewChange:
+    | { view: CalendarGridPeriodView; trace: TraceContext }
+    | undefined;
 
   const pager = createSnapPager({
     onSettle() {
@@ -316,14 +320,26 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
   };
   const changeView = (view: CalendarGridPeriodView) => {
     if (periodView() === view) return;
-    const date = navigationDate();
-    todayTarget = undefined;
-    batch(() => {
-      setAnchor({ date, position: 0 });
-      pager.reset();
+    const interaction = beginInteraction('calendar.view', {
+      attributes: {
+        'calendar.view.from': periodView(),
+        'calendar.view.to': view,
+      },
     });
-    props.onNavigate();
-    props.onViewChange(view);
+    try {
+      const date = navigationDate();
+      todayTarget = undefined;
+      viewChange = { view, trace: interaction.span };
+      props.onNavigate();
+      // One update, so no grid moves to the new dates in the old view first.
+      batch(() => {
+        setAnchor({ date, position: 0 });
+        pager.reset();
+        props.onViewChange(view);
+      });
+    } finally {
+      interaction.end();
+    }
   };
   createEffect(() => {
     activePage()?.api();
@@ -339,6 +355,9 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
     pager,
     now,
     periodView,
+    /** The trace of the view change that showed this view, if one did. */
+    viewTrace: () =>
+      viewChange?.view === periodView() ? viewChange.trace : undefined,
     activePageId,
     activePage,
     activeData,
