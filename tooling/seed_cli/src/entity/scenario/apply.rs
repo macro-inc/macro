@@ -191,15 +191,12 @@ pub async fn apply(
     seed_messages(ctx, spec).await?;
 
     println!("\nScenario `{}` applied.", spec.scenario);
-    print_login_links(spec);
+    print_login_links(spec, ctx.proxy_port);
     Ok(())
 }
 
 /// Print one login link per persona.
-pub(super) fn print_login_links(spec: &ScenarioSpec) {
-    let proxy_port = crate::config::ProxyPort::new()
-        .map(|port| port.to_string())
-        .unwrap_or_else(|| "8090".to_string());
+pub(super) fn print_login_links(spec: &ScenarioSpec, proxy_port: u16) {
     for (key, user) in &spec.users {
         // Per-persona hostnames get separate cookie jars, so each of these
         // can hold its own live session in ordinary tabs of one browser.

@@ -10,7 +10,8 @@ pub mod user;
 
 use clap::Subcommand;
 
-use crate::config::{EnvVars, SeedCliContext};
+use crate::config::SeedCliContext;
+use crate::core::target::ScenarioGuard;
 
 /// Top-level entity subcommands for the seed CLI.
 #[derive(Debug, Subcommand)]
@@ -32,11 +33,42 @@ pub enum EntityCommand {
 }
 
 impl EntityCommand {
-    /// Validate environment-sensitive safety checks before connecting to services.
-    pub fn validate_environment(&self, env_vars: &EnvVars) -> anyhow::Result<()> {
+    /// Extra scenario-level opt-in guard required before mutating the local stack.
+    pub fn scenario_guard(&self) -> ScenarioGuard {
         match self {
-            EntityCommand::Scenario(args) => args.validate_environment(env_vars),
-            _ => Ok(()),
+            EntityCommand::Scenario(args) => args.scenario_guard(),
+            EntityCommand::User(_)
+            | EntityCommand::Channel(_)
+            | EntityCommand::ChannelMessage(_)
+            | EntityCommand::Document(_)
+            | EntityCommand::Email(_)
+            | EntityCommand::Gmail(_) => ScenarioGuard::None,
+        }
+    }
+
+    /// Human description of the database/service mutation, or `None` for read-only / offline commands.
+    pub fn mutation_action(&self) -> Option<String> {
+        match self {
+            EntityCommand::User(args) => Some(args.mutation_action()),
+            EntityCommand::Channel(args) => Some(args.mutation_action()),
+            EntityCommand::ChannelMessage(args) => Some(args.mutation_action()),
+            EntityCommand::Document(args) => Some(args.mutation_action()),
+            EntityCommand::Email(args) => args.mutation_action(),
+            EntityCommand::Gmail(_) => None,
+            EntityCommand::Scenario(args) => args.mutation_action(),
+        }
+    }
+
+    /// Execute commands that only read/write local files without touching the stack.
+    pub fn try_execute_offline(&self) -> Option<anyhow::Result<()>> {
+        match self {
+            EntityCommand::Email(email::EmailArgs {
+                command: email::EmailCommand::BulkGenerate(args),
+            }) => Some(email::bulk_generate(args)),
+            EntityCommand::Scenario(scenario::ScenarioArgs {
+                command: scenario::ScenarioCommand::Matrix(args),
+            }) if args.expected_only => Some(scenario::matrix_expected_only(args)),
+            _ => None,
         }
     }
 
@@ -45,7 +77,12 @@ impl EntityCommand {
     pub async fn pre_connect(&self, database_url: &str) -> anyhow::Result<()> {
         match self {
             EntityCommand::Scenario(args) => args.pre_connect(database_url).await,
-            _ => Ok(()),
+            EntityCommand::User(_)
+            | EntityCommand::Channel(_)
+            | EntityCommand::ChannelMessage(_)
+            | EntityCommand::Document(_)
+            | EntityCommand::Email(_)
+            | EntityCommand::Gmail(_) => Ok(()),
         }
     }
 

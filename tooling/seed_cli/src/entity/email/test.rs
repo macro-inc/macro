@@ -1,10 +1,11 @@
 use std::io::Write;
+use std::path::PathBuf;
 
 use clap::Parser;
 use tempfile::NamedTempFile;
 
-use crate::Cli;
 use crate::config::SeedCliContext;
+use crate::inbound::Cli;
 use crate::service::auth::Auth;
 use crate::service::db::Db;
 use crate::service::s3::S3;
@@ -30,10 +31,10 @@ fn parse_email_bulk_generate_minimal() {
         crate::entity::EntityCommand::Email(args) => match args.command {
             EmailCommand::BulkGenerate(bulk) => {
                 assert_eq!(bulk.user_id, "test-user-123");
-                assert_eq!(bulk.email_address, "alice@example.com");
+                assert_eq!(bulk.email_address.0.as_ref(), "alice@example.com");
                 assert_eq!(bulk.thread_count, 10);
                 assert_eq!(bulk.max_messages_per_thread, 10);
-                assert_eq!(bulk.output, "emails.json");
+                assert_eq!(bulk.output, PathBuf::from("emails.json"));
             }
             other => panic!("expected BulkGenerate, got {other:?}"),
         },
@@ -65,7 +66,7 @@ fn parse_email_bulk_generate_with_options() {
             EmailCommand::BulkGenerate(bulk) => {
                 assert_eq!(bulk.thread_count, 50);
                 assert_eq!(bulk.max_messages_per_thread, 5);
-                assert_eq!(bulk.output, "custom.json");
+                assert_eq!(bulk.output, PathBuf::from("custom.json"));
             }
             other => panic!("expected BulkGenerate, got {other:?}"),
         },
@@ -127,7 +128,7 @@ fn parse_email_seed_with_file_path_override() {
     match cli.command {
         crate::entity::EntityCommand::Email(args) => match args.command {
             EmailCommand::Seed(create) => {
-                assert_eq!(create.file_path, Some("/tmp/emails.json".to_string()));
+                assert_eq!(create.file_path, Some(PathBuf::from("/tmp/emails.json")));
                 assert_eq!(create.concurrency, 95);
             }
             other => panic!("expected Seed, got {other:?}"),
@@ -159,6 +160,7 @@ fn mock_ctx(db: Db) -> SeedCliContext {
         fusionauth_client: Auth::default(),
         s3: S3::default(),
         doc_content: None,
+        proxy_port: crate::core::target::DEFAULT_PROXY_PORT,
     }
 }
 
@@ -214,10 +216,7 @@ async fn seed_inserts_link_labels_and_threads() {
     let file = write_temp_json(&json);
 
     let mut mock_db = Db::default();
-    mock_db
-        .expect_upsert_email_link()
-        .times(1)
-        .returning(|link| Ok(link));
+    mock_db.expect_upsert_email_link().times(1).returning(Ok);
     mock_db
         .expect_insert_email_labels()
         .times(1)
@@ -229,7 +228,7 @@ async fn seed_inserts_link_labels_and_threads() {
 
     let args = EmailArgs {
         command: EmailCommand::Seed(SeedArgs {
-            file_path: Some(file.path().to_str().unwrap().to_string()),
+            file_path: Some(file.path().to_path_buf()),
             link_id: None,
             concurrency: 95,
         }),
@@ -245,10 +244,7 @@ async fn seed_single_thread() {
     let file = write_temp_json(&json);
 
     let mut mock_db = Db::default();
-    mock_db
-        .expect_upsert_email_link()
-        .times(1)
-        .returning(|link| Ok(link));
+    mock_db.expect_upsert_email_link().times(1).returning(Ok);
     mock_db
         .expect_insert_email_labels()
         .times(1)
@@ -260,7 +256,7 @@ async fn seed_single_thread() {
 
     let args = EmailArgs {
         command: EmailCommand::Seed(SeedArgs {
-            file_path: Some(file.path().to_str().unwrap().to_string()),
+            file_path: Some(file.path().to_path_buf()),
             link_id: None,
             concurrency: 95,
         }),
@@ -276,7 +272,7 @@ async fn seed_missing_file_fails() {
 
     let args = EmailArgs {
         command: EmailCommand::Seed(SeedArgs {
-            file_path: Some("/nonexistent/path.json".to_string()),
+            file_path: Some(PathBuf::from("/nonexistent/path.json")),
             link_id: None,
             concurrency: 95,
         }),
@@ -295,7 +291,7 @@ async fn seed_invalid_json_fails() {
 
     let args = EmailArgs {
         command: EmailCommand::Seed(SeedArgs {
-            file_path: Some(file.path().to_str().unwrap().to_string()),
+            file_path: Some(file.path().to_path_buf()),
             link_id: None,
             concurrency: 95,
         }),
@@ -312,10 +308,7 @@ async fn seed_continues_on_thread_failure() {
     let file = write_temp_json(&json);
 
     let mut mock_db = Db::default();
-    mock_db
-        .expect_upsert_email_link()
-        .times(1)
-        .returning(|link| Ok(link));
+    mock_db.expect_upsert_email_link().times(1).returning(Ok);
     mock_db
         .expect_insert_email_labels()
         .times(1)
@@ -337,7 +330,7 @@ async fn seed_continues_on_thread_failure() {
 
     let args = EmailArgs {
         command: EmailCommand::Seed(SeedArgs {
-            file_path: Some(file.path().to_str().unwrap().to_string()),
+            file_path: Some(file.path().to_path_buf()),
             link_id: None,
             concurrency: 1, // sequential so ordering is predictable
         }),
@@ -360,7 +353,7 @@ async fn seed_link_failure_propagates() {
 
     let args = EmailArgs {
         command: EmailCommand::Seed(SeedArgs {
-            file_path: Some(file.path().to_str().unwrap().to_string()),
+            file_path: Some(file.path().to_path_buf()),
             link_id: None,
             concurrency: 95,
         }),
@@ -377,10 +370,7 @@ async fn seed_label_failure_propagates() {
     let file = write_temp_json(&json);
 
     let mut mock_db = Db::default();
-    mock_db
-        .expect_upsert_email_link()
-        .times(1)
-        .returning(|link| Ok(link));
+    mock_db.expect_upsert_email_link().times(1).returning(Ok);
     mock_db
         .expect_insert_email_labels()
         .times(1)
@@ -388,7 +378,7 @@ async fn seed_label_failure_propagates() {
 
     let args = EmailArgs {
         command: EmailCommand::Seed(SeedArgs {
-            file_path: Some(file.path().to_str().unwrap().to_string()),
+            file_path: Some(file.path().to_path_buf()),
             link_id: None,
             concurrency: 95,
         }),

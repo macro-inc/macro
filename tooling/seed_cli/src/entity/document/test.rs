@@ -1,4 +1,5 @@
 use std::io::Write;
+use std::path::PathBuf;
 
 use clap::Parser;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -6,13 +7,17 @@ use model_owner::Owner;
 use shared_types::document::{DocumentMetadata, FileType};
 use tempfile::NamedTempFile;
 
-use crate::Cli;
 use crate::config::SeedCliContext;
+use crate::inbound::Cli;
 use crate::service::auth::Auth;
 use crate::service::db::Db;
 use crate::service::s3::S3;
 
 use super::*;
+
+fn test_user_id(value: &str) -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from(value.to_owned()).unwrap()
+}
 
 // ── Parsing tests ──────────────────────────────────────────
 
@@ -36,8 +41,8 @@ fn parse_document_create_minimal() {
             let DocumentCommand::Create(create) = args.command else {
                 panic!("expected Create");
             };
-            assert_eq!(create.owner, "macro|alice@example.com");
-            assert_eq!(create.file_path, "/tmp/test.pdf");
+            assert_eq!(create.owner.as_ref(), "macro|alice@example.com");
+            assert_eq!(create.file_path, PathBuf::from("/tmp/test.pdf"));
             assert_eq!(create.document_name, "My Document");
             assert!(create.link_share.is_none());
             assert!(create.link_share_access_level.is_none());
@@ -75,8 +80,8 @@ fn parse_document_create_full() {
             let DocumentCommand::Create(create) = args.command else {
                 panic!("expected Create");
             };
-            assert_eq!(create.owner, "macro|alice@example.com");
-            assert_eq!(create.file_path, "/tmp/test.pdf");
+            assert_eq!(create.owner.as_ref(), "macro|alice@example.com");
+            assert_eq!(create.file_path, PathBuf::from("/tmp/test.pdf"));
             assert_eq!(create.document_name, "My Document");
             assert_eq!(create.link_share, Some(LinkShare::Public));
             assert_eq!(create.link_share_access_level, Some(AccessLevel::View));
@@ -145,7 +150,7 @@ fn parse_document_seed() {
     match cli.command {
         crate::entity::EntityCommand::Document(args) => match args.command {
             DocumentCommand::Seed(seed) => {
-                assert_eq!(seed.user_id, "macro|alice@example.com");
+                assert_eq!(seed.user_id.as_ref(), "macro|alice@example.com");
             }
             other => panic!("expected Seed, got {other:?}"),
         },
@@ -167,6 +172,7 @@ fn mock_ctx(db: Db, s3: S3) -> SeedCliContext {
         fusionauth_client: Auth::default(),
         s3,
         doc_content: None,
+        proxy_port: crate::core::target::DEFAULT_PROXY_PORT,
     }
 }
 
@@ -244,8 +250,8 @@ async fn create_document_success() {
 
     let args = DocumentArgs {
         command: DocumentCommand::Create(CreateArgs {
-            owner: "macro|alice@example.com".to_string(),
-            file_path: file.path().to_str().unwrap().to_string(),
+            owner: test_user_id("macro|alice@example.com"),
+            file_path: file.path().to_path_buf(),
             document_name: "My Document".to_string(),
             link_share: None,
             link_share_access_level: None,
@@ -272,8 +278,8 @@ async fn create_document_db_failure_propagates() {
 
     let args = DocumentArgs {
         command: DocumentCommand::Create(CreateArgs {
-            owner: "macro|alice@example.com".to_string(),
-            file_path: file.path().to_str().unwrap().to_string(),
+            owner: test_user_id("macro|alice@example.com"),
+            file_path: file.path().to_path_buf(),
             document_name: "My Document".to_string(),
             link_share: None,
             link_share_access_level: None,
@@ -305,8 +311,8 @@ async fn create_document_s3_failure_propagates() {
 
     let args = DocumentArgs {
         command: DocumentCommand::Create(CreateArgs {
-            owner: "macro|alice@example.com".to_string(),
-            file_path: file.path().to_str().unwrap().to_string(),
+            owner: test_user_id("macro|alice@example.com"),
+            file_path: file.path().to_path_buf(),
             document_name: "My Document".to_string(),
             link_share: None,
             link_share_access_level: None,
@@ -360,7 +366,7 @@ async fn seed_creates_all_documents() {
         .returning(|_, _| Ok(()));
 
     let args = SeedArgs {
-        user_id: "macro|alice@example.com".to_string(),
+        user_id: test_user_id("macro|alice@example.com"),
         file_path: None,
     };
 
@@ -380,7 +386,7 @@ async fn seed_rejects_legacy_public_field() {
     let file = write_temp_json(&json);
 
     let args = SeedArgs {
-        user_id: "macro|alice@example.com".to_string(),
+        user_id: test_user_id("macro|alice@example.com"),
         file_path: None,
     };
     let result = seed_from_file(args, mock_ctx(Db::default(), S3::default()), file.path()).await;
@@ -398,7 +404,7 @@ async fn seed_empty_json_fails() {
     let mock_s3 = S3::default();
 
     let args = SeedArgs {
-        user_id: "macro|alice@example.com".to_string(),
+        user_id: test_user_id("macro|alice@example.com"),
         file_path: None,
     };
 
@@ -441,7 +447,7 @@ async fn seed_continues_on_db_failure() {
         .returning(|_, _| Ok(()));
 
     let args = SeedArgs {
-        user_id: "macro|alice@example.com".to_string(),
+        user_id: test_user_id("macro|alice@example.com"),
         file_path: None,
     };
 
@@ -481,7 +487,7 @@ async fn seed_continues_on_s3_failure() {
         });
 
     let args = SeedArgs {
-        user_id: "macro|alice@example.com".to_string(),
+        user_id: test_user_id("macro|alice@example.com"),
         file_path: None,
     };
 
@@ -515,7 +521,7 @@ async fn seed_handles_all_file_types() {
         .returning(|_, _| Ok(()));
 
     let args = SeedArgs {
-        user_id: "macro|alice@example.com".to_string(),
+        user_id: test_user_id("macro|alice@example.com"),
         file_path: None,
     };
 

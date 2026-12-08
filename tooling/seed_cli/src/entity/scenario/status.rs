@@ -242,10 +242,10 @@ pub async fn report(ctx: &SeedCliContext, spec: &ScenarioSpec) -> anyhow::Result
         println!("\nNot applied — run `just seed-scenario apply --file <scenario.json>`.");
     } else if found_total < expected_total {
         println!("\nPartially applied — re-run apply to converge. Log in as:");
-        super::apply::print_login_links(spec);
+        super::apply::print_login_links(spec, ctx.proxy_port);
     } else {
         println!("\nFully applied. Log in as:");
-        super::apply::print_login_links(spec);
+        super::apply::print_login_links(spec, ctx.proxy_port);
     }
     Ok(())
 }

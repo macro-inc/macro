@@ -114,7 +114,7 @@ export async function seed(instance: string, persona: Persona, variant: Variant,
   const spec = scenario(persona, variant, now) as { users: Record<string, { email: string }> };
   writeFileSync(path, `${JSON.stringify(spec, null, 1)}\n`);
   // Not spawnSync: other personas' generations are being watched meanwhile.
-  const child = Bun.spawn(['just', 'seed-scenario', '--instance', instance, 'apply', '--file', path], {
+  const child = Bun.spawn(['just', 'seed-scenario', '--instance', instance, 'apply', '--yes', '--file', path], {
     cwd: REPO,
     stdout: 'pipe',
     stderr: 'pipe',
