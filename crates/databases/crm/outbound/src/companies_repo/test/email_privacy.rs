@@ -1163,3 +1163,89 @@ async fn replacing_primary_link_clears_superseded_slot_rows_before_pk_swap(
     );
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rehomed_mailbox_consent_claims_link_for_new_owner_without_reenabling_previous_owner(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (repo, team, link) = setup(&pool).await?;
+    let new_owner = "macro|rehomed@example.com";
+    sqlx::query!(
+        r#"INSERT INTO macro_user (id, username, email, stripe_customer_id)
+           VALUES (gen_random_uuid(), 'rehomed@example.com', 'rehomed@example.com', 'cus-rehomed')"#
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id)
+           SELECT $1, 'rehomed@example.com', id FROM macro_user WHERE email = 'rehomed@example.com'"#,
+        new_owner
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member'::team_role)",
+        team,
+        new_owner
+    )
+    .execute(&pool)
+    .await?;
+
+    // Previous owner enables consent (leaving both consent and outbox rows).
+    consent_to_mailbox(&pool, team, link).await?;
+
+    // Re-home the mailbox to the new owner on the same team; the trigger
+    // revokes the previous owner's consent row while leaving it in place.
+    sqlx::query!(
+        "UPDATE email_links SET macro_id = $2, email_address = 'rehomed@example.com' WHERE id = $1",
+        link,
+        new_owner
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        !sqlx::query_scalar!(
+            "SELECT enabled FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
+            team,
+            OWNER
+        )
+        .fetch_one(&pool)
+        .await?
+    );
+
+    // New owner enables consent on the re-homed link: must create an enabled
+    // row under new_owner rather than re-enabling OWNER's row.
+    repo.change_email_privacy(
+        team,
+        new_owner,
+        &EmailPolicyActor::member(),
+        EmailPrivacyChange::SetConsent {
+            enabled: true,
+            link_id: Some(link),
+        },
+    )
+    .await?;
+    let updated = repo.email_privacy(team, new_owner).await?;
+    assert!(updated.enabled);
+    assert_eq!(updated.mailbox_link_id, Some(link));
+    assert!(!repo.email_privacy(team, OWNER).await?.enabled);
+
+    let owners: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT user_id, enabled FROM crm_email_consent WHERE team_id = $1 AND link_id = $2",
+    )
+    .bind(team)
+    .bind(link)
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(owners, vec![(new_owner.to_string(), true)]);
+
+    let outbox_owners: Vec<String> = sqlx::query_scalar(
+        "SELECT user_id FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2",
+    )
+    .bind(team)
+    .bind(link)
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(outbox_owners, vec![new_owner.to_string()]);
+    Ok(())
+}

@@ -104,12 +104,65 @@ pub(super) async fn observe(
 }
 
 impl CompaniesRepositoryImpl {
+    /// Clears revoked per-link state left behind by a previous owner after a
+    /// mailbox was re-homed (`email_links.macro_id` changed, triggering
+    /// `email_links_revoke_crm_consent`). Call only after holding `FOR SHARE` on
+    /// `email_links` proving `user` currently owns `link`. Because
+    /// `crm_guard_email_consent_incarnation` keeps `(team_id, user_id)` immutable,
+    /// the current owner claims the link with a fresh row rather than mutating the
+    /// previous owner's row.
+    pub(in crate::companies_repo) async fn clear_superseded_link_state(
+        conn: &mut PgConnection,
+        team: Uuid,
+        link: Uuid,
+        user: &str,
+    ) -> Result<(), CrmError> {
+        sqlx::query!(
+            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2 AND user_id <> $3",
+            team,
+            link,
+            user
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2 AND user_id <> $3",
+            team,
+            link,
+            user
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2 AND user_id <> $3",
+            team,
+            link,
+            user
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            "DELETE FROM crm_email_consent WHERE team_id = $1 AND link_id = $2 AND user_id <> $3 AND NOT enabled AND NOT selected_enabled",
+            team,
+            link,
+            user
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(())
+    }
+
     pub(super) async fn initialize_policy_identity(
         conn: &mut PgConnection,
         team: Uuid,
         user: &str,
         link: Uuid,
     ) -> Result<(), CrmError> {
+        Self::clear_superseded_link_state(&mut *conn, team, link, user).await?;
         sqlx::query!(
             r#"INSERT INTO crm_email_consent(team_id,user_id,link_id,consent_incarnation)
                VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING"#,

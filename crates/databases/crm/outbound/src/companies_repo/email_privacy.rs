@@ -764,6 +764,10 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                         "review your connected primary mailbox before contributing to CRM".into(),
                     ));
                 }
+                // Reclaim a re-homed link whose previous owner's consent was revoked
+                // by email_links_revoke_crm_consent. Contribution ownership is immutable,
+                // so clear the previous owner's disabled slot before claiming it for `user`.
+                Self::clear_superseded_link_state(&mut tx, team, link_id, user).await?;
                 // Rolling-deploy bridge while crm_email_consent_pkey (team_id, user_id)
                 // still exists: preserve single-primary replacement if a different
                 // link_id occupies the member's slot before running the per-link upsert.
@@ -780,7 +784,8 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                         r#"INSERT INTO crm_email_consent (team_id, user_id, link_id, enabled)
                            SELECT $1, $2, l.id, $3 FROM email_links l WHERE l.macro_id = $2 AND l.is_primary AND l.deleting_at IS NULL AND l.id = $4
                            ON CONFLICT (team_id, link_id) DO UPDATE SET
-                             enabled = EXCLUDED.enabled, updated_at = now()"#, team, user, enabled, link_id
+                             enabled = EXCLUDED.enabled, updated_at = now()
+                           WHERE crm_email_consent.user_id = EXCLUDED.user_id"#, team, user, enabled, link_id
                     ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?.rows_affected()
                 };
                 if enabled && rows_affected == 0 {
