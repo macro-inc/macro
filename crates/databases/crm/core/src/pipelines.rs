@@ -1666,17 +1666,7 @@ where
             activity::decorate_columns(pipeline, &mut table.columns);
             let projection =
                 activity::CompanyActivity::for_pipeline(activity_request.clone(), pipeline);
-            let column_ids: Vec<_> = table
-                .columns
-                .iter()
-                .map(|column| column.column.id)
-                .collect();
-            databases_core::storage::StorageRowProjection::project(
-                &projection,
-                &column_ids,
-                &mut table.rows,
-            )
-            .await?;
+            table.project(&projection).await?;
             let cells: HashMap<_, _> = table
                 .rows
                 .into_iter()
@@ -1952,6 +1942,14 @@ where
             .await
             .map_err(storage)?
             .ok_or(PipelineError::NotFound)?;
+        // A concurrent first reader can commit while our failed upgrade waits for this guard.
+        let pipeline = if pipeline.record_type == Some(PipelineRecordType::Company)
+            && pipeline.last_activity_column_id.is_none()
+        {
+            self.pipeline(&receipt).await?
+        } else {
+            pipeline
+        };
         let mut table = self
             .databases
             .storage_tables(pipeline.database_id)
@@ -2001,6 +1999,14 @@ where
             .await
             .map_err(storage)?
             .ok_or(PipelineError::NotFound)?;
+        // A concurrent first reader can commit while our failed upgrade waits for this guard.
+        let pipeline = if pipeline.record_type == Some(PipelineRecordType::Company)
+            && pipeline.last_activity_column_id.is_none()
+        {
+            self.pipeline(&receipt).await?
+        } else {
+            pipeline
+        };
         let viewer = actor(&receipt)?;
         let projection = activity::CompanyActivity::new(&self.repo, &pipeline, viewer.as_ref());
         Ok(self
@@ -2029,6 +2035,14 @@ where
                 return Err(super::model::CrmError::Contended.into());
             }
         };
+        // A concurrent first reader can commit while our failed upgrade waits for this guard.
+        let pipeline = if pipeline.record_type == Some(PipelineRecordType::Company)
+            && pipeline.last_activity_column_id.is_none()
+        {
+            self.pipeline(&receipt).await?
+        } else {
+            pipeline
+        };
         let viewer = actor(&receipt)?;
         self.read_projected_rows(&pipeline, viewer.as_ref(), rows)
             .await
@@ -2048,6 +2062,14 @@ where
             .await
             .map_err(storage)?
             .ok_or(PipelineError::NotFound)?;
+        // A concurrent first reader can commit while our failed upgrade waits for this guard.
+        let pipeline = if pipeline.record_type == Some(PipelineRecordType::Company)
+            && pipeline.last_activity_column_id.is_none()
+        {
+            self.pipeline(&receipt).await?
+        } else {
+            pipeline
+        };
         let viewer = actor(&receipt)?;
         self.read_projected_rows(&pipeline, viewer.as_ref(), rows)
             .await

@@ -56,6 +56,9 @@ async fn activity_orders_and_filters_the_whole_relation_before_paging(pool: PgPo
         rows: std::sync::atomic::AtomicUsize,
     }
     impl StorageRowProjection for CountRows {
+        fn check_budget(&self) -> Result<(), databases_core::models::DatabaseError> {
+            Ok(())
+        }
         fn columns(&self) -> &[databases_types::ColumnId] {
             &self.columns
         }
@@ -214,6 +217,7 @@ async fn activity_backfill_is_concurrent_idempotent_and_respects_deletion(pool: 
     let column = columns[0].column.id;
     assert!(!columns[0].writable);
     assert_eq!(two.columns.last().unwrap().column.id, column);
+    assert!(!two.columns.last().unwrap().writable);
     let rename = DatabaseOp::Column {
         table: p.table_id,
         column,
@@ -348,4 +352,134 @@ async fn activity_backfill_preserves_a_custom_field_with_the_same_name(pool: PgP
         rows[0].cells.get(&computed.column.id),
         Some(PropertyValue::Date(_))
     ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn derived_activity_is_projected_for_queries_and_direct_reads_without_persisting(
+    pool: PgPool,
+) {
+    use databases_core::storage::DatabaseStorageService;
+    use databases_types::Formula;
+    let (s, db, a, team, company) = fixture(&pool).await;
+    let p = create(&s, team, PipelineRecordType::Company).await;
+    let activity = p.last_activity_column_id.unwrap();
+    let row = inserted(&write(&s, &a, &p, vec![insert(&p, company)]).await.unwrap());
+    let derived = ColumnId::generate();
+    let nested = ColumnId::generate();
+    write(
+        &s,
+        &a,
+        &p,
+        vec![
+            DatabaseOp::Column {
+                table: p.table_id,
+                column: derived,
+                change: ColumnChange::Create {
+                    definition: NewColumn::Derived {
+                        name: "Email date".into(),
+                        formula: Formula::Column { column: activity },
+                    },
+                    after: None,
+                },
+            },
+            DatabaseOp::Column {
+                table: p.table_id,
+                column: nested,
+                change: ColumnChange::Create {
+                    definition: NewColumn::Derived {
+                        name: "Nested date".into(),
+                        formula: Formula::Column { column: derived },
+                    },
+                    after: None,
+                },
+            },
+        ],
+    )
+    .await
+    .unwrap();
+    let nonempty = json!({"filter":{"conjunction":"and","conditions":[{"kind":"condition","column":nested,
+        "test":{"kind":"presence","operator":"isNotEmpty"}}]},"sort":[{"column":derived,"direction":"descending"}]});
+    for request in [
+        json!({}),
+        json!({"rowIds":[row]}),
+        json!({"query":nonempty}),
+    ] {
+        let result = query(&s, &a, &p, request).await;
+        assert_eq!(result.rows.len(), 1);
+        for column in [derived, nested] {
+            let (Some(PropertyValue::Date(actual)), Some(PropertyValue::Date(source))) = (
+                result.rows[0].cells.get(&column),
+                result.rows[0].cells.get(&activity),
+            ) else {
+                panic!("projected dates missing")
+            };
+            assert_eq!(actual.at(), source.at());
+            assert!(matches!(
+                result.rows[0].cells.get(&column),
+                Some(PropertyValue::Date(_))
+            ));
+        }
+    }
+    let direct = s
+        .read_rows(
+            access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
+            &[row],
+        )
+        .await
+        .unwrap();
+    let imported = s
+        .read_import_rows(
+            access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
+            &[row],
+        )
+        .await
+        .unwrap();
+    for rows in [direct, imported] {
+        let (Some(PropertyValue::Date(actual)), Some(PropertyValue::Date(source))) =
+            (rows[0].cells.get(&nested), rows[0].cells.get(&activity))
+        else {
+            panic!("projected dates missing")
+        };
+        assert_eq!(actual.at(), source.at());
+        assert!(matches!(
+            rows[0].cells.get(&nested),
+            Some(PropertyValue::Date(_))
+        ));
+    }
+    // Shared cells remain empty even after authorized reads compute the formulas.
+    let stored = db
+        .storage_row_cells(p.database_id, p.table_id, &[row])
+        .await
+        .unwrap();
+    for column in [activity, derived, nested] {
+        assert!(!stored[0].cells.contains_key(&column));
+    }
+    sqlx::query!(
+        "UPDATE team_user SET crm_access = false WHERE team_id = $1 AND user_id = $2",
+        team,
+        OWNER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        query(&s, &a, &p, json!({"query":nonempty}))
+            .await
+            .rows
+            .is_empty()
+    );
+    let denied = query(&s, &a, &p, json!({})).await;
+    let denied_direct = s
+        .read_rows(
+            access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
+            &[row],
+        )
+        .await
+        .unwrap();
+    for rows in [denied.rows, denied_direct] {
+        assert_eq!(rows.len(), 1);
+        for column in [activity, derived, nested] {
+            assert!(!rows[0].cells.contains_key(&column));
+        }
+    }
 }

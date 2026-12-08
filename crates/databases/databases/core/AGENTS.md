@@ -40,3 +40,4 @@ Activity models use `activity_core` with defaults disabled.
 - `StorageRowProjection` supplies authorized host-computed values in bounded batches
   before filtering/ordering when the query uses them; otherwise project only the
   returned page. Retained-row queries narrow to their requested rows first.
+  Recompute formulas fed by projected columns on every read path, only in memory.

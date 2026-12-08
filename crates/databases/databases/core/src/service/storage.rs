@@ -248,14 +248,10 @@ where
                         )
                     })
                     .collect();
-                projection.project(&columns, &mut projected).await?;
+                crate::storage::project_rows(&entry, projection, &mut projected).await?;
                 for row in projected {
                     let values = cells.entry(row.row_id).or_default();
-                    for column in entry
-                        .columns
-                        .iter()
-                        .filter(|column| projection.columns().contains(&column.column.id))
-                    {
+                    for column in &entry.columns {
                         let definition = column.column.property_definition_id;
                         match row.cells.get(&column.column.id) {
                             Some(value) => {
@@ -306,7 +302,7 @@ where
             })
             .collect();
         if has_projection && !project_before_query {
-            projection.project(&columns, &mut rows).await?;
+            crate::storage::project_rows(&entry, projection, &mut rows).await?;
         }
         let version = self
             .repository
@@ -390,7 +386,7 @@ where
         let ids: Vec<_> = wanted.iter().map(|(_, row)| *row).collect();
         let cells = self.cells.cells(&ids).await.map_err(repository_error)?;
         let empty = HashMap::new();
-        Ok(reads
+        reads
             .into_iter()
             .map(|read| {
                 let columns: Vec<_> = columns
@@ -406,16 +402,26 @@ where
                     .filter(|(table, row)| *table == read.table && named.contains(row))
                     .map(|(_, row)| storage_row(*row, cells.get(row).unwrap_or(&empty), &columns))
                     .collect();
-                StorageTableRows {
+                let schema = StorageTable {
+                    table: tables
+                        .iter()
+                        .find(|table| table.id == read.table)
+                        .cloned()
+                        .ok_or(DatabaseError::NotFound)?,
+                    columns: columns.clone(),
+                    views: Vec::new(),
+                };
+                Ok(StorageTableRows {
+                    schema,
                     table: read.table,
                     columns: columns
                         .into_iter()
                         .map(|column| column_detail(column, read.database))
                         .collect(),
                     rows,
-                }
+                })
             })
-            .collect())
+            .collect()
     }
 
     async fn apply_storage_ops(

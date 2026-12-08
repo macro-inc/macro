@@ -55,6 +55,14 @@ Tracked pipeline schemas only provisioned editable fields. The storage query eng
 
 Provision a read-only Date field for company pipelines and supply authorized company timestamps before the existing query engine runs. Denied records supply no value. Older pipelines append the field under their existing write lock, atomically with a stable marker; failed upgrades leave reads available. The marker survives deletion, and existing custom fields retain their names and values.
 
+
+Review also found two read-boundary gaps: a failed lazy upgrade could keep a stale
+column marker after another reader committed, and derived columns retained their
+empty stored values after activity projection. Reads now refresh an absent marker
+under the final guard and recompute dependent formulas in memory on full-query,
+page-only, retained-row and direct-row paths. The regression covers nested
+formulas, denied values and the absence of persisted viewer-specific cells.
+
 ## How it was found
 
 A customer report prompted inspection of pipeline defaults, CRM interaction storage, and storage query evaluation.

@@ -201,6 +201,9 @@ impl<'a, R> CompanyActivity<'a, R> {
 }
 
 impl<R: PipelineRepo> StorageRowProjection for CompanyActivity<'_, R> {
+    fn check_budget(&self) -> Result<(), DatabaseError> {
+        self.request.budget.check()
+    }
     fn columns(&self) -> &[ColumnId] {
         self.pipeline.last_activity_column_id.as_slice()
     }
@@ -293,13 +296,8 @@ where
             .await?
             .pop()
             .ok_or(PipelineError::NotFound)?;
-        let columns: Vec<_> = table
-            .columns
-            .iter()
-            .map(|column| column.column.id)
-            .collect();
-        CompanyActivity::new(&self.repo, pipeline, viewer)
-            .project(&columns, &mut table.rows)
+        table
+            .project(&CompanyActivity::new(&self.repo, pipeline, viewer))
             .await?;
         Ok(table.rows)
     }
