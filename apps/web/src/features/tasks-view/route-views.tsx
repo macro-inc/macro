@@ -44,7 +44,9 @@ function TasksLegacyRouteView() {
   const params = useParams<{ taskId?: string; projectId?: string }>();
   return (
     <Show when={params.taskId}>
-      {(taskId) => <RedirectSplit to={{ type: 'task', id: taskId() }} />}
+      {(taskId) => (
+        <RedirectSplit to={{ type: 'task', id: taskId() }} mergeHistory />
+      )}
     </Show>
   );
 }
