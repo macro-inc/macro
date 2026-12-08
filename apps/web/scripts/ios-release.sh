@@ -31,7 +31,7 @@
 # APPLE_API_KEY_PATH.
 #
 # CI runs this via the `iOS App Store Release` workflow (add the `ios-update`
-# label to a PR; see .agents/native-releases.md and
+# label to a PR; see .agents/native/releases.md and
 # tooling/xtask/crates/xtask_workflows/src/workflows/ios_app_store_release.rs),
 # which handles the runner setup and passes --no-bump — the PR carries the
 # version bump (`just ios-bump`).

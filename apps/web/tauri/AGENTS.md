@@ -8,7 +8,7 @@ plugins.
 
 - Keep `../native-commands.json` aligned with the Tauri handlers; raise
   `../min-native-build.json` or handle `Command … not found` for older
-  binaries ([Tauri IPC](../.agents/native.md#tauri-ipc-fe-56)).
+  binaries ([Tauri IPC](../.agents/native/tauri-ipc.md)).
 - Desktop-only permissions go in `src-tauri/capabilities/desktop.json`, never
   `default.json` (which trips the mobile native release gates).
 - Keep `dragDropEnabled: false` in the wry macOS and Windows configs;
@@ -27,5 +27,5 @@ plugins.
 
 - [`src-tauri/README.md`](src-tauri/README.md) ·
   [`desktop-cef/AGENTS.md`](desktop-cef/AGENTS.md)
-- [Native gotchas](../.agents/native.md) ·
-  [native releases](../.agents/native-releases.md)
+- [Native gotchas](../.agents/native/overview.md) ·
+  [native releases](../.agents/native/releases.md)

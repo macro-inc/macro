@@ -59,7 +59,7 @@ let nextId = 0;
 
 /**
  * Lazily constructed on purpose: on iOS, WKWebView deadlocks when a module
- * Worker is constructed eagerly over `tauri://` (apps/web/.agents/native.md).
+ * Worker is constructed eagerly over `tauri://` (apps/web/.agents/native/web-workers.md).
  */
 function ensureWorker(): Worker {
   if (worker) return worker;

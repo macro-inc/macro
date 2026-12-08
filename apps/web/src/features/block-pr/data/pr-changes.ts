@@ -46,7 +46,7 @@ export function createPrChangesSource(
   const summaryQuery = useGithubPullRequestChangesQuery(foreignEntityId);
 
   // Gate every `data` read on status: an unguarded read suspends the
-  // nearest boundary (apps/web/.agents/data.md).
+  // nearest boundary (apps/web/.agents/data/queries.md).
   const summary = () =>
     summaryQuery.isSuccess ? decodePrChanges(summaryQuery.data) : undefined;
 

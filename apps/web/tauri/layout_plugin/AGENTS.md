@@ -20,13 +20,13 @@ commands.
   webview's bottom-edge intersection: a floating or off-window keyboard must
   not reserve its full frame height.
 - Older binaries omit the attributes and keep the responsive dock
-  ([optional plugins](../../.agents/native-releases.md#optional-native-plugins-that-do-not-raise-the-floor));
+  ([optional plugins](../../.agents/native/release-compatibility.md#optional-native-plugins-that-do-not-raise-the-floor));
   bridge-only changes use `skip-ios-update`.
 
 ## Checks
 
 - Compile with Xcode 27.1
-  ([Xcode version](../../.agents/native-releases.md#xcode-version)); guard new
+  ([Xcode version](../../.agents/native/release-setup.md#xcode-version)); guard new
   APIs with availability checks for iOS 15+.
 - On the Duo simulator: closed, open, rotated, partially folded, and both
   Split View sides; then a conventional iPhone.

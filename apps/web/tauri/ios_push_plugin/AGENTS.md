@@ -35,12 +35,12 @@ notification taps durably across cold launches and WebView reloads.
   still offers the full-alert prompt.
 - Gate new frontend commands on `__MACRO_IOS_NOTIFICATION_LAUNCH__` and pass
   `launchAware: true` when watching
-  ([handoff compatibility](../../.agents/native-releases.md#notification-launch-handoff-compatibility)).
+  ([handoff compatibility](../../.agents/native/release-compatibility.md#notification-launch-handoff-compatibility)).
 
 ## Checks
 
 - `swift test --package-path apps/web/tauri/ios_push_plugin/store`
 - `nix develop .#tauri-linux --command cargo check --manifest-path
   apps/web/tauri/Cargo.toml -p tauri-plugin-notifications`
-- Device scenarios: [handoff compatibility](../../.agents/native-releases.md#notification-launch-handoff-compatibility). A `--no-sign` simulator build
+- Device scenarios: [handoff compatibility](../../.agents/native/release-compatibility.md#notification-launch-handoff-compatibility). A `--no-sign` simulator build
   gets no APNs token.

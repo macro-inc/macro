@@ -5,7 +5,7 @@ Status: **draft / pre-implementation**
 Implementation note: document-based live projections are implemented on the
 local-resolvers branch; see [Live query API](#8-live-query-api). Earlier sections
 describe the original cache design.
-See [Testing optimistic live queries](../../apps/web/.agents/testing.md#graphql-cache) for generated
+See [Testing optimistic live queries](../../apps/web/.agents/testing/graphql-cache.md) for generated
 state-machine coverage, replay commands, and remaining confidence boundaries.
 
 ## 1. Problem

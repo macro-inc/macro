@@ -9,7 +9,7 @@ alwaysApply: false
 # UI primitives
 
 Applies to `apps/web/src/components/ui`, including shadcn-solid ports.
-Details: [primitives](../../../apps/web/.agents/ui-components.md#primitives).
+Details: [primitives](../../../apps/web/.agents/ui-components/primitives.md).
 
 - Ports keep upstream behavior but expose the local slot-based compound API,
   use semantic tokens instead of upstream palette classes, and ship a

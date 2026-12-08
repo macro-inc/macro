@@ -20,7 +20,7 @@ const failed = Object.entries(steps).filter(([, step]) => step.outcome === 'fail
 if (!native && failed.length === 0 && !existing) return;
 
 const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}/attempts/${process.env.GITHUB_RUN_ATTEMPT ?? "1"}`;
-const guideUrl = `${context.serverUrl}/${owner}/${repo}/blob/${pr.head.sha}/apps/web/.agents/native-releases.md`;
+const guideUrl = `${context.serverUrl}/${owner}/${repo}/blob/${pr.head.sha}/apps/web/.agents/native/releases.md`;
 const release = steps.live?.outputs?.gate_result
   ? JSON.parse(steps.live.outputs.gate_result) : null;
 const labels = pr.labels.map((label) => label.name);

@@ -43,5 +43,5 @@
 
 ## Related
 
-- [Mobile patterns](../../../.agents/mobile.md) ·
+- [Mobile patterns](../../../.agents/mobile/overview.md) ·
   [PR ownership](../../features/block-pr/AGENTS.md)
