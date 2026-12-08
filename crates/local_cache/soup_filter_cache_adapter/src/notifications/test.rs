@@ -92,6 +92,7 @@ fn query(predicate: PredicateExpr) -> ValidatedIndexQuery {
         sort_direction: SortDirection::Desc,
         tie_break_direction: SortDirection::Desc,
         limit: 20,
+        sort_key: None,
     })
     .unwrap()
 }
@@ -345,6 +346,7 @@ async fn unhydrated_parents<S: PredicateIndexStorage>(storage: S) {
         sort_direction: SortDirection::Desc,
         tie_break_direction: SortDirection::Desc,
         limit: 20,
+        sort_key: None,
     })
     .unwrap();
     let hydrated_key = RecordKey::new(format!("GraphqlSoupDocument:{D}")).unwrap();

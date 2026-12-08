@@ -25,6 +25,7 @@ fn query() -> ValidatedIndexQuery {
         sort_direction: SortDirection::Desc,
         tie_break_direction: SortDirection::Desc,
         limit: 1,
+        sort_key: None,
     })
     .unwrap()
 }

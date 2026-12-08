@@ -683,6 +683,15 @@ set-based plan in the same read transaction. No schema change or migration is
 required. This keeps dense Mail pages independent of mailbox size without
 changing results or optimistic visibility.
 
+A query may order by a sort key (`predicate_index::SortKey`) instead of one sort
+fact: a date (a timed instant, or a whole day read at midnight in a UTC offset
+the request names) or the lowest rank of a set of options, with documents that
+lack it last in either direction, then a second sort fact latest first. One
+`i64` packs both (`pack_sort_key`), so reconciliation and live-query windows
+compare it like a sort fact. No index holds the value, so these queries always
+take the set-based plan, which probes each match's facts by primary key, and
+have no keyset continuation.
+
 The fallback SQL materializes Boolean result sets once, but enumerates a universe only
 within the requested profile and partition. Empty predicates do not enumerate
 cached documents. Conjunctions with an indexable positive term filter one scoped

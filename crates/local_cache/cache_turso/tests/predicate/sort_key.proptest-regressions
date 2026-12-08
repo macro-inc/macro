@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 81e8447cb8b6c251c7fcd297502f340633b1396fcc1a25c768431cda3afbe511 # shrinks to all_facts = [Facts { owner: true, instant: Some(0), whole_day: None, updated: None, options: [] }, Facts { owner: true, instant: None, whole_day: Some(0), updated: None, options: [] }], owner_only = false, limit = 5

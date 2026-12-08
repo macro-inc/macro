@@ -113,6 +113,7 @@ fn reference_evaluator_orders_with_stable_tie_breaker_and_limit() {
         sort_direction: SortDirection::Desc,
         tie_break_direction: SortDirection::Desc,
         limit: 2,
+        sort_key: None,
     })
     .unwrap();
     let documents = vec![
@@ -172,6 +173,7 @@ fn deserialization_cannot_bypass_validation() {
         sort_direction: SortDirection::Asc,
         tie_break_direction: SortDirection::Asc,
         limit: 20,
+        sort_key: None,
     })
     .unwrap();
     assert!(query.includes_scope(&profile, &partition));
@@ -224,6 +226,7 @@ fn rejects_empty_ranges_duplicate_partitions_and_duplicate_sort_facts() {
         sort_direction: SortDirection::Asc,
         tie_break_direction: SortDirection::Asc,
         limit: 20,
+        sort_key: None,
     };
     assert_eq!(
         ValidatedIndexQuery::new(query),
@@ -551,4 +554,181 @@ fn derived_sort_facts_are_as_uncertain_as_their_inputs() {
     foreign.mark(&[token("source-ts")]);
     RULE.apply_uncertainty(&Profile::new(token("profile-v2")), &mut foreign);
     assert!(!foreign.affects(&target));
+}
+
+fn date_key(direction: SortDirection, offset: i32) -> SortKey {
+    SortKey {
+        primary: SortKeyPrimary::Date {
+            instant: token("due-instant"),
+            whole_day: token("due-day"),
+            whole_day_offset_minutes: offset,
+        },
+        direction,
+        secondary: token("updated-at"),
+    }
+}
+
+fn sort_key_query(sort_key: SortKey, sort_direction: SortDirection) -> IndexQuery {
+    IndexQuery {
+        profile: Profile::new(token("soup-flat-v1")),
+        partitions: vec![PartitionPredicate {
+            partition: token("document"),
+            predicate: PredicateExpr::All,
+        }],
+        sort_attribute: token("updated-at"),
+        sort_direction,
+        tie_break_direction: SortDirection::Desc,
+        limit: 10,
+        sort_key: Some(sort_key),
+    }
+}
+
+#[test]
+fn sort_key_puts_missing_keys_last_in_both_directions_then_latest_first() {
+    const MINUTE: i64 = 60_000_000;
+    for direction in [SortDirection::Asc, SortDirection::Desc] {
+        let early = pack_sort_key(Some(10), direction, Some(5_000_000));
+        let late = pack_sort_key(Some(20), direction, Some(5_000_000));
+        let missing = pack_sort_key(None, direction, Some(9_000_000));
+        assert_eq!(early < late, direction == SortDirection::Asc);
+        assert!(early.max(late) < missing);
+        // Equal keys: the later secondary first, a missing one last.
+        let newer = pack_sort_key(Some(10), direction, Some(6_000_000));
+        assert!(newer < early);
+        assert!(early < pack_sort_key(Some(10), direction, None));
+        // Out-of-range keys clamp instead of overflowing into another key.
+        assert!(pack_sort_key(Some(i64::MAX), direction, Some(0)) < missing);
+    }
+
+    // A whole day reads as midnight in the viewer's zone: 330 minutes east of
+    // UTC, a day's midnight is 05:30 the previous day in UTC.
+    let key = date_key(SortDirection::Asc, 330);
+    let mut day = document("GraphqlSoupDocument:1", "owner", 0);
+    day.sort_facts.push(IntegerFact {
+        attribute: token("due-day"),
+        value: 0,
+    });
+    let mut timed = document("GraphqlSoupDocument:2", "owner", 0);
+    timed.sort_facts.push(IntegerFact {
+        attribute: token("due-instant"),
+        value: -331 * MINUTE,
+    });
+    assert_eq!(key.primary(&day), Some(-330));
+    assert!(key.value(&timed) < key.value(&day));
+    // A timed value wins over a whole day on the same document.
+    timed.sort_facts.push(IntegerFact {
+        attribute: token("due-day"),
+        value: 0,
+    });
+    assert_eq!(key.primary(&timed), Some(-331));
+}
+
+#[test]
+fn sort_key_rank_is_the_lowest_known_option() {
+    let key = SortKey {
+        primary: SortKeyPrimary::Rank {
+            attribute: token("status"),
+            ranks: vec![
+                SortRank {
+                    value: ExactValue::byte(1),
+                    rank: 4,
+                },
+                SortRank {
+                    value: ExactValue::byte(2),
+                    rank: 3,
+                },
+            ],
+        },
+        direction: SortDirection::Asc,
+        secondary: token("updated-at"),
+    };
+    let mut document = document("GraphqlSoupDocument:1", "owner", 0);
+    assert_eq!(key.primary(&document), None);
+    for value in [1, 2, 9] {
+        document.exact_facts.push(ExactFact {
+            attribute: token("status"),
+            value: ExactValue::byte(value),
+        });
+    }
+    assert_eq!(key.primary(&document), Some(3));
+}
+
+#[test]
+fn sort_key_queries_validate_bounds_and_refuse_a_keyset() {
+    assert!(
+        ValidatedIndexQuery::new(sort_key_query(
+            date_key(SortDirection::Desc, 0),
+            SortDirection::Asc
+        ))
+        .is_ok()
+    );
+    assert_eq!(
+        ValidatedIndexQuery::new(sort_key_query(
+            date_key(SortDirection::Asc, 0),
+            SortDirection::Desc
+        )),
+        Err(ValidationError::SortKey)
+    );
+    assert_eq!(
+        ValidatedIndexQuery::new(sort_key_query(
+            date_key(SortDirection::Asc, MAX_SORT_KEY_OFFSET_MINUTES + 1),
+            SortDirection::Asc
+        )),
+        Err(ValidationError::SortKey)
+    );
+    let duplicate = SortKey {
+        primary: SortKeyPrimary::Rank {
+            attribute: token("status"),
+            ranks: vec![
+                SortRank {
+                    value: ExactValue::byte(1),
+                    rank: 0,
+                },
+                SortRank {
+                    value: ExactValue::byte(1),
+                    rank: 1,
+                },
+            ],
+        },
+        direction: SortDirection::Asc,
+        secondary: token("updated-at"),
+    };
+    assert_eq!(
+        ValidatedIndexQuery::new(sort_key_query(duplicate, SortDirection::Asc)),
+        Err(ValidationError::SortKey)
+    );
+
+    let query = ValidatedIndexQuery::new(sort_key_query(
+        date_key(SortDirection::Asc, 0),
+        SortDirection::Asc,
+    ))
+    .unwrap();
+    assert_eq!(
+        query.after(0, RecordKey::new("GraphqlSoupDocument:1").unwrap()),
+        Err(ValidationError::SortKeyKeyset)
+    );
+    // The sort key's facts are dependencies, so a change to them re-runs a
+    // live query.
+    assert!(query.sorts_by_attribute(&token("due-day")));
+    assert!(!query.sorts_by_attribute(&token("owner")));
+}
+
+#[test]
+fn reference_evaluation_keeps_documents_without_a_key() {
+    let query = ValidatedIndexQuery::new(sort_key_query(
+        date_key(SortDirection::Asc, 0),
+        SortDirection::Asc,
+    ))
+    .unwrap();
+    let mut dated = document("GraphqlSoupDocument:1", "owner", 1_000_000);
+    dated.sort_facts.push(IntegerFact {
+        attribute: token("due-instant"),
+        value: 0,
+    });
+    let undated = document("GraphqlSoupDocument:2", "owner", 2_000_000);
+    let keys = evaluate_reference(&query, &[undated, dated])
+        .into_iter()
+        .map(|hit| hit.record_key.as_str().to_owned())
+        .collect::<Vec<_>>();
+    assert_eq!(keys, ["GraphqlSoupDocument:1", "GraphqlSoupDocument:2"]);
 }

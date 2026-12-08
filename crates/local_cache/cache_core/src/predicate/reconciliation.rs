@@ -100,12 +100,8 @@ fn document_membership(
     if !document.matches(&partition.predicate) {
         return PredicateMembership::NonMatch;
     }
-    match document
-        .sort_facts
-        .iter()
-        .find(|fact| fact.attribute == descriptor.sort_attribute)
-    {
-        Some(fact) => PredicateMembership::Match(fact.value),
+    match query.sort_value(document) {
+        Some(value) => PredicateMembership::Match(value),
         None => PredicateMembership::Unknown,
     }
 }

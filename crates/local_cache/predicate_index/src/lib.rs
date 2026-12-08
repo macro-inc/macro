@@ -10,8 +10,15 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use thiserror::Error;
 
+mod sort_key;
 #[cfg(test)]
 mod test;
+
+pub use sort_key::{
+    MAX_SORT_KEY_OFFSET_MINUTES, MAX_SORT_KEY_RANKS, SORT_KEY_MISSING_PRIMARY,
+    SORT_KEY_PRIMARY_LIMIT, SORT_KEY_SECONDARY_BITS, SORT_KEY_SECONDARY_MAX, SortKey,
+    SortKeyPrimary, SortRank, pack_sort_key,
+};
 
 /// Maximum expression depth accepted by the generic index.
 pub const MAX_EXPRESSION_DEPTH: usize = 64;
@@ -515,6 +522,11 @@ pub struct IndexQuery {
     pub tie_break_direction: SortDirection,
     /// Bounded initial-page size.
     pub limit: u16,
+    /// Order by a value computed from several facts instead of the sort
+    /// attribute alone. Its value already carries the direction:
+    /// `sort_direction` must be ascending.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_key: Option<SortKey>,
 }
 
 /// Validated generic exact-index query.
@@ -536,6 +548,12 @@ impl ValidatedIndexQuery {
         }
         if query.partitions.is_empty() {
             return Err(ValidationError::NoPartitions);
+        }
+        if let Some(sort_key) = &query.sort_key {
+            sort_key.validate()?;
+            if query.sort_direction != SortDirection::Asc {
+                return Err(ValidationError::SortKey);
+            }
         }
         let mut partitions = HashSet::new();
         for partition in &mut query.partitions {
@@ -562,6 +580,9 @@ impl ValidatedIndexQuery {
 
     /// Add an exclusive, direction-aware keyset boundary without changing sort semantics.
     pub fn after(&self, value: i64, key: RecordKey) -> Result<Self, ValidationError> {
+        if self.0.sort_key.is_some() {
+            return Err(ValidationError::SortKeyKeyset);
+        }
         let mut query = self.0.clone();
         for partition in &mut query.partitions {
             partition.predicate = PredicateExpr::And(
@@ -576,6 +597,29 @@ impl ValidatedIndexQuery {
             );
         }
         Self::new(query)
+    }
+
+    /// The value a document sorts by: its sort key's, or its sort fact's;
+    /// none when it has no sort fact.
+    pub fn sort_value(&self, document: &IndexDocument) -> Option<i64> {
+        match &self.0.sort_key {
+            Some(sort_key) => Some(sort_key.value(document)),
+            None => document
+                .sort_facts
+                .iter()
+                .find(|fact| fact.attribute == self.0.sort_attribute)
+                .map(|fact| fact.value),
+        }
+    }
+
+    /// Whether the sort reads this attribute.
+    pub fn sorts_by_attribute(&self, attribute: &Token) -> bool {
+        self.0.sort_attribute == *attribute
+            || self
+                .0
+                .sort_key
+                .as_ref()
+                .is_some_and(|sort_key| sort_key.attributes().contains(&attribute))
     }
 
     /// Whether a row sorts after a keyset boundary, as [`Self::after`] decides.
@@ -611,13 +655,15 @@ impl ValidatedIndexQuery {
         else {
             return false;
         };
-        self.0.sort_attribute == *attribute
-            || expression_depends_on(&candidate.predicate, attribute)
+        self.sorts_by_attribute(attribute) || expression_depends_on(&candidate.predicate, attribute)
     }
 
     /// Collect predicate and sort attributes inspected in one selected partition.
     pub fn dependent_attributes(&self, partition: &Token) -> BTreeSet<Token> {
         let mut attributes = BTreeSet::from([self.0.sort_attribute.clone()]);
+        if let Some(sort_key) = &self.0.sort_key {
+            attributes.extend(sort_key.attributes().into_iter().cloned());
+        }
         if let Some(candidate) = self
             .0
             .partitions
@@ -1003,6 +1049,12 @@ pub enum ValidationError {
     /// A document or patch contains too many distinct attribute names.
     #[error("index document contains too many distinct attributes")]
     DocumentAttributes,
+    /// A sort key is out of bounds or paired with a descending sort.
+    #[error("invalid sort key")]
+    SortKey,
+    /// A keyset boundary was requested for a query ordered by a sort key.
+    #[error("a query ordered by a sort key has no keyset boundary")]
+    SortKeyKeyset,
     /// A document has more than one sort value for an attribute.
     #[error("duplicate sort fact attribute")]
     DuplicateSortFact,
@@ -1043,6 +1095,7 @@ pub fn evaluate_reference(
     query: &ValidatedIndexQuery,
     documents: &[IndexDocument],
 ) -> Vec<ReferenceHit> {
+    let validated = query;
     let query = query.as_query();
     let mut hits = documents
         .iter()
@@ -1055,11 +1108,7 @@ pub fn evaluate_reference(
             if !document.matches(&partition.predicate) {
                 return None;
             }
-            let sort_value = document
-                .sort_facts
-                .iter()
-                .find(|fact| fact.attribute == query.sort_attribute)?
-                .value;
+            let sort_value = validated.sort_value(document)?;
             Some(ReferenceHit {
                 record_key: document.record_key.clone(),
                 sort_value,

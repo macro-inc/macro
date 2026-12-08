@@ -240,6 +240,7 @@ pub fn compile(
             sort_direction: request.direction,
             tie_break_direction: request.direction,
             limit: request.limit,
+            sort_key: None,
         },
     )?))
 }

@@ -12,6 +12,7 @@ fn query(predicate: PredicateExpr) -> ValidatedIndexQuery {
         sort_direction: SortDirection::Asc,
         tie_break_direction: SortDirection::Asc,
         limit: 100,
+        sort_key: None,
     })
     .unwrap()
 }

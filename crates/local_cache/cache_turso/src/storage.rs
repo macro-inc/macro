@@ -3585,17 +3585,29 @@ fn compile_predicate_selection(
         union
     ));
     let hits = compiler.next_name();
-    compiler
-        .parameters
-        .push(text(descriptor.sort_attribute.as_str()));
-    compiler
-        .parameters
-        .push(text(descriptor.sort_attribute.as_str()));
-    // Drive the join from matching IDs and point-probe the sort-fact primary key.
-    // Without both constraints Turso prefers the (attribute, value, document_id)
-    // lookup index using only attribute, rescanning all sort facts for each match.
-    // The composite primary keys are part of the validated storage schema.
-    compiler.ctes.push(crate::sql!("{hits}(record_key, value) AS MATERIALIZED (SELECT d.record_key, s.value FROM {matches} AS m CROSS JOIN index_documents AS d ON m.source = 0 AND d.id = m.document_id CROSS JOIN sort_facts AS s INDEXED BY sqlite_autoindex_sort_facts_1 ON s.document_id = m.document_id AND s.attribute = ? UNION ALL SELECT d.record_key, s.value FROM {matches} AS m CROSS JOIN optimistic_index_documents AS d ON m.source = 1 AND d.id = m.document_id CROSS JOIN optimistic_sort_facts AS s INDEXED BY sqlite_autoindex_optimistic_sort_facts_1 ON s.document_id = m.document_id AND s.attribute = ?)", hits, matches));
+    if let Some(sort_key) = &descriptor.sort_key {
+        let ranks = compiler.next_name();
+        sort_key_sql::push_hits(
+            &mut compiler.ctes,
+            &mut compiler.parameters,
+            &matches,
+            &hits,
+            ranks,
+            sort_key,
+        );
+    } else {
+        compiler
+            .parameters
+            .push(text(descriptor.sort_attribute.as_str()));
+        compiler
+            .parameters
+            .push(text(descriptor.sort_attribute.as_str()));
+        // Drive the join from matching IDs and point-probe the sort-fact primary key.
+        // Without both constraints Turso prefers the (attribute, value, document_id)
+        // lookup index using only attribute, rescanning all sort facts for each match.
+        // The composite primary keys are part of the validated storage schema.
+        compiler.ctes.push(crate::sql!("{hits}(record_key, value) AS MATERIALIZED (SELECT d.record_key, s.value FROM {matches} AS m CROSS JOIN index_documents AS d ON m.source = 0 AND d.id = m.document_id CROSS JOIN sort_facts AS s INDEXED BY sqlite_autoindex_sort_facts_1 ON s.document_id = m.document_id AND s.attribute = ? UNION ALL SELECT d.record_key, s.value FROM {matches} AS m CROSS JOIN optimistic_index_documents AS d ON m.source = 1 AND d.id = m.document_id CROSS JOIN optimistic_sort_facts AS s INDEXED BY sqlite_autoindex_optimistic_sort_facts_1 ON s.document_id = m.document_id AND s.attribute = ?)", hits, matches));
+    }
     compiler
         .parameters
         .push(Value::from_i64(i64::from(descriptor.limit)));
@@ -6387,6 +6399,7 @@ mod queue_salvage;
 mod record_batch;
 mod schema_store;
 mod search;
+mod sort_key_sql;
 mod sync;
 
 #[cfg(all(test, target_arch = "wasm32"))]

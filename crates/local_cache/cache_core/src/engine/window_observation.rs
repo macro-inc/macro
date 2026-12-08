@@ -256,11 +256,7 @@ impl<S: PredicateIndexStorage> Engine<S> {
                     }) {
                         return false;
                     }
-                    let value = document
-                        .sort_facts
-                        .iter()
-                        .find(|fact| fact.attribute == query.sort_attribute)
-                        .map(|fact| fact.value);
+                    let value = window.query.sort_value(document);
                     match (value, &window.boundary) {
                         (Some(value), Some((edge, edge_key))) => {
                             !window.query.sorts_after((value, key), (*edge, edge_key))
@@ -304,11 +300,10 @@ impl<S: PredicateIndexStorage> Engine<S> {
                 .await
                 .map_err(EngineError::Storage)?;
             if let Some(Some(ProjectionState::Complete(document))) = states.first() {
-                boundary = document
-                    .sort_facts
-                    .iter()
-                    .find(|fact| fact.attribute == spec.query.as_query().sort_attribute)
-                    .map(|fact| (fact.value, key.clone()));
+                boundary = spec
+                    .query
+                    .sort_value(document)
+                    .map(|value| (value, key.clone()));
             }
         }
         let id = self.next_window_id();

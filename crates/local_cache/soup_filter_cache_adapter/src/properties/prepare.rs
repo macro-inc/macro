@@ -334,6 +334,7 @@ async fn owners<S: DurableRead>(
             sort_direction: SortDirection::Asc,
             tie_break_direction: SortDirection::Asc,
             limit: 2,
+            sort_key: None,
         })
         .map_err(error)?;
         result.extend(

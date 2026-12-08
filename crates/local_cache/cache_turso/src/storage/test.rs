@@ -2309,6 +2309,7 @@ fn any_state_but_complete_makes_the_scope_incomplete() {
         sort_direction: SortDirection::Desc,
         tie_break_direction: SortDirection::Desc,
         limit: 20,
+        sort_key: None,
     })
     .unwrap();
     let connection = storage.connection();
@@ -2358,6 +2359,7 @@ fn predicate_query_plan_uses_fact_indexes_and_never_scans_record_blobs() {
         sort_direction: SortDirection::Desc,
         tie_break_direction: SortDirection::Desc,
         limit: 20,
+        sort_key: None,
     })
     .unwrap();
     let (sql, parameters) = compile_predicate_sql(&query);

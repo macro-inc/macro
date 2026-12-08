@@ -18,6 +18,7 @@ fn query(
         sort_direction: direction,
         tie_break_direction: tie,
         limit: 20,
+        sort_key: None,
     })
     .unwrap()
 }

@@ -76,6 +76,7 @@ fn fact_joins_use_document_point_lookups_for_both_sources() {
                     sort_direction: SortDirection::Asc,
                     tie_break_direction: SortDirection::Asc,
                     limit: 100,
+                    sort_key: None,
                 })
                 .unwrap();
                 let (sql, parameters) = compile_predicate_selection(&query, &[], true);

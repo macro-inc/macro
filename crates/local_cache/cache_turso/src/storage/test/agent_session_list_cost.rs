@@ -125,6 +125,7 @@ fn agents_list() -> ValidatedIndexQuery {
         sort_direction: SortDirection::Desc,
         tie_break_direction: SortDirection::Desc,
         limit: 100,
+        sort_key: None,
     })
     .unwrap()
 }

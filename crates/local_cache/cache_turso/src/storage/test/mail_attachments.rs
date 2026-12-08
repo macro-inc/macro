@@ -1086,6 +1086,7 @@ fn attachment_query(kind: AttachmentKind) -> ValidatedIndexQuery {
         sort_direction: SortDirection::Desc,
         tie_break_direction: SortDirection::Desc,
         limit: 50,
+        sort_key: None,
     })
     .unwrap()
 }

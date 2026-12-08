@@ -39,6 +39,11 @@ pub(super) fn select(
             compile_predicate_sql(query)
         }
     };
+    // A computed order has no index to walk: only the set-based plan reads it.
+    if query.as_query().sort_key.is_some() {
+        let (sql, parameters) = compile();
+        return driver::query(connection, &sql, parameters);
+    }
     if listed_within_window(connection, query.as_query())? {
         let (sql, parameters) = compile();
         // Turso can refuse the set-based SQL (a residual it flattens past the

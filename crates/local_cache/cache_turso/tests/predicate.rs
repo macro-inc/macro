@@ -2,6 +2,8 @@
 
 #[path = "predicate/reconciliation.rs"]
 mod reconciliation;
+#[path = "predicate/sort_key.rs"]
+mod sort_key;
 
 use cache_core::{
     engine::{BeginOptimisticWrite, Engine},
@@ -80,6 +82,7 @@ fn query() -> ValidatedIndexQuery {
         sort_direction: SortDirection::Desc,
         tie_break_direction: SortDirection::Desc,
         limit: 20,
+        sort_key: None,
     })
     .unwrap()
 }
@@ -271,6 +274,7 @@ fn an_incomplete_document_in_any_queried_partition_makes_the_query_incomplete() 
             sort_direction: SortDirection::Desc,
             tie_break_direction: SortDirection::Desc,
             limit: 20,
+            sort_key: None,
         })
         .unwrap();
         let chat = IndexDocument {

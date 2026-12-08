@@ -196,6 +196,7 @@ fn fused_conjunctions_match_reference_across_sources_scopes_missing_facts_and_ke
                                 sort_direction: direction,
                                 tie_break_direction: tie_direction,
                                 limit: 7,
+                                sort_key: None,
                             })
                             .unwrap();
                             let expected = evaluate_reference(&query, &effective)

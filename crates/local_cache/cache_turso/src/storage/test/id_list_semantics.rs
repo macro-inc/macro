@@ -241,6 +241,7 @@ fn id_lists_answer_the_reference_rows_in_order_across_ties_missing_ids_shadows_a
                                     sort_direction: direction,
                                     tie_break_direction,
                                     limit,
+                                    sort_key: None,
                                 })
                                 .unwrap();
                                 let context = format!(
@@ -332,6 +333,7 @@ fn id_lists_take_the_set_plan_only_when_their_facts_fit_the_first_window() {
                 sort_direction: SortDirection::Desc,
                 tie_break_direction: SortDirection::Desc,
                 limit,
+                sort_key: None,
             })
             .unwrap();
             bounded_selection::listed_within_window(&storage.connection(), query.as_query())
@@ -466,6 +468,7 @@ fn an_id_list_the_set_plan_cannot_prepare_falls_back_to_the_window() {
             sort_direction: SortDirection::Desc,
             tie_break_direction: SortDirection::Desc,
             limit: 1,
+            sort_key: None,
         })
         .unwrap();
         assert!(
@@ -503,6 +506,7 @@ fn a_repeated_id_is_sought_once() {
         sort_direction: SortDirection::Desc,
         tie_break_direction: SortDirection::Desc,
         limit: 10,
+        sort_key: None,
     })
     .unwrap();
     let (sql, _) = compile_predicate_selection(&query, &[], true);
@@ -577,6 +581,7 @@ fn slow_query_templates_carry_no_bound_values() {
                 sort_direction: SortDirection::Desc,
                 tie_break_direction: SortDirection::Desc,
                 limit: 10,
+                sort_key: None,
             })
             .unwrap();
             storage

@@ -628,6 +628,7 @@ fn compile_soup_flat(
         sort_direction: request.direction,
         tie_break_direction: request.direction,
         limit: request.limit,
+        sort_key: None,
     };
 
     let mut query = query;

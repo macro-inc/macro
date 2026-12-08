@@ -40,6 +40,7 @@ fn compound_predicates_materialize_sets_once_instead_of_reexecuting_for_each_joi
             sort_direction: SortDirection::Asc,
             tie_break_direction: SortDirection::Asc,
             limit: 100,
+            sort_key: None,
         })
         .unwrap();
         let (sql, parameters) = compile_predicate_selection(&query, &[], true);
@@ -124,6 +125,7 @@ fn sort_fact_lookups_stay_linear_at_thousands_of_matches() {
                         sort_direction: direction,
                         tie_break_direction: direction,
                         limit: 100,
+                        sort_key: None,
                     })
                     .unwrap();
                     let (sql, parameters) = compile_predicate_selection(&query, &[], true);
@@ -209,6 +211,7 @@ fn exact_alternatives_use_one_lookup_without_widening_nested_boolean_filters() {
                 sort_direction: SortDirection::Asc,
                 tie_break_direction: SortDirection::Asc,
                 limit: 100,
+                sort_key: None,
             })
             .unwrap();
             let (sql, parameters) = compile_predicate_selection(&query, &[], true);

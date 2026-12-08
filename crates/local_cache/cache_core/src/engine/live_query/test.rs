@@ -44,6 +44,7 @@ fn spec() -> LiveQuerySpec {
             sort_direction: SortDirection::Desc,
             tie_break_direction: SortDirection::Desc,
             limit: 20,
+            sort_key: None,
         })
         .unwrap(),
         baseline: vec![],
