@@ -102,15 +102,15 @@ use {
     agent_session_inbound::axum_router::auto_archive::SessionAutoArchiveResponse,
 };
 use {
+    agent_session_inbound::axum_router::project::LinkProjectRequest,
+    agent_session_inbound::axum_router::project::LinkedProjectResponse,
+};
+use {
     agent_session_inbound::axum_router::pull_requests::PullRequestSessionsResponse,
     agent_session_inbound::axum_router::pull_requests::PullRequestUrl,
     agent_session_inbound::axum_router::pull_requests::PullRequestUrls,
     agent_session_inbound::axum_router::pull_requests::PullRequestsSessionsResponse,
     agent_session_inbound::axum_router::pull_requests::SessionPullRequestsResponse,
-};
-use {
-    agent_session_inbound::axum_router::project::LinkProjectRequest,
-    agent_session_inbound::axum_router::project::LinkedProjectResponse,
 };
 use {
     agent_session_inbound::axum_router::task::LinkTaskRequest,

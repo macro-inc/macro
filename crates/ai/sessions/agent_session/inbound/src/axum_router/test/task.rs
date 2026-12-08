@@ -212,9 +212,12 @@ async fn owner_links_a_session_to_a_project_and_others_are_refused() {
         )
     };
 
-    let response = put(OWNER, r#"{"projectId":"0197d5c4-0000-7000-8000-0000000000aa"}"#)
-        .await
-        .unwrap();
+    let response = put(
+        OWNER,
+        r#"{"projectId":"0197d5c4-0000-7000-8000-0000000000aa"}"#,
+    )
+    .await
+    .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let body = axum::body::to_bytes(response.into_body(), 8192)
         .await
@@ -227,13 +230,19 @@ async fn owner_links_a_session_to_a_project_and_others_are_refused() {
         })
     );
 
-    let stranger = put(STRANGER, r#"{"projectId":"0197d5c4-0000-7000-8000-0000000000aa"}"#)
-        .await
-        .unwrap();
+    let stranger = put(
+        STRANGER,
+        r#"{"projectId":"0197d5c4-0000-7000-8000-0000000000aa"}"#,
+    )
+    .await
+    .unwrap();
     assert_eq!(stranger.status(), StatusCode::FORBIDDEN);
 
-    let missing = put(OWNER, r#"{"projectId":"0197d5c4-0000-7000-8000-000000000404"}"#)
-        .await
-        .unwrap();
+    let missing = put(
+        OWNER,
+        r#"{"projectId":"0197d5c4-0000-7000-8000-000000000404"}"#,
+    )
+    .await
+    .unwrap();
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 }

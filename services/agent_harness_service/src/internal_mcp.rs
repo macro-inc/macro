@@ -33,8 +33,7 @@ use {
     agent_session_core::pull_request::SessionPullRequests,
     agent_session_core::session_project::SessionProjects,
     agent_session_core::session_task::SessionTasks, agent_session_inbound::toolset::LinkProject,
-    agent_session_inbound::toolset::LinkTask,
-    agent_session_inbound::toolset::SessionToolContext,
+    agent_session_inbound::toolset::LinkTask, agent_session_inbound::toolset::SessionToolContext,
     agent_session_inbound::toolset::SetPullRequest,
     agent_session_inbound::toolset::TaskPullRequestsTool,
 };

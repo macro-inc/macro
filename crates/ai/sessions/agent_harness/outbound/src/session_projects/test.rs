@@ -15,7 +15,9 @@ fn hidden_and_missing_projects_look_alike() {
         SessionProjectError::ProjectNotFound
     ));
     assert!(matches!(
-        initiative_error(InitiativeError::Internal(rootcause::report!("database down"))),
+        initiative_error(InitiativeError::Internal(rootcause::report!(
+            "database down"
+        ))),
         SessionProjectError::Unavailable(_)
     ));
 }

@@ -141,7 +141,9 @@ pub struct SessionProjectService<Sessions, Links, Directory, Realtime> {
     project_url_base: String,
 }
 
-impl<Sessions, Links, Directory, Realtime> SessionProjectService<Sessions, Links, Directory, Realtime> {
+impl<Sessions, Links, Directory, Realtime>
+    SessionProjectService<Sessions, Links, Directory, Realtime>
+{
     /// Build the service. Project links are `{app_url}/app/initiative/{id}`, the link the app
     /// shares for a project.
     pub fn new(
@@ -197,10 +199,11 @@ where
                     }
                 }
                 let id = facts.id.0.to_string();
-                let mention = mention_utils::serialize::item_mention(&id, &facts.name, PROJECT_MENTION_BLOCK)
-                    .map_err(|error| {
-                        SessionProjectError::Unavailable(rootcause::report!("{error}"))
-                    })?;
+                let mention =
+                    mention_utils::serialize::item_mention(&id, &facts.name, PROJECT_MENTION_BLOCK)
+                        .map_err(|error| {
+                            SessionProjectError::Unavailable(rootcause::report!("{error}"))
+                        })?;
                 Ok(LinkedProject {
                     url: format!("{}/{id}", self.project_url_base),
                     project_id: facts.id.0,

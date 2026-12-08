@@ -126,7 +126,11 @@ impl IntoResponse for SessionProjectApiError {
             }
             SessionProjectError::Unavailable(report) => {
                 tracing::error!(%report, "could not link the session's project");
-                (StatusCode::INTERNAL_SERVER_ERROR, "could not link the project").into_response()
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "could not link the project",
+                )
+                    .into_response()
             }
         }
     }

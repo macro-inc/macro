@@ -170,8 +170,7 @@ impl SessionProjects for FixedProjects {
             Ok(LinkedProject {
                 project_id: uuid::Uuid::nil(),
                 name: "Launch".into(),
-                url: "https://macro.com/app/initiative/00000000-0000-0000-0000-000000000000"
-                    .into(),
+                url: "https://macro.com/app/initiative/00000000-0000-0000-0000-000000000000".into(),
                 mention: "<m-document-mention></m-document-mention>".into(),
             })
         })
@@ -471,7 +470,10 @@ async fn each_harness_gets_only_internal_tools_and_writes_only_its_session() {
             }),
         )
         .await;
-        assert_ne!(linked_project["result"]["isError"], true, "{linked_project}");
+        assert_ne!(
+            linked_project["result"]["isError"], true,
+            "{linked_project}"
+        );
         assert_eq!(
             *projects.linked.lock().unwrap(),
             [(

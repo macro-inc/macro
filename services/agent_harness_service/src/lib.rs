@@ -1074,24 +1074,23 @@ pub async fn run() -> anyhow::Result<()> {
             session_metadata_realtime.clone(),
             service_urls::AppServiceUrl::new()?.as_ref(),
         ));
-    let session_projects: Arc<dyn agent_session_core::session_project::SessionProjects> =
-        Arc::new(
-            agent_session_core::session_project::SessionProjectService::new(
-                session_repo.clone(),
-                session_repo.clone(),
-                agent_harness_outbound::session_projects::InitiativeProjectDirectory::new(
-                    Arc::new(project_core::lookup::InitiativeLookup::new(
-                        project_outbound::PgInitiativeRepo::new(pool.clone()),
-                    )),
-                    tool_context
-                        .document_tool_context
-                        .entity_access_service
-                        .clone(),
-                ),
-                session_metadata_realtime.clone(),
-                service_urls::AppServiceUrl::new()?.as_ref(),
+    let session_projects: Arc<dyn agent_session_core::session_project::SessionProjects> = Arc::new(
+        agent_session_core::session_project::SessionProjectService::new(
+            session_repo.clone(),
+            session_repo.clone(),
+            agent_harness_outbound::session_projects::InitiativeProjectDirectory::new(
+                Arc::new(project_core::lookup::InitiativeLookup::new(
+                    project_outbound::PgInitiativeRepo::new(pool.clone()),
+                )),
+                tool_context
+                    .document_tool_context
+                    .entity_access_service
+                    .clone(),
             ),
-        );
+            session_metadata_realtime.clone(),
+            service_urls::AppServiceUrl::new()?.as_ref(),
+        ),
+    );
     let session_pull_requests: Arc<dyn agent_session_core::pull_request::SessionPullRequests> =
         Arc::new(
             agent_session_core::pull_request::SessionPullRequestService::new(
