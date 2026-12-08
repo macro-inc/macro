@@ -1,0 +1,27 @@
+apps/web/tests/functional/desktop-tabs/fixture.tsx
+  s_c6497c2eed73cd::t_d232e357e2c3b6 1-146
+apps/web/tests/functional/desktop-tabs.spec.ts
+  s_c6497c2eed73cd::t_d232e357e2c3b6 1-78
+apps/web/tests/functional/desktop-tabs/index.html
+  s_c6497c2eed73cd::t_d232e357e2c3b6 1-5
+apps/web/tests/functional/vite.config.ts
+  s_c6497c2eed73cd::t_d232e357e2c3b6 51
+apps/web/src/components/app/tab-layout/tests/tab-layers.test.tsx
+  s_c6497c2eed73cd::t_2b5e7e88471922 356-383
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5764d0b79c37e08bde66d097d6cdb49504efb73d",
+  "prompts": {},
+  "sessions": {
+    "s_c6497c2eed73cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f29fbe23-e97a-462c-8f5a-e8d3e11f9012",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
