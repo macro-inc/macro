@@ -17,7 +17,7 @@ export const tasksTabSearch = {
       .uuid()
       .transform((id) => id.toLowerCase())
       .optional(),
-    layout: z.enum(['list', 'board', 'gantt']).optional(),
+    layout: z.enum(['list', 'board', 'gantt', 'tree']).optional(),
     sort: z
       .enum([
         'updated_at',

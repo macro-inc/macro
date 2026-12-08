@@ -2129,7 +2129,7 @@ async fn real_sdk_company_logo_upload_runs_without_timers() {
     let (_root, service) = setup(Limits::default()).await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move {
+    let mut server = tokio::spawn(async move {
         // 1. Reserve static file upload URL.
         let (mut reserve, _) = listener.accept().await.unwrap();
         let reserve_req = read_request(&mut reserve).await;
@@ -2225,10 +2225,21 @@ export async function main({ macro }) {
             .unwrap(),
     )
     .await;
-    server.await.unwrap();
     let Outcome::Succeeded { value } = outcome else {
+        server.abort();
+        let _ = server.await;
+        service.shutdown().await;
         panic!("expected ExecuteCode logo upload to succeed without timers, got {outcome:?}");
     };
+    match tokio::time::timeout(Duration::from_secs(5), &mut server).await {
+        Ok(result) => result.unwrap(),
+        Err(_) => {
+            server.abort();
+            let _ = server.await;
+            service.shutdown().await;
+            panic!("mock upload server did not finish within 5s");
+        }
+    }
     assert_eq!(
         value,
         serde_json::json!({ "data": { "uploadedId": "logo-1" } })

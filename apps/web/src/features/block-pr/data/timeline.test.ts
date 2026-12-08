@@ -744,6 +744,22 @@ describe('captured review comment context', () => {
     expect(original?.diff.deletionLines).not.toContain('removed\n');
   });
 
+  it('crops each hunk once, so comments on it share one excerpt', () => {
+    const anchor = (id: number, line: number) =>
+      prCommentDiffContext(
+        reviewComment(id, 1, {
+          path: 'src/example.ts',
+          line,
+          diffSide: 'additions',
+        }),
+        diffs
+      )?.diff;
+    const first = anchor(40, 3);
+    expect(first).toBeDefined();
+    expect(anchor(41, 3)).toBe(first);
+    expect(anchor(42, 31)).not.toBe(first);
+  });
+
   it('uses the captured original line with an explicit additions side', () => {
     const context = prCommentDiffContext(
       reviewComment(17, 1, {

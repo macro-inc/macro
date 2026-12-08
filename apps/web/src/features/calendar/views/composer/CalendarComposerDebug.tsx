@@ -23,6 +23,7 @@ import {
 import {
   CalendarCallSummary,
   CallJoinPreview,
+  CallMark,
 } from '../../components/call/CalendarCallPresentation';
 import { EventComposer } from '../../components/composer/EventComposer';
 import {
@@ -33,6 +34,7 @@ import {
 import { PhoneComposerMenuRoot } from '../../components/composer/phone-menu/PhoneComposerMenuRoot';
 import { ComposerRecurrence } from '../../components/composer/recurrence/ComposerRecurrence';
 import { CustomRecurrencePanel } from '../../components/composer/recurrence/CustomRecurrenceDialog';
+import { ComposerRow } from '../../components/composer/rows/ComposerRow';
 import { PhoneCalendarGroup } from '../../components/composer/rows/PhoneCalendarGroup';
 import { PhoneDateGroup } from '../../components/composer/rows/PhoneDateGroup';
 import { PhoneGuestsGroup } from '../../components/composer/rows/PhoneGuestsGroup';
@@ -328,23 +330,27 @@ function JoinPair(props: { viewer: string; accountEmail: string }) {
         Join · {props.viewer} · later (left), starting soon or under way (right)
       </p>
       <div class="grid grid-cols-2 items-start gap-10">
-        <div class="w-105 min-w-0 pl-3">
-          <CalendarCallSummary
-            choice={JOIN_CALL.kind}
-            call={JOIN_CALL}
-            start={START.toISOString()}
-            end={set(START, { hours: 11 }).toISOString()}
-            accountEmail={props.accountEmail}
-          />
+        <div class="w-105 min-w-0">
+          <ComposerRow icon={<CallMark kind={JOIN_CALL.kind} />}>
+            <CalendarCallSummary
+              choice={JOIN_CALL.kind}
+              call={JOIN_CALL}
+              start={START.toISOString()}
+              end={set(START, { hours: 11 }).toISOString()}
+              accountEmail={props.accountEmail}
+            />
+          </ComposerRow>
         </div>
-        <div class="w-105 min-w-0 pl-3">
-          <CalendarCallSummary
-            choice={JOIN_CALL.kind}
-            call={JOIN_CALL}
-            start={addMinutes(now, 5).toISOString()}
-            end={addMinutes(now, 65).toISOString()}
-            accountEmail={props.accountEmail}
-          />
+        <div class="w-105 min-w-0">
+          <ComposerRow icon={<CallMark kind={JOIN_CALL.kind} />}>
+            <CalendarCallSummary
+              choice={JOIN_CALL.kind}
+              call={JOIN_CALL}
+              start={addMinutes(now, 5).toISOString()}
+              end={addMinutes(now, 65).toISOString()}
+              accountEmail={props.accountEmail}
+            />
+          </ComposerRow>
         </div>
       </div>
     </div>

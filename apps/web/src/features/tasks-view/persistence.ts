@@ -94,7 +94,10 @@ const taskStartDateFilterSchema = z.union([
 
 const tasksEntryStateSchemaWithDefaults = z.object({
   version: z.literal(1).default(1),
-  layout: z.enum(['list', 'board', 'gantt']).catch('list').default('list'),
+  layout: z
+    .enum(['list', 'board', 'gantt', 'tree'])
+    .catch('list')
+    .default('list'),
   tab: taskTabSchema.default('my-tasks'),
   search: z.string().default(''),
   groupBy: taskGroupBySchema.default('priority'),
@@ -105,6 +108,7 @@ const tasksEntryStateSchemaWithDefaults = z.object({
   dueDate: taskDueDateFilterSchema.optional().catch(undefined),
   startDate: taskStartDateFilterSchema.optional().catch(undefined),
   collapsedGroupIds: z.array(z.string()).default([]),
+  collapsedTaskIds: z.array(z.string()).default([]),
 });
 
 type TasksEntryState = z.infer<typeof tasksEntryStateSchemaWithDefaults>;
@@ -118,6 +122,7 @@ const DEFAULT_TASKS_ENTRY_STATE = {
   sort: [{ id: 'updated_at' }],
   facets: normalizeFacetSelection(DEFAULT_TASK_FACET_SELECTION),
   collapsedGroupIds: [],
+  collapsedTaskIds: [],
   dueDate: undefined,
   startDate: undefined,
 } satisfies TasksEntryState;
@@ -152,6 +157,7 @@ function selectEntryState(state: TasksViewState): TasksEntryState {
       state.savedViewActive ? DEFAULT_TASK_FACET_SELECTION : state.facets
     ),
     collapsedGroupIds: [...state.collapsedGroupIds],
+    collapsedTaskIds: [...state.collapsedTaskIds],
     dueDate:
       !state.savedViewActive && state.dueDate
         ? { ...state.dueDate }
@@ -189,6 +195,7 @@ function createTasksEntryStorage(options: {
         dueDate: restored.dueDate,
         startDate: restored.startDate,
         collapsedGroupIds: [...restored.collapsedGroupIds],
+        collapsedTaskIds: [...restored.collapsedTaskIds],
       };
     },
     select: selectEntryState,

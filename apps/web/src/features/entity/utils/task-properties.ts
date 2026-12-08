@@ -8,6 +8,12 @@ import {
 } from '@property/utils/task-status';
 import { storedDateInstant } from '@property/utils/whole-day';
 import type { TaskEntityWithProperties } from '../types/entity';
+import {
+  getTaskPropertyByDefinitionId,
+  isEntityReferenceArray,
+} from './task-entity-references';
+
+export { getTaskReferencedEntityIds } from './task-entity-references';
 
 function getTaskDate(
   entity: TaskEntityWithProperties,
@@ -61,36 +67,9 @@ export const getPropertyOptionLabel = (
   return PROPERTY_OPTION_LABELS[optionId];
 };
 
-const getTaskPropertyByDefinitionId = (
-  entity: TaskEntityWithProperties,
-  definitionId: string
-) => {
-  return entity.properties?.find((property) => {
-    return property.definition.id === definitionId;
-  });
-};
-
 const isStringArray = (value: unknown): value is string[] => {
   return (
     Array.isArray(value) && value.every((item) => typeof item === 'string')
-  );
-};
-
-const isEntityReferenceArray = (
-  value: unknown
-): value is Array<{ entity_type: string; entity_id: string }> => {
-  return (
-    Array.isArray(value) &&
-    value.every((item) => {
-      return (
-        typeof item === 'object' &&
-        item !== null &&
-        'entity_type' in item &&
-        'entity_id' in item &&
-        typeof item.entity_type === 'string' &&
-        typeof item.entity_id === 'string'
-      );
-    })
   );
 };
 
@@ -120,27 +99,6 @@ export const getTaskAssigneeIds = (
   return value.value
     .filter((reference) => reference.entity_type === 'USER')
     .map((reference) => reference.entity_id);
-};
-
-/**
- * Ids of the entities a task's entity-reference property points at, e.g.
- * the CRM companies in its Companies property.
- */
-export const getTaskReferencedEntityIds = (
-  entity: TaskEntityWithProperties,
-  propertyDefinitionId: string
-): string[] => {
-  const value = getTaskPropertyByDefinitionId(
-    entity,
-    propertyDefinitionId
-  )?.value;
-  if (
-    value?.type !== 'EntityReference' ||
-    !isEntityReferenceArray(value.value)
-  ) {
-    return [];
-  }
-  return value.value.map((reference) => reference.entity_id);
 };
 
 /**

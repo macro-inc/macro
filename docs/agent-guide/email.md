@@ -1423,15 +1423,24 @@ reply draft to the latest message of a thread in one of the viewer's own
 inboxes (where Forward shows). Desktop: the ghost button at the right of the
 collapsed **Reply…** bar, and the title menu after Ask Macro. Touch: the same
 button where the draft's card would be, at the end of the last message, and the
-title menu; the floating reply row has none. While it writes, the button reads
-**Writing a reply…** with a spinner; the draft then shows through the ordinary
+title menu; the floating reply row has none. Pressing it opens an inline,
+auto-growing instruction field. Enter submits (including an empty instruction),
+Shift+Enter adds a line, and Escape cancels and returns focus to the button.
+While it writes, the row reads **Writing a reply…** with a spinner and the
+instruction in muted quotes; the draft then shows through the ordinary
 draft handling (inline on desktop, the draft's card on touch) with the
-**Drafted by Macro** footer and Rewrite. It is hidden while the latest message
+**Drafted by Macro** footer and Rewrite. Rewrite opens the same instruction row
+under the composer, uses its current text including unsaved edits, and locks
+editing and sending until the whole replacement arrives. It saves through the
+same composer, retaining recipients and attachments. On touch, Rewrite from
+the draft preview opens that draft's composer with its instruction row. Errors
+keep the original text and instruction for Try again. No chat or split opens.
+The Draft reply button is hidden while the latest message
 has any reply draft or a reply is open, and disabled offline. A draft saved
 meanwhile wins: the toast **This thread already has a draft** and that draft
 shows. Failures
 show **Failed to draft a reply** with Try again; an AI usage limit (a chosen
-paid model) shows the usage-limit dialog instead. With **Draft replies to
+paid model) also shows the usage-limit dialog. With **Draft replies to
 Focus emails ahead of time** on (see [Settings](settings.md#email-draft-reply)),
 Focus threads that need a reply get a draft written in the background, shown
 like any other saved reply.

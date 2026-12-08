@@ -196,4 +196,4 @@ F-194	calendar	Forward a calendar event by email	yes	yes	no	provider
 F-195	sync	Cancel a running mail import	yes	no	no	service
 F-196	organise	Unblock a sender	yes	yes	yes	service
 F-197	organise	Report a thread as spam	yes	yes	no	provider
-F-198	ai	Draft a reply to a thread's latest message with Macro, on a click or ahead of time	yes	yes	yes	service
+F-198	ai	Draft a reply with optional instructions, rewrite the current draft inline, or draft ahead of time	yes	yes	yes	service

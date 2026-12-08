@@ -115,6 +115,12 @@ in
         dashboard = dashboard ./apm/service.nix;
       }
     ])
+    (provider "macro-connector" [
+      {
+        name = "connector.json";
+        dashboard = (import ./connector.nix { inherit lib; }).dashboard;
+      }
+    ])
     (provider "macro-errors" [
       {
         name = "error-tracking.json";

@@ -109,16 +109,16 @@ export function DesktopComposerFields(props: {
                     name="guests"
                     disabled={model.formIsDisabled()}
                     title={
-                      model.guests.selected.length
+                      model.guests.shown.length
                         ? t('calendar.guestCount', {
-                            count: model.guests.selected.length,
+                            count: model.guests.shown.length,
                           })
                         : t('calendar.guestSummaryEmpty')
                     }
                     detail={
-                      model.guests.selected.length ? guestDetail() : undefined
+                      model.guests.shown.length ? guestDetail() : undefined
                     }
-                    empty={model.guests.selected.length === 0}
+                    empty={model.guests.shown.length === 0}
                     onOpen={() => openGroup('guests')}
                   />
                 }
