@@ -8,6 +8,7 @@ crates:
 paths:
   - "nix/macro-box/_agent.nix"
   - "nix/macro-box/_desktop-test.nix"
+  - "nix/macro-box/_firecracker-test.nix"
   - "nix/macro-box/_vm-test.nix"
   - "nix/macro-box/files/agent-browser-switch"
   - "nix/macro-box/files/test-desktop-drive.py"
@@ -66,6 +67,8 @@ the desktop and asserts the Chromium window is maximized at 1920 px wide,
 and that a request while the browser runs still restarts it.
 The desktop test searches the upload fixture's cached accessibility
 snapshot so it can find controls beyond the inline tree.
+The Firecracker restore test waits for home setup to finish before
+checking the adapter symlink that setup creates after the mount.
 
 ## Prior art
 
