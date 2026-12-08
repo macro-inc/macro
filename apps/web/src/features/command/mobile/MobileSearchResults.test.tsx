@@ -31,7 +31,11 @@ import {
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { mergeCommandPeople } from '../contact-items';
 import { MobileSearchInput } from './MobileSearchInput';
-import { MobileSearchResults, nameSearch } from './MobileSearchResults';
+import {
+  MobileSearchResults,
+  NAME_SEARCH_DEBOUNCE_MS,
+  nameSearch,
+} from './MobileSearchResults';
 import { SearchState } from './mobileSearchState';
 
 const mocks = vi.hoisted(() => ({
@@ -278,7 +282,19 @@ vi.mock('../queries/mobile-full-text-search', () => {
     },
   };
 });
+/** Sets the query and lets typing pause, so the name results follow it. */
+function searchFor(text: string) {
+  SearchState.setQuery(text);
+  vi.advanceTimersByTime(NAME_SEARCH_DEBOUNCE_MS);
+}
+/** Types into the field and lets typing pause. */
+function typeInto(input: HTMLElement, value: string) {
+  fireEvent.input(input, { target: { value } });
+  vi.advanceTimersByTime(NAME_SEARCH_DEBOUNCE_MS);
+}
 beforeEach(() => {
+  // The name results follow the field once typing pauses.
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   mocks.typedSearch = true;
   mocks.typedSearchFlag = undefined;
   mocks.accountId = () => 'owner';
@@ -352,6 +368,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   SearchState.close();
+  vi.useRealTimers();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -366,7 +383,7 @@ it('offers full text above empty results, only mounts it explicitly, and keeps t
   ));
   const input = screen.getByPlaceholderText('Search…');
   input.focus();
-  fireEvent.input(input, { target: { value: 'teo' } });
+  typeInto(input, 'teo');
   expect(screen.getByText('No results')).toBeTruthy();
   expect(mocks.fullText).not.toHaveBeenCalled();
   fireEvent.click(
@@ -377,7 +394,7 @@ it('offers full text above empty results, only mounts it explicitly, and keeps t
   fireEvent.input(input, { target: { value: 'teo update' } });
   expect(SearchState.mode()).toBe('full-text');
   expect(mocks.fullText).toHaveBeenCalledOnce();
-  fireEvent.input(input, { target: { value: '  ' } });
+  typeInto(input, '  ');
   expect(SearchState.mode()).toBe('name');
   expect(screen.queryByText(/Search full text for/)).toBeNull();
   expect(screen.getByPlaceholderText('Search…')).toBe(input);
@@ -1163,15 +1180,38 @@ it('keeps a covered native search entry independent of a new dock session', () =
 
 it('narrows name results with type: and lists other operators as full text', () => {
   render(() => <MobileSearchResults />);
-  SearchState.setQuery('type:task teo');
+  searchFor('type:task teo');
   expect(mocks.entitySearch.at(-1)).toEqual({
     query: 'teo',
     category: 'tasks',
   });
   expect(screen.getByText(/Search full text for/)).toBeTruthy();
-  SearchState.setQuery('assignee:me teo');
+  searchFor('assignee:me teo');
   expect(mocks.fullText).toHaveBeenCalled();
   expect(screen.queryByText(/Search full text for/)).toBeNull();
+});
+
+it('searches names once typing pauses, not on each keystroke', () => {
+  render(() => (
+    <>
+      <MobileSearchInput />
+      <MobileSearchResults />
+    </>
+  ));
+  const input = screen.getByPlaceholderText('Search…');
+  typeInto(input, 'te');
+  const searched = mocks.entitySearch.length;
+  fireEvent.input(input, { target: { value: 'teo' } });
+  fireEvent.input(input, { target: { value: 'teo u' } });
+  expect(SearchState.query()).toBe('teo u');
+  expect(mocks.entitySearch.slice(searched).map((s) => s.query)).not.toContain(
+    'teo'
+  );
+  vi.advanceTimersByTime(NAME_SEARCH_DEBOUNCE_MS);
+  expect(mocks.entitySearch.at(-1)?.query).toBe('teo u');
+  expect(mocks.entitySearch.slice(searched).map((s) => s.query)).not.toContain(
+    'teo'
+  );
 });
 
 it('picks a category with its pills and searches the words as typed without typed search', () => {
@@ -1180,7 +1220,7 @@ it('picks a category with its pills and searches the words as typed without type
   expect(screen.getByLabelText('Search filters')).toBeTruthy();
   expect(screen.queryByLabelText('Search with')).toBeNull();
 
-  SearchState.setQuery('type:task teo');
+  searchFor('type:task teo');
   expect(mocks.entitySearch.at(-1)).toEqual({
     query: 'type:task teo',
     category: 'all',
@@ -1202,7 +1242,7 @@ it('picks a category with its pills and searches the words as typed without type
 it('searches Channels for #name from the All pill without typed search', () => {
   mocks.typedSearch = false;
   render(() => <MobileSearchResults />);
-  SearchState.setQuery('#battle');
+  searchFor('#battle');
   expect(mocks.entitySearch.at(-1)).toEqual({
     query: 'battle',
     category: 'channels',
@@ -1213,7 +1253,7 @@ it('searches full text the new way when typed search turns on', () => {
   const [typed, setTyped] = createSignal(false);
   mocks.typedSearchFlag = typed;
   render(() => <MobileSearchResults />);
-  SearchState.setQuery('teo');
+  searchFor('teo');
   fireEvent.click(screen.getByText(/Search full text for/));
   expect(mocks.categoryFullText).toHaveBeenCalledTimes(1);
   expect(mocks.fullText).not.toHaveBeenCalled();
@@ -1229,7 +1269,7 @@ it('searches full text with typed search after the Projects pill was picked', ()
   render(() => <MobileSearchResults />);
   fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
   setTyped(true);
-  SearchState.setQuery('teo');
+  searchFor('teo');
   fireEvent.click(screen.getByText(/Search full text for/));
   expect(SearchState.mode()).toBe('full-text');
   expect(mocks.fullText).toHaveBeenCalledTimes(1);
@@ -1560,7 +1600,7 @@ it('lists only documents among the names for type:doc, as the Search view does',
   const [items, setItems] = createSignal<QuickAccessItem[]>([]);
   mocks.items = items;
   render(() => <MobileSearchResults />);
-  SearchState.setQuery('type:doc birds');
+  searchFor('type:doc birds');
   const row = (
     id: string,
     bucket: QuickAccessItem['bucket'],
@@ -1600,7 +1640,7 @@ it('says Loading, not No results, while only rows type:doc leaves out have loade
   mocks.items = items;
   mocks.settling = settling;
   render(() => <MobileSearchResults />);
-  SearchState.setQuery('type:doc birds');
+  searchFor('type:doc birds');
   setItems([
     {
       id: 'folder-1',
@@ -1669,20 +1709,17 @@ it('says a search waits for a word in place of no results, as the Search view do
 
 it("keeps the name results' query readable in the update that ends them", () => {
   render(() => <MobileSearchResults />);
-  SearchState.setQuery('teo');
+  searchFor('teo');
   const query = mocks.entitySearchQuery;
   expect(query?.()).toBe('teo');
   // Operators beside a word list as full text, which ends the name results;
-  // their computations can still read the query in that update.
+  // their computations can still read the query in that update, such as
+  // while the full-text results start.
   let read: unknown;
-  const stop = createRoot((dispose) => {
-    createComputed(() => {
-      if (SearchState.query() === 'assignee:me teo') read = query?.();
-    });
-    return dispose;
+  mocks.fullText.mockImplementation(() => {
+    read = query?.();
   });
-  expect(() => SearchState.setQuery('assignee:me teo')).not.toThrow();
-  stop();
+  expect(() => searchFor('assignee:me teo')).not.toThrow();
   expect(mocks.fullText).toHaveBeenCalled();
   expect(read).toBe('teo');
 });
@@ -1719,7 +1756,7 @@ it.each([
     ));
     const input = screen.getByPlaceholderText('Search…');
     input.focus();
-    fireEvent.input(input, { target: { value: 'teo' } });
+    typeInto(input, 'teo');
     const query = mocks.entitySearchQuery;
     const errors: unknown[] = [];
     const onError = (event: ErrorEvent) => {

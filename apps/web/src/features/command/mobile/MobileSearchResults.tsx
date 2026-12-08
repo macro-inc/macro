@@ -33,6 +33,7 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { toast } from '@core/component/Toast/Toast';
 import type { Bucket, QuickAccessItem } from '@core/context/quickAccess';
 import { useIsAuthenticated, useUserId } from '@core/context/user';
+import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
 import { isTransientRequestError } from '@core/util/request-error';
@@ -144,6 +145,11 @@ export function channelNameSearch(search: NameSearch): NameSearch {
   const name = channelNameQuery(search.query);
   return name === undefined ? search : { query: name, category: 'channels' };
 }
+
+/** How long typing pauses before the name results follow the field. Ranking
+ * and listing them, and the cache and contact reads they start, cost more
+ * than a keystroke can carry on a phone, so the field echoes each key first. */
+export const NAME_SEARCH_DEBOUNCE_MS = 100;
 
 const NAME_ROW_WIDTHS: readonly SkeletonWidth[] = [
   '3/5',
@@ -641,11 +647,17 @@ export function MobileSearchResults() {
     createTagOptions(),
     session.query
   );
+  // The name search reads the text, with the bindings its tokens hold, once
+  // typing pauses.
+  const settled = debouncedDependent(
+    () => ({ query: session.query(), bindings: session.bindings() }),
+    NAME_SEARCH_DEBOUNCE_MS
+  );
   // A tag or channel name typed across words reads whole once it's known.
   const parts = createMemo(() =>
     searchQueryParts(
-      session.query(),
-      session.bindings(),
+      settled().query,
+      settled().bindings,
       undefined,
       searchOperatorKnownNames(operatorLookup())
     )
@@ -656,7 +668,7 @@ export function MobileSearchResults() {
     typedSearch()
       ? nameSearch(parts())
       : channelNameSearch({
-          query: session.query(),
+          query: settled().query,
           category: session.category(),
         })
   );
