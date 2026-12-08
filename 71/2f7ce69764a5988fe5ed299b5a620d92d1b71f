@@ -1,0 +1,19 @@
+crates/databases/crm/outbound/AGENTS.md
+  s_14d0c5c20baba4::t_e4a9cac029fe05 7,11-13,17,29,32,36,46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "712f7ce69764a5988fe5ed299b5a620d92d1b71f",
+  "prompts": {},
+  "sessions": {
+    "s_14d0c5c20baba4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "330f54b9-451b-4902-862b-c27b6b3b7478",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
