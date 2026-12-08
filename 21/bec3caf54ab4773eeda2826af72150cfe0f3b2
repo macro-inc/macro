@@ -1,0 +1,19 @@
+apps/web/src/lib/core/component/AI/constant/model-channels.macrod.test.ts
+  s_ec78ebbeaf507a::t_6534df7ec1d179 54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "21bec3caf54ab4773eeda2826af72150cfe0f3b2",
+  "prompts": {},
+  "sessions": {
+    "s_ec78ebbeaf507a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58ef3185-f8df-419f-bfdf-d1df8ef992ac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
