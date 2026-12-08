@@ -467,3 +467,186 @@ async fn received_cap_long_thread_fallbacks_match_reference(pool: PgPool) -> any
     );
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn sent_cap_fallback_stage10_handoff_and_precedence_match_reference(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (_repo, team, link) = setup(&pool).await?;
+    consent_to_mailbox(&pool, team, link).await?;
+    sqlx::query!(
+        "INSERT INTO crm_blocked_domains (team_id, domain) VALUES ($1, 'blocked.example')",
+        team
+    )
+    .execute(&pool)
+    .await?;
+    let blocker = insert_contact_with_id(&pool, fixed_uuid(700), link, "x@blocked.example").await?;
+
+    // (a) 40 blocked sent messages + 0 eligible sent + 2 eligible received:
+    // Stage 0 misses -> Stage 10 finds no eligible sent -> hands off to Stage 2
+    // capped received scan.
+    let handoff = insert_contact_with_id(&pool, fixed_uuid(701), link, "s10a@cap.example").await?;
+    seed_bulk_blocked_sent_messages(&pool, link, handoff, blocker, 40, at(1)).await?;
+    let recv_first = fixed_uuid(702);
+    let recv_last = fixed_uuid(703);
+    insert_message_row(
+        &pool,
+        recv_first,
+        fixed_uuid(704),
+        link,
+        Some(handoff),
+        MsgTime::Internal(at(5)),
+        false,
+    )
+    .await?;
+    insert_message_row(
+        &pool,
+        recv_last,
+        fixed_uuid(705),
+        link,
+        Some(handoff),
+        MsgTime::Internal(at(8)),
+        false,
+    )
+    .await?;
+    let w_handoff = scan_witnesses(&pool, team, link, "s10a@cap.example").await?;
+    assert_eq!(
+        (
+            w_handoff.first_at,
+            w_handoff.first_message_id,
+            w_handoff.is_sent,
+            w_handoff.last_at,
+            w_handoff.last_message_id,
+            w_handoff.last_is_sent,
+        ),
+        (
+            Some(at(5)),
+            Some(recv_first),
+            Some(false),
+            Some(at(8)),
+            Some(recv_last),
+            Some(false),
+        )
+    );
+
+    // (b) 40 blocked sent + eligible sent #41 + earlier eligible received +
+    // later eligible received: Stage 10 picks sent #41 (sent-first beats the
+    // earlier received message) without scanning earliest received, while
+    // Stage 4 still picks the later received message for last_at.
+    let sent_wins =
+        insert_contact_with_id(&pool, fixed_uuid(710), link, "s10b@cap.example").await?;
+    seed_bulk_blocked_sent_messages(&pool, link, sent_wins, blocker, 40, at(1)).await?;
+    let elig_sent = fixed_uuid(711);
+    insert_message_row(
+        &pool,
+        elig_sent,
+        fixed_uuid(712),
+        link,
+        None,
+        MsgTime::Internal(at(6)),
+        true,
+    )
+    .await?;
+    add_recipient_id(&pool, elig_sent, sent_wins).await?;
+    let earlier_recv = fixed_uuid(713);
+    insert_message_row(
+        &pool,
+        earlier_recv,
+        fixed_uuid(714),
+        link,
+        Some(sent_wins),
+        MsgTime::Internal(at(2)),
+        false,
+    )
+    .await?;
+    let later_recv = fixed_uuid(715);
+    insert_message_row(
+        &pool,
+        later_recv,
+        fixed_uuid(716),
+        link,
+        Some(sent_wins),
+        MsgTime::Internal(at(9)),
+        false,
+    )
+    .await?;
+    let w_sent = scan_witnesses(&pool, team, link, "s10b@cap.example").await?;
+    assert_eq!(
+        (
+            w_sent.first_at,
+            w_sent.first_message_id,
+            w_sent.is_sent,
+            w_sent.last_at,
+            w_sent.last_message_id,
+            w_sent.last_is_sent,
+        ),
+        (
+            Some(at(6)),
+            Some(elig_sent),
+            Some(true),
+            Some(at(9)),
+            Some(later_recv),
+            Some(false),
+        )
+    );
+
+    // (c) Large contact (> 200 recipient rows) hitting Stage 0 -> Stage 10 ->
+    // Stage 2 -> Stage 12 where an otherwise eligible received thread also has
+    // a provider_missing sent message: Stage 12's sent-thread anti-join must
+    // ignore provider_missing sent rows and still return the eligible received
+    // message.
+    let pm_contact =
+        insert_contact_with_id(&pool, fixed_uuid(720), link, "s10c@cap.example").await?;
+    seed_bulk_blocked_sent_messages(&pool, link, pm_contact, blocker, 210, at(1)).await?;
+    seed_blocked_received_thread(&pool, link, pm_contact, blocker, 40, at(2)).await?;
+    let pm_sent_msg = fixed_uuid(721);
+    let shared_elig_thread = fixed_uuid(722);
+    let elig_recv_msg = fixed_uuid(723);
+    insert_message_row(
+        &pool,
+        pm_sent_msg,
+        shared_elig_thread,
+        link,
+        None,
+        MsgTime::Internal(at(5)),
+        true,
+    )
+    .await?;
+    add_recipient_id(&pool, pm_sent_msg, pm_contact).await?;
+    sqlx::query!(
+        r#"UPDATE email_messages SET mailbox_state = '{"provider_missing":true}'::jsonb WHERE id = $1"#,
+        pm_sent_msg
+    )
+    .execute(&pool)
+    .await?;
+    insert_message_row(
+        &pool,
+        elig_recv_msg,
+        shared_elig_thread,
+        link,
+        Some(pm_contact),
+        MsgTime::Internal(at(7)),
+        false,
+    )
+    .await?;
+    let w_pm = scan_witnesses(&pool, team, link, "s10c@cap.example").await?;
+    assert_eq!(
+        (
+            w_pm.first_at,
+            w_pm.first_message_id,
+            w_pm.is_sent,
+            w_pm.last_at,
+            w_pm.last_message_id,
+            w_pm.last_is_sent,
+        ),
+        (
+            Some(at(7)),
+            Some(elig_recv_msg),
+            Some(false),
+            Some(at(7)),
+            Some(elig_recv_msg),
+            Some(false),
+        )
+    );
+    Ok(())
+}

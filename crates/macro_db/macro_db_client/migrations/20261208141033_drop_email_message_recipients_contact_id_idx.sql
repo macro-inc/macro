@@ -8,9 +8,11 @@
 -- redundant index on every recipient write.
 --
 -- Must stay a single statement: sqlx sends no-transaction migrations as one
--- simple-query batch, and CONCURRENTLY cannot run inside a transaction. No IF
--- EXISTS: if an interrupted drop leaves an INVALID index, inspect with
+-- simple-query batch, and CONCURRENTLY cannot run inside a transaction. IF
+-- EXISTS makes retries idempotent if the drop commits before sqlx records the
+-- migration (or after manual cleanup of an interrupted drop). An interrupted
+-- drop leaves an INVALID index that still exists, so retrying DROP INDEX
+-- CONCURRENTLY IF EXISTS completes the drop. Inspect with
 --   SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;
--- and complete the drop with DROP INDEX CONCURRENTLY before running this again.
 -- Rollback: CREATE INDEX CONCURRENTLY idx_email_message_recipients_contact_id ON email_message_recipients (contact_id);
-DROP INDEX CONCURRENTLY idx_email_message_recipients_contact_id;
+DROP INDEX CONCURRENTLY IF EXISTS idx_email_message_recipients_contact_id;
