@@ -1,3 +1,4 @@
+mod crm_multi_inbox;
 mod task_dependencies;
 use super::MACRO_DB_MIGRATIONS;
 use sqlx::{PgPool, migrate::Migrator};
