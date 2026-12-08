@@ -54,7 +54,9 @@ export function EntityIcon(props: EntityIconProps) {
         <CoreEntityIcon
           targetType={iconType()}
           appearance={
-            supportsEntityAppearance(props.entity)
+            supportsEntityAppearance(props.entity) ||
+            (props.entity.type === 'project' &&
+              Boolean(props.entity.initiativeId))
               ? props.entity.appearance
               : undefined
           }

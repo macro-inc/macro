@@ -43,6 +43,22 @@ export type EntityCreation = {
   openComposer: () => void;
 };
 
+/**
+ * An Assignees picker's Agents section: the listed agents leave the people
+ * list for a section of their own after it, headed by a note on what
+ * assigning one does.
+ */
+export type AgentSectionConfig = {
+  /** What an agent's row says beside its name. */
+  hint: (id: string) => string | undefined;
+  /** A row that sets up a new agent, for someone with none of their own. */
+  create?: Accessor<{ label: string; open: () => void } | undefined>;
+  /** Highlight the first agent when the picker opens. */
+  startAtAgents?: boolean;
+  /** List the agents alone: no People section, and a search finds agents. */
+  only?: boolean;
+};
+
 export type EntitySelectorConfig = {
   isMultiSelect: boolean;
   placeholder: string;
@@ -86,4 +102,6 @@ export type EntitySelectorConfig = {
   initialSearch?: string;
   /** Offers to create an entity at the end of the list. */
   creation?: EntityCreation;
+  /** Lists agents in their own section; see `AgentSectionConfig`. */
+  agents?: AgentSectionConfig;
 };

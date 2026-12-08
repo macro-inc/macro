@@ -26,6 +26,10 @@ property values are `crates/databases/properties`. Layers: [`core`](core/AGENTS.
   shared folders without adding access.
 - `ProjectLifecycleReads` answers existence and trash facts independent of
   viewer permissions; never use it to authorize.
+- Backing folders (`"Project".initiative_id IS NOT NULL`) reject direct
+  trash/purge/duplicate (lifecycle flows through `initiative`), sync rename and
+  reparent with cycle checks, and respect `entity_access_inheritance_override`
+  during grant propagation and moves.
 
 ## Checks
 

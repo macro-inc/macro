@@ -122,33 +122,141 @@ fn all_allowlisted_human_events_normalize_to_minimal_context() {
     }
 }
 
+const ASKER: &str = "macro|asker@example.com";
+
+/// Every channel and document trigger, with the field naming who acted.
+const AUTHORED: [(&str, &str); 7] = [
+    ("document.created", "actor"),
+    ("document.updated", "actor"),
+    ("document.deleted", "actor"),
+    ("channel.created", "actor"),
+    ("channel.message_posted", "sender"),
+    ("channel.mentioned", "sender"),
+    ("channel.message_attachment_created", "actor"),
+];
+
 #[test]
-fn explicit_bots_never_fall_back_to_human_owner_actor_or_subject() {
-    for (name, field) in [
-        ("document.created", "actor"),
-        ("document.updated", "actor"),
-        ("channel.created", "actor"),
-        ("channel.message_posted", "sender"),
-        ("channel.mentioned", "sender"),
-        ("channel.message_patched", "actor"),
-        ("channel.message_attachment_created", "actor"),
-    ] {
-        for delegated in [false, true] {
+fn agent_and_bot_changes_start_routines_like_a_persons() {
+    // An autonomous bot, an agent working for someone, and one working for
+    // the person who owns the routine: normalization takes them all, and
+    // admission decides per routine.
+    for (name, field) in AUTHORED {
+        for for_whom in [None, Some(ASKER), Some(HUMAN)] {
             let mut data = metadata();
             data[field] = json!(BOT);
-            if delegated {
-                data["on_behalf_of"] = json!(HUMAN);
+            if let Some(user) = for_whom {
+                data["on_behalf_of"] = json!(user);
+                data["triggered_by"] = json!(user);
             }
+            let event = incoming(name, data);
+            assert_eq!(
+                event.normalize().map(|event| event.event_name().as_str()),
+                Ok(name),
+                "{name} by a bot for {for_whom:?}"
+            );
+            assert!(event.automated(), "{name}");
+            assert_eq!(event.agent_acting_for(), for_whom, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_persons_change_is_not_automated_and_no_agents() {
+    for (name, _) in AUTHORED {
+        let event = incoming(name, metadata());
+        assert!(event.normalize().is_ok(), "{name}");
+        assert!(!event.automated(), "{name}");
+        assert_eq!(event.agent_acting_for(), None, "{name}");
+    }
+}
+
+#[test]
+fn guests_and_call_participants_start_no_routine() {
+    for sender in [
+        "guest|01900000-0000-7000-8000-000000000005",
+        "participant:01900000-0000-7000-8000-000000000005",
+    ] {
+        for (name, field) in [
+            ("channel.message_posted", "sender"),
+            ("channel.mentioned", "sender"),
+            ("channel.message_patched", "actor"),
+            ("channel.message_attachment_created", "actor"),
+        ] {
+            let mut data = metadata();
+            data[field] = json!(sender);
             assert_eq!(
                 incoming(name, data).normalize(),
-                Err(EventRejection::UnsafeAttribution)
+                Err(EventRejection::UnsafeAttribution),
+                "{name} by {sender}"
             );
         }
     }
 }
 
 #[test]
-fn missing_creation_attribution_and_delegation_are_not_human_authorship() {
+fn an_agents_silent_post_waits_for_its_finished_reply() {
+    // A "thinking…" placeholder, or a step posted as the agent works.
+    let mut data = metadata();
+    data["sender"] = json!(BOT);
+    data["silent"] = json!(true);
+    assert_eq!(
+        incoming("channel.message_posted", data.clone()).normalize(),
+        Err(EventRejection::UnsupportedEvent)
+    );
+    // A person's silent post is still their post.
+    data["sender"] = json!(HUMAN);
+    assert!(incoming("channel.message_posted", data).normalize().is_ok());
+}
+
+#[test]
+fn an_agents_finished_reply_is_a_new_post() {
+    let mut reply = metadata();
+    reply["sender"] = json!(BOT);
+    reply["triggered_by"] = json!(ASKER);
+    reply["parent"] = json!({"type": "channel", "id": ENTITY_ID});
+    reply["root_id"] = reply["message_id"].clone();
+    let mut data = metadata();
+    data["actor"] = json!(BOT);
+    data["completed_reply"] = reply;
+    let event = incoming("channel.message_patched", data.clone());
+    let normalized = event.normalize().unwrap();
+    assert_eq!(normalized.event_name(), EventName::ChannelMessagePosted);
+    assert_eq!(normalized.message_id().unwrap().to_string(), OTHER_ID);
+    assert!(event.automated());
+    assert_eq!(event.agent_acting_for(), Some(ASKER));
+
+    // The agent rewriting its reply as it works is no edit of note.
+    data.as_object_mut().unwrap().remove("completed_reply");
+    assert_eq!(
+        incoming("channel.message_patched", data).normalize(),
+        Err(EventRejection::UnsupportedEvent)
+    );
+}
+
+#[test]
+fn a_bots_mention_from_a_producer_without_triggered_by_is_admitted() {
+    // Facts published before `triggered_by` was carried have no such key.
+    let mut data = metadata();
+    data["sender"] = json!(BOT);
+    data.as_object_mut().unwrap().remove("triggered_by");
+    let event = incoming("channel.mentioned", data);
+    assert!(event.normalize().is_ok());
+    assert_eq!(event.agent_acting_for(), None);
+}
+
+#[test]
+fn a_persons_triggered_by_names_no_agent() {
+    // Only a bot's post is made for someone.
+    let mut data = metadata();
+    data["triggered_by"] = json!(ASKER);
+    let event = incoming("channel.message_posted", data);
+    assert!(event.normalize().is_ok());
+    assert_eq!(event.agent_acting_for(), None);
+    assert!(!event.automated());
+}
+
+#[test]
+fn missing_creation_attribution_starts_nothing() {
     let mut data = metadata();
     data.as_object_mut().unwrap().remove("actor");
     assert_eq!(
@@ -160,37 +268,25 @@ fn missing_creation_attribution_and_delegation_are_not_human_authorship() {
             .normalize()
             .is_ok()
     );
-    data["on_behalf_of"] = json!(HUMAN);
-    assert_eq!(
-        incoming("document.updated", data).normalize(),
-        Err(EventRejection::UnsafeAttribution)
-    );
-    for name in ["document.created", "document.updated", "channel.created"] {
-        let mut data = metadata();
-        data["on_behalf_of"] = json!(HUMAN);
-        assert_eq!(
-            incoming(name, data).normalize(),
-            Err(EventRejection::UnsafeAttribution)
-        );
+    // An agent's change with only the person it worked for.
+    data["on_behalf_of"] = json!(ASKER);
+    for name in ["document.created", "document.updated"] {
+        let event = incoming(name, data.clone());
+        assert!(event.normalize().is_ok(), "{name}");
+        assert_eq!(event.agent_acting_for(), Some(ASKER));
     }
-    let mut data = metadata();
-    data["triggered_by"] = json!(HUMAN);
-    assert_eq!(
-        incoming("channel.message_posted", data).normalize(),
-        Err(EventRejection::UnsafeAttribution)
-    );
 }
 
 #[test]
-fn a_message_a_routine_posted_as_its_owner_starts_no_routine() {
+fn a_routines_writes_normalize_and_are_automated() {
     // Posted by a person, with no agent attribution: a routine operating as
-    // its owner. Only the routine stamp on the event tells it apart.
+    // its owner. Only the routine stamp on the event tells it apart, and
+    // admission keeps it from starting that routine.
     let mut posted = incoming("channel.message_posted", metadata());
-    assert!(posted.normalize().is_ok());
-
     posted.routine_id = Some(Uuid::from_u128(5));
-
-    assert_eq!(posted.normalize(), Err(EventRejection::RoutineWrite));
+    assert!(posted.normalize().is_ok());
+    assert!(posted.automated());
+    assert_eq!(posted.agent_acting_for(), None);
 }
 
 #[test]
@@ -510,8 +606,11 @@ fn document_lifecycle_distinguishes_tasks() {
     );
     data["actor"] = json!(BOT);
     assert_eq!(
-        incoming("document.created", data).normalize(),
-        Err(EventRejection::UnsafeAttribution)
+        incoming("document.created", data)
+            .normalize()
+            .unwrap()
+            .event_name(),
+        EventName::TaskCreated
     );
 }
 
@@ -554,7 +653,7 @@ fn task_changes_match_specific_and_any_property_selectors() {
 }
 
 #[test]
-fn property_changes_ignore_other_entities_noops_and_bot_writes() {
+fn property_changes_ignore_other_entities_and_noops_but_take_bot_writes() {
     let original = property_metadata();
     for kind in ["DOCUMENT", "PROJECT", "INITIATIVE", "THREAD"] {
         let mut data = original.clone();
@@ -572,11 +671,20 @@ fn property_changes_ignore_other_entities_noops_and_bot_writes() {
     );
     for field in ["actor", "on_behalf_of"] {
         let mut data = original.clone();
-        data[field] = json!(if field == "actor" { BOT } else { HUMAN });
-        assert_eq!(
-            property_event("entity_property.updated", data).normalize(),
-            Err(EventRejection::UnsafeAttribution)
-        );
+        data[field] = json!(if field == "actor" { BOT } else { ASKER });
+        for source in [
+            "entity_property.updated",
+            "entity_property.deleted",
+            "entity_properties.cleared",
+        ] {
+            let event = property_event(source, data.clone());
+            assert!(event.normalize().is_ok(), "{source} {field}");
+            assert!(event.automated(), "{source} {field}");
+            assert_eq!(
+                event.agent_acting_for(),
+                (field == "on_behalf_of").then_some(ASKER)
+            );
+        }
     }
 }
 
@@ -637,17 +745,25 @@ fn a_github_source_only_opens_status_changes() {
 }
 
 #[test]
-fn a_source_does_not_admit_a_change_made_by_a_bot_or_for_someone_else() {
-    for (field, value) in [("actor", BOT), ("on_behalf_of", HUMAN)] {
+fn a_github_status_change_by_an_agent_still_counts_but_not_a_guests() {
+    for (field, value) in [("actor", BOT), ("on_behalf_of", ASKER)] {
         let mut data = unattributed_status_change();
         data["source"] = github_source();
         data[field] = json!(value);
 
-        assert_eq!(
-            property_event("entity_property.updated", data).normalize(),
-            Err(EventRejection::UnsafeAttribution)
+        assert!(
+            property_event("entity_property.updated", data)
+                .normalize()
+                .is_ok()
         );
     }
+    let mut data = unattributed_status_change();
+    data["source"] = github_source();
+    data["actor"] = json!("guest|01900000-0000-7000-8000-000000000005");
+    assert_eq!(
+        property_event("entity_property.updated", data).normalize(),
+        Err(EventRejection::UnsafeAttribution)
+    );
 }
 
 #[test]

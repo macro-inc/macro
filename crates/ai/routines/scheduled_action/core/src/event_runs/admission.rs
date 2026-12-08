@@ -15,6 +15,7 @@ pub struct EventAdmissionService<R, A, D> {
     access: Arc<A>,
     delegates: Arc<D>,
     page_size: PageSize,
+    budget: AutomatedRunBudget,
 }
 
 impl<R, A, D> EventAdmissionService<R, A, D> {
@@ -24,8 +25,37 @@ impl<R, A, D> EventAdmissionService<R, A, D> {
             access,
             delegates,
             page_size,
+            budget: AutomatedRunBudget::DEFAULT,
         }
     }
+
+    /// Replace the automated run budget (tests use a small one).
+    #[must_use]
+    pub fn with_automated_budget(mut self, budget: AutomatedRunBudget) -> Self {
+        self.budget = budget;
+        self
+    }
+}
+
+/// The loop guard between routines. A change an agent, a bot or a routine made
+/// (`IncomingEvent::automated`) starts a routine only while that routine has
+/// had fewer than `runs` runs for events published in the last `window`,
+/// whatever started them. Routines and agents that set each other off (A's
+/// agent posts where B listens, B's agent edits what A watches) run down to
+/// this rate and stop; a person's change always starts the routine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AutomatedRunBudget {
+    pub runs: u16,
+    pub window: chrono::Duration,
+}
+
+impl AutomatedRunBudget {
+    /// 20 runs an hour: well above what one person's work or a channel's agents
+    /// set off, well below a cycle running unattended.
+    pub const DEFAULT: Self = Self {
+        runs: 20,
+        window: chrono::Duration::hours(1),
+    };
 }
 
 /// Who an event is for. A received email is also for whoever its inbox is
@@ -74,6 +104,10 @@ enum CandidateOutcome {
     FilteredOut,
     /// Its filters would take the event but for the inboxes they pick.
     OutsideInboxes,
+    /// Its own run made the change, or an agent working for its owner did.
+    OwnWrite,
+    /// An automated change, and the routine used its automated run budget.
+    OverBudget,
     /// Disabled, not for its owner, not theirs to see, or already admitted.
     Skipped,
 }
@@ -119,11 +153,27 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
         if !audience.includes(owner, self.delegates.as_ref()).await? {
             return Ok(CandidateOutcome::Skipped);
         }
+        let incoming = audience.incoming;
+        if incoming.routine_id == Some(configuration.action_id)
+            || incoming.agent_acting_for() == Some(owner.as_ref())
+        {
+            return Ok(CandidateOutcome::OwnWrite);
+        }
         let Some(access) = self.access.authorize(owner, event).await? else {
             return Ok(CandidateOutcome::Skipped);
         };
         if AuthorizedEventRun::prepare(pending, &configuration, access).is_err() {
             return Ok(CandidateOutcome::Skipped);
+        }
+        if incoming.automated() {
+            let since = Utc::now() - self.budget.window;
+            let recent = self
+                .repository
+                .recent_admissions(configuration.action_id, since, self.budget.runs)
+                .await?;
+            if recent >= self.budget.runs {
+                return Ok(CandidateOutcome::OverBudget);
+            }
         }
         let admitted = self
             .repository
@@ -146,7 +196,10 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates> EventInges
 {
     // Counts only: an event's routines and owners are never span fields.
     // `filtered_out` counts every routine its filters turned away, and
-    // `outside_inboxes` those of them only their picked inboxes did. A failure
+    // `outside_inboxes` those of them only their picked inboxes did.
+    // `own_writes` counts routines the event came from (their own run, or an
+    // agent working for their owner) and `over_budget` those that used their
+    // automated run budget (`AutomatedRunBudget`). A failure
     // marks the span as an error without its report, which can carry payloads
     // or database values (the Kafka consumer withholds it for the same reason).
     #[tracing::instrument(
@@ -156,6 +209,9 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates> EventInges
             candidates = tracing::field::Empty,
             filtered_out = tracing::field::Empty,
             outside_inboxes = tracing::field::Empty,
+            own_writes = tracing::field::Empty,
+            over_budget = tracing::field::Empty,
+            automated = tracing::field::Empty,
             inserted = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
         )
@@ -185,6 +241,9 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
         let mut candidates_seen = 0_usize;
         let mut filtered_out = 0_usize;
         let mut outside_inboxes = 0_usize;
+        let mut own_writes = 0_usize;
+        let mut over_budget = 0_usize;
+        tracing::Span::current().record("automated", incoming.automated());
         loop {
             let candidates = self
                 .repository
@@ -198,6 +257,8 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
                 span.record("candidates", candidates_seen);
                 span.record("filtered_out", filtered_out + outside_inboxes);
                 span.record("outside_inboxes", outside_inboxes);
+                span.record("own_writes", own_writes);
+                span.record("over_budget", over_budget);
                 span.record("inserted", inserted);
                 return Ok(EventIngestionResult::Admitted { inserted });
             };
@@ -220,6 +281,8 @@ impl<R: EventRunRepository, A: CurrentOwnerAccess, D: InboxDelegates>
                     CandidateOutcome::Admitted => inserted += 1,
                     CandidateOutcome::FilteredOut => filtered_out += 1,
                     CandidateOutcome::OutsideInboxes => outside_inboxes += 1,
+                    CandidateOutcome::OwnWrite => own_writes += 1,
+                    CandidateOutcome::OverBudget => over_budget += 1,
                     CandidateOutcome::Skipped => {}
                 }
             }

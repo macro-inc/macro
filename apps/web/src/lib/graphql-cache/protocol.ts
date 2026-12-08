@@ -876,6 +876,14 @@ export type InitialMutationClaim =
 export type EnqueueOptimisticMutationResult = OptimisticWriteResult & {
   upsertKind: MutationUpsertKind;
   initialClaim: InitialMutationClaim;
+  /** New hosts capture this before a newly inserted Trash installs its layer. */
+  emailTrashRestore?: EmailTrashRestoreSnapshot;
+};
+
+/** Complete, bounded email preimages captured under the enqueue owner lock. */
+export type EmailTrashRestoreSnapshot = {
+  generation: string;
+  records: SelectedRecordByKeyWire[];
 };
 
 /** Identifies the queue attempt allowed to settle a transaction. */
