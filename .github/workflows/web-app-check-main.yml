@@ -120,6 +120,8 @@ jobs:
               - 'apps/web/src/features/block-md/comments/**'
               - 'apps/web/src/lib/core/comments/**'
               - 'apps/web/src/features/channel/Message/**'
+              - 'apps/web/src/lib/core/component/LexicalMarkdown/plugins/comments/**'
+              - 'apps/web/src/components/ui/components/Dropdown.tsx'
             pptx_changed:
               - 'apps/web/tests/engines/pptx/**'
               - 'apps/web/scripts/sandboxed-frame-bundle.ts'

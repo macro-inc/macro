@@ -135,6 +135,8 @@ jobs:
               - 'apps/web/src/features/block-md/comments/**'
               - 'apps/web/src/lib/core/comments/**'
               - 'apps/web/src/features/channel/Message/**'
+              - 'apps/web/src/lib/core/component/LexicalMarkdown/plugins/comments/**'
+              - 'apps/web/src/components/ui/components/Dropdown.tsx'
             pptx_changed:
               - 'apps/web/tests/engines/pptx/**'
               - 'apps/web/scripts/sandboxed-frame-bundle.ts'
@@ -461,7 +463,9 @@ jobs:
         working-directory: apps/web
       - name: Comment Browser Tests
         if: '!cancelled() && steps.browser_setup.outcome == ''success'' && needs.path-check.outputs.comments_changed == ''true'''
-        run: just test-comments-browser
+        run: |-
+          bunx playwright install-deps chromium
+          just test-comments-browser
         working-directory: apps/web
       - name: Teardown Nix
         if: always()

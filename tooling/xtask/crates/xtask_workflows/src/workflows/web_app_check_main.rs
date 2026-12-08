@@ -670,7 +670,8 @@ pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
     // navigation. `database_grid_changed` covers the database browser
     // tests: the grid, and the timeline with the Gantt it draws.
     // `comments_changed` covers the comment card browser tests: the markdown
-    // comment margin and the message row its cards render.
+    // comment margin, its mark plugin, and the message row and menu its cards
+    // render.
     // `pptx_changed` covers
     // the presentation editor suite: the editor, the engine wasm crate and its
     // web wrapper, the sync Worker (with the crates it compiles) and the
@@ -678,7 +679,7 @@ pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
     // the lockfiles and toolchain both builds read. Shared UI it renders is
     // left to the nightly run, which runs every suite.
     let filters = format!(
-        "should_run:\n{artifact_paths}{also_checked}static_should_run:\n{static_paths}{also_checked}codegen_inputs:\n  - 'apps/web/scripts/generate-api-schema.ts'\n  - 'apps/web/scripts/services.ts'\n  - 'packages/sdk/**'\n  - 'apps/docs/**'\n  - '.github/actions/setup-reqs-web/**'\ni18n_changed:\n  - 'apps/web/tests/ui/i18n/**'\n  - 'apps/web/src/lib/i18n/**'\n  - 'apps/web/src/lib/core/component/ContextMenu.tsx'\n  - 'apps/web/src/lib/core/constant/settingsTabsConfig.tsx'\n  - 'apps/web/src/components/ui/components/Dropdown.tsx'\n  - 'apps/web/src/features/settings/**'\ndatabase_grid_changed:\n  - 'apps/web/tests/ui/database/**'\n  - 'apps/web/src/features/database/**'\n  - 'apps/web/src/components/gantt/**'\ncomments_changed:\n  - 'apps/web/tests/ui/comments/**'\n  - 'apps/web/src/features/block-md/comments/**'\n  - 'apps/web/src/lib/core/comments/**'\n  - 'apps/web/src/features/channel/Message/**'\n{PPTX_PATHS}"
+        "should_run:\n{artifact_paths}{also_checked}static_should_run:\n{static_paths}{also_checked}codegen_inputs:\n  - 'apps/web/scripts/generate-api-schema.ts'\n  - 'apps/web/scripts/services.ts'\n  - 'packages/sdk/**'\n  - 'apps/docs/**'\n  - '.github/actions/setup-reqs-web/**'\ni18n_changed:\n  - 'apps/web/tests/ui/i18n/**'\n  - 'apps/web/src/lib/i18n/**'\n  - 'apps/web/src/lib/core/component/ContextMenu.tsx'\n  - 'apps/web/src/lib/core/constant/settingsTabsConfig.tsx'\n  - 'apps/web/src/components/ui/components/Dropdown.tsx'\n  - 'apps/web/src/features/settings/**'\ndatabase_grid_changed:\n  - 'apps/web/tests/ui/database/**'\n  - 'apps/web/src/features/database/**'\n  - 'apps/web/src/components/gantt/**'\ncomments_changed:\n  - 'apps/web/tests/ui/comments/**'\n  - 'apps/web/src/features/block-md/comments/**'\n  - 'apps/web/src/lib/core/comments/**'\n  - 'apps/web/src/features/channel/Message/**'\n  - 'apps/web/src/lib/core/component/LexicalMarkdown/plugins/comments/**'\n  - 'apps/web/src/components/ui/components/Dropdown.tsx'\n{PPTX_PATHS}"
     );
     // Two commits: the filter diffs their trees. A change to how the suites
     // run (the workflows `Main Tests` calls, their generator, an action they
@@ -956,7 +957,7 @@ fn run_database_browser_tests() -> Step<Run> {
 /// menu they render, in Chromium. Only when those surfaces change.
 fn run_comments_browser_tests() -> Step<Run> {
     Step::new("Comment Browser Tests")
-        .run("just test-comments-browser")
+        .run("bunx playwright install-deps chromium\njust test-comments-browser")
         .if_condition(after_the_browser_setup(
             PATH_CHECK.outputs.comments_changed.read().is_set(),
         ))

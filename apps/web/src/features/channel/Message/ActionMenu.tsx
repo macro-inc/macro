@@ -121,7 +121,11 @@ function ActionMenuContent(props: ActionMenuProps) {
     actionMenuVisibility.setPersistent(isOpen || moreMenuOpen());
   };
 
-  onCleanup(() => actionMenuVisibility.setPersistent(false));
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    actionMenuVisibility.setPersistent(false);
+  });
 
   const handleReaction = (emoji: string, event?: MessageActionEvent) => {
     fireAndForget(
@@ -334,9 +338,11 @@ function ActionMenuContent(props: ActionMenuProps) {
   // refocused trigger then holds the toolbar open by focus.
   const handleMoreMenuCloseAutoFocus = (event: Event) => {
     if (choseFromMoreMenu) event.preventDefault();
-    queueMicrotask(() =>
-      actionMenuVisibility.setPersistent(moreMenuOpen() || emojiMenuOpen())
-    );
+    queueMicrotask(() => {
+      // Choosing Edit can unmount the toolbar first; don't pin it back.
+      if (disposed) return;
+      actionMenuVisibility.setPersistent(moreMenuOpen() || emojiMenuOpen());
+    });
   };
 
   const inlineButtons = () => (
