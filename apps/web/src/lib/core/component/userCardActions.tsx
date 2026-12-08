@@ -32,6 +32,7 @@ type UserCardActionId =
   | 'copy-name'
   | 'open-contact'
   | 'open-linkedin'
+  | `call-${number}`
   | 'open-settings'
   | 'dm'
   | 'view-screen'

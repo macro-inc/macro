@@ -198,6 +198,8 @@ pub struct CrmContact {
     /// Every address the contact is known by, lowercased: the primary
     /// (`email`) first, then the rest oldest first
     pub emails: Vec<String>,
+    /// Telephone numbers in E.164, oldest first.
+    pub phones: Vec<String>,
     /// The addresses on a domain of the contact's company. A contact with
     /// any is a company-domain contact: it cannot be unlinked or moved, and
     /// the last of these addresses cannot be removed
@@ -553,6 +555,9 @@ pub enum CrmError {
     /// The thread-exclusion rollout is disabled or its flag could not be loaded.
     #[error("thread exclusions are not available")]
     ThreadExclusionsUnavailable,
+    /// Phone writes are disabled while older servers may still delete phone-bearing records.
+    #[error("phone numbers are not available")]
+    ContactPhonesUnavailable,
     /// New policy authoring is disabled or the flag failed to load.
     #[error("selective email contribution is not available")]
     SelectiveEmailUnavailable,

@@ -108,6 +108,89 @@ for (const provider of PROVIDERS) {
     test.use({ provider });
     test.beforeEach(({ page }) => loadAppSteadily(page));
 
+    // A refused value must remain editable; a successful save must wait for
+    // the server and publish its normalized answer, including removal.
+    test('phone edits retain refused input and persist the saved numbers', async ({
+      page,
+      mailbox,
+    }) => {
+      const { contact } = await teamWithContact(mailbox);
+      await mailbox.open(`/app/companies/contact/${contact.id}`);
+      await page
+        .getByRole('button', { name: 'Show details', exact: true })
+        .click();
+      await page
+        .getByRole('button', { name: 'Add phone', exact: true })
+        .click();
+      const input = page.getByRole('textbox', { name: 'Phone', exact: true });
+      await input.fill('202 555 0143');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(input).toHaveAttribute('aria-invalid', 'true');
+      await expect(input).toHaveValue('202 555 0143');
+      await expect(page.getByRole('alert')).toBeVisible();
+
+      const sent = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const path = `**/crm/contacts/${contact.id}/phones`;
+      await page.route(
+        path,
+        async (route) => {
+          sent.resolve();
+          await release.promise;
+          await route.continue();
+        },
+        { times: 1 }
+      );
+      await input.fill('+1 (202) 555-0143');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await sent.promise;
+      try {
+        await expect(input).toBeVisible();
+        await expect(input).toHaveAttribute('readonly', '');
+      } finally {
+        release.resolve();
+      }
+      const call = page.getByRole('link', {
+        name: 'Call +1 202-555-0143',
+        exact: true,
+      });
+      await expect(call).toHaveAttribute('href', 'tel:+12025550143');
+      await expect(input).toHaveCount(0);
+      expect(
+        await crm(mailbox, `/contacts/${contact.id}/phones`)
+      ).toMatchObject({
+        phones: [{ phone: '+12025550143' }],
+      });
+
+      await page.getByText('+1 202-555-0143', { exact: true }).hover();
+      await page
+        .getByRole('button', { name: 'Edit phone', exact: true })
+        .click();
+      await input.fill('+1 202 555 0144');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      const changed = page.getByRole('link', {
+        name: 'Call +1 202-555-0144',
+        exact: true,
+      });
+      await expect(changed).toHaveAttribute('href', 'tel:+12025550144');
+      expect(
+        await crm(mailbox, `/contacts/${contact.id}/phones`)
+      ).toMatchObject({
+        phones: [{ phone: '+12025550144' }],
+      });
+
+      await page.getByText('+1 202-555-0144', { exact: true }).hover();
+      await page
+        .getByRole('button', { name: 'Remove phone', exact: true })
+        .click();
+      await expect(changed).toHaveCount(0);
+      expect(
+        await crm(mailbox, `/contacts/${contact.id}/phones`)
+      ).toMatchObject({
+        phones: [],
+      });
+    });
+
     // New email sends to the contact and lists the sent message on its
     // record. Mail sync must also preserve that contact's identity.
     test('New email reuses the manual contact and shows the sent mail', async ({

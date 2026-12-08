@@ -1,11 +1,14 @@
+import { setImmediate } from 'node:timers/promises';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactResponse } from '@service-storage/generated/schemas/crmContactResponse';
-import { QueryClient } from '@tanstack/solid-query';
+import { QueryClient, QueryObserver } from '@tanstack/solid-query';
+import { ok } from 'neverthrow';
 import { expect, it } from 'vitest';
 import {
   contactEditDetailsFilter,
   updateContactEditDetails,
 } from './contact-edit-refresh';
+import { saveContactPhones } from './contacts';
 import { crmKeys } from './keys';
 
 const before: CrmContactResponse = {
@@ -406,5 +409,105 @@ it("patches a contact's new address in place in its Team list", async () => {
     client.getQueryData<{ pages: { contacts: CrmContactResponse[] }[] }>(key)
       ?.pages[0].contacts[0].email
   ).toBe('new@example.com');
+  client.clear();
+});
+
+it.each(['cached email miss', 'cold contact detail'] as const)(
+  'restarts a %s read after phone import and prevents its stale answer from winning',
+  async (kind) => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const key =
+      kind === 'cached email miss'
+        ? crmKeys.contactByEmail('team-1', before.email!).queryKey
+        : crmKeys.contact(before.id).queryKey;
+    if (kind === 'cached email miss') client.setQueryData(key, null);
+    const saved: CrmContactResponse = {
+      ...before,
+      phones: [{ phone: '+12025550143', formatted: '+1 202-555-0143' }],
+    };
+    let releaseStale!: (value: CrmContactResponse) => void;
+    let releaseFresh!: (value: CrmContactResponse) => void;
+    let startedFresh!: () => void;
+    const freshStarted = new Promise<void>((resolve) => {
+      startedFresh = resolve;
+    });
+    let reads = 0;
+    const observer = new QueryObserver<CrmContactResponse | null>(client, {
+      queryKey: key,
+      queryFn: () => {
+        reads += 1;
+        if (reads === 1)
+          return new Promise<CrmContactResponse>((resolve) => {
+            releaseStale = resolve;
+          });
+        startedFresh();
+        return new Promise<CrmContactResponse>((resolve) => {
+          releaseFresh = resolve;
+        });
+      },
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    await saveContactPhones(
+      { client, storage: { setContactPhones: async () => ok(saved) } },
+      before.id,
+      ['+12025550143'],
+      true
+    );
+    await freshStarted;
+    releaseStale(before);
+    const refreshed = new Promise<void>((resolve) => {
+      const stop = observer.subscribe((result) => {
+        if (result.data === saved) {
+          stop();
+          resolve();
+        }
+      });
+    });
+    releaseFresh(saved);
+    await refreshed;
+    expect(client.getQueryData(key)).toEqual(saved);
+    expect(reads).toBe(2);
+    unsubscribe();
+    client.clear();
+  }
+);
+
+it('serializes a removal and an overlapping import before publishing their answers', async () => {
+  const client = new QueryClient();
+  const key = crmKeys.contact(before.id).queryKey;
+  const removed = { ...before, phones: [] };
+  const added = {
+    ...before,
+    phones: [{ phone: '+12025550143', formatted: '+1 202-555-0143' }],
+  };
+  client.setQueryData(key, before);
+  const removalStarted = Promise.withResolvers<void>();
+  const removalResponse = Promise.withResolvers<void>();
+  let appended = false;
+  const deps = {
+    client,
+    storage: {
+      setContactPhones: async ({ append }: { append?: boolean }) => {
+        if (append) {
+          appended = true;
+          return ok(added);
+        }
+        removalStarted.resolve();
+        await removalResponse.promise;
+        return ok(removed);
+      },
+    },
+  };
+  const removal = saveContactPhones(deps, before.id, []);
+  await removalStarted.promise;
+  const addition = saveContactPhones(deps, before.id, ['+12025550143'], true);
+  await setImmediate();
+  const appendedBeforeRemoval = appended;
+  removalResponse.resolve();
+  await Promise.all([removal, addition]);
+  expect(appendedBeforeRemoval).toBe(false);
+  expect(client.getQueryData(key)).toEqual(added);
   client.clear();
 });

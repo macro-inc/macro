@@ -383,6 +383,8 @@ differing one under **Different values**. The SDK (`contact.linkedinUrl`,
 `contact.setLinkedinUrl`, `contact.clearLinkedinUrl`) and `PUT`/`DELETE
 /crm/contacts/{id}/linkedin` do the same; `GetCompany` lists each person's link.
 
+Phone numbers are built-in person fields, available when `enable-crm-phone-numbers` is on. **Record details** offers **Add phone**, **Edit phone**, and **Remove phone**, including the phone **Show details** sheet. Include an international country code; national-only numbers and extensions are refused. Saves wait for the server, and a refused value stays in the editor with its reason. Each number has a **Call** link in the header and the user hover card (or its phone sheet); these actions require CRM access. Links use `tel:` with the normalized number, while labels use readable formatting. Verify add, change, remove, refusal, and access revocation at desktop and phone widths. Older servers omit `phones`, hiding the editor. The SDK exposes `contact.phones`, `readPhones()`, `setPhones([...])`, and `clearPhones()`; GET/PUT `/crm/contacts/{id}/phones` and `GetCompany` expose the same numbers. PUT replaces by default; CSV uses `append: true` to retain existing numbers. Manual entry and each CSV row accept up to ten distinct numbers; a larger set retained by merges or repeated imports can be replaced without increasing its count. Merges keep the union of distinct numbers, preserving the survivor's source for duplicates. Calls never supply numbers automatically.
+
 The company is one split pill: its name opens the company, or brings forward the
 split that already shows it. Shift-click opens a separate split on desktop, and
 also brings forward a split that already shows the company. Its caret opens the
@@ -500,7 +502,7 @@ References. Record details rows use the same text size and small muted labels as
 Properties rows. Neither panel has a
 duplicate visibility control. A contact's
 Properties hold the team's custom properties only, like a company's, and
-**Add property** leaves out task-only properties. **Add property** attaches one, such as a Phone text,
+**Add property** leaves out task-only properties. **Add property** attaches one, such as a Job title text,
 and it saves, clears and survives a reload like a company
 property. Its value field opens right after picking or creating it, and a value
 typed straight away is saved after the add, not cleared by it. On a phone the panel opens from **Show details** in the record header.
@@ -909,6 +911,8 @@ Use **Add deal** or **Add contact** to correct and add a refused entry, includin
 second deal for a company whose valid entry was imported. Reimporting skips records
 already present in the pipeline.
 
+Contact CSV imports reserve Phone, Phone number, Mobile, Mobile phone, Work phone, and Telephone (case-insensitive) for the person's numbers. Commas or semicolons separate multiple values; include country codes. Invalid numbers are left out while the person and valid numbers are kept; each affected phone cell increments the invalid-cell count. These columns do not create pipeline fields. Both browser and agent CSV imports append numbers to existing people. The external CRM record import currently receives no phone values.
+
 Agent CSV imports report ambiguous contact emails as unresolved records with an
 actionable reason and continue the valid rows. They never create another contact
 for an ambiguous email; select the intended contact by ID when adding it to the
@@ -1298,3 +1302,20 @@ Separately, with access enabled, open My Activity and perform a CRM merge as
 the test member. Confirm its pushed row and embedded record name appear before
 a refetch. Turn off CRM access and refresh the denial proof in the same tab;
 the pushed row and its name must disappear and stay absent after a fresh response.
+
+### Phone rollout
+
+`enable-crm-phone-numbers` starts off in deployed environments. The local IMAP
+lab profile enables it for verification. The app hides phone
+controls while off; web and agent CSV imports keep phone columns as ordinary
+pipeline fields.
+Backend replace, append, and CSV phone writes evaluate the same key using the
+stable service context `crm-phone-numbers`, failing closed on missing or failed
+flag reads. Configure that context along with the intended frontend audience.
+This gate is independent of CRM access checks.
+
+Enable only after every running server, including agent CSV hosts and all
+merge/teardown consumers, understands phone storage. Once enabled, this version
+is the rollback floor: disabling the flag stops new writes but does not make
+older binaries safe for stored numbers. A write admitted before disabling may
+finish. No database compatibility trigger is used.

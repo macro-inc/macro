@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_contact_phones (contact_id, phone, source, created_at)\n               SELECT $1, phone, source, created_at FROM (\n                   SELECT DISTINCT ON (phone) phone, source, created_at\n                   FROM crm_contact_phones WHERE contact_id = ANY($2)\n                   ORDER BY phone, contact_id\n               ) moving\n               ON CONFLICT (contact_id, phone) DO NOTHING RETURNING phone",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "phone",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3a031087caa1bd73e7f03c421e0536b171e01a06dcfb7741f9d26e42333e52f7"
+}
