@@ -621,6 +621,8 @@ fn published(name: &str, envelope: Value) -> IncomingEvent {
         event_id: generate_uuid_v7(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: if name.starts_with("document.") {
             EventPayload::Document(serde_json::from_value(envelope).unwrap())
         } else if name == "channel.message_posted" {
@@ -1027,6 +1029,8 @@ fn received(owner: &str, link_id: Uuid) -> IncomingEvent {
         event_id: generate_uuid_v7(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: EventPayload::Email(
             serde_json::from_value(json!({
                 "event_type":"email.message_received", "metadata": {

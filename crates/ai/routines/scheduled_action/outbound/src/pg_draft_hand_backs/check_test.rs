@@ -177,6 +177,8 @@ impl<Check: ScheduledActionService> RoutineSessions for SessionOnAnotherReplica<
             .check_action(
                 &CreationPrincipal::User(command.action.owner.clone()),
                 ActionConfiguration {
+                    automated_runs: None,
+                    armed_by: None,
                     name: "Bug tasks".into(),
                     ..config
                 },

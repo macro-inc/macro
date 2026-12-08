@@ -5,6 +5,8 @@ use crate::models::{ActionKind, RunVisibility};
 
 fn routine(task: Value) -> ActionConfiguration {
     ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: "Weekly digest".into(),
         trigger: serde_json::from_value(
             json!({"type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC"}),
@@ -85,6 +87,8 @@ fn names_each_other_place_saving_stores() {
     let cases = [
         (
             ActionConfiguration {
+                automated_runs: None,
+                armed_by: None,
                 name: nul.into(),
                 ..program(json!([]))
             },
@@ -92,6 +96,8 @@ fn names_each_other_place_saving_stores() {
         ),
         (
             ActionConfiguration {
+                automated_runs: None,
+                armed_by: None,
                 description: nul.into(),
                 ..program(json!([]))
             },

@@ -15,6 +15,8 @@ fn check(name: &str) -> RoutineCheck {
         problems: Vec::new(),
         steps: Vec::new(),
         routine: ActionConfiguration {
+            automated_runs: None,
+            armed_by: None,
             name: name.into(),
             trigger: serde_json::from_value::<ActionTrigger>(serde_json::json!({
                 "type": "once",

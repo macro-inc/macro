@@ -172,6 +172,54 @@ pub trait ScheduledActionRepo: Send + Sync + 'static {
         expected_next_run_at: Option<chrono::DateTime<chrono::Utc>>,
     ) -> impl Future<Output = Result<ClaimToken>> + Send;
 
+    /// [`Self::claim_action`] for a run another run launched (run now, or a
+    /// once trigger it armed): in the claim's transaction, the chain's
+    /// fan-out and size are counted under its advisory lock and the lineage
+    /// row is written with the claim's token. Over a limit nothing is
+    /// claimed and the error is [`crate::cascade::CascadeRefused`].
+    fn claim_launched(
+        &self,
+        id: &Uuid,
+        revision: ConfigurationRevision,
+        expected_next_run_at: Option<chrono::DateTime<chrono::Utc>>,
+        launch: CountedLaunch,
+    ) -> impl Future<Output = Result<ClaimToken>> + Send {
+        let _ = launch;
+        self.claim_action(id, revision, expected_next_run_at)
+    }
+
+    /// Record a launch a cycle or a limit refused, as
+    /// [`crate::event_runs::EventRunRepository::record_blocked`] does for
+    /// events.
+    fn record_blocked(
+        &self,
+        blocked: crate::event_runs::BlockedTrigger,
+    ) -> impl Future<Output = Result<()>> + Send {
+        let _ = blocked;
+        async { Ok(()) }
+    }
+
+    /// The chain run `run_id` of `action_id` is part of: from its lineage
+    /// row, or, for a chain's first run, the run itself. `None` when the run
+    /// is not one of the routine's.
+    fn run_chain(
+        &self,
+        action_id: &Uuid,
+        run_id: &Uuid,
+    ) -> impl Future<Output = Result<Option<crate::cascade::RunChain>>> + Send {
+        let _ = (action_id, run_id);
+        async { Ok(None) }
+    }
+
+    /// The routines `ids` names that still exist, by primary key.
+    fn chain_routines(
+        &self,
+        ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, crate::cascade::ChainRoutine>>> + Send {
+        let _ = ids;
+        async { Ok(HashMap::new()) }
+    }
+
     /// Release only this execution's claim; stale tokens must not mutate a newer run.
     fn release_action(
         &self,
@@ -428,9 +476,14 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<OwnerAccessLevel>,
     ) -> impl Future<Output = Result<()>> + Send;
 
+    /// Start a run now. `cascade` is the run the request comes from, from
+    /// its signed credential: the new run continues that run's chain, or is
+    /// refused with [`crate::cascade::CascadeRefused`] (and a history
+    /// record) when that would close a cycle or pass a limit.
     fn execute_action_now(
         &self,
         receipt: EntityAccessReceipt<OwnerAccessLevel>,
+        cascade: Option<agent_attribution::Cascade>,
     ) -> impl Future<Output = Result<InProgressExecution>> + Send;
 
     /// Stop the routine's run in progress, on whichever instance runs it.
@@ -439,6 +492,14 @@ pub trait ScheduledActionService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<OwnerAccessLevel>,
     ) -> impl Future<Output = Result<()>> + Send;
+
+    /// The chain of routines run `run_id` of the routine is part of.
+    /// `ActionPolicyError::NotFound` when it is not one of the routine's runs.
+    fn run_cascade(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        run_id: Uuid,
+    ) -> impl Future<Output = Result<crate::models::RunCascadeResponse>> + Send;
 
     /// The routine's finished runs, newest first, each with the routines it
     /// created that still follow it.
@@ -949,11 +1010,34 @@ pub trait ScheduledActionDispatcher {
     fn begin_dispatch_loop(self) -> (Sender<DispatchEvent>, Receiver<InProgressExecution>);
 }
 
+/// A run another run launches, with the limits its chain is counted
+/// against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CountedLaunch {
+    /// The launching run and its chain.
+    pub admission: crate::cascade::CascadeAdmission,
+    /// Run now, or a once trigger it armed.
+    pub via: crate::cascade::CascadeVia,
+    /// Fan-out and chain size are counted against these.
+    pub limits: crate::cascade::CascadeLimits,
+}
+
 pub trait ScheduledActionExecutor {
     fn execute_action(
         &self,
         action: ScheduledAction,
     ) -> impl Future<Output = Result<InProgressExecution>> + Send;
+
+    /// [`Self::execute_action`] for a run another run starts with "run now":
+    /// it continues `launch`'s chain.
+    fn execute_launched(
+        &self,
+        action: ScheduledAction,
+        launch: Option<crate::cascade::CascadeAdmission>,
+    ) -> impl Future<Output = Result<InProgressExecution>> + Send {
+        let _ = launch;
+        self.execute_action(action)
+    }
 }
 
 /// What started a routine run.

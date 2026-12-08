@@ -227,10 +227,10 @@ async fn two_events_queue_during_execution_then_failure_does_not_block_next() {
         .unwrap();
     let second = pending(&configuration);
     let third = pending(&configuration);
-    repo.admit(second.action_id, second.revision, &second.event)
+    repo.admit(second.action_id, second.revision, &second.event, None)
         .await
         .unwrap();
-    repo.admit(third.action_id, third.revision, &third.event)
+    repo.admit(third.action_id, third.revision, &third.event, None)
         .await
         .unwrap();
     let service = EventDispatchService::new(repo.clone(), access, executor.clone(), ROLLED_OUT);
@@ -750,6 +750,8 @@ async fn task_date_runs_need_their_own_rollout() {
         event_id: generate_uuid_v7(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: crate::event_trigger::EventPayload::TaskDate(
             crate::event_trigger::TaskDateArrived {
                 task_id: generate_uuid_v7(),

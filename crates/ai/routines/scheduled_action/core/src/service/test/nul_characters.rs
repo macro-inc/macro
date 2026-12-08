@@ -90,6 +90,8 @@ async fn updating_refuses_a_nul_and_keeps_the_stored_routine() {
     for input in [
         code_routine(NUL_SOURCE),
         ActionConfiguration {
+            automated_runs: None,
+            armed_by: None,
             name: "Weekly\u{0} digest".into(),
             ..code_routine("export async function main() {}")
         },

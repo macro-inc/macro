@@ -13,10 +13,12 @@ use sqlx::types::Json;
 use sqlx::{PgPool, Postgres, Transaction};
 
 use crate::stored_json::without_nul;
+use scheduled_action_core::cascade::CascadeVia;
 use scheduled_action_core::event_runs::{
-    AdmissionResult, AuthorizedEventRun, CancellationReason, CandidateActionPage, ClaimToken,
-    ClaimedEventRun, ConfigurationRevision, EventActionConfiguration, EventRunKey, EventRunOutcome,
-    EventRunRepository, FinalizationResult, FinalizeEventRun, PageSize, PendingEventRun,
+    AdmissionResult, AuthorizedEventRun, BlockedTrigger, CancellationReason, CandidateActionPage,
+    ClaimToken, ClaimedEventRun, ConfigurationRevision, CountedAdmission, EventActionConfiguration,
+    EventRunKey, EventRunOutcome, EventRunRepository, FinalizationResult, FinalizeEventRun,
+    PageSize, PendingEventRun,
 };
 use scheduled_action_core::event_trigger::{ActionTrigger, EventReference, EventSource};
 use scheduled_action_core::models::{ActionExecutionRecord, MAX_ACTION_TIME, ScheduledAction};
@@ -47,6 +49,7 @@ struct ConfigurationRow {
     event_filters: Value,
     event_activated_at: DateTime<Utc>,
     parent_id: Option<Uuid>,
+    automated_runs: Option<Value>,
 }
 
 /// Deliberately excludes persisted content and underlying parser errors.
@@ -58,6 +61,8 @@ enum InvalidConfiguration {
     Revision,
     #[error("invalid_filters")]
     Filters,
+    #[error("invalid_automated_runs")]
+    AutomatedRuns,
 }
 
 impl TryFrom<ConfigurationRow> for EventActionConfiguration {
@@ -77,6 +82,11 @@ impl TryFrom<ConfigurationRow> for EventActionConfiguration {
                 .map_err(|_| InvalidConfiguration::Filters)?,
             activated_at: row.event_activated_at,
             parent_id: row.parent_id,
+            automated_runs: row
+                .automated_runs
+                .map(serde_json::from_value)
+                .transpose()
+                .map_err(|_| InvalidConfiguration::AutomatedRuns)?,
         })
     }
 }
@@ -137,7 +147,7 @@ impl EventRunRepository for PgEventRunRepo {
             r#"
             SELECT id AS action_id, owner, enabled, configuration_revision,
                    event_filters AS "event_filters!", event_activated_at AS "event_activated_at!",
-                   parent_id
+                   parent_id, automated_runs
             FROM scheduled_action
             WHERE enabled AND event_filters IS NOT NULL
               AND ($1::uuid IS NULL OR id > $1)
@@ -188,7 +198,7 @@ impl EventRunRepository for PgEventRunRepo {
             r#"
             SELECT id AS action_id, owner, enabled, configuration_revision,
                    event_filters AS "event_filters!", event_activated_at AS "event_activated_at!",
-                   parent_id
+                   parent_id, automated_runs
             FROM scheduled_action WHERE id = $1 AND event_filters IS NOT NULL
             "#,
             action_id,
@@ -204,6 +214,7 @@ impl EventRunRepository for PgEventRunRepo {
         action_id: Uuid,
         revision: ConfigurationRevision,
         event: &EventReference,
+        cascade: Option<CountedAdmission>,
     ) -> Result<AdmissionResult, Report> {
         let mut tx = self.pool.begin().await?;
         // Unlike dispatch, intake must wait: skipping a locked row would permit
@@ -230,6 +241,23 @@ impl EventRunRepository for PgEventRunRepo {
         .await?;
         if eligible.is_none() {
             return Ok(AdmissionResult::Ineligible);
+        }
+        // A run another run's change admits is counted against its chain,
+        // and its lineage row written, before its event run.
+        if let Some(counted) = cascade
+            && let Err(reason) = crate::pg_cascade::admit_counted(
+                &mut tx,
+                &counted.admission,
+                &counted.limits,
+                action_id,
+                CascadeVia::Event,
+                Some(event.event_id().as_uuid()),
+                None,
+            )
+            .await?
+        {
+            tx.rollback().await?;
+            return Ok(AdmissionResult::Blocked(reason));
         }
         // The event id is the row's key, not part of its context.
         let mut context = serde_json::to_value(event)?;
@@ -281,6 +309,10 @@ impl EventRunRepository for PgEventRunRepo {
         .fetch_one(&self.pool)
         .await?;
         Ok(u16::try_from(count).unwrap_or(limit))
+    }
+
+    async fn record_blocked(&self, blocked: BlockedTrigger) -> Result<(), Report> {
+        crate::pg_cascade::record_blocked(&self.pool, blocked).await
     }
 
     async fn pending_runs(&self, limit: PageSize) -> Result<Vec<PendingEventRun>, Report> {
@@ -337,7 +369,8 @@ impl EventRunRepository for PgEventRunRepo {
             SELECT id, owner, name, kind, task, created_at, updated_at, enabled, run_visibility, template_id,
                    appearance AS "appearance: Json<EntityAppearance>", suggestion_id,
                    description, parent_id, created_by_run_id, child_key, paused_by_parent,
-                   event_filters AS "event_filters!", event_activated_at AS "event_activated_at!"
+                   event_filters AS "event_filters!", event_activated_at AS "event_activated_at!",
+                   automated_runs
             FROM scheduled_action
             WHERE id = $1 AND enabled AND event_filters IS NOT NULL AND configuration_revision = $2
               AND (claimed IS NULL OR claimed < $3)
@@ -423,6 +456,12 @@ impl EventRunRepository for PgEventRunRepo {
                 }),
                 _ => None,
             },
+            automated_runs: action
+                .automated_runs
+                .map(serde_json::from_value)
+                .transpose()?,
+            // An event's run is never a once firing.
+            armed_by: None,
         };
         sqlx::query!(
             "UPDATE scheduled_action SET claimed = $2, claim_token = $3, updated_at = now() WHERE id = $1",
@@ -446,8 +485,16 @@ impl EventRunRepository for PgEventRunRepo {
         )
         .execute(&mut *tx)
         .await?;
+        let cascade = crate::pg_cascade::claim_event_lineage(
+            &mut tx,
+            key.action_id,
+            key.event_id.as_uuid(),
+            token.as_uuid(),
+        )
+        .await?;
         tx.commit().await?;
         Ok(Some(ClaimedEventRun {
+            cascade,
             run: AuthorizedEventRun {
                 pending,
                 access: run.access,

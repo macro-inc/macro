@@ -23,6 +23,8 @@ pub fn incoming() -> IncomingEvent {
         event_id: generate_uuid_v7(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: EventPayload::Document(
             serde_json::from_value(json!({
                 "event_type":"document.updated", "metadata": {
@@ -47,6 +49,7 @@ pub fn configuration() -> EventActionConfiguration {
         .unwrap(),
         activated_at: Utc::now() - chrono::Duration::days(1),
         parent_id: None,
+        automated_runs: None,
     }
 }
 
@@ -198,6 +201,10 @@ pub struct State {
     pub lose_claim: bool,
     pub fail_finalize: bool,
     pub disable_after_claim: bool,
+    /// Lineage rows of admitted runs another run's change started.
+    pub lineage: Vec<(EventRunKey, crate::cascade::CascadeAdmission)>,
+    /// Refused triggers, as recorded.
+    pub blocked: Vec<BlockedTrigger>,
 }
 #[derive(Default)]
 pub struct Repo(pub Mutex<State>);
@@ -243,8 +250,28 @@ impl EventRunRepository for Repo {
         id: Uuid,
         revision: ConfigurationRevision,
         event: &EventReference,
+        cascade: Option<CountedAdmission>,
     ) -> Result<AdmissionResult, Report> {
         let mut state = self.0.lock().unwrap();
+        if let Some(counted) = cascade {
+            let children = state
+                .lineage
+                .iter()
+                .filter(|(_, row)| row.parent_run_id == counted.admission.parent_run_id)
+                .count();
+            let runs = state
+                .lineage
+                .iter()
+                .filter(|(_, row)| row.cascade_id == counted.admission.cascade_id)
+                .count();
+            if let Err(reason) = crate::cascade::counted(
+                u16::try_from(children).unwrap_or(u16::MAX),
+                u16::try_from(runs).unwrap_or(u16::MAX),
+                &counted.limits,
+            ) {
+                return Ok(AdmissionResult::Blocked(reason));
+            }
+        }
         let pending = PendingEventRun {
             action_id: id,
             revision,
@@ -261,8 +288,15 @@ impl EventRunRepository for Repo {
         {
             return Ok(AdmissionResult::AlreadyPresent);
         }
+        if let Some(counted) = cascade {
+            state.lineage.push((pending.key(), counted.admission));
+        }
         state.pending.push(pending);
         Ok(AdmissionResult::Admitted)
+    }
+    async fn record_blocked(&self, blocked: BlockedTrigger) -> Result<(), Report> {
+        self.0.lock().unwrap().blocked.push(blocked);
+        Ok(())
     }
     async fn recent_admissions(
         &self,
@@ -354,12 +388,19 @@ impl EventRunRepository for Repo {
                 .unwrap()
                 .enabled = false;
         }
+        let cascade = state
+            .lineage
+            .iter()
+            .find(|(key, _)| *key == run.pending.key())
+            .map(|(_, admission)| *admission);
         Ok(Some(ClaimedEventRun {
+            cascade,
             run,
             token,
             started_at,
             deadline,
             action: ScheduledAction {
+                armed_by: None,
                 id: Some(config.action_id),
                 owner: config.owner,
                 name: "routine".into(),
@@ -381,6 +422,7 @@ impl EventRunRepository for Repo {
                 suggestion_id: None,
                 description: String::new(),
                 sub_routine: None,
+                automated_runs: config.automated_runs,
             },
         }))
     }

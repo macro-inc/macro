@@ -148,6 +148,7 @@ async fn all_commands_use_internal_auth_and_domain_wire_contract_at_both_prefixe
             ..selection()
         };
         let prepare = PrepareRoutineSession {
+            cascade: None,
             billing: Default::default(),
             instructions: None,
             origin: trigger_context::TriggerOrigin::Unknown,
@@ -259,6 +260,7 @@ async fn typed_sanitized_domain_errors_are_preserved() {
         let client = AgentSessionClient::new(&server.url, KEY).unwrap();
         let error = client
             .prepare(PrepareRoutineSession {
+                cascade: None,
                 billing: Default::default(),
                 instructions: None,
                 origin: trigger_context::TriggerOrigin::Unknown,
@@ -420,6 +422,7 @@ fn prepare_carries_a_non_billable_sessions_billing_and_older_bodies_default_it()
 
     let identity = identity();
     let prepare = |billing| PrepareRoutineSession {
+        cascade: None,
         billing,
         instructions: None,
         origin: trigger_context::TriggerOrigin::Unknown,

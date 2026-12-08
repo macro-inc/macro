@@ -18,6 +18,8 @@ fn create_and_update_bodies_normalize_to_the_same_configuration() {
     let input = json!({"name":"routine", "kind":"Agent", "task":{}, "enabled":true,
         "trigger":{"type":"cron", "schedule":"0 0 9 * * *", "timezone":"UTC"}});
     let stored = ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         enabled: false,
         ..action_owned_by(Owner::from_principal_str(USER_PRINCIPAL).unwrap())
     };
@@ -52,6 +54,8 @@ fn updates_may_omit_activation_but_creates_may_not() {
         "trigger":{"type":"cron", "schedule":"0 0 9 * * *", "timezone":"UTC"}});
     for enabled in [false, true] {
         let stored = ScheduledAction {
+            automated_runs: None,
+            armed_by: None,
             enabled,
             ..action_owned_by(Owner::from_principal_str(USER_PRINCIPAL).unwrap())
         };
@@ -81,6 +85,8 @@ fn run_visibility_defaults_to_unlisted_and_omitting_it_keeps_the_stored_value() 
     assert_eq!(create(with("listed")), RunVisibility::Listed);
 
     let stored = ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         run_visibility: RunVisibility::Listed,
         ..action_owned_by(Owner::from_principal_str(USER_PRINCIPAL).unwrap())
     };
@@ -269,6 +275,8 @@ fn action_owned_by(owner: Owner) -> ScheduledAction {
         .next_run_after_now(timezone)
         .expect("schedule has a future firing");
     ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: Some(generate_uuid_v7()),
         owner,
         name: "standup".to_string(),

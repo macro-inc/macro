@@ -118,7 +118,8 @@ impl<B: BotFacts + 'static> SubRoutines for PgScheduledActionRepo<B> {
                     configuration_revision AS "configuration_revision!", event_activated_at,
                     trigger_config, run_visibility AS "run_visibility!", template_id, appearance AS "appearance: _",
                     suggestion_id, description AS "description!", parent_id,
-                    created_by_run_id, child_key, paused_by_parent AS "paused_by_parent!"
+                    created_by_run_id, child_key, paused_by_parent AS "paused_by_parent!",
+                    automated_runs, cascade
              FROM scheduled_action
              WHERE parent_id = $1 AND parent_id IS NOT NULL
                AND NOT (trigger_type = 'once' AND next_run_at IS NULL))
@@ -127,7 +128,7 @@ impl<B: BotFacts + 'static> SubRoutines for PgScheduledActionRepo<B> {
                     updated_at, next_run_at, enabled, trigger_type, event_filters,
                     configuration_revision, event_activated_at, trigger_config, run_visibility,
                     template_id, appearance, suggestion_id, description, parent_id, created_by_run_id,
-                    child_key, paused_by_parent
+                    child_key, paused_by_parent, automated_runs, cascade
              FROM scheduled_action
              WHERE parent_id = $1 AND trigger_type = 'once' AND next_run_at IS NULL
              ORDER BY created_by_run_id DESC
@@ -157,7 +158,7 @@ impl<B: BotFacts + 'static> SubRoutines for PgScheduledActionRepo<B> {
             SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                    updated_at, next_run_at, enabled, trigger_type, event_filters,
                    configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
-                   description, parent_id, created_by_run_id, child_key, paused_by_parent
+                   description, parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade
             FROM scheduled_action
             WHERE parent_id = ANY($1) AND parent_id IS NOT NULL
               AND NOT (trigger_type = 'once' AND next_run_at IS NULL)
@@ -177,7 +178,7 @@ impl<B: BotFacts + 'static> SubRoutines for PgScheduledActionRepo<B> {
             SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                    updated_at, next_run_at, enabled, trigger_type, event_filters,
                    configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
-                   description, parent_id, created_by_run_id, child_key, paused_by_parent
+                   description, parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade
             FROM scheduled_action
             WHERE id = ANY($1) AND parent_id IS NULL
             "#,
@@ -199,7 +200,7 @@ impl<B: BotFacts + 'static> SubRoutines for PgScheduledActionRepo<B> {
             SELECT id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                    updated_at, next_run_at, enabled, trigger_type, event_filters,
                    configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
-                   description, parent_id, created_by_run_id, child_key, paused_by_parent
+                   description, parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade
             FROM scheduled_action
             WHERE parent_id = $1 AND child_key = $2
             "#,
@@ -247,7 +248,7 @@ impl<B: BotFacts + 'static> SubRoutines for PgScheduledActionRepo<B> {
             RETURNING id, owner, name, schedule, kind, timezone, task, claimed, created_at,
                       updated_at, next_run_at, enabled, trigger_type, event_filters,
                       configuration_revision, event_activated_at, trigger_config, run_visibility, template_id, appearance AS "appearance: _", suggestion_id,
-                      description, parent_id, created_by_run_id, child_key, paused_by_parent
+                      description, parent_id, created_by_run_id, child_key, paused_by_parent, automated_runs, cascade
             "#,
             *id,
         )

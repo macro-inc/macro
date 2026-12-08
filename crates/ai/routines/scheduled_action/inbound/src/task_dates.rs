@@ -33,6 +33,8 @@ impl<I: EventIngestion> FiringHandler for RoutineTaskDates<I> {
             event_id: firing.id(),
             schema_version: 1,
             routine_id: None,
+            cascade: None,
+            agent_correlation_id: None,
             payload: EventPayload::TaskDate(TaskDateArrived {
                 task_id: firing.task_id,
                 kind: firing.kind,

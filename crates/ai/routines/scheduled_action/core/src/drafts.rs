@@ -741,6 +741,7 @@ impl<Code: RoutineCode, Sessions: RoutineSessions> RoutineDrafts<Code, Sessions>
     ) -> Result<Ending, RoutineSessionError> {
         self.sessions
             .prepare(PrepareRoutineSession {
+                cascade: None,
                 billing: Default::default(),
                 instructions: brief.instructions,
                 selection: ValidateRoutineSession {

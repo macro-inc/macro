@@ -339,12 +339,14 @@ where
                         .as_ref()
                         .map(|(_, zone)| zone.clone())
                         .unwrap_or_default(),
+                    caused_by: handle.caused_by,
                 },
             ),
             RoutineRun::Manual { requested_at } => (
                 requested_at,
                 RunStart::Manual {
                     by: owner.as_ref().to_owned(),
+                    caused_by: handle.caused_by,
                 },
             ),
             RoutineRun::Event(run) => (
@@ -352,6 +354,7 @@ where
                 RunStart::Event {
                     event: run.pending.event.event_name().as_str().to_owned(),
                     entity_id: run.pending.event.entity_id().map(|id| id.to_string()),
+                    caused_by: handle.caused_by,
                 },
             ),
         };
@@ -366,15 +369,18 @@ where
             started_by: started_by.clone(),
             previous_at: handle.history.previous.map(|(at, _)| at),
             code_acts_as: None,
+            cascade: action.id.map(|routine| handle.cascade_of(routine).into()),
         };
         let trigger = match started_by {
-            RunStart::Schedule { schedule, timezone } => {
+            RunStart::Schedule {
+                schedule, timezone, ..
+            } => {
                 json!({ "kind": "schedule", "schedule": schedule, "timezone": timezone })
             }
             RunStart::Event { event, .. } => {
                 json!({ "kind": "event", "event": event, "item": item })
             }
-            RunStart::Manual { by } => json!({ "kind": "manual", "by": by }),
+            RunStart::Manual { by, .. } => json!({ "kind": "manual", "by": by }),
         };
         let context = json!({
             "run": {

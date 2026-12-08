@@ -25,6 +25,8 @@ fn limit_reached(error: &anyhow::Error) -> Option<RoutineLimit> {
 
 fn paused() -> ActionConfiguration {
     ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         enabled: false,
         ..configuration(false)
     }
@@ -149,6 +151,8 @@ async fn rescheduling_a_finished_one_off_counts_against_the_limit() {
     }
 
     let renamed = ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: "renamed".into(),
         ..configuration(false)
     };
@@ -161,6 +165,8 @@ async fn rescheduling_a_finished_one_off_counts_against_the_limit() {
     .unwrap();
 
     let rescheduled = ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         trigger: serde_json::from_value(
             json!({"type": "cron", "schedule": "0 0 10 * * *", "timezone": "UTC"}),
         )
@@ -206,6 +212,8 @@ async fn downgraded_owner_keeps_active_routines_without_a_plan_lookup() {
     )
     .with_routine_plans(PlansUnavailable);
     let renamed = ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: "renamed".into(),
         ..configuration(false)
     };

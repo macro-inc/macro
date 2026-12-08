@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+agent_attribution = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
@@ -23,6 +24,7 @@ lexical_client = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
+uuid = { workspace = true }
 mention_utils = { workspace = true }
 model_owner = { workspace = true }
 properties_types = { workspace = true }

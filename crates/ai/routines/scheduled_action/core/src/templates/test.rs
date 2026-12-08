@@ -176,6 +176,7 @@ async fn a_shared_routine_never_operates_as_whoever_activates_it() {
             &CreationPrincipal::User(user()),
             routine,
             crate::models::RunCaller {
+                cascade: None,
                 routine: None,
                 correlation: None,
                 requester: Requester::Person,
@@ -291,6 +292,8 @@ async fn a_routine_started_with_inputs_is_not_shared() {
         .create_action(
             &CreationPrincipal::User(user()),
             ActionConfiguration {
+                automated_runs: None,
+                armed_by: None,
                 task: serde_json::json!({
                     "steps": [{ "type": "agent", "model": "model", "instructions": "Check the thread" }],
                     "inputs": [{ "name": "threadId", "type": "text", "value": "t1" }],
@@ -505,6 +508,8 @@ async fn a_shared_routine_watches_every_inbox_of_whoever_activates_it() {
     let actions = inbox_service(Arc::new(PublisherInbox));
     let templates = templates(&actions);
     let picking = ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         trigger: serde_json::from_value(serde_json::json!({
             "type": "events",
             "filters": [{"events": ["email.message_received"], "inboxes": [PUBLISHER_INBOX]}]
@@ -535,6 +540,8 @@ async fn a_shared_routine_watches_every_inbox_of_whoever_activates_it() {
             &CreationPrincipal::User(other_user()),
             id,
             ActionConfiguration {
+                automated_runs: None,
+                armed_by: None,
                 trigger: shared.trigger,
                 ..configuration(true)
             },

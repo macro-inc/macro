@@ -22,6 +22,7 @@ fn start_run(service: &TestService, routine: &ScheduledAction, run: &str) {
 
 fn from_code(routine: &ScheduledAction) -> RunCaller {
     RunCaller {
+        cascade: None,
         routine: routine.id,
         correlation: None,
         requester: Requester::Program,
@@ -35,6 +36,8 @@ async fn create(
     key: Option<&str>,
 ) -> Result<SavedAction> {
     let input = ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: name.into(),
         ..configuration(false)
     };
@@ -49,6 +52,7 @@ async fn top_level(service: &TestService, name: &str) -> ScheduledAction {
         service,
         name,
         RunCaller {
+            cascade: None,
             routine: None,
             correlation: None,
             requester: Requester::Person,
@@ -151,6 +155,7 @@ async fn an_agent_steps_session_creates_its_runs_sub_routines() {
     start_run(&service, &parent, PARENT_RUN);
 
     let from_session = RunCaller {
+        cascade: None,
         routine: None,
         correlation: Some(id(CORRELATION)),
         requester: Requester::Program,
@@ -163,6 +168,7 @@ async fn an_agent_steps_session_creates_its_runs_sub_routines() {
 
     // Another session of the same person is not the run's.
     let elsewhere = RunCaller {
+        cascade: None,
         routine: None,
         correlation: Some(id(CHILD_RUN)),
         requester: Requester::Program,
@@ -218,6 +224,8 @@ async fn a_run_creating_a_sub_routine_that_holds_a_nul_is_told_where_it_is() {
         .into_action();
     // The source a run's code built, where an escape became U+0000 itself.
     let input = ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: "Digest 1".into(),
         task: json!({ "steps": [{
             "type": "code",
@@ -258,6 +266,7 @@ async fn a_key_outside_a_routines_run_is_refused() {
         &service,
         "keyed",
         RunCaller {
+            cascade: None,
             routine: None,
             correlation: None,
             requester: Requester::Person,
@@ -453,6 +462,8 @@ async fn a_parents_list_holds_every_trigger_type_without_asking_for_events() {
     let parent = top_level(&service, "parent").await;
     start_run(&service, &parent, PARENT_RUN);
     let on_events = ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: "on events".into(),
         ..configuration(true)
     };
@@ -515,6 +526,8 @@ async fn a_repeated_key_keeps_its_sub_routines_look_and_refuses_an_unknown_icon(
         color: Some(AppearanceColor::Teal),
     };
     let keyed = |appearance: EntityAppearance| ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: "follow up".into(),
         appearance: Some(appearance),
         ..configuration(false)
@@ -620,6 +633,8 @@ fn check_replies() -> serde_json::Value {
 
 fn defining(sub_routines: serde_json::Value) -> ActionConfiguration {
     ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: "Watch threads".into(),
         task: json!({
             "steps": [{
@@ -765,6 +780,8 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
     // An edit that leaves the inputs out (the SDK's update) keeps them.
     let bound = json!([{ "name": "threadId", "type": "text", "value": "t1" }]);
     let mut renamed = update(ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: "Renamed".into(),
         task: json!({ "steps": stored_in(&repo, child.id.unwrap()).task["steps"] }),
         ..configuration(false)
@@ -1144,6 +1161,8 @@ async fn sub_routines_are_written_only_once_their_rollout_reaches_the_owner() {
         .await
         .unwrap();
     let mut renamed = update(ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: "Watch threads daily".into(),
         ..defining(json!([check_replies()]))
     });

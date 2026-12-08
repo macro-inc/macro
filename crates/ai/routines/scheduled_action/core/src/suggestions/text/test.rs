@@ -7,6 +7,8 @@ use crate::models::{ActionConfiguration, ActionKind};
 
 fn routine(description: &str, steps: Value) -> ActionConfiguration {
     ActionConfiguration {
+        automated_runs: None,
+        armed_by: None,
         name: "Money mail".into(),
         trigger: serde_json::from_value(json!({
             "type": "events",

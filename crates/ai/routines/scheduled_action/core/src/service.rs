@@ -83,6 +83,8 @@ pub struct ScheduledActionServiceImpl<
     inboxes: Option<Arc<dyn OwnerInboxes>>,
     /// Where a stop of a run in progress is sent.
     stops: RunStops,
+    /// The limits a run's launches are judged against.
+    limits: crate::cascade::CascadeLimits,
     /// Each owner's plan, which limits their active routines.
     plans: Plans,
 }
@@ -146,6 +148,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants> ScheduledActionServiceImpl<Rpo, Exe,
             run_sessions: None,
             inboxes: None,
             stops: RunStops::default(),
+            limits: crate::cascade::CascadeLimits::DEFAULT,
             plans: FreePlans,
         }
     }
@@ -175,6 +178,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             run_sessions: self.run_sessions,
             inboxes: self.inboxes,
             stops: self.stops,
+            limits: self.limits,
             plans: self.plans,
         }
     }
@@ -201,6 +205,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             run_sessions: self.run_sessions,
             inboxes: self.inboxes,
             stops: self.stops,
+            limits: self.limits,
             plans: self.plans,
         }
     }
@@ -227,6 +232,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             run_sessions: self.run_sessions,
             inboxes: self.inboxes,
             stops: self.stops,
+            limits: self.limits,
             plans: self.plans,
         }
     }
@@ -254,6 +260,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             run_sessions: self.run_sessions,
             inboxes: self.inboxes,
             stops: self.stops,
+            limits: self.limits,
             plans: self.plans,
         }
     }
@@ -280,6 +287,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             run_sessions: self.run_sessions,
             inboxes: self.inboxes,
             stops: self.stops,
+            limits: self.limits,
             plans,
         }
     }
@@ -528,6 +536,10 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         let owner_user = owner.as_user().ok_or(OwnerNotUserError {
             owner_type: owner.owner_type(),
         })?;
+        if let Some(cascade) = &input.armed_by {
+            // A new routine can't be part of the chain yet; only depth counts.
+            refuse_arming(cascade, macro_uuid::generate_uuid_v7(), &self.limits)?;
+        }
         let mut input = input;
         // An agent's pick stands in for the default, or a template's look.
         let appearance = match input.appearance.take() {
@@ -579,6 +591,8 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             suggestion_id,
             description,
             sub_routine,
+            automated_runs: input.automated_runs,
+            armed_by: input.armed_by,
         };
         let activation = self.activation_limit(false, &action).await?;
         let created = self.repo.create_action(action, activation).await?;
@@ -910,6 +924,9 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
     {
         require_explicit_selection(&action.task, &input.task)?;
         refuse_nul(&input)?;
+        if let (Some(cascade), Some(id)) = (&input.armed_by, action.id) {
+            refuse_arming(cascade, id, &self.limits)?;
+        }
         let was_active = action.is_active();
         input.task = named_steps(&input.task);
         // Clients don't echo the SDK the stored code was checked against.
@@ -922,7 +939,9 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             || action.kind != input.kind
             || !same_task(&action.task, &input.task)
             || action.run_visibility != input.run_visibility
-            || action.description != input.description.trim();
+            || action.description != input.description.trim()
+            || action.automated_runs != input.automated_runs
+            || action.armed_by != input.armed_by;
         let disable_only = !input.enabled && !configuration_changed;
         // A rollout gate must not prevent an owner from stopping an existing
         // event action. Deletion, history and explicit manual runs also remain available.
@@ -989,6 +1008,10 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         action.enabled = input.enabled;
         action.run_visibility = input.run_visibility;
         action.description = description(&input.description)?;
+        action.automated_runs = input.automated_runs;
+        // A save no run made (a person's edit) disarms it: its firing is
+        // then a chain of its own.
+        action.armed_by = input.armed_by;
         action.updated_at = now;
         // Off with its parent until it is switched on again, by the parent
         // or by hand; an edit while it is off keeps the mark.
@@ -1338,6 +1361,7 @@ where
         key: Option<SubRoutineKey>,
     ) -> Result<SavedAction> {
         let span = tracing::Span::current();
+        let input = input.armed_for(caller.cascade);
         if caller.requester == Requester::Program && writes_as_owner(&input.task) {
             span.record("routine.create.outcome", "refused_owner_identity");
             return Err(ActionPolicyError::OwnerIdentityNeedsPerson.into());
@@ -1366,6 +1390,7 @@ where
         let outcome = match &saved {
             Ok(SavedAction::Created(_)) => "created",
             Ok(SavedAction::Updated(_)) => "updated",
+            Err(error) if error.is::<crate::cascade::CascadeRefused>() => "refused_cascade",
             Err(error) => match error.downcast_ref::<ActionPolicyError>() {
                 Some(ActionPolicyError::TooManySubRoutines) => "refused_cap",
                 Some(ActionPolicyError::RoutineLimitReached(_)) => "refused_limit",
@@ -1592,6 +1617,8 @@ where
             run_visibility: action.run_visibility,
             description: action.description.clone(),
             appearance: None,
+            automated_runs: action.automated_runs,
+            armed_by: None,
         };
         self.replace_configuration(action, input, requester).await
     }
@@ -1604,14 +1631,67 @@ where
         self.delete_and_dispatch(&id, action).await
     }
 
+    #[tracing::instrument(name = "routine.execute_now", skip_all, err, fields(
+        routine.cascade_id = cascade.map(|cascade| cascade.id.to_string()),
+        routine.execute.outcome = tracing::field::Empty,
+    ))]
     async fn execute_action_now(
         &self,
         receipt: EntityAccessReceipt<OwnerAccessLevel>,
+        cascade: Option<agent_attribution::Cascade>,
     ) -> Result<InProgressExecution> {
         let action = self.load_granted(&receipt).await?;
         action.owner_user()?;
+        let Some(id) = action.id else {
+            bail!("cannot run a routine without an id");
+        };
+        let span = tracing::Span::current();
         // Manual execution deliberately has no event reference or event-run ID.
-        self.executor.execute_action(action).await
+        let launch = match cascade.map(|cascade| {
+            (
+                cascade,
+                crate::cascade::judge_launch(&cascade, id, &self.limits),
+            )
+        }) {
+            Some((cascade, crate::cascade::CascadeVerdict::Block(reason))) => {
+                span.record("routine.execute.outcome", format!("refused_{reason}"));
+                tracing::warn!(
+                    reason = %reason,
+                    cascade.id = %cascade.id,
+                    cascade.depth = cascade.depth(),
+                    "a cascade limit kept a run from starting a routine now"
+                );
+                let admission = crate::cascade::CascadeAdmission::of(&cascade);
+                self.repo
+                    .record_blocked(crate::event_runs::BlockedTrigger {
+                        action_id: id,
+                        reason,
+                        parent: Some(admission),
+                        via: crate::cascade::CascadeVia::RunNow,
+                        event: None,
+                        limit: reason.limit(&self.limits, self.limits.automated.runs),
+                        at: Utc::now(),
+                    })
+                    .await?;
+                return Err(crate::cascade::CascadeRefused {
+                    reason,
+                    path: cascade.path.as_slice().to_vec(),
+                }
+                .into());
+            }
+            Some((_, crate::cascade::CascadeVerdict::Continue(admission))) => Some(admission),
+            _ => None,
+        };
+        let started = self.executor.execute_launched(action, launch).await;
+        if let Err(error) = &started
+            && let Some(refused) = error.downcast_ref::<crate::cascade::CascadeRefused>()
+        {
+            span.record(
+                "routine.execute.outcome",
+                format!("refused_{}", refused.reason),
+            );
+        }
+        started
     }
 
     #[tracing::instrument(name = "routine.stop", skip_all, err, fields(action_id = tracing::field::Empty, running = tracing::field::Empty))]
@@ -1630,6 +1710,87 @@ where
             Some(run) => self.stops.request(run.run_id).await,
             None => Ok(()),
         }
+    }
+
+    #[tracing::instrument(name = "routine.run_cascade", skip_all, err, fields(
+        routine.run_id = %run_id,
+        routine.cascade_id = tracing::field::Empty,
+        runs = tracing::field::Empty,
+    ))]
+    async fn run_cascade(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        run_id: Uuid,
+    ) -> Result<crate::models::RunCascadeResponse> {
+        use crate::models::{CascadeRunResponse, CascadeRunRoutine, RunCascadeResponse};
+        let action = self.load_granted(&receipt).await?;
+        let Some(id) = action.id else {
+            bail!("cannot read a run's chain without an id");
+        };
+        let reader = action.owner.principal_id();
+        let chain = self
+            .repo
+            .run_chain(&id, &run_id)
+            .await?
+            .ok_or(ActionPolicyError::NotFound)?;
+        let span = tracing::Span::current();
+        span.record(
+            "routine.cascade_id",
+            tracing::field::display(chain.cascade_id),
+        );
+        span.record("runs", chain.runs.len());
+        let mut ids: Vec<Uuid> = std::iter::once(chain.root_routine_id)
+            .chain(chain.runs.iter().map(|run| run.action_id))
+            .chain(chain.runs.iter().map(|run| run.caused_by.routine_id))
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let routines = self.repo.chain_routines(&ids).await?;
+        // Names only for the reader's own routines; another owner's routine
+        // is a 404 to them and stays one.
+        let routine = |routine_id: Uuid, run_id: Option<Uuid>| match routines.get(&routine_id) {
+            Some(found) if found.owner == reader.as_ref() => CascadeRunRoutine {
+                routine_id,
+                routine_name: Some(found.name.clone()),
+                owner: None,
+                deleted: false,
+                run_id,
+            },
+            Some(found) => CascadeRunRoutine {
+                routine_id,
+                routine_name: None,
+                owner: Some(found.owner.clone()),
+                deleted: false,
+                run_id,
+            },
+            None => CascadeRunRoutine {
+                routine_id,
+                routine_name: None,
+                owner: None,
+                deleted: true,
+                run_id,
+            },
+        };
+        Ok(RunCascadeResponse {
+            cascade_id: chain.cascade_id,
+            root: routine(chain.root_routine_id, Some(chain.cascade_id)),
+            runs: chain
+                .runs
+                .into_iter()
+                .map(|run| CascadeRunResponse {
+                    id: run.id,
+                    routine: routine(run.action_id, run.run_id),
+                    parent_run_id: run.caused_by.run_id,
+                    parent_routine_id: run.caused_by.routine_id,
+                    depth: run.depth,
+                    via: run.via,
+                    event_id: run.event_id,
+                    outcome: run.blocked.into(),
+                    blocked_count: run.blocked_count,
+                    created_at: run.created_at,
+                })
+                .collect(),
+        })
     }
 
     async fn get_execution_records(
@@ -1687,4 +1848,29 @@ fn code_sources(task: &serde_json::Value) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Refuse arming `routine`'s once trigger from `cascade`'s run when that
+/// would close a cycle or pass the depth limit.
+fn refuse_arming(
+    cascade: &agent_attribution::Cascade,
+    routine: Uuid,
+    limits: &crate::cascade::CascadeLimits,
+) -> Result<()> {
+    match crate::cascade::judge_launch(cascade, routine, limits) {
+        crate::cascade::CascadeVerdict::Block(reason) => {
+            tracing::warn!(
+                reason = %reason,
+                cascade.id = %cascade.id,
+                cascade.depth = cascade.depth(),
+                "a cascade limit kept a run from arming a routine's once trigger"
+            );
+            Err(crate::cascade::CascadeRefused {
+                reason,
+                path: cascade.path.as_slice().to_vec(),
+            }
+            .into())
+        }
+        _ => Ok(()),
+    }
 }

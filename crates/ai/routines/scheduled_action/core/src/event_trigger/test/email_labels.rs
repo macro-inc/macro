@@ -14,6 +14,8 @@ fn email_event(name: &str, metadata: Value) -> IncomingEvent {
         event_id: Uuid::parse_str(EVENT_ID).unwrap(),
         schema_version: 1,
         routine_id: None,
+        cascade: None,
+        agent_correlation_id: None,
         payload: EventPayload::Email(
             serde_json::from_value(json!({ "event_type": name, "metadata": metadata })).unwrap(),
         ),

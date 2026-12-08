@@ -152,6 +152,8 @@ pub(super) fn action(owner: Owner, events: bool) -> ScheduledAction {
     let now = Utc::now();
     let config = configuration(events);
     ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: Some(macro_uuid::generate_uuid_v7()),
         owner,
         name: config.name,

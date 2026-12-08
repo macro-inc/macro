@@ -36,6 +36,8 @@ async fn deletes_user_actions_without_cascade_and_preserves_other_users(pool: Pg
     let disabled = repo
         .create_action(
             ScheduledAction {
+                automated_runs: None,
+                armed_by: None,
                 enabled: false,
                 ..sample_action(user_owner(USER_A), "disabled")
             },

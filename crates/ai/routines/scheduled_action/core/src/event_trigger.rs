@@ -1167,6 +1167,12 @@ pub struct IncomingEvent {
     /// The routine whose run wrote this, from the signed token behind the
     /// write; set even when the routine wrote as its owner.
     pub routine_id: Option<Uuid>,
+    /// The routine run that caused this event and the chain that led to it,
+    /// from the envelope; absent for a person's change, the clock, outside
+    /// sources and producers older than the stamp.
+    pub cascade: Option<agent_attribution::Cascade>,
+    /// The code-mode invocation that made the change, from the envelope.
+    pub agent_correlation_id: Option<Uuid>,
     pub payload: EventPayload,
 }
 
@@ -1312,7 +1318,8 @@ impl IncomingEvent {
     /// a cycle of routines and agents starting each other runs down while a
     /// person's changes always start their routines.
     pub fn automated(&self) -> bool {
-        if self.routine_id.is_some() || self.agent_acting_for().is_some() {
+        if self.routine_id.is_some() || self.cascade.is_some() || self.agent_acting_for().is_some()
+        {
             return true;
         }
         let is_bot = |actor: &Actor<'static>| actor.as_bot().is_some();
@@ -1343,6 +1350,26 @@ impl IncomingEvent {
             EventPayload::Email(EmailTopicEvent::ThreadLabelsUpdated(data)) => data.automated,
             _ => false,
         }
+    }
+
+    /// What caused the event, for routine cascades: the stamp wins; else the
+    /// routine of a producer older than the stamp; else an agent's, bot's or
+    /// program's change ([`Self::automated`]); else a person's, the clock's
+    /// or an outside source's.
+    pub fn cause(&self) -> crate::cascade::EventCause {
+        use crate::cascade::EventCause;
+        if let Some(cascade) = self.cascade {
+            return EventCause::Run(cascade);
+        }
+        if let Some(routine) = self.routine_id {
+            return EventCause::LegacyRoutine(routine);
+        }
+        if self.automated() {
+            return EventCause::Automated {
+                correlation: self.agent_correlation_id,
+            };
+        }
+        EventCause::Root
     }
 
     /// Fail closed on attribution, identity and schema. Wildcard arms are

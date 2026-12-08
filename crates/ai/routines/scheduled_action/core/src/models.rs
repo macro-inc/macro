@@ -1,3 +1,4 @@
+use crate::cascade::{BlockReason, CascadeVia, CausedBy};
 use anyhow::{Result, bail};
 use bot_id::BotId;
 use chrono::{DateTime, Duration, Utc};
@@ -188,6 +189,27 @@ pub struct ActionConfiguration {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub appearance: Option<EntityAppearance>,
+    /// How many runs agents, bots and other routines may start of it an
+    /// hour; absent is the default, 20. A person's change always starts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub automated_runs: Option<crate::cascade::AutomatedRuns>,
+    /// The run whose request arms this once trigger, when another routine's
+    /// run saves it: its firing continues that run's chain. Set from the
+    /// request's signed credential only; never on the wire.
+    #[serde(skip)]
+    #[schema(ignore)]
+    pub armed_by: Option<agent_attribution::Cascade>,
+}
+
+impl ActionConfiguration {
+    /// Arm its once trigger for `cascade`'s run: a trigger that is not a
+    /// once, or a save no run made, arms nothing.
+    #[must_use]
+    pub fn armed_for(mut self, cascade: Option<agent_attribution::Cascade>) -> Self {
+        self.armed_by = cascade.filter(|_| matches!(self.trigger, ActionTrigger::Once { .. }));
+        self
+    }
 }
 
 /// What saving a routine would find wrong, without saving it: the answer to
@@ -266,6 +288,11 @@ pub struct ActionConfigurationUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub appearance: Option<EntityAppearance>,
+    /// The routine's own limit on runs agents, bots and other routines
+    /// start; absent keeps the stored one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub automated_runs: Option<crate::cascade::AutomatedRuns>,
 }
 
 impl ActionConfigurationUpdate {
@@ -283,6 +310,8 @@ impl ActionConfigurationUpdate {
                 .description
                 .unwrap_or_else(|| stored.description.clone()),
             appearance: self.appearance,
+            automated_runs: self.automated_runs.or(stored.automated_runs),
+            armed_by: None,
         }
     }
 }
@@ -492,6 +521,9 @@ pub struct RunCaller {
     pub correlation: Option<Uuid>,
     /// Whether a person or a program sends the request.
     pub requester: Requester,
+    /// The routine run's cascade the request is part of, from its signed
+    /// credential: a once trigger it arms continues that run's chain.
+    pub cascade: Option<agent_attribution::Cascade>,
 }
 
 /// Who sends a request, as far as a routine's identity goes: only a person
@@ -553,6 +585,9 @@ pub enum RunStart {
         schedule: String,
         /// Its IANA time zone.
         timezone: String,
+        /// The run that armed it, for a once trigger another run set.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        caused_by: Option<CausedBy>,
     },
     /// An event it watches happened.
     Event {
@@ -560,12 +595,51 @@ pub enum RunStart {
         event: String,
         /// The item the event is about.
         entity_id: Option<String>,
+        /// The run whose change the event was, when another routine's run
+        /// made it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        caused_by: Option<CausedBy>,
     },
     /// Its owner started it by hand.
     Manual {
         /// Who started it.
         by: String,
+        /// The run that started it with "run now", when another routine's
+        /// run did.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        caused_by: Option<CausedBy>,
     },
+}
+
+impl RunStart {
+    /// The run that started this one, if another run did.
+    pub fn caused_by(&self) -> Option<CausedBy> {
+        match self {
+            Self::Schedule { caused_by, .. }
+            | Self::Event { caused_by, .. }
+            | Self::Manual { caused_by, .. } => *caused_by,
+        }
+    }
+}
+
+/// A run's place in its chain of routines: the chain's id (its first run's
+/// id) and how many hops from that run it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RunCascade {
+    /// The chain: the id of its first run.
+    #[schema(value_type = String, format = Uuid)]
+    pub id: Uuid,
+    /// Hops from the chain's first run: 0 for the first.
+    pub depth: u8,
+}
+
+impl From<agent_attribution::Cascade> for RunCascade {
+    fn from(cascade: agent_attribution::Cascade) -> Self {
+        Self {
+            id: cascade.id,
+            depth: cascade.depth(),
+        }
+    }
 }
 
 /// What the run page says about a run: what started it, when it counts as
@@ -586,6 +660,10 @@ pub struct RunInfo {
     /// code steps, and on runs recorded before this was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code_acts_as: Option<routine_program::CodeIdentity>,
+    /// The run's chain of routines; absent on runs recorded before chains
+    /// were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cascade: Option<RunCascade>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, ToSchema)]
@@ -637,6 +715,16 @@ pub struct ScheduledAction {
     /// it follows and the run that created it.
     #[serde(default)]
     pub sub_routine: Option<SubRoutine>,
+    /// How many runs agents, bots and other routines may start of it an
+    /// hour; absent is the default, 20.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub automated_runs: Option<crate::cascade::AutomatedRuns>,
+    /// The run that armed its once trigger, when another routine's run did:
+    /// the firing continues that run's chain. Internal; never on the wire.
+    #[serde(skip)]
+    #[schema(ignore)]
+    pub armed_by: Option<agent_attribution::Cascade>,
 }
 
 impl ScheduledAction {
@@ -734,6 +822,10 @@ pub struct ExecutionResult {
     /// replicas built before it, leave it out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stopped: bool,
+    /// Present when a cycle or a limit kept a trigger from starting a run.
+    /// No step ran; `error` says why for clients that predate this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocked: Option<BlockedRun>,
 }
 
 impl ExecutionResult {
@@ -747,6 +839,7 @@ impl ExecutionResult {
             configuration_revision: None,
             run: None,
             stopped: false,
+            blocked: None,
         }
     }
 
@@ -777,6 +870,91 @@ impl ExecutionResult {
         Self {
             condition: Some(condition),
             ..Self::new(None, error)
+        }
+    }
+}
+
+/// A trigger that a cycle or a limit kept from starting a run. No agent ran.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct BlockedRun {
+    /// Why it was kept from starting.
+    pub reason: BlockReason,
+    /// The run whose change was the trigger; absent for an agent's or a
+    /// bot's change that named no run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caused_by: Option<CausedBy>,
+    /// The chain's routines, first to the run that triggered it, for the
+    /// loop's message. Empty when no run triggered it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schema(value_type = Vec<String>)]
+    pub path: Vec<Uuid>,
+    /// How the trigger came: an event, run now, or a once trigger.
+    pub via: CascadeVia,
+    /// The event's name, for an event trigger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub event: Option<String>,
+    /// The item the event was about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity_id: Option<String>,
+    /// The limit that was reached; absent for a cycle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+    /// Triggers folded into this record: 1 for the first.
+    pub count: u32,
+}
+
+impl BlockedRun {
+    /// What the record says for clients that read only `error`.
+    pub fn message(&self) -> String {
+        match self.reason {
+            BlockReason::Cycle => "Not started: this routine was already part of the chain of \
+                routines that triggered it."
+                .to_owned(),
+            BlockReason::Depth => format!(
+                "Not started: the chain of routines that triggered it was already {} deep.",
+                self.limit.unwrap_or_default()
+            ),
+            BlockReason::FanOut => format!(
+                "Not started: the run that triggered it had already started {} runs.",
+                self.limit.unwrap_or_default()
+            ),
+            BlockReason::CascadeSize => format!(
+                "Not started: the chain of routines that triggered it had already run {} times.",
+                self.limit.unwrap_or_default()
+            ),
+            BlockReason::AutomatedBudget => format!(
+                "Not started: {} runs in the last hour were started by agents or other \
+                 routines. People's changes still start it.",
+                self.limit.unwrap_or_default()
+            ),
+        }
+    }
+}
+
+impl ExecutionResult {
+    /// A trigger a cycle or a limit kept from starting a run.
+    pub fn blocked(blocked: BlockedRun) -> Self {
+        Self {
+            error: Some(blocked.message()),
+            blocked: Some(blocked),
+            ..Self::new(None, None)
+        }
+    }
+}
+
+impl ActionExecutionRecord {
+    /// History for a trigger refused at `at`, with id `id`.
+    pub fn blocked(id: Uuid, action_id: Uuid, at: DateTime<Utc>, blocked: BlockedRun) -> Self {
+        Self {
+            id: Some(id),
+            action_id,
+            resource_id: None,
+            start_time: at,
+            end_time: at,
+            is_success: false,
+            result: serde_json::to_value(ExecutionResult::blocked(blocked))
+                .expect("execution results serialize"),
+            created_at: at,
         }
     }
 }
@@ -1025,4 +1203,102 @@ fn app_list(apps: &[String]) -> String {
         [app] => app.clone(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
+}
+
+/// A run's chain of routines, for its page: the chain's first run and every
+/// run started, or kept from starting, since. Routines another person owns
+/// are named only by their owner; deleted ones by nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct RunCascadeResponse {
+    /// The chain: the id of its first run.
+    #[schema(value_type = String, format = Uuid)]
+    pub cascade_id: Uuid,
+    /// The chain's first run: nothing started it.
+    pub root: CascadeRunRoutine,
+    /// Runs other runs started, or were kept from starting, oldest first.
+    pub runs: Vec<CascadeRunResponse>,
+}
+
+/// A routine as a chain shows it to its reader.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct CascadeRunRoutine {
+    /// The routine.
+    #[schema(value_type = String, format = Uuid)]
+    pub routine_id: Uuid,
+    /// Its name, when the reader owns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routine_name: Option<String>,
+    /// Its owner, when someone else owns it; absent when the reader does or
+    /// it was deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    /// Whether it was deleted since.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
+    /// The run, when it started: its history record's id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>, format = Uuid)]
+    pub run_id: Option<Uuid>,
+}
+
+/// What became of a trigger in a chain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CascadeRunOutcome {
+    /// The run was admitted (and runs, or ran, once claimed).
+    Admitted,
+    /// The routine was already part of the chain.
+    Cycle,
+    /// The chain was as deep as it may go.
+    Depth,
+    /// The parent run had started as many runs as one run may.
+    FanOut,
+    /// The chain had run as many times as one chain may.
+    CascadeSize,
+    /// The routine's hourly limit for agents and routines was used.
+    AutomatedBudget,
+}
+
+impl From<Option<BlockReason>> for CascadeRunOutcome {
+    fn from(blocked: Option<BlockReason>) -> Self {
+        match blocked {
+            None => Self::Admitted,
+            Some(BlockReason::Cycle) => Self::Cycle,
+            Some(BlockReason::Depth) => Self::Depth,
+            Some(BlockReason::FanOut) => Self::FanOut,
+            Some(BlockReason::CascadeSize) => Self::CascadeSize,
+            Some(BlockReason::AutomatedBudget) => Self::AutomatedBudget,
+        }
+    }
+}
+
+/// One run in a chain: started by another run, or kept from starting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct CascadeRunResponse {
+    /// The lineage row's id; a refused trigger's history record has it too.
+    #[schema(value_type = String, format = Uuid)]
+    pub id: Uuid,
+    /// The routine started, or kept from starting, and its run.
+    #[serde(flatten)]
+    pub routine: CascadeRunRoutine,
+    /// The run that started it.
+    #[schema(value_type = String, format = Uuid)]
+    pub parent_run_id: Uuid,
+    /// That run's routine.
+    #[schema(value_type = String, format = Uuid)]
+    pub parent_routine_id: Uuid,
+    /// Hops from the chain's first run.
+    pub depth: u8,
+    /// How it was launched: an event, run now, or a once trigger.
+    pub via: CascadeVia,
+    /// The event, for an event trigger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<String>, format = Uuid)]
+    pub event_id: Option<Uuid>,
+    /// Admitted, or why not.
+    pub outcome: CascadeRunOutcome,
+    /// Further refused triggers folded into this one.
+    pub blocked_count: u32,
+    /// When it was admitted or first refused.
+    pub created_at: DateTime<Utc>,
 }

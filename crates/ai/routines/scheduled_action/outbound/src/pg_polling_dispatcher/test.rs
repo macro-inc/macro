@@ -196,6 +196,8 @@ impl ScheduledActionExecutor for GatedExecutor {
 fn due_action() -> ScheduledAction {
     let now = Utc::now();
     ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         id: Some(generate_uuid_v7()),
         owner: Owner::from_principal_str("macro|polling-dispatcher@test.com")
             .expect("test owner should be valid"),

@@ -58,6 +58,8 @@ pub struct ExecutionHandle {
     /// run started it. `None` until the claim says; [`Self::cascade_of`]
     /// then makes the run a chain of its own.
     pub cascade: Option<agent_attribution::Cascade>,
+    /// The run that started this one, when another routine's run did.
+    pub caused_by: Option<crate::cascade::CausedBy>,
     // Cancellation during admission must not contact a runner that never started.
     preparation_started: bool,
     // Started was published, so Stopped must follow even without a transcript.
@@ -76,6 +78,7 @@ impl Default for ExecutionHandle {
             run: None,
             firing: None,
             cascade: None,
+            caused_by: None,
             preparation_started: false,
             announced: false,
         }
@@ -108,6 +111,7 @@ pub struct InProcessExecutor<Rpo, Live, Runner> {
     admission: Arc<dyn AiAdmissionService>,
     observer: Arc<dyn RoutineRunObserver>,
     stops: RunStops,
+    limits: crate::cascade::CascadeLimits,
     tracker: TaskTracker,
     cancellation: CancellationToken,
 }
@@ -121,6 +125,7 @@ impl<Rpo, Live, Runner> Clone for InProcessExecutor<Rpo, Live, Runner> {
             admission: self.admission.clone(),
             observer: self.observer.clone(),
             stops: self.stops.clone(),
+            limits: self.limits,
             tracker: self.tracker.clone(),
             cancellation: self.cancellation.clone(),
         }
@@ -149,6 +154,7 @@ where
             admission: Arc::new(DisabledAiAdmissionService),
             observer: Arc::new(()),
             stops: RunStops::default(),
+            limits: crate::cascade::CascadeLimits::DEFAULT,
             tracker,
             cancellation,
         }
@@ -164,6 +170,12 @@ where
     /// Tell `observer` about every run that starts and then ends.
     pub fn with_observer(mut self, observer: Arc<dyn RoutineRunObserver>) -> Self {
         self.observer = observer;
+        self
+    }
+
+    /// Count launched runs against `limits` (tests use small ones).
+    pub fn with_limits(mut self, limits: crate::cascade::CascadeLimits) -> Self {
+        self.limits = limits;
         self
     }
 
@@ -216,6 +228,48 @@ where
             })
             .await;
         Ok(resource)
+    }
+
+    /// Record a launch the chain's counted limits refused. A once trigger
+    /// that fired is consumed, so the poller doesn't retry it.
+    async fn refused_launch(
+        &self,
+        action: &ScheduledAction,
+        id: Uuid,
+        launch: crate::ports::CountedLaunch,
+        reason: crate::cascade::BlockReason,
+    ) {
+        tracing::warn!(
+            reason = %reason,
+            cascade.id = %launch.admission.cascade_id,
+            cascade.depth = launch.admission.depth(),
+            via = %launch.via,
+            "a cascade limit kept a run from starting a routine"
+        );
+        let record = self.repo.record_blocked(crate::event_runs::BlockedTrigger {
+            action_id: id,
+            reason,
+            parent: Some(launch.admission),
+            via: launch.via,
+            event: None,
+            limit: reason.limit(&self.limits, self.limits.automated.runs),
+            at: Utc::now(),
+        });
+        if !matches!(
+            tokio::time::timeout(BOOKKEEPING_TIMEOUT, record).await,
+            Ok(Ok(()))
+        ) {
+            tracing::error!(action_id = %id, "failed to record a refused launch");
+        }
+        if launch.via == crate::cascade::CascadeVia::Once
+            && action.next_run_at.is_some_and(|at| at <= Utc::now())
+            && !matches!(
+                tokio::time::timeout(BOOKKEEPING_TIMEOUT, self.repo.update_next_run_at(&id)).await,
+                Ok(Ok(()))
+            )
+        {
+            tracing::error!(action_id = %id, "failed to consume a refused once firing");
+        }
     }
 
     async fn cancel(
@@ -272,6 +326,20 @@ where
                 })
                 .await;
         }
+    }
+}
+
+/// Record a run's chain on its span: the ids to find the chain by in Tempo.
+fn record_cascade(span: &tracing::Span, routine: Uuid, handle: &ExecutionHandle) {
+    let cascade = handle.cascade_of(routine);
+    span.record("routine.run_id", tracing::field::display(handle.session_id));
+    span.record("routine.cascade_id", tracing::field::display(cascade.id));
+    span.record("routine.cascade_depth", cascade.depth());
+    if let Some(parent) = handle.caused_by {
+        span.record(
+            "routine.parent_run_id",
+            tracing::field::display(parent.run_id),
+        );
     }
 }
 
@@ -401,6 +469,14 @@ where
     Runner: ScheduledAgentRunner,
 {
     async fn execute_action(&self, action: ScheduledAction) -> Result<InProgressExecution> {
+        self.execute_launched(action, None).await
+    }
+
+    async fn execute_launched(
+        &self,
+        action: ScheduledAction,
+        launch: Option<crate::cascade::CascadeAdmission>,
+    ) -> Result<InProgressExecution> {
         action.owner_user()?;
         anyhow::ensure!(!self.cancellation.is_cancelled(), "executor is stopping");
         let id = action.id.context("persisted action required")?;
@@ -416,28 +492,74 @@ where
                 requested_at: start_time,
             },
         };
+        // A run another run launched continues its chain: run now, or a once
+        // trigger the run armed, firing now. Any other run is a chain of its own.
+        let launch = match (launch, firing, action.armed_by) {
+            (Some(admission), _, _) => Some(crate::ports::CountedLaunch {
+                admission,
+                via: crate::cascade::CascadeVia::RunNow,
+                limits: self.limits,
+            }),
+            (None, RoutineRun::Scheduled { .. }, Some(armed_by)) => {
+                Some(crate::ports::CountedLaunch {
+                    admission: crate::cascade::CascadeAdmission::of(&armed_by),
+                    via: crate::cascade::CascadeVia::Once,
+                    limits: self.limits,
+                })
+            }
+            _ => None,
+        };
 
         // Track preparation too: cancellation of an HTTP request must not leak
         // a claim or abandon a run after creating its resource.
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         let executor = self.clone();
         // The run outlives the request that started it; keep it on that trace.
-        let span = tracing::info_span!("routine.execute", action_id = %id);
+        let span = tracing::info_span!(
+            "routine.execute",
+            action_id = %id,
+            routine.run_id = tracing::field::Empty,
+            routine.cascade_id = tracing::field::Empty,
+            routine.cascade_depth = tracing::field::Empty,
+            routine.parent_run_id = tracing::field::Empty,
+        );
         let run = async move {
             // Listen before claiming: a stop can name the run once its claim
             // is stored.
             let watch = executor.stops.watch();
-            let claim = bounded(
-                deadline,
-                executor.cancellation.cancelled(),
-                executor
-                    .repo
-                    .claim_action(&id, action.configuration_revision, action.next_run_at),
-            )
+            let claim = bounded(deadline, executor.cancellation.cancelled(), async {
+                match launch {
+                    Some(launch) => {
+                        executor
+                            .repo
+                            .claim_launched(
+                                &id,
+                                action.configuration_revision,
+                                action.next_run_at,
+                                launch,
+                            )
+                            .await
+                    }
+                    None => {
+                        executor
+                            .repo
+                            .claim_action(&id, action.configuration_revision, action.next_run_at)
+                            .await
+                    }
+                }
+            })
             .await;
             let token = match claim {
                 Ok(token) => token,
                 Err(error) => {
+                    if let (Some(launch), Some(refused)) = (
+                        launch,
+                        error.downcast_ref::<crate::cascade::CascadeRefused>(),
+                    ) {
+                        executor
+                            .refused_launch(&action, id, launch, refused.reason)
+                            .await;
+                    }
                     let _ = ready_tx.send(Err(error));
                     return;
                 }
@@ -473,8 +595,11 @@ where
             let mut ready_tx = Some(ready_tx);
             let mut handle = ExecutionHandle {
                 firing: Some(firing.cause()),
+                cascade: launch.and_then(|launch| launch.admission.child(token.as_uuid(), id)),
+                caused_by: launch.map(|launch| launch.admission.caused_by()),
                 ..ExecutionHandle::for_run(token)
             };
+            record_cascade(&tracing::Span::current(), id, &handle);
             let execution = async {
                 let resource = executor.prepare(&action, &mut handle).await?;
                 if let Some(ready_tx) = ready_tx.take() {
@@ -572,8 +697,14 @@ where
         run: &ClaimedEventRun,
         cancellation: impl Future<Output = ()> + Send,
     ) -> EventExecutionResult {
+        // A run another run's change admitted continues that run's chain;
+        // any other is a chain of its own.
         let mut handle = ExecutionHandle {
             firing: Some(RoutineRun::Event(&run.run).cause()),
+            cascade: run
+                .cascade
+                .and_then(|parent| parent.child(run.token.as_uuid(), run.run.pending.action_id)),
+            caused_by: run.cascade.map(|parent| parent.caused_by()),
             ..ExecutionHandle::for_run(run.token)
         };
         let shutdown = async {
@@ -583,12 +714,22 @@ where
             }
         };
         let deadline = run.deadline.min(run.started_at + MAX_ACTION_TIME);
+        let span = tracing::info_span!(
+            "routine.event_run",
+            action_id = %run.run.pending.action_id,
+            routine.run_id = tracing::field::Empty,
+            routine.cascade_id = tracing::field::Empty,
+            routine.cascade_depth = tracing::field::Empty,
+            routine.parent_run_id = tracing::field::Empty,
+        );
+        record_cascade(&span, run.run.pending.action_id, &handle);
         let execution = async {
             self.prepare(&run.action, &mut handle).await?;
             self.runner
                 .run(&run.action, &mut handle, RoutineRun::Event(&run.run))
                 .await
-        };
+        }
+        .instrument(span);
         let result = bounded(
             deadline,
             shutdown,

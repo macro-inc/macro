@@ -192,6 +192,9 @@ pub struct EventActionConfiguration {
     /// The routine this one follows, when a routine's run created it: its
     /// AI spend totals under that one.
     pub parent_id: Option<Uuid>,
+    /// Its own limit on runs agents, bots and other routines start; `None`
+    /// is the default.
+    pub automated_runs: Option<crate::cascade::AutomatedRuns>,
 }
 
 #[derive(Debug, Clone)]
@@ -339,6 +342,9 @@ pub struct ClaimedEventRun {
     pub token: ClaimToken,
     pub started_at: DateTime<Utc>,
     pub deadline: DateTime<Utc>,
+    /// The run whose change admitted this one, from its lineage row; `None`
+    /// for a chain's first run.
+    pub cascade: Option<crate::cascade::CascadeAdmission>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -347,6 +353,39 @@ pub enum AdmissionResult {
     AlreadyPresent,
     /// Deleted, disabled, changed trigger/revision or outside activation.
     Ineligible,
+    /// A counted cascade limit refused it: nothing was admitted.
+    Blocked(crate::cascade::BlockReason),
+}
+
+/// A run another run's change admits, with the limits its chain is counted
+/// against.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CountedAdmission {
+    /// The parent run and its chain.
+    pub admission: crate::cascade::CascadeAdmission,
+    /// Fan-out and chain size are counted against these.
+    pub limits: crate::cascade::CascadeLimits,
+}
+
+/// A trigger a cycle or a limit kept from starting a run, to record.
+#[derive(Debug, Clone)]
+pub struct BlockedTrigger {
+    /// The routine it would have started.
+    pub action_id: Uuid,
+    /// Why it was refused.
+    pub reason: crate::cascade::BlockReason,
+    /// The run whose change it was and that run's chain; `None` for an
+    /// agent's or bot's change that names no run, which is recorded once
+    /// per routine per hour.
+    pub parent: Option<crate::cascade::CascadeAdmission>,
+    /// How it came.
+    pub via: crate::cascade::CascadeVia,
+    /// The event, for an event trigger.
+    pub event: Option<EventReference>,
+    /// The limit reached; `None` for a cycle.
+    pub limit: Option<u32>,
+    /// When it was refused.
+    pub at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -399,12 +438,27 @@ pub trait EventRunRepository: Send + Sync + 'static {
 
     /// Atomically recheck enabled/event trigger/revision/activation and insert
     /// ON CONFLICT DO NOTHING. Redelivery after partial fan-out is safe.
+    /// A run another run's change admits (`cascade`) also gets its lineage
+    /// row, in the same transaction, after the chain's fan-out and size are
+    /// counted under the chain's advisory lock; over a limit, nothing is
+    /// admitted ([`AdmissionResult::Blocked`]).
     fn admit(
         &self,
         action_id: Uuid,
         revision: ConfigurationRevision,
         event: &EventReference,
+        cascade: Option<CountedAdmission>,
     ) -> impl Future<Output = Result<AdmissionResult, Report>> + Send;
+
+    /// Record a refused trigger in the routine's history and, when a run's
+    /// change was the trigger, as a refused child of that run. Refusals of
+    /// one routine for one run and reason fold into one record that counts
+    /// them; a redelivered event is counted once. Refusals with no run fold
+    /// into one record per routine per hour.
+    fn record_blocked(
+        &self,
+        blocked: BlockedTrigger,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
 
     /// How many runs `action_id` has been admitted for events published at or
     /// after `since`, counting at most `limit`. Backs the automated run budget

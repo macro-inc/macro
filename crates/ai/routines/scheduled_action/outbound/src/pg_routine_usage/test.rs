@@ -210,6 +210,8 @@ async fn fixture(pool: PgPool) -> Fixture {
     )
     .await;
     let child_action = ScheduledAction {
+        automated_runs: None,
+        armed_by: None,
         sub_routine: Some(SubRoutine {
             parent_id: parent,
             created_by_run_id: generate_uuid_v7(),
@@ -709,6 +711,8 @@ async fn finished_children(pool: &PgPool, parent: Uuid, made: &[DateTime<Utc>]) 
     let mut children = Vec::new();
     for at in made {
         let action = ScheduledAction {
+            automated_runs: None,
+            armed_by: None,
             sub_routine: Some(SubRoutine {
                 parent_id: parent,
                 created_by_run_id: generate_uuid_v7(),
