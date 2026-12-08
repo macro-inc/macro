@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14674
 title: "fix(projects): keep a phone project's description at one line limit"
 date: 2026-12-08
 area: "projects"
@@ -8,14 +8,14 @@ crates:
 paths:
   - "apps/web/src/features/projects/views/mobile/project-description.tsx"
   - "apps/web/src/features/projects/views/mobile/project-workspace.tsx"
-  - "postmortems/2026/2026-12-08-pr0-keep-a-phone-projects-description-at-one-line-limit.md"
+  - "postmortems/2026/2026-12-08-pr14674-keep-a-phone-projects-description-at-one-line-limit.md"
 severity: user-facing
 source: written
 ---
 
 # fix(projects): keep a phone project's description at one line limit
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged 2026-12-08.
+[#14674](https://github.com/macro-inc/macro/pull/14674), merged 2026-12-08.
 
 ## Symptom
 
