@@ -1,0 +1,500 @@
+//! Date property values become the sort facts date sorts read, with the
+//! markers that say the facts are current (`date_sort_fence`).
+
+use super::*;
+use cache_core::predicate::PredicateQueryResult;
+use cache_core::value::{CacheValue, EntityKey, Record};
+use item_filter_index::properties::{
+    date_day_attribute, date_facts_marker, date_instant_attribute, date_sort_fence,
+    document_date_facts_marker,
+};
+use predicate_index::{
+    IndexDocument, IndexQuery, IntegerFact, PartitionPredicate, PredicateExpr, SortDirection,
+    SortKey, SortKeyPrimary, ValidatedIndexQuery,
+};
+
+const DATES: &str = include_str!("dates.graphql");
+const SET_DATE: &str = include_str!("set_date.graphql");
+/// 2026-11-18T00:00:00Z in microseconds.
+const NOV_18: i64 = 1_794_960_000_000_000;
+const HOUR: i64 = 3_600_000_000;
+
+fn project(n: u128) -> RecordKey {
+    RecordKey::new(format!("GraphqlSoupProject:{}", id(n))).unwrap()
+}
+
+fn date(definition: u128, row: u128, value: Value) -> Value {
+    json!({"id": id(row), "propertyDefinitionId": id(definition), "value": value})
+}
+
+fn date_value(value: &str, has_time: bool) -> Value {
+    json!({"__typename": "GraphqlDatePropertyValue", "value": value, "hasTime": has_time})
+}
+
+fn page(items: Vec<(u128, Vec<Value>)>) -> Value {
+    let items = items
+        .into_iter()
+        .map(|(n, properties)| {
+            json!({
+                "__typename": "GraphqlSoupProject", "id": id(n), "isFavorited": false,
+                "cacheProjection": null, "ownerId": VIEWER, "parentId": null,
+                "createdAt": "2025-01-01T00:00:00Z", "updatedAt": format!("2025-01-0{}T00:00:00Z", n - 99),
+                "notifications": [], "properties": properties,
+            })
+        })
+        .collect::<Vec<_>>();
+    json!({"user": {"id": VIEWER, "soup": {"items": items}}})
+}
+
+fn record(value: CacheValue) -> Record {
+    let mut record = Record::default();
+    record
+        .fields
+        .insert("propertyDefinitionId".into(), CacheValue::String(id(3)));
+    record.fields.insert("value".into(), value);
+    record
+}
+
+fn date_object(fields: &[(&str, CacheValue)]) -> CacheValue {
+    CacheValue::Object(
+        [(
+            "__typename".to_owned(),
+            CacheValue::String("GraphqlDatePropertyValue".into()),
+        )]
+        .into_iter()
+        .chain(
+            fields
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), value.clone())),
+        )
+        .collect(),
+    )
+}
+
+fn derived(value: CacheValue) -> Result<(Vec<IntegerFact>, bool), ()> {
+    let key = EntityKey::entity("GraphqlProperty", &[&id(3001)]);
+    let (_, facts) = prepare::row_facts(&key, &record(value))?;
+    let marked = facts.exact.contains(&date_facts_marker(Uuid::from_u128(3)));
+    Ok((facts.sorts, marked))
+}
+
+fn instant(value: i64) -> Vec<IntegerFact> {
+    vec![IntegerFact {
+        attribute: date_instant_attribute(Uuid::from_u128(3)),
+        value,
+    }]
+}
+
+fn day(value: i64) -> Vec<IntegerFact> {
+    vec![IntegerFact {
+        attribute: date_day_attribute(Uuid::from_u128(3)),
+        value,
+    }]
+}
+
+#[test]
+fn row_facts_follow_the_servers_whole_day_rule() {
+    let text = |value: &str| CacheValue::String(value.into());
+    let with_time = |value: &str, has_time: bool| {
+        date_object(&[
+            ("value", text(value)),
+            ("hasTime", CacheValue::Bool(has_time)),
+        ])
+    };
+    let cases = [
+        (
+            with_time("2026-11-18T09:30:00Z", true),
+            instant(NOV_18 + 9 * HOUR + HOUR / 2),
+        ),
+        (with_time("2026-11-18T00:00:00Z", false), day(NOV_18)),
+        (with_time("2026-11-18T00:00:00Z", true), instant(NOV_18)),
+        // Without a time but not at UTC midnight: the server keeps its instant.
+        (
+            with_time("2026-11-18T09:30:00Z", false),
+            instant(NOV_18 + 9 * HOUR + HOUR / 2),
+        ),
+        // Midnight UTC written with an offset is still a whole day.
+        (with_time("2026-11-18T05:30:00+05:30", false), day(NOV_18)),
+    ];
+    for (value, expected) in cases {
+        assert_eq!(derived(value.clone()), Ok((expected, true)), "{value:?}");
+    }
+    // An empty value: no date, and its facts are known.
+    assert_eq!(derived(CacheValue::Null), Ok((vec![], true)));
+    // At midnight with no `hasTime` it could be either: no fact, no marker.
+    assert_eq!(
+        derived(date_object(&[("value", text("2026-11-18T00:00:00Z"))])),
+        Ok((vec![], false))
+    );
+    assert_eq!(
+        derived(date_object(&[("value", text("2026-11-18T09:30:00Z"))])),
+        Ok((instant(NOV_18 + 9 * HOUR + HOUR / 2), true))
+    );
+    // A selection without the date leaves it unknown.
+    assert_eq!(derived(date_object(&[])), Ok((vec![], false)));
+    // Malformed values make the document incomplete, as other rows do.
+    assert_eq!(
+        derived(date_object(&[("value", text("next tuesday"))])),
+        Err(())
+    );
+    assert_eq!(
+        derived(date_object(&[
+            ("value", text("2026-11-18T00:00:00Z")),
+            ("hasTime", text("yes")),
+        ])),
+        Err(())
+    );
+    assert_eq!(
+        derived(date_object(&[("value", CacheValue::Bool(true))])),
+        Err(())
+    );
+}
+
+async fn document<S: PredicateIndexStorage>(engine: &Engine<S>, key: RecordKey) -> IndexDocument {
+    match engine
+        .storage()
+        .load_projection_states(&[key])
+        .await
+        .unwrap()
+        .pop()
+        .flatten()
+    {
+        Some(cache_core::predicate::ProjectionState::Complete(document)) => document,
+        state => panic!("complete document expected, got {state:?}"),
+    }
+}
+
+fn date_facts(document: &IndexDocument) -> Vec<IntegerFact> {
+    document
+        .sort_facts
+        .iter()
+        .filter(|fact| item_filter_index::properties::is_property_sort_attribute(&fact.attribute))
+        .cloned()
+        .collect()
+}
+
+fn query(predicate: PredicateExpr, sort_key: Option<SortKey>) -> ValidatedIndexQuery {
+    ValidatedIndexQuery::new(IndexQuery {
+        profile: vocabulary::profile_v6(),
+        partitions: vec![PartitionPredicate {
+            partition: vocabulary::project_partition(),
+            predicate,
+        }],
+        sort_attribute: vocabulary::updated_at(),
+        sort_direction: if sort_key.is_some() {
+            SortDirection::Asc
+        } else {
+            SortDirection::Desc
+        },
+        tie_break_direction: SortDirection::Desc,
+        limit: 100,
+        sort_key,
+    })
+    .unwrap()
+}
+
+/// The documents [`date_sort_fence`] finds for definition `n`.
+async fn fenced<S: PredicateIndexStorage>(engine: &mut Engine<S>, n: u128) -> Vec<RecordKey> {
+    match engine
+        .query_predicate_index(&query(date_sort_fence(Uuid::from_u128(n)), None))
+        .await
+        .unwrap()
+        .value
+    {
+        PredicateQueryResult::Complete(keys) | PredicateQueryResult::Optimistic(keys) => keys,
+        PredicateQueryResult::Incomplete => panic!("incomplete"),
+    }
+}
+
+fn set_vars(project: u128, definition: u128) -> Map<String, Value> {
+    json!({"input": {"entityType": "PROJECT", "entityId": id(project), "propertyDefinitionId": id(definition)}})
+        .as_object()
+        .unwrap()
+        .clone()
+}
+
+#[test]
+fn pages_and_value_writes_keep_date_facts_current() {
+    pollster::block_on(async {
+        let mut engine =
+            Engine::new(cache_turso::TursoStorage::open_in_memory("property-dates").unwrap());
+        let first = page(vec![(
+            100,
+            vec![
+                date(3, 3001, date_value("2026-11-18T00:00:00Z", false)),
+                date(4, 4001, date_value("2026-11-18T09:00:00Z", true)),
+                property(1, 11),
+            ],
+        )]);
+        write(&mut engine, DATES, &Map::new(), &first, VIEWER).await;
+        let stored = document(&engine, project(100)).await;
+        assert_eq!(
+            date_facts(&stored),
+            vec![
+                IntegerFact {
+                    attribute: date_instant_attribute(Uuid::from_u128(4)),
+                    value: NOV_18 + 9 * HOUR,
+                },
+                IntegerFact {
+                    attribute: date_day_attribute(Uuid::from_u128(3)),
+                    value: NOV_18,
+                },
+            ]
+        );
+        for marker in [
+            document_date_facts_marker(),
+            date_facts_marker(Uuid::from_u128(3)),
+            date_facts_marker(Uuid::from_u128(4)),
+        ] {
+            assert!(stored.exact_facts.contains(&marker), "{marker:?}");
+        }
+        assert!(fenced(&mut engine, 3).await.is_empty());
+
+        // A value write replaces that definition's facts only.
+        write(
+            &mut engine,
+            SET_DATE,
+            &set_vars(100, 3),
+            &json!({"setEntityProperty": date(3, 3001, date_value("2026-11-19T08:00:00Z", true))}),
+            VIEWER,
+        )
+        .await;
+        let stored = document(&engine, project(100)).await;
+        assert_eq!(
+            date_facts(&stored),
+            vec![
+                IntegerFact {
+                    attribute: date_instant_attribute(Uuid::from_u128(3)),
+                    value: NOV_18 + 32 * HOUR,
+                },
+                IntegerFact {
+                    attribute: date_instant_attribute(Uuid::from_u128(4)),
+                    value: NOV_18 + 9 * HOUR,
+                },
+            ]
+        );
+        assert!(fenced(&mut engine, 3).await.is_empty());
+
+        // Clearing it keeps the marker, with no date.
+        write(
+            &mut engine,
+            SET_DATE,
+            &set_vars(100, 3),
+            &json!({"setEntityProperty": date(3, 3001, Value::Null)}),
+            VIEWER,
+        )
+        .await;
+        let stored = document(&engine, project(100)).await;
+        assert_eq!(date_facts(&stored).len(), 1);
+        assert!(fenced(&mut engine, 3).await.is_empty());
+
+        // A snapshot without a definition drops its facts and marker.
+        write(
+            &mut engine,
+            DATES,
+            &Map::new(),
+            &page(vec![(100, vec![property(1, 11)])]),
+            VIEWER,
+        )
+        .await;
+        let stored = document(&engine, project(100)).await;
+        assert!(date_facts(&stored).is_empty());
+        assert!(
+            !stored
+                .exact_facts
+                .contains(&date_facts_marker(Uuid::from_u128(4)))
+        );
+        assert!(stored.exact_facts.contains(&document_date_facts_marker()));
+        assert!(fenced(&mut engine, 4).await.is_empty());
+    });
+}
+
+#[test]
+fn a_sort_key_reads_the_derived_facts() {
+    pollster::block_on(async {
+        let mut engine =
+            Engine::new(cache_turso::TursoStorage::open_in_memory("property-date-sort").unwrap());
+        let items = page(vec![
+            (
+                100,
+                vec![date(3, 3001, date_value("2026-11-19T00:00:00Z", false))],
+            ),
+            (
+                101,
+                vec![date(3, 3002, date_value("2026-11-18T20:00:00Z", true))],
+            ),
+            (102, vec![]),
+            (103, vec![date(3, 3004, Value::Null)]),
+        ]);
+        write(&mut engine, DATES, &Map::new(), &items, VIEWER).await;
+        let sort_key = |offset| SortKey {
+            primary: SortKeyPrimary::Date {
+                instant: date_instant_attribute(Uuid::from_u128(3)),
+                whole_day: date_day_attribute(Uuid::from_u128(3)),
+                whole_day_offset_minutes: offset,
+            },
+            direction: SortDirection::Asc,
+            secondary: vocabulary::updated_at(),
+        };
+        // In UTC the whole day of the 19th starts after 20:00 on the 18th;
+        // 300 minutes behind UTC, it starts at 05:00 UTC on the 19th; 300
+        // ahead, at 19:00 UTC on the 18th, before the timed value. Undated
+        // projects follow, latest update first.
+        for (offset, first) in [(0, 101), (-300, 101), (300, 100)] {
+            let second = if first == 100 { 101 } else { 100 };
+            assert_eq!(
+                engine
+                    .query_predicate_index(&query(PredicateExpr::All, Some(sort_key(offset))))
+                    .await
+                    .unwrap()
+                    .value,
+                PredicateQueryResult::Complete(vec![
+                    project(first),
+                    project(second),
+                    project(103),
+                    project(102),
+                ]),
+                "offset {offset}"
+            );
+        }
+        assert!(fenced(&mut engine, 3).await.is_empty());
+    });
+}
+
+#[test]
+fn documents_a_build_without_the_facts_wrote_are_fenced() {
+    pollster::block_on(async {
+        let mut engine =
+            Engine::new(cache_turso::TursoStorage::open_in_memory("property-date-fence").unwrap());
+        let items = page(vec![
+            (
+                100,
+                vec![date(3, 3001, date_value("2026-11-19T00:00:00Z", false))],
+            ),
+            (
+                101,
+                vec![date(3, 3002, date_value("2026-11-18T20:00:00Z", true))],
+            ),
+        ]);
+        write(&mut engine, DATES, &Map::new(), &items, VIEWER).await;
+        let mut stored = document(&engine, project(100)).await;
+        // A build without the facts replaces a snapshot whole: no markers,
+        // and the stale date facts it does not know stay.
+        stored.exact_facts.retain(|fact| {
+            fact != &document_date_facts_marker() && fact != &date_facts_marker(Uuid::from_u128(3))
+        });
+        let mut changed = document(&engine, project(101)).await;
+        // One that changes a value removes that definition's row facts and
+        // writes its own: the marker goes.
+        changed
+            .exact_facts
+            .retain(|fact| fact != &date_facts_marker(Uuid::from_u128(3)));
+        engine
+            .put_records_with_projections(
+                None,
+                vec![],
+                vec![
+                    cache_core::predicate::ProjectionMutation::Replace(stored),
+                    cache_core::predicate::ProjectionMutation::Replace(changed),
+                ],
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            fenced(&mut engine, 3).await,
+            vec![project(101), project(100)]
+        );
+        // A definition neither has a row of is fenced only by the document
+        // marker.
+        assert_eq!(fenced(&mut engine, 9).await, vec![project(100)]);
+    });
+}
+
+#[test]
+fn optimistic_date_writes_patch_an_instant_and_fence_anything_else() {
+    pollster::block_on(async {
+        let mut engine = Engine::new(
+            cache_turso::TursoStorage::open_in_memory("property-date-optimism").unwrap(),
+        );
+        let items = page(vec![(
+            100,
+            vec![date(3, 3001, date_value("2026-11-19T00:00:00Z", false))],
+        )]);
+        write(&mut engine, DATES, &Map::new(), &items, VIEWER).await;
+        let patch = |data: Value| {
+            let engine = &engine;
+            async move {
+                augment_optimistic(
+                    cache_core::meta::bundled_schema_ref(),
+                    engine.storage(),
+                    SET_DATE,
+                    None,
+                    &set_vars(100, 3),
+                    &json!({"setEntityProperty": data}),
+                    vec![],
+                )
+                .await
+                .unwrap()
+            }
+        };
+        let timed = patch(date(3, 3001, date_value("2026-11-20T10:00:00Z", true))).await;
+        let [OptimisticProjectionMutation::Patch { exact, sorts, .. }] = timed.as_slice() else {
+            panic!("one patch expected: {timed:?}")
+        };
+        assert_eq!(sorts, &instant(NOV_18 + 58 * HOUR));
+        assert!(exact.iter().any(|patch| {
+            patch
+                .values
+                .contains(&date_facts_marker(Uuid::from_u128(3)).value)
+        }));
+
+        for value in [date_value("2026-11-20T00:00:00Z", false), Value::Null] {
+            let other = patch(date(3, 3001, value)).await;
+            let [OptimisticProjectionMutation::Patch { exact, sorts, .. }] = other.as_slice()
+            else {
+                panic!("one patch expected: {other:?}")
+            };
+            assert!(sorts.is_empty());
+            let row = exact
+                .iter()
+                .find(|patch| patch.attribute == facts::row_attribute(Uuid::from_u128(3)))
+                .unwrap();
+            assert!(
+                !row.values
+                    .contains(&date_facts_marker(Uuid::from_u128(3)).value)
+            );
+        }
+
+        // Queued, the whole-day write keeps date sorts off the local index
+        // until it settles.
+        let data =
+            json!({"setEntityProperty": date(3, 3001, date_value("2026-11-20T00:00:00Z", false))});
+        let projections = patch(data["setEntityProperty"].clone()).await;
+        engine
+            .enqueue_optimistic_mutation_with_projections(
+                None,
+                BeginOptimisticWrite {
+                    task_dependency_recipe: None,
+                    client_metadata: None,
+                    uuid: "00000000-0000-7000-8000-000000000003",
+                    query: SET_DATE,
+                    operation_name: None,
+                    variables: &set_vars(100, 3),
+                    data: &data,
+                    link_patches: &[],
+                    revalidations: &[],
+                    created_at_ms: 0,
+                    identity_bindings: &[],
+                },
+                MutationClaimRequest {
+                    owner: "runner".into(),
+                    now_ms: 0,
+                    lease_expires_at_ms: 1000,
+                },
+                projections,
+            )
+            .await
+            .unwrap();
+        assert_eq!(fenced(&mut engine, 3).await, vec![project(100)]);
+    });
+}

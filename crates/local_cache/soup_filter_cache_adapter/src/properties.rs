@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 
 mod optimistic;
 mod prepare;
+use prepare::PropertyFacts;
 pub(crate) use prepare::{PARENT_INPUTS, PARENTS, PROPERTY_INPUTS};
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod test;
@@ -56,17 +57,23 @@ fn is_extension_attribute(attribute: &Token) -> bool {
     facts::is_property_attribute(attribute) || attribute.as_str() == "is-favorited"
 }
 
-fn property_facts(state: Option<&ProjectionState>) -> Option<Vec<ExactFact>> {
+fn property_facts(state: Option<&ProjectionState>) -> Option<PropertyFacts> {
     let ProjectionState::Complete(document) = state? else {
         return None;
     };
-    is_current(&document.profile).then(|| {
-        document
+    is_current(&document.profile).then(|| PropertyFacts {
+        exact: document
             .exact_facts
             .iter()
             .filter(|fact| is_extension_attribute(&fact.attribute))
             .cloned()
-            .collect()
+            .collect(),
+        sorts: document
+            .sort_facts
+            .iter()
+            .filter(|fact| facts::is_property_sort_attribute(&fact.attribute))
+            .cloned()
+            .collect(),
     })
 }
 
@@ -77,6 +84,9 @@ fn legacy_state(mut state: ProjectionState) -> ProjectionState {
             document
                 .exact_facts
                 .retain(|fact| !is_extension_attribute(&fact.attribute));
+            document
+                .sort_facts
+                .retain(|fact| !facts::is_property_sort_attribute(&fact.attribute));
         }
         ProjectionState::Incomplete { profile, .. } => *profile = legacy_profile(profile),
     }
@@ -94,7 +104,7 @@ fn incomplete(key: RecordKey, profile: Profile, partition: Token) -> ProjectionM
 
 fn extend_document(
     mut document: IndexDocument,
-    properties: Option<Vec<ExactFact>>,
+    properties: Option<PropertyFacts>,
 ) -> ProjectionMutation {
     document.profile = current_profile(&document.profile);
     if document.partition == item_filter_index::calls::partition() {
@@ -109,12 +119,17 @@ fn extend_document(
     }
     let Some(properties) = properties.filter(|facts| {
         facts
+            .exact
             .iter()
             .any(|fact| fact.attribute.as_str() == "is-favorited")
     }) else {
         return incomplete(document.record_key, document.profile, document.partition);
     };
-    document.exact_facts.extend(properties);
+    document.exact_facts.extend(properties.exact);
+    document
+        .sort_facts
+        .retain(|fact| !facts::is_property_sort_attribute(&fact.attribute));
+    document.sort_facts.extend(properties.sorts);
     document.canonicalize();
     if document.validate().is_err() {
         return incomplete(document.record_key, document.profile, document.partition);

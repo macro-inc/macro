@@ -7,51 +7,93 @@ use cache_core::{
     value::{CacheValue, EntityKey, Record},
 };
 use predicate_index::{
-    ExactAttributePatch, ExactValue, IndexQuery, PartitionPredicate, PredicateExpr, SortDirection,
-    ValidatedIndexQuery,
+    ExactAttributePatch, ExactValue, IndexQuery, IntegerFact, PartitionPredicate, PredicateExpr,
+    SortDirection, ValidatedIndexQuery,
 };
 use std::collections::BTreeSet;
 use uuid::Uuid;
 
+/// A parent's property facts: exact postings, and the date sort facts
+/// (`item_filter_index::properties::date_sort_fact`) date sorts read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct PropertyFacts {
+    pub(super) exact: Vec<ExactFact>,
+    pub(super) sorts: Vec<IntegerFact>,
+}
+
+impl PropertyFacts {
+    fn remove_definition(&mut self, definition: Uuid) {
+        let exact = attributes(definition);
+        self.exact.retain(|fact| !exact.contains(&fact.attribute));
+        let sorts = sort_attributes(definition);
+        self.sorts.retain(|fact| !sorts.contains(&fact.attribute));
+    }
+
+    fn extend(&mut self, other: &Self) {
+        self.exact.extend(other.exact.iter().cloned());
+        self.sorts.extend(other.sorts.iter().cloned());
+    }
+}
+
+/// What an optimistic write does to a parent's property facts.
+pub(super) struct PropertyPatches {
+    pub(super) exact: Vec<ExactAttributePatch>,
+    pub(super) sorts: Vec<IntegerFact>,
+}
+
 #[derive(Default)]
 pub(super) struct Changes {
     favorite: Option<bool>,
-    snapshot: Option<Result<Vec<ExactFact>, ()>>,
-    values: BTreeMap<Uuid, Result<Vec<ExactFact>, ()>>,
+    snapshot: Option<Result<PropertyFacts, ()>>,
+    values: BTreeMap<Uuid, Result<PropertyFacts, ()>>,
 }
 impl Changes {
-    pub(super) fn apply(&self, base: Option<Vec<ExactFact>>) -> Option<Vec<ExactFact>> {
+    pub(super) fn apply(&self, base: Option<PropertyFacts>) -> Option<PropertyFacts> {
         let favorite = self.favorite.map(favorite_fact).or_else(|| {
             base.as_ref()?
+                .exact
                 .iter()
                 .find(|fact| fact.attribute.as_str() == "is-favorited")
                 .cloned()
         });
         let mut result = match &self.snapshot {
-            Some(snapshot) => snapshot.clone().ok()?,
+            // A complete snapshot derives every date fact the document holds.
+            Some(snapshot) => {
+                let mut snapshot = snapshot.clone().ok()?;
+                snapshot.exact.push(facts::document_date_facts_marker());
+                snapshot
+            }
             None => base?,
         };
-        result.retain(|fact| fact.attribute.as_str() != "is-favorited");
-        result.extend(favorite);
+        result
+            .exact
+            .retain(|fact| fact.attribute.as_str() != "is-favorited");
+        result.exact.extend(favorite);
         for (definition, value) in &self.values {
             let value = value.as_ref().ok()?;
-            let attributes = attributes(*definition);
-            result.retain(|fact| !attributes.contains(&fact.attribute));
-            result.extend(value.iter().cloned());
+            result.remove_definition(*definition);
+            result.extend(value);
         }
         Some(result)
     }
-    pub(super) fn patches(&self, base: &[ExactFact]) -> Option<Vec<ExactAttributePatch>> {
+    pub(super) fn patches(&self, base: &PropertyFacts) -> Option<PropertyPatches> {
         let mut selected = BTreeSet::new();
         let mut values = Vec::new();
+        let mut sorts = Vec::new();
         if let Some(snapshot) = &self.snapshot {
-            values = snapshot.as_ref().ok()?.clone();
+            // Without the document marker: the effective document may hold
+            // date facts of definitions the snapshot no longer lists, which a
+            // patch cannot remove, so date sorts leave it to the server until
+            // the write settles.
+            values = snapshot.as_ref().ok()?.exact.clone();
             selected.extend(
-                base.iter()
+                base.exact
+                    .iter()
                     .filter(|fact| facts::is_property_attribute(&fact.attribute))
                     .map(|fact| fact.attribute.clone()),
             );
             selected.extend(values.iter().map(|fact| fact.attribute.clone()));
+            selected.insert(facts::document_date_facts_marker().attribute);
         }
         if let Some(favorite) = self.favorite {
             let fact = favorite_fact(favorite);
@@ -63,10 +105,24 @@ impl Changes {
             let attributes = attributes(*definition);
             values.retain(|fact| !attributes.contains(&fact.attribute));
             selected.extend(attributes);
-            values.extend(value.iter().cloned());
+            values.extend(value.exact.iter().cloned());
+            // A patch only replaces sort facts, and an earlier optimistic
+            // write may hold one the stored document does not. A timed value
+            // is read before any whole day, so replacing the instant is
+            // exact. Any other date value may leave a fact behind: without
+            // its marker, date sorts on it read the server until the write
+            // settles.
+            let instant = facts::date_instant_attribute(*definition);
+            match value.sorts.as_slice() {
+                [fact] if fact.attribute == instant => sorts.push(fact.clone()),
+                _ => {
+                    let marker = facts::date_facts_marker(*definition);
+                    values.retain(|fact| fact != &marker);
+                }
+            }
         }
-        Some(
-            selected
+        Some(PropertyPatches {
+            exact: selected
                 .into_iter()
                 .map(|attribute| ExactAttributePatch {
                     values: values
@@ -77,7 +133,8 @@ impl Changes {
                     attribute,
                 })
                 .collect(),
-        )
+            sorts,
+        })
     }
 }
 fn favorite_fact(value: bool) -> ExactFact {
@@ -91,6 +148,12 @@ fn attributes(definition: Uuid) -> [Token; 3] {
         facts::select_attribute(definition),
         facts::entity_attribute(definition),
         facts::row_attribute(definition),
+    ]
+}
+fn sort_attributes(definition: Uuid) -> [Token; 2] {
+    [
+        facts::date_instant_attribute(definition),
+        facts::date_day_attribute(definition),
     ]
 }
 fn string(record: &Record, field: &str) -> Option<String> {
@@ -137,18 +200,20 @@ fn is_parent(key: &EntityKey<'_>) -> bool {
             .is_some_and(|rest| rest.starts_with(':'))
     })
 }
-pub(super) fn row_facts(
-    key: &EntityKey<'_>,
-    record: &Record,
-) -> Result<(Uuid, Vec<ExactFact>), ()> {
+pub(super) fn row_facts(key: &EntityKey<'_>, record: &Record) -> Result<(Uuid, PropertyFacts), ()> {
     let definition = definition(record).ok_or(())?;
-    let mut result = vec![ExactFact {
-        attribute: facts::row_attribute(definition),
-        value: ExactValue::utf8(key.as_ref()).map_err(|_| ())?,
-    }];
+    let mut result = PropertyFacts {
+        exact: vec![ExactFact {
+            attribute: facts::row_attribute(definition),
+            value: ExactValue::utf8(key.as_ref()).map_err(|_| ())?,
+        }],
+        sorts: Vec::new(),
+    };
     let value = record.fields.get("value").ok_or(())?;
     let CacheValue::Object(value) = value else {
         return if value == &CacheValue::Null {
+            // An empty value has no date to sort by: its facts are known.
+            result.exact.push(facts::date_facts_marker(definition));
             Ok((definition, result))
         } else {
             Err(())
@@ -167,7 +232,7 @@ pub(super) fn row_facts(
                     return Err(());
                 };
                 let id = Uuid::parse_str(option).map_err(|_| ())?;
-                result.push(ExactFact {
+                result.exact.push(ExactFact {
                     attribute: facts::select_attribute(definition),
                     value: ExactValue::new(id.as_bytes()).map_err(|_| ())?,
                 });
@@ -184,16 +249,36 @@ pub(super) fn row_facts(
                 let Some(CacheValue::String(id)) = reference.get("entityId") else {
                     return Err(());
                 };
-                result.push(ExactFact {
+                result.exact.push(ExactFact {
                     attribute: facts::entity_attribute(definition),
                     value: ExactValue::utf8(id).map_err(|_| ())?,
                 });
             }
         }
+        "GraphqlDatePropertyValue" => {
+            let has_time = match value.get("hasTime") {
+                None | Some(CacheValue::Null) => None,
+                Some(CacheValue::Bool(has_time)) => Some(*has_time),
+                Some(_) => return Err(()),
+            };
+            match value.get("value") {
+                // A selection without the date leaves its facts unknown: no
+                // marker, so date sorts on it read the server.
+                None => {}
+                Some(CacheValue::String(date)) => {
+                    if let Some(fact) =
+                        facts::date_sort_fact(definition, date, has_time).map_err(|_| ())?
+                    {
+                        result.sorts.push(fact);
+                        result.exact.push(facts::date_facts_marker(definition));
+                    }
+                }
+                Some(_) => return Err(()),
+            }
+        }
         "GraphqlBooleanPropertyValue"
         | "GraphqlNumberPropertyValue"
         | "GraphqlStringPropertyValue"
-        | "GraphqlDatePropertyValue"
         | "GraphqlLinkPropertyValue" => {}
         _ => return Err(()),
     }
@@ -203,12 +288,12 @@ pub(super) fn row_facts(
 fn snapshot(
     value: &CacheValue,
     updates: &BTreeMap<EntityKey<'static>, Record>,
-) -> Result<Vec<ExactFact>, ()> {
+) -> Result<PropertyFacts, ()> {
     let CacheValue::List(properties) = value else {
         return Err(());
     };
     let mut definitions = BTreeSet::new();
-    let mut result = Vec::new();
+    let mut result = PropertyFacts::default();
     for property in properties {
         let CacheValue::Ref(key) = property else {
             return Err(());
@@ -219,7 +304,7 @@ fn snapshot(
         if !definitions.insert(definition) {
             return Err(());
         }
-        result.extend(facts);
+        result.extend(&facts);
     }
     Ok(result)
 }
@@ -393,7 +478,7 @@ pub(super) async fn prepare<S: DurableRead>(
                 .or_default();
             change.favorite = Some(*favorite);
             if key.as_ref().starts_with("GraphqlSoupChannel:") {
-                change.snapshot = Some(Ok(vec![]));
+                change.snapshot = Some(Ok(PropertyFacts::default()));
             }
         }
         if let Some(properties) = record.fields.get("properties") {

@@ -8,6 +8,8 @@ use cache_core::{
 use serde_json::json;
 use uuid::Uuid;
 
+mod dates;
+
 const QUERY: &str = include_str!("test/project.graphql");
 const SET: &str = include_str!("test/set.graphql");
 const FAVORITE: &str = include_str!("test/favorite.graphql");
@@ -587,7 +589,7 @@ fn a_field_no_input_names_never_changes_a_property_fact() {
     );
     record.fields.insert("value".into(), option);
     let facts = prepare::row_facts(&key, &record).unwrap();
-    assert_eq!(facts.1.len(), 2, "the row and its option");
+    assert_eq!(facts.1.exact.len(), 2, "the row and its option");
     let read = crate::projection_inputs()
         .fields()
         .filter(|(owner, _)| *owner == "GraphqlProperty")

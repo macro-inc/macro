@@ -1,0 +1,9 @@
+mutation SetDate($input: SetEntityPropertyInput!) {
+  setEntityProperty(input: $input) {
+    id propertyDefinitionId
+    value {
+      __typename
+      ... on GraphqlDatePropertyValue { value hasTime }
+    }
+  }
+}

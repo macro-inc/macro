@@ -125,21 +125,22 @@ pub async fn augment_optimistic<S: PredicateIndexStorage>(
             continue;
         };
         let old_properties = property_facts(base).unwrap_or_default();
-        result.push(match change.patches(&old_properties) {
-            Some(exact) => OptimisticProjectionMutation::Patch {
-                record_key: key,
-                profile,
-                partition,
-                exact,
-                integers: vec![],
-                sorts: vec![],
-            },
-            None => OptimisticProjectionMutation::Unknown {
+        let Some(patches) = change.patches(&old_properties) else {
+            result.push(OptimisticProjectionMutation::Unknown {
                 record_key: key,
                 profile,
                 partition,
                 affected_attributes: vec![],
-            },
+            });
+            continue;
+        };
+        result.push(OptimisticProjectionMutation::Patch {
+            record_key: key,
+            profile,
+            partition,
+            exact: patches.exact,
+            integers: vec![],
+            sorts: patches.sorts,
         });
     }
     Ok(result)
