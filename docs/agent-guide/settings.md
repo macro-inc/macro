@@ -1180,8 +1180,9 @@ session were not exercised by that UI check.
 
 ### Macro computers
 
-Macro computers are hosted machines a team gets for its agents, free for
-teams on a paid plan. They never sleep. They sit in `Machines`, behind the
+Macro computers are hosted machines a team gets for its agents. They are
+included with enterprise licenses and active paid subscriptions. They never
+sleep. They sit in `Machines`, behind the
 `enable-macro-computers` flag for purchases and Claude account controls, and
 need a team: without one the page shows nothing about them. The web asks the
 backend (`GET /team/computers/rollout`), which evaluates the PostHog flag and,
@@ -1252,7 +1253,7 @@ To buy one as a team admin:
    **Get a computer**) exists for comparison. In **Settings →
    Agents**, a team without a computer also sees **Run coding agents on a Macro
    computer** in the agents list, and **Where it runs** ends with **New Macro
-   computer**. Computers are for paying teams: on a trialing subscription the
+   computer**. For a non-enterprise team with a trialing subscription, the
    panel instead reads "Computers can be added once your trial ends and your
    team is on a paid plan." and on a team with no paid plan (the offer
    answers 422) "Computers need a paid Macro plan. Your team does not have one yet.",
