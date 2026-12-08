@@ -36,10 +36,9 @@ the server says its connection can be imported from (`importAvailable`),
   importer (`ImportFromAttio`) with “Import my Attio CRM into Macro.”, read
   through Attio's REST API on the user's Attio connection: companies, people, and deals in one
   "Attio deals" pipeline (deals only when the workspace turned them on).
-  Connecting Attio goes through Pipedream (or Macro Connect where that rollout
-  is on for the user), but only a Pipedream connection offers Import: the
-  import checks it still reads the same Attio account before staging, and a
-  Macro Connect grant names no account. An Attio connection made through
+  Connecting Attio goes through Pipedream, and only a connection naming its
+  Attio account offers Import: the import checks it still reads the same
+  Attio account before staging. An Attio connection made through
   Attio's own MCP server before that shows as a custom server and does not
   count for Attio. Asana opens the
   workspace importer (`ImportFromAsana`) the same way only for users with

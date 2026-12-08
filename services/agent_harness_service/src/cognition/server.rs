@@ -1096,6 +1096,7 @@ pub async fn build(
         },
         connectors_state,
         callbacks_state,
+        connector_events: composed.connector_events.clone(),
         connectors: composed.connectors.clone(),
         granola_sync,
         import_service,

@@ -6,7 +6,7 @@
 //!   hosted one: its name, icon and description, and no advertised actions,
 //!   since the hosted directory's actions are not what the native server
 //!   offers. After the hosted directory's last page come the native apps it
-//!   does not list (apps only Macro Connect serves).
+//!   does not list.
 //! - When the hosted directory fails on a first page, the native catalog
 //!   answers alone, so users can still browse and connect every app a
 //!   native source serves. A failure further into its pages is an error: the
@@ -16,7 +16,7 @@
 use crate::app_directory::native::{NativeApp, NativeAppDirectory, page};
 use connectors_core::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage};
 use connectors_core::models::ConnectorId;
-use connectors_core::ports::{MacroConnectEnabledFlagReader, OverlayCatalog};
+use connectors_core::ports::OverlayCatalog;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::collections::HashMap;
@@ -62,22 +62,21 @@ fn tagged(mut page: CatalogPage, tag: &str) -> CatalogPage {
 }
 
 /// [`AppDirectory`] over the hosted directory and the native catalog.
-pub(crate) struct MergedAppDirectory<O, F, H> {
-    native: NativeAppDirectory<O, F>,
+pub(crate) struct MergedAppDirectory<O, H> {
+    native: NativeAppDirectory<O>,
     hosted: H,
 }
 
-impl<O, F, H> MergedAppDirectory<O, F, H> {
+impl<O, H> MergedAppDirectory<O, H> {
     /// The hosted directory, with the native catalog's entries winning.
-    pub(crate) fn new(native: NativeAppDirectory<O, F>, hosted: H) -> Self {
+    pub(crate) fn new(native: NativeAppDirectory<O>, hosted: H) -> Self {
         Self { native, hosted }
     }
 }
 
-impl<O, F, H> MergedAppDirectory<O, F, H>
+impl<O, H> MergedAppDirectory<O, H>
 where
     O: OverlayCatalog,
-    F: MacroConnectEnabledFlagReader,
     H: AppDirectory,
 {
     /// A page of the hosted directory, with native entries in place of the
@@ -136,10 +135,9 @@ where
 }
 
 #[async_trait::async_trait]
-impl<O, F, H> AppDirectory for MergedAppDirectory<O, F, H>
+impl<O, H> AppDirectory for MergedAppDirectory<O, H>
 where
     O: OverlayCatalog,
-    F: MacroConnectEnabledFlagReader,
     H: AppDirectory,
 {
     async fn search(

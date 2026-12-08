@@ -1,6 +1,28 @@
 import { isAgentAccount, tryMacroId } from '@core/user';
+import type { TeamAgent } from '@service-auth/team-agents';
 import type { Accessor } from 'solid-js';
+import { queryReadyGate } from '../gate';
 import { useCurrentTeamAgents } from './current-team-agents';
+
+/** Team ownership context used to resolve who owns an agent teammate. */
+export type TeamOwnership = {
+  ownerId: string | null | undefined;
+  memberIds: ReadonlySet<string>;
+};
+
+/**
+ * Who an agent teammate belongs to: the person who created it while they are
+ * still on the team, else the team's owner.
+ */
+export function resolveAgentOwnerId(
+  agent: Pick<TeamAgent, 'createdBy'>,
+  team: TeamOwnership | undefined
+): string | undefined {
+  if (!team) return undefined;
+  const creator = agent.createdBy;
+  if (creator && team.memberIds.has(creator)) return creator;
+  return team.ownerId ?? undefined;
+}
 
 type AgentOwner = {
   /** The owner's user id; undefined for anyone else, and while it loads. */
@@ -29,12 +51,11 @@ export function useAgentOwner(
       const id = userId();
       if (!id) return undefined;
       const agent = agents().find((each) => each.userId === id);
-      if (!agent) return undefined;
-      const members = team.data?.members ?? [];
-      const creator = agent.createdBy;
-      if (creator && members.some((member) => member.user_id === creator))
-        return creator;
-      return team.data?.team.owner_id ?? undefined;
+      if (!agent || !queryReadyGate(team) || !team.data) return undefined;
+      return resolveAgentOwnerId(agent, {
+        ownerId: team.data.team.owner_id,
+        memberIds: new Set(team.data.members.map((member) => member.user_id)),
+      });
     },
     loading: () => enabled() && (team.isPending || query.isPending),
   };

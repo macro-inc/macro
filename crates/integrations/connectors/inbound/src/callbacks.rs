@@ -1,6 +1,6 @@
 //! The public routes vendors and authorization servers call: the OAuth
 //! callback and client metadata document for servers signed in to by URL,
-//! Macro Connect's consent page, and Pipedream's webhook.
+//! the page a finished connect tab is sent to, and Pipedream's webhook.
 //!
 //! Their paths are registered with third parties, so they never change.
 //! None is authenticated as a user: the OAuth callback trusts only its
@@ -28,7 +28,8 @@ mod test;
 pub const OAUTH_CALLBACK_PATH: &str = "/mcp/servers/auth/callback";
 /// The client metadata document's path, Macro's OAuth client id.
 pub const CLIENT_METADATA_PATH: &str = "/mcp/servers/auth/client-metadata";
-/// The page Macro Connect sends the browser to after consent.
+/// The page the app sends a finished connect tab to, which closes itself or
+/// tells the user to.
 pub const CONSENT_CALLBACK_PATH: &str = "/pipedream/mcp/connect/callback";
 /// Where Pipedream posts connect-flow outcomes.
 pub const WEBHOOK_PATH: &str = "/pipedream/mcp/webhook";
@@ -64,7 +65,7 @@ impl<G: ServerSignInService> CallbacksState<G> {
     }
 }
 
-/// The OAuth callback, the client metadata document and the Connect consent
+/// The OAuth callback, the client metadata document and the finished-connect
 /// page. Mount outside authentication.
 pub fn callbacks_router<G, Global>(state: CallbacksState<G>) -> Router<Global>
 where
@@ -217,7 +218,7 @@ pub async fn client_metadata<G: ServerSignInService>(
     Json(state.sign_ins.client_metadata())
 }
 
-/// Query Macro Connect appends to the consent callback.
+/// Query the app appends to the finished-connect page.
 #[derive(Debug, Deserialize)]
 struct ConsentCallbackQuery {
     /// `connected` or `error`.
@@ -227,10 +228,10 @@ struct ConsentCallbackQuery {
 const CONSENT_CONNECTED: &str = "<!doctype html><meta charset=utf-8><title>Connected</title><p>Connected. You can close this window and return to Macro.</p><script>window.close()</script>";
 const CONSENT_FAILED: &str = "<!doctype html><meta charset=utf-8><title>Not connected</title><p>The connection did not finish. Close this window and try again in Macro.</p>";
 
-/// The page Connect sends the browser to after consent. It records nothing:
+/// The page the app sends a finished connect tab to. It records nothing:
 /// the app, polling `POST /connectors/{kind}/{id}/complete`, records the
-/// connection once Connect confirms it, so nothing in this unauthenticated
-/// request is trusted.
+/// connection itself, so nothing in this unauthenticated request is
+/// trusted.
 #[tracing::instrument(skip_all, fields(status = query.status.as_deref()))]
 async fn consent_callback(Query(query): Query<ConsentCallbackQuery>) -> Html<&'static str> {
     Html(match query.status.as_deref() {
