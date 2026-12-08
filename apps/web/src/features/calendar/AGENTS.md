@@ -1,19 +1,18 @@
 # Calendar
 
-Grids/composer. Route: `../calendar-view/`; legacy: `../block-calendar/`.
+Route: `../calendar-view/`; legacy: `../block-calendar/`.
 
 ## Start here
 
 - `context/calendar-navigation-context.tsx` + `core/page-range.ts`: ranges and
   navigation; `hooks/use-calendar-occurrence-data.ts`: occurrence reads.
-- `primitives/create-calendar-composer.ts` + `components/composer/parts/`: one
-  composer model for desktop, agent and phone.
+- `primitives/create-calendar-composer.ts` + `components/composer/rows/`: composer.
+- `components/call/` + `core/calendar-call.ts`: call rows.
 
 ## Gotchas
 
 - Gate desktop task drops with `useCalendarSessionsFlag`; `core/task-drop-question.ts` cancels, `createTaskDropQueue` orders cross-mount reads/saves, and due drops need no session read.
-- Reuse `lib/queries/calendar`, never a parallel event cache; mirror its export
-  changes in `calendar-view/browser-test/preview-adapters.tsx`.
+- Reuse `lib/queries/calendar` as the event cache.
 - Agenda stays on the navigation contract and phone Month on `MonthGrid`, never
   a (hidden) FullCalendar view.
 - Carry event ID + occurrence key (a series ID is not one). Provider ends are
@@ -41,10 +40,8 @@ Grids/composer. Route: `../calendar-view/`; legacy: `../block-calendar/`.
   bottom bar floats over the column's end.
 - Seed async defaults only into untouched drafts. Calendar/Settings use interface
   language (`utils/time-format.ts`); `inEnglishWhen`/`InEnglish`, `formatDuration`
-  without labels, and `formatClockTime` without locale (incl. `time-options.ts`) stay English.
+  with `english`, and `formatClockTime` without locale (incl. `time-options.ts`) stay English.
 
 ## Checks (from `apps/web`)
 
 - `bun run test src/features/calendar src/features/calendar-view src/components/date-time-range`
-- `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts`
-- `just test-calendar-details-browser`

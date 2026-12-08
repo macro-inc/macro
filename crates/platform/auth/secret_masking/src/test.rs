@@ -41,7 +41,8 @@ fn every_fixture_masks_as_written() {
             name: name.as_deref(),
             value,
         }));
-        let masked = masker.mask_labelled(&text, fixture.label.as_deref().unwrap_or(""));
+        let label = fixture.label.as_deref().unwrap_or("");
+        let masked = masker.mask_labelled(&text, label);
 
         let expected = fixture
             .expected
@@ -52,6 +53,14 @@ fn every_fixture_masks_as_written() {
             failures.push(format!(
                 "{}:\n  got      {:?} ({})\n  expected {:?} ({count})",
                 fixture.name, masked.text, masked.count, expected
+            ));
+        }
+
+        let again = masker.mask_labelled(&masked.text, label);
+        if again.count != 0 {
+            failures.push(format!(
+                "{}: masked again, {:?} became {:?}",
+                fixture.name, masked.text, again.text
             ));
         }
     }
@@ -103,6 +112,28 @@ fn find_shapes_reports_shapes_and_leaves_random_ids() {
 }
 
 #[test]
+fn find_shapes_reports_a_secret_in_another_shapes_hint() {
+    let token = format!("xox{}", "b-1234567890-abcdefghij");
+    let text = format!("db+{token}://u:pw@host");
+    let found = crate::find_shapes(&text);
+    assert_eq!(
+        found,
+        vec![
+            crate::FoundSecret {
+                kind: SecretKind::SlackToken,
+                hint: "xoxb-",
+                secret: "1234567890-abcdefghij",
+            },
+            crate::FoundSecret {
+                kind: SecretKind::UrlPassword,
+                hint: &format!("db+{token}://"),
+                secret: "u:pw",
+            },
+        ]
+    );
+}
+
+#[test]
 fn mask_known_masks_the_known_values_and_no_shape() {
     let token = format!("xox{}", "b-1234567890-abcdefghij");
     let text = format!(r#"{{"key":"header-value-0123456789","note":"{token}"}}"#);
@@ -145,6 +176,9 @@ fn long_texts_made_to_be_slow_are_masked_quickly() {
         "a://b:".repeat(50_000),
         "cookie:".repeat(10_000),
         "bearer abcdefghijklmnopqrstuv ".repeat(20_000),
+        format!("a+xox{}://u:p@", "b-1234567890").repeat(20_000),
+        format!("-----BEGIN AKIA{} PRIVATE KEY-----\n", "1234567890ABCDEF").repeat(20_000),
+        format!("{}/", "Ab3+Cd4-Ef5_Gh6+Ij7-Kl8").repeat(50_000),
     ];
     for text in texts {
         let started = std::time::Instant::now();
@@ -182,11 +216,61 @@ fn pieces() -> impl Strategy<Value = String> {
     prop::collection::vec(piece, 0..12).prop_map(|pieces| pieces.concat())
 }
 
+/// Text where a hint that is kept may hold another shape: a URL's scheme,
+/// a private key's label, a header's name and scheme.
+fn hints_holding_shapes() -> impl Strategy<Value = String> {
+    let piece = prop_oneof![
+        "[a-z]{1,3}[+.-]",
+        "xox[bp]-[a-z0-9-]{10,14}",
+        "glpat-[a-z0-9]{20}",
+        "AKIA[A-Z0-9]{16}",
+        Just("://u:p@".to_owned()),
+        Just("://".to_owned()),
+        Just("@".to_owned()),
+        Just("-----BEGIN ".to_owned()),
+        Just(format!(" {}-----\n", "PRIVATE KEY")),
+        Just("Proxy-Authorization: Bearer ".to_owned()),
+        Just("x-api-key=".to_owned()),
+        Just(MASK_START.to_owned()),
+        "[A-Za-z0-9 ]{1,8}",
+    ];
+    prop::collection::vec(piece, 0..8).prop_map(|pieces| pieces.concat())
+}
+
+/// Runs of token characters split by `/`, some pieces long and random
+/// enough to mask and some not.
+fn slashed_runs() -> impl Strategy<Value = String> {
+    let piece = prop_oneof![
+        3 => "[A-Za-z0-9_+-]{1,30}",
+        2 => Just("/".to_owned()),
+        1 => Just("=".to_owned()),
+        1 => Just(" ".to_owned()),
+        1 => Just(MASK_START.to_owned()),
+    ];
+    prop::collection::vec(piece, 0..12).prop_map(|pieces| pieces.concat())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(4096))]
 
     #[test]
     fn masking_twice_masks_nothing_more(text in pieces()) {
+        let once = mask(&text);
+        let twice = mask(&once.text);
+        prop_assert_eq!(twice.count, 0, "{:?} became {:?}", text, once.text);
+        prop_assert_eq!(twice.text.as_ref(), once.text.as_ref());
+    }
+
+    #[test]
+    fn masking_twice_masks_nothing_more_in_kept_hints(text in hints_holding_shapes()) {
+        let once = mask(&text);
+        let twice = mask(&once.text);
+        prop_assert_eq!(twice.count, 0, "{:?} became {:?}", text, once.text);
+        prop_assert_eq!(twice.text.as_ref(), once.text.as_ref());
+    }
+
+    #[test]
+    fn masking_twice_masks_nothing_more_in_slashed_runs(text in slashed_runs()) {
         let once = mask(&text);
         let twice = mask(&once.text);
         prop_assert_eq!(twice.count, 0, "{:?} became {:?}", text, once.text);

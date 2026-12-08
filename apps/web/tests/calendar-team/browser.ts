@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { chromium, expect, type Request } from '@playwright/test';
+import { bootstrapResponses } from '../native/fixtures/bootstrap';
+import { USER_ID } from '../native/fixtures/mail';
 import {
   calendarOccurrencesAnswer,
   isCalendarOccurrencesRead,
-} from '../../src/features/calendar/browser-test/graphql-occurrences';
-import { bootstrapResponses } from '../native/fixtures/bootstrap';
-import { USER_ID } from '../native/fixtures/mail';
+} from './graphql-occurrences';
 
 // Full production components and routing, with API transport intercepted. Never uses real sessions.
 const origin = process.env.CALENDAR_TEAM_BROWSER_URL ?? 'http://127.0.0.1:3037';

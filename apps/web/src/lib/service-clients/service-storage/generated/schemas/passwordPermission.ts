@@ -6,7 +6,7 @@
  */
 
 /**
- * Grant capability.
+ * Grant capability; stored and sent as its snake_case name.
  */
 export type PasswordPermission =
   (typeof PasswordPermission)[keyof typeof PasswordPermission];

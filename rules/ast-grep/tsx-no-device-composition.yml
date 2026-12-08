@@ -46,6 +46,7 @@ ignores:
   - apps/web/src/features/block-canvas/component/Block.tsx
   - apps/web/src/features/block-chat/component/Chat.tsx
   - apps/web/src/features/block-code/component/Block.tsx
+  - apps/web/src/features/usage/chat-usage.tsx
   # The regions of the database page: its header, view toolbar, records and no-tables state.
   - apps/web/src/features/block-database/database-page-controls.tsx
   - apps/web/src/features/block-database/database-project-picker.tsx
@@ -73,6 +74,7 @@ ignores:
   - apps/web/src/features/email-view/components/EmailDetailView.tsx
   - apps/web/src/features/entity-appearance/appearance-menu.tsx
   - apps/web/src/features/meetings/incoming-meeting-invitations.tsx
+  - apps/web/src/features/routines/routine-creator.tsx
   - apps/web/src/features/projects/add-project-tasks.tsx
   - apps/web/src/features/projects/new-project-task.tsx
   - apps/web/src/features/task-composer/compose-task.tsx

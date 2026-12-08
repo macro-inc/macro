@@ -417,6 +417,7 @@ export const MarkdownShell: Component<MarkdownShellProps> = (props) => {
             <Show when={builderConfig.links?.floatingMenu}>
               <FloatingLinkMenu
                 autoLinkMatchMode={builderConfig.links?.autoLinkMatchMode}
+                portalScope={props.linkMenuPortalScope}
               />
             </Show>
             <Show when={builderConfig.floatingFormatMenu}>

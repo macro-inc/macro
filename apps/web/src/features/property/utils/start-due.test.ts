@@ -1,4 +1,14 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { formatDuration } from '@app/components/date-time-range/time-options';
+import { interfaceLanguageReady, setInterfaceLanguage } from '@app/lib/i18n';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { Property } from '../types';
 
@@ -13,6 +23,7 @@ import {
   clearDate,
   formatStartDueCompact,
   pickDay,
+  pickerTimeOptions,
   pickMoment,
   pickTime,
   removeTime,
@@ -989,4 +1000,32 @@ it('offers exactly one Start before Due when the selected controls already inclu
     due,
   ]);
   expect(withStartDateBeforeDue([other], start)).toEqual([other]);
+});
+
+describe('pickerTimeOptions', () => {
+  afterEach(() => {
+    setInterfaceLanguage('en');
+  });
+
+  // The picker isn't translated yet: German lengths ("2 Std.") beside its
+  // English labels would mix two languages in one list.
+  it("keeps due times' lengths English in another interface language", async () => {
+    setInterfaceLanguage('de');
+    await interfaceLanguageReady(10_000);
+    expect(formatDuration(120)).toBe('2 Std.');
+
+    const options = pickerTimeOptions(
+      {
+        start: new Date(2026, 10, 26, 14),
+        due: new Date(2026, 10, 26, 16),
+        timed: true,
+      },
+      'due',
+      true
+    );
+
+    expect(options.find((option) => option.value === '16:00')?.detail).toBe(
+      '2h'
+    );
+  });
 });

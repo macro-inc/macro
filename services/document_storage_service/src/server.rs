@@ -496,6 +496,9 @@ async fn run_server() -> anyhow::Result<()> {
         config.environment,
     )
     .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    // Read once here and fixed for this task's lifetime; a flip reaches the
+    // listings at the next start.
+    let soup_source_items_enabled = crate::soup_source_items::read_at_startup(&flags).await;
     let sync_stream_switch = Arc::new(
         crate::api::graphql_soup::stream::switch::SyncStreamSwitch::new(
             config.environment,
@@ -651,6 +654,9 @@ async fn run_server() -> anyhow::Result<()> {
             Some(notification_service),
         )
         .with_event_broker(macro_event_broker.clone())
+        .with_agent_assignees(Arc::new(
+            bots_core::assignee_agents::BotRepoAgentAssignees::new(PgBotsRepo::new(db.clone())),
+        ))
         .with_initiative_assignees(Arc::new(
             project_outbound::InitiativeAssigneeAdapter::new(PgInitiativeRepo::new(db.clone())),
         )),
@@ -2389,7 +2395,7 @@ async fn run_server() -> anyhow::Result<()> {
     let primary_entity_soup = Arc::new(
         SoupImpl::new(
             PgSoupRepo::new(readonly_pool::ReadOnlyPool(db.clone()))
-                .with_source_items_enabled(config.soup_source_items_enabled),
+                .with_source_items_enabled(soup_source_items_enabled),
             frecency_service.clone(),
             service::email_previews::ConsistentEmailPreviewReader::new(
                 ReadonlyEmailPreviewAdapter(email_service.clone()),
@@ -2474,7 +2480,7 @@ async fn run_server() -> anyhow::Result<()> {
         Arc::new(
             SoupImpl::new(
                 PgSoupRepo::new(readonly_pool::ReadOnlyPool(replica.clone()))
-                    .with_source_items_enabled(config.soup_source_items_enabled),
+                    .with_source_items_enabled(soup_source_items_enabled),
                 frecency_service.clone(),
                 service::email_previews::ConsistentEmailPreviewReader::new(
                     ReadonlyEmailPreviewAdapter(email_service.clone()),
