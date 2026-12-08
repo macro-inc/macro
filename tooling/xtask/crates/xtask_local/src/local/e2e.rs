@@ -187,7 +187,14 @@ fn run_seed(endpoints: &Endpoints) -> Result<()> {
         .current_dir(repo_root())
         .args(["run", "--quiet", "--manifest-path"])
         .arg(repo_root().join("Cargo.toml"))
-        .args(["-p", "seed_cli", "--", "scenario", "local-e2e-smoke"])
+        .args([
+            "-p",
+            "seed_cli",
+            "--",
+            "--yes",
+            "scenario",
+            "local-e2e-smoke",
+        ])
         .envs(env)
         .env_remove("SQLX_OFFLINE");
     require_success(&mut command, "local E2E seed")
