@@ -1,4 +1,5 @@
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
+import { formatDuration } from '@core/util/duration';
 import { For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { PublicProfile } from '../core/types';
@@ -63,7 +64,7 @@ export function PublicBookingProfile(props: {
               <div class="min-w-0">
                 <h3 class="break-words font-semibold">{event.title}</h3>
                 <p class="mt-2 break-words text-xs text-ink-muted">
-                  {t('bookingPage.minutes', { count: event.durationMinutes })} ·{' '}
+                  {formatDuration(event.durationMinutes, formatLocale())} ·{' '}
                   {guestMeetingPlace(event)}
                 </p>
                 <Show when={event.description}>

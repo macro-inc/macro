@@ -18,6 +18,7 @@ import { PillTabs } from '@components/app/mobile/PillTabs';
 import { SplitPanel } from '@components/app/split-panel';
 import {
   enableAgentNotifications,
+  enableConversationDefaults,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
 import {
@@ -122,6 +123,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const navTabs = createMemo(() => navGroups().flatMap((group) => group.items));
   const agentNotifications = useFeatureFlag(enableAgentNotifications);
   const whatsappLinked = useFeatureFlag(enableWhatsappLinked);
+  const conversationDefaults = useFeatureFlag(enableConversationDefaults);
   const calendarTimeZone = useCalendarTimeZoneSettingFlag();
   const calendarTeamSharing = useCalendarTeamSharingFlag();
   const outlook = useOutlookAvailable();
@@ -141,6 +143,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
       whatsappLinked: whatsappLinked().enabled,
       calendarTimeZone: calendarTimeZone(),
       calendarTeamSharing: calendarTeamSharing(),
+      conversationDefaults: conversationDefaults().enabled,
     })
   );
 

@@ -27,7 +27,8 @@ export function DesktopModelSelector() {
       state.onOpenChange?.(open);
     },
     () => trigger,
-    () => state.model
+    () => state.model,
+    () => state.openOnList
   );
   let disposed = false;
   onCleanup(() => {
@@ -132,7 +133,10 @@ export function DesktopModelSelector() {
             fallback={
               <ModelSelectionList
                 navigation={navigation}
-                onPick={backToCard}
+                onPick={() =>
+                  // A host that opens on the list is done once it picks.
+                  state.openOnList ? nav.changeOpen(false) : backToCard()
+                }
                 onBack={goBack}
               />
             }

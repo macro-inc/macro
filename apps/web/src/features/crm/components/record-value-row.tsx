@@ -1,6 +1,6 @@
 import PushPinIcon from '@icon/system/regular/push-pin.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
-import { Badge, Button, cn, Tooltip } from '@ui';
+import { Button, cn, Tooltip } from '@ui';
 import { type Component, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 
@@ -16,13 +16,11 @@ export type RecordValueAction = {
  * and the actions it can take: Remove, then Make primary (the side panel's
  * remove-then-pin order). A row reserves no room for them: on desktop they
  * take room only while the pointer is on the row or focus is in it, so the
- * value ends in an ellipsis and Primary stays; on touch they always show.
+ * value ends in an ellipsis; on touch they always show.
  */
 export function RecordValueRow(props: {
   value: string;
   icon: Component<{ class?: string }>;
-  primary: boolean;
-  primaryLabel: string;
   /** Whether the values can be changed here at all. */
   manageable: boolean;
   busy: boolean;
@@ -93,11 +91,6 @@ export function RecordValueRow(props: {
             </button>
           </Tooltip>
         )}
-      </Show>
-      <Show when={props.primary}>
-        <Badge variant="ghost" size="xs" class="shrink-0 border-0 pl-1.5 pr-0">
-          {props.primaryLabel}
-        </Badge>
       </Show>
       <Show when={remove() || makePrimary()}>
         <div class="ml-auto flex shrink-0 items-center gap-0.5 overflow-hidden pr-0.5 not-touch:w-0 not-touch:pr-0 not-touch:group-hover/value:w-auto not-touch:group-hover/value:pr-0.5 not-touch:group-focus-within/value:w-auto not-touch:group-focus-within/value:pr-0.5">

@@ -275,6 +275,7 @@ SELECT
     d.created_at         AS "domain_created_at?",
     COALESCE(lc.custom_name, dd.name) AS "display_name?",
     dd.description       AS "dir_description?",
+    dd.icon_url          AS "dir_icon_url?",
     lc.viewed_at         AS "viewed_at?"
 FROM limited_companies lc
 LEFT JOIN crm_domains d ON d.company_id = lc.id

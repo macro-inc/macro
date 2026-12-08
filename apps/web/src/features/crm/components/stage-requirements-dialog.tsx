@@ -85,7 +85,8 @@ export function StageRequirementsDialog(props: {
               fireAndForget(save(), 'crm');
             }}
           >
-            <EntityComposer.Root>
+            {/* In the dialog's depth-0 Panel: nested layers measure from a split's depth. */}
+            <EntityComposer.Root depth={1}>
               <EntityComposer.Header>
                 <Dialog.Title class="flex-1 text-base font-semibold">
                   {t('crm.stageRequirements')}

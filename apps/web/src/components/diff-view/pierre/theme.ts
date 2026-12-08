@@ -71,3 +71,6 @@ export function createThemeType(): Accessor<ThemeType> {
   }
   return themeType;
 }
+
+/** How changed lines are compared; a worker pool must highlight the same way. */
+export const PIERRE_LINE_DIFF_TYPE = 'word-alt';

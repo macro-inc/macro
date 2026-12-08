@@ -24,6 +24,8 @@ type Setting = {
   calendarTimeZone?: true;
   /** Listed only while Settings › Calendar offers team sharing. */
   calendarTeamSharing?: true;
+  /** Listed only with `enable-conversation-defaults` on. */
+  conversationDefaults?: true;
 };
 export type SettingsSearchResult = Setting & {
   id: string;
@@ -37,15 +39,15 @@ export type SettingsSearchResult = Setting & {
 const SETTINGS: Setting[] = [
   {
     tab: 'CRM',
-    title: 'Stages',
-    target: 'Stages',
+    title: 'Default stages for new pipelines',
+    target: 'Default stages for new pipelines',
     keywords: 'company deal pipeline reorder rename status sales',
   },
   {
     tab: 'CRM',
-    title: 'Team CRM',
-    target: 'Team CRM',
-    keywords: 'enable disable customers contacts companies team',
+    title: 'Blocked domains',
+    target: 'Blocked domains',
+    keywords: 'email sharing privacy exclude customers contacts companies team',
   },
   {
     tab: 'Shortcuts',
@@ -148,6 +150,14 @@ const SETTINGS: Setting[] = [
     keywords:
       'share with teammates colleagues busy blocks event details nothing time off out of office agents',
     calendarTeamSharing: true,
+  },
+  {
+    tab: 'Agents',
+    title: 'Defaults',
+    target: 'Defaults',
+    keywords:
+      'default model agent new chat conversation coding session start with',
+    conversationDefaults: true,
   },
   {
     tab: 'Agents',
@@ -495,6 +505,8 @@ export function searchSettings(
     calendarTimeZone?: boolean;
     /** Whether Settings › Calendar offers team sharing. */
     calendarTeamSharing?: boolean;
+    /** Whether Settings › Agents shows Defaults. */
+    conversationDefaults?: boolean;
   } = {}
 ): SettingsSearchResult[] {
   const tokens = words(query);
@@ -524,7 +536,10 @@ export function searchSettings(
           setting.eventType !== AGENT_PINGS_EVENT_TYPE) &&
         (options.whatsappLinked !== false || !setting.whatsappLinked) &&
         (options.calendarTimeZone !== false || !setting.calendarTimeZone) &&
-        (options.calendarTeamSharing !== false || !setting.calendarTeamSharing)
+        (options.calendarTeamSharing !== false ||
+          !setting.calendarTeamSharing) &&
+        (options.conversationDefaults !== false ||
+          !setting.conversationDefaults)
     ).map((setting) => ({
       ...setting,
       target: settingsTarget(setting.target),

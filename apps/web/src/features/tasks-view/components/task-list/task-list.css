@@ -38,6 +38,12 @@
     visibility 160ms;
 }
 
+/* Tree layout: one step is the caret's width plus the gap after it, so a
+   subtask's caret sits under its parent's Priority. */
+.task-grid-row .task-tree-lead {
+  padding-inline-start: calc(var(--task-tree-depth, 0) * 1.5rem);
+}
+
 /* Other grid hosts hide Created By in medium containers. */
 @container u-list (max-width: 1220px) {
   .task-grid-row {

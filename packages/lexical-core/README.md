@@ -53,3 +53,13 @@ rendering an anchor or opening a URL.
 `canvas-text.ts` shares bounded Lexical JSON validation, plain-text seeds and
 extraction between Canvas and its headless AI worker. Geometry, typography and
 asset policy stay with Canvas.
+
+## Email checklists
+
+`email-checklists.ts` adds visible ☑/☐ spans to exported checklist HTML for
+email clients and restores checked state when that HTML is imported into an
+editor. The web email composer and lexical service use this postprocessing;
+Lexical node exports used by the editor and clipboard remain unchanged.
+The marker's `data-email-checkbox` attribute survives authored sanitization,
+which strips `aria-checked`. Remove the marker before importing editable nodes
+so repeated saves never accumulate glyphs.

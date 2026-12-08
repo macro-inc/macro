@@ -57,7 +57,7 @@ export type TaskDetailTarget = {
 };
 
 export type TasksViewState = {
-  layout: 'list' | 'board' | 'gantt';
+  layout: 'list' | 'board' | 'gantt' | 'tree';
   tab: TasksTab;
   search: string;
   groupBy: TaskGroupBy;
@@ -66,6 +66,8 @@ export type TasksViewState = {
   dueDate?: TaskDueDateFilter;
   startDate?: TaskStartDateFilter;
   collapsedGroupIds: string[];
+  /** Parent tasks whose subtasks the tree layout hides. */
+  collapsedTaskIds: string[];
   collapsedSidebarSectionIds: string[];
   /** Transient marker: never persist saved-view filter drafts in entry history. */
   savedViewActive?: boolean;

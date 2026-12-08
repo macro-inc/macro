@@ -17,10 +17,12 @@ import type { PipelineTransfer } from '../context/pipelines';
 import { importedDomain } from '../core/import-companies';
 import type { Pipeline } from '../core/pipeline';
 import {
+  importContactPhones,
   type PipelineCsvRecord,
   PipelineImportRefusal,
 } from '../core/pipeline-csv';
 import { runConcurrently } from '../core/run-concurrently';
+import { saveContactPhones } from './contacts';
 import { refreshCrmCreateLists } from './create-refresh';
 import type { CrmCreateDependencies } from './dependencies';
 import { fetchCrmExportCompanies } from './export';
@@ -186,6 +188,12 @@ export function createPipelineTransfer(
           domains.set(domain.toLowerCase(), Promise.resolve(company.id));
       const ids = new Map<string, string>();
       // A record named on several rows takes its first row's name.
+      const numbers = new Map<string, Set<string>>();
+      for (const record of records) {
+        const held = numbers.get(record.key) ?? new Set<string>();
+        for (const phone of record.phones ?? []) held.add(phone);
+        numbers.set(record.key, held);
+      }
       const seen = new Set<string>();
       const unique = records.filter(
         (record) => !seen.has(record.key) && seen.add(record.key)
@@ -199,6 +207,30 @@ export function createPipelineTransfer(
         if (id) ids.set(record.key, id);
         progress(ids.size);
       });
+      if (pipeline.recordType === 'contact') {
+        await importContactPhones(
+          numbers,
+          ids,
+          async (id, phones) => {
+            try {
+              await saveContactPhones(deps, id, phones, true);
+              return true;
+            } catch (error) {
+              if (
+                !(error instanceof ThrownResultError) ||
+                !error.errors.some(
+                  ({ code }) => code === 'NOT_FOUND' || code === 'BAD_REQUEST'
+                )
+              )
+                throw error;
+              // A person removed during import is unresolved. Authorization and
+              // infrastructure failures still stop the import.
+              return false;
+            }
+          },
+          signal
+        );
+      }
       return ids;
     },
     async insertRows(rows, columns, onRejected) {

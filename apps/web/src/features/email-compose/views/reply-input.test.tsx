@@ -99,7 +99,7 @@ it.each([
       )
     );
     expect(capture.mock.calls[0][0].initialSavedDraftId).toBe(
-      committed ? 'draft' : undefined
+      committed || missing ? 'draft' : undefined
     );
     // A saved reply that loads with its thread leaves the keyboard alone.
     expect(capture.mock.calls[0][0].retriedLoad).toBe(false);

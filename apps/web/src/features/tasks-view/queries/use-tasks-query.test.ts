@@ -76,8 +76,13 @@ vi.mock('@queries/soup/grouped/create-grouped-soup-queries', () => ({
   },
 }));
 
+import { boardEntity, boardProperty } from '../tests/task-board-fixture';
 import type { TasksTab } from '../types';
-import { useTasksDataSource } from './use-tasks-query';
+import {
+  type TasksDataSource,
+  type UseTasksDataSourceOptions,
+  useTasksDataSource,
+} from './use-tasks-query';
 
 it('delegates grouped task pagination to the current Soup query owner', async () => {
   const [paging, setPaging] = createSignal<GroupedSoupPaging>();
@@ -1129,5 +1134,306 @@ it('applies view facets to canonical search properties without reordering surviv
       fixture.search = undefined;
       fixture.dependencies = undefined;
     }
+  });
+});
+
+function treeTask(id: string, parentId?: string): TaskEntityWithProperties {
+  if (!parentId) return boardEntity(id);
+  return boardEntity(id, [
+    boardProperty(SYSTEM_PROPERTY_IDS.PARENT_TASK, {
+      type: 'EntityReference',
+      value: [{ entity_id: parentId, entity_type: 'TASK' }],
+    }),
+  ]);
+}
+
+/** Serves `tasks` as the loaded page; `groups` maps each group to its task IDs. */
+function serveTasks(
+  tasks: TaskEntityWithProperties[],
+  groups?: Record<string, string[]>
+) {
+  fixture.query = {
+    isLoading: false,
+    isPending: false,
+    isPlaceholderData: false,
+    data: {
+      entities: tasks,
+      entitiesById: {},
+      groups:
+        groups &&
+        Object.entries(groups).map(([key, itemIds]) => ({
+          key,
+          label: key,
+          totalCount: itemIds.length,
+          itemIds,
+        })),
+    },
+  };
+}
+
+function treeSource(
+  groupBy: 'none' | 'status',
+  options: Pick<UseTasksDataSourceOptions, 'tree' | 'isTaskCollapsed'> = {
+    tree: () => true,
+  }
+) {
+  return useTasksDataSource(
+    { tab: 'team-tasks', search: '', facets: {}, groupBy, sort: [] },
+    {
+      userId: () => 'viewer',
+      tagSets: () => [],
+      tagSetsReady: () => true,
+      isGroupExpanded: () => true,
+      ...options,
+    }
+  );
+}
+
+/** Runs `run` in a reactive root, then drops the root and the fixtures it set. */
+function inRoot(run: () => void) {
+  createRoot((dispose) => {
+    try {
+      run();
+    } finally {
+      dispose();
+      fixture.groupQueries = new Map();
+      fixture.search = undefined;
+    }
+  });
+}
+
+/**
+ * The list as text: `# group (count)` for a header, a task ID indented two
+ * spaces per tree level, and `+ load-more`.
+ */
+function outline(source: TasksDataSource): string[] {
+  return source.items().map((row) => {
+    if (row.kind === 'group-header') return `# ${row.groupId} (${row.count})`;
+    if (row.kind !== 'entity') return `+ ${row.kind}`;
+    const depth = source.treeMeta?.(row.id)?.depth ?? 0;
+    return `${'  '.repeat(depth)}${row.entity.id}`;
+  });
+}
+
+function treeMetaOf(source: TasksDataSource, taskId: string, groupId?: string) {
+  const row = source
+    .items()
+    .find(
+      (candidate) =>
+        candidate.kind === 'entity' &&
+        candidate.entity.id === taskId &&
+        candidate.groupId === groupId
+    );
+  if (!row) throw new Error(`No row for task ${taskId}`);
+  return source.treeMeta?.(row.id);
+}
+
+it('puts a child row right after its parent in the tree layout, one level deeper', () => {
+  serveTasks([
+    treeTask('child', 'parent'),
+    treeTask('other'),
+    treeTask('parent'),
+  ]);
+  inRoot(() => {
+    const source = treeSource('none');
+    expect(outline(source)).toEqual(['other', 'parent', '  child']);
+    expect(treeMetaOf(source, 'parent')).toMatchObject({
+      depth: 0,
+      childCount: 1,
+    });
+    expect(treeMetaOf(source, 'child')).toMatchObject({
+      depth: 1,
+      childCount: 0,
+    });
+  });
+});
+
+it('nests a child only under a parent in its own group', () => {
+  serveTasks(
+    [
+      treeTask('near', 'parent'),
+      treeTask('far', 'parent'),
+      treeTask('both', 'parent'),
+      treeTask('parent'),
+    ],
+    { todo: ['near', 'parent', 'both'], done: ['far', 'both'] }
+  );
+  inRoot(() => {
+    const source = treeSource('status');
+    expect(outline(source)).toEqual([
+      '# todo (3)',
+      'parent',
+      '  near',
+      '  both',
+      '# done (2)',
+      'far',
+      'both',
+    ]);
+    const near = treeMetaOf(source, 'near', 'todo');
+    expect(near).toMatchObject({ depth: 1, childCount: 0 });
+    expect(near?.detachedParentId).toBeUndefined();
+    expect(treeMetaOf(source, 'far', 'done')).toMatchObject({
+      depth: 0,
+      childCount: 0,
+      detachedParentId: 'parent',
+    });
+    // A task in two groups has one tree position per group.
+    expect(treeMetaOf(source, 'both', 'todo')).toMatchObject({ depth: 1 });
+    expect(treeMetaOf(source, 'both', 'done')).toMatchObject({
+      depth: 0,
+      detachedParentId: 'parent',
+    });
+  });
+});
+
+it('hides the rows under a collapsed parent and keeps the parent row', () => {
+  serveTasks([
+    treeTask('parent'),
+    treeTask('child', 'parent'),
+    treeTask('grandchild', 'child'),
+    treeTask('other'),
+  ]);
+  const [collapsed, setCollapsed] = createSignal(['parent']);
+  inRoot(() => {
+    const source = treeSource('none', {
+      tree: () => true,
+      isTaskCollapsed: (taskId) => collapsed().includes(taskId),
+    });
+    expect(outline(source)).toEqual(['parent', 'other']);
+    expect(treeMetaOf(source, 'parent')).toMatchObject({ childCount: 1 });
+    expect(source.boardRows?.()).toHaveLength(4);
+
+    setCollapsed(['child']);
+    expect(outline(source)).toEqual(['parent', '  child', 'other']);
+
+    setCollapsed([]);
+    expect(outline(source)).toEqual([
+      'parent',
+      '  child',
+      '    grandchild',
+      'other',
+    ]);
+  });
+});
+
+it("keeps a group's count and its load-more row last in the tree layout", () => {
+  serveTasks(
+    [treeTask('child', 'parent'), treeTask('parent'), treeTask('late')],
+    {
+      todo: ['child', 'parent'],
+      done: ['late'],
+    }
+  );
+  fixture.groupQueries = new Map([
+    [
+      'todo',
+      {
+        data: () => ({ entities: [treeTask('loaded-child', 'parent')] }),
+        hasNextPage: () => true,
+        isFetchingNextPage: () => false,
+        fetchNextPage: async () => {},
+        error: () => null,
+      },
+    ],
+  ]);
+  const [collapsed, setCollapsed] = createSignal<string[]>([]);
+  inRoot(() => {
+    const source = treeSource('status', {
+      tree: () => true,
+      isTaskCollapsed: (taskId) => collapsed().includes(taskId),
+    });
+    expect(outline(source)).toEqual([
+      '# todo (2)',
+      'parent',
+      '  child',
+      '  loaded-child',
+      '+ load-more',
+      '# done (1)',
+      'late',
+    ]);
+
+    setCollapsed(['parent']);
+    expect(outline(source)).toEqual([
+      '# todo (2)',
+      'parent',
+      '+ load-more',
+      '# done (1)',
+      'late',
+    ]);
+  });
+});
+
+it('orders a text search as one tree, without groups', () => {
+  fixture.search = {
+    isSearching: () => true,
+    usesServiceSearch: () => true,
+    isSettling: () => false,
+    isLocalSearchSettling: () => false,
+    data: () => [treeTask('child', 'parent'), treeTask('parent')],
+    error: () => undefined,
+    isLoading: () => false,
+    isFetching: () => false,
+    hasNextPage: () => false,
+  };
+  serveTasks([], { todo: [] });
+  inRoot(() => {
+    const source = useTasksDataSource(
+      {
+        tab: 'team-tasks',
+        search: 'task',
+        facets: {},
+        groupBy: 'status',
+        sort: [],
+      },
+      {
+        userId: () => 'viewer',
+        tagSets: () => [],
+        tagSetsReady: () => true,
+        isGroupExpanded: () => true,
+        tree: () => true,
+      }
+    );
+    expect(outline(source)).toEqual(['parent', '  child']);
+  });
+});
+
+it('builds the same rows as before when the tree layout is off', () => {
+  serveTasks(
+    [treeTask('child', 'parent'), treeTask('other'), treeTask('parent')],
+    { todo: ['child', 'other', 'parent'] }
+  );
+  const [tree, setTree] = createSignal(false);
+  const [collapsed, setCollapsed] = createSignal(true);
+  inRoot(() => {
+    const today = treeSource('status', {});
+    const source = treeSource('status', { tree, isTaskCollapsed: collapsed });
+    // Each source attaches its own notification reader to a task, so compare
+    // every row field with the task as its ID.
+    const rows = (from: TasksDataSource) =>
+      from
+        .items()
+        .map((row) =>
+          row.kind === 'entity' ? { ...row, entity: row.entity.id } : { ...row }
+        );
+    const rowIds = (from: TasksDataSource) => from.items().map((row) => row.id);
+
+    expect(rows(source)).toEqual(rows(today));
+    expect(outline(source)).toEqual(['# todo (3)', 'child', 'other', 'parent']);
+    expect(treeMetaOf(source, 'child', 'todo')).toBeUndefined();
+
+    // The tree layout reorders the same rows, so focus and selection survive.
+    setCollapsed(false);
+    setTree(true);
+    expect(outline(source)).toEqual([
+      '# todo (3)',
+      'other',
+      'parent',
+      '  child',
+    ]);
+    expect(rowIds(source).toSorted()).toEqual(rowIds(today).toSorted());
+
+    setCollapsed(true);
+    setTree(false);
+    expect(rows(source)).toEqual(rows(today));
   });
 });

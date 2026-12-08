@@ -1,6 +1,11 @@
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { Agent, type AgentOptions, agentBody } from './agent';
+import {
+  type ConversationDefaults,
+  readConversationDefaults,
+  writeConversationDefaults,
+} from './conversation-defaults';
 
 /**
  * A coding agent the caller can start a session as right now: a built-in
@@ -93,5 +98,28 @@ export class AgentNamespace {
         await this.client.storage.createAgent({ body: agentBody(options) }),
       ),
     );
+  }
+
+  /**
+   * Where the caller's new chat and coding conversations start. A mode is
+   * `undefined` until chosen; an `undefined` agent is Macro's own agent, and
+   * an `undefined` model follows the agent's own default.
+   *
+   * @readonly
+   */
+  conversationDefaults(): Promise<ConversationDefaults> {
+    return readConversationDefaults(this.client);
+  }
+
+  /**
+   * Replace where new chat and coding conversations start; `undefined` clears a mode.
+   *
+   * @write
+   * @idempotent
+   */
+  setConversationDefaults(
+    defaults: ConversationDefaults,
+  ): Promise<ConversationDefaults> {
+    return writeConversationDefaults(this.client, defaults);
   }
 }

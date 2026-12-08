@@ -15,9 +15,10 @@ split has no room to divide. Its tooltip is “New split” and displays the
 registered new-split shortcut (`\`). The icon before it, “New split below”
 (`|`), opens the default page stacked below the active split.
 
-## Desktop tabs (macOS, `enable-desktop-tabs` flag)
+## Desktop tabs (macOS and Linux, `enable-desktop-tabs` flag)
 
-The title bar's center holds browser-style tabs; each tab is a whole split
+The title bar's center holds browser-style tabs on macOS; on Linux the same
+strip is its own row under the native title bar. Each tab is a whole split
 layout. Tabs you have visited stay mounted in the background: switching back
 is instant and keeps scroll, selection, and editor state, each split keeps
 its back/forward history, and stacked splits come back stacked at the sizes
@@ -31,7 +32,10 @@ the only tab, as in a browser; `Shift+Cmd+W` also closes the active tab but
 never the window. `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle, as do
 `Opt+Cmd+→` / `Opt+Cmd+←`, also from text fields and editors;
 `Cmd+1`–`Cmd+8` jump to that tab and `Cmd+9` to the last. The AI and PSD editors
-keep their own `Cmd+1` and `Cmd+7` while they have focus.
+keep their own `Cmd+1` and `Cmd+7` while they have focus. On Linux, Ctrl
+replaces Cmd (`Ctrl+Alt+←/→` for the arrows, which some window managers keep
+for workspaces); `Ctrl+W` closes the active tab but never the window, since
+there is no app menu, and does nothing with one tab.
 Labels truncate at about 288px.
 Cmd+click (Ctrl elsewhere) on anything that navigates opens the destination in
 a background tab; adding Shift also switches to it. Every menu that offers
@@ -41,14 +45,20 @@ a new tab and switches to it; in Cmd+K, `Cmd+Enter` does the same for the
 selected item. Tabs are not draggable.
 Tabs persist per user and restore on launch. Call pages (`/app/meet/...`) keep
 the strip although they hide the rest of the app chrome; switching tabs there
-leaves the call running in the background. In the browser and on other
-platforms the strip does not render.
+leaves the call running in the background. In the browser and on Windows
+the strip does not render.
 
 The same entity can be open in several tabs. Selecting or opening something a
 background tab shows opens it in the current tab, with no toast and no switch,
 and each tab keeps its own instance, scroll, and history. Within one tab an
 entity still has one split: opening it again focuses that split, while
 Cmd+click or **Open in new tab** on it opens another instance in a new tab.
+
+Deleting a project, document, or task removes it from Back and Forward in
+parked tabs as well as the active tab. A parked split currently showing the
+deleted item returns to its preceding page, or its list when nothing came
+before it; it stays in its tab. The active tab and its focus stay unchanged.
+Browser Back and Forward also skip the deleted item.
 
 Reference captures (browser fixture with the desktop gates forced):
 [a three-split tab beside a second tab](media/desktop-tabs/three-split-tab.png)
@@ -312,7 +322,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 | `/app/settings/account` | Settings (also `/app/settings/api-keys`, `/mcp-server`, `/shortcuts`, etc.) |
 | `/app/debug/ui?ui=invert-util` | UI gallery, including the inverted Markdown demo on the InvertUtil page |
 | `/app/debug/create-menu-demo` | Inline create-menu comparison: classic list, minimal carousel, and details on the left. Each has independent search and selection; choosing an item only updates the preview status and creates no data. |
-| `/app/debug/data` | Contact snapshot inspector: search or browse one 50-row window, Next page replaces rather than appends, and Restart fetches from the server. Empty server pages can still have a continuation; offline/partial cache results are not authoritative absence. JSON export includes only the visible window. Desktop and phone coverage: `src/lib/core/internal/browser-test/playwright.config.ts` (stand-in data, not live-stack verification). |
+| `/app/debug/data` | Contact snapshot inspector: search or browse one 50-row window, Next page replaces rather than appends, and Restart fetches from the server. Empty server pages can still have a continuation; offline/partial cache results are not authoritative absence. JSON export includes only the visible window. |
 | `/app/debug/<component>` | Registered debug views (for example `icon-gallery`, `md`, or `agent-ui`); existing environment gates apply. `/app/component/<component>` remains a compatibility alias for these views |
 
 Each `~`-separated part of an app URL is a split (`/app/home/~/drive`). The
@@ -445,7 +455,7 @@ cleared; a late cache answer still joins them. A picked
 category narrows the request with its `type:` names before the service's page
 limit (All asks for every kind; People and Projects don't ask), and nothing is
 asked with the search service off or for text it doesn't search (quotes alone). Selecting a
-project opens its overview; Shift-selection opens a new split. The global Create menu also offers `Project` (C, then P), including
+project opens its overview; Shift-selection opens a new split. The global Create menu also offers `Project` (C, then P with search mode off), including
 the full mobile Create sheet. Project opens the same popover host as task creation: a dialog
 on desktop and a bottom drawer on touch. It keeps focus in the project-name
 input, and `Continue editing in split` transfers the current draft. Existing
@@ -1225,11 +1235,10 @@ the default; the preference persists across opens. Search filters both Recents
 and categories; a recent choice appears only under Recents, not again in its
 category. Up/Down moves through the displayed order and scrolls the selected row into view; Left/Right
 edits the search input. Enter creates the selected item, Shift+Enter opens it in a
-new split where supported, and Escape closes the launcher. The first key after
-the **C** shortcut runs its entity shortcut in either mode, so **C then E**
-creates an email even with search on; after that key, and whenever the launcher
-was opened another way, typing in search mode only searches. Switching modes
-preserves selection and dimensions.
+new split where supported, and Escape closes the launcher. Typing in search mode
+never runs an entity shortcut, including the first key after **C**: **C then E**
+types `e` with search on and creates an email only with search off. Switching
+modes preserves selection and dimensions.
 
 The detailed layout replaces the old desktop launcher, including the onboarding
 Create lesson. The PostHog flag `enable-carousel-create-menu` opts into the
@@ -1584,7 +1593,7 @@ whose only step is **Ask AI** saves in the original single-agent form.
 step. There are two kinds. **Code** steps run TypeScript against Macro's SDK;
 AI writes them (**Draft it**, the starter templates, or a conversation about
 the routine), and they run with the owner's access. Each shows the sentence
-of what it does, with its values to change; its code is in the step's ⋯ menu. Code, type-check problems, code changes, a paused routine's reason and proposed update, a run's step output and a failed run's errors can be selected and copied (`bunx playwright test --config src/features/routines/browser-test/playwright.config.ts` from `apps/web` checks each). **Ask AI** hands the run to a model or agent with instructions; it sees
+of what it does, with its values to change; its code is in the step's ⋯ menu. Code, type-check problems, code changes, a paused routine's reason and proposed update, a run's step output and a failed run's errors can be selected and copied. **Ask AI** hands the run to a model or agent with instructions; it sees
 the triggering event and what earlier steps returned, a routine has one, and
 its required apps go to it. The tray under the last step card (like the tray
 under Home's composer) holds **Then… say what should happen next**, where AI
@@ -2007,8 +2016,6 @@ history only orders people within those name tiers. Phones choose their two pinn
 people after this ranking. To verify, search for a person's first name when that
 person has no interaction history and other recently contacted participants match
 only scattered letters: the named person must lead and be selected by Enter or tap.
-The controlled composer regression is `people-ranking.browser.e2e.ts` in
-`apps/web/src/features/channel/Input/browser-test/`.
 People rows follow the assignee menus' rule (`@core/user/people-before-agents`)
 with Macro lifted to the top: browsing lists Macro, then you, then other people,
 then the other agents. While searching, Macro stays first while its name starts
@@ -2082,12 +2089,10 @@ them. Verify with a team member and
 outside contacts sharing a first name, a one-letter query, the empty **All**
 list, a full name a teammate and an outside contact share, and an outside email.
 
-Duplicate-row verification: [desktop](media/command/deduplicated-person-desktop.png)
-and [phone](media/command/deduplicated-person-mobile.png) use the real command and
-mobile search views in the backend-free universal-input fixture, with a synthetic
-person and a DM available only to typed searches. All/People each show one row;
-Enter and tap select that DM through recording-only navigation adapters. These
-captures verify result composition, not a live account's cache or backend.
+The [desktop](media/command/deduplicated-person-desktop.png) and
+[phone](media/command/deduplicated-person-mobile.png) captures show a sample
+person whose DM appears only in typed searches. All and People each show one
+row. Enter or tap selects that DM.
 
 Browser examples: [desktop](media/command/teammate-desktop.png) and
 [mobile](media/command/teammate-mobile.png), using a known-user fixture with no DM
@@ -2197,7 +2202,8 @@ restart rules still apply.
   navigation keys and `g` sequences included); `?` again closes it. Only the
   key opens it: the command menu does not list it, since run from there it
   would describe the menu. A view's `g` letters are listed under that view.
-- `c` then `d`/`t`/`e`/`m`/`a` — create doc / task / email / channel / AI chat.
+- `c` then `d`/`t`/`e`/`g`/`a` — create doc / task / email / channel / agent,
+  with the create menu's search mode off (with it on, the letter types into the search).
   Single-letter shortcuts only work when no editor has focus; press `Escape` first.
 - `/` — search everything, from every view including Email. `j`/`k` — move in
   lists. `e` — mark done.
@@ -2380,10 +2386,7 @@ item shows a compact name chip; multiple items show two chips and
 Selected-item chips in action dialogs show the live item preview, and the
 shared selection badge with the item's name while it loads; action command
 menus use the badge. Chips cap each name at 192px and reveal truncated names
-on hover. Overflow counts remain on one line. The backend-free regression for
-a Delete confirmation whose previews are still loading is
-`bunx playwright test --config src/features/entity/browser-test/playwright.config.ts delete-dialog`
-(from `apps/web`).
+on hover. Overflow counts remain on one line.
 
 Bulk Rename uses bubble tabs for Prepend, Append, Replace, and Total. It starts
 with the first item’s name and shows one before/after example. Replace

@@ -14,6 +14,7 @@ export type DraftReplyResult =
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const DraftReplyResult = {
   created: 'created',
+  rewritten: 'rewritten',
   existing: 'existing',
   skipped: 'skipped',
 } as const;

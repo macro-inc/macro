@@ -135,6 +135,7 @@ google_token = { workspace = true }
 html-escape = { workspace = true }
 http-body-util = { workspace = true }
 infer = { workspace = true }
+lexical_client = { workspace = true }
 lol_html = { workspace = true }
 macro_auth = { workspace = true }
 macro_cors = { workspace = true }

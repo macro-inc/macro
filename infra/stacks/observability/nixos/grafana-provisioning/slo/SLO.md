@@ -3,8 +3,9 @@
 Generated from `objectives.nix` by `nix run .#render` in
 `infra/k8s/observability/cluster`; change the objectives there. Over a
 rolling 28 days. Alert rules (`SLOs` folder in
-Grafana) read the source in the last column; they are in shadow: they
-notify GoAlert's Notify service and never page. Burn-rate windows and
+Grafana) read the source in the last column; they are in shadow and never
+page: fast burns notify GoAlert's Notify service, slow burns only show in
+Grafana (the On call dashboard's SLO burn list). Burn-rate windows and
 what to do when one fires: [the runbook](../../../../../../docs/runbooks/slo.md).
 
 | Service | Availability | Latency | Alerts read | Proposed from (28 days to 2026-11-30, load balancer) |
