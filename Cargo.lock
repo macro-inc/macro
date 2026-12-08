@@ -26807,7 +26807,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bytes",
+ "clap",
  "macro_aws_config",
+ "macro_env",
  "macro_tower_layers",
  "nom 8.0.0",
  "reqwest 0.13.4",
@@ -26815,8 +26817,10 @@ dependencies = [
  "serde_json",
  "service_urls",
  "sfs_types",
+ "tempfile",
  "tokio",
  "tracing",
+ "uuid",
  "wiremock",
  "workspace-hack",
 ]
