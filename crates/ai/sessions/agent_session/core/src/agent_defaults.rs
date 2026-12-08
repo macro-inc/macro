@@ -23,7 +23,10 @@ pub struct AgentDefaults {
 pub struct AgentDefault {
     /// `macro` for Macro's own agent, else the bot id of a saved agent.
     pub agent_id: String,
-    /// A model from the agent's catalog; `None` follows the agent's own default.
+    /// A model from the agent's catalog, or a release channel (`channel:<id>`)
+    /// that the web app resolves to the channel's newest model when a
+    /// conversation starts; `None` follows the agent's own default. Stored
+    /// as given.
     pub model: Option<String>,
 }
 

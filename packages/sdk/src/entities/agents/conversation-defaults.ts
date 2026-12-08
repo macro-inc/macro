@@ -10,7 +10,11 @@ import { Agent } from './agent';
 export type ConversationDefault = {
   /** The agent, which fixes where it runs; `undefined` is Macro's own agent. */
   agent: Agent | undefined;
-  /** A model from the agent's catalog; `undefined` follows the agent's own default. */
+  /**
+   * A model id from the agent's catalog, or a release channel
+   * (`channel:<id>`, e.g. `channel:opus`) that follows the line's newest
+   * model; `undefined` follows the agent's own default.
+   */
   model: string | undefined;
 };
 
