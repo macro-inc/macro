@@ -166,7 +166,7 @@ async fn permanent_rejections_do_not_query_candidates() {
     };
     *payload = serde_json::from_value(json!({"event_type":"document.updated", "metadata": {
         "document_id":generate_uuid_v7(),"share_permission_updated":false,
-        "actor":"bot|01900000-0000-7000-8000-000000000004",
+        "actor":"guest|01900000-0000-7000-8000-000000000004",
         "actor_user_id":"macro|event-actor@macro.com", "owner":"macro|event-actor@macro.com"
     }}))
     .unwrap();
@@ -608,4 +608,164 @@ async fn unreadable_delegations_defer_intake_until_redelivery() {
         service.ingest(&event).await.unwrap(),
         EventIngestionResult::Admitted { inserted: 1 }
     );
+}
+
+const BOT: &str = "bot|01900000-0000-7000-8000-000000000004";
+
+/// A document edit by an agent, for `on_behalf_of` when it names someone.
+fn agent_update(on_behalf_of: Option<&str>) -> IncomingEvent {
+    let mut metadata = json!({
+        "document_id": generate_uuid_v7(), "owner": "macro|event-actor@macro.com",
+        "actor": BOT, "share_permission_updated": false
+    });
+    if let Some(user) = on_behalf_of {
+        metadata["on_behalf_of"] = json!(user);
+    }
+    IncomingEvent {
+        payload: super::super::super::event_trigger::EventPayload::Document(
+            serde_json::from_value(json!({"event_type": "document.updated", "metadata": metadata}))
+                .unwrap(),
+        ),
+        ..incoming()
+    }
+}
+
+fn service_for(
+    repo: &Arc<Repo>,
+    budget: AutomatedRunBudget,
+) -> EventAdmissionService<Repo, Access, Delegates> {
+    EventAdmissionService::new(
+        repo.clone(),
+        Arc::new(Access::default()),
+        Arc::new(Delegates::default()),
+        10.try_into().unwrap(),
+    )
+    .with_automated_budget(budget)
+}
+
+#[tokio::test]
+async fn an_agents_change_starts_routines_unless_it_worked_for_their_owner() {
+    let repo = Arc::new(Repo::default());
+    repo.0.lock().unwrap().configurations.push(configuration());
+    let service = service_for(&repo, AutomatedRunBudget::DEFAULT);
+    // An autonomous agent, and one working for someone else.
+    for for_whom in [None, Some("macro|someone-else@macro.com")] {
+        assert_eq!(
+            service.ingest(&agent_update(for_whom)).await.unwrap(),
+            EventIngestionResult::Admitted { inserted: 1 },
+            "{for_whom:?}"
+        );
+    }
+    // An agent working for the routine's owner, a routine's agent step among
+    // them, never starts the owner's routines.
+    let owner = user();
+    assert_eq!(
+        service
+            .ingest(&agent_update(Some(owner.as_ref())))
+            .await
+            .unwrap(),
+        EventIngestionResult::Admitted { inserted: 0 }
+    );
+    assert_eq!(repo.0.lock().unwrap().pending.len(), 2);
+}
+
+#[tokio::test]
+async fn a_routines_write_starts_other_routines_but_never_itself() {
+    let repo = Arc::new(Repo::default());
+    let writer = configuration();
+    let other = configuration();
+    repo.0.lock().unwrap().configurations = vec![writer.clone(), other.clone()];
+    let service = service_for(&repo, AutomatedRunBudget::DEFAULT);
+    let event = IncomingEvent {
+        routine_id: Some(writer.action_id),
+        ..incoming()
+    };
+    assert_eq!(
+        service.ingest(&event).await.unwrap(),
+        EventIngestionResult::Admitted { inserted: 1 }
+    );
+    let pending = &repo.0.lock().unwrap().pending;
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].action_id, other.action_id);
+}
+
+#[tokio::test]
+async fn automated_changes_stop_starting_a_routine_once_it_used_its_budget() {
+    let repo = Arc::new(Repo::default());
+    let routine = configuration();
+    repo.0.lock().unwrap().configurations.push(routine.clone());
+    let budget = AutomatedRunBudget {
+        runs: 3,
+        window: chrono::Duration::hours(1),
+    };
+    let service = service_for(&repo, budget);
+    // Two routines' agents setting each other off look, to each routine, like
+    // a stream of agents' changes.
+    for _ in 0..3 {
+        assert_eq!(
+            service.ingest(&agent_update(None)).await.unwrap(),
+            EventIngestionResult::Admitted { inserted: 1 }
+        );
+    }
+    for _ in 0..2 {
+        assert_eq!(
+            service.ingest(&agent_update(None)).await.unwrap(),
+            EventIngestionResult::Admitted { inserted: 0 }
+        );
+        let stamped = IncomingEvent {
+            routine_id: Some(generate_uuid_v7()),
+            ..incoming()
+        };
+        assert_eq!(
+            service.ingest(&stamped).await.unwrap(),
+            EventIngestionResult::Admitted { inserted: 0 }
+        );
+    }
+    // A person's change always starts it.
+    assert_eq!(
+        service.ingest(&incoming()).await.unwrap(),
+        EventIngestionResult::Admitted { inserted: 1 }
+    );
+    assert_eq!(repo.0.lock().unwrap().pending.len(), 4);
+}
+
+#[tokio::test]
+async fn the_budget_counts_only_runs_inside_its_window() {
+    let repo = Arc::new(Repo::default());
+    repo.0.lock().unwrap().configurations.push(configuration());
+    // Events published two hours ago, against a one-hour window.
+    let old = |event: IncomingEvent| IncomingEvent {
+        event_id: macro_uuid::Uuid::from_u128(
+            (u128::try_from((Utc::now() - chrono::Duration::hours(2)).timestamp_millis()).unwrap()
+                << 80)
+                | (0x7 << 76)
+                | (0b10 << 62)
+                | u128::from(rand_suffix()),
+        ),
+        ..event
+    };
+    let budget = AutomatedRunBudget {
+        runs: 1,
+        window: chrono::Duration::hours(1),
+    };
+    let service = service_for(&repo, budget);
+    // Activation must precede the events, a day before is fine.
+    assert_eq!(
+        service.ingest(&old(agent_update(None))).await.unwrap(),
+        EventIngestionResult::Admitted { inserted: 1 }
+    );
+    assert_eq!(
+        service.ingest(&agent_update(None)).await.unwrap(),
+        EventIngestionResult::Admitted { inserted: 1 }
+    );
+    assert_eq!(
+        service.ingest(&agent_update(None)).await.unwrap(),
+        EventIngestionResult::Admitted { inserted: 0 }
+    );
+}
+
+/// Distinct low bits for hand-built event ids.
+fn rand_suffix() -> u32 {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }

@@ -9,7 +9,11 @@ import { makePersistedState } from '@app/lib/persistence';
 import { useUserId } from '@core/context/user';
 import { createEffect, on, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
-import { CalendarTasksList } from './shared/calendar-tasks-list';
+import { AddSidebarTask } from './add-sidebar-task';
+import {
+  CalendarSidebarTasksProvider,
+  CalendarTasksList,
+} from './shared/calendar-tasks-list';
 
 const SECTION_ID = 'tasks';
 
@@ -45,29 +49,32 @@ function CalendarTasksContent() {
       setSidebarSectionCollapsed(SECTION_ID, value)
     );
   return (
-    <CollapsibleSection.Root
-      sectionId={SECTION_ID}
-      sectionLabel={t('calendar.tasks')}
-      open={open()}
-      onOpenChange={setOpen}
-    >
-      <CollapsibleSection.Header>
-        <CollapsibleSection.Trigger
-          ref={(element: HTMLButtonElement) => {
-            trigger = element;
-          }}
-        >
-          <span class="min-w-0 truncate">{t('calendar.tasks')}</span>
-          <CollapsibleSection.Indicator />
-        </CollapsibleSection.Trigger>
-        <span class="shrink-0 pr-(--sidebar-item-inset) text-xs text-ink-muted">
-          {t('calendar.tasksAssignedToMe')}
-        </span>
-      </CollapsibleSection.Header>
-      <CollapsibleSection.Content>
-        <CalendarTasksList heading={() => trigger} dragToPlan />
-      </CollapsibleSection.Content>
-    </CollapsibleSection.Root>
+    <CalendarSidebarTasksProvider>
+      <CollapsibleSection.Root
+        sectionId={SECTION_ID}
+        sectionLabel={t('calendar.tasks')}
+        open={open()}
+        onOpenChange={setOpen}
+      >
+        <CollapsibleSection.Header>
+          <CollapsibleSection.Trigger
+            ref={(element: HTMLButtonElement) => {
+              trigger = element;
+            }}
+          >
+            <span class="min-w-0 truncate">{t('calendar.tasks')}</span>
+            <CollapsibleSection.Indicator />
+          </CollapsibleSection.Trigger>
+          <span class="shrink-0 pr-(--sidebar-item-inset) text-xs text-ink-muted">
+            {t('calendar.tasksAssignedToMe')}
+          </span>
+          <AddSidebarTask onAdded={() => setOpen(true)} />
+        </CollapsibleSection.Header>
+        <CollapsibleSection.Content>
+          <CalendarTasksList heading={() => trigger} dragToPlan />
+        </CollapsibleSection.Content>
+      </CollapsibleSection.Root>
+    </CalendarSidebarTasksProvider>
   );
 }
 

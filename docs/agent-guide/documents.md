@@ -2761,8 +2761,9 @@ and agent chat links also convert to their respective entity mentions.
 Pasting a bare GitHub pull request URL (`github.com/<owner>/<repo>/pull/<n>`,
 including subpages such as `/files`) inserts a link that becomes a PR mention
 once Macro finds the synced PR, usually within a moment. Hovering the mention
-shows its status, diff size, comments, and checks; clicking opens the PR on
-GitHub (a new tab, or the system browser in the desktop app). A PR mention
+shows its status, diff size, comments, and checks, with Copy GitHub link and
+Open on GitHub; clicking opens the PR in Macro (a new split on desktop, the
+PR page in place on a phone). A PR mention
 always stays on one line: a long title truncates with an
 ellipsis before the `#N`, so read the full title from the hover card. In a sent
 message, a mention an agent wrote by URL alone shows `owner/repo#N` until its
