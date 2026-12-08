@@ -1353,6 +1353,52 @@ async fn list_pull_request_filters_match_the_typed_columns(pool: PgPool) {
         ids(&list_filtered(&listing, None).await),
         vec![open_for_me.id, merged.id, without_row.id]
     );
+
+    sqlx::query(
+        r#"
+        UPDATE github_pull_request
+        SET title = CASE number WHEN 1 THEN 'Speed up the Reviews search' ELSE 'Fix 100% CPU in [cache]' END,
+            author_login = CASE number WHEN 1 THEN 'Octocat' ELSE 'dev' END
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .expect("titles and logins should be set");
+    let search = |text: &str| filter(Expr::val(GithubPullRequestLiteral::Search(text.to_owned())));
+    assert_eq!(
+        ids(&list_filtered(&listing, search("reviews SEARCH")).await),
+        vec![open_for_me.id]
+    );
+    assert_eq!(
+        ids(&list_filtered(&listing, search("octo")).await),
+        vec![open_for_me.id]
+    );
+    assert_eq!(
+        ids(&list_filtered(&listing, search("MACRO/APP")).await),
+        vec![open_for_me.id, merged.id]
+    );
+    assert_eq!(
+        ids(&list_filtered(&listing, search("2")).await),
+        vec![merged.id]
+    );
+    assert_eq!(
+        ids(&list_filtered(&listing, search("100% cpu in [cache")).await),
+        vec![merged.id]
+    );
+    assert_eq!(
+        ids(&list_filtered(
+            &listing,
+            filter(Expr::and(
+                Expr::val(GithubPullRequestLiteral::Search("app".to_owned())),
+                Expr::val(GithubPullRequestLiteral::Status(
+                    GithubPullRequestState::Merged
+                )),
+            ))
+        )
+        .await),
+        vec![merged.id]
+    );
+    assert!(list_filtered(&listing, search("s.eed")).await.is_empty());
 }
 
 async fn set_review_columns(

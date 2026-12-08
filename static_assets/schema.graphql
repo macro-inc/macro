@@ -7832,6 +7832,10 @@ input GraphqlGithubPullRequestLiteral @oneOf {
 	The numeric GitHub user id of someone who submitted a review.
 	"""
 	reviewedBy: String
+	"""
+	Text the title, `owner/repo`, number, or author login contains, case-insensitively.
+	"""
+	search: String
 }
 
 """

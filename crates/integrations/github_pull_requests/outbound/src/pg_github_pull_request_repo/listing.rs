@@ -270,19 +270,29 @@ fn github_pull_request_literal_jsonpath(literal: &GithubPullRequestLiteral) -> S
             jsonpath_text_eq("reviewDecision", decision.as_str())
         }
         GithubPullRequestLiteral::ReviewedBy(id) => jsonpath_array_contains("reviewers", id),
+        GithubPullRequestLiteral::Search(text) => {
+            let text = jsonpath_string(text);
+            // `q` matches the text literally, so regex characters in a search mean themselves.
+            format!(
+                "($.title like_regex {text} flag \"iq\" \
+                 || $.repository like_regex {text} flag \"iq\" \
+                 || $.number like_regex {text} flag \"q\" \
+                 || $.authorLogin like_regex {text} flag \"iq\")"
+            )
+        }
     }
 }
 
+fn jsonpath_string(value: &str) -> String {
+    serde_json::to_string(value).expect("serializing a string literal to JSON should not fail")
+}
+
 fn jsonpath_array_contains(field_name: &str, expected_value: &str) -> String {
-    let expected_value = serde_json::to_string(expected_value)
-        .expect("serializing a string literal to JSON should not fail");
-    format!("($.{field_name}[*] == {expected_value})")
+    format!("($.{field_name}[*] == {})", jsonpath_string(expected_value))
 }
 
 fn jsonpath_text_eq(field_name: &str, expected_value: &str) -> String {
-    let expected_value = serde_json::to_string(expected_value)
-        .expect("serializing a string literal to JSON should not fail");
-    format!("($.{field_name} == {expected_value})")
+    format!("($.{field_name} == {})", jsonpath_string(expected_value))
 }
 
 impl PgGithubPullRequestRepo {
@@ -310,7 +320,13 @@ impl PgGithubPullRequestRepo {
         } = query;
         let sort_method = sort_method.to_string();
 
-        sqlx::query_as!(
+        let mut tx = self.pool.begin().await?;
+        // Every page reads all of the caller's pull request records, so its cost grows with
+        // the tenant; the read replica's pool sets no timeout of its own.
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await?;
+        let entities = sqlx::query_as!(
             ForeignEntity,
             r#"
             WITH source_ids AS (
@@ -368,7 +384,11 @@ impl PgGithubPullRequestRepo {
                             'labels', jsonb_path_query_array(gpr.labels, '$[*].name'),
                             'reviewers', jsonb_path_query_array(gpr.reviews, '$[*].reviewerGithubUserId'),
                             'reviewDecision', gpr.review_decision,
-                            'reviewCount', jsonb_array_length(gpr.reviews)
+                            'reviewCount', jsonb_array_length(gpr.reviews),
+                            'title', gpr.title,
+                            'repository', gpr.owner || '/' || gpr.repo,
+                            'number', gpr.number::text,
+                            'authorLogin', gpr.author_login
                         ),
                         ($11::text)::jsonpath
                     ))
@@ -427,8 +447,10 @@ impl PgGithubPullRequestRepo {
             ascending,
             entity_ids,
         )
-        .fetch_all(&self.pool)
-        .await
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(entities)
     }
 
     // Exact hydration starts from requested IDs so generic and stale-statistics plans
@@ -489,7 +511,8 @@ impl PgGithubPullRequestRepo {
                 LEFT JOIN LATERAL (
                     SELECT github_key, github_updated_at, repository_id, author_github_user_id,
                            status, draft, requested_reviewer_github_user_ids,
-                           participant_github_user_ids, assignees, labels, reviews, review_decision
+                           participant_github_user_ids, assignees, labels, reviews, review_decision,
+                           title, owner, repo, number, author_login
                     FROM github_pull_request
                     WHERE github_key = fe.foreign_entity_id
                     OFFSET 0
@@ -526,7 +549,11 @@ impl PgGithubPullRequestRepo {
                             'labels', jsonb_path_query_array(gpr.labels, '$[*].name'),
                             'reviewers', jsonb_path_query_array(gpr.reviews, '$[*].reviewerGithubUserId'),
                             'reviewDecision', gpr.review_decision,
-                            'reviewCount', jsonb_array_length(gpr.reviews)
+                            'reviewCount', jsonb_array_length(gpr.reviews),
+                            'title', gpr.title,
+                            'repository', gpr.owner || '/' || gpr.repo,
+                            'number', gpr.number::text,
+                            'authorLogin', gpr.author_login
                         ),
                         ($11::text)::jsonpath
                     ))
