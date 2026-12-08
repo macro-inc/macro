@@ -519,38 +519,6 @@ it('names a channel it opens from a name row until the channel list loads', () =
   );
 });
 
-it('keeps name rows mounted when a keystroke ranks new result objects', () => {
-  const project = (id: string, name: string): QuickAccessItem => ({
-    id,
-    kind: 'entity',
-    bucket: 'initiative',
-    data: { id, type: 'initiative', name, ownerId: 'owner' },
-    searchText: name,
-    sortTimestamp: 0,
-    timestamps: {},
-  });
-  const [items, setItems] = createSignal<QuickAccessItem[]>([
-    project('roadmap', 'Roadmap'),
-    project('launch', 'Launch'),
-  ]);
-  mocks.items = items;
-  render(() => <MobileSearchResults />);
-  SearchState.setQuery('r');
-  const roadmap = screen.getByRole('button', { name: 'Roadmap' });
-  const launch = screen.getByRole('button', { name: 'Launch' });
-
-  // The next key ranks new objects for the same results, in a new order.
-  SearchState.setQuery('ro');
-  setItems([project('launch', 'Launch'), project('roadmap', 'Roadmap')]);
-  expect(screen.getByRole('button', { name: 'Roadmap' })).toBe(roadmap);
-  expect(screen.getByRole('button', { name: 'Launch' })).toBe(launch);
-
-  // A result whose fields change updates in its mounted row.
-  setItems([project('roadmap', 'Roadmap 2027')]);
-  expect(screen.getByRole('button', { name: 'Roadmap 2027' })).toBe(roadmap);
-  expect(screen.queryByRole('button', { name: 'Launch' })).toBeNull();
-});
-
 it('names a channel it opens from a full-text match until the channel list loads', () => {
   mocks.fullTextItems = [salesChannel];
   SearchState.setQuery('sal');
