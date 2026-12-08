@@ -65,24 +65,53 @@ describe('releaseClickedElements', () => {
 });
 
 describe('releaseClickedElementsAfterClicks', () => {
-  it('releases once clicks have settled, not while they continue', () => {
+  it('releases each click a settle period after it, even while clicks continue', () => {
     vi.useFakeTimers();
     const target = new EventTarget();
-    const first = clickEvents();
-    const dataLayer: unknown[] = [...first.entries];
+    const dataLayer: unknown[] = [];
+    releaseClickedElementsAfterClicks(dataLayer, target);
+
+    // The tag pushes a click's events after the app's capture listener runs.
+    const click = () => {
+      target.dispatchEvent(new Event('click'));
+      const events = clickEvents();
+      dataLayer.push(...events.entries);
+      return events;
+    };
+
+    const first = click();
+    vi.advanceTimersByTime(1000);
+    const second = click();
+    vi.advanceTimersByTime(1000);
+    const third = click();
+    vi.advanceTimersByTime(1000);
+    // 3 s: the timer fires, but no click is a full settle period old yet.
+    expect(first.entries[0]['gtm.element']).toBe(first.button);
+
+    for (let elapsed = 3; elapsed < 6; elapsed++) {
+      click();
+      vi.advanceTimersByTime(1000);
+    }
+    // 6 s: clicks kept coming every second, and the first three are released.
+    for (const { entries } of [first, second, third]) {
+      expect(entries[0]).not.toHaveProperty('gtm.element');
+      expect(entries[1]).not.toHaveProperty('gtm.element');
+      expect(entries[1]).not.toHaveProperty('eventCallback');
+    }
+  });
+
+  it('stops ticking once everything is released', () => {
+    vi.useFakeTimers();
+    const target = new EventTarget();
+    const dataLayer: unknown[] = [];
     releaseClickedElementsAfterClicks(dataLayer, target);
 
     target.dispatchEvent(new Event('click'));
-    vi.advanceTimersByTime(2000);
-    const second = clickEvents();
-    dataLayer.push(...second.entries);
-    target.dispatchEvent(new Event('click'));
-    vi.advanceTimersByTime(2000);
-    expect(first.entries[0]['gtm.element']).toBe(first.button);
+    const { entries } = clickEvents();
+    dataLayer.push(...entries);
+    vi.advanceTimersByTime(6000);
 
-    vi.advanceTimersByTime(1000);
-    expect(first.entries[0]).not.toHaveProperty('gtm.element');
-    expect(second.entries[1]).not.toHaveProperty('gtm.element');
-    expect(second.entries[1]).not.toHaveProperty('eventCallback');
+    expect(entries[0]).not.toHaveProperty('gtm.element');
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

@@ -39,9 +39,10 @@ empty and pushes none of these events.
 ## Fix
 
 `releaseClickedElements` drops DOM nodes and functions from the events the tag
-pushed itself (`gtm.` names). It runs three seconds after clicks settle,
-triggered by capture-phase click, auxclick and submit listeners. The tag has
-already copied what it needs into its own event state by then. Commands and
+pushed itself (`gtm.` names). A capture-phase click, auxclick or submit
+listener starts a timer, and each entry is released between three and six
+seconds after it was pushed, even while clicks keep coming. By then the tag
+has already copied what it needs into its own event state. Commands and
 events the app queued are left untouched, because the tag may not have
 handled them yet. Both tags stay loaded, and nothing they send changes.
 
