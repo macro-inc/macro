@@ -112,7 +112,7 @@ impl CompaniesRepositoryImpl {
     ) -> Result<(), CrmError> {
         sqlx::query!(
             r#"INSERT INTO crm_email_consent(team_id,user_id,link_id,consent_incarnation)
-               VALUES($1,$2,$3,$4) ON CONFLICT(team_id,user_id) DO NOTHING"#,
+               VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING"#,
             team,
             user,
             link,
@@ -122,8 +122,8 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
-            "UPDATE crm_email_consent SET consent_incarnation=$3 WHERE team_id=$1 AND user_id=$2 AND consent_incarnation IS NULL",
-            team,user,Uuid::now_v7()
+            "UPDATE crm_email_consent SET consent_incarnation=$4 WHERE team_id=$1 AND link_id=$3 AND user_id=$2 AND consent_incarnation IS NULL",
+            team,user,link,Uuid::now_v7()
         ).execute(conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
@@ -230,8 +230,8 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
         }
         let row = sqlx::query!(
             r#"SELECT link_id,consent_incarnation,policy_version,mode,enabled,selected_enabled,active_rule_revision
-               FROM crm_email_consent WHERE team_id=$1 AND user_id=$2 FOR UPDATE"#,
-            team,user
+               FROM crm_email_consent WHERE team_id=$1 AND link_id=$3 AND user_id=$2 FOR UPDATE"#,
+            team,user,link
         ).fetch_one(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let Some(consent_incarnation) = row.consent_incarnation else {
             return Ok(None);

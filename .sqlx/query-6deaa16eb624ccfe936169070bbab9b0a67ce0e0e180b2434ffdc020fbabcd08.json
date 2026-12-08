@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_email_policy_previews SET status=$5::jsonb #>> '{}',counts=$6,scanned_threads=$7,as_of=$8\n               WHERE team_id=$1 AND link_id=$9 AND user_id=$2 AND preview_id=$3 AND context_id=$4\n                 AND status IN ('pending','running')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Jsonb",
+        "Int8",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6deaa16eb624ccfe936169070bbab9b0a67ce0e0e180b2434ffdc020fbabcd08"
+}

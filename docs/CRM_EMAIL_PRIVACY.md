@@ -494,9 +494,11 @@ user_id)`) and deployed `ON CONFLICT (team_id, user_id)` writers remain intact:
   `(team_id, link_id, event_id DESC)` index; `crm_email_policy_source_events`
   gains nullable `after_link_id` (constrained to `source_kind = 'team'`).
 
-Rollout proceeds in stages: deploy this schema first, then switch writers and
-claim queries to `(team_id, link_id)` / `(team_id, mailbox_link_id)`, then swap
-primary keys and ship multi-inbox and shared-inbox behavior behind the
+Rollout proceeds in stages: deploy the additive schema first, then deploy the
+writer/claim cutover to `(team_id, link_id)` / `(team_id, mailbox_link_id)`
+(with a temporary single-primary `member_user_id` replacement bridge while the
+legacy `(team_id, user_id)` primary keys remain), then swap primary keys, remove
+the bridge, and ship multi-inbox and shared-inbox behavior behind the
 default-off `enable-crm-multi-inbox` flag, followed by UI/SDK/docs and legacy
 path cleanup.
 

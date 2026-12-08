@@ -85,31 +85,31 @@ impl EmailPolicyAuthoringTransaction for PgEmailPolicyTransaction {
                 // selected grant when old clients write false. Clear all-mail
                 // first, then use the modern-only columns to activate selected.
                 sqlx::query!(
-                    "UPDATE crm_email_consent SET enabled=FALSE WHERE team_id=$1 AND user_id=$2 AND enabled",
-                    self.team,self.user
+                    "UPDATE crm_email_consent SET enabled=FALSE WHERE team_id=$1 AND link_id=$3 AND user_id=$2 AND enabled",
+                    self.team,self.user,self.state.link_id
                 ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
                 sqlx::query!(
-                    "UPDATE crm_email_consent SET mode='selected',selected_enabled=TRUE,active_rule_revision=$3 WHERE team_id=$1 AND user_id=$2",
-                    self.team,self.user,revision
+                    "UPDATE crm_email_consent SET mode='selected',selected_enabled=TRUE,active_rule_revision=$3 WHERE team_id=$1 AND link_id=$4 AND user_id=$2",
+                    self.team,self.user,revision,self.state.link_id
                 ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
             }
             EmailPolicyChange::EnableAll {} => {
                 sqlx::query!(
-                    "UPDATE crm_email_consent SET mode='all',enabled=TRUE,selected_enabled=FALSE,active_rule_revision=NULL WHERE team_id=$1 AND user_id=$2",
-                    self.team,self.user
+                    "UPDATE crm_email_consent SET mode='all',enabled=TRUE,selected_enabled=FALSE,active_rule_revision=NULL WHERE team_id=$1 AND link_id=$3 AND user_id=$2",
+                    self.team,self.user,self.state.link_id
                 ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
             }
             EmailPolicyChange::Withdraw {} => {
                 sqlx::query!(
-                    "UPDATE crm_email_consent SET enabled=FALSE,selected_enabled=FALSE WHERE team_id=$1 AND user_id=$2",
-                    self.team,self.user
+                    "UPDATE crm_email_consent SET enabled=FALSE,selected_enabled=FALSE WHERE team_id=$1 AND link_id=$3 AND user_id=$2",
+                    self.team,self.user,self.state.link_id
                 ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
             }
         }
         CompaniesRepositoryImpl::invalidate_email_previews(&mut self.tx, self.team).await?;
         let row = sqlx::query!(
-            "SELECT mode,enabled,selected_enabled,active_rule_revision,policy_version FROM crm_email_consent WHERE team_id=$1 AND user_id=$2 AND consent_incarnation=$3",
-            self.team,self.user,self.state.generation.consent_incarnation
+            "SELECT mode,enabled,selected_enabled,active_rule_revision,policy_version FROM crm_email_consent WHERE team_id=$1 AND link_id=$4 AND user_id=$2 AND consent_incarnation=$3",
+            self.team,self.user,self.state.generation.consent_incarnation,self.state.link_id
         ).fetch_one(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         self.state.mode = serde_json::from_value(serde_json::Value::String(row.mode))
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -122,17 +122,19 @@ impl EmailPolicyAuthoringTransaction for PgEmailPolicyTransaction {
 
     async fn cancel_history(&mut self) -> Result<(), CrmError> {
         sqlx::query!(
-            "DELETE FROM crm_email_backfill_outbox WHERE team_id=$1 AND user_id=$2",
+            "DELETE FROM crm_email_backfill_outbox WHERE team_id=$1 AND mailbox_link_id=$3 AND user_id=$2",
             self.team,
-            self.user
+            self.user,
+            self.state.link_id
         )
         .execute(&mut *self.tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
-            "DELETE FROM crm_email_policy_work WHERE team_id=$1 AND user_id=$2",
+            "DELETE FROM crm_email_policy_work WHERE team_id=$1 AND link_id=$3 AND user_id=$2",
             self.team,
-            self.user
+            self.user,
+            self.state.link_id
         )
         .execute(&mut *self.tx)
         .await

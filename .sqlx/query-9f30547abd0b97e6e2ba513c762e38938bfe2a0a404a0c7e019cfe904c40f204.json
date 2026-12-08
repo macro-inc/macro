@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2\n               AND work_id IS NOT DISTINCT FROM $3 AND consent_incarnation IS NOT DISTINCT FROM $4\n               AND policy_version IS NOT DISTINCT FROM $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9f30547abd0b97e6e2ba513c762e38938bfe2a0a404a0c7e019cfe904c40f204"
+}

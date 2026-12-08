@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_email_policy_previews\n               (team_id, user_id, preview_id, link_id, consent_incarnation, policy_version,\n                context_id, definition, counts, expires_at)\n               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n               ON CONFLICT (team_id, link_id) DO UPDATE\n               SET preview_id = EXCLUDED.preview_id,\n                   consent_incarnation = EXCLUDED.consent_incarnation, policy_version = EXCLUDED.policy_version,\n                   context_id = EXCLUDED.context_id, definition = EXCLUDED.definition,\n                   status = 'pending', counts = EXCLUDED.counts, after_thread_id = NULL,\n                   scanned_threads = 0, created_at = now(), expires_at = EXCLUDED.expires_at\n",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Uuid",
+        "Jsonb",
+        "Jsonb",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1ea3e456132d43dfad454c08c90a92f412752a08410843b3abb23959bbd3c30c"
+}

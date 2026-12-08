@@ -45,6 +45,45 @@ impl CompaniesRepositoryImpl {
         team: Uuid,
         user: Option<&str>,
     ) -> Result<(), CrmError> {
+        // Rolling-deploy bridge while (team_id, user_id) PKs still exist on
+        // work/outbox: remove superseded different-link slot rows in separate
+        // statements so the deletes are visible before schedule.sql upserts.
+        sqlx::query!(
+            r#"WITH c AS MATERIALIZED (
+                   SELECT team_id, member_user_id, user_id, link_id
+                   FROM crm_email_consent
+                   WHERE team_id = $1 AND member_user_id IS NOT NULL
+                     AND ($2::text IS NULL OR member_user_id = $2)
+                     AND (enabled OR selected_enabled) AND consent_incarnation IS NOT NULL
+               )
+               DELETE FROM crm_email_policy_work w
+               USING c
+               WHERE w.team_id = c.team_id AND w.member_user_id = c.member_user_id
+                 AND w.user_id = c.user_id AND w.link_id <> c.link_id"#,
+            team,
+            user
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            r#"WITH c AS MATERIALIZED (
+                   SELECT team_id, member_user_id, user_id, link_id
+                   FROM crm_email_consent
+                   WHERE team_id = $1 AND member_user_id IS NOT NULL
+                     AND ($2::text IS NULL OR member_user_id = $2)
+                     AND (enabled OR selected_enabled)
+               )
+               DELETE FROM crm_email_backfill_outbox o
+               USING c
+               WHERE o.team_id = c.team_id AND o.member_user_id = c.member_user_id
+                 AND o.user_id = c.user_id AND o.mailbox_link_id <> c.link_id"#,
+            team,
+            user
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query_file!(
             "src/companies_repo/email_policy/schedule.sql",
             team,
@@ -65,11 +104,21 @@ impl PgEmailPolicyTransaction {
         work_id: Uuid,
         traceparent: Option<&str>,
     ) -> Result<(), CrmError> {
+        // Rolling-deploy bridge while crm_email_backfill_outbox_pkey (team_id, user_id) still exists.
+        sqlx::query!(
+            "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2 AND mailbox_link_id <> $3",
+            self.team,
+            self.user,
+            self.state.link_id
+        )
+        .execute(&mut *self.tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
             r#"INSERT INTO crm_email_backfill_outbox
-               (team_id, user_id, link_id, consent_incarnation, policy_version, work_id, traceparent)
-               VALUES ($1, $2, $3, $4, $5, $6, $7)
-               ON CONFLICT (team_id, user_id) DO UPDATE SET link_id = EXCLUDED.link_id,
+               (team_id, user_id, mailbox_link_id, link_id, consent_incarnation, policy_version, work_id, traceparent)
+               VALUES ($1, $2, $3, $3, $4, $5, $6, $7)
+               ON CONFLICT (team_id, mailbox_link_id) DO UPDATE SET link_id = EXCLUDED.link_id,
                    consent_incarnation = EXCLUDED.consent_incarnation, policy_version = EXCLUDED.policy_version,
                    work_id = EXCLUDED.work_id, traceparent = EXCLUDED.traceparent, requested_at = now()"#,
             self.team, self.user, self.state.link_id, self.state.generation.consent_incarnation,
@@ -97,8 +146,8 @@ impl EmailPolicyHistoryTransaction for PgEmailPolicyTransaction {
     async fn history_work(&mut self) -> Result<Option<EmailPolicyHistoryWork>, CrmError> {
         let Some(row) = sqlx::query!(
             r#"SELECT work_id, link_id, consent_incarnation, policy_version, after_contact_address, received_pass
-               FROM crm_email_policy_work WHERE team_id = $1 AND user_id = $2"#,
-            self.team, self.user
+               FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $3 AND user_id = $2"#,
+            self.team, self.user, self.state.link_id
         ).fetch_optional(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))? else { return Ok(None) };
         Ok(Some(EmailPolicyHistoryWork {
             request: EmailPolicyWorkRequest {
@@ -158,7 +207,7 @@ impl EmailPolicyHistoryTransaction for PgEmailPolicyTransaction {
             }
             let changed = sqlx::query!(
                 r#"UPDATE crm_email_policy_work SET after_contact_address = $8, received_pass = $9
-                   WHERE team_id = $1 AND user_id = $2 AND work_id = $3
+                   WHERE team_id = $1 AND link_id = $10 AND user_id = $2 AND work_id = $3
                      AND consent_incarnation = $4 AND policy_version = $5
                      AND after_contact_address IS NOT DISTINCT FROM $6 AND received_pass = $7
                      AND (($9 AND NOT $7) OR ($9 = $7 AND $8::text > COALESCE(after_contact_address, '')))"#,
@@ -170,7 +219,8 @@ impl EmailPolicyHistoryTransaction for PgEmailPolicyTransaction {
                 expected.after_contact_address,
                 expected.received_pass,
                 next.after_contact_address,
-                next.received_pass
+                next.received_pass,
+                self.state.link_id
             )
             .execute(&mut *self.tx)
             .await
@@ -184,7 +234,7 @@ impl EmailPolicyHistoryTransaction for PgEmailPolicyTransaction {
                 .await?;
         } else {
             let changed = sqlx::query!(
-                r#"DELETE FROM crm_email_policy_work WHERE team_id = $1 AND user_id = $2
+                r#"DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $8 AND user_id = $2
                    AND work_id = $3 AND consent_incarnation = $4 AND policy_version = $5
                    AND after_contact_address IS NOT DISTINCT FROM $6 AND received_pass = $7"#,
                 self.team,
@@ -193,7 +243,8 @@ impl EmailPolicyHistoryTransaction for PgEmailPolicyTransaction {
                 request.generation.consent_incarnation,
                 request.generation.policy_version,
                 expected.after_contact_address,
-                expected.received_pass
+                expected.received_pass,
+                self.state.link_id
             )
             .execute(&mut *self.tx)
             .await
@@ -203,13 +254,14 @@ impl EmailPolicyHistoryTransaction for PgEmailPolicyTransaction {
                 return Ok(false);
             }
             sqlx::query!(
-                r#"DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND user_id = $2
+                r#"DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $6 AND user_id = $2
                    AND work_id = $3 AND consent_incarnation = $4 AND policy_version = $5"#,
                 self.team,
                 self.user,
                 request.work_id,
                 request.generation.consent_incarnation,
-                request.generation.policy_version
+                request.generation.policy_version,
+                self.state.link_id
             )
             .execute(&mut *self.tx)
             .await

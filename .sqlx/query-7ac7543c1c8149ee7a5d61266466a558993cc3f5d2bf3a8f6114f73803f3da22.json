@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_email_backfill_outbox\n               (team_id, user_id, mailbox_link_id, link_id, consent_incarnation, policy_version, work_id, traceparent)\n               VALUES ($1, $2, $3, $3, $4, $5, $6, $7)\n               ON CONFLICT (team_id, mailbox_link_id) DO UPDATE SET link_id = EXCLUDED.link_id,\n                   consent_incarnation = EXCLUDED.consent_incarnation, policy_version = EXCLUDED.policy_version,\n                   work_id = EXCLUDED.work_id, traceparent = EXCLUDED.traceparent, requested_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7ac7543c1c8149ee7a5d61266466a558993cc3f5d2bf3a8f6114f73803f3da22"
+}

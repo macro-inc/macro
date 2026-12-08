@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $8 AND user_id = $2\n                   AND work_id = $3 AND consent_incarnation = $4 AND policy_version = $5\n                   AND after_contact_address IS NOT DISTINCT FROM $6 AND received_pass = $7",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Text",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4eaaf2a7181156374594550c56d94c33490c3336d196090113be395682670550"
+}
