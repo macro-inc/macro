@@ -1,0 +1,67 @@
+services/agent_harness_service/src/code_mode/test.rs
+  s_85650436f7b340::t_3674452234f2fe 430-432
+.sqlx/query-39d56de9b1961cad21d61ff10b9187c9362c704fc21b946478b9e4e21500ee2c.json
+  s_85650436f7b340::t_5fa93449705f88 3,23,45
+.sqlx/query-45c3d3852ac56e799b8478a2042eaf34ca7786d747a81a04965590ae71217491.json
+  s_85650436f7b340::t_e9411106a5ebae 3,9,14
+.sqlx/query-539ba816f12d8bcacd2773b5594a7fb5481831a64152a1ea48b7279b12eafdc6.json
+  s_85650436f7b340::t_a1d5888cbeb72e 3,14,21
+.sqlx/query-dd808fd2427facdec6c7cca71f29f9d813089d47af9687e366ec4ea51204535a.json
+  s_85650436f7b340::t_bac4812a3efcec 3,10,15
+.sqlx/query-e0775b01751cda391be1d86e34791479fc7847eda490c06514bf412f3cd9dc27.json
+  s_85650436f7b340::t_a0193aa9a84312 3,15
+.sqlx/query-fadb9e79d7cdbc8d3030802d53abae0e92e726ee5d8e18f7fd5d9b928547e995.json
+  s_85650436f7b340::t_551122734d435c 3,16
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/appConnectedRequest.ts
+  s_85650436f7b340::t_35d26ce76a0f1b 14
+apps/web/src/lib/service-clients/service-agent-harness/openapi.json
+  s_85650436f7b340::t_c53962a2a245ea 6106
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connectStep.ts
+  s_85650436f7b340::t_2d147ed361bf43 12
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_85650436f7b340::t_3c1ff3d011bf9a 6462,6475,6479,8838,8842
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/agentMcpServer.ts
+  s_85650436f7b340::t_df3526e822ef2e 10,16
+apps/web/src/lib/service-clients/service-scheduled-action/openapi.json
+  s_85650436f7b340::t_a8702671444b2b 3814,3819
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentMcpServer.ts
+  s_85650436f7b340::t_ad7ecee1b69201 9,15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentMcpServers.ts
+  s_85650436f7b340::t_ed45a9b7c16008 11
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_85650436f7b340::t_7dbefc72d3d17f 703,709,719,792,798,809,882,888,899,1006,1012,1022,1117,1123,1133,1237,1243,1253
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_85650436f7b340::t_8de6f5564424ed 37650,37655,37695
+bun.lock
+  s_85650436f7b340::t_984fe0c6de63d5 462
+packages/sdk/generated/agent-harness/types.gen.ts
+  s_85650436f7b340::t_ac4b5dd097746e 878
+packages/sdk/generated/cognition/types.gen.ts
+  s_85650436f7b340::t_8645ac4fd7a4ab 575-577
+packages/sdk/generated/scheduled-action/types.gen.ts
+  s_85650436f7b340::t_4ee91c3f458cd9 111,118
+packages/sdk/generated/storage/types.gen.ts
+  s_85650436f7b340::t_f3e96007164856 685,692,702
+packages/sdk/specs/agent-harness.json
+  s_85650436f7b340::t_fc01f200222ec5 6106
+packages/sdk/specs/scheduled-action.json
+  s_85650436f7b340::t_6c9e35f06bc860 3814,3819
+packages/sdk/specs/storage.json
+  s_85650436f7b340::t_2703f446640e80 37650,37655,37695
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ef9702210583c0db9ef8c2bb470112bb02138d66",
+  "prompts": {},
+  "sessions": {
+    "s_85650436f7b340": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "921c0435-1cb8-45b1-bec5-0691908a42db",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
