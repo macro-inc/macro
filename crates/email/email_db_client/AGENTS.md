@@ -44,4 +44,5 @@ before treating a helper as a statement-only port.
   `(link_id, thread_id, id)` index was benchmarked and rejected.
 - Queries that pick among or sweep across a user's links name every provider
   they decode (`IN ('GMAIL','OUTLOOK','IMAP')`); an unknown one must not hide or
-  fail the user's other inboxes. IMAP reads mailbox facts like Outlook.
+  fail the user's other inboxes. IMAP reads mailbox facts like Outlook. Link
+  rows themselves live in [`email_links`](../email_links/AGENTS.md).

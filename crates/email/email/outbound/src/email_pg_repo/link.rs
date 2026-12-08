@@ -2,6 +2,8 @@ use email_core::models::{
     EmailBackfillStatus, EmailInboxDetails, Link, UserEmailLinkSettings, UserProvider,
     link::calendar_permission_required,
 };
+use email_links_core::ports::InboxDirectory;
+use email_links_outbound::PgEmailLinks;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -9,7 +11,7 @@ use uuid::Uuid;
 use super::db_types::{DbLink, DbUserProvider};
 
 // The user-wide lists read only the providers this binary decodes; a newer
-// binary can store links of another provider (see `email_db_client::links::get`).
+// binary can store links of another provider (see `email_links_outbound`).
 
 #[tracing::instrument(err, skip(pool, macro_id))]
 pub(super) async fn link_by_fusionauth_and_macro_id(
@@ -216,8 +218,9 @@ pub(super) async fn inbox_details_for_macro_id(
     macro_id: &MacroUserIdStr<'_>,
 ) -> anyhow::Result<Vec<EmailInboxDetails>> {
     use email_types::service::backfill::BackfillJobStatus;
-    let details =
-        email_db_client::links::get::fetch_inbox_details_for_macro_id(pool, macro_id).await?;
+    let details = PgEmailLinks::new(pool.clone())
+        .inbox_details(macro_id)
+        .await?;
     details
         .into_iter()
         .map(|inbox| {

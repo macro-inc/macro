@@ -6,6 +6,7 @@ use email_api_client_core::models::EmailApiError;
 use email_core::message_labels::gmail_ops::NewerLabelWrites;
 use email_core::message_labels::state as label_state;
 use email_db_client::labels::pending_writes;
+use email_links_core::ports::LinkReads;
 use email_types::gmail::gmail_ops::GmailOpsPubsubMessage;
 use email_types::service::link::Link;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -34,7 +35,8 @@ impl GmailOpsLinks for PgGmailOps {
     type Err = InboxPersistenceError;
 
     async fn link(&self, id: Uuid) -> Result<Option<Link>, Self::Err> {
-        email_db_client::links::get::fetch_link_by_id(&self.0, id)
+        email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .link_by_id(id)
             .await
             .map_err(Into::into)
     }

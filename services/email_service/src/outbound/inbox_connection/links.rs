@@ -1,4 +1,5 @@
 use super::*;
+use email_links_core::ports::{LinkReads, LinkWrites};
 use macro_user_id::user_id::MacroUserIdStr;
 
 pub struct PgConnectionLinks<R> {
@@ -31,12 +32,9 @@ impl<R: ConnectionLinkLookup> ConnectionLinks for PgConnectionLinks<R> {
     }
 
     async fn link_for_email(&self, email: &str) -> Result<Option<Link>, Self::Err> {
-        Ok(email_db_client::links::get::fetch_link_by_email(
-            &self.db,
-            email,
-            email_types::service::link::UserProvider::Gmail,
-        )
-        .await?)
+        Ok(email_links_outbound::PgEmailLinks::new(self.db.clone())
+            .link_by_email(email, email_types::service::link::UserProvider::Gmail)
+            .await?)
     }
 
     async fn link_for_identity(
@@ -81,10 +79,9 @@ impl<R: ConnectionLinkLookup> ConnectionLinks for PgConnectionLinks<R> {
     }
 
     async fn set_credential_owner(&self, link: Uuid, owner: &str) -> Result<(), Self::Err> {
-        Ok(
-            email_db_client::links::update::update_link_fusionauth_user_id(&self.db, link, owner)
-                .await?,
-        )
+        Ok(email_links_outbound::PgEmailLinks::new(self.db.clone())
+            .update_fusionauth_user_id(link, owner)
+            .await?)
     }
 
     async fn cleanup_attempt(&self, link_id: Uuid, owner: &str) {

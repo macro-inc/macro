@@ -5,6 +5,7 @@
 //! branch of email_service's backfill worker, but self-contained: tokens come
 //! from [`google_token`] rather than the Gmail provider stack.
 
+use email_links_core::ports::LinkReads;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -257,7 +258,10 @@ async fn google_backfill(
         };
     }
 
-    let link = match email_db_client::links::get::fetch_link_by_id(&ctx.db, link_id).await {
+    let link = match email_links_outbound::PgEmailLinks::new(ctx.db.clone())
+        .link_by_id(link_id)
+        .await
+    {
         Ok(Some(link)) => link,
         Ok(None) => {
             tracing::error!(%link_id, "link not found for calendar backfill; failing job");
@@ -271,7 +275,9 @@ async fn google_backfill(
             .await;
         }
         Err(error) => {
-            return Disposition::Retry(error.context("failed to load link for calendar backfill"));
+            return Disposition::Retry(
+                anyhow::Error::new(error).context("failed to load link for calendar backfill"),
+            );
         }
     };
 

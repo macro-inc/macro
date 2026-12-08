@@ -1,4 +1,5 @@
 use anyhow::Context;
+use email_links_core::ports::LinkReads;
 use email_validator::normalize_email;
 use std::borrow::Cow;
 
@@ -186,12 +187,10 @@ async fn link_user(
             GoogleScopeSet::from_scopes(granted_scopes.iter().cloned()).has_calendar_capability();
         // A failed lookup keeps the grant: refusing is still right, and a
         // revocation that might hit a working inbox is not worth the risk.
-        let disposition = match email_db_client::links::get::fetch_link_by_email(
-            &ctx.db,
-            &user_info_email,
-            UserProvider::Gmail,
-        )
-        .await
+        let disposition = match ctx
+            .email_links
+            .link_by_email(&user_info_email, UserProvider::Gmail)
+            .await
         {
             Ok(existing_inbox) => {
                 partial_grant_disposition(existing_inbox.map(|inbox| inbox.needs_reauth))

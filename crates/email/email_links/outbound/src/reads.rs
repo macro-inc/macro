@@ -4,6 +4,7 @@
 //! the user's other inboxes. Lookups of one link by id stay unfiltered.
 use chrono::{DateTime, Utc};
 use doppleganger::Mirror;
+use email_links_core::models::{InboxDetails, ReadableInbox, SearchInbox};
 use email_types::email::db;
 use email_types::email::service::link;
 use email_types::service;
@@ -11,20 +12,21 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use sqlx::types::Uuid;
 
-use crate::links::types::{DbLink, DbUserProvider};
+use crate::error::EmailLinksError;
+use crate::types::{DbLink, DbUserProvider};
 
 #[cfg(test)]
 mod test;
 
 /// fetches a link given an email address and provider.
 #[tracing::instrument(skip(pool, email_address), err)]
-pub async fn fetch_link_by_email(
+pub(crate) async fn fetch_link_by_email(
     pool: &PgPool,
     email_address: &str,
     provider: service::link::UserProvider,
-) -> anyhow::Result<Option<link::Link>> {
+) -> Result<Option<link::Link>, EmailLinksError> {
     if email_address.is_empty() {
-        anyhow::bail!("Email address cannot be empty");
+        return Err(EmailLinksError::Empty("Email address"));
     }
 
     let db_link = sqlx::query_as!(
@@ -47,12 +49,12 @@ pub async fn fetch_link_by_email(
 
 /// fetches email_links given a macro_id.
 #[tracing::instrument(skip(pool, macro_id), err)]
-pub async fn fetch_link_by_macro_id(
+pub(crate) async fn fetch_link_by_macro_id(
     pool: &PgPool,
     macro_id: &str,
-) -> anyhow::Result<Option<link::Link>> {
+) -> Result<Option<link::Link>, EmailLinksError> {
     if macro_id.is_empty() {
-        anyhow::bail!("Macro ID cannot be empty");
+        return Err(EmailLinksError::Empty("Macro ID"));
     }
 
     let db_link = sqlx::query_as!(
@@ -82,16 +84,16 @@ pub async fn fetch_link_by_macro_id(
 /// case-insensitive: the macro_id email part is always lowercased, but
 /// `email_address` preserves its original casing.
 #[tracing::instrument(skip(pool, email_address, macro_id), err)]
-pub async fn fetch_link_by_macro_id_and_email_address(
+pub(crate) async fn fetch_link_by_macro_id_and_email_address(
     pool: &PgPool,
     macro_id: &str,
     email_address: &str,
-) -> anyhow::Result<Option<link::Link>> {
+) -> Result<Option<link::Link>, EmailLinksError> {
     if macro_id.is_empty() {
-        anyhow::bail!("Macro ID cannot be empty");
+        return Err(EmailLinksError::Empty("Macro ID"));
     }
     if email_address.is_empty() {
-        anyhow::bail!("Email address cannot be empty");
+        return Err(EmailLinksError::Empty("Email address"));
     }
 
     let email_address = email_address.to_lowercase();
@@ -119,12 +121,12 @@ pub async fn fetch_link_by_macro_id_and_email_address(
 /// inboxes delegated via macro_user_links. The union is the read-side half of the
 /// multi-inbox narrow-graph design — it surfaces both the user's own inboxes
 /// (same macro_id) and inboxes belonging to other macro users they've been delegated.
-pub async fn fetch_inboxes_for_macro_id(
+pub(crate) async fn fetch_inboxes_for_macro_id(
     pool: &PgPool,
     macro_id: &str,
-) -> anyhow::Result<Vec<link::Link>> {
+) -> Result<Vec<link::Link>, EmailLinksError> {
     if macro_id.is_empty() {
-        anyhow::bail!("macro_id cannot be empty");
+        return Err(EmailLinksError::Empty("macro_id"));
     }
 
     let db_links = sqlx::query_as!(
@@ -169,23 +171,14 @@ pub async fn fetch_inboxes_for_macro_id(
     Ok(service_links?)
 }
 
-/// An inbox email search can reach, and whether its disconnect has started.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SearchInbox {
-    pub id: Uuid,
-    /// `deleting_at` is set: the mailbox is being disconnected and its rows
-    /// purged, and its documents stay in the search index until that ends.
-    pub deleting: bool,
-}
-
 /// The inboxes [`fetch_inboxes_for_macro_id`] returns, with only the link id
 /// email search scopes by and whether each is being disconnected.
-pub async fn fetch_search_inboxes_for_macro_id(
+pub(crate) async fn fetch_search_inboxes_for_macro_id(
     pool: &PgPool,
     macro_id: &str,
-) -> anyhow::Result<Vec<SearchInbox>> {
+) -> Result<Vec<SearchInbox>, EmailLinksError> {
     if macro_id.is_empty() {
-        anyhow::bail!("macro_id cannot be empty");
+        return Err(EmailLinksError::Empty("macro_id"));
     }
 
     let inboxes = sqlx::query_as!(
@@ -206,39 +199,6 @@ pub async fn fetch_search_inboxes_for_macro_id(
     .await?;
 
     Ok(inboxes)
-}
-
-/// An accessible inbox plus the per-inbox details the links list endpoint
-/// renders: settings, latest backfill job status, and the self-contact photo.
-#[derive(Debug, Clone)]
-pub struct InboxDetails {
-    pub mailbox_issue: Option<link::MailboxIssue>,
-    /// Messages the IMAP engine could not read; retried by its full scans.
-    pub unreadable_messages: u32,
-    /// Raw saved From name of an IMAP inbox; the email domain validates it.
-    pub sender_name: Option<String>,
-    pub link: link::Link,
-    pub settings: service::settings::Settings,
-    pub latest_backfill_status: Option<service::backfill::BackfillJobStatus>,
-    pub photo_url: Option<String>,
-    /// The provider OAuth scopes recorded for the link's grant. An empty vector
-    /// represents either an absent grant-state row or the initial version-0 state.
-    pub provider_granted_scopes: Vec<String>,
-    /// Whether the user turned the calendar capability off for this inbox.
-    /// Distinguishes a deliberate opt-out from a grant that never carried the
-    /// calendar scopes, which read identically from the scopes alone.
-    pub calendar_disabled: bool,
-    /// Whether the inbox has a calendar account in Macro, i.e. whether there
-    /// is calendar data to remove. Independent of the recorded scopes, which
-    /// stop satisfying the capability check whenever Macro changes the scope
-    /// set it requests.
-    pub has_calendar_data: bool,
-    /// Whether folder discovery found that the provider serves no mailbox
-    /// for the account (Outlook only), so sync is waiting for one.
-    pub mailbox_unavailable: bool,
-    /// Whether the inbox was disconnected and its background deletion has not
-    /// finished yet.
-    pub removing: bool,
 }
 
 struct DbInboxDetailsRow {
@@ -273,10 +233,10 @@ struct DbInboxDetailsRow {
 /// (the self-contact's SFS photo, synced from people/me). Inboxes without an
 /// `email_settings` row get default settings.
 #[tracing::instrument(skip(pool, macro_id), err)]
-pub async fn fetch_inbox_details_for_macro_id(
+pub(crate) async fn fetch_inbox_details_for_macro_id(
     pool: &PgPool,
     macro_id: &MacroUserIdStr<'_>,
-) -> anyhow::Result<Vec<InboxDetails>> {
+) -> Result<Vec<InboxDetails>, EmailLinksError> {
     let macro_id: &str = macro_id.as_ref();
 
     let rows = sqlx::query_as!(
@@ -474,12 +434,12 @@ pub async fn fetch_inbox_details_for_macro_id(
 
 /// fetches email_links given a fusionauth_user_id. a fusionauth_user_id can have multiple email_links, each with a unique macro_id
 #[tracing::instrument(skip(pool), err)]
-pub async fn fetch_links_by_fusionauth_user_id(
+pub(crate) async fn fetch_links_by_fusionauth_user_id(
     pool: &PgPool,
     fusionauth_user_id: &str,
-) -> anyhow::Result<Vec<link::Link>> {
+) -> Result<Vec<link::Link>, EmailLinksError> {
     if fusionauth_user_id.is_empty() {
-        anyhow::bail!("fusionauth_user_id cannot be empty");
+        return Err(EmailLinksError::Empty("fusionauth_user_id"));
     }
 
     let db_links = sqlx::query_as!(
@@ -505,52 +465,16 @@ pub async fn fetch_links_by_fusionauth_user_id(
     Ok(service_links?)
 }
 
-/// Resolves the inbox (email_link) that owns a thread, but only when that inbox
+/// Resolves the inbox (email_link) that owns a message, but only when that inbox
 /// belongs to the given macro user or is delegated to them via macro_user_links.
-/// Returns `None` when the thread doesn't exist or its inbox isn't one the caller
-/// owns or has delegated access to — callers map that to a not-found/unauthorized
-/// response. Lets mutating thread routes derive the inbox from the thread instead
-/// of an `X-Email-Link-Id` header.
+/// Returns `None` when the message doesn't exist or its inbox isn't one the caller
+/// owns or has delegated access to: callers map that to a not-found response.
 #[tracing::instrument(skip(pool, macro_id), err)]
-pub async fn fetch_owned_link_for_thread(
-    pool: &PgPool,
-    macro_id: &str,
-    thread_id: Uuid,
-) -> anyhow::Result<Option<link::Link>> {
-    let db_link = sqlx::query_as!(
-        DbLink,
-        r#"
-        SELECT l.id, l.macro_id, l.fusionauth_user_id, l.email_address, l.provider as "provider: _",
-               l.is_sync_active, l.is_primary, l.needs_reauth, l.last_sync_error_at,
-               l.created_at, l.updated_at
-        FROM email_threads t
-        JOIN email_links l ON l.id = t.link_id
-        WHERE t.id = $1
-          AND (
-              l.macro_id = $2
-              OR EXISTS (
-                  SELECT 1 FROM macro_user_links mul
-                  WHERE mul.link_id = l.id AND mul.primary_macro_id = $2
-              )
-          )
-        "#,
-        thread_id,
-        macro_id
-    )
-    .fetch_optional(pool)
-    .await?;
-
-    Ok(db_link.map(service::link::Link::try_from).transpose()?)
-}
-
-/// Resolves the inbox (email_link) that owns a message, scoped to the caller's
-/// own and delegated inboxes. See [`fetch_owned_link_for_thread`].
-#[tracing::instrument(skip(pool, macro_id), err)]
-pub async fn fetch_owned_link_for_message(
+pub(crate) async fn fetch_owned_link_for_message(
     pool: &PgPool,
     macro_id: &str,
     message_id: Uuid,
-) -> anyhow::Result<Option<link::Link>> {
+) -> Result<Option<link::Link>, EmailLinksError> {
     let db_link = sqlx::query_as!(
         DbLink,
         r#"
@@ -580,7 +504,10 @@ pub async fn fetch_owned_link_for_message(
 /// Fetches a link by its ID.
 /// Returns None if no link with the given ID exists.
 #[tracing::instrument(skip(pool), err)]
-pub async fn fetch_link_by_id(pool: &PgPool, link_id: Uuid) -> anyhow::Result<Option<link::Link>> {
+pub(crate) async fn fetch_link_by_id(
+    pool: &PgPool,
+    link_id: Uuid,
+) -> Result<Option<link::Link>, EmailLinksError> {
     let db_link = sqlx::query_as!(
         DbLink,
         r#"
@@ -597,30 +524,14 @@ pub async fn fetch_link_by_id(pool: &PgPool, link_id: Uuid) -> anyhow::Result<Op
     Ok(db_link.map(link::Link::try_from).transpose()?)
 }
 
-/// One of a user's own inboxes, with the credential generations a provider
-/// read is bound to.
-#[derive(Debug, Clone)]
-pub struct ReadableInbox {
-    /// The link id.
-    pub id: Uuid,
-    /// The inbox address.
-    pub email_address: String,
-    /// Gmail or Outlook.
-    pub provider: service::link::UserProvider,
-    /// The link's sync generation.
-    pub sync_generation: i64,
-    /// The link's grant generation.
-    pub grant_generation: i64,
-}
-
 /// The inboxes `macro_id` owns (not delegated ones) that are syncing and whose
 /// credentials still work, newest first, for reading straight from the
 /// provider.
 #[tracing::instrument(skip_all, err)]
-pub async fn fetch_readable_owned_inboxes(
+pub(crate) async fn fetch_readable_owned_inboxes(
     pool: &PgPool,
     macro_id: &MacroUserIdStr<'_>,
-) -> anyhow::Result<Vec<ReadableInbox>> {
+) -> Result<Vec<ReadableInbox>, EmailLinksError> {
     let rows = sqlx::query!(
         r#"
         SELECT id, email_address, provider as "provider: DbUserProvider",

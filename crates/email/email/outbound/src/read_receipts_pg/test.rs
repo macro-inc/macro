@@ -1,5 +1,6 @@
 use super::*;
 use chrono::Duration;
+use email_links_core::ports::LinkReads;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 
@@ -143,9 +144,9 @@ async fn thread_receipts_list_sent_messages_of_the_given_inboxes(
 )]
 async fn accessible_inboxes_include_the_owners_link(pool: Pool<Postgres>) -> Result<(), Report> {
     let repo = ReadReceiptPgRepository(pool.clone());
-    let link = email_db_client::links::get::fetch_link_by_id(&pool, id(LINK))
-        .await
-        .into_rootcause()?
+    let link = PgEmailLinks::new(pool.clone())
+        .link_by_id(id(LINK))
+        .await?
         .expect("fixture link exists");
     assert_eq!(repo.accessible_inboxes(&link.macro_id).await?, [id(LINK)]);
     Ok(())

@@ -307,6 +307,7 @@ async fn run_server() -> anyhow::Result<()> {
 
     let email_service_client =
         email_outbound::EmailServiceHttpClient::new(EmailServiceUrl::new()?.to_string());
+    let email_links = email_links_outbound::PgEmailLinks::new(db.clone());
     tracing::trace!("initialized email service client");
 
     let macro_cache_client =
@@ -1090,6 +1091,7 @@ async fn run_server() -> anyhow::Result<()> {
             static_file_public_url,
             user_deletion,
             email_service_client: Arc::new(email_service_client),
+            email_links,
             ses_client: Arc::new(ses_client),
             notification_ingress_service,
             sqs_client,

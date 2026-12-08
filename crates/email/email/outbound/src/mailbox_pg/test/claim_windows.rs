@@ -2,6 +2,7 @@ use super::*;
 use email_core::mailbox::commands::MailboxCommandRepository;
 use email_core::mailbox::drafts::{models::DraftClaimMode, ports::DraftRepository};
 use email_core::models::UserProvider;
+use email_links_core::ports::LinkWrites;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn activation_unparks_a_window_committed_by_a_concurrent_parker(db: PgPool) {
@@ -234,7 +235,8 @@ async fn activation_and_mutation_parking_cannot_miss_each_other(db: PgPool) {
     assert_eq!(windows(&mut claim).await, (0, 0));
     tokio::time::timeout(std::time::Duration::from_secs(2), async {
         assert!(
-            email_db_client::links::update::set_link_needs_reauth(&db, link)
+            email_links_outbound::PgEmailLinks::new(db.clone())
+                .set_needs_reauth(link)
                 .await
                 .unwrap()
         );

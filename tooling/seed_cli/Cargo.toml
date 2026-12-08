@@ -12,6 +12,8 @@ chrono = { workspace = true }
 clap = { workspace = true }
 comms_db_client = { workspace = true }
 email_db_client = { workspace = true }
+email_links_core = { workspace = true }
+email_links_outbound = { workspace = true }
 email_utils = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 entity_access_db_utils = { workspace = true }

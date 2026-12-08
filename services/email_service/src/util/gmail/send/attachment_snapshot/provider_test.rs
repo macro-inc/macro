@@ -1,5 +1,6 @@
 use super::*;
 use email_core::mailbox::MailboxError;
+use email_links_core::ports::LinkReads;
 use email_types::service::message;
 use futures::future::BoxFuture;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -78,7 +79,8 @@ async fn imported_gmail_draft_preserves_native_inline_files_and_honors_removal_a
     sqlx::query!("INSERT INTO email_draft_attachment_removals(id,message_id,provider_id) VALUES($1,$2,'removed')",Uuid::now_v7(),draft).execute(&db).await.unwrap();
     sqlx::query!("INSERT INTO email_draft_attachment_removals(id,message_id,content_id) VALUES($1,$2,'forwarded@draft')",Uuid::now_v7(),draft).execute(&db).await.unwrap();
     sqlx::query!("INSERT INTO email_attachments_drafts(id,draft_id,file_name,content_type,sha,size,s3_key) VALUES($1,$2,'uploaded.txt','text/plain','sha',3,'object')",upload,draft).execute(&db).await.unwrap();
-    let link = email_db_client::links::get::fetch_link_by_id(&db, link)
+    let link = email_links_outbound::PgEmailLinks::new(db.clone())
+        .link_by_id(link)
         .await
         .unwrap()
         .unwrap();
@@ -195,7 +197,8 @@ async fn forwarding_reads_bytes_with_the_source_inbox_identity(db: PgPool) {
     .execute(&db)
     .await
     .unwrap();
-    let link = email_db_client::links::get::fetch_link_by_id(&db, sending)
+    let link = email_links_outbound::PgEmailLinks::new(db.clone())
+        .link_by_id(sending)
         .await
         .unwrap()
         .unwrap();

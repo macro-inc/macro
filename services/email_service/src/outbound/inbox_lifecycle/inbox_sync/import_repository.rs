@@ -1,6 +1,7 @@
 use super::*;
 use email_core::message_labels::state as label_state;
 use email_core::ports::EmailRepo;
+use email_links_core::ports::GmailHistories;
 use email_outbound::EmailPgRepo;
 use email_outbound::label_state_pg::PgLabelCatalog;
 use email_types::service;
@@ -11,16 +12,13 @@ use {email_core::models::EmailThreadPreview, email_core::models::PreviewCursorQu
 
 impl InboxSyncHistoryFacts for PgInboxSync {
     async fn history_id(&self, address: &str) -> Result<Option<String>, Self::Err> {
-        email_db_client::histories::fetch_history_id_for_link(
-            &self.0,
-            address,
-            service::link::UserProvider::Gmail,
-        )
-        .await
-        .map_err(Into::into)
+        email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .history_id_for_link(address, service::link::UserProvider::Gmail)
+            .await
+            .map_err(Into::into)
     }
     async fn repair_history(&self, link: Uuid, history: &str) -> Result<(), Self::Err> {
-        email_db_client::histories::upsert_gmail_history(&self.0, link, history)
+        email_links_outbound::upsert_gmail_history(&self.0, link, history)
             .await
             .map(|_| ())
             .map_err(Into::into)

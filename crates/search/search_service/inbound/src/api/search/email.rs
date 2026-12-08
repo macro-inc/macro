@@ -1,6 +1,7 @@
 use crate::api::context::SearchHandlerState;
 use crate::api::search::simple::SearchError;
 use email_db_client::contacts::get::ThreadContactsMap;
+use email_links_core::ports::InboxDirectory;
 use email_types::service::message::{MessageSenderInfo, ThreadHistoryInfo};
 use indexmap::IndexMap;
 use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
@@ -12,9 +13,9 @@ use search_types::email::{
     EmailSearchResult,
 };
 use soup_types::SoupProperty;
-use sqlx::types::Uuid;
 use std::collections::HashMap;
 use system_properties_core::model::SystemPropertyKey;
+use uuid::Uuid;
 
 /// Enriches email search results with metadata
 #[tracing::instrument(skip(ctx, user_id, results), err)]
@@ -34,9 +35,12 @@ pub(in crate::api::search) async fn enrich_emails<Adapters: SearchAdapters>(
 
     // Resolve every inbox the user can access (their own + delegated) so hits
     // from delegated inboxes are enriched rather than dropped.
-    let inboxes = email_db_client::links::get::fetch_inboxes_for_macro_id(&ctx.db, user_id)
+    let inboxes = ctx
+        .adapters
+        .email_links()
+        .accessible_inboxes(user_id)
         .await
-        .map_err(SearchError::InternalError)?;
+        .map_err(|error| SearchError::InternalError(error.into()))?;
     let link_ids: Vec<Uuid> = inboxes.iter().map(|l| l.id).collect();
 
     // Extract thread IDs from results

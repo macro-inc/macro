@@ -4,6 +4,8 @@ use super::quarantine::{
 };
 use super::*;
 use email_core::mailbox::projection::*;
+use email_links_core::ports::LinkReads;
+use email_links_outbound::PgEmailLinks;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::Acquire;
 use std::collections::HashSet;
@@ -56,9 +58,10 @@ impl MailboxProjectionRepository for PgMailboxSync {
         &self,
         lease: &ProjectionLease,
     ) -> Result<Option<ProjectionContext>, MailboxError> {
-        let link = email_db_client::links::get::fetch_link_by_id(&self.db, lease.mailbox.link_id)
+        let link = PgEmailLinks::new(self.db.clone())
+            .link_by_id(lease.mailbox.link_id)
             .await
-            .map_err(wrapped_db_error)?;
+            .map_err(|error| wrapped_db_error(error.into()))?;
         let Some(link) = link.filter(|link| link.is_sync_active) else {
             return Ok(None);
         };

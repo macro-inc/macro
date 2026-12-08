@@ -31,6 +31,8 @@ pub trait SearchAdapters: Clone + Send + Sync + 'static {
     type Emails: EmailSearchSource + Send + Sync;
     /// Reads what the names typed into search operators name.
     type OperatorNames: OperatorNameSource;
+    /// Reads the inboxes the caller owns or was delegated.
+    type EmailLinks: email_links_core::ports::InboxDirectory;
     /// Reads the agent sessions the caller may search.
     type AgentSessions: AgentSessionSearchSource + Send + Sync;
     /// Why a content index query failed.
@@ -56,6 +58,9 @@ pub trait SearchAdapters: Clone + Send + Sync + 'static {
 
     /// The operator name reads for one request.
     fn operator_names(&self) -> Self::OperatorNames;
+
+    /// The caller's inboxes for one request.
+    fn email_links(&self) -> Self::EmailLinks;
 
     /// The agent session reads for one request.
     fn agent_sessions(&self) -> Self::AgentSessions;

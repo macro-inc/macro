@@ -11,7 +11,7 @@ composer, and rendering boundaries.
 | Inbound | [HTTP API](../../services/email_service/src/api.rs), [queue workers](../../services/email_service/src/pubsub/mod.rs), [email routes and tools](../../crates/email/email/inbound/src/lib.rs) | Extract identity and requests, decode messages, call a domain service, render errors, acknowledge or retain deliveries. |
 | Domain | [email domain](../../crates/email/email/core/src/lib.rs) | Authorization and workflow decisions, retry/disposition policy, state transitions, and ports for effects. |
 | Outbound | [service adapters](../../services/email_service/src/outbound.rs), [email adapters](../../crates/email/email/outbound/src/lib.rs) | Implement ports using PostgreSQL, provider APIs, Redis, queues, storage and notifications. |
-| SQL access | [email_db_client](../../crates/email/email_db_client/AGENTS.md) | Existing statements, relational predicates, locks, and legacy storage helpers that remain to be separated. |
+| SQL access | [email_db_client](../../crates/email/email_db_client/AGENTS.md), [email_links](../../crates/email/email_links/AGENTS.md) | Existing statements, relational predicates, locks, and legacy storage helpers that remain to be separated; connected inboxes, their history and Gmail history cursors sit behind `email_links` ports. |
 | Composition | [API composition](../../services/email_service/src/composition/api.rs), [shared composition](../../services/email_service/src/composition.rs), [worker types](../../services/email_service/src/composition/workers.rs) | Build clients and adapters, then inject them into services. Worker-specific composition stays beside each worker in `worker::context`. |
 
 HTTP handlers obtain identity or typed access receipts at the edge. The domain
@@ -322,8 +322,9 @@ live in `domain/message_labels/state.rs`. `PgLabelState` and `PgLabelCatalog`
 adapt the caller's transaction or pool to the existing database statements.
 
 Incremental mailbox purge policy lives in `core/src/mailbox/link_manager/purge.rs`.
-`outbound/src/mailbox_pg/purge.rs` supplies transaction operations; the statement text
-and relational guards remain in `email_db_client::links::delete`. Deleting the
+`outbound/src/mailbox_pg/purge.rs` supplies transaction operations over the
+statements in `purge/statements.rs`; marking and deleting the link itself go
+through `email_links`. Deleting the
 link's row also deletes its queued `delete_mailbox` lifecycle effect, which
 removal recovery keeps until then
 (`core/src/mailbox/lifecycle/recovery.rs`). The default-off service flag

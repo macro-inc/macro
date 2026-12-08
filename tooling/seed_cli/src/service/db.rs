@@ -1,5 +1,6 @@
 //! Database service wrapper.
 
+use email_links_core::ports::LinkReads;
 use std::str::FromStr;
 
 mod sql_types;
@@ -238,7 +239,9 @@ impl SeedDb {
         &self,
         link_id: uuid::Uuid,
     ) -> anyhow::Result<Option<service::link::Link>> {
-        let result = email_db_client::links::get::fetch_link_by_id(&self.inner, link_id).await?;
+        let result = email_links_outbound::PgEmailLinks::new(self.inner.clone())
+            .link_by_id(link_id)
+            .await?;
         Ok(result)
     }
 
@@ -249,7 +252,7 @@ impl SeedDb {
         link: service::link::Link,
     ) -> anyhow::Result<service::link::Link> {
         let mut conn = self.inner.acquire().await?;
-        let result = email_db_client::links::insert::upsert_link(&mut conn, link).await?;
+        let result = email_links_outbound::upsert_link(&mut conn, link).await?;
         Ok(result)
     }
 

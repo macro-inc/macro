@@ -1,6 +1,7 @@
 //! Storage and provider adapters for reading a user's recent mail
 //! straight from Gmail and Outlook.
 
+use email_links_core::ports::InboxDirectory;
 use std::future::Future;
 use std::time::Duration;
 
@@ -52,7 +53,8 @@ impl RecentInboxMailboxes for PgRecentInboxes {
         &self,
         actor: &MacroUserIdStr<'_>,
     ) -> Result<Vec<RecentInboxMailbox>, MailboxError> {
-        let inboxes = email_db_client::links::get::fetch_readable_owned_inboxes(&self.0, actor)
+        let inboxes = email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .readable_owned_inboxes(actor)
             .await
             .map_err(|_| MailboxError::Persistence)?;
 

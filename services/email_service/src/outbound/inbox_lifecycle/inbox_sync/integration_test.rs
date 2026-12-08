@@ -2,6 +2,7 @@ use super::*;
 use crate::outbound::backfill_jobs::PgBackfillJobs;
 use email_api_client_core::models::{CalendarPart, RateLimitOrigin};
 use email_db_client::attachments::provider::upload::new_email_media_atts;
+use email_links_core::ports::GmailHistories;
 use email_types::service::attachment::{AttachmentUploadArgs, AttachmentUploadDestination};
 use email_types::service::link::UserProvider;
 use email_types::service::message::Message;
@@ -277,7 +278,8 @@ async fn insert_email_link(pool: &PgPool) -> (Uuid, String) {
 }
 
 async fn stored_history_id(pool: &PgPool, email_address: &str) -> Option<String> {
-    email_db_client::histories::fetch_history_id_for_link(pool, email_address, UserProvider::Gmail)
+    email_links_outbound::PgEmailLinks::new(pool.clone())
+        .history_id_for_link(email_address, UserProvider::Gmail)
         .await
         .unwrap()
 }
@@ -317,7 +319,7 @@ async fn recovery_backfill_job_is_created_once_and_then_reused(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn stale_cursor_repair_persists_the_notification_history_id(pool: PgPool) {
     let (link_id, email_address) = insert_email_link(&pool).await;
-    email_db_client::histories::upsert_gmail_history(&pool, link_id, "12345")
+    email_links_outbound::upsert_gmail_history(&pool, link_id, "12345")
         .await
         .unwrap();
 

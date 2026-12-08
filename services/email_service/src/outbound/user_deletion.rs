@@ -1,6 +1,7 @@
 //! Legacy deleted-user inbox lookup and deletion queue publication.
 
 use super::persistence_error::InboxPersistenceError;
+use email_links_core::ports::LinkReads;
 use email_types::service::pubsub::{DeletionReason, LinkManagerMessage, LinkManagerSender};
 use uuid::Uuid;
 use {
@@ -14,13 +15,12 @@ impl InboxCredentialOwnerLookup for PgDeletedUserInboxes {
     type Err = InboxPersistenceError;
 
     async fn by_credential_owner(&self, owner: &str) -> Result<Vec<Uuid>, Self::Err> {
-        Ok(
-            email_db_client::links::get::fetch_links_by_fusionauth_user_id(&self.0, owner)
-                .await?
-                .into_iter()
-                .map(|link| link.id)
-                .collect(),
-        )
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .links_by_fusionauth_user_id(owner)
+            .await?
+            .into_iter()
+            .map(|link| link.id)
+            .collect())
     }
 }
 

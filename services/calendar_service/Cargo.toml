@@ -32,7 +32,8 @@ aws-sdk-sqs = { workspace = true }
 axum = { workspace = true }
 chrono = { workspace = true }
 connection_gateway_client = { workspace = true }
-email_db_client = { workspace = true }
+email_links_core = { workspace = true }
+email_links_outbound = { workspace = true }
 email_utils = { workspace = true }
 google_token = { workspace = true }
 macro_auth = { workspace = true }

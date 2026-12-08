@@ -154,14 +154,14 @@ async fn enable_gmail_sync_for(
     link: Link,
     history_id: &str,
 ) -> Result<Link, ConnectionError> {
-    let link = email_db_client::links::insert::upsert_link(&mut *conn, link)
+    let link = email_links_outbound::upsert_link(&mut *conn, link)
         .await
         .map_err(database("Failed to upsert link"))?;
     email_outbound::mailbox_pg::parked_work_recovery::unpark_link_page(&mut *conn, link.id, 64)
         .await
         .map_err(database("Failed to unpark inbox projection"))?;
 
-    email_db_client::histories::upsert_gmail_history(&mut *conn, link.id, history_id)
+    email_links_outbound::upsert_gmail_history(&mut *conn, link.id, history_id)
         .await
         .map_err(database("Failed to upsert gmail history"))?;
 

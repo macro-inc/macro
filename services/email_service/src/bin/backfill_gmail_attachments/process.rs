@@ -4,6 +4,7 @@ use anyhow::Context;
 use email_api_client_core::ports::AlwaysAllowRateLimiter;
 use email_api_client_core::service::EmailApiClientServiceImpl;
 use email_api_client_outbound::GmailApiClientRepository;
+use email_links_core::ports::LinkReads;
 use email_service::outbound::email_api::StaticTokenSource;
 use futures::{StreamExt, stream};
 use std::sync::Arc;
@@ -22,7 +23,8 @@ pub async fn process_macro_id(
     println!("Successfully obtained Gmail access token for {}", macro_id);
 
     // Fetch the link associated with the user's account.
-    let link = email_db_client::links::get::fetch_link_by_macro_id(db_pool, macro_id)
+    let link = email_links_outbound::PgEmailLinks::new(db_pool.clone())
+        .link_by_macro_id(macro_id)
         .await?
         .ok_or_else(|| anyhow::anyhow!("No link found for macro ID: {}", macro_id))?;
 

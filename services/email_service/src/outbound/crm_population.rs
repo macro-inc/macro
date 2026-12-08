@@ -6,6 +6,7 @@ use email_core::crm_population::{
     CrmPopulationRequests, CrmPopulationService, PendingContact, PendingContacts,
     PopulationMailboxes, PopulationQueue, PopulationSlots, SettledContact,
 };
+use email_links_core::ports::LinkReads;
 use email_types::service::backfill::PopulateCrmContactPayload;
 use email_types::service::crm_population::CrmPopulationMessage;
 use email_types::service::link::Link;
@@ -127,6 +128,8 @@ impl PopulationSlots for RedisPopulationSlots {
 
 impl PopulationMailboxes for PgPopulationMailboxes {
     async fn link(&self, id: Uuid) -> anyhow::Result<Option<Link>> {
-        email_db_client::links::get::fetch_link_by_id(&self.0, id).await
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .link_by_id(id)
+            .await?)
     }
 }

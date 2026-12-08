@@ -439,6 +439,7 @@ impl SearchAdapters for TestSearchAdapters {
     type TeamAccess = NoOpEntityAccessService;
     type Emails = <TestPgSearchAdapters as SearchAdapters>::Emails;
     type OperatorNames = <TestPgSearchAdapters as SearchAdapters>::OperatorNames;
+    type EmailLinks = <TestPgSearchAdapters as SearchAdapters>::EmailLinks;
     type AgentSessions = <TestPgSearchAdapters as SearchAdapters>::AgentSessions;
     type IndexError = <TestPgSearchAdapters as SearchAdapters>::IndexError;
     type Content<'a> = <TestPgSearchAdapters as SearchAdapters>::Content<'a>;
@@ -464,6 +465,10 @@ impl SearchAdapters for TestSearchAdapters {
 
     fn operator_names(&self) -> Self::OperatorNames {
         self.0.operator_names()
+    }
+
+    fn email_links(&self) -> Self::EmailLinks {
+        self.0.email_links()
     }
 
     fn agent_sessions(&self) -> Self::AgentSessions {

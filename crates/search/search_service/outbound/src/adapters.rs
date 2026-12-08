@@ -5,6 +5,7 @@ use std::{collections::HashMap, marker::PhantomData, sync::Arc};
 use agent_session_core::search::AgentSessionSearchMetadataService;
 use calendar_events_core::ports::CalendarEventLabelReader;
 use crm_core::search_service::CrmSearchService;
+use email_links_outbound::PgEmailLinks;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use favorites_outbound::pg_favorites_repo::PgFavoritesRepo;
@@ -55,6 +56,7 @@ where
     type TeamAccess = EntityAccessServiceImpl<PgAccessRepository>;
     type Emails = EmailSearchPgSource;
     type OperatorNames = OperatorNamesPgSource;
+    type EmailLinks = PgEmailLinks;
     type AgentSessions = AgentSessionSearchMetadataSource;
     type IndexError = opensearch_client::error::OpensearchClientError;
     type Content<'a> = OpensearchContentIndex<'a>;
@@ -91,6 +93,10 @@ where
             people: self.people_names.clone(),
             calendar: self.calendar_event_labels.clone(),
         }
+    }
+
+    fn email_links(&self) -> PgEmailLinks {
+        PgEmailLinks::new((*self.db).clone())
     }
 
     fn agent_sessions(&self) -> AgentSessionSearchMetadataSource {

@@ -1,4 +1,5 @@
 use super::*;
+use email_links_core::ports::InboxDirectory;
 
 async fn user(db: &PgPool, email: &str) -> MacroUserIdStr<'static> {
     let id = macro_uuid::generate_uuid_v7();
@@ -127,7 +128,8 @@ async fn one_user_links_a_second_and_third_address_as_separate_inboxes(db: PgPoo
     assert_eq!(again, second);
     assert_eq!(link(&db, second).await.sync_generation, 2);
 
-    let mut inboxes = email_db_client::links::get::fetch_inboxes_for_macro_id(&db, actor.as_ref())
+    let mut inboxes = email_links_outbound::PgEmailLinks::new(db.clone())
+        .accessible_inboxes(actor.as_ref())
         .await
         .unwrap()
         .into_iter()

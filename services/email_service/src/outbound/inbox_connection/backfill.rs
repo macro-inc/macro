@@ -1,4 +1,5 @@
 use super::*;
+use email_links_core::ports::LinkHistory;
 use macro_event_broker_core::MacroEventBroker;
 use std::sync::Arc;
 use {
@@ -55,18 +56,18 @@ pub struct ConnectionHistory(pub sqlx::PgPool);
 
 impl ConnectedInboxHistory for ConnectionHistory {
     async fn record(&self, link: &Link) {
-        email_db_client::links_history::insert::insert_email_link_history(
-            &self.0,
-            link.id,
-            &link.fusionauth_user_id,
-            link.email_address.0.as_ref(),
-            link.provider,
-        )
-        .await
-        .inspect_err(|e| {
-            tracing::error!(error=?e, link_id=?link.id, "Failed to insert email link history");
-        })
-        .ok();
+        email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .record_connected(
+                link.id,
+                &link.fusionauth_user_id,
+                link.email_address.0.as_ref(),
+                link.provider,
+            )
+            .await
+            .inspect_err(|e| {
+                tracing::error!(error=?e, link_id=?link.id, "Failed to insert email link history");
+            })
+            .ok();
     }
 }
 

@@ -1,5 +1,6 @@
 use super::*;
 use anyhow::Context;
+use email_links_core::ports::LinkWrites;
 use std::sync::Arc;
 use {
     calendar_events_core::models::AppliedGoogleGrant,
@@ -49,7 +50,7 @@ impl<R: CalendarRepository> ConnectionGrants for GoogleConnectionGrants<R> {
     }
 
     async fn clear_reauth(&self, email_link_id: Uuid) {
-        let cleared = email_db_client::links::update::clear_link_needs_reauth(&self.db, email_link_id)
+        let cleared = email_links_outbound::PgEmailLinks::new(self.db.clone()).clear_needs_reauth(email_link_id)
             .await
             .inspect_err(|error| {
                 tracing::warn!(error = ?error, link_id = %email_link_id, "failed to clear the reauth flag after a completed consent");

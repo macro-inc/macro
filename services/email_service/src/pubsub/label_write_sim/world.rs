@@ -16,6 +16,7 @@ use crate::pubsub::inbox_sync::worker::InboxSyncContext;
 use axum::Router;
 use axum::response::IntoResponse;
 use email_core::service::EmailServiceImpl;
+use email_links_core::ports::LinkReads;
 use email_outbound::EmailPgRepo;
 use email_types::email::service::cache::TokenCacheKey;
 use frecency_core::services::FrecencyQueryServiceImpl;
@@ -516,7 +517,8 @@ impl World {
     }
 
     pub async fn seed_token(&mut self) {
-        let link = email_db_client::links::get::fetch_link_by_id(&self.db, self.link_id)
+        let link = email_links_outbound::PgEmailLinks::new(self.db.clone())
+            .link_by_id(self.link_id)
             .await
             .unwrap()
             .unwrap();

@@ -3,6 +3,7 @@
 use crate::pubsub::util::cg_refresh_email;
 use crate::util::process_pre_insert::sfs_map::fetch_and_upload_to_sfs;
 use connection_gateway_client::client::ConnectionGatewayClient;
+use email_links_core::ports::LinkReads;
 use email_types::api::refresh::RefreshEmailEvent;
 use email_types::service::{contact::Contact, link::Link};
 use sqlx::PgPool;
@@ -45,7 +46,9 @@ impl SfsPhotoContacts for PgSfsPhotoContacts {
     }
 
     async fn link(&self, link_id: Uuid) -> anyhow::Result<Option<Link>> {
-        email_db_client::links::get::fetch_link_by_id(&self.0, link_id).await
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .link_by_id(link_id)
+            .await?)
     }
 }
 

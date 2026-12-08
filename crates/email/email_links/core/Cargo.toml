@@ -1,0 +1,11 @@
+[package]
+edition = "2024"
+name = "email_links_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+email_types = { workspace = true }
+macro_user_id = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

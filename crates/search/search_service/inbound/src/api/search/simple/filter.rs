@@ -1,6 +1,7 @@
 //! Access facts behind the content sources of a unified search, read through
 //! the existing per-source filters.
 
+use email_links_core::ports::InboxDirectory;
 use item_filters::{
     CalendarEventFilters, CallFilters, ChannelFilters, ChatFilters, DocumentFilters, ProjectFilters,
 };
@@ -109,12 +110,13 @@ impl<Adapters: SearchAdapters> AccessFacts for RequestAccessFacts<'_, Adapters> 
         &self,
         user: &MacroUserId<Lowercase<'_>>,
     ) -> Result<Vec<SearchInbox>, SearchError> {
-        let links = email_db_client::links::get::fetch_search_inboxes_for_macro_id(
-            &self.ctx.db,
-            user.as_ref(),
-        )
-        .await
-        .map_err(SearchError::InternalError)?;
+        let links = self
+            .ctx
+            .adapters
+            .email_links()
+            .search_inboxes(user.as_ref())
+            .await
+            .map_err(|error| SearchError::InternalError(error.into()))?;
         Ok(links
             .into_iter()
             .map(|link| SearchInbox {
@@ -130,10 +132,13 @@ impl<Adapters: SearchAdapters> AccessFacts for RequestAccessFacts<'_, Adapters> 
         &self,
         user: &MacroUserId<Lowercase<'_>>,
     ) -> Result<Vec<String>, SearchError> {
-        let links =
-            email_db_client::links::get::fetch_inboxes_for_macro_id(&self.ctx.db, user.as_ref())
-                .await
-                .map_err(SearchError::InternalError)?;
+        let links = self
+            .ctx
+            .adapters
+            .email_links()
+            .accessible_inboxes(user.as_ref())
+            .await
+            .map_err(|error| SearchError::InternalError(error.into()))?;
         Ok(links
             .into_iter()
             .filter(|link| link.macro_id.as_ref().eq_ignore_ascii_case(user.as_ref()))

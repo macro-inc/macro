@@ -6,6 +6,7 @@ mod test;
 use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
 use email_api_client_core::models::{AccessToken, TokenError, TokenFreshness};
 use email_api_client_core::ports::ProviderTokenSource;
+use email_links_core::ports::{LinkReads, LinkWrites};
 use email_types::email::service::cache::TokenCacheKey;
 use email_types::email::service::pubsub::{LinkManagerMessage, LinkManagerSender};
 use email_types::service::link::Link;
@@ -56,7 +57,7 @@ impl ProviderTokenSource for EmailServiceTokenSource {
         link_id: Uuid,
         freshness: TokenFreshness,
     ) -> Result<AccessToken, TokenError> {
-        let link = email_db_client::links::get::fetch_link_by_id(&self.db, link_id)
+        let link = email_links_outbound::PgEmailLinks::new(self.db.clone()).link_by_id(link_id)
             .await
             .inspect_err(|error| {
                 tracing::warn!(error=?error, %link_id, "Failed to load link for access-token acquisition");
@@ -162,7 +163,9 @@ impl EmailServiceTokenSource {
                     fusionauth_user_id=%link.fusionauth_user_id,
                     "Gmail grant no longer yields a token - marking link as needing reauth"
                 );
-                match email_db_client::links::update::set_link_needs_reauth(&self.db, link.id).await
+                match email_links_outbound::PgEmailLinks::new(self.db.clone())
+                    .set_needs_reauth(link.id)
+                    .await
                 {
                     // Edge-triggered: the notification fans out only on the
                     // false→true transition, so repeat failures don't re-notify.
@@ -226,7 +229,7 @@ fn token_health_action(
 ///
 /// A failed clear is logged and swallowed: the next acquisition retries it.
 async fn clear_stale_reauth_flag(db: &PgPool, link_id: Uuid) {
-    let cleared = email_db_client::links::update::clear_link_needs_reauth(db, link_id)
+    let cleared = email_links_outbound::PgEmailLinks::new(db.clone()).clear_needs_reauth(link_id)
         .await
         .inspect_err(|error| {
             tracing::warn!(error=?error, %link_id, "Failed to clear needs_reauth after successful token fetch");

@@ -4,6 +4,7 @@ use email_api_client_core::{
     ports::MailboxTokenSource,
 };
 use email_core::mailbox::{MailboxError, health::*};
+use email_links_core::ports::InboxDirectory;
 use email_types::service::{
     link::{Link, UserProvider},
     pubsub::{LinkManagerMessage, LinkManagerSender},
@@ -19,7 +20,8 @@ pub struct PgInboxHealth {
 }
 impl InboxHealthRepository for PgInboxHealth {
     async fn accessible(&self, actor: &MacroUserIdStr<'_>) -> Result<Vec<Link>, MailboxError> {
-        email_db_client::links::get::fetch_inboxes_for_macro_id(&self.db, actor.as_ref())
+        email_links_outbound::PgEmailLinks::new(self.db.clone())
+            .accessible_inboxes(actor.as_ref())
             .await
             .map_err(|_| MailboxError::Persistence)
     }

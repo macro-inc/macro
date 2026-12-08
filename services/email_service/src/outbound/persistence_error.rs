@@ -14,6 +14,13 @@ impl std::fmt::Debug for InboxPersistenceError {
     }
 }
 
+/// Keeps the link error's source chain, so a lock timeout or SQLSTATE in it stays visible.
+impl From<email_links_outbound::EmailLinksError> for InboxPersistenceError {
+    fn from(error: email_links_outbound::EmailLinksError) -> Self {
+        Self(error.into())
+    }
+}
+
 impl InboxPersistenceError {
     pub fn into_inner(self) -> anyhow::Error {
         self.0

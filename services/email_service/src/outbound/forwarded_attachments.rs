@@ -1,4 +1,5 @@
 //! PostgreSQL facts for forwarded-attachment authorization and source selection.
+use email_links_core::ports::InboxDirectory;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 use {
@@ -21,13 +22,13 @@ impl ForwardedAttachmentRepo for PgForwardedAttachmentRepo {
 
     #[tracing::instrument(skip(self, actor), err)]
     async fn accessible_inboxes(&self, actor: &MacroUserIdStr<'_>) -> Result<Vec<Uuid>, Self::Err> {
-        Ok(
-            email_db_client::links::get::fetch_inboxes_for_macro_id(&self.0, actor.as_ref())
-                .await?
-                .into_iter()
-                .map(|link| link.id)
-                .collect(),
-        )
+        Ok(email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .accessible_inboxes(actor.as_ref())
+            .await
+            .map_err(anyhow::Error::from)?
+            .into_iter()
+            .map(|link| link.id)
+            .collect())
     }
 
     #[tracing::instrument(skip(self), err)]

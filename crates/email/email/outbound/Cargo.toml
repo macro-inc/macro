@@ -29,6 +29,8 @@ either = { workspace = true }
 email_api_client_core = { workspace = true, optional = true  }
 email_core = { workspace = true, default-features = false  }
 email_db_client = { workspace = true }
+email_links_core = { workspace = true }
+email_links_outbound = { workspace = true }
 email_types = { workspace = true }
 email_utils = { workspace = true }
 entity_access_db_utils = {workspace = true}

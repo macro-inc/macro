@@ -1,4 +1,5 @@
 use contacts_core::models::messages::ContactConnection;
+use email_links_core::ports::LinkReads;
 use email_service::composition::ContactsProducer;
 use email_service::outbound::inbox_source::inbox_source;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -10,7 +11,8 @@ pub async fn process_macro_id(
     contacts_ingress: &ContactsProducer,
     macro_id: &str,
 ) -> anyhow::Result<()> {
-    let link = email_db_client::links::get::fetch_link_by_macro_id(db_pool, macro_id)
+    let link = email_links_outbound::PgEmailLinks::new(db_pool.clone())
+        .link_by_macro_id(macro_id)
         .await?
         .unwrap();
     let contact_emails =

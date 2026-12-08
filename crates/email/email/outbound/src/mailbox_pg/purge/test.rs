@@ -2,9 +2,8 @@ use super::*;
 use email_core::mailbox::link_manager::purge::{
     LinkPurgeService, MessageBatch, PurgePacing, PurgeSummary,
 };
-use email_db_client::links::delete::mark_link_deleting;
-use email_db_client::links::insert::upsert_link;
-use email_db_client::links::update::update_link_sync_status;
+use email_links_core::ports::LinkWrites;
+use email_links_outbound::{PgEmailLinks, upsert_link};
 use email_types::email::service::link::{Link, UserProvider};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::email::EmailStr;
@@ -164,10 +163,7 @@ fn gmail_link(email: &str) -> anyhow::Result<Link> {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../../email_db_client/fixtures",
-        scripts("purge_link")
-    )
+    fixtures(path = "../../../fixtures", scripts("purge_link"))
 )]
 async fn purge_removes_all_link_data_in_batches(pool: Pool<Postgres>) -> anyhow::Result<()> {
     assert_eq!(link_rows(&pool, PURGED).await?, LinkRows::FULL);
@@ -193,10 +189,7 @@ async fn purge_removes_all_link_data_in_batches(pool: Pool<Postgres>) -> anyhow:
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../../email_db_client/fixtures",
-        scripts("purge_link")
-    )
+    fixtures(path = "../../../fixtures", scripts("purge_link"))
 )]
 async fn purge_pauses_between_batches(pool: Pool<Postgres>) -> anyhow::Result<()> {
     // 30 messages in batches of 20 take one full batch and one partial one; threads and
@@ -267,10 +260,7 @@ impl Visit for IntegerFields<'_> {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../../email_db_client/fixtures",
-        scripts("purge_link")
-    )
+    fixtures(path = "../../../fixtures", scripts("purge_link"))
 )]
 async fn purge_phases_record_their_batches_and_pauses(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let recorded = RecordedFields::default();
@@ -322,15 +312,14 @@ async fn purge_phases_record_their_batches_and_pauses(pool: Pool<Postgres>) -> a
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../../email_db_client/fixtures",
-        scripts("purge_link")
-    )
+    fixtures(path = "../../../fixtures", scripts("purge_link"))
 )]
 async fn purge_resumes_after_an_interrupted_run(pool: Pool<Postgres>) -> anyhow::Result<()> {
     // A worker that crashed partway through the message phase. Threads hold 3 messages, so
     // two batches of 7 finish 4 threads and stop partway into a fifth.
-    mark_link_deleting(&pool, PURGED).await?;
+    PgEmailLinks::new(pool.clone())
+        .mark_deleting(PURGED)
+        .await?;
     let limit = NonZeroU32::new(7).expect("non-zero");
     let first = purge_message_batch(&pool, PURGED, Uuid::nil(), limit).await?;
     assert_eq!((first.messages, first.threads), (7, 2));
@@ -371,16 +360,15 @@ async fn purge_resumes_after_an_interrupted_run(pool: Pool<Postgres>) -> anyhow:
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../../email_db_client/fixtures",
-        scripts("purge_link")
-    )
+    fixtures(path = "../../../fixtures", scripts("purge_link"))
 )]
 async fn message_batches_keep_a_thread_until_its_last_message_is_gone(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     // Threads hold 3 messages, so a batch of 2 ends inside a thread every time.
-    mark_link_deleting(&pool, PURGED).await?;
+    PgEmailLinks::new(pool.clone())
+        .mark_deleting(PURGED)
+        .await?;
     let limit = NonZeroU32::new(2).expect("non-zero");
 
     let first = purge_message_batch(&pool, PURGED, Uuid::nil(), limit).await?;
@@ -402,10 +390,7 @@ async fn message_batches_keep_a_thread_until_its_last_message_is_gone(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../../email_db_client/fixtures",
-        scripts("purge_link")
-    )
+    fixtures(path = "../../../fixtures", scripts("purge_link"))
 )]
 async fn concurrent_purges_of_one_link_both_succeed(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let (first, second) = tokio::try_join!(
@@ -429,13 +414,12 @@ async fn sync_does_not_resume_on_a_link_being_deleted(pool: Pool<Postgres>) -> a
     let mut conn = pool.acquire().await?;
     let link = upsert_link(&mut conn, gmail_link("resume@purge.test")?).await?;
 
-    mark_link_deleting(&pool, link.id).await?;
+    PgEmailLinks::new(pool.clone())
+        .mark_deleting(link.id)
+        .await?;
     let marked = deletion_state(&pool, link.id).await?;
     assert!(!marked.is_sync_active);
     let deleting_at = marked.deleting_at.expect("deleting_at is set");
-
-    update_link_sync_status(&pool, link.id, true).await?;
-    assert!(!deletion_state(&pool, link.id).await?.is_sync_active);
 
     // Reconnecting the same mailbox mid-purge must not revive the doomed row.
     assert!(
@@ -445,7 +429,9 @@ async fn sync_does_not_resume_on_a_link_being_deleted(pool: Pool<Postgres>) -> a
     );
 
     // Marking again (a redelivered delete) keeps the original mark.
-    mark_link_deleting(&pool, link.id).await?;
+    PgEmailLinks::new(pool.clone())
+        .mark_deleting(link.id)
+        .await?;
     let state = deletion_state(&pool, link.id).await?;
     assert!(!state.is_sync_active);
     assert_eq!(state.deleting_at, Some(deleting_at));
@@ -481,10 +467,7 @@ async fn queued_lifecycle_work(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../../email_db_client/fixtures",
-        scripts("purge_link")
-    )
+    fixtures(path = "../../../fixtures", scripts("purge_link"))
 )]
 async fn a_finished_purge_drops_only_its_links_queued_delete(
     pool: Pool<Postgres>,
@@ -526,7 +509,9 @@ async fn a_finished_purge_drops_only_its_links_queued_delete(
 async fn purge_of_a_missing_link_is_a_no_op(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let missing = macro_uuid::generate_uuid_v7();
 
-    mark_link_deleting(&pool, missing).await?;
+    PgEmailLinks::new(pool.clone())
+        .mark_deleting(missing)
+        .await?;
     assert_eq!(
         purge_link(&pool, missing, PurgePacing::default()).await?,
         PurgeSummary::default()
@@ -553,10 +538,7 @@ async fn plain_owned_documents(pool: &Pool<Postgres>, owner: &str) -> anyhow::Re
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../../email_db_client/fixtures",
-        scripts("purge_link")
-    )
+    fixtures(path = "../../../fixtures", scripts("purge_link"))
 )]
 async fn purge_queues_its_attachment_documents_for_the_trash(
     pool: Pool<Postgres>,

@@ -1,5 +1,6 @@
 use super::*;
 use email_core::mailbox::inbox_sync::CrmContactRecipient;
+use email_links_core::ports::LinkReads;
 use email_types::service::link::Link;
 
 impl BackfillRepository for PgBackfillWorker {
@@ -12,18 +13,16 @@ impl BackfillRepository for PgBackfillWorker {
     }
 
     async fn link(&self, id: Uuid) -> Result<Option<Link>, Self::Err> {
-        email_db_client::links::get::fetch_link_by_id(&self.jobs.0, id)
+        email_links_outbound::PgEmailLinks::new(self.jobs.0.clone())
+            .link_by_id(id)
             .await
             .map_err(Into::into)
     }
     async fn link_by_email(&self, owner: &str, email: &str) -> Result<Option<Link>, Self::Err> {
-        email_db_client::links::get::fetch_link_by_macro_id_and_email_address(
-            &self.jobs.0,
-            owner,
-            email,
-        )
-        .await
-        .map_err(Into::into)
+        email_links_outbound::PgEmailLinks::new(self.jobs.0.clone())
+            .link_by_macro_id_and_email_address(owner, email)
+            .await
+            .map_err(Into::into)
     }
     async fn attachment_document(
         &self,

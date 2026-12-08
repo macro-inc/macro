@@ -5,6 +5,6 @@ Email: the email domain (sync, threads, drafts, sending, scheduled and focus pro
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.
 
-Crates: [`email`](email/AGENTS.md), [`email_api_client`](email_api_client/AGENTS.md), [`email_db_client`](email_db_client/AGENTS.md), [`email_reply_writer`](email_reply_writer/AGENTS.md), [`email_utils`](email_utils/AGENTS.md), [`imap_engine`](imap_engine/AGENTS.md), [`invite_email`](invite_email/AGENTS.md), [`reminders`](reminders/AGENTS.md).
+Crates: [`email`](email/AGENTS.md), [`email_api_client`](email_api_client/AGENTS.md), [`email_db_client`](email_db_client/AGENTS.md), [`email_links`](email_links/AGENTS.md), [`email_reply_writer`](email_reply_writer/AGENTS.md), [`email_utils`](email_utils/AGENTS.md), [`imap_engine`](imap_engine/AGENTS.md), [`invite_email`](invite_email/AGENTS.md), [`reminders`](reminders/AGENTS.md).
 
 Each crate's own `AGENTS.md` covers it; the full table with one line per crate and layer, and this group's notes, are in [README.md](README.md).

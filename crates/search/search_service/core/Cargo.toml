@@ -13,6 +13,7 @@ workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_session_core = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
+email_links_core = { workspace = true }
 crm_core = { workspace = true, default-features = false, features = ["search"] }
 chrono = { workspace = true }
 entity_access_core = { workspace = true, default-features = false  }

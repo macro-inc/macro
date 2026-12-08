@@ -4,6 +4,7 @@ use email_core::message_labels::state as label_state;
 use email_core::models::UserProvider;
 use email_core::ports::EmailRepo;
 use email_db_client::labels::thread_gain;
+use email_links_core::ports::LinkReads;
 use email_outbound::label_state_pg::PgLabelState;
 use email_types::service;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -54,15 +55,13 @@ where
         caller_macro_id: &str,
         message_id: Uuid,
     ) -> Result<Option<MessageLabelInbox>, Self::Err> {
-        let link = email_db_client::links::get::fetch_owned_link_for_message(
-            &self.0,
-            caller_macro_id,
-            message_id,
-        )
-        .await
-        .inspect_err(|e| {
-            tracing::error!(error=?e, "unable to resolve inbox for messages");
-        })?;
+        let link = email_links_outbound::PgEmailLinks::new(self.0.clone())
+            .owned_link_for_message(caller_macro_id, message_id)
+            .await
+            .inspect_err(|e| {
+                tracing::error!(error=?e, "unable to resolve inbox for messages");
+            })
+            .map_err(anyhow::Error::from)?;
         Ok(link.map(|link| MessageLabelInbox {
             id: link.id,
             macro_id: link.macro_id,
