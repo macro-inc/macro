@@ -1286,7 +1286,8 @@ mod failed_conversion_marking {
 
     use crate::process::convert::{
         CONVERT_MAX_RECEIVES, ConvertError, EXIT_CONVERSION_FAILED, EXIT_LOK_INIT_FAILED,
-        FailedDocumentStore, available_disk_bytes, classify_child_status, is_last_receive,
+        EXIT_LOW_DISK_SPACE, FailedDocumentStore, MIN_FREE_DISK_BYTES_FOR_DAMAGED,
+        available_disk_bytes, classify_child_status, conversion_failure_exit_code, is_last_receive,
         process_message_with, run_lok_conversion, word_document_id_for_failure,
     };
 
@@ -1654,7 +1655,33 @@ mod failed_conversion_marking {
         .unwrap_err();
         assert!(!init_timeout.is_conversion_failure());
 
-        // Full task disk after LOK initialized must not mark a valid upload damaged.
+        // Child-side disk-exhaustion evidence (`EXIT_LOW_DISK_SPACE`) must stay
+        // `Other` even when the parent's later `statvfs` sees recovered space.
+        assert_eq!(conversion_failure_exit_code(Some(0)), EXIT_LOW_DISK_SPACE);
+        assert_eq!(
+            conversion_failure_exit_code(Some(MIN_FREE_DISK_BYTES_FOR_DAMAGED - 1)),
+            EXIT_LOW_DISK_SPACE
+        );
+        assert_eq!(
+            conversion_failure_exit_code(Some(MIN_FREE_DISK_BYTES_FOR_DAMAGED)),
+            EXIT_CONVERSION_FAILED
+        );
+        assert_eq!(conversion_failure_exit_code(None), EXIT_CONVERSION_FAILED);
+
+        for timed_out in [false, true] {
+            let child_low_disk = classify_child_status(
+                "job",
+                pid,
+                WaitStatus::Exited(pid, EXIT_LOW_DISK_SPACE),
+                timed_out,
+                true,
+                false,
+            )
+            .unwrap_err();
+            assert!(!child_low_disk.is_conversion_failure());
+        }
+
+        // Supplemental parent-side full-disk check still protects crashes.
         let full_disk_exit = classify_child_status(
             "job",
             pid,
@@ -1884,6 +1911,37 @@ mod failed_conversion_marking {
                     pid,
                     WaitStatus::Signaled(pid, Signal::SIGKILL, false),
                     true,
+                    true,
+                    false,
+                )
+            },
+            store.events.clone(),
+        )
+        .await;
+        assert!(result.is_err());
+        assert!(store.events.lock().unwrap().is_empty());
+        assert_eq!(span_attr(&span, "marked_damaged"), None);
+
+        // Child-side disk-exhaustion exit (`EXIT_LOW_DISK_SPACE`) must leave
+        // the pending document untouched even if parent `statvfs` later sees
+        // recovered space (`low_disk_space = false`).
+        let disk_req = convert_msg(
+            build_docx_staging_bucket_document_key(&owner, "doc-low-disk", 5),
+            build_docx_to_pdf_converted_document_key(&owner, "doc-low-disk"),
+            None,
+            None,
+            false,
+        );
+        let store = RecordingStore::returning(Ok(true));
+        let (result, span) = run_with_span(
+            &store,
+            &sqs_message(&disk_req, Some(CONVERT_MAX_RECEIVES)),
+            || {
+                classify_child_status(
+                    "job-low-disk",
+                    pid,
+                    WaitStatus::Exited(pid, EXIT_LOW_DISK_SPACE),
+                    false,
                     true,
                     false,
                 )

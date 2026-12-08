@@ -36,7 +36,7 @@ const LOK_READY_MARKER: &str = "lok-ready";
 /// Minimum free space required on the job folder's filesystem to treat a
 /// failed LibreOffice load or save as a document failure rather than a full
 /// task disk.
-const MIN_FREE_DISK_BYTES_FOR_DAMAGED: u64 = 64 * 1024 * 1024;
+pub(super) const MIN_FREE_DISK_BYTES_FOR_DAMAGED: u64 = 64 * 1024 * 1024;
 
 /// LibreOfficeKit load options for every conversion. `Batch=true` cancels
 /// every dialog LibreOffice opens in the child from then on, which nothing
@@ -55,6 +55,12 @@ pub(super) const EXIT_CONVERSION_FAILED: i32 = 1;
 /// Child exit status when LibreOfficeKit failed to initialize before opening
 /// the document (for example a broken install or a full task disk).
 pub(super) const EXIT_LOK_INIT_FAILED: i32 = 2;
+
+/// Child exit status when LibreOffice failed to load or save while the task
+/// disk was below [`MIN_FREE_DISK_BYTES_FOR_DAMAGED`]. Recorded in the child at
+/// failure time so space freed on `_exit` or by a sibling job cannot erase the
+/// host-side disk-pressure evidence before the parent runs `statvfs`.
+pub(super) const EXIT_LOW_DISK_SPACE: i32 = 3;
 
 /// Why a conversion attempt failed.
 ///
@@ -500,6 +506,17 @@ pub(super) fn available_disk_bytes(path: &Path) -> Option<u64> {
     Some((stat.f_bavail as u64).saturating_mul(block_size))
 }
 
+/// Chooses the child exit code when LibreOffice fails to load or save a
+/// document, preserving disk-exhaustion evidence captured in the child before
+/// `_exit` frees unlinked temp files or a sibling job removes its folder.
+pub(super) fn conversion_failure_exit_code(free_disk_bytes: Option<u64>) -> i32 {
+    if free_disk_bytes.is_some_and(|free| free < MIN_FREE_DISK_BYTES_FOR_DAMAGED) {
+        EXIT_LOW_DISK_SPACE
+    } else {
+        EXIT_CONVERSION_FAILED
+    }
+}
+
 pub(super) fn classify_child_status(
     job_id: &str,
     child: nix::unistd::Pid,
@@ -516,12 +533,22 @@ pub(super) fn classify_child_status(
             tracing::debug!(job_id=%job_id, "pid {} completed", child);
             Ok(())
         }
-        // Check explicit host/init/stop outcomes before `timed_out`: because
-        // `waitid` uses `WNOWAIT`, a child that exited with `EXIT_LOK_INIT_FAILED`
-        // or died to SIGTERM/SIGINT right as the timeout fired keeps that status.
+        // Check explicit host/init/disk/stop outcomes before `timed_out`: because
+        // `waitid` uses `WNOWAIT`, a child that exited with `EXIT_LOK_INIT_FAILED`,
+        // `EXIT_LOW_DISK_SPACE`, or SIGTERM/SIGINT right as the timeout fired
+        // keeps that status.
         WaitStatus::Exited(_, EXIT_LOK_INIT_FAILED)
         | WaitStatus::Signaled(_, Signal::SIGTERM | Signal::SIGINT, _) => {
             tracing::error!(job_id=%job_id, status=?status, "conversion failed with non-zero status code");
+            Err(ConvertError::Other(anyhow::anyhow!("conversion failed")))
+        }
+        WaitStatus::Exited(_, EXIT_LOW_DISK_SPACE) => {
+            tracing::error!(
+                job_id=%job_id,
+                status=?status,
+                low_disk_space=true,
+                "conversion failed with non-zero status code"
+            );
             Err(ConvertError::Other(anyhow::anyhow!("conversion failed")))
         }
         // An untimed-out SIGKILL comes from outside the conversion (such as
@@ -626,8 +653,10 @@ pub(crate) async fn run_lok_conversion(
                 {
                     Ok(document) => document,
                     Err(e) => {
+                        let exit_code =
+                            conversion_failure_exit_code(available_disk_bytes(&job_folder));
                         std::mem::forget(office);
-                        return Err((EXIT_CONVERSION_FAILED, e));
+                        return Err((exit_code, e));
                     }
                 };
                 tracing::info!(job_id=%job_id, load_ms=elapsed_ms(loading), "child process: document loaded");
@@ -638,9 +667,10 @@ pub(crate) async fn run_lok_conversion(
                     .map_err(|e| anyhow::anyhow!(e))
                     .context("unable to save document")
                 {
+                    let exit_code = conversion_failure_exit_code(available_disk_bytes(&job_folder));
                     std::mem::forget(document);
                     std::mem::forget(office);
-                    return Err((EXIT_CONVERSION_FAILED, e));
+                    return Err((exit_code, e));
                 }
                 tracing::info!(job_id=%job_id, save_ms=elapsed_ms(saving), "child process: document saved");
 
