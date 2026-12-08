@@ -36,6 +36,7 @@ import {
   useDesktopBundleAutoApply,
 } from './bundle-auto-apply';
 import { useDesktopBundleUpdateChecks } from './bundle-update-checks';
+import { LOADED_BUNDLE_BUILD } from './loaded-bundle-build';
 import {
   createNativeUpdates,
   type NativeUpdateStatus,
@@ -75,18 +76,6 @@ interface TauriContextValue {
 }
 
 const TauriContext = createContext<TauriContextValue | undefined>(undefined);
-
-const LOADED_BUNDLE_BUILD = (() => {
-  if (typeof document === 'undefined') return undefined;
-  const value = document
-    .querySelector<HTMLMetaElement>('meta[name="macro-bundle-build"]')
-    ?.getAttribute('content');
-  if (value === undefined || value === null || !/^\d+$/.test(value)) {
-    return undefined;
-  }
-  const bundleBuild = Number(value);
-  return Number.isSafeInteger(bundleBuild) ? bundleBuild : undefined;
-})();
 
 /**
  * Tells the updater this document loaded, and on desktop says why the app

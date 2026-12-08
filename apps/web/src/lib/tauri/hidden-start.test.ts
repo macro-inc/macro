@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import {
+  type CallAnswer,
   type HiddenStartEnvironment,
   waitWhileStartedHidden,
 } from './hidden-start';
@@ -10,13 +11,15 @@ function hiddenPage(options: { callKit?: boolean } = {}) {
   });
   const frame = new EventTarget();
   let clock = 100;
-  let answer: (() => void) | undefined;
+  let answer: ((answer: CallAnswer) => void) | undefined;
   const registered = Promise.withResolvers<void>();
   const unregister = vi.fn(async () => {});
+  const onHold = vi.fn();
   const environment: HiddenStartEnvironment = {
     document: page,
     window: frame,
     now: () => clock,
+    onHold,
     watchCallAnswered: options.callKit
       ? async (onAnswer) => {
           answer = onAnswer;
@@ -28,8 +31,9 @@ function hiddenPage(options: { callKit?: boolean } = {}) {
   return {
     environment,
     unregister,
+    onHold,
     registered: registered.promise,
-    answer: () => answer?.(),
+    answer: (call: CallAnswer) => answer?.(call),
     show(state: DocumentVisibilityState) {
       page.visibilityState = state;
       page.dispatchEvent(new Event('visibilitychange'));
@@ -45,6 +49,7 @@ it('boots at once when the page starts visible or is not the iOS app', async () 
   const page = hiddenPage();
   page.show('visible');
   expect(await waitWhileStartedHidden(page.environment)).toBeUndefined();
+  expect(page.onHold).not.toHaveBeenCalled();
   // The default environment is the iOS app's; tests run as the web app.
   expect(await waitWhileStartedHidden()).toBeUndefined();
 });
@@ -60,6 +65,7 @@ it('waits while the page stays hidden and boots when it is shown', async () => {
   page.show('hidden');
   await Promise.resolve();
   expect(booted).toBe(false);
+  expect(page.onHold).toHaveBeenCalledOnce();
   page.advance(5000);
   page.show('visible');
   expect(await waiting).toEqual({
@@ -76,15 +82,24 @@ it('boots on focus in case WebKit misses the visibility change', async () => {
   expect(await waiting).toMatchObject({ wake: 'shown' });
 });
 
-it('boots for a call answered on the lock screen and stops watching calls', async () => {
+it('boots for a lock-screen answer the app has to join, and stops watching calls', async () => {
   const page = hiddenPage({ callKit: true });
-  const waiting = waitWhileStartedHidden(page.environment);
+  let booted = false;
+  const waiting = (async () => {
+    const start = await waitWhileStartedHidden(page.environment);
+    booted = true;
+    return start;
+  })();
   await page.registered;
-  page.answer();
+  // Swift joined this one itself; the app opens it when next shown.
+  page.answer({ nativeMedia: true });
+  await Promise.resolve();
+  expect(booted).toBe(false);
+  page.answer({ nativeMedia: false });
   expect(await waiting).toMatchObject({ wake: 'call-answered' });
   expect(page.unregister).toHaveBeenCalledOnce();
   page.show('visible');
-  page.answer();
+  page.answer({});
   expect(page.unregister).toHaveBeenCalledOnce();
 });
 

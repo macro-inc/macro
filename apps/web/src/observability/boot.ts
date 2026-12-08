@@ -15,9 +15,10 @@ let started = false;
 export function startBootTrace(hiddenStart?: HiddenStart): void {
   if (started || typeof performance === 'undefined') return;
   started = true;
+  const from = hiddenStart?.wokeAt ?? 0;
   beginInteraction('app.boot', {
     kind: 'boot',
-    startTime: hiddenStart?.wokeAt ?? 0,
+    startTime: from,
     closeOnJoin: true,
     onFinish: (boot, outcome, end) => {
       if (hiddenStart) {
@@ -27,7 +28,7 @@ export function startBootTrace(hiddenStart?: HiddenStart): void {
           Math.round(hiddenStart.wokeAt - hiddenStart.startedAt)
         );
       }
-      reconstructBoot(boot, outcome, end);
+      reconstructBoot(boot, outcome, from, end);
     },
   });
 }
@@ -48,17 +49,21 @@ function interval(
   span.end(performance.timeOrigin + end);
 }
 
-/** Reconstruct browser work once the first view reaches its paint opportunity. */
+/**
+ * Reconstruct browser work once the first view reaches its paint opportunity.
+ * Work before `from` (a held boot's wait) stays out of the trace.
+ */
 function reconstructBoot(
   boot: Span,
   outcome: UiOperationOutcome,
+  from: number,
   end: number
 ): void {
   const navigation = performance.getEntriesByType('navigation')[0] as
     | PerformanceNavigationTiming
     | undefined;
-  if (navigation) {
-    boot.setAttr('boot.navigation_type', navigation.type);
+  if (navigation) boot.setAttr('boot.navigation_type', navigation.type);
+  if (navigation && from === 0) {
     interval(
       boot,
       'boot.dns',
@@ -99,7 +104,11 @@ function reconstructBoot(
   }
   const refreshStarts = new Map<number, number>();
   for (const mark of performance.getEntriesByType('mark')) {
-    if (mark.name.startsWith('macro.') && mark.startTime <= end) {
+    if (
+      mark.name.startsWith('macro.') &&
+      mark.startTime >= from &&
+      mark.startTime <= end
+    ) {
       boot.event(mark.name, undefined, performance.timeOrigin + mark.startTime);
       const detail = 'detail' in mark ? mark.detail : undefined;
       if (
