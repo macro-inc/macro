@@ -162,7 +162,7 @@ that leaving without sending creates nothing, that the other person's list gains
 the DM only after the send, and that reloading a `pending-dm-` URL opens the
 Chat list on desktop and closes the pane on touch. Agent teammates are the
 exception: they write first, so their DM is created when it opens (see Agent
-teammates in [settings.md](settings.md#agent-teammates)). Their DMs live in
+teammates in [settings.md](settings.md#agent-teammates)). Owned teammates' DMs are listed in
 the Agents view (see [ai-chat.md](ai-chat.md)), not in Chat's lists: with
 `enable-agent-teammates` on, **Direct messages** and the recent feed leave out
 a DM with one of the team's agent teammates, on desktop and phone, and a DM
@@ -183,9 +183,10 @@ owners and admins the head edits in place: the face (and the DM header's
 avatar) opens the creator's portrait editor, whose Save stores it as the
 teammate's picture; the name renames it (Enter or leaving the field saves,
 Escape puts it back); the role line turns into a field the same way. A ⋯ in
-the head's top corner holds **Remove agent**, with the Members confirmation;
-the sidebar goes and the DM stays, read only. Everyone else sees them read
-only, with no ⋯. On a wide desktop
+the head's top corner holds **Rename**, **Change role**, **Change voice**,
+**Clone brain** and (in a separated destructive group) **Remove agent**, with
+the Members confirmation; the sidebar goes and the DM stays, read only.
+Everyone else sees them read only, with no ⋯. On a wide desktop
 pane it docks at the right like the left sidebar, resized by dragging the
 divider; in a narrow pane it starts hidden, and the header's button opens it
 over the conversation without a scrim, a click beside it closing it; on touch

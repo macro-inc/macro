@@ -4,9 +4,11 @@
 mod test;
 
 mod changes;
+mod images;
 mod index;
 
 pub use changes::{GithubPullRequestChangesServiceImpl, GithubPullRequestChangesetStore};
+pub use images::GithubPullRequestImagesServiceImpl;
 
 use std::sync::Arc;
 use uuid::Uuid;
@@ -53,6 +55,67 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
             repo,
             events: None,
         }
+    }
+
+    /// The record `receipt` grants view access to and its typed row, as a pull request without
+    /// its stack or linked Macro users.
+    async fn stored_pull_request(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<
+        (
+            ForeignEntity,
+            StoredGithubPullRequest,
+            Option<(String, i64)>,
+        ),
+        GithubPullRequestError,
+    > {
+        let record = self
+            .foreign_entity_service
+            .get_foreign_entity(receipt)
+            .await?;
+        if record.foreign_entity_source != GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE {
+            return Err(GithubPullRequestError::NotFound(record.id));
+        }
+        let repository_id = record
+            .metadata
+            .get("repositoryId")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|id| i64::try_from(id).ok())
+            .filter(|id| *id > 0);
+        let mut row = self
+            .repo
+            .pull_request_row(&record.foreign_entity_id)
+            .await
+            .map_err(repository_error)?;
+        if let Some(repository_id) = repository_id {
+            row = row.filter(|row| row.repository_id == Some(repository_id));
+            if row.is_none()
+                && let Some(number) = record
+                    .metadata
+                    .get("number")
+                    .and_then(serde_json::Value::as_u64)
+                    .and_then(|number| i64::try_from(number).ok())
+                && let Some(key) = self
+                    .repo
+                    .github_key_for(repository_id, number)
+                    .await
+                    .map_err(repository_error)?
+                && key.eq_ignore_ascii_case(&record.foreign_entity_id)
+            {
+                row = self
+                    .repo
+                    .pull_request_row(&key)
+                    .await
+                    .map_err(repository_error)?
+                    .filter(|row| row.repository_id == Some(repository_id));
+            }
+        }
+        let stored_identity = row
+            .as_ref()
+            .and_then(|row| row.repository_id.map(|id| (row.github_key.clone(), id)));
+        let stored = StoredGithubPullRequest::from_record(&record, row)?;
+        Ok((record, stored, stored_identity))
     }
 
     /// Enable committed change publication. Read-only service instances need no publisher.
@@ -395,56 +458,21 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
     }
 
     #[tracing::instrument(err, skip(self, receipt))]
+    async fn get_pull_request_content(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<StoredGithubPullRequest, GithubPullRequestError> {
+        let (_record, stored, _identity) = self.stored_pull_request(receipt).await?;
+        Ok(stored)
+    }
+
+    #[tracing::instrument(err, skip(self, receipt))]
     async fn get_pull_request(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<StoredGithubPullRequest, GithubPullRequestError> {
         let viewer = receipt.get_authenticated_user().ok().cloned();
-        let record = self
-            .foreign_entity_service
-            .get_foreign_entity(receipt)
-            .await?;
-        if record.foreign_entity_source != GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE {
-            return Err(GithubPullRequestError::NotFound(record.id));
-        }
-        let repository_id = record
-            .metadata
-            .get("repositoryId")
-            .and_then(serde_json::Value::as_u64)
-            .and_then(|id| i64::try_from(id).ok())
-            .filter(|id| *id > 0);
-        let mut row = self
-            .repo
-            .pull_request_row(&record.foreign_entity_id)
-            .await
-            .map_err(repository_error)?;
-        if let Some(repository_id) = repository_id {
-            row = row.filter(|row| row.repository_id == Some(repository_id));
-            if row.is_none()
-                && let Some(number) = record
-                    .metadata
-                    .get("number")
-                    .and_then(serde_json::Value::as_u64)
-                    .and_then(|number| i64::try_from(number).ok())
-                && let Some(key) = self
-                    .repo
-                    .github_key_for(repository_id, number)
-                    .await
-                    .map_err(repository_error)?
-                && key.eq_ignore_ascii_case(&record.foreign_entity_id)
-            {
-                row = self
-                    .repo
-                    .pull_request_row(&key)
-                    .await
-                    .map_err(repository_error)?
-                    .filter(|row| row.repository_id == Some(repository_id));
-            }
-        }
-        let stored_identity = row
-            .as_ref()
-            .and_then(|row| row.repository_id.map(|id| (row.github_key.clone(), id)));
-        let mut stored = StoredGithubPullRequest::from_record(&record, row)?;
+        let (record, mut stored, stored_identity) = self.stored_pull_request(receipt).await?;
         stored.stack = if let Some((key, repository_id)) = stored_identity {
             self.repo
                 .stored_stacks(repository_id, std::slice::from_ref(&key))

@@ -10,6 +10,12 @@
 pub(crate) mod app_directory;
 /// Builds the services from configuration: the only constructor of the adapters.
 pub mod composition;
+/// The ConnectV2 rollout flag (`connect-v2`), read through a per-user cache.
+pub mod connect_v2_flag;
+/// The connector service (ConnectV2) as a source of connections.
+pub mod connector;
+/// The connector source's connection rows (`connector_connections`).
+pub(crate) mod connector_connections;
 /// A fake of the services over in-memory sources, for tests (feature `test-fakes`).
 #[cfg(any(test, feature = "test-fakes"))]
 pub mod fake;
@@ -17,12 +23,8 @@ pub mod fake;
 pub(crate) mod github_link;
 /// Address-guarded HTTP clients for user-chosen servers.
 pub mod guarded_http;
-/// The table both hosted sources keep their connections in.
+/// The table hosted sources keep their connections in.
 pub(crate) mod hosted_connections;
-/// Macro Connect as a source of connections.
-pub(crate) mod macro_connect;
-/// The Macro Connect rollout flag, read through a per-user cache.
-pub mod macro_connect_flag;
 /// The rmcp client the connectors dial with, and a user's MCP tools.
 pub mod mcp_runtime;
 /// MCP servers users connect to directly by URL.
@@ -31,3 +33,5 @@ pub(crate) mod native;
 pub(crate) mod overlays;
 /// Pipedream as a source of connections.
 pub(crate) mod pipedream;
+/// MCP over the connector's proxy, each request signed (DPoP) as it is sent.
+pub mod signed_mcp;

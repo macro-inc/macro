@@ -286,6 +286,36 @@ With a real Microsoft client in the environment the emulator does not start.
 Sign in with Microsoft is then unavailable locally, as before: the stack defines
 no `microsoft` identity provider for a real client.
 
+### The connector service (ConnectV2)
+
+With a checkout of the connector service (macro-inc/connect, private), the
+stack runs it and is its OAuth client `macro-local`:
+
+```bash
+MACRO_LOCAL_CONNECTOR=~/connect just run_local --instance <name>
+```
+
+- `xtask_local` makes the instance's client key (P-256, in the instance's
+  artifact dir), registers `macro-local` with that key and the redirect URI
+  `<frontend origin>/app/connectors/callback` in a copy of the checkout's
+  `config/clients/local.toml`, builds the checkout's Docker image with that
+  copy and the `fake-vendor` feature (nothing in the checkout changes), and
+  runs it as `connector` with its own Postgres and LocalStack KMS. The
+  services get `CONNECTOR_CLIENT_ID`, the key, `CONNECTOR_GRANT_KMS_KEY_ID`
+  and the connector's URLs; `CONNECT_V2_LOCAL_ROLLOUT=true` puts every user
+  on the `connect-v2` flag (unset it to see the flag-off behaviour).
+- The connector's pages are `http://localhost:<connector port>` (the run's
+  summary prints it), so consent from a browser on this machine.
+- By default it serves its fake vendor: connect **Fake App** in Settings →
+  Integrations (no vendor login), then ask the assistant to use its `echo`
+  or `whoami` tool.
+- Real vendors: `MACRO_LOCAL_CONNECTOR_SECRETS=<plain secrets JSON outside
+  the repo>` and `MACRO_LOCAL_CONNECTOR_FORWARD=localhost` run it behind
+  dev's callback forward (the connector README's "Testing against real
+  vendors").
+- The connector pushes no events to a local stack (its container can't
+  reach the stack's https proxy); grant status comes from its answers.
+
 ### The assistant without a model
 
 A stack whose environment names no real Gemini key

@@ -5,7 +5,7 @@ import {
 import { err, ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDatabaseQuery } from './database-queries';
-import { databasesClient } from './databases';
+import { databasesClient, fetchDatabaseOps } from './databases';
 
 vi.mock('@core/util/fetchWithToken', () => ({ fetchWithToken: vi.fn() }));
 const fetch = vi.mocked(fetchWithToken);
@@ -296,4 +296,30 @@ describe('saved query failures', () => {
       { code: 'SERVER_ERROR', message: 'internal server error' },
     ]);
   });
+});
+
+it('keeps a busy pipeline refusal distinct from an internal failure', async () => {
+  answer(503, JSON.stringify({ message: 'crm records are busy; retry later' }));
+  const result = await fetchDatabaseOps('/crm/pipelines/pipeline/ops', {
+    ops: [],
+  });
+  expect(result._unsafeUnwrapErr()).toEqual([
+    {
+      code: 'CONTENDED',
+      message: 'crm records are busy; retry later',
+      refusal: null,
+    },
+  ]);
+
+  answer(500, '');
+  const unexpected = await fetchDatabaseOps('/crm/pipelines/pipeline/ops', {
+    ops: [],
+  });
+  expect(unexpected._unsafeUnwrapErr()).toEqual([
+    {
+      code: 'SERVER_ERROR',
+      message: 'HTTP error! status: 500',
+      refusal: null,
+    },
+  ]);
 });

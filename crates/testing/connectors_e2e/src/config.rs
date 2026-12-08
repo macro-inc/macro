@@ -5,13 +5,11 @@
 use crate::Report;
 use crate::api::{Account, AccountKind};
 
-/// The API key of the `@macro.com` test account, on the Connect
-/// rollout: a Macro user API key (`mak_…`). A secret.
+/// The API key of the `@macro.com` test account: a Macro user API key
+/// (`mak_…`). A secret.
 pub const FLAGGED_API_KEY: &str = "CONNECTORS_E2E_FLAGGED_API_KEY";
-/// The API key of the test account off the rollout. A secret.
+/// The API key of the other test account. A secret.
 pub const UNFLAGGED_API_KEY: &str = "CONNECTORS_E2E_UNFLAGGED_API_KEY";
-/// An app the flagged account connected through Macro Connect.
-pub const CONNECT_APP: &str = "CONNECTORS_E2E_CONNECT_APP";
 /// An app the unflagged account connected through Pipedream.
 pub const PIPEDREAM_APP: &str = "CONNECTORS_E2E_PIPEDREAM_APP";
 /// Set when the unflagged account has linked its GitHub account.
@@ -23,9 +21,9 @@ pub const NOTION_PAGE: &str = "CONNECTORS_E2E_NOTION_PAGE";
 
 /// One run's accounts and fixtures.
 pub struct Suite {
-    /// The `@macro.com` account, on the Connect rollout.
+    /// The `@macro.com` account.
     pub flagged: Account,
-    /// The account off the rollout.
+    /// The other test account.
     pub unflagged: Account,
     /// What the accounts hold.
     pub fixtures: Fixtures,
@@ -35,9 +33,6 @@ pub struct Suite {
 /// that needs one skips when it is not set.
 #[derive(Debug, Clone, Default)]
 pub struct Fixtures {
-    /// An app slug the flagged account connected through Macro Connect, one
-    /// Connect supports.
-    pub connect_app: Option<String>,
     /// An app slug the unflagged account connected through Pipedream.
     pub pipedream_app: Option<String>,
     /// Whether the unflagged account has linked its GitHub account.
@@ -66,7 +61,6 @@ impl Suite {
             flagged: Account::new(AccountKind::Flagged, &flagged)?,
             unflagged: Account::new(AccountKind::Unflagged, &unflagged)?,
             fixtures: Fixtures {
-                connect_app: setting(CONNECT_APP),
                 pipedream_app: setting(PIPEDREAM_APP),
                 github_linked: setting(GITHUB_LINKED).is_some(),
                 mcp_server_url: setting(MCP_SERVER_URL),

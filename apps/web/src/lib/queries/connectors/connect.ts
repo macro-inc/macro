@@ -81,8 +81,8 @@ export async function connectConnector(
 ): Promise<ConnectOutcome> {
   // The server may answer with a page to open, which Safari only allows from
   // a tab opened inside the click: reserve one now (none in the native apps),
-  // and close it again unless the answer needs it. An app's page (Connect's
-  // consent, the vendor it sends to, the app's own GitHub link page) keeps
+  // and close it again unless the answer needs it. An app's page (the
+  // vendor's consent, the app's own GitHub link page) keeps
   // the link to this tab, so `finishTab` can still retire it from another
   // origin; a server added by URL picks its own authorization page, which
   // must not be able to navigate Macro.
@@ -309,4 +309,31 @@ async function confirmConnection(
     await sleep(COMPLETE_POLL_MS);
   }
   return undefined;
+}
+
+/** What the connector's redirect carried, as the callback page took it. */
+export type ConnectorRedirect = {
+  state: string;
+  code?: string;
+  iss?: string;
+  error?: string;
+};
+
+/**
+ * Finish a connect with the redirect the connector service sent the browser
+ * back with, and record the connection it made. Answers whether it is
+ * usable; the app's tab that started the connect sees it on its next poll.
+ */
+export async function finishConnectorCallback(
+  redirect: ConnectorRedirect
+): Promise<{ connected: boolean; key?: string }> {
+  const result =
+    await cognitionApiServiceClient.finishConnectorCallback(redirect);
+  if (result.isErr()) return { connected: false };
+  upsertConnector(result.value, undefined);
+  await invalidateConnectors(undefined);
+  return {
+    connected: result.value.status === 'connected',
+    key: result.value.key,
+  };
 }

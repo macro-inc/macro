@@ -25,6 +25,11 @@ export type Capability = {
   key: string;
   /** Whether Macro can import from the app through this connection. */
   importAvailable: boolean;
+  /**
+   * A call was refused for access the connection's grant lacks: connecting
+   * again grants it (a step-up into the same grant). It stays usable.
+   */
+  needsMoreAccess: boolean;
 };
 
 /** A held connector without a featured row of its own. */
@@ -48,6 +53,8 @@ export type Leftover =
       appSlug: string;
       status: CapabilityStatus;
       importAvailable: boolean;
+      /** As on a {@link Capability}. */
+      needsMoreAccess: boolean;
     };
 
 export type ConnectionsModel = {
@@ -139,6 +146,7 @@ export function toConnectionsModel(
             status,
             key: connector.key,
             importAvailable: connector.importAvailable,
+            needsMoreAccess: connector.needsMoreAccess ?? false,
           });
           return;
         }
@@ -150,6 +158,7 @@ export function toConnectionsModel(
           appSlug: target.slug,
           status,
           importAvailable: connector.importAvailable,
+          needsMoreAccess: connector.needsMoreAccess ?? false,
         });
       })
       .exhaustive();

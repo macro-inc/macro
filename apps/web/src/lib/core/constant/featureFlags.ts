@@ -224,6 +224,13 @@ export const enableGantt = defineFlag({
   default: LOCAL_ONLY || undefined,
 });
 
+/** Tree layout in Tasks: each subtask nests under its parent task. */
+export const enableTaskTree = defineFlag({
+  key: 'enable-task-tree',
+  env: 'ENABLE_TASK_TREE',
+  default: onInDev,
+});
+
 /**
  * Redesigned Drive workspace (unified My Drive hierarchy, List/Grid/Columns
  * views, inline rename and folder creation, Shared with me provenance, Trash,
@@ -1231,4 +1238,17 @@ export const enableWholeDayDates = defineFlag({
 export const pipedreamOutageBanner = defineFlag({
   key: 'pipedream-outage-banner',
   env: 'PIPEDREAM_OUTAGE_BANNER',
+});
+
+/**
+ * ConnectV2: a user's third-party apps come from the connector service and
+ * Macro's own integrations only (no Pipedream catalog, no native overlays).
+ * The server applies it to what a user has and what the catalog lists; the
+ * web reads it only through `useConnectV2Enabled` in lib/queries/connectors
+ * to lay out Settings → Integrations. Off by default; PostHog turns it on.
+ * Override locally with VITE_CONNECT_V2=true.
+ */
+export const connectV2 = defineFlag({
+  key: 'connect-v2',
+  env: 'CONNECT_V2',
 });
