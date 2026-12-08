@@ -892,7 +892,9 @@ the property and direction stay selected. Another pipeline keeps its own setting
 Named table and board views retain their shared settings through the same walk.
 A saved-view change blocked by a busy pipeline uses the existing failure toast:
 **This view is busy. Try again in a moment.** The view restores its saved settings
-and reloads; choose the setting again to retry. Verify that the rejected change
+and reloads; choose the setting again to retry. A failed view delete reports through
+the same failure toast (not a duplicate inline error), restores the view, and
+returns selection to it unless you switched views. Verify that the rejected change
 leaves the stored sort untouched and that the same change saves once the pipeline
 is available.
 Ask Macro's `ListPipelines` includes saved view IDs, names and current sort keys.

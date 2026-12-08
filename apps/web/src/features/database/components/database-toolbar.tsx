@@ -20,13 +20,22 @@ import { Dropdown } from '@ui/components/Dropdown';
 import { Input } from '@ui/components/Input';
 import { Tooltip } from '@ui/components/Tooltip';
 import type { ResultAsync } from 'neverthrow';
-import { createEffect, createSignal, For, type JSX, on, Show } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  For,
+  type JSX,
+  on,
+  onCleanup,
+  Show,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   ContextMenuContent,
   MenuItem,
   SubTrigger,
 } from '../../../lib/core/component/ContextMenu';
+import { toast } from '../../../lib/core/component/Toast/Toast';
 import type { BoardGrouping } from '../core/board-grouping';
 import type { DatabaseViewColumn } from '../core/database-view';
 import { isDatabaseNameTaken } from '../core/property-creation';
@@ -39,6 +48,7 @@ import {
   timelineRangeColumns,
 } from '../core/views';
 import {
+  createViewFailureNotifier,
   type DatabaseOpFailure,
   databaseOpMessage,
 } from '../core/write-failure';
@@ -77,6 +87,8 @@ export type DatabaseToolbarProps = {
   ) => ResultAsync<void, DatabaseOpFailure>;
   /** Every stored view of the table, in its new order; omitted when the host cannot store an order. */
   onReorderViews?: (order: string[]) => void;
+  /** Reports a closed-menu/dialog view-op failure; defaults to a deduplicated failure toast. */
+  onViewFailure?: (failure: DatabaseOpFailure) => void;
   onCreateRecord?: () => void;
   canCreateRecord?: boolean;
   creating?: boolean;
@@ -95,6 +107,26 @@ export function createViewControls(props: DatabaseToolbarProps) {
   let renameInput: HTMLInputElement | undefined;
   let allRecordsButton: HTMLButtonElement | undefined;
   const [viewRail, setViewRail] = createSignal<HTMLDivElement>();
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+  let selectionEpoch = 0;
+  const selectView = (id?: string) => {
+    selectionEpoch += 1;
+    props.onSelectView(id);
+  };
+  let deleteConfirmed = false;
+  let lastDeleteTargetId: string | undefined;
+  const focusViewTab = (id: string) =>
+    viewRail()?.querySelector<HTMLElement>(`[data-view-id="${id}"]`)?.focus();
+  const defaultNotify = createViewFailureNotifier((message, options) =>
+    toast.failure(message, options)
+  );
+  const reportViewFailure = (failure: DatabaseOpFailure) => {
+    if (props.onViewFailure) props.onViewFailure(failure);
+    else defaultNotify(failure);
+  };
   /** Viewers change only what All records shows them; stored views are everyone's. */
   const canChangeView = () => !props.selectedViewId || props.canEdit;
   const viewRename = createInlineRename({
@@ -105,13 +137,9 @@ export function createViewControls(props: DatabaseToolbarProps) {
     emptyName: { message: 'Enter a view name.', onBlur: 'keep-editing' },
     input: () => renameInput,
     // The tab is drawn again when the rename input goes, so focus finds it by its view.
-    restoreFocus: (view) =>
-      viewRail()
-        ?.querySelector<HTMLElement>(`[data-view-id="${view.id}"]`)
-        ?.focus(),
+    restoreFocus: (view) => focusViewTab(view.id),
   });
   const viewError = viewRename.error;
-  const setViewError = viewRename.setError;
   const createView = async (kind: NewView['layout']) => {
     if (creating() || !props.canEdit) return;
     const base = match(kind)
@@ -148,12 +176,9 @@ export function createViewControls(props: DatabaseToolbarProps) {
       })
       .exhaustive();
     setCreating(true);
-    setViewError('');
     const created = await props.onCreateView(view);
     setCreating(false);
-    created.mapErr((failure) =>
-      setViewError(databaseOpMessage(failure, 'this view'))
-    );
+    created.mapErr(reportViewFailure);
   };
   function reorder(id: string, targetId: string) {
     const order = props.views.map((view) => view.id);
@@ -203,7 +228,8 @@ export function createViewControls(props: DatabaseToolbarProps) {
       if (props.canEdit) viewRename.begin(view);
     },
     confirmDelete: (view: DatabaseView) => {
-      setViewError('');
+      deleteConfirmed = false;
+      lastDeleteTargetId = view.id;
       setDeleting({ view });
     },
     /** All records and every stored view, in a rail that scrolls sideways. */
@@ -220,7 +246,7 @@ export function createViewControls(props: DatabaseToolbarProps) {
           variant="secondary"
           size="md"
           aria-pressed={!props.selectedViewId}
-          onClick={() => props.onSelectView()}
+          onClick={() => selectView()}
           class="max-w-40"
         >
           <span class="truncate">All records</span>
@@ -251,22 +277,20 @@ export function createViewControls(props: DatabaseToolbarProps) {
                     fireAndForget(viewRename.save(restoreFocus), 'database')
                   }
                   onRenameCancel={() => viewRename.cancel(true)}
-                  onSelect={() => props.onSelectView(view().id)}
+                  onSelect={() => selectView(view().id)}
                   onRename={() => {
                     if (props.canEdit) viewRename.begin(view());
                   }}
                   onDelete={() => {
-                    setViewError('');
+                    deleteConfirmed = false;
+                    lastDeleteTargetId = view().id;
                     setDeleting({ view: view() });
                   }}
                   columns={props.columns}
                   onShowAs={(shown) => {
-                    setViewError('');
                     void props
                       .onShowViewAs(view(), shown)
-                      .mapErr((failure) =>
-                        setViewError(databaseOpMessage(failure, 'this view'))
-                      );
+                      .mapErr(reportViewFailure);
                   }}
                 />
               )}
@@ -319,16 +343,42 @@ export function createViewControls(props: DatabaseToolbarProps) {
           onDelete={() => {
             const target = deleting();
             if (!target) return;
+            deleteConfirmed = true;
             setDeleting(undefined);
-            void props
-              .onDeleteView(target.view)
-              .mapErr((failure) =>
-                setViewError(databaseOpMessage(failure, 'this view'))
-              );
+            const wasSelected = props.selectedViewId === target.view.id;
+            selectionEpoch += 1;
+            const epochAtDelete = selectionEpoch;
+            if (wasSelected) props.onSelectView(undefined);
+            void props.onDeleteView(target.view).mapErr((failure) => {
+              reportViewFailure(failure);
+              const viewGone =
+                failure.kind === 'ops' &&
+                (failure.error.code === 'NOT_FOUND' ||
+                  failure.error.code === 'GONE');
+              if (
+                !disposed &&
+                wasSelected &&
+                !viewGone &&
+                selectionEpoch === epochAtDelete &&
+                props.selectedViewId === undefined &&
+                props.view.tableId === target.view.tableId
+              ) {
+                props.onSelectView(target.view.id);
+                queueMicrotask(() => {
+                  if (
+                    document.activeElement === allRecordsButton ||
+                    document.activeElement === document.body
+                  ) {
+                    focusViewTab(target.view.id);
+                  }
+                });
+              }
+            });
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            allRecordsButton?.focus();
+            if (deleteConfirmed) allRecordsButton?.focus();
+            else if (lastDeleteTargetId) focusViewTab(lastDeleteTargetId);
           }}
           body={
             <p class="break-words">
