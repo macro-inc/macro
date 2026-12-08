@@ -3,8 +3,12 @@
  *
  * Only the agent's own process reads or writes this store: `state/run/` is
  * gitignored (never committed), and `hiding()` in `behavior/context/startup.ts`
- * mounts a tmpfs over this directory in every sandboxed child process so
- * scripts and tools cannot read token files on disk.
+ * bind-pins `state` and `state/run` and mounts a tmpfs over
+ * `state/run/account-manager` in every sandboxed child process so scripts and
+ * tools cannot read token files on disk.
+ *
+ * Mutations for the same person are serialized in-process so conditional
+ * removal (`remove(person, onlyGrantId)`) is atomic with replacement (`put`).
  *
  * Pure over `Disk`, `join`, and an injected SHA-256 hex function.
  */
@@ -45,6 +49,25 @@ export const tokenStore = ({
   const fileFor = (person: string): string =>
     join(directory, `${hash(person)}${extension}`);
 
+  // Serialize disk mutations per person so read-check-delete never races with put.
+  const queues = new Map<string, Promise<unknown>>();
+  const serialized = <Value>(
+    person: string,
+    work: () => Promise<Value>
+  ): Promise<Value> => {
+    const previous = queues.get(person) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(work);
+    const tail = next.then(
+      () => undefined,
+      () => undefined
+    );
+    queues.set(person, tail);
+    void tail.then(() => {
+      if (queues.get(person) === tail) queues.delete(person);
+    });
+    return next;
+  };
+
   const parse = (text: string | undefined): StoredToken | undefined => {
     if (text === undefined) return undefined;
     try {
@@ -66,29 +89,41 @@ export const tokenStore = ({
     return records;
   };
 
+  const removeLocked = async (
+    person: string,
+    onlyGrantId?: string
+  ): Promise<boolean> => {
+    const existing = parse(await disk.read(fileFor(person)));
+    if (existing === undefined) return false;
+    if (onlyGrantId !== undefined && existing.grantId !== onlyGrantId)
+      return false;
+    await disk.remove(fileFor(person));
+    return true;
+  };
+
   return {
     get: async (person) => parse(await disk.read(fileFor(person))),
     getByGrantId: async (grantId) =>
       (await all()).find((record) => record.grantId === grantId),
-    put: async (record) => {
+    put: (record) => {
       const checked = StoredTokenSchema.parse({ version: 1, ...record });
-      await disk.write(fileFor(checked.person), `${JSON.stringify(checked)}\n`);
+      return serialized(checked.person, () =>
+        disk.write(fileFor(checked.person), `${JSON.stringify(checked)}\n`)
+      );
     },
-    remove: async (person, onlyGrantId) => {
-      const existing = parse(await disk.read(fileFor(person)));
-      if (existing === undefined) return false;
-      if (onlyGrantId !== undefined && existing.grantId !== onlyGrantId)
-        return false;
-      await disk.remove(fileFor(person));
-      return true;
-    },
+    remove: (person, onlyGrantId) =>
+      serialized(person, () => removeLocked(person, onlyGrantId)),
     removeByGrantId: async (grantId) => {
       const records = await all();
       let removed = false;
       for (const record of records) {
         if (record.grantId !== grantId) continue;
-        await disk.remove(fileFor(record.person));
-        removed = true;
+        if (
+          await serialized(record.person, () =>
+            removeLocked(record.person, grantId)
+          )
+        )
+          removed = true;
       }
       return removed;
     },

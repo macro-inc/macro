@@ -76,17 +76,20 @@ const decodedSegment = (segment: string): string | undefined => {
 };
 
 /**
- * Whether a relayed request tries to claim a one-time account-manager token
- * directly (`POST /<service>/account-managers/<id>/token`). Only the agent's
- * own process may claim a token (storing it privately behind `/local/account-manager`),
- * so scripts never hold a managed account's raw API key.
+ * Whether a request targets the one-time account-manager token claim endpoint
+ * (`POST .../account-managers/<id>/token`). Shared by the main relay and the
+ * managed-account proxy so scripts can never retrieve a raw `mak_` token directly.
  */
-const isAccountManagerTokenClaim = (request: Request, url: URL): boolean => {
-  if (request.method !== 'POST') return false;
-  const raw = url.pathname.split('/').filter((segment) => segment !== '');
-  const segments = raw.slice(1).map(decodedSegment);
-  if (segments.some((segment) => segment === undefined)) return true;
-  const lower = segments.map((segment) => (segment ?? '').toLowerCase());
+export const isAccountManagerTokenClaim = (
+  method: string,
+  serviceSegments: readonly string[]
+): boolean => {
+  if (method.toUpperCase() !== 'POST') return false;
+  const decoded = serviceSegments
+    .filter((segment) => segment !== '')
+    .map(decodedSegment);
+  if (decoded.some((segment) => segment === undefined)) return true;
+  const lower = decoded.map((segment) => (segment ?? '').toLowerCase());
   for (let index = 0; index + 2 < lower.length; index += 1)
     if (lower[index] === 'account-managers' && lower[index + 2] === 'token')
       return true;
@@ -355,7 +358,15 @@ export const relayHandler =
         ? refuse(404, 'this agent serves nothing there')
         : route(request);
     }
-    if (isAccountManagerTokenClaim(request, url))
+    if (
+      isAccountManagerTokenClaim(
+        request.method,
+        url.pathname
+          .split('/')
+          .filter((segment) => segment !== '')
+          .slice(1)
+      )
+    )
       return refuse(
         403,
         'scripts cannot claim an account manager token directly; use the account-manager capability'

@@ -64,8 +64,8 @@ export type GrantTarget =
   | { readonly grantId: string; readonly person?: never };
 
 export const GrantTargetSchema = z.union([
-  z.object({ person: MacroUserId }),
-  z.object({ grantId: z.string().trim().min(1) }),
+  z.object({ person: MacroUserId }).strict(),
+  z.object({ grantId: z.string().trim().min(1) }).strict(),
 ]);
 
 /** Shape of an HTTP error thrown by `@macro-inc/sdk`'s `MacroApiError`. */
@@ -86,9 +86,12 @@ export const checkPerson = (person: string): MacroUserId => {
 export const checkTarget = (
   target: GrantTarget
 ): { readonly person: MacroUserId } | { readonly grantId: string } => {
-  if ('person' in target && target.person !== undefined)
-    return { person: checkPerson(target.person) };
-  if ('grantId' in target && target.grantId !== undefined) {
+  const hasPerson = 'person' in target && target.person !== undefined;
+  const hasGrantId = 'grantId' in target && target.grantId !== undefined;
+  if (hasPerson && hasGrantId)
+    throw new Error('give either person or grantId, not both');
+  if (hasPerson) return { person: checkPerson(target.person) };
+  if (hasGrantId) {
     const trimmed = target.grantId.trim();
     if (trimmed === '') throw new Error('grantId: empty');
     return { grantId: trimmed };
