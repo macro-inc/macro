@@ -124,3 +124,143 @@ async fn a_required_alias_is_met_by_the_apps_connection() {
     );
     assert!(!apps.all_connected(&owner(), &["Not A Slug"]).await.unwrap());
 }
+
+struct PendingRoutineSessions;
+
+impl RoutineSessions for PendingRoutineSessions {
+    async fn validate(
+        &self,
+        _: ValidateRoutineSession,
+    ) -> Result<ValidatedRoutineSession, RoutineSessionError> {
+        std::future::pending().await
+    }
+
+    async fn prepare(
+        &self,
+        _: PrepareRoutineSession,
+    ) -> Result<PreparedRoutineSession, RoutineSessionError> {
+        std::future::pending().await
+    }
+
+    async fn prompt(
+        &self,
+        _: PromptRoutineSession,
+    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+        std::future::pending().await
+    }
+
+    async fn status(
+        &self,
+        _: RoutineSessionAction,
+    ) -> Result<RoutineActionStatus, RoutineSessionError> {
+        std::future::pending().await
+    }
+
+    async fn cancel(&self, _: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+        std::future::pending().await
+    }
+
+    async fn activity(
+        &self,
+        _: RoutineSessionAction,
+    ) -> Result<RoutineActivity, RoutineSessionError> {
+        std::future::pending().await
+    }
+
+    async fn delete(&self, _: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+        std::future::pending().await
+    }
+}
+
+fn sample_selection() -> ValidateRoutineSession {
+    ValidateRoutineSession {
+        owner: owner(),
+        bot_id: bot_id::BotId::new_from_uuid(uuid::Uuid::now_v7()),
+        model: None,
+        mcp_servers: Vec::new(),
+    }
+}
+
+fn sample_action() -> RoutineSessionAction {
+    let selection = sample_selection();
+    RoutineSessionAction {
+        owner: selection.owner,
+        bot_id: selection.bot_id,
+        session_id: agent_session_core::model::AgentSessionId::new(),
+        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
+    }
+}
+
+/// Timeouts match the removed loopback transport: prompt reports delivery
+/// unknown so callers never replay it; every other operation fails closed.
+#[tokio::test(start_paused = true)]
+async fn bounded_routine_sessions_enforce_deadlines_without_prompt_replay() {
+    let bounded = BoundedRoutineSessions::new(PendingRoutineSessions);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(
+        bounded.validate(sample_selection()).await,
+        Err(RoutineSessionError::OperationFailed)
+    );
+    assert_eq!(start.elapsed(), REQUEST_TIMEOUT);
+
+    let start = tokio::time::Instant::now();
+    let action = sample_action();
+    assert_eq!(
+        bounded
+            .prepare(PrepareRoutineSession {
+                selection: sample_selection(),
+                session_id: action.session_id,
+                source: agent_session_core::model::SessionSource::Routine,
+                visibility: agent_session_core::model::SessionVisibility::Unlisted,
+                origin: trigger_context::TriggerOrigin::Unknown,
+                billing: Default::default(),
+                instructions: None,
+            })
+            .await,
+        Err(RoutineSessionError::OperationFailed)
+    );
+    assert_eq!(start.elapsed(), REQUEST_TIMEOUT);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(
+        bounded
+            .prompt(PromptRoutineSession {
+                action: action.clone(),
+                prompt: "run".into(),
+                context: None,
+                withhold_content: false,
+            })
+            .await,
+        Err(RoutineSessionError::PromptDeliveryUnknown)
+    );
+    assert_eq!(start.elapsed(), REQUEST_TIMEOUT);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(
+        bounded.status(action.clone()).await,
+        Err(RoutineSessionError::OperationFailed)
+    );
+    assert_eq!(start.elapsed(), SNAPSHOT_TIMEOUT);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(
+        bounded.cancel(action.clone()).await,
+        Err(RoutineSessionError::OperationFailed)
+    );
+    assert_eq!(start.elapsed(), SNAPSHOT_TIMEOUT);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(
+        bounded.activity(action.clone()).await,
+        Err(RoutineSessionError::OperationFailed)
+    );
+    assert_eq!(start.elapsed(), SNAPSHOT_TIMEOUT);
+
+    let start = tokio::time::Instant::now();
+    assert_eq!(
+        bounded.delete(action).await,
+        Err(RoutineSessionError::OperationFailed)
+    );
+    assert_eq!(start.elapsed(), SNAPSHOT_TIMEOUT);
+}
