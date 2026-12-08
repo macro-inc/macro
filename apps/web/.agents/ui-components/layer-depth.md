@@ -41,6 +41,8 @@ All three come from `@ui`.
 A host that opens in different places (a popover from a list, a split panel, a dialog) must not let its menus change color with the opener.
 
 - **DO** pin a `Layer` when the host should also repaint at a fixed depth: the calendar composer wraps its `Popover.Content` in `<Layer depth={3}>`.
+- Calendar menus built with `ComposerMenuContent` step one depth further than other menus, on purpose: it wraps `Dropdown.Content` in a `MenuLayer` on top of the menu's own.
+- Keep that extra `MenuLayer` in the calendar, and don't copy it into other menus.
 - **DO** use `LayerScope` when the host already paints correctly and only its nested menus need a fixed base.
 - **DO** pass `depth={1}` to `EntityComposer.Root` when the composer sits in a popover split or a dialog, so its menus land at the standard depth 2; omit it to inherit.
 
