@@ -147,4 +147,27 @@ test('outer ButtonGroup segments inherit group radius for keyboard focus outline
   await share.click();
   const afterMouseClick = await radii(share);
   expect(afterMouseClick.outlineStyle).toBe('none');
+
+  // Even when :focus-visible is true (e.g. focus returning from a popup's
+  // text input), mouse and touch modalities suppress the outline.
+  await page.keyboard.press('Tab');
+  await expect(copyLink).toBeFocused();
+  await expect(
+    copyLink.evaluate((el) => el.matches(':focus-visible'))
+  ).resolves.toBe(true);
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.modality = 'mouse';
+  });
+  expect((await radii(copyLink)).outlineStyle).toBe('none');
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.modality = 'touch';
+  });
+  expect((await radii(copyLink)).outlineStyle).toBe('none');
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.modality = 'keyboard';
+  });
+  expect((await radii(copyLink)).outlineStyle).toBe('solid');
 });

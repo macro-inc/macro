@@ -1,4 +1,7 @@
 import '../../../src/index.css';
+import { DEFAULT_DARK_THEME } from '@app/features/theme/constants';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { ButtonGroup, Dropdown, InputGroup, Tooltip } from '@ui';
 import { render } from 'solid-js/web';
 
@@ -129,4 +132,10 @@ function Fixture() {
 }
 
 const root = document.getElementById('root');
-if (root) render(() => <Fixture />, root);
+if (root) {
+  document.documentElement.dataset.touchDevice = String(isTouchDevice());
+  applyTheme(
+    new URLSearchParams(location.search).get('theme') ?? DEFAULT_DARK_THEME
+  );
+  render(() => <Fixture />, root);
+}

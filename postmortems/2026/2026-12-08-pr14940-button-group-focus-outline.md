@@ -29,7 +29,7 @@ When focus returned to a `ButtonGroup` segment after closing a popup or dialog w
 
 ## Fix
 
-In `ButtonGroup.tsx`, forward only each direct non-separator, non-`InputGroup` wrapper `<div>`'s own outer-end radii (`rounded-l-[inherit]`/`rounded-r-[inherit]` horizontally, top/bottom vertically) and let the first and last non-hidden segments (`:nth-child(1 of :not([hidden], .hidden))` / `:nth-last-child(1 of :not([hidden], .hidden))`) inherit those outer corners. Outer segments' inset focus outlines now follow the group's pill, circle, or custom radius with nothing clipped, middle segments and inner seams stay square, `InputGroup` keeps `rounded-none`, and mouse clicks remain outline-free.
+In `ButtonGroup.tsx`, forward only each direct non-separator, non-`InputGroup` wrapper `<div>`'s own outer-end radii (`rounded-l-[inherit]`/`rounded-r-[inherit]` horizontally, top/bottom vertically), let the first and last non-hidden segments (`:nth-child(1 of :not([hidden], .hidden))` / `:nth-last-child(1 of :not([hidden], .hidden))`) inherit those outer corners, and gate the inset outline on `keyboard:focus-visible` so focus returning from a popup's input after a mouse or touch dismiss never leaves a focus ring. Outer segments' inset focus outlines now follow the group's pill, circle, or custom radius with nothing clipped, middle segments and inner seams stay square, `InputGroup` keeps `rounded-none`, and mouse/touch closes remain outline-free.
 
 ## How it was found
 
