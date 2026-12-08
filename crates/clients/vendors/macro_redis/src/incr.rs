@@ -72,5 +72,6 @@ return count
         .arg(window_seconds)
         .invoke_async::<u64>(&mut redis_connection)
         .await
-        .with_context(|| format!("failed to count in window for key {key}"))
+        // Keys can hold an email address: keep them out of the error.
+        .context("failed to count in window")
 }
