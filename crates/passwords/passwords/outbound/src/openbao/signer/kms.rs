@@ -1,6 +1,9 @@
 use super::{JwtSigner, SignError, der_to_raw};
 use async_trait::async_trait;
+// OpenBao JWT signing uses an asymmetric KMS key and never encrypts stored secrets.
+// ast-grep-ignore: kms-only-through-macro-kms
 use aws_sdk_kms::{
+    Client,
     error::ProvideErrorMetadata,
     primitives::Blob,
     types::{MessageType, SigningAlgorithmSpec},
@@ -52,13 +55,21 @@ impl KmsKeyId {
 /// Signs through an asymmetric `ECC_NIST_P256` KMS key with `ECDSA_SHA_256`.
 /// The digest is computed locally and only those 32 bytes reach KMS.
 pub struct KmsJwtSigner {
-    client: aws_sdk_kms::Client,
+    client: Client,
     key: KmsKeyId,
 }
 
 impl KmsJwtSigner {
+    /// Create a signer with the shared AWS SDK configuration.
+    pub fn from_aws_config(
+        config: &aws_types::SdkConfig,
+        key: KmsKeyId,
+    ) -> Result<Self, KmsKeyIdError> {
+        Self::new(Client::new(config), key)
+    }
+
     /// A signer for `key` through `client`, rejecting ARNs in a different region.
-    pub fn new(client: aws_sdk_kms::Client, key: KmsKeyId) -> Result<Self, KmsKeyIdError> {
+    pub(super) fn new(client: Client, key: KmsKeyId) -> Result<Self, KmsKeyIdError> {
         if let Some(region) = key.as_str().split(':').nth(3)
             && client.config().region().map(|region| region.as_ref()) != Some(region)
         {

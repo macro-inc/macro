@@ -10,6 +10,7 @@ agent_credentials = { workspace = true }
 agent_wake = { workspace = true }
 async-trait = { workspace = true }
 aws-sdk-kms = { workspace = true }
+aws-types = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 lazy-regex = { workspace = true }

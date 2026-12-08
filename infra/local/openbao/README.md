@@ -35,10 +35,20 @@ Generated environment files are ignored by git. Applications receive no OpenBao 
 
 ## Retained-volume RSA-to-ES256 upgrade
 
-Keep the existing OpenBao and Postgres volumes. If the new
-`passwords-jwt.public.pem` is missing, run `cargo x localstack-provision` for
-the instance first. Then rerun `just passwords_provision` for the instance
-(`just passwords_provision --instance <name>` for a named one).
+Keep the existing OpenBao and Postgres volumes. Replace any retained RSA
+`passwords-jwt.public.pem` with the LocalStack P-256 public key before
+provisioning the vault. Run these commands at the repository root for the
+running instance:
+
+```sh
+instance=macro  # Substitute the name for a named instance.
+pem="infra/local/generated/$instance/passwords-jwt.public.pem"
+rm -f -- "$pem"
+cargo x localstack-provision --instance "$instance"
+openssl pkey -pubin -in "$pem" -text -noout  # Check for prime256v1 (P-256).
+just passwords_provision --instance "$instance"
+```
+
 Do this before exercising Passwords with the updated DSS. It switches existing
 team mounts, lifecycle auth, and the scoped provisioner to ES256 while preserving
 values, version history, and TOTP seeds. Run this explicitly after an update-only

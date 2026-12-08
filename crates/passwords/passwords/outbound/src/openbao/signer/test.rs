@@ -314,18 +314,17 @@ async fn kms_signer() -> (Arc<FakeKms>, KmsJwtSigner, tokio::task::JoinHandle<()
 
 #[tokio::test]
 async fn kms_signer_rejects_a_key_arn_in_the_wrong_region_and_accepts_a_local_alias() {
-    let config = aws_sdk_kms::Config::builder()
+    let config = aws_types::SdkConfig::builder()
         .behavior_version(aws_sdk_kms::config::BehaviorVersion::latest())
         .region(aws_sdk_kms::config::Region::new("us-west-2"))
         .build();
-    let client = aws_sdk_kms::Client::from_conf(config);
     let arn = KmsKeyId::parse(KEY_ARN, false).expect("key ARN");
     assert!(matches!(
-        KmsJwtSigner::new(client.clone(), arn),
+        KmsJwtSigner::from_aws_config(&config, arn),
         Err(KmsKeyIdError::RegionMismatch)
     ));
     let alias = KmsKeyId::parse("alias/macro-local-passwords-jwt", true).expect("local alias");
-    KmsJwtSigner::new(client, alias).expect("a local alias has no ARN region");
+    KmsJwtSigner::from_aws_config(&config, alias).expect("a local alias has no ARN region");
 }
 
 #[tokio::test]

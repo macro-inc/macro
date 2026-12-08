@@ -1092,10 +1092,12 @@ async fn run_server() -> anyhow::Result<()> {
         Some(settings) => {
             let signer = Arc::new(passwords_outbound::openbao::signer::LoginSigner::new(
                 settings.issuer.to_owned(),
-                Arc::new(passwords_outbound::openbao::signer::KmsJwtSigner::new(
-                    aws_sdk_kms::Client::new(&aws_config),
-                    settings.key,
-                )?),
+                Arc::new(
+                    passwords_outbound::openbao::signer::KmsJwtSigner::from_aws_config(
+                        &aws_config,
+                        settings.key,
+                    )?,
+                ),
             ));
             (
                 Arc::new(

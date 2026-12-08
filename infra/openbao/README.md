@@ -66,8 +66,8 @@ The team JWT mounts and the root `macro-lifecycle` mount can trust both
 signers during a rolling deploy. The root `macro-provisioner` mount trusts one
 key, and its policy pins the exact key and algorithm lists DSS can write to a
 team JWT config. Each DSS version writes a singleton list. Create-only setup
-also rejects an existing dual-key config. Keep automatic provisioning paused
-from before the first dual-key write until the active signer and all configs
+also rejects an existing dual-key config. Drain setups before dual trust and
+defer writes that would start new setups until the active signer and all configs
 agree on a singleton. Every step needs explicit permission.
 
 1. Prepare the new key and preflight the rollout. For RSA-to-ES256, use the
@@ -79,11 +79,15 @@ agree on a singleton. Every step needs explicit permission.
    role temporary permission in both key policies and its identity policy.
    The environment alias can point at only one key. If using alias-based IAM
    conditions, authorize a second rotation alias until the old key is retired.
-   Inventory existing vault namespaces and pending setups. Pause writes that
-   would start new setups and stop the DSS setup-resume worker. Drain in-flight
-   setups before continuing. If those controls are unavailable, keep DSS
-   traffic and workers stopped during config changes and use a controlled
-   instance for validation.
+   Inventory existing vault namespaces. Hold team creation and writes that
+   could start vault setup while the current DSS drains queued and in-flight
+   setups. Confirm no teams are eligible for backfill and no setups remain in
+   `setting_up`, including scheduled retries. Every DSS task runs the
+   setup-resume worker, including validation tasks. Keep those entry points
+   closed through the rollback window so the workers have no setup work.
+   If you cannot drain safely, use a maintenance window. Stop and drain DSS,
+   switch to the new singleton configuration, then start the new DSS image.
+   Use the same outage procedure to restore the old singleton if rolling back.
 2. Reapply every existing team and the lifecycle mount with both public keys.
    Repeat `--jwt-public-key` for the two PEMs and `--jwt-alg` for each distinct
    algorithm (RS256 and ES256 for the RSA transition, ES256 alone for KMS
@@ -111,9 +115,44 @@ agree on a singleton. Every step needs explicit permission.
    automatic provisioning. Then remove `PASSWORDS_JWT_SIGNING_KEY`, or for
    later rotations remove the old KMS permissions and schedule key retirement.
 
-For a greenfield production rollout, bootstrap the lifecycle and provisioner
-mounts and any existing teams with ES256 alone. Configure all three DSS settings
-together and verify logins and a new setup. To roll back to an RSA-only DSS
+### Greenfield production
+
+For a vault with no existing teams, run the root bootstrap with the new KMS
+public PEM and ES256 alone. Run this from the repository root on an approved
+host that can reach
+`https://openbao.macro-internal.com` over verified TLS. Load the production
+root token into `BAO_TOKEN` from its approved store and export
+`PASSWORDS_JWT_ISSUER` to the issuer DSS will use.
+
+```sh
+(
+set -e
+umask 077
+public_key=$(mktemp)
+trap 'rm -f -- "$public_key"' EXIT
+pulumi stack output passwordsJwtPublicKeyPem --stack macro-inc/prod \
+  --cwd infra/stacks/openbao > "$public_key"
+PYTHONPATH=infra/openbao PUBLIC_KEY_FILE="$public_key" python3 - <<'PY'
+import os
+from pathlib import Path
+from urllib.request import ProxyHandler, build_opener
+
+from openbao_provisioning import NoRedirect, OpenBaoClient, bootstrap_root
+
+key = Path(os.environ["PUBLIC_KEY_FILE"]).read_text()
+issuer = os.environ["PASSWORDS_JWT_ISSUER"]
+client = OpenBaoClient(
+    "https://openbao.macro-internal.com",
+    os.environ["BAO_TOKEN"],
+    build_opener(ProxyHandler({}), NoRedirect()),
+)
+bootstrap_root(client, [key], issuer, ["ES256"], key, issuer, ["ES256"])
+PY
+)
+```
+
+Configure all three DSS settings together and verify logins and a new setup.
+To roll back to an RSA-only DSS
 image while leaving Passwords disabled, remove `OPENBAO_ADDRESS`,
 `PASSWORDS_JWT_ISSUER`, and `PASSWORDS_JWT_SIGNING_KEY` from that image's
 environment. With only some of those settings present, the old image refuses
