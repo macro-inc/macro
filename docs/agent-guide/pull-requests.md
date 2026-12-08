@@ -397,6 +397,12 @@ client never overlays or optimistically writes PR metadata.
 Mention/chip freshness is compared per stored record, so a newer personal copy
 does not suppress an update to a team copy of the same GitHub pull request.
 
+Reviews list search runs on the server: 300 ms after typing pauses, the list's
+Soup query is sent again with a `search` literal in `githubPullRequestFilter`,
+matching title, `owner/repo`, number, or author login case-insensitively within
+the active scope and filters. A search no pull request matches shows the empty
+state after one Soup request, not after paging through every pull request.
+
 PR actions remain REST calls. Buttons and cards stay pending while a call runs
 and show errors on failure. A successful merge, close, or draft change does not
 move a board card or rewrite page metadata: the resulting state arrives through
