@@ -587,15 +587,16 @@ async fn generate_object_maps_admission_and_completion_errors_without_leaking_de
 
 #[tokio::test]
 async fn generate_object_bounds_response_size_and_requires_json_object() {
+    // Raw object fits under 1 MiB on its own, but crosses 1 MiB with the
+    // `/structured-completion` response envelope (`{"outcome":...,"toolActivity":[]}`).
+    let envelope_overflow = json!({ "b": "x".repeat(MAX_RESPONSE_BYTES - 20) });
+    assert!(serde_json::to_vec(&envelope_overflow).unwrap().len() < MAX_RESPONSE_BYTES);
     for (value, expected) in [
         (json!([1, 2, 3]), "invalid or interrupted"),
         (json!("text"), "invalid or interrupted"),
         (json!(42), "invalid or interrupted"),
         (json!(null), "invalid or interrupted"),
-        (
-            json!({ "blob": "x".repeat(MAX_RESPONSE_BYTES + 1) }),
-            "response is too large",
-        ),
+        (envelope_overflow, "response is too large"),
     ] {
         let cognition = build_cognition(
             FakePermissions::free(),

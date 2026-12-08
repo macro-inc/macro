@@ -67,6 +67,21 @@ fn exceeds_json_limit(value: &impl serde::Serialize, limit: usize) -> bool {
     serde_json::to_writer(&mut counter, value).is_err()
 }
 
+/// Borrowed mirror of the `/structured-completion` HTTP response envelope so
+/// the 1 MiB response cap counts the exact same wire bytes as `CognitionClient`.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CompletionResponseEnvelope<'a> {
+    outcome: CompletionOutcomeEnvelope<'a>,
+    tool_activity: &'static [()],
+}
+
+#[derive(serde::Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+enum CompletionOutcomeEnvelope<'a> {
+    Completed { result: &'a serde_json::Value },
+}
+
 /// In-process implementation of [`cognition_core::Cognition`] backed directly
 /// by the harness's permissions, admission, tool-free completion, and decision
 /// services.
@@ -201,7 +216,11 @@ impl<P: UserRolesAndPermissionsService> InProcessCognition<P> {
                     .map_err(map_tool_free_error)?
             };
 
-            if exceeds_json_limit(&result, MAX_RESPONSE_BYTES) {
+            let envelope = CompletionResponseEnvelope {
+                outcome: CompletionOutcomeEnvelope::Completed { result: &result },
+                tool_activity: &[],
+            };
+            if exceeds_json_limit(&envelope, MAX_RESPONSE_BYTES) {
                 return Err(CognitionError::ResponseTooLarge.into());
             }
             if !result.is_object() {

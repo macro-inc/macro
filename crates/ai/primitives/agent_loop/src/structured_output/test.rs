@@ -100,3 +100,37 @@ async fn invalid_schema_fails_before_model_routing_or_paid_work() {
     .unwrap_err();
     assert!(error.to_string().starts_with("output schema is invalid"));
 }
+
+#[tokio::test]
+async fn parse_and_validate_omits_paths_and_serde_detail_when_content_is_withheld() {
+    let validator = validate_schema(&schema(json!({
+        "type": "object",
+        "properties": { "privateFieldName": { "type": "integer" } },
+        "required": ["privateFieldName"],
+    })))
+    .unwrap();
+
+    // Outside withhold_content, the diagnostic keeps the property path.
+    let visible =
+        parse_and_validate(r#"{"privateFieldName":"not-an-int"}"#, &validator).unwrap_err();
+    assert!(visible.to_string().contains("privateFieldName"));
+
+    // Inside withhold_content, both schema validation and JSON parse errors name only their kind.
+    let (schema_err, json_err) = genai_telemetry::withhold_content(async {
+        (
+            parse_and_validate(r#"{"privateFieldName":"not-an-int"}"#, &validator).unwrap_err(),
+            parse_and_validate("not-json-private-body", &validator).unwrap_err(),
+        )
+    })
+    .await;
+    assert_eq!(
+        schema_err.to_string(),
+        "structured output does not match the output schema"
+    );
+    assert!(!format!("{schema_err:?}").contains("privateFieldName"));
+    assert_eq!(
+        json_err.to_string(),
+        "Failed to parse structured output as JSON"
+    );
+    assert!(!format!("{json_err:?}").contains("line 1"));
+}

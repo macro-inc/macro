@@ -1,5 +1,4 @@
 //! Structured output via prompted JSON generation and offline schema validation.
-use anyhow::Context;
 use rig_core::message::Message;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -164,13 +163,22 @@ fn parse_and_validate(
         trimmed
     };
 
-    let value =
-        serde_json::from_str(json_str).context("Failed to parse structured output as JSON")?;
+    let value = serde_json::from_str(json_str).map_err(|error| {
+        if genai_telemetry::content_withheld() {
+            anyhow::anyhow!("Failed to parse structured output as JSON")
+        } else {
+            anyhow::Error::new(error).context("Failed to parse structured output as JSON")
+        }
+    })?;
     validator.validate(&value).map_err(|error| {
-        anyhow::anyhow!(
-            "structured output does not match the output schema at {}",
-            error.instance_path()
-        )
+        if genai_telemetry::content_withheld() {
+            anyhow::anyhow!("structured output does not match the output schema")
+        } else {
+            anyhow::anyhow!(
+                "structured output does not match the output schema at {}",
+                error.instance_path()
+            )
+        }
     })?;
     Ok(value)
 }
