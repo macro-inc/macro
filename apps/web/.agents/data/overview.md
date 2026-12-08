@@ -2,6 +2,8 @@
 
 Read when adding or changing how the web app fetches, caches, or writes server data, or when showing user emails, opening links, or naming task projects.
 
+For the step-by-step task, read the [data and queries walkthrough](../walkthroughs/data-and-queries.md).
+
 ## Where data is fetched
 
 - **DO** put shared server state in `src/lib/queries/<module>/` and feature-only queries in `src/features/<name>/queries/`; both count as the queries package.

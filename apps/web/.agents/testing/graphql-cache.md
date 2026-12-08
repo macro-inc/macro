@@ -6,7 +6,7 @@ Read when changing the GraphQL normalized cache, its Solid live queries, its wor
 
 Model-based property tests run generated operations against the real cache and a simpler reference model, and compare every observable state (optimistic flashes, stale subscribers, notifications for unrelated fields), not only the settled value.
 
-- **DO** build the expected result from plain document lists and pending edits, never from the cache's own normalization or reads; the shared Rust oracle in `cache_core/tests/support/optimistic_model.rs` works this way.
+- **DO** build the expected result from plain document lists and pending edits, never from the cache's own normalization or reads.
 - **DO** check both the immutable result and the live reactive objects in frontend tests, under Solid's browser build: one can be right while the other is stale.
 - **DO** keep named regression tests and structural-cost tests beside the generated ones.
 - **DO** turn each minimized counterexample into a named test.

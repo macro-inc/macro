@@ -23,9 +23,9 @@ A desktop header is one row: title or breadcrumbs, then view tabs, on the left; 
 - **DO** group related actions in a `HeaderActionGroup` with a `label`; it renders the secondary raised frame on desktop and no frame on touch, and renders nothing when it has no actions.
 - **DO** order detail-header islands: entity actions, sharing, navigation, detail toggle.
 - **DO** keep sharing, item navigation, and detail or view toggles in separate groups.
-- **DO** put a labelled action that sits outside an island (`HeaderActionButton`, `ChatWithAgentButton`, 32px) into a `HeaderActionGroup` with `grouped` when it is in a detail header.
+- **DO** pass `grouped` to a labelled action that sits outside an island (`HeaderActionButton`, `ChatWithAgentButton`, 32px) and put it in a `HeaderActionGroup` when it is in a detail header.
 - **DO** keep a split button (a `ButtonGroup` with a menu trigger) as its own island, never nested in another, including through `SidePanel.HeaderActions` (FE-61).
-- **DON'T** put tabs in an island, or add borders, shadows, or backgrounds to the Buttons inside one.
+- **DON'T** add borders, shadows, or backgrounds to the Buttons inside an island; tabs never go in one (read [control roles](control-roles.md)).
 
 ```tsx
 // ✅ detail header: tabs on the left at sm; islands on the right, 8px apart

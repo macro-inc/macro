@@ -33,6 +33,7 @@ export const driveCallRoute = defineRoute({
 
 Each feature exports its route views from `route-views.tsx`.
 A route view wraps the feature view in `withAuth`, page-view tracking, URL state, and host callbacks, so the feature view stays free of routing.
+Import `withAuth`, `usePageViewTracking`, `AppView`, and `RedirectSplit` from `@components/app/split-layout/split-router/app-route-shell`.
 
 - **DO** pass host callbacks such as `onOpen` from the route view; feature views don't import navigation.
 - **DO** import the feature view statically inside `route-views.tsx`; the route view is the lazy chunk.

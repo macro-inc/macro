@@ -93,7 +93,7 @@ A composer, dialog, or call overlay marks its root with `.portal-scope` so focus
 
 A menu that cannot use `Dropdown` (a themed editor menu) still joins the shared stacking and depth.
 
-- **DO** wrap it in `MenuStack` (`@ui/utils/menuStack`), mount its portal at `stack.parentMount()`, set `ref={stack.setElement}` on the content, and wrap the content in `MenuLayer`.
+- **DO** wrap it in `MenuStack` (or build one with `createMenuStack`, both from `@ui/utils/menuStack`), mount its portal at `stack.parentMount()`, set `ref={stack.setElement}` on the content, and wrap the content in `MenuLayer`.
 - **DO** import `MenuLayer` from `@ui` and repeat `MenuStack`, `Portal`, and `MenuLayer` for each submenu so it stacks above its parent and steps one depth further.
 - **DON'T** patch `z-index` for one caller: z-order comes from the menu stack and is separate from depth.
 

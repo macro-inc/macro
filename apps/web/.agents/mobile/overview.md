@@ -16,6 +16,9 @@ Each view has a desktop composition and a mobile composition over shared state, 
 
 - **DO** put them at `views/<name>.tsx` and `views/mobile/<name>.tsx`, and shared parts in `views/shared/`.
 - **DO** assemble each platform's action set inside its view, so a desktop action can't reach mobile by accident.
+- **DO** keep providers, queries, flow tracing, and restoration above the switch, so flipping it loses nothing.
+- **DON'T** make a shared part a set of actions; return actions by name and let each view list the ones it shows.
+- **DON'T** import from `views/mobile/` anywhere but the entry.
 - **DON'T** use a device check outside that switch to change what exists; it may only adapt size, spacing, hover, and event handling.
 - **DON'T** build both platforms from one component with `touch:hidden`-style classes; a desktop change then reaches mobile unnoticed.
 
@@ -88,6 +91,7 @@ try {
 
 - Check at 390px with touch emulation; width alone doesn't turn on `touch:`.
 - Check a touch tablet at desktop width.
+- Check Android on an emulator or device when the change touches native chrome, the keyboard, or safe areas.
 - Check the keyboard, safe areas, and native menus in the iOS Simulator.
 - Check tap and focus bugs on a physical iPhone.
 

@@ -73,7 +73,8 @@ export async function recordHistoryView(params: UpsertToHistoryParams) {
   const mutation = queryClient
     .getMutationCache()
     .build(queryClient, upsertToHistoryMutationOptions());
-  await mutation.execute(params);
+  // onError already restored history; a missed view is not worth reporting.
+  void (await catchToResult(async () => await mutation.execute(params)));
 }
 ```
 

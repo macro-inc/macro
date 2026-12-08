@@ -66,7 +66,7 @@ Read when adding a new app view or screen, from its entry point to verification.
 ## Check
 
 - [ ] Reachable from a named entry point on desktop and phone.
-- [ ] Route id stable; URL state round-trips; registered in `componentRegistry.tsx` and a warm-up list.
+- [ ] Route id stable; URL state round-trips; in a warm-up list; a `component` namespace route is registered in `componentRegistry.tsx`.
 - [ ] Desktop and mobile views split at one entry switch; the mobile view reserves the top inset.
 - [ ] Every Suspense boundary has a skeleton at the loaded shape; the route has `loading`.
 - [ ] One connected `view.<route id>` trace with its `usePending` phases.

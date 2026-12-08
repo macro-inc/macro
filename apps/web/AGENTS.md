@@ -9,21 +9,14 @@ iOS, Android). How-to docs live in [`.agents/`](.agents/); rules in
 
 Run from `apps/web` unless noted (`bun` is the package manager and runner):
 
-- **Dev server (against deployed dev backend):** `PORT=3003 bun run dev` (pick
-  an unused port in 3000–3009; check `lsof -nP -iTCP:<port> -sTCP:LISTEN -t`
-  and never kill another session's server). Trust `infra/local/certs/ca.pem`
-  (`infra/local/certs/README.md`) or use `MACRO_DEV_HTTPS=false` behind
-  Tailscale Serve. Dev data is real; `.cursor/*.sh` / `run-app` are Cursor Cloud
-  only.
+- **Dev server (deployed dev backend, real data):** `PORT=3003 bun run dev` on a free port in 3000–3009; never kill another session's server.
+  Trust `infra/local/certs/ca.pem` or set `MACRO_DEV_HTTPS=false` behind Tailscale Serve.
 - **Local backend:** `nix develop --command just run_local --instance <name>`
   from repo root ([running locally](../../docs/development/running-locally.md)).
 - **Checks & lint:** `bun run check` (catalogs, cache contracts, tsc, Biome),
   `bun run lint`, `bun run format`, `bun run knip`, `bun run check-entity-icons`.
   From repo root: `just check` (type-aware `oxlint`, ast-grep, `checks/`).
-- **Unit tests:** `bun run test [path]` ([testing](.agents/testing/overview.md)).
-- **Browser suites:** `just test-functional`, `just test-pptx-browser`,
-  `just test-signup-browser`, `just test-i18n-browser`, `just test-database-browser`,
-  `just test-channels-e2e <instance>`; from the repo root `just email-e2e-browser`.
+- **Tests:** `bun run test [path]`; browser suites in [browser-suites](.agents/testing/browser-suites.md).
 - **Nix hashes:** Refresh `nix-support/node_modules-hashes.json` (Linux and
   Darwin) when manifests, `bun.lock`, or patches change.
 
@@ -50,11 +43,11 @@ Every task: [solid/](.agents/solid/overview.md), [architecture/](.agents/archite
 | Query, mutation, cache, sync | [data and queries](.agents/walkthroughs/data-and-queries.md), [data/](.agents/data/overview.md), [queries](.agents/data/queries.md) | [optimistic-updates](.agents/data/optimistic-updates.md), [graphql-cache](.agents/data/graphql-cache.md), `cache-query-review` skill |
 | Composer, editor, block | [composer walkthrough](.agents/walkthroughs/composer-editor-block.md), [composers](.agents/ui-components/composers.md) | [legacy-blocks](.agents/architecture/legacy-blocks.md) |
 | State, effects, async | [state-ownership](.agents/solid/state-ownership.md), [effects](.agents/solid/effects.md), [async-and-owners](.agents/solid/async-and-owners.md) | [state-machines](.agents/solid/state-machines.md), [disposal](.agents/solid/disposal.md) |
-| Styling, copy, tokens | [design-system/](.agents/design-system/overview.md), [ui-copy](.agents/design-system/ui-copy.md) | [spacing](.agents/design-system/spacing.md) |
+| Styling, copy, tokens | [design-system/](.agents/design-system/overview.md), [ui-copy](.agents/design-system/ui-copy.md) | [spacing](.agents/design-system/spacing.md), [css-selectors](.agents/performance/css-selectors.md) |
 | Phone or touch UI | [mobile/](.agents/mobile/overview.md), [sheets](.agents/mobile/sheets.md) | [side-panel](.agents/mobile/side-panel.md) |
 | User-visible text | [i18n/](.agents/i18n/overview.md) | `update-translations` skill |
 | Tests | [testing/](.agents/testing/overview.md), `writing-typescript-unit-tests` skill | [browser-suites](.agents/testing/browser-suites.md) |
-| Startup, bundle, slow UI | [performance/](.agents/performance/overview.md) | `perf-investigation` skill |
-| Tauri, iOS, Android | [native/](.agents/native/overview.md), `tauri/` code: [releases](.agents/native/releases.md) | [tauri-ipc](.agents/native/tauri-ipc.md) |
-| Verify in a browser | [debugging/](.agents/debugging/overview.md) | `live-debug`, `local-preview` skills |
+| Startup, bundle, slow UI | [performance/](.agents/performance/overview.md), [startup-bundle](.agents/performance/startup-bundle.md) | [css-selectors](.agents/performance/css-selectors.md), `perf-investigation` skill |
+| Tauri, iOS, Android | [native/](.agents/native/overview.md), [releases](.agents/native/releases.md), [release-compatibility](.agents/native/release-compatibility.md) | [tauri-ipc](.agents/native/tauri-ipc.md), [webkit-pitfalls](.agents/native/webkit-pitfalls.md) |
+| Verify in a browser | [debugging/](.agents/debugging/overview.md), [sign-in](.agents/debugging/sign-in.md) | [flash-and-remount](.agents/debugging/flash-and-remount.md), `live-debug` skill |
 | Feature flag, tour | `feature-flags`, `add-tour` skills |  |

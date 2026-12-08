@@ -5,7 +5,7 @@ Read when building a composer, changing a Lexical editor or decorator node, or m
 ## Composer hosts
 
 - **DO** mark a composer's root with `.portal-scope` (`EntityComposer.Root` does) so its menus and popovers mount inside its focus boundary: `Dropdown.Content portalScope="local"`, or a popover portal that mounts at the closest `.portal-scope`.
-- **DO** pass `depth={1}` to `EntityComposer.Root` when it sits in a popover split or a dialog, so its menus open at depth 2 without recoloring the composer.
+- **DO** pass `depth={1}` to `EntityComposer.Root` when it sits in a popover split or a dialog; read [layer depth](layer-depth.md).
 - **DO** use the shared composer controls: Send is `SendButton`, the microphone is `MicrophoneAction`, and Send, microphone, and attach are `icon-md`.
 
 ```tsx

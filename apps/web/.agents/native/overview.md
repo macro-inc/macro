@@ -52,7 +52,7 @@ The release gate and its hash use exactly these paths.
 - `apps/web/native-commands.json` lists every command the bundle may call; keep it aligned with the Tauri handlers.
 - `apps/web/min-native-build.json` holds the oldest native build (per platform) that may receive the current bundle.
 - A bundle that calls a new command must either raise that floor through a release or handle `Command … not found` on older binaries ([Tauri IPC](tauri-ipc.md#call-only-commands-every-binary-has)).
-- **DO** keep desktop-only Tauri permissions in `src-tauri/capabilities/desktop.json`, never `default.json`, which trips the mobile release gates.
+- **DO** keep desktop-only Tauri permissions in `apps/web/tauri/src-tauri/capabilities/desktop.json`, never `default.json`, which trips the mobile release gates.
 
 ## Verify
 

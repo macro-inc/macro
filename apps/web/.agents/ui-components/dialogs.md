@@ -79,7 +79,7 @@ A menu item or command closes its menu before the dialog shows, so the dialog ca
 - **DO** pass a `key` to reuse an already open dialog instead of opening a second copy.
 - **DO** capture `owner` with `getOwner()` while the calling component is created when the dialog must close with it; event handlers run without an owner.
 - **DON'T** pass the owner of a menu that closes when the dialog opens: the dialog would close with the menu.
-- **DO** wrap a lazily loaded dialog in its own `ErrorBoundary` and `<Suspense fallback={null}>`: the dialog host sits above the app shell, so an unwrapped chunk suspends or errors the whole app.
+- **DO** wrap a lazily loaded dialog in its own `ErrorBoundary` and `<Suspense fallback={null}>`: the dialog host's per-entry boundary renders nothing while the chunk loads and catches no errors, so a failed chunk reaches the opener's owner.
 
 ```tsx
 const ProjectActionDialog = lazyNamed(() => import('./views/project-action'), 'ProjectActionDialog');

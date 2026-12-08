@@ -73,7 +73,7 @@ mutationFn: async (input) => {
 ```ts
 const deleted = await ResultAsync.fromPromise(
   deleteDraftForDiscard(deps.drafts, { draftId /* … */ }),
-  (error) => error
+  (cause) => ({ kind: 'delete-failed' as const, cause })
 );
 if (deleted.isErr()) {
   deps.notices.feedback.failure(t('emailThread.deleteDraftFailed')); // recovery here

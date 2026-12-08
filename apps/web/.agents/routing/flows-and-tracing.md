@@ -11,7 +11,7 @@ A view's load and its in-view interactions are traced with `@app/observability/f
 - **DON'T** read `query.data` in a `usePending` accessor; it would suspend.
 - **DO** wrap an independently loaded subtree in `<TraceFlow name>` inside its `<Suspense>`.
 - **DO** pass `key` to restart that flow when the subtree shows a new entity in place.
-- **DO** run imperative loads through `useFlow().task(name, async (span) => …)`, called while the component is created.
+- **DO** call `useFlow()` while the component is created, and run imperative loads through its `task(name, async (span) => …)` later, for example in a handler.
 - **DO** wrap content nobody waits for in `<OutsideFlow>`, so it doesn't hold the view's trace open.
 
 ```tsx

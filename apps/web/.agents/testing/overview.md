@@ -39,6 +39,22 @@ Write one only when it passes all three gates:
 | Feature views, routes, sidebars, dialogs, overlays, responsive layout, focus | a browser suite: read [browser suites](browser-suites.md) | real browser |
 | A static convention ("never import X from Y") | an ast-grep rule in `rules/ast-grep/` | none |
 
+## Tests per feature layer
+
+Test behavior at the layer that owns it, and replace its dependencies through the feature contract instead of module-mocking query factories, the current-user hook, or display resolvers.
+
+| Layer | Test shape | Assert |
+| --- | --- | --- |
+| `core/` | plain Vitest with domain inputs | grouping, descriptions, date boundaries, unknown cases |
+| decode, projection, `select` | wire fixtures passed to the pure adapter | domain output, missing versus empty, unsupported variants, malformed payloads |
+| `queries/` adapters | `createRoot` with a fake client, disposed after each test | request variables, enabled gates, decoding, cursors, source lifecycle |
+| `primitives/` | `createRoot` with fake feature sources and controlled data and status | loading, error, and ready decisions, background failures, pagination, changing inputs |
+| composed views | a browser suite | flag gates, mounting, layout, navigation, focus |
+
+- **DON'T** name GraphQL operations or build wire responses in a primitive test; drive it with a fake source, and verify wire behavior in the adapter's own tests.
+- **DO** extend the feature's fake client for a new operation instead of assuming it is a complete client.
+- **DO** check that the context and state modules import without production services, and that a missing provider fails clearly.
+
 ## Rules
 
 - **DON'T** mount feature views, routes, sidebars, rails, or modals in `.test.tsx` by mocking collaborators; extract the decision into a pure `core/*.ts` function and test that in `.test.ts` (FE-55).

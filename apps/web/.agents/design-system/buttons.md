@@ -40,7 +40,7 @@ Read when adding or changing a Button, an icon action, a toggle, a split button,
 - **DO** add `aria-haspopup` on the trigger itself when it opens a menu or dialog: popup-open styling appears only then.
 - **DO** keep native disabled behavior and the polymorphic activation guards.
 - **DO** keep focus outlines keyboard-only: pointer and touch focus show none, keyboard focus uses the focus-visible edge, and forced-colors indicators stay visible.
-- **DON'T** restore removed props: `label`, root `hotkey` or `shortcut`, `square`, `depth`, `glass`, `noTouchResize`.
+- **DON'T** look for `label`, root `hotkey` or `shortcut`, `square`, `depth`, `glass`, or `noTouchResize` on Button; it has none of them.
 - **DON'T** spread props containing `children` into a Button style helper: it evaluates Solid getters and can detach memoized content; pass only styling fields.
 
 ## Groups

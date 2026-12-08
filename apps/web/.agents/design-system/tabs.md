@@ -7,7 +7,8 @@ Read when adding tabs to a view, a pane, or a form, or choosing between `Tabs` a
 - **DO** use `Tabs` (`@ui`) to switch a view, a section, or one of two to six short values that are all visible at once.
 - **DO** use `TabSelector` (`Root`, `List`, `Tab`, `Panel`, `AddMenu`) when the tabs own panels or form a dynamic set the user adds to or renames.
 - **DO** pass `wrap` to `Tabs` for preset chips in a form, so many options flow onto more lines.
-- **DON'T** import `@kobalte/core/tabs` in a feature, render tabs as Buttons or a `ButtonGroup`, or put tabs inside an action island (FE-61).
+- **DON'T** import `@kobalte/core/tabs` in a feature, render tabs as Buttons or a `ButtonGroup`.
+- **DON'T** put tabs inside an action island (FE-61); read [control roles](control-roles.md).
 - **DON'T** use underline tabs; the Fig editor's panel tabs and the mobile share sheet's `UnderlineTabs` are the only exceptions.
 
 ## Look

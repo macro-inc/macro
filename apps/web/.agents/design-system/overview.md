@@ -45,7 +45,7 @@ The Tailwind palette is disabled (`--color-*: initial`), so a palette class such
 - **DO** define theme tokens in `src/index.css`: one `:root, [data-theme-light]` block of dark defaults, then one `[data-theme-light='true']` override; narrower conditions nest inside them.
 - **DON'T** append separate border, Button, glass, or avatar theme blocks, or theme blocks in other files.
 - **DO** use `@theme` only to register Tailwind tokens.
-- **DO** apply runtime themes through the theme registry in `src/features/theme/`.
+- **DO** apply runtime themes with `applyTheme(id)` from the theme feature, which writes the tokens; never set theme tokens from other code.
 - **DO** keep control materials (Button fills, glass, edges) in `src/index.css`; JavaScript derives only accent text contrast and state-mix direction.
 - **DO** reset materials at every theme marker so previews resolve locally.
 - **DON'T** persist derived Button tokens in theme data.
