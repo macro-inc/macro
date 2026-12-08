@@ -74,7 +74,6 @@ import { createLastPipeline } from './primitives/last-pipeline';
 import { createCrmPermissions } from './primitives/team-config';
 import { useCrmActivityQuery } from './queries/activity';
 import { crmActivityItemMatches } from './queries/activity-options';
-import { useBlockedDomains } from './queries/blocked-domains';
 import {
   createCompanyImporter,
   useCompanyQuery,
@@ -462,7 +461,6 @@ export function createAppCrmContext(): CrmContext {
       withReadyGate(useContactQuery(deps, ...args)),
     createTeamSource: useCurrentTeamQuery,
     createTeamConfigSource: createSettings,
-    createBlockedDomains: () => useBlockedDomains(deps),
     createCapabilities: () =>
       createCrmPermissions(userId, useCurrentTeamQuery(), createSettings()),
     createPersonalViews: () => usePersonalCrmViews(deps),

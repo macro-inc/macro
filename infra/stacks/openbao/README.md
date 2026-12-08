@@ -78,7 +78,7 @@ config (`topology.ts`), and nothing branches on the stack name.
 | `openbao:deployRoleArn` | The bootstrap's deploy role, named as administrator in the key policies | `openbao-deploy-dev` | `openbao-deploy-prod` |
 | `openbao:hostname` | The name DSS calls; the ACM certificate covers it | `openbao-dev.macro-internal.com` | `openbao.macro-internal.com` |
 | `openbao:nodeCount` | Raft voters, one instance and volume each: 1, 3 or 5 | 3 | 3 |
-| `openbao:instanceType` | An x86_64 Nitro family from the allowlist in `topology.ts` (the image is `linux/amd64`; volumes are found as NVMe) | `t3.small` | `m7i.large` |
+| `openbao:instanceType` | An x86_64 Nitro family from the allowlist in `topology.ts` (the image is `linux/amd64`; volumes are found as NVMe) | `t3.small` | `t3.small` |
 | `openbao:vpcCidr` | A `10.x.0.0/16`, one `/24` per zone; never shared between environments | `10.89.0.0/16` | `10.90.0.0/16` |
 | `openbao:replicaRegion` | The disaster-recovery region: the seal and snapshot keys are multi-Region keys with a replica there, and snapshots replicate to a bucket there. Fixed at the first deploy | `us-west-2` | `us-west-2` |
 | `openbao:snapshotRetentionDays` | How long Object Lock keeps each Raft snapshot, 1 to 365 | 7 | 30 |
@@ -320,11 +320,11 @@ TOTP enrollments are lost at the switch. Every step needs explicit permission.
    as `BAO_TOKEN` and the account tunnel at `127.0.0.1:28443`. Use the public
    key, issuer and algorithm of the **currently running DSS signer** for team,
    lifecycle and provisioner JWT auth. Confirm which signer the running tasks
-   use before selecting the key. For RS256, follow the
-   [provisioning procedure](../../openbao/README.md) and pass both
-   `--provisioner-public-key` and `--provisioner-issuer` on the first run.
-   If DSS uses ES256, use bootstrap tooling that supports ES256 for all three
-   auth paths. From the DSS network, smoke-test fresh authenticated operations
+   use before selecting the key. Follow the [provisioning procedure](../../openbao/README.md)
+   and pass `--provisioner-public-key`, `--provisioner-issuer` and
+   `--provisioner-alg` on the first run. Set `--jwt-alg` and `--provisioner-alg`
+   to match the running signer (ES256 for KMS, RS256 for RSA).
+   From the DSS network, smoke-test fresh authenticated operations
    against `consumerEndpointDnsName` while preserving the original hostname
    for TLS and HTTP, for example with `curl --connect-to` and the endpoint
    DNS name as the destination. Verify team access, lifecycle login and scoped
@@ -446,12 +446,13 @@ leeway, so DSS and the vault must keep synchronized clocks (Fargate and the
 account vault's Amazon Linux nodes both use Amazon Time Sync).
 
 The document storage service's dev Doppler config holds `OPENBAO_ADDRESS`,
-`PASSWORDS_JWT_ISSUER`, and `PASSWORDS_JWT_SIGNING_KEY` together; it refuses a
+`PASSWORDS_JWT_ISSUER`, and `PASSWORDS_JWT_KMS_KEY_ID` together; it refuses a
 partial set.
 
 ## JWT signing key
 
-The asymmetric KMS key for the document storage service's ES256 login JWTs is
+The document storage service signs its ES256 login JWTs, the scoped
+provisioner's included, with the asymmetric KMS key
 `alias/passwords-jwt-dev` (`ECC_NIST_P256`, `SIGN_VERIFY`;
 `jwt-signing-key.ts`, output `passwordsJwtKmsKeyArn`). It lives in the
 dedicated OpenBao AWS account (`macro-openbao`, 169344408001), which holds dev
@@ -467,10 +468,10 @@ read the public key. Cross-account use also needs the matching IAM statement on
 that role. That statement is a static inline policy, `openbao-passwords-jwt-sign`,
 applied by hand from `infra/stacks/openbao-ci` (scoped by the key's alias). This
 stack writes nothing to the role, so the CI roles that deploy it can't change
-what the document storage service may do. Callers name the key by ARN,
-because aliases don't resolve across accounts. No service signs with it yet;
-the JWT mounts are to trust its public half, the stack output
-`passwordsJwtPublicKeyPem`. Pulumi reads it through the deploy role, because the
+what the document storage service may do. DSS names the key by ARN
+(`PASSWORDS_JWT_KMS_KEY_ID`), because aliases don't resolve across accounts.
+Each JWT mount, the provisioner's included, trusts the key's public half, the
+stack output `passwordsJwtPublicKeyPem`. Pulumi reads it through the deploy role, because the
 operators' view-only access lacks `kms:GetPublicKey`. The key is `protect` +
 `retainOnDelete`: replacing it changes the key every namespace trusts. A main-account administrator can
 still assume or change the DSS role, so CloudTrail `Sign` events in the OpenBao
@@ -516,7 +517,7 @@ The legacy vault's, from its EFS backups.
 
 ## Prod
 
-Prod is `Pulumi.prod.yaml`: the account vault with three `m7i.large` nodes,
+Prod is `Pulumi.prod.yaml`: the account vault with three `t3.small` nodes,
 one per zone, `10.90.0.0/16`, `openbao.macro-internal.com`, `us-west-2` as the
 replica region and 30 days of snapshots. It has no legacy vault. Its data
 starts in this account and is never migrated, because a vault's data can't

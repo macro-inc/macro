@@ -273,6 +273,7 @@ fn pptx_browser_tests_build_their_packages_and_run_when_their_inputs_change() {
         .and_then(|rest| rest.split("suite_changed:").next())
         .expect("pptx_changed filter");
     for path in [
+        "apps/web/tests/engines/pptx/**",
         "apps/web/src/features/block-pptx/**",
         "apps/web/src/lib/core/pptx-engine/**",
         "crates/engines/pptx/pptx_engine/**",
@@ -335,4 +336,8 @@ fn pptx_browser_tests_build_their_packages_and_run_when_their_inputs_change() {
         .find("name: pptx-browser-test-results")
         .expect("failed tests' traces are kept");
     assert!(suite < results, "{job}");
+    assert!(
+        job.contains("path: apps/web/tests/engines/pptx/test-results"),
+        "{job}"
+    );
 }

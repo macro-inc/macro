@@ -387,6 +387,8 @@ export type EmailEntity = EntityBase & {
 export type ProjectEntity = EntityBase & {
   type: 'project';
   projectId?: string;
+  /** Present when this folder is the backing container of a native project (initiative). */
+  initiativeId?: string;
   properties?: SoupProperty[];
 };
 
@@ -565,6 +567,10 @@ export type CalendarEventEntity = EntityBase & {
 /** A native project, distinct from folder entities. */
 export type InitiativeEntity = EntityBase & {
   type: 'initiative';
+  /** Backing folder ID in Drive, if provisioned. */
+  folderId?: string;
+  /** Parent folder ID where this project sits in Drive (undefined at Drive root). */
+  parentFolderId?: string;
   properties?: SoupProperty[];
 };
 

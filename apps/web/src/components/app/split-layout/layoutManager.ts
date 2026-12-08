@@ -561,7 +561,7 @@ export type SplitHandle<TMeta extends ComponentMeta = ComponentMeta> = {
    */
   goBackTo: (predicate: (content: SplitContent) => boolean) => boolean;
   close: () => void;
-  reset: () => void;
+  reset: (options?: { replace?: boolean }) => void;
   /** Returns the content item one step back in this split's history, without mutating. */
   previousContent: () => SplitContent | null;
   /**
@@ -1203,11 +1203,14 @@ export function createSplitLayout(
     );
   }
 
-  function reset(id: SplitId) {
+  function reset(id: SplitId, options?: { replace?: boolean }) {
     if (!findSplitById(id))
       return console.error(`Split with id ${id} not found`);
 
-    fireAndForget(navigateSplit(id, DEFAULT_SPLIT_CONTENT), 'split-layout');
+    fireAndForget(
+      navigateSplit(id, DEFAULT_SPLIT_CONTENT, options),
+      'split-layout'
+    );
   }
 
   /** Mirrors a pane's new current entry onto its split, creating the split when the pane is new. */
@@ -1403,7 +1406,7 @@ export function createSplitLayout(
       goBack: () => back(currentSplit.id),
       goBackTo: (predicate: (content: SplitContent) => boolean) =>
         backTo(currentSplit.id, predicate),
-      reset: () => reset(currentSplit.id),
+      reset: (options) => reset(currentSplit.id, options),
       goForward: () => forward(currentSplit.id),
       replace: ({ next, mergeHistory = false, referredFrom }) =>
         replace(currentSplit.id, { next, mergeHistory, referredFrom }),

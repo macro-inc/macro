@@ -89,6 +89,9 @@ pub mod record_import;
 /// Merging duplicate companies or contacts into the one that stays.
 pub mod record_merge;
 
+/// Owner-only record visibility, eligibility and staged authoring.
+pub mod record_visibility;
+
 /// Pipeline outcome and per-amount currency fields.
 pub mod pipeline_commercial;
 

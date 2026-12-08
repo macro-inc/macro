@@ -362,6 +362,8 @@ Deleting a task from its own page leaves it the way Back does: to the list it
 replaced, or whatever its split showed before it. When nothing came before it,
 its split closes if others are open, and a lone split shows the task list.
 Neither the app's nor the browser's Back and Forward reopen it in any split.
+Standalone task pages on phones keep their existing return destination: the most
+recent list, or Home when none precedes the task, with the same history cleanup.
 
 Status and Priority values use 12px icons beneath the opened task's title on
 desktop, 16px on touch, and 16px in the Properties side panel.
@@ -1923,8 +1925,12 @@ confirmation closes when the whole batch succeeds. After a partial failure it
 reports how many items were deleted and keeps only failed items in the dialog for
 retry; successful items must not be submitted again. Confirmed deletions are
 removed from split histories once pending navigation settles, even if the dialog
-is then canceled. App Back and browser Back/Forward skip deleted tasks, including
-tasks opened beside the Tasks list or inside a project; this survives reload.
+is then canceled. When a directly opened task in Tasks, My week, Team, or a project has no
+earlier entry, deleting it from its header or a row in another split closes its
+split if another is open, otherwise replaces it with its owning list.
+App Back and browser Back/Forward skip deleted tasks, including
+tasks opened beside the Tasks list, inside a project, or from My week or Team;
+this survives reload.
 Cancel clears stale selection and focuses a surviving failed item or a live
 neighbor; it does not undo successful deletions or run deferred email deletions.
 After a partial deletion is retried successfully, focus uses a surviving neighbor
@@ -2196,3 +2202,22 @@ The Task, Subtask, Project, and Tag entries use a wide menu with original icons 
 Opening a row clears its unread state immediately; direct details mark read when
 ready. See [reading items](notifications.md#reading-items) for failure, keyboard,
 mobile, and email inbox checks.
+
+## Project Files tab & Drive location (`enable-project-folders`)
+
+When `enable-project-folders` is enabled:
+
+- Desktop and tablet project detail headers include a **Files** section tab
+  (`/projects/:projectId/files`), lazily provisioning the backing Drive folder
+  for legacy projects via `ensureInitiativeFolder`. The tab displays
+  project-rooted breadcrumbs, search, List/Grid toggle, inline subfolder
+  creation, document/database/form creation, drag-and-drop move and upload, and
+  **Open in Drive**. Task documents (`subType: 'TASK'`) are excluded from the
+  Files view.
+- Mobile project detail workspaces mount a dedicated 44px+ **Files** section
+  above **Tasks** in the single-scroll layout.
+- The project Details side panel displays a **Location** section with clickable
+  Drive ancestor breadcrumbs and an owner **Move** picker (preventing moves
+  into self or descendants). **Move to folder…** is also available from the
+  project title menu, and the project composer includes an optional Drive
+  location pill.

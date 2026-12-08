@@ -455,6 +455,8 @@ members = [
   "crates/platform/events/stream/outbound",
   "crates/platform/events/user_events",
   "crates/platform/http/egress_guard",
+  "crates/platform/http/macro_rpc",
+  "crates/platform/http/macro_rpc_build",
   "crates/platform/http/pinned_tls",
   "crates/platform/http/rate_limit/core",
   "crates/platform/http/rate_limit/inbound",
@@ -784,6 +786,7 @@ opentelemetry-otlp = { version = "0.31.0", default-features = false, features = 
 ] }
 opentelemetry_sdk = { version = "0.31.0", default-features = false }
 ordered-float = "5"
+p256 = { version = "0.13.2", default-features = false, features = ["ecdsa", "pem", "pkcs8", "std"] }
 paste = "1"
 pdfium-render = { version = "0.8.37", default-features = false, features = [
   "pdfium_7543",
@@ -799,6 +802,8 @@ proptest = { version = "1.11", default-features = false, features = ["std"] }
 proc-macro2 = "1"
 prost = "0.14"
 prost-build = "0.14"
+prost-types = "0.14"
+rcgen = { version = "0.14.10", default-features = false }
 psl = "2.1"
 protox = "0.10"
 quote = "1"
@@ -870,6 +875,7 @@ sqlx = { version = "0.8.6", features = [
 sqlx-core = { version = "0.8.6" }
 sse-core = { version = "0.2.3", default-features = false, features = ["std"] }
 strsim = "0.11"
+sync_wrapper = "1.0.2"
 strum = { version = "0.27.1", features = ["derive"] }
 syn = { version = "2", features = ["full"] }
 symphonia = { version = "0.6.1", default-features = false, features = [
@@ -897,6 +903,11 @@ tokio-tungstenite-signal = { package = "tokio-tungstenite", version = "0.27", de
 tungstenite-signal = { package = "tungstenite", version = "0.27", default-features = false, features = ["handshake", "deflate"] }
 tokio-util = "0.7.13"
 tokio-vsock = "0.7.2"
+tonic = { version = "0.14.6", default-features = false }
+tonic-health = { version = "0.14.6", default-features = false }
+tonic-prost-build = { version = "0.14.6", default-features = false }
+tonic-reflection = { version = "0.14.6", default-features = false }
+tonic-types = "0.14.6"
 tower = { version = "0.5.1", features = ["util"] }
 tower-service = "0.3"
 tower-http = { version = "0.6.1", features = [
@@ -933,6 +944,7 @@ uuid = { version = "1.15.1", features = ["fast-rng", "serde", "v4", "v5", "v7"] 
 vt100 = "0.15.2"
 webpki-roots = "1.0.10"
 wiremock = "0.6.5"
+x509-parser = "0.18.1"
 zeroize = "1.8.2"
 zune-core = "0.5"
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
