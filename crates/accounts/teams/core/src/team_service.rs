@@ -4,6 +4,7 @@ mod admission;
 mod builder_types;
 mod invite_link;
 pub mod invite_reminders;
+mod join_notification;
 mod subscription_terms;
 
 /// Concrete service outputs when replacing one builder dependency.
@@ -384,6 +385,7 @@ where
             Membership::Direct,
             SeatBilling::of_membership(added.seat_included),
             billing,
+            &join_method,
         )
         .await?;
 
@@ -2006,11 +2008,16 @@ where
             .await
             .map_err(JoinTeamError::TeamError)?;
         let mut team_member = accepted_invite.member.clone();
+        let join_method = TeamJoinMethod::InviteAccepted {
+            invite_id: accepted_invite.invite.id,
+            invited_by: accepted_invite.invite.invited_by.clone(),
+        };
         self.admit_member(
             &mut team_member,
             Membership::Invite(&accepted_invite),
             SeatBilling::of_membership(accepted_invite.seat_included),
             billing,
+            &join_method,
         )
         .await?;
 
@@ -2034,10 +2041,7 @@ where
             member_id: team_member.user_id.clone().into_owned(),
             teammate_ids,
             role: team_member.role,
-            join_method: TeamJoinMethod::InviteAccepted {
-                invite_id: accepted_invite.invite.id,
-                invited_by: accepted_invite.invite.invited_by,
-            },
+            join_method,
         }));
 
         Ok(team_member)

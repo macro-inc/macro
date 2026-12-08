@@ -1,10 +1,12 @@
 import { ViewSidebar } from '@app/components/view-shell';
 import { AgentSessionListItem } from '@app/features/agents-view/views/AgentSessionListItem';
+import { t } from '@app/lib/i18n';
 import { ChannelMutedIndicator } from '@channel/components/ChannelMutedIndicator';
 import { groupChatName, isNamedForPeople } from '@channel/group-chat-name';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
+import { getShownEmailFor } from '@core/user/displayName';
 import { Entity, MaybeEntityRow } from '@entity';
 import type { BaseListEntityProps } from '@entity/composed/list-entity/shared';
 import { unreadFilterFn } from '@entity/utils/filter';
@@ -18,6 +20,7 @@ import UserPlusIcon from '@icon/system/regular/user-plus.svg?component-solid';
 import { getDocumentCommentNotification } from '@notifications/document-comment-notification';
 import { getNotificationAgentSender } from '@notifications/notification-sender';
 import { getCalendarJoinRequestNotification } from '@notifications/row-notification';
+import { joinedMemberName } from '@notifications/team-member-joined';
 import type { UnifiedNotification } from '@notifications/types';
 import { getBotDisplayName } from '@queries/messages/message-sender';
 import { cn, pressHandlers } from '@ui';
@@ -53,6 +56,12 @@ export function HomeListEntity(props: HomeListEntityProps) {
   // A calendar event someone asked to join says who asked, like a comment.
   const joinRequestNotification = () =>
     getCalendarJoinRequestNotification(props.entity);
+  const teamJoin = () => {
+    const metadata = props.entity.notifications?.()?.[0]?.notification_metadata;
+    return metadata?.tag === 'team_member_joined'
+      ? metadata.content
+      : undefined;
+  };
   const unread = () => props.unread ?? unreadFilterFn(props.entity);
   // Resolved once: each read of a JSX prop would build the button again.
   const hoverAction = children(() => props.hoverAction);
@@ -92,7 +101,7 @@ export function HomeListEntity(props: HomeListEntityProps) {
                     <ChatTeardropIcon class="size-4" />
                   </ViewSidebar.Icon>
                 </Match>
-                <Match when={joinRequestNotification()}>
+                <Match when={teamJoin() || joinRequestNotification()}>
                   <ViewSidebar.Icon>
                     <UserPlusIcon class="size-4" />
                   </ViewSidebar.Icon>
@@ -114,6 +123,14 @@ export function HomeListEntity(props: HomeListEntityProps) {
                     </Show>
                   }
                 >
+                  <Match when={teamJoin()}>
+                    {(join) =>
+                      t('notificationsInbox.memberJoinedTeam', {
+                        member: joinedMemberName(join(), getShownEmailFor),
+                        team: join().teamName,
+                      })
+                    }
+                  </Match>
                   <Match when={threadEntity()}>
                     {(thread) => (
                       <HomeThreadTitle

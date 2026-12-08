@@ -8,6 +8,7 @@ import { messageKeys } from '@queries/messages/keys';
 import { invalidateEntityNotifications } from '@queries/notification/user-notifications';
 import { refreshEmailFollowup } from '@queries/reminders/email-refresh';
 import { teamKeys } from '@queries/team/keys';
+import { invalidateTeam } from '@queries/team/teams';
 import { onCleanup } from 'solid-js';
 import { match, P } from 'ts-pattern';
 import { invalidateAgentAccessStates } from '../passwords/queries/agent-requests';
@@ -165,6 +166,9 @@ export function handleNotificationUpdate(notification: UnifiedNotification) {
         ),
         'notifications'
       );
+    })
+    .with({ tag: 'team_member_joined' }, ({ content }) => {
+      fireAndForget(invalidateTeam(content.teamId), 'notifications');
     })
     .with({ tag: 'invite_to_team' }, () => {
       queryClient.invalidateQueries({

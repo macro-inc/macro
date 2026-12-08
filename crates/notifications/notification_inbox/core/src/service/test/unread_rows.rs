@@ -324,3 +324,94 @@ async fn a_count_that_falls_back_under_enough_counts_everything_again() {
     assert!(!unread.groups.contains_key(&counted));
     assert_eq!(*harness.source.unread_reads.lock().unwrap(), 2);
 }
+
+#[tokio::test]
+async fn team_joins_stack_and_a_new_join_reopens_the_completed_row() {
+    let team_id = 0x7EA;
+    let team = entity(EntityType::Team, team_id);
+    let joined = |id: u128, minute| {
+        notification(
+            id,
+            team.clone(),
+            "team_member_joined",
+            json!({
+                "teamId": uuid(team_id),
+                "teamName": "Engineering",
+                "memberId": format!("macro|member-{id}@example.com"),
+                "memberName": null,
+                "joinMethod": "inviteAccepted",
+            }),
+            minute,
+            NotificationState::Unseen,
+        )
+    };
+    let harness = harness(
+        vec![candidate("team", team.clone(), Some(54), None)],
+        (1..=54).map(|id| joined(u128::from(id), id)).collect(),
+    );
+    let scope = InboxScope {
+        row_types: vec![InboxRowType::TeamMemberJoined],
+        ..Default::default()
+    };
+    let page = harness
+        .service
+        .page(viewer(), query(scope.row_types.clone()))
+        .await
+        .unwrap();
+    assert_eq!(page.entries.len(), 1);
+    let [stack] = page.entries[0].rows.as_slice() else {
+        panic!("a team's joins should make one row");
+    };
+    assert_eq!(stack.notifications.len(), 54);
+    assert_eq!(stack.notifications[0].notification_id, uuid(54));
+
+    let single = harness
+        .service
+        .mark_notification_done(viewer(), scope.clone(), stack.id.clone(), uuid(53))
+        .await
+        .unwrap();
+    assert_eq!(single.receipt.notification_ids, vec![uuid(53)]);
+
+    let done = harness
+        .service
+        .mark_done(
+            viewer(),
+            vec![InboxRowTarget {
+                id: stack.id.clone(),
+                revision: Some(stack.revision()),
+            }],
+        )
+        .await
+        .unwrap();
+    assert_eq!(done.receipt.notification_ids.len(), 53);
+    assert!(
+        harness
+            .service
+            .page(viewer(), query(scope.row_types.clone()))
+            .await
+            .unwrap()
+            .entries
+            .is_empty()
+    );
+
+    harness
+        .notifications
+        .by_entity
+        .lock()
+        .unwrap()
+        .get_mut(&team)
+        .unwrap()
+        .push(joined(55, 55));
+    let changes = harness
+        .service
+        .recompute(viewer(), scope, vec![key(team)])
+        .await
+        .unwrap();
+    let [InboxChange::Upserted(entry)] = changes.as_slice() else {
+        panic!("the new join should restore the team entry");
+    };
+    assert_eq!(entry.rows.len(), 1);
+    assert_eq!(entry.rows[0].id, stack.id);
+    assert!(entry.rows[0].unseen);
+    assert_eq!(ids(&entry.rows[0].notifications), vec![uuid(55)]);
+}

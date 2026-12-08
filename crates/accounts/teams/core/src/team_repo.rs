@@ -8,6 +8,7 @@ use entity_access_core::models::{
 use macro_user_id::{email::Email, lowercased::Lowercase, user_id::MacroUserIdStr};
 use team_id::TeamId;
 
+use crate::join_notification::TeamJoinNotification;
 use crate::model::{
     AcceptedTeamInvite, AddedTeamMember, CreateTeamError, DeleteTeamError, DueInviteReminder,
     InviteUsersToTeamError, JoinTeamByInviteLinkError, JoinTeamByInviteLinkOutcome,
@@ -24,6 +25,24 @@ use crate::owned_entity_cleanup::ClearedTeam;
 pub trait TeamRepository<Provider: stripe_provider::StripeTypes>:
     Clone + Send + Sync + 'static
 {
+    /// Persist an admission notification before crossing the personal-plan boundary.
+    fn record_member_join(
+        &self,
+        notification: &TeamJoinNotification,
+    ) -> impl Future<Output = Result<(), TeamError>> + Send;
+
+    /// Make the notification eligible after the personal-plan step succeeds.
+    fn confirm_member_join(
+        &self,
+        notification_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<(), TeamError>> + Send;
+
+    /// Discard a staged notification on the synchronous rollback path.
+    fn abandon_member_join(
+        &self,
+        notification_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<(), TeamError>> + Send;
+
     /// Whether the user's membership on the team is an included seat, one the
     /// team subscription never bills. False when the user is not a member.
     fn is_seat_included(

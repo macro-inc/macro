@@ -61,4 +61,6 @@ export default {
   inviteTeam: 'Invite your team',
   inviteAgents: 'Invite agents',
   teamActions: 'Team actions',
+  teamMembers: 'Team members',
+  teamUnavailable: 'This team is no longer available to your account.',
 };
