@@ -29,7 +29,7 @@ BEGIN
       CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS u(attnum, ord)
       JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = u.attnum
      WHERE c.conrelid = 'crm_email_consent'::regclass AND c.contype = 'p';
-    IF pk_cols <> 'team_id,link_id' THEN
+    IF pk_cols IS DISTINCT FROM 'team_id,link_id' THEN
         RAISE EXCEPTION 'crm_email_consent PK expected team_id,link_id, got %', pk_cols;
     END IF;
 
@@ -39,7 +39,7 @@ BEGIN
       CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS u(attnum, ord)
       JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = u.attnum
      WHERE c.conrelid = 'crm_email_backfill_outbox'::regclass AND c.contype = 'p';
-    IF pk_cols <> 'team_id,mailbox_link_id' THEN
+    IF pk_cols IS DISTINCT FROM 'team_id,mailbox_link_id' THEN
         RAISE EXCEPTION 'crm_email_backfill_outbox PK expected team_id,mailbox_link_id, got %', pk_cols;
     END IF;
 
@@ -49,7 +49,7 @@ BEGIN
       CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS u(attnum, ord)
       JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = u.attnum
      WHERE c.conrelid = 'crm_email_policy_work'::regclass AND c.contype = 'p';
-    IF pk_cols <> 'team_id,link_id' THEN
+    IF pk_cols IS DISTINCT FROM 'team_id,link_id' THEN
         RAISE EXCEPTION 'crm_email_policy_work PK expected team_id,link_id, got %', pk_cols;
     END IF;
 
@@ -59,7 +59,7 @@ BEGIN
       CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS u(attnum, ord)
       JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = u.attnum
      WHERE c.conrelid = 'crm_email_policy_previews'::regclass AND c.contype = 'p';
-    IF pk_cols <> 'team_id,link_id' THEN
+    IF pk_cols IS DISTINCT FROM 'team_id,link_id' THEN
         RAISE EXCEPTION 'crm_email_policy_previews PK expected team_id,link_id, got %', pk_cols;
     END IF;
 
@@ -141,5 +141,25 @@ BEGIN
     DELETE FROM macro_user_links WHERE link_id = l_shared1 AND child_macro_id = shared_macro;
     IF crm_email_thread_allowed(team1, t_shared1) THEN
         RAISE EXCEPTION 'shared inbox after last team delegate detaches must not be allowed';
+    END IF;
+
+    -- 6. Deleting the last delegate from team_user revokes shared consent atomically,
+    --    marks orphan_teardown_pending = TRUE, and writes a withdrawn audit row.
+    INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id)
+    VALUES (u2, shared_macro, l_shared1);
+    DELETE FROM team_user WHERE team_id = team1 AND user_id = u2;
+    IF NOT EXISTS (
+        SELECT 1 FROM crm_email_consent
+         WHERE team_id = team1 AND link_id = l_shared1 AND owner_kind = 'shared'
+           AND NOT enabled AND NOT selected_enabled AND orphan_teardown_pending
+    ) THEN
+        RAISE EXCEPTION 'deleting last delegate from team_user must revoke shared consent and mark orphan_teardown_pending';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM crm_email_policy_audit
+         WHERE team_id = team1 AND link_id = l_shared1 AND owner_kind = 'shared'
+           AND action = 'withdrawn' AND actor_kind = 'system' AND actor_user_id = u2
+    ) THEN
+        RAISE EXCEPTION 'deleting last delegate from team_user must record system withdrawn audit event';
     END IF;
 END $$;

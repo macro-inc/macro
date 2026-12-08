@@ -48,6 +48,8 @@ SELECT EXISTS (
           SELECT 1 FROM email_links own
           WHERE own.macro_id = l.macro_id
             AND own.deleting_at IS NULL
+            AND own.disconnect_requested_at IS NULL
+            AND NOT own.needs_reauth
             AND (
                 lower(own.email_address) = $3
                 OR (

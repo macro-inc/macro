@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_email_consent\n               SET orphan_teardown_pending = FALSE\n               WHERE team_id = $1 AND link_id = $2\n                 AND owner_kind = 'shared' AND orphan_teardown_pending\n                 AND NOT enabled AND NOT selected_enabled",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f44829d4876568426f2777112a8b03d1293002b0420f48ee97898c12b4d4990d"
+}

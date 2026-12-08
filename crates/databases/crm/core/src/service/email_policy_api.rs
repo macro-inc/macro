@@ -424,7 +424,17 @@ where
         link_id: Option<Uuid>,
         revision: i64,
     ) -> Result<Option<EmailPolicyRevision>, CrmError> {
-        let resolved = self.resolve_policy_mailbox(access, link_id).await?;
+        let mut resolved = self.resolve_policy_mailbox(access, link_id).await?;
+        if resolved.scope.link_id.is_none() {
+            let Some(primary) = self
+                .companies_repository
+                .resolve_email_mailbox(access.team_id(), &resolved.scope.owner_id, None)
+                .await?
+            else {
+                return Ok(None);
+            };
+            resolved.scope.link_id = Some(primary.link_id);
+        }
         self.companies_repository
             .email_rule_revision_scoped(access.team_id(), &resolved.scope, revision)
             .await

@@ -359,6 +359,78 @@ impl CompaniesRepositoryImpl {
         })
     }
 
+    /// Revoke any enrolled promoted shared inbox whose last team delegate just
+    /// detached from `link`, recording the system withdrawal audit inside the
+    /// caller's existing detach transaction so delegate removal and consent
+    /// withdrawal stay atomic and owned by the CRM crate.
+    ///
+    /// Deliberately does not lock `crm_email_backfill_outbox`,
+    /// `crm_email_policy_work`, or `crm_email_policy_previews`: callers hold
+    /// `email_links FOR UPDATE` here, and outbox/history/preview workers recheck
+    /// consent and live delegates. Also preserves `orphan_teardown_pending`
+    /// untouched (detach alone keeps records available for admin removal, while
+    /// an earlier team departure keeps its pending teardown marker).
+    pub async fn revoke_orphaned_shared_consent_for_detached_link(
+        conn: &mut PgConnection,
+        link: Uuid,
+        actor_macro_id: &str,
+    ) -> Result<(), sqlx::Error> {
+        let orphaned = sqlx::query!(
+            r#"UPDATE crm_email_consent c
+               SET enabled = FALSE, selected_enabled = FALSE, updated_at = now()
+               WHERE c.link_id = $1
+                 AND c.owner_kind = 'shared'
+                 AND (c.enabled OR c.selected_enabled)
+                 AND NOT EXISTS (
+                     SELECT 1
+                     FROM (
+                         SELECT primary_macro_id
+                         FROM macro_user_links
+                         WHERE link_id = c.link_id AND child_macro_id = c.user_id
+                         OFFSET 0
+                     ) mul
+                     JOIN LATERAL (
+                         SELECT 1
+                         FROM team_user tu
+                         WHERE tu.user_id = mul.primary_macro_id
+                           AND tu.team_id = c.team_id
+                         OFFSET 0
+                     ) tu ON TRUE
+                 )
+               RETURNING c.team_id, c.user_id, c.link_id, c.consent_incarnation,
+                         c.policy_version, c.mode, c.active_rule_revision"#,
+            link
+        )
+        .fetch_all(&mut *conn)
+        .await?;
+        for row in orphaned {
+            let details = serde_json::json!({
+                "mode": row.mode,
+                "enabled": false,
+                "reason": "last_delegate_detached"
+            });
+            sqlx::query!(
+                r#"INSERT INTO crm_email_policy_audit
+                       (team_id, user_id, owner_kind, actor_user_id, event_id, link_id,
+                        consent_incarnation, policy_version, action, actor_kind,
+                        previous_revision, next_revision, details)
+                   VALUES ($1, $2, 'shared', $3, $4, $5, $6, $7, 'withdrawn', 'system', $8, $8, $9)"#,
+                row.team_id,
+                row.user_id,
+                actor_macro_id,
+                Uuid::now_v7(),
+                row.link_id,
+                row.consent_incarnation,
+                row.policy_version,
+                row.active_rule_revision,
+                details
+            )
+            .execute(&mut *conn)
+            .await?;
+        }
+        Ok(())
+    }
+
     // Persist only W3C context, never request data, across the outbox hop.
     pub(super) fn current_traceparent() -> Option<String> {
         let context = tracing::Span::current().context();
@@ -558,11 +630,12 @@ impl CompaniesRepositoryImpl {
         let check_own_domain = email
             .split_once('@')
             .is_some_and(|(_, domain)| !is_personal_email_domain(domain));
-        // Preserve mailbox -> owner/membership -> consent -> domain/entity lock order.
-        // Lifecycle writers own the mailbox before revoking consent and do
-        // not acquire the team privacy lock.
+        // Preserve global team_user -> email_links -> crm_email_consent lock
+        // order so population cannot deadlock with team_user deletion or
+        // mailbox detach, while holding a live member/delegate team_user lock
+        // and mailbox lock through the CRM write.
         let Some(owner_macro_id) = sqlx::query_scalar!(
-            "SELECT macro_id FROM email_links WHERE id = $1 AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth FOR SHARE",
+            "SELECT macro_id FROM email_links WHERE id = $1 AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth",
             link
         )
         .fetch_optional(&mut *conn)
@@ -580,19 +653,20 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?
         .is_some();
-        let owner_kind = if member_locked {
-            "member"
+        let (owner_kind, locked_delegate) = if member_locked {
+            ("member", None)
         } else {
-            let shared_locked = sqlx::query_scalar!(
-                r#"SELECT p.macro_id FROM promoted_shared_mailboxes p
+            let Some(delegate_user_id) = sqlx::query_scalar!(
+                r#"SELECT tu.user_id
+                   FROM promoted_shared_mailboxes p
+                   JOIN macro_user_links mul
+                     ON mul.link_id = $3 AND mul.child_macro_id = p.macro_id
+                   JOIN team_user tu
+                     ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
                    WHERE p.macro_id = $2
-                     AND EXISTS (
-                         SELECT 1 FROM macro_user_links mul
-                         JOIN team_user tu
-                           ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
-                         WHERE mul.link_id = $3 AND mul.child_macro_id = p.macro_id
-                     )
-                   FOR KEY SHARE OF p"#,
+                   ORDER BY tu.user_id
+                   LIMIT 1
+                   FOR KEY SHARE OF tu, p"#,
                 team,
                 owner_macro_id,
                 link
@@ -600,12 +674,35 @@ impl CompaniesRepositoryImpl {
             .fetch_optional(&mut *conn)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?
-            .is_some();
-            if !shared_locked {
+            else {
                 return Ok(false);
-            }
-            "shared"
+            };
+            ("shared", Some(delegate_user_id))
         };
+        let link_still_live = sqlx::query_scalar!(
+            r#"SELECT id FROM email_links
+               WHERE id = $1 AND macro_id = $2
+                 AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth
+                 AND (
+                     $3::text IS NULL
+                     OR EXISTS (
+                         SELECT 1 FROM macro_user_links mul
+                         WHERE mul.link_id = $1 AND mul.child_macro_id = $2
+                           AND mul.primary_macro_id = $3
+                     )
+                 )
+               FOR SHARE"#,
+            link,
+            owner_macro_id,
+            locked_delegate
+        )
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?
+        .is_some();
+        if !link_still_live {
+            return Ok(false);
+        }
         // Consent can change while waiting for the mailbox guard; use a new
         // statement snapshot, including the queued worker's exact generation.
         let (check_authority, incarnation, version) = match authority {
@@ -632,6 +729,8 @@ impl CompaniesRepositoryImpl {
                      SELECT 1 FROM email_links own
                      WHERE own.macro_id = $3
                        AND own.deleting_at IS NULL
+                       AND own.disconnect_requested_at IS NULL
+                       AND NOT own.needs_reauth
                        AND (
                            lower(own.email_address) = $5
                            OR (
@@ -691,6 +790,10 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         let mut tx = self
             .pool
             .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
@@ -900,12 +1003,13 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         sqlx::query_as!(
             EmailContributionMailbox,
             r#"SELECT l.id AS link_id, l.email_address FROM crm_email_consent c
-               JOIN email_links l ON l.id = c.link_id AND l.macro_id = c.user_id AND l.deleting_at IS NULL
+               JOIN email_links l
+                 ON l.id = c.link_id AND l.macro_id = c.user_id
+                AND l.is_primary AND l.deleting_at IS NULL
                JOIN team_user tu ON tu.team_id = c.team_id AND tu.user_id = c.user_id
                WHERE c.team_id = $1 AND c.owner_kind = 'member'
                  AND c.member_user_id = $2 AND c.user_id = $2
                  AND (c.enabled OR c.selected_enabled)
-               ORDER BY l.is_primary DESC, l.id
                LIMIT 1"#,
             team,
             user
@@ -1227,11 +1331,12 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                 link_id,
             } => {
                 // Withdrawal is independent of the current connection state.
-                // Lock caller's team_user row BEFORE crm_email_consent to match
-                // the global team_user -> crm_email_consent lock order.
+                // Lock caller's team_user row FOR SHARE BEFORE crm_email_consent
+                // to match global team_user -> crm_email_consent lock order and
+                // block concurrent admin role demotion.
                 let caller_role = sqlx::query_scalar!(
                     r#"SELECT team_role IN ('admin', 'owner') AS "admin!"
-                       FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE"#,
+                       FROM team_user WHERE team_id = $1 AND user_id = $2 FOR SHARE"#,
                     team,
                     user
                 )
@@ -1340,6 +1445,18 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                 if !Self::team_exists(&mut tx, &team).await? {
                     return Err(CrmError::CrmDisabledForTeam);
                 }
+                // Preserve global team_user -> email_links -> crm_email_consent
+                // lock order and hold FOR SHARE on team_user so a concurrent
+                // role demotion or departure cannot race with admission.
+                let caller_is_admin = sqlx::query_scalar!(
+                    r#"SELECT team_role IN ('admin', 'owner') AS "admin!"
+                       FROM team_user WHERE team_id = $1 AND user_id = $2 FOR SHARE"#,
+                    team,
+                    user
+                )
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
                 // Serialize admission with mailbox lifecycle changes. Those
                 // writers hold the mailbox row before revoking consent; do not
                 // acquire this lock after touching the consent row.
@@ -1363,15 +1480,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                     if !link_row.is_primary && !options.allow_multi_inbox {
                         return Err(CrmError::MultiInboxUnavailable);
                     }
-                    let member_locked = sqlx::query_scalar!(
-                        "SELECT user_id FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE",
-                        team,
-                        user
-                    )
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                    if member_locked.is_none() {
+                    if caller_is_admin.is_none() {
                         return Err(CrmError::InvalidRequest(
                             "review your connected mailbox before contributing to CRM".into(),
                         ));
@@ -1441,19 +1550,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                             "review your connected mailbox before contributing to CRM".into(),
                         ));
                     }
-                    if !options.caller_is_admin {
-                        return Err(CrmError::SettingsAdminRequired);
-                    }
-                    let actor_is_admin = sqlx::query_scalar!(
-                        r#"SELECT team_role IN ('admin', 'owner') AS "admin!"
-                           FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE"#,
-                        team,
-                        user
-                    )
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                    if actor_is_admin != Some(true) {
+                    if !options.caller_is_admin || caller_is_admin != Some(true) {
                         return Err(CrmError::SettingsAdminRequired);
                     }
                     let delegate = sqlx::query_scalar!(
@@ -1482,7 +1579,8 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                     )
                     .await?;
                     sqlx::query!(
-                        r#"UPDATE crm_email_consent SET enabled = TRUE, updated_at = now()
+                        r#"UPDATE crm_email_consent
+                           SET enabled = TRUE, orphan_teardown_pending = FALSE, updated_at = now()
                            WHERE team_id = $1 AND link_id = $2 AND user_id = $3 AND owner_kind = 'shared'"#,
                         team,
                         link_id,

@@ -45,6 +45,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   services deploy. Keep sync bits/union readers for contact-address vetoes.
   Mailbox cleanup retains archives whatever their sync bit; only an
   admin-authorized removal may take archived records.
-- Eight `crm_email_*` tables derive `member_user_id`/`shared_macro_id` FKs;
-  consent/work/previews/outbox key by `(team_id, link_id)`/`mailbox_link_id`
-  (`multi_inbox`). `crm_contact_sources.team_id` is trigger-derived.
+- Eight `crm_email_*` tables derive `member_user_id`/`shared_macro_id` FKs (keep
+  ownership checks); 4 PKs key by link, keep outbox triggers till Step 4.
+  `crm_contact_sources.team_id` is trigger-derived (`multi_inbox`).

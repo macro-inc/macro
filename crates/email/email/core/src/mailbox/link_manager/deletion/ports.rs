@@ -80,18 +80,10 @@ pub trait LinkDeletionCrm: Send + Sync + 'static {
     /// and teams holding source rows from `link`).
     fn get_team_ids_for_link(
         &self,
-        _link: &Uuid,
+        link: &Uuid,
         owner: &str,
-        _active_only: bool,
-    ) -> impl Future<Output = Result<Vec<Uuid>, CrmError>> + Send {
-        async move {
-            Ok(self
-                .get_team_id_for_user(owner)
-                .await?
-                .into_iter()
-                .collect())
-        }
-    }
+        active_only: bool,
+    ) -> impl Future<Output = Result<Vec<Uuid>, CrmError>> + Send;
     /// Remove only this link's contributions within that team.
     fn depopulate_link_in_team(
         &self,

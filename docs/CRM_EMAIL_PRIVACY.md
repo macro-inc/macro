@@ -474,7 +474,13 @@ with `owner_kind` (`member` | `shared`) and stored generated columns
 foreign keys to `team(id)`, `team_user(user_id, team_id)`, and
 `promoted_shared_mailboxes(macro_id)`. `crm_email_policy_audit` records the
 acting admin in `actor_user_id`, and `crm_email_policy_source_events` pages
-team-level events in `(team_id, link_id)` key order via `after_link_id`.
+team-level events in `(user_id, link_id)` key order via `crm_email_consent_team_user_link_idx`
+(keeping `after_user_id` cursor-compatible with Step 2a workers during the
+flag-off rolling deploy). Rollback floor: once `enable-crm-multi-inbox` has
+allowed secondary consent rows to be created, rolling back requires a
+mailbox-aware binary (disabling the flag blocks new multi-inbox writes without
+deleting existing secondary rows, which Step 2a's scalar `(team_id, user_id)`
+observer subquery cannot read).
 
 Enrollment and policy authoring for secondary mailboxes and promoted shared
 inboxes sit behind the default-off `enable-crm-multi-inbox` feature flag:
@@ -489,8 +495,10 @@ inboxes sit behind the default-off `enable-crm-multi-inbox` feature flag:
   team admin or owner who is also connected to the mailbox via
   `macro_user_links` while `enable-crm-multi-inbox` is enabled. Any team admin
   or owner (whether connected or not, and even with the flag off) can inspect
-  and stop an enrolled shared inbox. Stale disabled pre-promotion `'member'`
-  slots on `(team_id, link_id)` are cleared before enrolling `'shared'`.
+  and stop an enrolled shared inbox. Unconnected non-admin members see no
+  enrolled shared inboxes in settings or scoped consent checks. Stale disabled
+  pre-promotion `'member'` slots on `(team_id, link_id)` are cleared before
+  enrolling `'shared'`.
 - **Own-address and own-domain isolation:** Population admission and write-time
   authority checks exclude every live address owned by the mailbox owner (even
   on personal providers) and every non-personal domain of the owner's primary
@@ -505,14 +513,16 @@ inboxes sit behind the default-off `enable-crm-multi-inbox` feature flag:
   shared inboxes with active `'shared'` consent and at least one live
   `macro_user_links` delegate in the team. Conversation deduplication collapses
   shared-inbox copies with a viewer's own copy, preferring the viewer's copy.
-  When the last team delegate leaves the team (`crm_user_delete`), the orphaned
-  team's `'shared'` consent is immediately revoked, its policy work is cleared,
-  and its team CRM sources are torn down. When the last team delegate detaches
-  their own connection to a still-active shared inbox (`mailbox_pg/lifecycle`),
-  the orphaned team's `'shared'` consent is immediately revoked and audited (so
-  reads, thread access, population, and outbox publication stop without
-  inverting lock order or waiting on SQS publishes), while any previously added
-  records remain removable by team admins under Shared mailboxes.
+  When the last team delegate leaves the team, the `AFTER DELETE ON team_user`
+  trigger atomically revokes the orphaned team's `'shared'` consent, records a
+  system `withdrawn` audit event, and sets `orphan_teardown_pending = TRUE` so
+  `crm_user_delete` clears policy work and retries `depopulate_link_in_team`
+  until teardown succeeds (even if the enqueue initially failed or the user
+  detached before the worker ran). When the last team delegate detaches their
+  own connection while still on the team (`mailbox_pg/lifecycle` via CRM's
+  detach helper), the orphaned team's `'shared'` consent is immediately revoked
+  and audited without setting `orphan_teardown_pending`, so any previously
+  added records remain removable by team admins under Shared mailboxes.
 
 The initial rollout is internal only. It depends on the full cache retirement and
 generation contract, including a store build for native clients. Older installed

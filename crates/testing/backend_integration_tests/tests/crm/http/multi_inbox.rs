@@ -313,6 +313,43 @@ async fn secondary_mailbox_rollout_consent_policy_preview_domains_and_stop(
         StatusCode::FORBIDDEN
     );
 
+    // Flag ON control: secondary preview creation succeeds for secondary_link.
+    multi_inbox.store(true, Ordering::SeqCst);
+    let (status, preview_created) = send(
+        &app,
+        "owner",
+        Method::POST,
+        &format!("/crm/email-privacy/policy/preview?link_id={secondary_link}"),
+        Some(json!({
+            "link_id": secondary_link,
+            "if_policy": initial_token,
+            "rules": { "schema_version": 1, "include": [{ "kind": "domain", "domain": "partner.example" }] }
+        })),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "flag-on secondary preview: {preview_created}"
+    );
+    let preview_id = Uuid::parse_str(
+        preview_created["preview_id"]
+            .as_str()
+            .expect("preview_id in response"),
+    )?;
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT preview_id FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2",
+            team,
+            secondary_link
+        )
+        .fetch_one(&pool)
+        .await?,
+        preview_id,
+        "flag-on preview must be persisted under secondary_link"
+    );
+    multi_inbox.store(false, Ordering::SeqCst);
+
     // Primary still enables normally while flag is OFF.
     assert_eq!(
         send(
@@ -763,9 +800,23 @@ async fn promoted_shared_inbox_permissions_enrollment_policy_and_stop(
     .await;
     assert_eq!(member_consent["shared_link_ids"], json!([shared_link]));
 
-    // Scoped consent_only=true&link_id=<shared_link>:
-    // - non-connected non-admin member cannot probe whether the team enrolled it
+    // Scoped consent_only=true&link_id=<shared_link> and full /crm/email-privacy:
+    // - non-connected non-admin member learns nothing about the team's shared inbox enrollment
     // - non-connected admin and connected member both see enabled=true
+    let (status, other_full) = send(
+        &app,
+        "other_member",
+        Method::GET,
+        "/crm/email-privacy",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        other_full["shared_inboxes"].as_array().map(Vec::len),
+        Some(0),
+        "unconnected non-admin must not see enrolled shared inboxes in full settings: {other_full}"
+    );
     let (status, other_scoped) = send(
         &app,
         "other_member",
@@ -1016,51 +1067,54 @@ async fn omitting_link_id_without_healthy_primary_never_falls_back_to_secondary(
         StatusCode::OK
     );
 
-    // Remove the primary link so owner has no primary mailbox at all, and turn the flag OFF.
+    // Remove the primary link so owner has no primary mailbox at all, and check
+    // omitted-link_id primary-only defaults in BOTH flag-on and flag-off states.
     sqlx::query!("DELETE FROM email_links WHERE id = $1", primary_link)
         .execute(&pool)
         .await?;
-    multi_inbox.store(false, Ordering::SeqCst);
+    for flag_enabled in [true, false] {
+        multi_inbox.store(flag_enabled, Ordering::SeqCst);
 
-    // Omitting link_id on GET /policy must NOT resolve to the secondary consent row.
-    let (status, policy_view) = send(
-        &app,
-        "owner",
-        Method::GET,
-        "/crm/email-privacy/policy",
-        None,
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(
-        policy_view["link_id"].is_null(),
-        "default link resolution must stay primary-only: {policy_view}"
-    );
-    assert_eq!(policy_view["enabled"], false);
-
-    // Omitting link_id on set_consent=false must NOT withdraw the secondary mailbox.
-    assert_eq!(
-        send(
+        // Omitting link_id on GET /policy must NOT resolve to the secondary consent row.
+        let (status, policy_view) = send(
             &app,
             "owner",
-            Method::PUT,
-            "/crm/email-privacy",
-            Some(json!({"action": "set_consent", "enabled": false})),
+            Method::GET,
+            "/crm/email-privacy/policy",
+            None,
         )
-        .await
-        .0,
-        StatusCode::OK
-    );
-    assert!(
-        sqlx::query_scalar!(
-            "SELECT enabled FROM crm_email_consent WHERE team_id = $1 AND link_id = $2",
-            team,
-            secondary_link
-        )
-        .fetch_one(&pool)
-        .await?,
-        "legacy link_id=None withdraw must leave secondary mailbox untouched"
-    );
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(
+            policy_view["link_id"].is_null(),
+            "default link resolution must stay primary-only (flag={flag_enabled}): {policy_view}"
+        );
+        assert_eq!(policy_view["enabled"], false);
+
+        // Omitting link_id on set_consent=false must NOT withdraw the secondary mailbox.
+        assert_eq!(
+            send(
+                &app,
+                "owner",
+                Method::PUT,
+                "/crm/email-privacy",
+                Some(json!({"action": "set_consent", "enabled": false})),
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+        assert!(
+            sqlx::query_scalar!(
+                "SELECT enabled FROM crm_email_consent WHERE team_id = $1 AND link_id = $2",
+                team,
+                secondary_link
+            )
+            .fetch_one(&pool)
+            .await?,
+            "legacy link_id=None withdraw must leave secondary mailbox untouched (flag={flag_enabled})"
+        );
+    }
 
     Ok(())
 }

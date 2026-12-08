@@ -118,13 +118,13 @@ impl EmailPolicyAuthoringTransaction for PgEmailPolicyTransaction {
                     self.team,self.user,self.state.link_id
                 ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
                 sqlx::query!(
-                    "UPDATE crm_email_consent SET mode='selected',selected_enabled=TRUE,active_rule_revision=$3 WHERE team_id=$1 AND link_id=$4 AND user_id=$2",
+                    "UPDATE crm_email_consent SET mode='selected',selected_enabled=TRUE,active_rule_revision=$3,orphan_teardown_pending=FALSE WHERE team_id=$1 AND link_id=$4 AND user_id=$2",
                     self.team,self.user,revision,self.state.link_id
                 ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
             }
             EmailPolicyChange::EnableAll {} => {
                 sqlx::query!(
-                    "UPDATE crm_email_consent SET mode='all',enabled=TRUE,selected_enabled=FALSE,active_rule_revision=NULL WHERE team_id=$1 AND link_id=$3 AND user_id=$2",
+                    "UPDATE crm_email_consent SET mode='all',enabled=TRUE,selected_enabled=FALSE,active_rule_revision=NULL,orphan_teardown_pending=FALSE WHERE team_id=$1 AND link_id=$3 AND user_id=$2",
                     self.team,self.user,self.state.link_id
                 ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
             }

@@ -222,16 +222,19 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
         let token = serde_json::to_value(&input.if_policy)
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let preview_id = Uuid::now_v7();
-        if scope.owner_kind == crm_core::email_privacy::EmailConsentOwnerKind::Shared {
-            sqlx::query!(
-                "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2 AND owner_kind = 'member'",
-                team,
-                link
-            )
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        }
+        // Clear any leftover preview row from a previous owner of this link
+        // (e.g. mailbox promotion or re-home to another member) while keeping
+        // the existing compare-and-set / rate-limit semantics for the same owner.
+        sqlx::query!(
+            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2 AND (user_id <> $3 OR owner_kind <> $4)",
+            team,
+            link,
+            scope.owner_id,
+            scope.owner_kind.as_db_str()
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
             r#"INSERT INTO crm_email_policy_previews
                (team_id,user_id,owner_kind,link_id,preview_id,context_id,consent_incarnation,policy_version,
@@ -333,9 +336,14 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         } else {
             sqlx::query!(
-                r#"UPDATE crm_email_policy_previews SET status='cancelled'
-                   WHERE team_id=$1 AND member_user_id=$2 AND user_id=$2 AND preview_id=$3
-                     AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2)"#,
+                r#"UPDATE crm_email_policy_previews p SET status='cancelled'
+                   WHERE p.team_id=$1 AND p.member_user_id=$2 AND p.user_id=$2 AND p.preview_id=$3
+                     AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2)
+                     AND EXISTS(
+                         SELECT 1 FROM email_links l
+                         WHERE l.id = p.link_id AND l.macro_id = $2
+                           AND l.is_primary AND l.deleting_at IS NULL
+                     )"#,
                 team,
                 scope.owner_id,
                 preview_id

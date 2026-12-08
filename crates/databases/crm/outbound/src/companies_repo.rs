@@ -2062,6 +2062,21 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
+        // Clear any pending orphan-teardown marker only after teardown commits,
+        // outside the company-locked transaction to preserve lock ordering.
+        sqlx::query!(
+            r#"UPDATE crm_email_consent
+               SET orphan_teardown_pending = FALSE
+               WHERE team_id = $1 AND link_id = $2
+                 AND owner_kind = 'shared' AND orphan_teardown_pending
+                 AND NOT enabled AND NOT selected_enabled"#,
+            team_id,
+            link_id,
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
         Ok(())
     }
 
@@ -2816,9 +2831,9 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))
         } else {
             // Every team that ever received CRM sources from this link retains
-            // either its team_user membership or its crm_email_consent row
-            // (disabled rows are preserved until team/member/link deletion),
-            // keeping teardown/cleanup O(teams-for-link) via crm_email_consent_link_idx.
+            // its team_user membership, its crm_email_consent row, or its
+            // crm_contact_sources rows (e.g. if a member departed before mailbox
+            // purge and their membership/consent cascaded first).
             sqlx::query_scalar!(
                 r#"
                 SELECT team_id AS "team_id!" FROM (
@@ -2827,6 +2842,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     SELECT c.team_id
                     FROM crm_email_consent c
                     WHERE c.link_id = $1
+                    UNION
+                    SELECT s.team_id
+                    FROM crm_contact_sources s
+                    WHERE s.link_id = $1 AND s.team_id IS NOT NULL
                 ) teams
                 ORDER BY team_id
                 "#,
@@ -2867,7 +2886,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                      AND (enabled OR selected_enabled)
                )
                UPDATE crm_email_consent c
-               SET enabled = FALSE, selected_enabled = FALSE, updated_at = now()
+               SET enabled = FALSE,
+                   selected_enabled = FALSE,
+                   orphan_teardown_pending = TRUE,
+                   updated_at = now()
                FROM active_shared s
                WHERE c.team_id = s.team_id AND c.link_id = s.link_id
                  AND NOT EXISTS (
@@ -2892,8 +2914,20 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         .fetch_all(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        if !revoked.is_empty() {
-            let link_ids: Vec<Uuid> = revoked.iter().map(|r| r.link_id).collect();
+        let pending_links = sqlx::query_scalar!(
+            r#"SELECT link_id
+               FROM crm_email_consent
+               WHERE team_id = $1
+                 AND owner_kind = 'shared'
+                 AND orphan_teardown_pending
+                 AND NOT enabled AND NOT selected_enabled
+               ORDER BY link_id"#,
+            team_id,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if !pending_links.is_empty() {
             // Match email_privacy.rs lock order (previews -> work) and avoid
             // blocking on outbox.rs row locks held across SQS publishes; the
             // outbox publisher rechecks live delegates and discards disabled rows.
@@ -2901,11 +2935,13 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             sqlx::query!(
                 "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = ANY($2)",
                 team_id,
-                &link_ids,
+                &pending_links,
             )
             .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        }
+        if !revoked.is_empty() {
             let action =
                 serde_json::to_value(crm_core::email_rules::EmailPolicyAuditAction::Withdrawn)
                     .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -2937,7 +2973,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        Ok(revoked.into_iter().map(|r| r.link_id).collect())
+        Ok(pending_links)
     }
 
     #[tracing::instrument(skip(self), err)]

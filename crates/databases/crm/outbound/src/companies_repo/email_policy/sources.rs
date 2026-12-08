@@ -65,24 +65,36 @@ impl EmailPolicySourceTransaction for PgEmailPolicySourceTransaction {
             .fetch_all(&mut *self.tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into())),
-            // Page every consent mailbox in (team_id, link_id) primary-key order so
-            // multi-inbox members and promoted shared inboxes are all visited.
+            // Page every consent mailbox in (user_id, link_id) order via
+            // crm_email_consent_team_user_link_idx so multi-inbox members and
+            // promoted shared inboxes are all visited, while remaining cursor-
+            // compatible with Step 2a workers (user_id-only cursor) during the
+            // flag-off rolling deploy where each user holds at most one row.
             // Revision 1 is only a cursor placeholder for legacy rows;
             // source_candidates rechecks the stored active_rule_revision.
-            EmailPolicySourceKind::Team => sqlx::query_as!(
-                EmailPolicySourceReference,
-                r#"SELECT user_id, COALESCE(active_rule_revision, 1) AS "revision!",
-                          link_id AS "link_id?"
-                   FROM crm_email_consent
-                   WHERE team_id = $1
-                     AND link_id > COALESCE($2, '00000000-0000-0000-0000-000000000000'::uuid)
-                   ORDER BY link_id LIMIT 100"#,
-                self.event.team_id,
-                after_link
-            )
-            .fetch_all(&mut *self.tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into())),
+            EmailPolicySourceKind::Team => {
+                let after_user = self.event.after.as_ref().map(|c| c.user_id.as_str());
+                sqlx::query_as!(
+                    EmailPolicySourceReference,
+                    r#"SELECT user_id, COALESCE(active_rule_revision, 1) AS "revision!",
+                              link_id AS "link_id?"
+                       FROM crm_email_consent
+                       WHERE team_id = $1
+                         AND (
+                             $2::text IS NULL
+                             OR ($3::uuid IS NULL AND user_id > $2)
+                             OR ($3::uuid IS NOT NULL AND (user_id, link_id) > ($2, $3))
+                         )
+                       ORDER BY user_id, link_id
+                       LIMIT 100"#,
+                    self.event.team_id,
+                    after_user,
+                    after_link
+                )
+                .fetch_all(&mut *self.tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))
+            }
             EmailPolicySourceKind::Company => sqlx::query_as!(
                 EmailPolicySourceReference,
                 r#"SELECT user_id, revision, NULL::uuid AS "link_id" FROM crm_email_rule_companies
@@ -111,7 +123,11 @@ impl EmailPolicySourceTransaction for PgEmailPolicySourceTransaction {
                        SET after_user_id = $2, after_revision = $3, after_link_id = $4
                        WHERE event_id = $1
                          AND $4::uuid IS NOT NULL
-                         AND (after_link_id IS NULL OR after_link_id < $4)"#,
+                         AND (
+                             after_user_id IS NULL
+                             OR (after_user_id, COALESCE(after_link_id, '00000000-0000-0000-0000-000000000000'::uuid))
+                                < ($2, $4)
+                         )"#,
                     self.event.event_id,
                     after.user_id,
                     after.revision,

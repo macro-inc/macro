@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT link_id\n               FROM crm_email_consent\n               WHERE team_id = $1\n                 AND owner_kind = 'shared'\n                 AND orphan_teardown_pending\n                 AND NOT enabled AND NOT selected_enabled\n               ORDER BY link_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3dd3b30523e3cc32ca7c53ef0671292eadf392b250b657697e15902e4297d0a1"
+}

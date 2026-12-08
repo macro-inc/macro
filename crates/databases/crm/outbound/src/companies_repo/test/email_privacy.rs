@@ -976,13 +976,14 @@ async fn replacing_primary_link_keeps_independent_per_mailbox_slots_after_pk_swa
     let ver = tx.state().generation.policy_version;
     tx.commit().await?;
 
+    let l1_work = Uuid::now_v7();
     sqlx::query!(
         r#"INSERT INTO crm_email_policy_work
            (team_id, user_id, work_id, link_id, consent_incarnation, policy_version)
            VALUES ($1, $2, $3, $4, $5, $6)"#,
         team,
         OWNER,
-        Uuid::now_v7(),
+        l1_work,
         l1,
         inc,
         ver
@@ -1085,34 +1086,60 @@ async fn replacing_primary_link_keeps_independent_per_mailbox_slots_after_pk_swa
         .open_email_policy_authoring(team, OWNER, &current_token, false)
         .await?
         .expect("authoring tx");
+    let l2_preview = Uuid::now_v7();
+    let l2_work = Uuid::now_v7();
     tx.start_preview(
-        Uuid::now_v7(),
+        l2_preview,
         Uuid::now_v7(),
         &rules,
         Utc::now() + Duration::minutes(5),
     )
     .await?;
-    tx.request_work(Uuid::now_v7(), None).await?;
+    tx.request_work(l2_work, None).await?;
     tx.commit().await?;
     assert_eq!(
         sqlx::query_scalar!(
-            "SELECT COUNT(*) FROM crm_email_policy_previews WHERE team_id = $1 AND user_id = $2",
+            "SELECT preview_id FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2",
             team,
-            OWNER
+            l1
         )
         .fetch_one(&pool)
         .await?,
-        Some(2)
+        l1_preview,
+        "L1 preview slot must remain untouched"
     );
     assert_eq!(
         sqlx::query_scalar!(
-            "SELECT COUNT(*) FROM crm_email_policy_work WHERE team_id = $1 AND user_id = $2",
+            "SELECT preview_id FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2",
             team,
-            OWNER
+            l2
         )
         .fetch_one(&pool)
         .await?,
-        Some(2)
+        l2_preview,
+        "L2 preview slot must record the new preview ID"
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT work_id FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2",
+            team,
+            l1
+        )
+        .fetch_one(&pool)
+        .await?,
+        l1_work,
+        "L1 work slot must remain untouched"
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT work_id FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2",
+            team,
+            l2
+        )
+        .fetch_one(&pool)
+        .await?,
+        l2_work,
+        "L2 work slot must record the new work ID"
     );
     Ok(())
 }
@@ -1202,6 +1229,9 @@ async fn get_team_ids_for_link_and_revoke_orphaned_shared_inboxes_cover_active_h
     )
     .execute(&pool)
     .await?;
+    // Deleting OWNER from team_a atomically revokes team_a's shared consent
+    // and marks orphan_teardown_pending = TRUE inside the team_user deletion
+    // transaction, leaving team_b enabled.
     sqlx::query!(
         "DELETE FROM team_user WHERE team_id = $1 AND user_id = $2",
         team_a,
@@ -1209,18 +1239,15 @@ async fn get_team_ids_for_link_and_revoke_orphaned_shared_inboxes_cover_active_h
     )
     .execute(&pool)
     .await?;
-
-    let revoked = repo.revoke_orphaned_shared_inboxes_in_team(&team_a).await?;
-    assert_eq!(revoked, vec![shared_link]);
-    assert!(
-        !sqlx::query_scalar!(
-            "SELECT enabled FROM crm_email_consent WHERE team_id = $1 AND link_id = $2",
-            team_a,
-            shared_link
-        )
-        .fetch_one(&pool)
-        .await?
-    );
+    let team_a_consent = sqlx::query!(
+        "SELECT enabled, orphan_teardown_pending FROM crm_email_consent WHERE team_id = $1 AND link_id = $2",
+        team_a,
+        shared_link
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(!team_a_consent.enabled);
+    assert!(team_a_consent.orphan_teardown_pending);
     assert!(
         sqlx::query_scalar!(
             "SELECT enabled FROM crm_email_consent WHERE team_id = $1 AND link_id = $2",
@@ -1231,7 +1258,27 @@ async fn get_team_ids_for_link_and_revoke_orphaned_shared_inboxes_cover_active_h
         .await?
     );
 
-    // active_only = true returns ONLY team_b; active_only = false STILL includes team_a via crm_contact_sources!
+    // Even if OWNER detaches before crm_user_delete runs and the worker retries
+    // after a failed teardown, revoke_orphaned_shared_inboxes_in_team keeps
+    // returning shared_link until depopulate_link_in_team succeeds.
+    sqlx::query!(
+        "DELETE FROM macro_user_links WHERE link_id = $1 AND primary_macro_id = $2",
+        shared_link,
+        OWNER
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        repo.revoke_orphaned_shared_inboxes_in_team(&team_a).await?,
+        vec![shared_link]
+    );
+    assert_eq!(
+        repo.revoke_orphaned_shared_inboxes_in_team(&team_a).await?,
+        vec![shared_link],
+        "retries must keep discovering pending shared-inbox teardown"
+    );
+
+    // active_only = true returns ONLY team_b; active_only = false STILL includes team_a.
     assert_eq!(
         repo.get_team_ids_for_link(&shared_link, shared_macro, true)
             .await?,
@@ -1242,6 +1289,31 @@ async fn get_team_ids_for_link_and_revoke_orphaned_shared_inboxes_cover_active_h
         .await?;
     all_teams.sort();
     assert_eq!(all_teams, expected);
+
+    // Once depopulate_link_in_team succeeds, orphan_teardown_pending clears.
+    repo.depopulate_link_in_team(&team_a, &shared_link).await?;
+    assert!(
+        repo.revoke_orphaned_shared_inboxes_in_team(&team_a)
+            .await?
+            .is_empty()
+    );
+
+    // Departed member link with only crm_contact_sources left (team_user + consent gone)
+    // is still returned by get_team_ids_for_link(active_only = false).
+    let company_a2 = insert_company(&pool, team_a, true, &["example.net"]).await?;
+    let contact_a2 = insert_contact(&pool, company_a2, "lead@example.net").await?;
+    sqlx::query!(
+        "INSERT INTO crm_contact_sources (contact_id, link_id) VALUES ($1, $2)",
+        contact_a2,
+        primary_link
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        repo.get_team_ids_for_link(&primary_link, OWNER, false)
+            .await?,
+        vec![team_a]
+    );
 
     Ok(())
 }

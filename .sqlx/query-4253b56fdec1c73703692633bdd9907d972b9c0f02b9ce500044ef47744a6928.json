@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_email_consent\n                           SET enabled = TRUE, orphan_teardown_pending = FALSE, updated_at = now()\n                           WHERE team_id = $1 AND link_id = $2 AND user_id = $3 AND owner_kind = 'shared'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4253b56fdec1c73703692633bdd9907d972b9c0f02b9ce500044ef47744a6928"
+}

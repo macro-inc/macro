@@ -752,10 +752,30 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             _ => return Err(RemovalError::PermissionRequired),
         };
         let sharing = sqlx::query_scalar!(
-            r#"SELECT (enabled OR selected_enabled) AS "sharing!"
-               FROM crm_email_consent
-               WHERE team_id = $1 AND link_id = $3 AND user_id = $2
-               FOR SHARE"#,
+            r#"SELECT (
+                   (c.enabled OR c.selected_enabled)
+                   AND (
+                       c.owner_kind = 'member'
+                       OR EXISTS (
+                           SELECT 1
+                           FROM (
+                               SELECT primary_macro_id
+                               FROM macro_user_links
+                               WHERE link_id = c.link_id AND child_macro_id = c.user_id
+                               OFFSET 0
+                           ) mul
+                           JOIN LATERAL (
+                               SELECT 1
+                               FROM team_user tu
+                               WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
+                               OFFSET 0
+                           ) tu ON TRUE
+                       )
+                   )
+               ) AS "sharing!"
+               FROM crm_email_consent c
+               WHERE c.team_id = $1 AND c.link_id = $3 AND c.user_id = $2
+               FOR SHARE OF c"#,
             scope.team_id,
             mailbox.user_id,
             mailbox.link_id,

@@ -3,6 +3,7 @@ use crate::mailbox::link_manager::test::events::{Output, assert_event};
 use email_api_client_core::models::EmailApiError;
 use fakes::*;
 use tracing::instrument::WithSubscriber;
+use uuid::Uuid;
 
 mod fakes;
 
@@ -15,6 +16,31 @@ async fn deletion_keeps_effect_order_domain_arguments_default_pacing_and_held_co
         .unwrap();
     let calls = fake.calls();
     assert_eq!(calls, expected_calls("unused", false));
+}
+
+#[tokio::test]
+async fn deletion_depopulates_every_enrolled_team_for_a_shared_link() {
+    let (service, fake) = service();
+    let team_a = Uuid::from_u128(10);
+    let team_b = Uuid::from_u128(20);
+    {
+        let mut state = fake.0.lock().unwrap();
+        state.team = None;
+        state.link_teams = Some(vec![team_a, team_b]);
+    }
+    service
+        .delete(&link(), &DeletionReason::Unused)
+        .await
+        .unwrap();
+    let crm_deletes: Vec<(Uuid, Uuid)> = fake
+        .calls()
+        .into_iter()
+        .filter_map(|call| match call {
+            Call::CrmDelete(team, link) => Some((team, link)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(crm_deletes, vec![(team_a, LINK), (team_b, LINK)]);
 }
 
 #[tokio::test]

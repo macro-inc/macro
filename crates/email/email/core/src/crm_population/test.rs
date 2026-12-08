@@ -620,3 +620,30 @@ async fn live_population_for_promoted_shared_inbox_populates_each_enrolled_team(
     let state = fake.0.lock().unwrap();
     assert_eq!(state.populated_teams, vec![team_a, team_b]);
 }
+
+#[tokio::test]
+async fn one_teams_retry_exhaustion_still_populates_healthy_sibling_teams() {
+    let fake = Fake::default();
+    let team_a = Uuid::from_u128(41);
+    let team_b = Uuid::from_u128(42);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.link_teams = Some(vec![team_a, team_b]);
+        s.failing_teams.insert(team_a);
+        s.taken = PendingContact::Claimed(hints(900, true));
+        // Simulate attempt 5 already recorded so this failure hits MAX_ATTEMPTS (6).
+        s.attempts = 5;
+    }
+    let disposition = fake
+        .service()
+        .process(&delivered("buyer@example.com"), 6)
+        .await;
+    assert_eq!(disposition, PopulationDisposition::Done);
+    let state = fake.0.lock().unwrap();
+    assert_eq!(
+        state.populated_teams,
+        vec![team_a, team_b],
+        "healthy team_b must still be populated before settling team_a's gave_up"
+    );
+    assert!(state.calls.contains(&"settle"));
+}

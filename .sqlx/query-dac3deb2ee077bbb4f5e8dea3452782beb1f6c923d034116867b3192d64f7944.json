@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_email_consent SET mode='selected',selected_enabled=TRUE,active_rule_revision=$3,orphan_teardown_pending=FALSE WHERE team_id=$1 AND link_id=$4 AND user_id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dac3deb2ee077bbb4f5e8dea3452782beb1f6c923d034116867b3192d64f7944"
+}

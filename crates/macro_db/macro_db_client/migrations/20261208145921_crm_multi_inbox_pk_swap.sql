@@ -10,7 +10,16 @@
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '30s';
 
--- Lock order matches outbox.rs (crm_email_backfill_outbox before crm_email_consent).
+-- Lock all four tiny CRM email tables without waiting before swapping their
+-- primary keys. Step 2a's stop_sharing (consent -> outbox) and outbox worker
+-- (outbox -> consent) lock these tables in opposite directions; NOWAIT avoids
+-- forming a deadlock cycle and lets the migrator retry cleanly on contention.
+LOCK TABLE crm_email_backfill_outbox,
+           crm_email_consent,
+           crm_email_policy_work,
+           crm_email_policy_previews
+    IN ACCESS EXCLUSIVE MODE NOWAIT;
+
 ALTER TABLE crm_email_backfill_outbox
     DROP CONSTRAINT crm_email_backfill_outbox_pkey,
     ADD CONSTRAINT crm_email_backfill_outbox_pkey
@@ -19,7 +28,21 @@ ALTER TABLE crm_email_backfill_outbox
 ALTER TABLE crm_email_consent
     DROP CONSTRAINT crm_email_consent_pkey,
     ADD CONSTRAINT crm_email_consent_pkey
-        PRIMARY KEY USING INDEX crm_email_consent_team_link_uidx;
+        PRIMARY KEY USING INDEX crm_email_consent_team_link_uidx,
+    ADD COLUMN orphan_teardown_pending BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD CONSTRAINT crm_email_consent_orphan_teardown_shared_only
+        CHECK (NOT orphan_teardown_pending OR owner_kind = 'shared');
+
+-- Supports retryable team-departure teardown of orphaned shared inboxes even
+-- after consent is revoked or a delegate detaches before the worker runs.
+CREATE INDEX crm_email_consent_team_shared_teardown_idx
+    ON crm_email_consent (team_id, link_id)
+    WHERE owner_kind = 'shared' AND orphan_teardown_pending;
+
+-- Backs (user_id, link_id) keyset paging of team policy source events so
+-- Step 2a and Step 2b workers remain cursor-compatible during flag-off rollout.
+CREATE INDEX crm_email_consent_team_user_link_idx
+    ON crm_email_consent (team_id, user_id, link_id);
 
 ALTER TABLE crm_email_policy_work
     DROP CONSTRAINT crm_email_policy_work_pkey,
@@ -51,7 +74,11 @@ BEGIN
         END IF;
         -- Note: NEW.link_id immutability is deferred to post-Step-2b cleanup so
         -- deployed Step 2a writers' single-primary replacement UPDATE stays
-        -- compatible during rolling deploy and rollback.
+        -- compatible during the flag-off rolling deploy. Rollback floor: once
+        -- enable-crm-multi-inbox has allowed secondary consent rows to be
+        -- created, rollback requires a mailbox-aware binary (disabling the flag
+        -- blocks new multi-inbox writes without removing existing secondary rows,
+        -- which would violate Step 2a's scalar (team_id, user_id) observer query).
         IF OLD.consent_incarnation IS NOT NULL
            AND NEW.consent_incarnation IS DISTINCT FROM OLD.consent_incarnation THEN
             RAISE EXCEPTION USING ERRCODE = '55000',
@@ -235,3 +262,128 @@ AS $function$
           )
     )
 $function$;
+
+-- Atomically revoke an enrolled promoted shared inbox's CRM consent inside the
+-- team_user deletion transaction whenever the departing member was its last
+-- live delegate in that team, and mark orphan_teardown_pending = TRUE so the
+-- async team-departure worker can tear down records even if the enqueue fails,
+-- the user detaches before the worker runs, or a teardown attempt retries.
+CREATE OR REPLACE FUNCTION public.crm_revoke_orphaned_shared_consent_on_member_delete()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $function$
+DECLARE
+    candidate_links uuid[];
+BEGIN
+    -- Skip during whole-team cascade deletion; team_id FK cascades clean up all CRM tables.
+    IF NOT EXISTS (SELECT 1 FROM team WHERE id = OLD.team_id) THEN
+        RETURN OLD;
+    END IF;
+
+    -- Fast path: 0 rows for teams without an active enrolled shared inbox delegated by OLD.user_id.
+    SELECT array_agg(c.link_id ORDER BY c.link_id)
+      INTO candidate_links
+      FROM crm_email_consent c
+     WHERE c.team_id = OLD.team_id
+       AND c.owner_kind = 'shared'
+       AND (c.enabled OR c.selected_enabled)
+       AND EXISTS (
+           SELECT 1 FROM macro_user_links mul
+           WHERE mul.link_id = c.link_id
+             AND mul.child_macro_id = c.user_id
+             AND mul.primary_macro_id = OLD.user_id
+       )
+       AND NOT EXISTS (
+           SELECT 1
+           FROM (
+               SELECT primary_macro_id
+               FROM macro_user_links
+               WHERE link_id = c.link_id AND child_macro_id = c.user_id
+               OFFSET 0
+           ) mul
+           JOIN LATERAL (
+               SELECT 1
+               FROM team_user tu
+               WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = OLD.team_id
+               OFFSET 0
+           ) tu ON TRUE
+       );
+
+    IF candidate_links IS NULL THEN
+        RETURN OLD;
+    END IF;
+
+    -- Preserve global team_user -> email_links -> crm_email_consent lock order before
+    -- updating consent and inserting into crm_email_policy_audit (FK -> email_links).
+    PERFORM 1
+      FROM email_links l
+     WHERE l.id = ANY(candidate_links)
+     ORDER BY l.id
+       FOR KEY SHARE;
+
+    WITH orphaned AS (
+        UPDATE crm_email_consent c
+           SET enabled = FALSE,
+               selected_enabled = FALSE,
+               orphan_teardown_pending = TRUE,
+               updated_at = now()
+         WHERE c.team_id = OLD.team_id
+           AND c.link_id = ANY(candidate_links)
+           AND c.owner_kind = 'shared'
+           AND (c.enabled OR c.selected_enabled)
+           AND NOT EXISTS (
+               SELECT 1
+               FROM (
+                   SELECT primary_macro_id
+                   FROM macro_user_links
+                   WHERE link_id = c.link_id AND child_macro_id = c.user_id
+                   OFFSET 0
+               ) mul
+               JOIN LATERAL (
+                   SELECT 1
+                   FROM team_user tu
+                   WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = OLD.team_id
+                   OFFSET 0
+               ) tu ON TRUE
+           )
+        RETURNING c.team_id, c.user_id, c.link_id, c.consent_incarnation,
+                  c.policy_version, c.mode, c.active_rule_revision
+    )
+    INSERT INTO crm_email_policy_audit (
+        team_id, user_id, owner_kind, event_id, link_id,
+        consent_incarnation, policy_version, action, actor_kind,
+        actor_user_id, previous_revision, next_revision, details
+    )
+    SELECT o.team_id, o.user_id, 'shared',
+           encode(
+               set_byte(
+                   set_byte(r.bytes, 6, (get_byte(r.bytes, 6) & 15) | 112),
+                   8, (get_byte(r.bytes, 8) & 63) | 128
+               ),
+               'hex'
+           )::uuid,
+           o.link_id, o.consent_incarnation, o.policy_version,
+           'withdrawn', 'system', OLD.user_id,
+           o.active_rule_revision, o.active_rule_revision,
+           jsonb_build_object('mode', o.mode, 'enabled', false, 'reason', 'no_team_delegates')
+      FROM orphaned o
+      CROSS JOIN LATERAL (
+          SELECT overlay(
+              uuid_send(gen_random_uuid())
+              placing decode(
+                  lpad(to_hex((extract(epoch FROM clock_timestamp()) * 1000)::bigint), 12, '0'),
+                  'hex'
+              )
+              FROM 1 FOR 6
+          ) AS bytes
+      ) r;
+
+    RETURN OLD;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS team_user_revoke_orphaned_shared_crm_consent ON team_user;
+CREATE TRIGGER team_user_revoke_orphaned_shared_crm_consent
+    AFTER DELETE ON team_user
+    FOR EACH ROW
+    EXECUTE FUNCTION crm_revoke_orphaned_shared_consent_on_member_delete();

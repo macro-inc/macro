@@ -238,11 +238,18 @@ where
                 );
             }
         };
+        // Attempt every enrolled team in this pass so one team's busy slot or
+        // retry exhaustion cannot starve or discard healthy sibling teams.
         let mut any_populated = false;
+        let mut first_admit_refusal: Option<Handled> = None;
+        let mut first_retryable: Option<(&'static str, CrmError, Uuid)> = None;
         for team in teams {
             let slot = match self.admit(team, receive_count).await {
                 Ok(slot) => slot,
-                Err(refused) => return refused,
+                Err(refused) => {
+                    first_admit_refusal.get_or_insert(refused);
+                    continue;
+                }
             };
             let result = slot
                 .hold(async {
@@ -262,32 +269,47 @@ where
                         tracing::warn!(error = ?error, %team, "the CRM refused a population; skipping team");
                         continue;
                     };
-                    let counted = if message.uncoalesced {
-                        Ok(None)
+                    if first_retryable.is_none() {
+                        first_retryable = Some((reason, error, team));
                     } else {
-                        self.requests
-                            .pending
-                            .fail(link.id, contact, message.claim)
-                            .await
-                    };
-                    let (attempt, limit) = match counted {
-                        Ok(Some(attempt)) => (attempt, MAX_ATTEMPTS),
-                        Ok(None) => (receive_count, MAX_DELIVERIES),
-                        Err(count_error) => {
-                            tracing::warn!(error = ?count_error, "could not count a failed CRM population");
-                            (receive_count, MAX_DELIVERIES)
-                        }
-                    };
-                    if attempt >= limit {
-                        tracing::error!(error = ?error, %team, reason, attempt, "giving up on a CRM population");
-                        return self
-                            .settle(link.id, message, "gave_up")
-                            .await
-                            .with_attempt(attempt);
+                        tracing::warn!(error = ?error, %team, reason, "additional team failed CRM population in multi-team pass");
                     }
-                    return Handled::retry(reason, backoff::wait(FAILED, attempt), Some(attempt));
                 }
             }
+        }
+        if let Some((reason, error, team)) = first_retryable {
+            let counted = if message.uncoalesced {
+                Ok(None)
+            } else {
+                self.requests
+                    .pending
+                    .fail(link.id, contact, message.claim)
+                    .await
+            };
+            let (attempt, limit) = match counted {
+                Ok(Some(attempt)) => (attempt, MAX_ATTEMPTS),
+                Ok(None) => (receive_count, MAX_DELIVERIES),
+                Err(count_error) => {
+                    tracing::warn!(error = ?count_error, "could not count a failed CRM population");
+                    (receive_count, MAX_DELIVERIES)
+                }
+            };
+            if attempt >= limit {
+                if let Some(refused) = first_admit_refusal
+                    && receive_count < MAX_DELIVERIES
+                {
+                    return refused;
+                }
+                tracing::error!(error = ?error, %team, reason, attempt, "giving up on a CRM population");
+                return self
+                    .settle(link.id, message, "gave_up")
+                    .await
+                    .with_attempt(attempt);
+            }
+            return Handled::retry(reason, backoff::wait(FAILED, attempt), Some(attempt));
+        }
+        if let Some(refused) = first_admit_refusal {
+            return refused;
         }
         self.settle(
             link.id,

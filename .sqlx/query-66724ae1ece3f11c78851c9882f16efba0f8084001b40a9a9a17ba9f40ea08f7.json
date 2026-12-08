@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT team_id AS \"team_id!\" FROM (\n                    SELECT team_id FROM team_user WHERE user_id = $2\n                    UNION\n                    SELECT c.team_id\n                    FROM crm_email_consent c\n                    WHERE c.link_id = $1\n                    UNION\n                    SELECT s.team_id\n                    FROM crm_contact_sources s\n                    WHERE s.link_id = $1 AND s.team_id IS NOT NULL\n                ) teams\n                ORDER BY team_id\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "66724ae1ece3f11c78851c9882f16efba0f8084001b40a9a9a17ba9f40ea08f7"
+}

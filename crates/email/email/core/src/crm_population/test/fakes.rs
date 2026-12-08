@@ -68,6 +68,7 @@ pub(super) struct State {
     pub team: Option<Uuid>,
     pub link_teams: Option<Vec<Uuid>>,
     pub populated_teams: Vec<Uuid>,
+    pub failing_teams: HashSet<Uuid>,
     pub slot: bool,
     /// Claims `record` asks to publish; proposed claims when `None`.
     pub record: Option<Vec<Option<Uuid>>>,
@@ -94,6 +95,7 @@ impl Default for State {
             team: Some(TEAM),
             link_teams: None,
             populated_teams: vec![],
+            failing_teams: HashSet::new(),
             slot: true,
             record: None,
             taken: PendingContact::Missing,
@@ -358,6 +360,11 @@ impl BackfillCrm for Fake {
         let mut state = self.0.lock().unwrap();
         state.populated_teams.push(*team);
         state.populated.push(contact.clone());
+        if state.failing_teams.contains(team) {
+            return Err(CrmError::StorageLayerError(anyhow::anyhow!(
+                "retryable team failure"
+            )));
+        }
         match state.populate {
             Some(error) => Err(error()),
             None => Ok(()),

@@ -1678,10 +1678,9 @@ async fn secondary_and_promoted_shared_inboxes_grant_crm_thread_access_when_cons
     .await;
 
     assert_eq!(access_as_requester(&pool, &shared_thread).await, None);
-    assert!(
-        threads_crm_granted(&pool, &[shared_thread], &requester)
-            .await?
-            .is_empty()
+    assert_eq!(
+        threads_crm_granted(&pool, &[shared_thread, secondary_thread], &requester).await?,
+        vec![secondary_thread]
     );
 
     sqlx::query!(
@@ -1719,10 +1718,9 @@ async fn secondary_and_promoted_shared_inboxes_grant_crm_thread_access_when_cons
     .execute(&pool)
     .await?;
     assert_eq!(access_as_requester(&pool, &shared_thread).await, None);
-    assert!(
-        threads_crm_granted(&pool, &[shared_thread], &requester)
-            .await?
-            .is_empty()
+    assert_eq!(
+        threads_crm_granted(&pool, &[shared_thread, secondary_thread], &requester).await?,
+        vec![secondary_thread]
     );
 
     Ok(())

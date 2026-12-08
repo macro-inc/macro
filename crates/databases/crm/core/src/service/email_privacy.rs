@@ -92,7 +92,7 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
         settings.shared_inboxes.retain_mut(|inbox| {
             inbox.can_manage = admin && inbox.is_connected && multi_inbox_available;
             inbox.can_stop = admin && inbox.enabled;
-            inbox.enabled || inbox.can_manage
+            (inbox.enabled && (admin || inbox.is_connected)) || inbox.can_manage
         });
         Ok(settings)
     }
