@@ -42,12 +42,7 @@ import type {
   CrmRecordDependencies,
 } from './dependencies';
 import { crmKeys } from './keys';
-import {
-  inputCanIncludeCrm,
-  inputCanIncludeCrmContacts,
-  inputReadsCompanyEmail,
-  inputReadsCrmEmail,
-} from './list-refresh';
+import { inputCanIncludeCrm, inputCanIncludeCrmContacts } from './list-refresh';
 import {
   updateVisibilityDetails,
   visibilityDetailsFilter,
@@ -134,6 +129,7 @@ function responseToEntity(response: CrmCompanyResponse): CrmCompanyEntity {
     teamId: response.teamId,
     description: response.description ?? undefined,
     emailSync: response.emailSync,
+    emailBlocked: response.emailBlocked,
     hidden: response.hidden,
     domains: response.domains.map((d) => ({
       id: d.id,
@@ -142,17 +138,6 @@ function responseToEntity(response: CrmCompanyResponse): CrmCompanyEntity {
       createdAt: d.createdAt,
     })),
   };
-}
-
-/** The email domains of the cached company; none when it isn't loaded. */
-function companyDomains(
-  deps: CrmRecordDependencies,
-  companyId: string
-): string[] {
-  const company = deps.client.getQueryData<CrmCompanyResponse>(
-    crmKeys.company(companyId).queryKey
-  );
-  return company?.domains.map((d) => d.domain) ?? [];
 }
 
 /** Creates a company and hands its Soup effects to the GraphQL cache. */
@@ -462,8 +447,8 @@ function contactOfCompany(data: unknown, companyId: string): boolean {
 
 /**
  * Toggles `crm_companies.hidden` via `PUT /crm/companies/{id}/hidden`. Hiding
- * also disables `email_sync` and soft-hides the company's contacts; un-hide
- * restores contacts and sync unless a company domain is team-blocked.
+ * disables email sharing and soft-hides the company's contacts; un-hide
+ * restores contacts and uses the server's archive-aware email eligibility.
  * Invalidates soup (the company drops out of / returns to the listings) and the
  * company detail query so an open panel reflects the new hidden/email-sync state.
  */
@@ -577,49 +562,6 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
             throw error;
           }
         }),
-    }),
-    () => deps.client
-  );
-}
-
-/**
- * Toggles `crm_companies.email_sync` via `PUT /crm/companies/{id}/email-sync`.
- * Blocks ingestion and CRM email visibility for the company's domains while
- * preserving its records. Re-enabling schedules a backfill for consenting
- * contributors.
- */
-export function useSetEmailSyncMutation(deps: CrmRecordDependencies) {
-  return useMutation(
-    () => ({
-      mutationFn: ({
-        companyId,
-        emailSync,
-      }: {
-        companyId: string;
-        emailSync: boolean;
-      }) =>
-        throwOnErr(() => deps.storage.setEmailSync({ companyId, emailSync })),
-      // Return the refresh promise so the mutation stays pending until the
-      // refetches resolve — the company entity, empty-state message, and
-      // emails list flip in one beat. Soup carries the team-wide email
-      // visibility change; the company detail query backs the panel's
-      // `emailSync` empty-state text.
-      onSuccess: (_data, { companyId }) => {
-        const domains = companyDomains(deps, companyId);
-        return Promise.all([
-          deps.client.invalidateQueries({ queryKey: soupKeys._def }),
-          // The server changes which email the company's lists may show.
-          refreshActiveGraphqlSoupQueries({
-            where: (input) =>
-              inputCanIncludeCrm(input) ||
-              inputReadsCrmEmail(input) ||
-              inputReadsCompanyEmail(input, domains),
-          }),
-          deps.client.invalidateQueries({
-            queryKey: crmKeys.company(companyId).queryKey,
-          }),
-        ]);
-      },
     }),
     () => deps.client
   );

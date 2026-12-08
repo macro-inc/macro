@@ -81,6 +81,8 @@ export type CrmContext = {
   createMailboxRemoval(): MailboxRemovalSource;
   /** Opens the app's add-inbox flow; never changes CRM email consent. */
   connectMailbox(): void;
+  /** Opens the team’s Blocked domains list in CRM settings. */
+  openBlockedDomains(): void;
   /** Owner-scoped email reference, available independently of CRM viewing access. */
   EmailThreadMention: Component<{
     threadId: string;
@@ -349,7 +351,6 @@ export type CrmContext = {
   }>;
   hideCompany(): CrmMutation<{ companyId: string; hidden: boolean }>;
   hideContact(): CrmMutation<{ contactId: string; hidden: boolean }>;
-  setEmailSync(): CrmMutation<{ companyId: string; emailSync: boolean }>;
 };
 const Context = createContext<CrmContext>();
 export const CrmProvider = Context.Provider;

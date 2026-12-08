@@ -39,6 +39,7 @@ async function crm<T>(
       `the CRM answered ${path} with ${answer.status}:\n${await answer.text()}`
     );
   }
+  if (answer.status === 204) return undefined as T;
   return (await answer.json()) as T;
 }
 
@@ -205,6 +206,65 @@ for (const provider of PROVIDERS) {
         listed.getByText('Next steps', { exact: true })
       ).toBeVisible();
       confirmed('F-165');
+    });
+
+    test('blocked record status follows changes to the team list', async ({
+      page,
+      mailbox,
+    }) => {
+      const { domain: contactDomain } = await teamWithContact(mailbox);
+      const domain = `blocked-${contactDomain}`;
+      const company = await crm<{ id: string }>(mailbox, '/companies', {
+        method: 'POST',
+        body: { name: 'Example company', domain },
+      });
+      const contact = await crm<{ id: string }>(
+        mailbox,
+        `/companies/${company.id}/contacts`,
+        {
+          method: 'POST',
+          body: {
+            name: 'Example contact',
+            email: 'person@personal-provider.test',
+          },
+        }
+      );
+      await crm(mailbox, `/companies/${company.id}/email-sync`, {
+        method: 'PUT',
+        body: { email_sync: false },
+      });
+      expect(
+        (await crm<Privacy>(mailbox, '/email-privacy')).team_domains
+      ).toEqual([domain]);
+      await mailbox.open(`/app/companies/contact/${contact.id}`);
+      await expect(
+        page.getByText('Email blocked', { exact: true })
+      ).toBeVisible();
+      await mailbox.open(`/app/companies/company/${company.id}`);
+      await page
+        .getByRole('button', { name: 'Email blocked', exact: true })
+        .click();
+      await expect(
+        page.getByText('Blocked domains', { exact: true })
+      ).toHaveCount(1);
+      const remove = page.getByRole('button', { name: `Remove ${domain}` });
+      await expect(remove).toBeVisible();
+      await remove.click();
+      await expect(remove).toHaveCount(0);
+      await mailbox.open(`/app/companies/company/${company.id}`);
+      await expect(
+        page.getByRole('heading', { name: 'Example company', exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Email blocked', exact: true })
+      ).toHaveCount(0);
+      await mailbox.open(`/app/companies/contact/${contact.id}`);
+      await expect(
+        page.getByRole('heading', { name: 'Example contact', exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByText('Email blocked', { exact: true })
+      ).toHaveCount(0);
     });
 
     // When this fails, a domain a member excludes is not kept, or mail with
