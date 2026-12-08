@@ -79,7 +79,6 @@ export function ProjectTaskRouteView() {
     section: ProjectSection;
     taskId: string;
   }>();
-  const navigate = useNavigate();
   const openTask = useOpenProjectTask({
     projectId: () => params.projectId,
     section: () => params.section,
@@ -90,16 +89,7 @@ export function ProjectTaskRouteView() {
         projectId={params.projectId}
         onOpenTask={(task, options) => openTask(task.id, options)}
       >
-        <TasksDetailView
-          task={{ id: params.taskId }}
-          onClose={() =>
-            navigate({
-              route: projectDetailRoute,
-              params: { projectId: params.projectId, section: params.section },
-            })
-          }
-          breadcrumbOrder={2}
-        />
+        <TasksDetailView task={{ id: params.taskId }} breadcrumbOrder={2} />
       </ProjectTasksProvider>
     </Projects>
   );

@@ -20,6 +20,8 @@ import {
   homeSplitRoute,
   legacyContentRoute,
   notFoundRoute,
+  projectDetailRoute,
+  projectTaskRoute,
   taskDetailRoute,
   tasksSplitRoute,
   tasksTimeRoute,
@@ -48,6 +50,7 @@ const routes: SplitRoutes = {
           ...tasksSplitRoute,
           children: [
             taskDetailRoute,
+            { ...projectDetailRoute, children: [projectTaskRoute] },
             { ...tasksTimeRoute, children: [tasksTimeTaskRoute] },
           ],
         },
@@ -263,28 +266,35 @@ describe('leaving a deleted legacy markdown block', () => {
 });
 
 describe('deleting directly opened tasks', () => {
-  it.each(['/tasks', '/tasks/time/week/task', '/tasks/time/team/task'])(
+  it.each([
+    ['/tasks', 'view-tasks'],
+    ['/tasks/time/week/task', 'tasks-time'],
+    ['/tasks/time/team/task', 'tasks-time'],
+    [
+      '/tasks/projects/01992d2f-8444-7000-8000-0000000000a1/tasks/task',
+      'tasks-project',
+    ],
+  ])(
     'replaces a lone task at %s with its list, including browser history',
-    async (path) => {
+    async (path, expectedView) => {
       const list = path.endsWith('/task') ? path.slice(0, -5) : path;
       const app = openApp(`${path}/${deleted}`, list);
 
       await leaveDeletedTasks(app.router, [deleted]);
 
       expect(app.browser.entries().map((entry) => entry.path)).toEqual([list]);
-      expect(app.shown()).toEqual([
-        path === '/tasks' ? 'view-tasks' : 'tasks-time',
-      ]);
-      expect(await app.traverse('back')).toEqual([
-        path === '/tasks' ? 'view-tasks' : 'tasks-time',
-      ]);
-      expect(await app.traverse('forward')).toEqual([
-        path === '/tasks' ? 'view-tasks' : 'tasks-time',
-      ]);
+      expect(app.shown()).toEqual([expectedView]);
+      expect(await app.traverse('back')).toEqual([expectedView]);
+      expect(await app.traverse('forward')).toEqual([expectedView]);
     }
   );
 
-  it.each(['/tasks', '/tasks/time/week/task', '/tasks/time/team/task'])(
+  it.each([
+    '/tasks',
+    '/tasks/time/week/task',
+    '/tasks/time/team/task',
+    '/tasks/projects/01992d2f-8444-7000-8000-0000000000a1/tasks/task',
+  ])(
     'closes an empty-history task at %s deleted from another split',
     async (path) => {
       const app = openApp(`${path}/${deleted}`, '/tasks');

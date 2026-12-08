@@ -17,7 +17,9 @@ export async function leaveDeletedTasks(
     if (
       !entry ||
       !shows(entry) ||
-      (leaf?.id !== 'tasks-task' && leaf?.id !== 'tasks-time-task')
+      (leaf?.id !== 'tasks-task' &&
+        leaf?.id !== 'tasks-project-task' &&
+        leaf?.id !== 'tasks-time-task')
     )
       continue;
 

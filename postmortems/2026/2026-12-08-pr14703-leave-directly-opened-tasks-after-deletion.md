@@ -33,9 +33,10 @@ remove a pane's sole entry without choosing a destination.
 
 ## Fix
 
-Use the existing leave-after-delete helper for visible Tasks and time-view task
+Use the existing leave-after-delete helper for visible Tasks, project-task, and time-view task
 routes before pruning. Close an empty-history pane beside others, or replace
-its sole entry with its parent list. Project and document behavior stays unchanged.
+its sole entry with its parent list or project detail. Document behavior and the
+shared deletion helper contract stay unchanged.
 
 ## How it was found
 
@@ -44,9 +45,9 @@ app and checked after three seconds and browser history traversal.
 
 ## Prevention
 
-Real-router regressions cover direct Tasks, My week, and Team entries in lone
+Real-router regressions cover direct Tasks, My week, Team, and project-task entries in lone
 and paired panes, browser Back/Forward, and preserving earlier surviving tasks.
-Six cases fail with pruning alone.
+Six cases fail with pruning alone; two project-task cases fail without its route coverage.
 
 ## Prior art
 

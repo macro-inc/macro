@@ -1925,7 +1925,7 @@ confirmation closes when the whole batch succeeds. After a partial failure it
 reports how many items were deleted and keeps only failed items in the dialog for
 retry; successful items must not be submitted again. Confirmed deletions are
 removed from split histories once pending navigation settles, even if the dialog
-is then canceled. When a directly opened task in Tasks, My week, or Team has no
+is then canceled. When a directly opened task in Tasks, My week, Team, or a project has no
 earlier entry, deleting it from its header or a row in another split closes its
 split if another is open, otherwise replaces it with its owning list.
 App Back and browser Back/Forward skip deleted tasks, including
