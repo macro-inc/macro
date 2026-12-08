@@ -213,9 +213,15 @@ export function wasmCacheKey(
 
   const hash = createHash('sha256');
 
+  // Files the checkout has but git does not track yet count too: a new module
+  // is compiled before it is committed. A tracked file deleted from the
+  // checkout is not read by the build, so it is left out.
   const files = git(root, [
     'ls-files',
     '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
     '--',
     ...directories,
     'rust-toolchain.toml',
@@ -230,7 +236,10 @@ export function wasmCacheKey(
   for (const file of files) {
     // Symlinks (the CLAUDE.md links) count by target, as git stores them.
     const path = join(root, file);
-    const isLink = lstatSync(path).isSymbolicLink();
+    const stats = lstatSync(path, { throwIfNoEntry: false });
+    if (stats === undefined) continue;
+
+    const isLink = stats.isSymbolicLink();
     hash.update(`${isLink ? 'link' : 'file'} ${file}\0`);
     hash.update(isLink ? readlinkSync(path) : readFileSync(path));
     hash.update('\0');

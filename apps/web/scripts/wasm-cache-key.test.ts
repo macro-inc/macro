@@ -211,6 +211,24 @@ describe('wasmCacheKey', () => {
     for (const other of changed) expect(other).not.toBe(base);
   });
 
+  it('reads the files on disk, including ones git does not track yet', () => {
+    const root = workspace(BASE_FILES);
+    const base = wasmCacheKey(root, 'engine', BUILD, {});
+
+    writeFileSync(join(root, 'crates/engine/src/draw.rs'), 'pub fn line() {}\n');
+    const untracked = wasmCacheKey(root, 'engine', BUILD, {});
+    expect(untracked).not.toBe(base);
+
+    writeFileSync(join(root, 'crates/engine/src/draw.rs'), 'pub fn circle() {}\n');
+    expect(wasmCacheKey(root, 'engine', BUILD, {})).not.toBe(untracked);
+
+    rmSync(join(root, 'crates/engine/src/draw.rs'));
+    expect(wasmCacheKey(root, 'engine', BUILD, {})).toBe(base);
+
+    rmSync(join(root, 'crates/engine/src/lib.rs'));
+    expect(wasmCacheKey(root, 'engine', BUILD, {})).not.toBe(base);
+  });
+
   it('hashes a family root the closure lists without reading a manifest there', () => {
     // A hexagonal family root holds files its layer crates embed and has no
     // Cargo.toml of its own; the closure map lists it beside the layer crate.
