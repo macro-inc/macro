@@ -65,6 +65,57 @@ pub trait RoutineSessions: Send + Sync + 'static {
     }
 }
 
+impl<T: RoutineSessions> RoutineSessions for std::sync::Arc<T> {
+    fn validate(
+        &self,
+        command: ValidateRoutineSession,
+    ) -> impl Future<Output = Result<ValidatedRoutineSession, RoutineSessionError>> + Send {
+        (**self).validate(command)
+    }
+
+    fn prepare(
+        &self,
+        command: PrepareRoutineSession,
+    ) -> impl Future<Output = Result<PreparedRoutineSession, RoutineSessionError>> + Send {
+        (**self).prepare(command)
+    }
+
+    fn prompt(
+        &self,
+        command: PromptRoutineSession,
+    ) -> impl Future<Output = Result<RoutinePromptAccepted, RoutineSessionError>> + Send {
+        (**self).prompt(command)
+    }
+
+    fn status(
+        &self,
+        command: RoutineSessionAction,
+    ) -> impl Future<Output = Result<RoutineActionStatus, RoutineSessionError>> + Send {
+        (**self).status(command)
+    }
+
+    fn cancel(
+        &self,
+        command: RoutineSessionAction,
+    ) -> impl Future<Output = Result<(), RoutineSessionError>> + Send {
+        (**self).cancel(command)
+    }
+
+    fn activity(
+        &self,
+        command: RoutineSessionAction,
+    ) -> impl Future<Output = Result<RoutineActivity, RoutineSessionError>> + Send {
+        (**self).activity(command)
+    }
+
+    fn delete(
+        &self,
+        command: RoutineSessionAction,
+    ) -> impl Future<Output = Result<(), RoutineSessionError>> + Send {
+        (**self).delete(command)
+    }
+}
+
 /// The apps a user has connected, counted as the egress proxy counts them.
 pub trait ConnectedApps: Send + Sync + 'static {
     /// Whether the user has a usable connection to every one of `apps`.
