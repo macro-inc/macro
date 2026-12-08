@@ -133,6 +133,8 @@ fn named(project: InitiativeId, name: &'static str) -> MockProjects {
                     id,
                     name: name.to_owned(),
                     owner_id: user(),
+                    folder_id: None,
+                    parent_folder_id: None,
                 }))
             })
         });

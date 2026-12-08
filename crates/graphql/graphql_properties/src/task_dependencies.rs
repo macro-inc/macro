@@ -3,10 +3,10 @@
 #[cfg(test)]
 mod test;
 
-use crate::{EntityPropertyReader, GraphqlProperty, PropertiesEntityPropertyReader};
+use crate::{EntityPropertiesDataLoader, EntityPropertyReader, GraphqlProperty};
 use async_graphql::{
     Context, ID, SimpleObject,
-    dataloader::{DataLoader, Loader},
+    dataloader::{DataLoader, HashMapCache, Loader},
 };
 use entity_access_core::ports::EntityAccessService;
 use futures::future::BoxFuture;
@@ -52,13 +52,12 @@ pub struct TaskDependencyData {
     pub facts: TaskDependencyState,
     /// Independently minted prerequisite view capabilities for domain projection.
     pub blocker_receipts: Vec<ViewReceipt>,
-    /// Authorized property assignments.
-    pub properties: Vec<EntityPropertyWithDefinition>,
 }
 
 impl GraphqlTaskDependencyState {
-    /// Convert authorized domain facts to their normalized GraphQL record.
-    pub fn new(value: TaskDependencyData) -> Self {
+    /// Convert authorized domain facts and the task's authorized property
+    /// assignments to their normalized GraphQL record.
+    pub fn new(value: TaskDependencyData, properties: Vec<EntityPropertyWithDefinition>) -> Self {
         let visibility = value.facts.visible_state(&value.blocker_receipts);
         Self {
             id: ID(value.facts.task_id.to_string()),
@@ -74,8 +73,7 @@ impl GraphqlTaskDependencyState {
                 .into_iter()
                 .map(|id| ID(id.to_string()))
                 .collect(),
-            properties: value
-                .properties
+            properties: properties
                 .into_iter()
                 .filter(|property| {
                     matches!(
@@ -91,28 +89,160 @@ impl GraphqlTaskDependencyState {
     }
 }
 
+/// Authorized property assignments of tasks, by task.
+type TaskProperties = HashMap<Uuid, Vec<EntityPropertyWithDefinition>>;
+
+/// Reads dependency states' property assignments through the request's entity
+/// property loader, so a task's state and its `properties` edge share one read
+/// and its permission check. The loader's reader type is erased here because
+/// mutation roots do not name it.
+#[derive(Clone, Copy)]
+pub struct TaskStatePropertyLoader(
+    for<'a, 'b> fn(
+        &'a Context<'b>,
+        Vec<Uuid>,
+    ) -> BoxFuture<'a, async_graphql::Result<TaskProperties>>,
+);
+
+/// Point dependency states at the request's entity property loader.
+pub fn task_state_property_loader<R: EntityPropertyReader>(
+    _loader: &EntityPropertiesDataLoader<R>,
+) -> TaskStatePropertyLoader {
+    TaskStatePropertyLoader(load_task_properties::<R>)
+}
+
+/// Load tasks' properties as documents through the request's property loader.
+fn load_task_properties<'a, R: EntityPropertyReader>(
+    ctx: &'a Context<'_>,
+    task_ids: Vec<Uuid>,
+) -> BoxFuture<'a, async_graphql::Result<TaskProperties>> {
+    Box::pin(async move {
+        let loader = ctx.data::<EntityPropertiesDataLoader<R>>()?;
+        let loaded = loader
+            .load_many(task_ids.into_iter().map(|id| {
+                entity_kind::OwnedEntity::from(
+                    entity_kind::EntityType::Document.with_entity_string(id.to_string()),
+                )
+            }))
+            .await
+            .map_err(|error| async_graphql::Error::new(error.to_string()))?;
+        Ok(loaded
+            .into_iter()
+            .filter_map(|(key, properties)| {
+                Uuid::parse_str(&key.as_entity().entity_id)
+                    .ok()
+                    .map(|id| (id, properties))
+            })
+            .collect())
+    })
+}
+
+/// Read the given tasks' properties through the request's property loader.
+async fn task_properties(
+    ctx: &Context<'_>,
+    task_ids: Vec<Uuid>,
+) -> async_graphql::Result<TaskProperties> {
+    if task_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let loader = ctx.data::<TaskStatePropertyLoader>()?;
+    (loader.0)(ctx, task_ids).await
+}
+
+/// Attach each loaded state's properties, read in one batch for all of them.
+async fn states_with_properties(
+    ctx: &Context<'_>,
+    states: Vec<TaskDependencyData>,
+) -> async_graphql::Result<Vec<GraphqlTaskDependencyState>> {
+    let ids = states.iter().map(|state| state.facts.task_id).collect();
+    let mut properties = task_properties(ctx, ids).await?;
+    Ok(states
+        .into_iter()
+        .map(|state| {
+            let assigned = properties.remove(&state.facts.task_id).unwrap_or_default();
+            GraphqlTaskDependencyState::new(state, assigned)
+        })
+        .collect())
+}
+
+/// The request's dependency loader.
+fn dependency_loader<'a>(
+    ctx: &'a Context<'_>,
+) -> async_graphql::Result<&'a TaskDependencyDataLoader> {
+    ctx.data::<TaskDependencyDataLoader>()
+}
+
+/// Load the given tasks' states through the request loader, sorted by task.
+async fn load_states(
+    loader: &TaskDependencyDataLoader,
+    task_ids: Vec<Uuid>,
+) -> async_graphql::Result<Vec<TaskDependencyData>> {
+    let mut states = loader
+        .load_many(task_ids)
+        .await
+        .map_err(|error| async_graphql::Error::new(error.to_string()))?
+        .into_values()
+        .collect::<Vec<_>>();
+    states.sort_by_key(|state| state.facts.task_id);
+    Ok(states)
+}
+
+/// Load the root task's facts through the request loader.
+async fn load_root(
+    loader: &TaskDependencyDataLoader,
+    task_id: Uuid,
+) -> async_graphql::Result<Option<TaskDependencyData>> {
+    loader
+        .load_one(task_id)
+        .await
+        .map_err(|error| async_graphql::Error::new(error.to_string()))
+}
+
 /// Load one hop of dependent states after authorizing the root and each dependent.
 /// Reuse the request loader so all reads share visibility quotas and deadlines.
 pub async fn load_dependent_tasks(
     ctx: &Context<'_>,
     task_id: Uuid,
 ) -> async_graphql::Result<Vec<GraphqlTaskDependencyState>> {
-    let loader = ctx.data::<DataLoader<TaskDependencyLoader>>()?;
-    let Some(root) = loader
-        .load_one(task_id)
-        .await
-        .map_err(|error| async_graphql::Error::new(error.to_string()))?
-    else {
+    let loader = dependency_loader(ctx)?;
+    let Some(root) = load_root(loader, task_id).await? else {
         return Ok(vec![]);
     };
-    let loaded = loader
-        .load_many(root.facts.dependent_ids)
-        .await
-        .map_err(|error| async_graphql::Error::new(error.to_string()))?;
-    Ok(loaded
-        .into_values()
-        .map(GraphqlTaskDependencyState::new)
-        .collect())
+    let states = load_states(loader, root.facts.dependent_ids).await?;
+    states_with_properties(ctx, states).await
+}
+
+/// Load the states of the root's prerequisites the viewer may see, after
+/// authorizing the root. These are the blockers its `visibleBlockerIds` lists,
+/// each authorized again as its own state, as `taskDependencyStates` does.
+pub async fn load_blocker_tasks(
+    ctx: &Context<'_>,
+    task_id: Uuid,
+) -> async_graphql::Result<Vec<GraphqlTaskDependencyState>> {
+    let loader = dependency_loader(ctx)?;
+    let Some(root) = load_root(loader, task_id).await? else {
+        return Ok(vec![]);
+    };
+    let visible = root
+        .facts
+        .visible_state(&root.blocker_receipts)
+        .visible_blocker_ids;
+    let states = load_states(loader, visible).await?;
+    states_with_properties(ctx, states).await
+}
+
+/// Load a Soup page's task states into the request loader in one batch, so
+/// each item's `taskDependencies` reads the cache. The loader caches only on
+/// requests that turn it on (stream pages), as `prefetch_page` requires.
+pub async fn prefetch_task_dependencies(ctx: &Context<'_>, task_ids: Vec<Uuid>) {
+    if task_ids.is_empty() {
+        return;
+    }
+    let Ok(loader) = dependency_loader(ctx) else {
+        return;
+    };
+    // A failed batch is not cached: each field loads again and reports it.
+    let _ = loader.load_many(task_ids).await;
 }
 
 /// Object-safe adapter boundary for the request-scoped dependency loader.
@@ -126,33 +256,30 @@ pub trait TaskDependencyReader: Send + Sync + 'static {
 }
 
 /// Properties-domain adapter with the canonical entity authorizer.
-pub struct PropertiesTaskDependencyReader<R, P, A> {
+pub struct PropertiesTaskDependencyReader<R, A> {
     /// Receipt-gated dependency facts from the domain repository.
     service: TaskDependencyStateService<R>,
-    /// Canonical property assignments authorized for the same viewer.
-    properties: PropertiesEntityPropertyReader<P, A>,
     /// Mints document-view receipts before reading dependency facts.
     access: Arc<A>,
     /// Shared request-wide quota and deadline, including dependent-state batches.
     visibility_budget: BlockerVisibilityBudget,
 }
 
-impl<R: TaskDependencyStateRepository, P, A> PropertiesTaskDependencyReader<R, P, A> {
-    /// Compose the domain read service with existing properties and access services.
-    pub fn new(repository: R, properties: Arc<P>, access: Arc<A>) -> Self {
+impl<R: TaskDependencyStateRepository, A> PropertiesTaskDependencyReader<R, A> {
+    /// Compose the domain read service with the access service. Property
+    /// assignments are read through the request's entity property loader.
+    pub fn new(repository: R, access: Arc<A>) -> Self {
         Self {
             service: TaskDependencyStateService::new(repository),
-            properties: PropertiesEntityPropertyReader::new(properties, access.clone()),
             access,
             visibility_budget: BlockerVisibilityBudget::default(),
         }
     }
 }
 
-impl<R, P, A> TaskDependencyReader for PropertiesTaskDependencyReader<R, P, A>
+impl<R, A> TaskDependencyReader for PropertiesTaskDependencyReader<R, A>
 where
     R: TaskDependencyStateRepository,
-    P: properties_core::PropertiesService,
     A: EntityAccessService,
 {
     fn load<'a>(
@@ -183,16 +310,9 @@ where
                 &self.visibility_budget,
             )
             .await?;
-            let entities = ids
-                .iter()
-                .map(|id| entity_kind::EntityType::Document.with_entity_string(id.to_string()))
-                .collect::<Vec<_>>();
-            let mut properties = self.properties.get_properties(user, &entities).await?;
             Ok(facts
                 .into_iter()
                 .map(|(id, facts)| {
-                    let entity =
-                        entity_kind::EntityType::Document.with_entity_string(id.to_string());
                     (
                         id,
                         TaskDependencyData {
@@ -202,7 +322,6 @@ where
                                 .filter_map(|id| blocker_receipts.get(id).cloned())
                                 .collect(),
                             facts,
-                            properties: properties.remove(&entity).unwrap_or_default(),
                         },
                     )
                 })
@@ -336,31 +455,51 @@ impl Loader<Uuid> for TaskDependencyLoader {
     }
 }
 
+/// The request's dependency loader. It can cache, but its cache starts off:
+/// see [`task_dependency_loader`].
+pub type TaskDependencyDataLoader = DataLoader<TaskDependencyLoader, HashMapCache>;
+
 /// Construct a loader for one authenticated GraphQL request.
+///
+/// Its cache starts off: a mutation reads a task's facts before and after its
+/// write in one request. A query-only request (a streamed sync page) turns it
+/// on with `enable_all_cache(true)` so a page's prefetched states serve its
+/// items' fields.
 pub fn task_dependency_loader(
     user: MacroUserIdStr<'static>,
     reader: impl TaskDependencyReader,
-) -> DataLoader<TaskDependencyLoader> {
-    DataLoader::new(
+) -> TaskDependencyDataLoader {
+    let loader = DataLoader::with_cache(
         TaskDependencyLoader {
             user,
             reader: Arc::new(reader),
         },
         |future| tokio::spawn(future.in_current_span()),
-    )
+        HashMapCache::default(),
+    );
+    loader.enable_all_cache(false);
+    loader
 }
 
 /// Resolve one task dependency record without a per-row database query.
+///
+/// The task's properties are requested at once, beside its facts: when the
+/// entity's own `properties` edge is selected too, both reach the request's
+/// property loader in the same batch and share one read.
 pub async fn load_task_dependencies(
     ctx: &Context<'_>,
     task_id: Uuid,
 ) -> async_graphql::Result<Option<GraphqlTaskDependencyState>> {
-    let loader = ctx.data::<DataLoader<TaskDependencyLoader>>()?;
-    Ok(loader
-        .load_one(task_id)
-        .await
-        .map_err(|error| async_graphql::Error::new(error.to_string()))?
-        .map(GraphqlTaskDependencyState::new))
+    let loader = dependency_loader(ctx)?;
+    let (state, properties) = futures::join!(
+        load_root(loader, task_id),
+        task_properties(ctx, vec![task_id])
+    );
+    let Some(state) = state? else {
+        return Ok(None);
+    };
+    let properties = properties?.remove(&task_id).unwrap_or_default();
+    Ok(Some(GraphqlTaskDependencyState::new(state, properties)))
 }
 
 /// Attach stable recovery codes and the task identifier when the caller has one.
@@ -417,31 +556,19 @@ pub(crate) fn task_property_error(
 
 /// Read post-write neighbors as well as pre-write neighbors before returning effects.
 pub(crate) async fn load_task_property_effects(
-    loader: &DataLoader<TaskDependencyLoader>,
+    ctx: &Context<'_>,
     task_id: Uuid,
     mut ids: Vec<Uuid>,
 ) -> async_graphql::Result<Vec<GraphqlTaskDependencyState>> {
-    let current = loader
-        .load_one(task_id)
-        .await
-        .map_err(|error| async_graphql::Error::new(error.to_string()))?;
-    if let Some(current) = current {
+    let loader = dependency_loader(ctx)?;
+    if let Some(current) = load_root(loader, task_id).await? {
         ids.extend(current.facts.blocker_ids);
         ids.extend(current.facts.dependent_ids);
     }
     ids.sort_unstable();
     ids.dedup();
-    let mut states = loader
-        .load_many(ids)
-        .await
-        .map_err(|error| async_graphql::Error::new(error.to_string()))?
-        .into_values()
-        .collect::<Vec<_>>();
-    states.sort_by_key(|state| state.facts.task_id);
-    Ok(states
-        .into_iter()
-        .map(GraphqlTaskDependencyState::new)
-        .collect())
+    let states = load_states(loader, ids).await?;
+    states_with_properties(ctx, states).await
 }
 
 /// Resolve one bounded viewer-scoped batch for task search results.
@@ -460,15 +587,8 @@ pub async fn load_task_dependency_batch(
             Uuid::parse_str(id.as_str()).map_err(|_| async_graphql::Error::new("Invalid task ID"))
         })
         .collect::<async_graphql::Result<Vec<_>>>()?;
-    let loader = ctx.data::<DataLoader<TaskDependencyLoader>>()?;
-    let states = loader
-        .load_many(ids)
-        .await
-        .map_err(|error| async_graphql::Error::new(error.to_string()))?;
-    Ok(states
-        .into_values()
-        .map(GraphqlTaskDependencyState::new)
-        .collect())
+    let states = load_states(dependency_loader(ctx)?, ids).await?;
+    states_with_properties(ctx, states).await
 }
 
 #[cfg(test)]

@@ -857,6 +857,143 @@ where
     CR: CompaniesRepository,
     R: CompanyMetadataResolver,
 {
+    /// Recover a live request whose coalesced hints were lost. Direction comes
+    /// only from currently eligible stored mail, never from a guessed sent flag.
+    #[tracing::instrument(skip_all, fields(%team_id, %link_id), err)]
+    pub async fn populate_contact_without_hints(
+        &self,
+        team_id: &uuid::Uuid,
+        link_id: &uuid::Uuid,
+        user_email: &str,
+        email: &str,
+        name: Option<&str>,
+    ) -> Result<(), CrmError> {
+        self.populate_contact_with_hints(team_id, link_id, user_email, email, name, None)
+            .await
+    }
+
+    async fn populate_contact_with_hints(
+        &self,
+        team_id: &uuid::Uuid,
+        link_id: &uuid::Uuid,
+        user_email: &str,
+        email: &str,
+        name: Option<&str>,
+        hints: Option<(DateTime<Utc>, DateTime<Utc>, bool)>,
+    ) -> Result<(), CrmError> {
+        let email = email.trim();
+        let Some((local_part, domain)) = email.split_once('@') else {
+            return Err(CrmError::StorageLayerError(anyhow::anyhow!(
+                "email has no '@' separator"
+            )));
+        };
+        if local_part.is_empty() {
+            return Err(CrmError::StorageLayerError(anyhow::anyhow!(
+                "email has an empty local part"
+            )));
+        }
+        if domain.is_empty() {
+            return Err(CrmError::StorageLayerError(anyhow::anyhow!(
+                "email has an empty domain"
+            )));
+        }
+
+        // Skip when the contact lives on the user's own domain —
+        // colleagues at the user's company shouldn't show up in their
+        // team's CRM. Malformed user emails fall through to the regular
+        // populate path; the link's email is treated as the source of
+        // truth elsewhere, so we don't want a bad value here to error
+        // out an otherwise valid contact populate.
+        // A personal provider shared with the user is not their company,
+        // so it never marks a contact as a colleague.
+        if !is_personal_email_domain(domain)
+            && let Some((user_local_part, user_domain)) = user_email.trim().split_once('@')
+            && !user_local_part.is_empty()
+            && !user_domain.is_empty()
+            && !user_domain.contains('@')
+            && user_domain.eq_ignore_ascii_case(domain)
+        {
+            tracing::debug!(
+                domain,
+                "Skipping CRM populate for contact on the user's own domain"
+            );
+            return Ok(());
+        }
+
+        if !self
+            .companies_repository
+            .may_contribute_contact(*team_id, *link_id, email)
+            .await?
+        {
+            return Ok(());
+        }
+
+        // Other generic domains (SaaS vendors, consumer brands, bulk
+        // senders, disposable inboxes) are product traffic, not
+        // relationships.
+        if !is_personal_email_domain(domain) && is_generic_email_domain(domain) {
+            tracing::debug!(
+                domain,
+                "Skipping CRM populate for generic email provider domain"
+            );
+            return Ok(());
+        }
+
+        // Personal mail providers (gmail, yahoo, …) never key a company:
+        // one would swallow every contact on the provider. They file as
+        // company-less only when no identity exists, retaining a unique
+        // existing contact and its manual company. The repository still
+        // checks whether the team lets personal emails in.
+        if is_personal_email_domain(domain) {
+            return self
+                .companies_repository
+                .populate_unfiled_contact(team_id, link_id, domain, email, name)
+                .await;
+        }
+
+        let (first_at, last_at, is_sent) = match hints {
+            Some(hints) => hints,
+            None => {
+                let Some(interaction) = self
+                    .companies_repository
+                    .live_contact_interactions(*team_id, *link_id, email)
+                    .await?
+                else {
+                    return Ok(());
+                };
+                (
+                    interaction.first_at,
+                    interaction.last_at,
+                    interaction.is_sent,
+                )
+            }
+        };
+
+        // Ensure `crm_domain_directory` has an entry for this domain
+        // before the populate tx — the populate tx no longer carries any
+        // name metadata of its own, and we don't want to hold its
+        // advisory lock across an HTTP fetch. The directory upsert is
+        // its own transaction, idempotent under concurrent populates
+        // for the same domain (first-write-wins via the unique index
+        // on `LOWER(domain)`).
+        //
+        // Skip the resolve when `is_sent=false`: a received-direction
+        // populate never inserts a new `crm_companies` row, so we don't
+        // need to seed metadata. If the domain is already tracked the
+        // directory entry was written when its first sent message
+        // populated; if it isn't tracked, this call will no-op in the
+        // repo anyway.
+        if is_sent {
+            self.ensure_domain_directory_entry(domain).await?;
+        }
+
+        self.companies_repository
+            .populate_contact(
+                team_id, link_id, domain, email, name, first_at, last_at, is_sent,
+            )
+            .await
+    }
+
     /// Creates a new CrmServiceImpl
     pub fn new(companies_repository: CR, metadata_resolver: R) -> Self {
         Self {
@@ -997,101 +1134,15 @@ where
         last_at: DateTime<Utc>,
         is_sent: bool,
     ) -> Result<(), CrmError> {
-        let email = email.trim();
-        let Some((local_part, domain)) = email.split_once('@') else {
-            return Err(CrmError::StorageLayerError(anyhow::anyhow!(
-                "email has no '@' separator"
-            )));
-        };
-        if local_part.is_empty() {
-            return Err(CrmError::StorageLayerError(anyhow::anyhow!(
-                "email has an empty local part"
-            )));
-        }
-        if domain.is_empty() {
-            return Err(CrmError::StorageLayerError(anyhow::anyhow!(
-                "email has an empty domain"
-            )));
-        }
-
-        // Skip when the contact lives on the user's own domain —
-        // colleagues at the user's company shouldn't show up in their
-        // team's CRM. Malformed user emails fall through to the regular
-        // populate path; the link's email is treated as the source of
-        // truth elsewhere, so we don't want a bad value here to error
-        // out an otherwise valid contact populate.
-        // A personal provider shared with the user is not their company,
-        // so it never marks a contact as a colleague.
-        if !is_personal_email_domain(domain)
-            && let Some((user_local_part, user_domain)) = user_email.trim().split_once('@')
-            && !user_local_part.is_empty()
-            && !user_domain.is_empty()
-            && !user_domain.contains('@')
-            && user_domain.eq_ignore_ascii_case(domain)
-        {
-            tracing::debug!(
-                domain,
-                "Skipping CRM populate for contact on the user's own domain"
-            );
-            return Ok(());
-        }
-
-        if !self
-            .companies_repository
-            .may_contribute_contact(*team_id, *link_id, email)
-            .await?
-        {
-            return Ok(());
-        }
-
-        // Personal mail providers (gmail, yahoo, …) never key a company:
-        // one would swallow every contact on the provider. They file as
-        // company-less only when no identity exists, retaining a unique
-        // existing contact and its manual company. The repository still
-        // checks whether the team lets personal emails in.
-        if is_personal_email_domain(domain) {
-            return self
-                .companies_repository
-                .populate_unfiled_contact(
-                    team_id, link_id, domain, email, name, first_at, last_at, is_sent,
-                )
-                .await;
-        }
-
-        // Other generic domains (SaaS vendors, consumer brands, bulk
-        // senders, disposable inboxes) are product traffic, not
-        // relationships.
-        if is_generic_email_domain(domain) {
-            tracing::debug!(
-                domain,
-                "Skipping CRM populate for generic email provider domain"
-            );
-            return Ok(());
-        }
-
-        // Ensure `crm_domain_directory` has an entry for this domain
-        // before the populate tx — the populate tx no longer carries any
-        // name metadata of its own, and we don't want to hold its
-        // advisory lock across an HTTP fetch. The directory upsert is
-        // its own transaction, idempotent under concurrent populates
-        // for the same domain (first-write-wins via the unique index
-        // on `LOWER(domain)`).
-        //
-        // Skip the resolve when `is_sent=false`: a received-direction
-        // populate never inserts a new `crm_companies` row, so we don't
-        // need to seed metadata. If the domain is already tracked the
-        // directory entry was written when its first sent message
-        // populated; if it isn't tracked, this call will no-op in the
-        // repo anyway.
-        if is_sent {
-            self.ensure_domain_directory_entry(domain).await?;
-        }
-
-        self.companies_repository
-            .populate_contact(
-                team_id, link_id, domain, email, name, first_at, last_at, is_sent,
-            )
-            .await
+        self.populate_contact_with_hints(
+            team_id,
+            link_id,
+            user_email,
+            email,
+            name,
+            Some((first_at, last_at, is_sent)),
+        )
+        .await
     }
 
     #[tracing::instrument(skip(self), err)]
