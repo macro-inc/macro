@@ -1,0 +1,58 @@
+crates/email/email/outbound/src/email_pg_repo/test/send_attempt.rs
+  s_46b25d283ea5d8::t_6eb26c0f3e93cd 67
+crates/email/email/outbound/src/mailbox_pg/drafts/test/claims.rs
+  s_46b25d283ea5d8::t_6eb26c0f3e93cd 36
+crates/email/email_api_client/outbound/src/outlook/drafts.rs
+  s_46b25d283ea5d8::t_27b3f5ba94f822 283,336,546-554,602,610-622,624-626
+  s_46b25d283ea5d8::t_d2abde81fb42f6 623
+crates/email/email/core/src/service/draft.rs
+  s_46b25d283ea5d8::t_6eb26c0f3e93cd 571
+crates/email/email/outbound/src/mailbox_pg/drafts/test/claims/budget.rs
+  s_46b25d283ea5d8::t_6eb26c0f3e93cd 130,187
+crates/email/email/core/src/mailbox/projection/test.rs
+  s_46b25d283ea5d8::t_e7edb93c500096 443-465
+services/email_service/src/composition/api.rs
+  s_46b25d283ea5d8::t_b7e654ed9469c9 275-276
+crates/email/email/outbound/src/email_pg_repo/draft.rs
+  s_46b25d283ea5d8::t_b7e654ed9469c9 732-737
+crates/email/email_api_client/core/src/models/mod.rs
+  s_46b25d283ea5d8::t_d2abde81fb42f6 30
+crates/email/email/outbound/src/mailbox_pg/drafts/test.rs
+  s_46b25d283ea5d8::t_6eb26c0f3e93cd 859
+crates/email/email/core/src/models/draft.rs
+  s_46b25d283ea5d8::t_b7e654ed9469c9 121-124
+crates/email/email/outbound/src/email_pg_repo/test/scheduled.rs
+  s_46b25d283ea5d8::t_6eb26c0f3e93cd 344
+crates/email/email_api_client/outbound/src/outlook/drafts/test.rs
+  s_46b25d283ea5d8::t_d2abde81fb42f6 206-230
+services/email_service/src/bin/pubsub_workers/pubsub_workers.rs
+  s_46b25d283ea5d8::t_b7e654ed9469c9 557
+  s_46b25d283ea5d8::t_c8cf1d72ae15e3 705-706
+crates/email/email/outbound/src/email_pg_repo/test/draft.rs
+  s_46b25d283ea5d8::t_6eb26c0f3e93cd 674,773,858,954,1042,1105,1543
+crates/email/email/outbound/src/draft_reply_pg/test.rs
+  s_46b25d283ea5d8::t_6eb26c0f3e93cd 48
+crates/email/email/core/src/mailbox/projection.rs
+  s_46b25d283ea5d8::t_7f9892c7c6b0d0 351,355-370,672-673,810-824
+  s_46b25d283ea5d8::t_e40817267b9c72 825-826
+services/email_service/src/outbound/scheduled_delivery/content/test.rs
+  s_46b25d283ea5d8::t_6eb26c0f3e93cd 29
+crates/email/email/core/src/mailbox/drafts/content.rs
+  s_46b25d283ea5d8::t_b7e654ed9469c9 46-48,194-197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5753b9b8cf64ffcdd738ba333524e97897ba18ce",
+  "prompts": {},
+  "sessions": {
+    "s_46b25d283ea5d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6fbac81-eba5-4f01-b25c-110cb17aef21",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
