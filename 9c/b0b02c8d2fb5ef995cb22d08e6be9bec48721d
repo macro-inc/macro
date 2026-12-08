@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-08-pr14817-judge-stalled-agent-updates-by-log-activity-make-cards-clickable-and-dismissable.md
+  s_678ee4c08654e9::t_8a3ac9ddbbcfe4 8-9,22-29,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9cb0b02c8d2fb5ef995cb22d08e6be9bec48721d",
+  "prompts": {},
+  "sessions": {
+    "s_678ee4c08654e9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "49acad76-2d79-43ad-8b74-f00758ac30b0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
