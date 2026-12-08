@@ -7,8 +7,8 @@ https://developer.clickup.com/reference (pages below are under
 against the reference as published on 2026-11-30 (pages dated 2026-07-01).
 
 Requests go to `https://api.clickup.com/api` (the reference's server URL)
-through the user's Pipedream ClickUp grant: Pipedream's `clickup` app proxies
-to `https://api.clickup.com` and adds the OAuth token. Every request is a
+through the user's ClickUp API connection: the connector forwards to
+`https://api.clickup.com` and adds the OAuth token. Every request is a
 `GET` with `Content-Type: application/json`, as the FAQ asks of every request
 (`/docs/faq`, "What Content-Type should I use?").
 

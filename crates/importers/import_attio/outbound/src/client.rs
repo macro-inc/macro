@@ -1,5 +1,4 @@
-//! Attio REST v2 reads through the user's connected Attio app (Pipedream's
-//! `attio` app, whose Connect proxy forwards to `https://api.attio.com`).
+//! Attio REST v2 reads through the user's Attio API connection.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

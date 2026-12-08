@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "slack_v2-list-channels",
-      "description": "Synthetic fallback schema; not verified against Pipedream. List Slack conversations.",
+      "description": "Synthetic fallback schema; not verified against the upstream server. List Slack conversations.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -15,7 +15,7 @@
     },
     {
       "name": "slack_v2-list-members-in-channel",
-      "description": "Synthetic fallback schema; not verified against Pipedream. List conversation member IDs.",
+      "description": "Synthetic fallback schema; not verified against the upstream server. List conversation member IDs.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -28,7 +28,7 @@
     },
     {
       "name": "slack_v2-list-users",
-      "description": "Synthetic fallback schema; not verified against Pipedream. List workspace users.",
+      "description": "Synthetic fallback schema; not verified against the upstream server. List workspace users.",
       "inputSchema": {
         "type": "object",
         "properties": {

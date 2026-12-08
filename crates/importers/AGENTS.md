@@ -1,9 +1,8 @@
 # crates/importers
 
-Importers that bring work from other tools into Macro through Pipedream-
-connected providers: the shared import pipeline (`import`), its provider
-importers (Asana, Attio, ClickUp, Google Drive, HubSpot, Jira, Linear, Notion)
-and the import tracker.
+Importers that bring work from other tools into Macro through connected apps:
+the shared import pipeline (`import`), its provider importers (Asana, Attio,
+ClickUp, Google Drive, HubSpot, Jira, Linear, Notion) and the import tracker.
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.

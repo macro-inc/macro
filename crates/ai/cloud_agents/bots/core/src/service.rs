@@ -31,7 +31,7 @@ use uuid::Uuid;
 /// Bot service implementation.
 ///
 /// `T` answers which harnesses are agent teammates' computers, which no
-/// agent may be bound to. `C` answers whether a Pipedream app slug is real.
+/// agent may be bound to. `C` answers whether an app slug is real.
 /// [`UncheckedMcpApps`] accepts every slug; hosts that configure agents from
 /// a conversation pass a directory-backed catalog instead.
 #[derive(Debug, Clone)]
@@ -42,7 +42,7 @@ pub struct BotServiceImpl<R, B, T, C = UncheckedMcpApps> {
     mcp_apps: C,
 }
 
-/// Accepts every MCP app slug without asking Pipedream.
+/// Accepts every MCP app slug without asking the app catalog.
 ///
 /// For hosts that have no app directory. A host that applies an agent's
 /// choice of apps must pass a directory-backed catalog, which refuses a slug
@@ -70,7 +70,7 @@ impl<R, B, T, C> BotServiceImpl<R, B, T, C> {
 
 impl<R, B, T> BotServiceImpl<R, B, T, UncheckedMcpApps> {
     /// Create a bot service that does not check MCP app slugs against
-    /// Pipedream, reading agent teammates' computers from `team_agents`.
+    /// the app catalog, reading agent teammates' computers from `team_agents`.
     pub fn new(repo: R, event_broker: B, team_agents: T) -> Self {
         Self {
             repo,
@@ -81,7 +81,7 @@ impl<R, B, T> BotServiceImpl<R, B, T, UncheckedMcpApps> {
     }
 }
 
-/// The charset a Pipedream app slug may use. Mirrors the egress proxy's
+/// The charset an app slug may use. Mirrors the egress proxy's
 /// `McpServerSlug::parse` (restated here because bots must not depend on
 /// agent_egress): a slug that fails this could never be dialed, so it is
 /// refused where it is written rather than dropped where it is advertised.
@@ -1088,7 +1088,7 @@ async fn reject_unknown_mcp_apps<C: McpAppCatalog>(
         }
         if !catalog.is_connectable_app(&server.app_slug).await? {
             return Err(BotError::BadRequest(format!(
-                "MCP server slug {:?} is not a Pipedream app",
+                "MCP server slug {:?} is not a connectable app",
                 server.app_slug
             )));
         }

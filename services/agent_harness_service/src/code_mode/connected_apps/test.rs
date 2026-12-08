@@ -99,7 +99,7 @@ impl SessionMcpExchange for Egress {
     }
 }
 
-/// The owner holds Linear through Pipedream, Figma natively at its overlay
+/// The owner holds Linear through the connector, Figma natively at its overlay
 /// address, a server added by URL, and a disabled Asana.
 fn owner_connections() -> FakeConnectors {
     FakeConnectors::new()

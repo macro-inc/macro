@@ -862,7 +862,7 @@ async fn patch_agent_refuses_an_mcp_slug_the_directory_does_not_list(
             },
         )
         .await
-        .expect_err("an invented Pipedream slug is refused");
+        .expect_err("an invented app slug is refused");
     assert!(matches!(error, BotError::BadRequest(_)));
 
     let stored = PgBotsRepo::new(pool.clone())

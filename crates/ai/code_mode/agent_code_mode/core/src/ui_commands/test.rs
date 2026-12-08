@@ -495,7 +495,6 @@ fn the_web_apps_table_opens_items_and_keeps_side_effects_closed() {
         "/routines/new",
         "/signup",
         "/inbox-link-callback",
-        "/pipedream-connect.html",
     ] {
         assert_eq!(route_of(closed), None, "{closed}");
     }

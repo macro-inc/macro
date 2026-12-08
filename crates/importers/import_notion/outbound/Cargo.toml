@@ -6,7 +6,6 @@ publish = false
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
-anyhow = { workspace = true }
 chrono = { workspace = true }
 http = { workspace = true }
 import_notion_core = { workspace = true, default-features = false }

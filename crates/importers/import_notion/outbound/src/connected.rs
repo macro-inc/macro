@@ -112,17 +112,7 @@ fn transport_class(error: &ConnectorsError) -> TransportClass {
         ConnectorsError::NotFound(_) => TransportClass::NotConnected,
         ConnectorsError::Internal(report) => report
             .iter_reports()
-            .find_map(|report| {
-                report
-                    .downcast_current_context::<reqwest::Error>()
-                    .or_else(|| {
-                        // Pipedream's proxy client reports through anyhow.
-                        report
-                            .downcast_current_context::<anyhow::Error>()?
-                            .chain()
-                            .find_map(|cause| cause.downcast_ref::<reqwest::Error>())
-                    })
-            })
+            .find_map(|report| report.downcast_current_context::<reqwest::Error>())
             .map_or(TransportClass::Other, http_class),
         ConnectorsError::UnknownApp(_)
         | ConnectorsError::NonPublicServer(_)

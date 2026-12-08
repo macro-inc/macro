@@ -35,7 +35,7 @@ use agent_harness_core::app_connections::{
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AppConnectedRequest {
-    /// The Pipedream app slug the owner connected, e.g. `notion`.
+    /// The app slug the owner connected, e.g. `notion`.
     pub app_slug: String,
     /// Names the report, so a retried one wakes the session once.
     pub action_id: Option<AgentActionId>,

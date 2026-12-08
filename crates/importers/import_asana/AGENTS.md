@@ -1,6 +1,6 @@
 # import_asana
 
-Read-only Asana workspace inventory through the user's Pipedream Asana
+Read-only Asana workspace inventory through the user's Asana API
 connection, for the reviewed importer in `crates/importers/import` (`ImportFromAsana`).
 Planning, approval and writes belong to `import`; credentials to `connectors`.
 Check: `cargo test -p import_asana`.
@@ -12,7 +12,7 @@ Check: `cargo test -p import_asana`.
   the mapping uses. Pagination follows `next_page.offset` to the end and
   rejects a repeated offset instead of truncating. Asana gids are global.
 - Before `enable-asana-import` flips, confirm on a real account that the
-  Pipedream grant has `workspaces:read`, `users:read`, `projects:read`,
+  connector grant has `workspaces:read`, `users:read`, `projects:read`,
   `tasks:read`, `stories:read` and `project_sections:read`, and that
   `memberships.section.name` comes back; the stand-in does not prove it.
 - A 401 anywhere fails the import as lost access; a 403 on the member list
