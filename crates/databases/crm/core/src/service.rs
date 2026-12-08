@@ -281,9 +281,10 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     /// company's contacts cascade with the flag — hide soft-hides every
     /// contact (`hidden = TRUE`), un-hide soft-restores them (`hidden =
     /// FALSE`). Contact rows and `crm_contact_sources` are preserved
-    /// across the cycle. Hide additionally forces `email_sync = false`;
-    /// un-hide enables it unless a company domain is team-blocked and queues
-    /// consent-aware history. Requires an admin/owner role on
+    /// across the cycle. Unmarked archives disable email sharing. Restore
+    /// resumes it unless a company domain is explicitly blocked. Future marked
+    /// archives preserve their sync state through archive retries and restore.
+    /// Restore queues consent-aware history. Requires an admin/owner role on
     /// the receipt; returns [`CrmError::AdminRoleRequired`] otherwise. See
     /// [`crate::companies_repo::CompaniesRepository::set_company_hidden`].
     /// Un-hide also copies uncopied legacy deal values into a shared pipeline
@@ -394,8 +395,8 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     /// Remove one of the company's domains. Contacts, their addresses and mail
     /// stay; later mail from the domain is filed as it was before the domain
     /// was added. The primary domain stays while the company is named after
-    /// it. Removing a domain from a company whose email sync is off lets its
-    /// mail back in, so it requires an admin or owner
+    /// it. Explicit blocked-domain entries remain until removed from settings.
+    /// Removing a legacy implicit exclusion still requires an admin or owner
     /// ([`CrmError::CompanyDomainAdminRequired`]). An identical retry is safe.
     fn remove_company_domain(
         &self,

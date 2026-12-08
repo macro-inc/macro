@@ -113,6 +113,9 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
     .await?;
     sqlx::query!("INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'owner'), ($1, $3, 'member')", team, OWNER, MEMBER).execute(&pool).await?;
     let company = insert_company(&pool, team, true, &["company.example.com"]).await?;
+    sqlx::query!(
+        "INSERT INTO crm_domain_directory (domain, icon_url) VALUES ('company.example.com', 'https://example.com/logo.png')"
+    ).execute(&pool).await?;
     let contact = Uuid::now_v7();
     sqlx::query!("INSERT INTO crm_contacts (id, company_id, email, first_interaction, last_interaction) VALUES ($1, $2, 'contact@company.example.com', now(), now())", contact, company).execute(&pool).await?;
     let phone_rollout = crm_core::contact_phones::ContactPhonesRollout::default();
@@ -280,29 +283,28 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
                 .is_empty(),
             !enabled
         );
-        assert_eq!(
-            search
-                .enrich_companies(&receipt, &[company])
-                .await?
-                .is_empty(),
-            !enabled
-        );
-        assert_eq!(
-            service
-                .list_companies_for_soup(
-                    &receipt,
-                    MEMBER,
-                    &[],
-                    None,
-                    None,
-                    CrmCompanyListSort::UpdatedAt,
-                    None,
-                    50
-                )
-                .await?
-                .is_empty(),
-            !enabled
-        );
+        let enriched = search.enrich_companies(&receipt, &[company]).await?;
+        let listed = service
+            .list_companies_for_soup(
+                &receipt,
+                MEMBER,
+                &[company],
+                None,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await?;
+        for records in [enriched, listed] {
+            assert_eq!(records.is_empty(), !enabled);
+            if enabled {
+                assert_eq!(
+                    records[0].icon_url.as_deref(),
+                    Some("https://example.com/logo.png")
+                );
+            }
+        }
         let contacts = service
             .list_contacts_for_soup(
                 MEMBER,

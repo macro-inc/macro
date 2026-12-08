@@ -425,10 +425,11 @@ async fn a_company_whose_sync_is_off_keeps_added_domains_out_and_needs_an_admin_
             "example.org",
         )
         .await?;
-    assert!(!blocked("example.org").await?);
+    // Removing the company domain does not remove its explicit team block.
+    assert!(blocked("example.org").await?);
     assert!(
         backfill_requested().await? > before,
-        "earlier mail is gathered again"
+        "history is reconsidered without overriding the remaining block"
     );
     Ok(())
 }

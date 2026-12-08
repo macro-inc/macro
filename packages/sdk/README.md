@@ -896,6 +896,12 @@ discussion; `comment.reply(body)` answers a thread. Its comments are the same
 `DiscussionComment` handles CRM companies and contacts use (formerly
 `CrmComment`).
 
+Pass `{ silent: true }` to `comment` or `reply` on a task, document,
+initiative, company or contact for bookkeeping that should notify nobody:
+owners, assignees, thread participants and mentioned people get no push, email
+or inbox entry, and the comment still appears in the discussion. A mentioned
+person still gets the access a mention grants on a link-shared document.
+
 ### Access requests and message threads
 
 Documents, chats, projects, initiatives, databases, calls, email threads and agent

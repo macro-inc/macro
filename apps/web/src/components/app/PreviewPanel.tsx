@@ -32,6 +32,7 @@ export const [PreviewPanelContext, useMaybePreviewPanel] =
       focusRequest?: number;
       onEscapeToList?: () => boolean;
       onReturnToList?: VoidFunction;
+      onMarkDone?: PreviewMarkDone;
     }) => ({
       previewTarget: () => props.previewTarget,
       previewEntity: () => props.previewEntity,
@@ -41,8 +42,16 @@ export const [PreviewPanelContext, useMaybePreviewPanel] =
       /** See {@link PreviewPanelProps.onEscapeToList}. */
       onEscapeToList: () => props.onEscapeToList?.() ?? false,
       returnToList: () => props.onReturnToList,
+      /** See {@link PreviewPanelProps.onMarkDone}. */
+      markDone: () => props.onMarkDone,
     })
   );
+
+/**
+ * Marks what the preview shows done as the host's own Mark done does, moving
+ * on to the host's next item. False when the host shows nothing it can mark.
+ */
+export type PreviewMarkDone = () => boolean;
 
 export type PreviewFrameProps = {
   splitPanelContext: SplitPanelContextType;
@@ -146,6 +155,11 @@ export type PreviewPanelProps = {
   headerLeading?: JSX.Element;
   /** Return directly to the owning list, independent of a detail's local history. */
   onReturnToList?: VoidFunction;
+  /**
+   * A done chosen inside the preview, such as an email's Mark done, is the
+   * host's own Mark done of what it shows.
+   */
+  onMarkDone?: PreviewMarkDone;
 };
 
 function sameLocation(left: PreviewBlockTarget, right: PreviewBlockTarget) {
@@ -219,6 +233,7 @@ function PreviewBlock(
         focusRequest={props.focusRequest}
         onEscapeToList={props.onEscapeToList}
         onReturnToList={props.onReturnToList}
+        onMarkDone={props.onMarkDone}
       >
         <Show when={blockInstance()}>
           {(instance) => <Dynamic component={instance().element} />}

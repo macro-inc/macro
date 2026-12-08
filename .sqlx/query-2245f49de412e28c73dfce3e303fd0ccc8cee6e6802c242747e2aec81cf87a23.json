@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                WITH previous AS MATERIALIZED (\n                    SELECT id, hidden FROM (\n                        SELECT id, team_id, hidden FROM crm_companies\n                        WHERE id = $1 OFFSET 0 FOR UPDATE\n                    ) scoped WHERE team_id = $2\n                )\n                UPDATE crm_companies co\n                SET hidden = TRUE, email_sync = CASE WHEN co.archive_preserves_email\n                    THEN co.email_sync ELSE FALSE END\n                FROM previous WHERE co.id = previous.id\n                RETURNING previous.hidden IS DISTINCT FROM TRUE AS \"matching_changed!\"\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "matching_changed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2245f49de412e28c73dfce3e303fd0ccc8cee6e6802c242747e2aec81cf87a23"
+}

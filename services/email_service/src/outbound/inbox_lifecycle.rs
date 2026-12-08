@@ -44,34 +44,18 @@ impl InboxLifecycleEffects for InboxLifecycleClients {
                     Err(error) => Err(super::email_api::imap::error(error).into()),
                 }
             }
-            InboxLifecycleEffect::GmailHistory { work } => {
-                use email_core::mailbox::gmail_history::HistoryWork;
-                use email_types::gmail::inbox_sync::{
-                    DeleteMessagePayload, InboxSyncOperation, InboxSyncPubsubMessage,
-                    UpdateLabelsPayload, UpsertMessagePayload,
-                };
-                let operation = match work {
-                    HistoryWork::Upsert { provider_id } => {
-                        InboxSyncOperation::UpsertMessage(UpsertMessagePayload {
-                            provider_message_id: provider_id.clone(),
-                        })
-                    }
-                    HistoryWork::Delete { provider_id } => {
-                        InboxSyncOperation::DeleteMessage(DeleteMessagePayload {
-                            provider_message_id: provider_id.clone(),
-                        })
-                    }
-                    HistoryWork::Labels { provider_id } => {
-                        InboxSyncOperation::UpdateLabels(UpdateLabelsPayload {
-                            provider_message_id: provider_id.clone(),
-                        })
-                    }
-                };
+            InboxLifecycleEffect::GmailHistory { work } => self
+                .queue
+                .enqueue_gmail_inbox_sync_notification(history_work_message(link, work))
+                .await
+                .map_err(|_| MailboxError::Persistence),
+            InboxLifecycleEffect::GmailHistoryBatch { work } => {
+                let messages: Vec<_> = work
+                    .iter()
+                    .map(|item| history_work_message(link, item))
+                    .collect();
                 self.queue
-                    .enqueue_gmail_inbox_sync_notification(InboxSyncPubsubMessage {
-                        link_id: link,
-                        operation,
-                    })
+                    .enqueue_gmail_inbox_sync_notifications_batch(&messages)
                     .await
                     .map_err(|_| MailboxError::Persistence)
             }
@@ -184,5 +168,83 @@ impl InboxLifecycleEffects for InboxLifecycleClients {
                 Ok(())
             }
         }
+    }
+}
+
+fn history_work_message(
+    link_id: Uuid,
+    work: &email_core::mailbox::gmail_history::HistoryWork,
+) -> email_types::gmail::inbox_sync::InboxSyncPubsubMessage {
+    use email_core::mailbox::gmail_history::HistoryWork;
+    use email_types::gmail::inbox_sync::{
+        DeleteMessagePayload, InboxSyncOperation, InboxSyncPubsubMessage, UpdateLabelsPayload,
+        UpsertMessagePayload,
+    };
+    let operation = match work {
+        HistoryWork::Upsert { provider_id } => {
+            InboxSyncOperation::UpsertMessage(UpsertMessagePayload {
+                provider_message_id: provider_id.clone(),
+            })
+        }
+        HistoryWork::Delete { provider_id } => {
+            InboxSyncOperation::DeleteMessage(DeleteMessagePayload {
+                provider_message_id: provider_id.clone(),
+            })
+        }
+        HistoryWork::Labels { provider_id } => {
+            InboxSyncOperation::UpdateLabels(UpdateLabelsPayload {
+                provider_message_id: provider_id.clone(),
+            })
+        }
+    };
+    InboxSyncPubsubMessage { link_id, operation }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use email_core::mailbox::gmail_history::HistoryWork;
+    use email_types::gmail::inbox_sync::{
+        DeleteMessagePayload, InboxSyncOperation, InboxSyncPubsubMessage, UpdateLabelsPayload,
+        UpsertMessagePayload,
+    };
+
+    #[test]
+    fn history_work_maps_each_operation_for_single_and_batched_effects() {
+        let link_id = Uuid::from_u128(0x42);
+        let work = [
+            HistoryWork::Upsert {
+                provider_id: "m-upsert".into(),
+            },
+            HistoryWork::Delete {
+                provider_id: "m-delete".into(),
+            },
+            HistoryWork::Labels {
+                provider_id: "m-labels".into(),
+            },
+        ];
+
+        let messages: Vec<InboxSyncPubsubMessage> = work
+            .iter()
+            .map(|item| history_work_message(link_id, item))
+            .collect();
+
+        assert_eq!(messages.len(), 3);
+        assert!(messages.iter().all(|m| m.link_id == link_id));
+        assert!(matches!(
+            &messages[0].operation,
+            InboxSyncOperation::UpsertMessage(UpsertMessagePayload { provider_message_id })
+                if provider_message_id == "m-upsert"
+        ));
+        assert!(matches!(
+            &messages[1].operation,
+            InboxSyncOperation::DeleteMessage(DeleteMessagePayload { provider_message_id })
+                if provider_message_id == "m-delete"
+        ));
+        assert!(matches!(
+            &messages[2].operation,
+            InboxSyncOperation::UpdateLabels(UpdateLabelsPayload { provider_message_id })
+                if provider_message_id == "m-labels"
+        ));
     }
 }
