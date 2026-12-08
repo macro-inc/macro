@@ -76,6 +76,7 @@ const [writing, setWriting] = createSignal(false);
 const [instruction, setInstruction] = createSignal('');
 const [currentText, setCurrentText] = createSignal('');
 let complete: (text: string | undefined) => void = () => {};
+let finishUpload: () => void = () => {};
 const draftReply: EmailThreadDraftReply = {
   available: () => true,
   writing,
@@ -159,7 +160,7 @@ const context: EmailComposeContext = {
       dismiss: () => {},
     },
     blockingNotice: async () => {},
-    confirm: async () => false,
+    confirm: async () => true,
     reportError: () => {},
   },
   accounts: {
@@ -183,7 +184,17 @@ const context: EmailComposeContext = {
     readDroppedFiles: () => {},
     makePublic: () => {},
     uploadEditorFiles: () => {},
-    uploadDocuments: async () => [],
+    uploadDocuments: () =>
+      new Promise((resolve) => {
+        finishUpload = () =>
+          resolve([
+            {
+              documentId: 'uploaded-document',
+              name: 'large.pdf',
+              blockName: 'pdf',
+            },
+          ]);
+      }),
   },
   viewerEmail: () => 'me@example.com',
   recipients: () => [],
@@ -269,22 +280,46 @@ function Fixture() {
                       <button onClick={() => setServer(rewritten)}>
                         Rewrite on the server
                       </button>
+                      <button onClick={() => setThreadDraft(rewritten)}>
+                        Refresh draft
+                      </button>
+                      <button
+                        onClick={() =>
+                          setThreadDraft({
+                            ...rewritten,
+                            db_id: 'replacement-draft',
+                          })
+                        }
+                      >
+                        Replace draft identity
+                      </button>
+                      <button onClick={() => setWriting((value) => !value)}>
+                        Toggle shared writing
+                      </button>
+                      <button onClick={() => finishUpload()}>
+                        Complete file upload
+                      </button>
+                      <input aria-label="Another task" />
                       <button onClick={() => complete('Rewritten reply')}>
                         Complete writing
                       </button>
                       <button onClick={() => complete(undefined)}>
                         Fail writing
                       </button>
-                      <output data-testid="instruction">{instruction()}</output>
-                      <output data-testid="current-text">
+                      <output hidden data-testid="instruction">
+                        {instruction()}
+                      </output>
+                      <output hidden data-testid="current-text">
                         {currentText()}
                       </output>
-                      <output data-testid="saved-id">
+                      <output hidden data-testid="saved-id">
                         {saved().at(-1)?.clientHandles?.draftId}
                       </output>
                       <DraftReplyButton draftReply={draftReply} />
-                      <output data-testid="save-count">{saved().length}</output>
-                      <output data-testid="saved-body">
+                      <output hidden data-testid="save-count">
+                        {saved().length}
+                      </output>
+                      <output hidden data-testid="saved-body">
                         {decodeBase64Utf8(
                           saved().at(-1)?.draft.body_html ?? ''
                         )}

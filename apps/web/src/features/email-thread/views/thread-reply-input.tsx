@@ -79,7 +79,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
   // user engages with the composer. From then on the mounted instance is
   // authoritative (later fetches are typically echoes of its own saves), so
   // the key latches and the input never remounts underneath the user.
-  const [engaged, setEngaged] = createSignal(false);
+  const [engaged, setEngaged] = createSignal(!!props.rewriteInitially);
   const seedKey = createMemo<string>((prev) =>
     engaged() && prev !== undefined
       ? prev
@@ -107,6 +107,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
     return current.phase === 'closed' ? '' : current.instruction;
   };
   const rewriting = () => rewrite().phase === 'writing';
+  let rewriteAttempt = 0;
   const cancelRewrite = () => {
     setRewrite({ phase: 'closed' });
     replyEditor?.focus();
@@ -114,14 +115,26 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
   const submitRewrite = async (instruction: string) => {
     const capability = viewContext.draftReply;
     const editor = replyEditor;
-    if (!capability || !editor || editor.disabled() || capability.offline())
+    if (
+      !capability ||
+      !editor ||
+      editor.disabled() ||
+      capability.offline() ||
+      capability.writing() ||
+      rewriting()
+    )
       return;
+    const attempt = ++rewriteAttempt;
     const id = draftId();
     const text = editor.text();
     setEngaged(true);
     setRewrite({ phase: 'writing', instruction });
     const written = await capability.rewrite(instruction, text);
-    if (!mounted || id !== draftId() || replyEditor !== editor) return;
+    if (!mounted || attempt !== rewriteAttempt) return;
+    if (id !== draftId() || replyEditor !== editor) {
+      setRewrite({ phase: 'error', instruction });
+      return;
+    }
     setRewrite(
       written === undefined
         ? { phase: 'error', instruction }
@@ -153,6 +166,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
       ? viewContext.rendering.renderDraftOrigin?.(id, {
           onRewrite: () => {
             if (replyEditor?.disabled()) return;
+            setEngaged(true);
             setRewrite({ phase: 'editing', instruction: '' });
           },
         })
@@ -319,7 +333,11 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
                       instruction={rewriteInstruction()}
                       writing={rewriting()}
                       error={rewrite().phase === 'error'}
-                      disabled={viewContext.draftReply?.offline()}
+                      disabled={
+                        viewContext.draftReply?.offline() ||
+                        viewContext.draftReply?.writing() ||
+                        replyEditor?.disabled()
+                      }
                       onCancel={cancelRewrite}
                       onSubmit={(instruction) =>
                         fireAndForget(

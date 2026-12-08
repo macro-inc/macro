@@ -1,9 +1,16 @@
-import { $isClassedBlockNode } from '@macro-inc/lexical-core';
+import {
+  $isClassedBlockNode,
+  $isDocumentMentionNode,
+  $isImageNode,
+  $isVideoNode,
+} from '@macro-inc/lexical-core';
 import {
   $createParagraphNode,
   $createTextNode,
   $getRoot,
+  $isElementNode,
   type LexicalEditor,
+  type LexicalNode,
   type ParagraphNode,
 } from 'lexical';
 import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
@@ -48,8 +55,22 @@ export function replaceWrittenText(editor: LexicalEditor, text: string) {
           (node) =>
             $isClassedBlockNode(node) && node.__classes.includes('macro_quote')
         );
+      const retained: LexicalNode[] = [];
+      const retainEmbeddedContent = (node: LexicalNode) => {
+        if (
+          $isDocumentMentionNode(node) ||
+          $isImageNode(node) ||
+          $isVideoNode(node)
+        ) {
+          retained.push(node);
+          node.remove();
+        } else if ($isElementNode(node)) {
+          for (const child of node.getChildren()) retainEmbeddedContent(child);
+        }
+      };
       for (const node of root.getChildren()) {
         if (node === quote) break;
+        retainEmbeddedContent(node);
         node.remove();
       }
       let lastParagraph: ParagraphNode | undefined;
@@ -58,6 +79,11 @@ export function replaceWrittenText(editor: LexicalEditor, text: string) {
         if (quote) quote.insertBefore(paragraph);
         else root.append(paragraph);
         lastParagraph = paragraph;
+      }
+      for (const node of retained) {
+        const paragraph = $createParagraphNode().append(node);
+        if (quote) quote.insertBefore(paragraph);
+        else root.append(paragraph);
       }
       lastParagraph?.selectEnd();
     },

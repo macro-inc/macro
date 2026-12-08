@@ -12,6 +12,10 @@ test.beforeEach(async ({ page }, testInfo) => {
   await expect(editor(page)).toContainText('Original reply', {
     timeout: 60_000,
   });
+  if (testInfo.project.name === 'phone')
+    expect(await page.evaluate(() => window.innerWidth)).toBe(
+      testInfo.project.use.viewport?.width
+    );
 });
 
 const editor = (page: Page) => page.locator('[contenteditable="true"]');
@@ -53,6 +57,9 @@ test('inline Draft reply supports empty Enter, Shift+Enter, Escape, and tab orde
     name: 'Tell Macro what to say, or press Enter to let it decide',
   });
   await expect(input).toBeFocused();
+  await input.dispatchEvent('keydown', { key: 'Enter', keyCode: 229 });
+  await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  await expect(input).toBeVisible();
   await input.press('Tab');
   await expect(button(page, 'Cancel')).toBeFocused();
   await page.keyboard.press('Tab');
@@ -87,8 +94,13 @@ test('Draft reply keeps the instruction when writing fails and Try again retries
   await expect(
     page.getByRole('status').filter({ hasText: 'Writing a reply' })
   ).toContainText('Say yes');
-  await button(page, 'Fail writing').click();
+  const other = page.getByRole('textbox', { name: 'Another task' });
+  await other.fill('Keep typing here');
+  await button(page, 'Fail writing').evaluate((element) =>
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  );
   await expect(input).toHaveValue('Say yes');
+  await expect(other).toBeFocused();
   await button(page, 'Try again').click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Writing a reply' })
@@ -164,4 +176,62 @@ test('leaving during Rewrite does not apply or save a late response', async ({
   await button(page, 'Open thread').click();
   await expect(editor(page)).toContainText('Original reply');
   await expect(page.getByTestId('save-count')).toHaveText('0');
+});
+
+test('Rewrite preserves its instruction across refresh and releases a stale attempt', async ({
+  page,
+}) => {
+  await button(page, 'Rewrite').click();
+  const input = page.getByRole('textbox', {
+    name: 'How should Macro change it?',
+  });
+  await input.fill('Keep this instruction');
+  await button(page, 'Refresh draft').click();
+  await expect(input).toHaveValue('Keep this instruction');
+  await expect(editor(page)).toContainText('Original reply');
+  await button(page, 'Toggle shared writing').click();
+  await expect(input).toBeDisabled();
+  await button(page, 'Toggle shared writing').click();
+  await input.press('Enter');
+  await button(page, 'Replace draft identity').click();
+  await button(page, 'Complete writing').click();
+  await expect(editor(page)).toContainText('Original reply');
+  await expect(input).toHaveValue('Keep this instruction');
+  await expect(button(page, 'Try again')).toBeVisible();
+  await expect(page.getByTestId('save-count')).toHaveText('0');
+});
+
+test('Rewrite waits for attachment-link uploads and preserves the resulting link', async ({
+  page,
+}, testInfo) => {
+  page.setDefaultTimeout(15_000);
+  const choosingFile = page.waitForEvent('filechooser');
+  await button(page, 'Attach').click();
+  await (await choosingFile).setFiles({
+    name: 'large.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.alloc(30_000_000),
+  });
+  await expect(
+    page.getByRole('button', { name: /^Send( email)?$/ })
+  ).toBeDisabled();
+  await button(page, 'Rewrite').click();
+  const input = page.getByRole('textbox', {
+    name: 'How should Macro change it?',
+  });
+  await expect(input).toHaveCount(0);
+  await expect(editor(page)).toContainText('Original reply');
+  await button(page, 'Complete file upload').click();
+  await expect(page.getByTestId('saved-body')).toContainText('large.pdf');
+  await button(page, 'Rewrite').click();
+  await input.press('Enter');
+  await button(page, 'Complete writing').click();
+  await expect(editor(page)).toContainText('Rewritten reply');
+  await expect(page.getByTestId('saved-body')).toContainText('large.pdf');
+  await expect(page.getByTestId('saved-body')).toContainText(
+    'uploaded-document'
+  );
+  await page.screenshot({
+    path: testInfo.outputPath('rewritten-attachment.png'),
+  });
 });

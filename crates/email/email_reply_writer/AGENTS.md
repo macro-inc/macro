@@ -22,9 +22,9 @@ metering; the email service reads the thread and saves the draft
   model, recorded but never billed (`EmailDraftReplyFree`). A plan that can't
   be read counts as free: a draft is never billed without knowing the plan
   includes the model.
-- One tool-free completion with `core/src/prompt.md`; the answer is trimmed
-  of a code fence or subject line, and an empty one is a refusal (422,
-  `model_refused`).
+- One tool-free completion with `core/src/prompt.md`; incomplete answers fail.
+  Complete answers lose code fences or subject lines; an empty answer is a
+  refusal (422, `model_refused`).
 
 ## Boundaries
 

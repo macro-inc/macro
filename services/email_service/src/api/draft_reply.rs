@@ -34,10 +34,13 @@ impl<S: Send + Sync> FromRequest<S> for DraftReplyBody {
         if body.is_empty() {
             return Ok(Self(DraftReplyInput::default()));
         }
-        Json::<DraftReplyInput>::from_request(Request::from_parts(parts, Body::from(body)), state)
-            .await
-            .map(|Json(input)| Self(input))
-            .map_err(IntoResponse::into_response)
+        Json::<Option<DraftReplyInput>>::from_request(
+            Request::from_parts(parts, Body::from(body)),
+            state,
+        )
+        .await
+        .map(|Json(input)| Self(input.unwrap_or_default()))
+        .map_err(IntoResponse::into_response)
     }
 }
 

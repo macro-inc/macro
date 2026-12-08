@@ -2,6 +2,18 @@ use super::*;
 use axum::{body::Body, http::header::CONTENT_TYPE};
 
 #[tokio::test]
+async fn optional_json_null_body_uses_default_input() {
+    let request = Request::builder()
+        .method("POST")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from("null"))
+        .unwrap();
+    let DraftReplyBody(input) = DraftReplyBody::from_request(request, &()).await.unwrap();
+    assert!(input.instruction.is_none());
+    assert!(input.current_draft.is_none());
+}
+
+#[tokio::test]
 async fn legacy_web_request_accepts_empty_body_with_json_content_type() {
     let request = Request::builder()
         .method("POST")

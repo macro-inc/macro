@@ -249,7 +249,7 @@ function LoadedReplyInputView(
       state.scheduleDraftSave();
     },
     focus: () => editor()?.focus(),
-    disabled: state.editingDisabled,
+    disabled: state.rewriteDisabled,
   });
   const sync = createDraftSyncStatus({
     drafts: composeContext.drafts,

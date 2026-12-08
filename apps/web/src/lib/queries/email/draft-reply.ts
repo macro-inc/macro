@@ -159,7 +159,7 @@ export function useDraftReplyMutation(threadId: Accessor<string>) {
             await emailClient.draftReply(args.threadId, args.input, span)
         );
         span.setAttr('email.draft_reply.outcome', result.outcome);
-        if (args.input.current_draft != null) return result;
+        if (result.outcome === 'rewritten') return result;
         await Promise.all([
           args.refetchThread(),
           queryClient.invalidateQueries({

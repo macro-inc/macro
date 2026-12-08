@@ -55,7 +55,11 @@ export function DraftReplyInput(props: {
             <TextField.TextArea
               ref={(element: HTMLTextAreaElement) => {
                 queueMicrotask(() => {
-                  if (element.isConnected) element.focus();
+                  if (
+                    element.isConnected &&
+                    (!props.error || document.activeElement === document.body)
+                  )
+                    element.focus();
                 });
               }}
               variant="embedded"
@@ -66,7 +70,7 @@ export function DraftReplyInput(props: {
               aria-label={placeholder()}
               placeholder={placeholder()}
               onKeyDown={(event: KeyboardEvent) => {
-                if (event.isComposing) return;
+                if (event.isComposing || event.keyCode === 229) return;
                 if (event.key === 'Escape') {
                   event.preventDefault();
                   event.stopPropagation();
@@ -88,6 +92,11 @@ export function DraftReplyInput(props: {
             <XIcon class="size-4" />
           </Button>
           <SendButton
+            tooltip={
+              props.rewrite
+                ? t('suggestions.rewriteDraft')
+                : t('emailThread.draftReply')
+            }
             aria-label={
               props.rewrite
                 ? t('suggestions.rewriteDraft')

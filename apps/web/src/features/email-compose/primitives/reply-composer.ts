@@ -2073,6 +2073,7 @@ export function createReplyComposer(
     schedulePickerDisabled: () =>
       scheduleBlocked() || schedule.pickerDisabled(),
     editingDisabled,
+    rewriteDisabled: () => editingDisabled() || attachmentLinks.uploading(),
     sendUnavailableReason,
     recipientError,
     hasBodyText,
