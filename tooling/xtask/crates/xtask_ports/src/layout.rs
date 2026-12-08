@@ -132,6 +132,8 @@ pub enum Port {
     /// The CapSolver emulator's control API, where a test scripts CAPTCHA
     /// outcomes.
     CapsolverEmulator = 8484,
+    /// `event_stream_service`: the live event streams behind `/dss/events`.
+    EventStream = 8113,
 }
 
 impl Port {

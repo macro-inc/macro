@@ -26,6 +26,7 @@ const SERVICES: &[&str] = &[
     "document-text-extractor",
     "email-service",
     "email-suppression",
+    "event-stream-service",
     "image-proxy-service",
     "lambda-aggregate-frecency",
     "lexical-service",
