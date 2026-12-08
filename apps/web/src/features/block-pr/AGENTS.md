@@ -29,8 +29,6 @@ components unrouted and agent-session Changes behavior independent.
   callbacks.
 - Reuse ScrollArea Root/Viewport/Scrollbar: native refs, events, and sticky
   children belong to Viewport; `MobileDrawer.ScrollBody` is its phone `as`.
-- Pass sticky layout owners through refs; never find them with feature DOM
-  selectors or infer sticking from a strip threshold.
 - Render review threads fully expanded, outdated comments included; keep
   passive one-line metadata and file anchors above content.
 - Timeline entries mount only near the viewport (pressed or focused ones

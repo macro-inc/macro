@@ -22,7 +22,7 @@ before unfinished statuses; show elapsed clocks only for active runs.
 ## Folder writes
 
 - Use `moveEntity` or the bounded `moveEntities` and `duplicateEntities`
-  requests (`queries/dss.ts`); their effects update maintained Soup lists and
+  requests (`lib/queries/storage/entity-mutations.ts`); their effects update maintained Soup lists and
   the mounted Drive catalog's folders.
 - A folder copy sends one root per request, with at most 100 descendants, and
   waits in the current tab for the server-assigned ID.

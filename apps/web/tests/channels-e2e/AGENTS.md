@@ -15,8 +15,8 @@ channel code live in `src/features/channel`.
   and a row is drawn a moment before its text.
 - Rows left by earlier runs (DMs last for the stack's life) can make a test
   pass that fails for a new account; check it with a fresh cast.
-- Record a defect in the ledger (`knownDefect()`, `failsSometimes`,
-  `arrivesLive`), never with a weakened assertion.
+- Record a defect in the ledger (`knownDefect()`, `failsSometimes`; see the
+  README), never with a weakened assertion.
 - Make bulk history in `harness/history.ts` before the run; posting hundreds
   of messages during tests stalls their authors' pages.
 - The mark on a link's target message lasts one second; observe it first.
@@ -31,5 +31,5 @@ channel code live in `src/features/channel`.
   with `seed/scenarios/channels-e2e.json`.
 - `bun tests/channels-e2e/ledger/check.ts` after adding, renaming, or removing
   a test.
-- Not in PR CI: run `gh workflow run channels_e2e.yml --ref <branch>` before
-  merging a channels or suite change.
+- CI runs `channels_e2e.yml` on `main` and nightly, not in PR CI; ask before
+  dispatching it on a branch.

@@ -24,9 +24,8 @@
   dock focus; keep the reserved inset and reduced motion.
 - Register `MobileDrawer` open accessors (controlled or not) with the
   float-region registry, never document-wide mutation observers.
-- Sheet actions and rows use `sheetActionClasses` / `sheetRowButtonClasses`,
-  not Button sizes; selection, permissions, and active-field state belong to
-  the consuming view.
+- Sheet actions and rows use `sheetActionClasses` / `sheetRowButtonClasses`;
+  selection, permissions, and active-field state belong to the consuming view.
 - A touch surface not built on `MobileDrawer`, `Dialog`, or `Dropdown` closes
   on navigation through `createCloseOnNavigation`.
 

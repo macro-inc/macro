@@ -37,12 +37,13 @@ model selector. Transcripts and runtime live in `features/block-agent`.
   [AI composer guide](../../lib/core/component/AI/AGENTS.md).
 - Suppress the mobile dock only in active session hosts, via an empty
   `FloatRegion`; mark drawer destinations `referredFrom: 'agents'`.
+- The embedded Routines page (`features/routines/routines-page.tsx`) omits
+  `SplitHeaderScope.TopBar.leading` on mobile: a hidden placeholder still
+  renders an empty island.
 
 ## Checks
 
-From `apps/web`:
-
-- `bun run test --project app src/features/agents-view`
+- `bun run test --project app src/features/agents-view` (from `apps/web`)
 
 ## Related
 
