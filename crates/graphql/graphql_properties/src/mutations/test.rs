@@ -392,7 +392,6 @@ impl crate::task_dependencies::TaskDependencyReader for EffectReader {
                                 ..Default::default()
                             },
                             blocker_receipts: vec![],
-                            properties: Vec::new(),
                         },
                     )
                 })
@@ -443,6 +442,10 @@ async fn task_effects_include_neighbors_removed_between_pre_read_and_write() {
         MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
         EffectReader,
     );
+    let properties = crate::entity_properties_loader(
+        MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
+        crate::NoOpEntityPropertyReader,
+    );
     let schema = Schema::build(
         QueryRoot,
         PropertiesMutationRoot::<CapturingWriter>::new(),
@@ -450,6 +453,8 @@ async fn task_effects_include_neighbors_removed_between_pre_read_and_write() {
     )
     .data(writer.clone())
     .data(loader)
+    .data(crate::task_state_property_loader(&properties))
+    .data(properties)
     .finish();
     let response = schema
         .execute(format!(
@@ -478,12 +483,12 @@ async fn task_effects_include_neighbors_removed_between_pre_read_and_write() {
     assert_eq!(delta.remove_ids, [removed]);
 }
 
-struct RejectingCompletionWriter {
+struct RejectingPropertyWriter {
     blocked: bool,
 }
 
-impl crate::PropertyCatalogWriter for RejectingCompletionWriter {}
-impl EntityPropertyWriter for RejectingCompletionWriter {
+impl crate::PropertyCatalogWriter for RejectingPropertyWriter {}
+impl EntityPropertyWriter for RejectingPropertyWriter {
     async fn apply_entity_property_options(
         &self,
         _entity: entity_kind::Entity<'static>,
@@ -544,13 +549,23 @@ impl EntityPropertyWriter for RejectingCompletionWriter {
         &self,
         _entity_type: entity_kind::EntityType,
         _entity_id: String,
-        _updates: Vec<EntityPropertyOptionDelta>,
+        updates: Vec<EntityPropertyOptionDelta>,
     ) -> Result<Vec<EntityPropertyWithDefinition>, rootcause::Report> {
-        Err(
-            rootcause::report!(properties_core::error::PropertiesErr::TaskCompletionBlocked)
-                .context("option write failed")
-                .into(),
-        )
+        use properties_core::error::PropertiesErr;
+        use system_properties_core::model::SystemPropertyKey;
+        let error = if updates.iter().any(|update| {
+            matches!(
+                update.property_definition_id,
+                SystemPropertyKey::DEPENDS_ON_UUID | SystemPropertyKey::BLOCKING_UUID
+            )
+        }) {
+            PropertiesErr::DependencyOptionDeltaUnsupported
+        } else {
+            PropertiesErr::TaskCompletionBlocked
+        };
+        Err(rootcause::report!(error)
+            .context("option write failed")
+            .into())
     }
 }
 
@@ -564,13 +579,19 @@ async fn task_completion_rejection_preserves_typed_code_through_wrapped_writer_r
             MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
             EffectReader,
         );
+        let properties = crate::entity_properties_loader(
+            MacroUserIdStr::parse_from_str("macro|viewer@example.com").unwrap(),
+            crate::NoOpEntityPropertyReader,
+        );
         let schema = Schema::build(
             QueryRoot,
-            PropertiesMutationRoot::<RejectingCompletionWriter>::new(),
+            PropertiesMutationRoot::<RejectingPropertyWriter>::new(),
             EmptySubscription,
         )
-        .data(RejectingCompletionWriter { blocked })
+        .data(RejectingPropertyWriter { blocked })
         .data(loader)
+        .data(crate::task_state_property_loader(&properties))
+        .data(properties)
         .finish();
         let response = schema
             .execute(format!(
@@ -603,10 +624,10 @@ async fn task_completion_rejection_preserves_typed_code_through_wrapped_writer_r
 async fn generic_property_writers_preserve_typed_completion_error_extensions() {
     let schema = Schema::build(
         QueryRoot,
-        PropertiesMutationRoot::<RejectingCompletionWriter>::new(),
+        PropertiesMutationRoot::<RejectingPropertyWriter>::new(),
         EmptySubscription,
     )
-    .data(RejectingCompletionWriter { blocked: true })
+    .data(RejectingPropertyWriter { blocked: true })
     .finish();
     let definition = system_properties_core::model::SystemPropertyKey::STATUS_UUID;
     let completed = system_properties_core::model::StatusOption::Completed.uuid();
@@ -634,6 +655,43 @@ async fn generic_property_writers_preserve_typed_completion_error_extensions() {
                 .as_ref()
                 .and_then(|extensions| extensions.get("code")),
             Some(&async_graphql::value!("TASK_BLOCKED")),
+        );
+    }
+}
+
+#[tokio::test]
+async fn bulk_dependency_option_refusals_preserve_the_typed_code() {
+    let schema = Schema::build(
+        QueryRoot,
+        PropertiesMutationRoot::<RejectingPropertyWriter>::new(),
+        EmptySubscription,
+    )
+    .data(RejectingPropertyWriter { blocked: true })
+    .finish();
+    for definition in [
+        system_properties_core::model::SystemPropertyKey::DEPENDS_ON_UUID,
+        system_properties_core::model::SystemPropertyKey::BLOCKING_UUID,
+    ] {
+        let added = Uuid::from_u128(3);
+        let removed = Uuid::from_u128(4);
+        let response = schema
+            .execute(format!(
+                r#"mutation {{ updateEntityPropertyOptions(input: {{
+                entityType: DOCUMENT, entityId: "task",
+                properties: [{{ propertyDefinitionId: "{definition}",
+                    addOptionIds: ["{added}"], removeOptionIds: ["{removed}"] }}]
+            }}) {{ id }} }}"#
+            ))
+            .await;
+        assert_eq!(response.errors.len(), 1, "{:?}", response.errors);
+        assert_eq!(
+            response.errors[0]
+                .extensions
+                .as_ref()
+                .and_then(|extensions| extensions.get("code")),
+            Some(&async_graphql::value!(
+                "DEPENDENCY_OPTION_DELTA_UNSUPPORTED"
+            )),
         );
     }
 }

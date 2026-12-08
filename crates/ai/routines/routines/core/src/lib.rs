@@ -91,9 +91,9 @@ pub enum RoutineTrigger {
         /// IANA time zone, e.g. America/New_York.
         timezone: String,
     },
-    /// Run when matching activity happens in Macro. Only people's actions
-    /// trigger routines, changes made by routines and agents never do, and
-    /// so does a task's date arriving, whoever set it.
+    /// Run when matching activity happens in Macro: people's, agents', bots'
+    /// and other routines' changes, except a routine's own and an agent's
+    /// working for the owner, and a task's date arriving, whoever set it.
     Event {
         /// Any of these events starts a run.
         events: Vec<RoutineEvent>,
@@ -122,8 +122,8 @@ pub enum RoutineEvent {
     #[serde(rename = "email.message_received")]
     EmailMessageReceived,
     /// A thread in the owner's inbox gains a Gmail label or Outlook category
-    /// someone made, as mail arrives with it or later. Labels a routine or an
-    /// agent adds never trigger it.
+    /// someone made, as mail arrives with it or later. Other agents' and
+    /// routines' labels trigger it; its own and the owner's agent's don't.
     #[serde(rename = "email.labeled")]
     EmailLabeled,
     /// A task the owner can access is created.

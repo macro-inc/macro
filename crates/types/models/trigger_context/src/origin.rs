@@ -41,7 +41,8 @@ pub enum TriggerOrigin {
         /// The task.
         task: String,
     },
-    /// The task joined a project, and inherited the project's agents.
+    /// The task joined a project without an agent of its own, and inherited
+    /// the project's agent.
     ProjectInherited {
         /// Who added the task to the project.
         by: Caller,

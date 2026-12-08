@@ -41,6 +41,8 @@ pub async fn get_crm_contact_access(
            AND tu.user_id = $1
            AND (tu.crm_access OR tu.team_role <> 'member')
         WHERE ct.id = $2
+          AND (ct.visibility = 'team' OR ct.user_id = $1)
+          AND (c.id IS NULL OR c.visibility = 'team' OR c.user_id = $1)
         "#,
         user_id.as_ref(),
         contact_id,
@@ -94,13 +96,15 @@ pub async fn get_team_crm_contact_access(
             ct.team_id AS "team_id!",
             'member'::team_role AS "team_role!: TeamRole"
         FROM (
-            SELECT team_id, hidden, company_id FROM crm_contacts WHERE id = $1 OFFSET 0
+            SELECT team_id, hidden, company_id, visibility FROM crm_contacts WHERE id = $1 OFFSET 0
         ) ct
         LEFT JOIN crm_companies c
           ON c.id = ct.company_id
         WHERE ct.team_id = $2
           AND ct.hidden = false
           AND c.hidden IS NOT TRUE
+          AND ct.visibility = 'team'
+          AND (c.id IS NULL OR c.visibility = 'team')
         "#,
         contact_id,
         team_id,

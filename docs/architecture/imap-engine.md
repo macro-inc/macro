@@ -628,7 +628,7 @@ that cannot be parsed remain transient. This includes key/alias configuration
 mistakes and rollback to a binary that does not understand a newer document.
 InvalidCiphertext qualifies as `credentials_unreadable` only if this process has
 recently decrypted this binding with the identical context and a known-good
-ciphertext still decrypts through the current alias to the same returned key ARN.
+ciphertext still decrypts through the current configured key.
 The cached proof contains ciphertext only, never plaintext, and is bounded to
 2048 accounts with a ten-minute lifetime.
 

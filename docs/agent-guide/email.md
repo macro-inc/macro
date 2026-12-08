@@ -90,11 +90,6 @@ two more while on the list, then open the thread: the cards its cached copy
 first shows stay as they are, and the two new messages appear below them,
 expanded.
 
-For an isolated check without account data, open
-`/src/features/email-message/browser-test/motion.html` on the Vite server. It
-uses the real message card and collapse transition with local sample content;
-it does not exercise draft persistence or delivery.
-
 ## Email reminder delivery
 
 An email snooze returns its original conversation to the inbox and adds a
@@ -119,7 +114,7 @@ never starts a provider automatically. Calendar connections never offer IMAP.
 On phones the chooser is the standard drawer with **Cancel** pinned in its
 footer. Choose a provider or Cancel; closing the owning view ends the dialog.
 
-Selecting **Other email (IMAP / SMTP)** replaces the chooser with the IMAP form
+Selecting **Other** replaces the chooser with the IMAP form
 once the form is ready. The form shows the signed-in address and discovers its
 servers. For Google- and Microsoft-hosted mailboxes it offers consent first
 when available, passing that address as the sign-in hint; **Use an app password
@@ -128,21 +123,26 @@ domains use domain-only MX hints, unknown hosts keep the chooser, and hints
 never bypass the enrollment availability policy. Fastmail opens the password
 form directly.
 
-The default form is the address and one **Password or app password** field. A
-line under it names the servers Macro will sign in to; choosing **Connect
-inbox** with those servers shown confirms them (there is no separate trust
-step). **Server settings** expands the incoming and outgoing server name, port
-(SSL/TLS or STARTTLS, named in the value and the menu) and username, and **Use
-a separate outgoing password**. Changing a server setting clears typed
-passwords. **Create an app password** opens the provider's page through the
-app's external-link opener. Passwords use the shared masked input with
-autocomplete off, the form excludes analytics capture, and passwords clear after
-every attempt while the server settings stay.
+The default form is the address, a card naming the provider and the
+**Incoming** and **Outgoing** servers Macro will sign in to, one **Password or
+app password** field, and **Your name** (prefilled from the profile, shown to
+recipients, absent on a reconnect). Choosing **Connect inbox** with those
+servers shown confirms them (there is no separate trust step). The card's caret
+button, named **Server settings**, expands the incoming and outgoing server
+name, port (SSL/TLS or STARTTLS, named in the value and the menu) and username,
+and **Use a separate outgoing password**; with no servers found the card is
+titled **Mail servers** and starts open. Changing a server setting clears typed
+passwords. **Create an app password** under the password field opens the
+provider's page through the app's external-link opener. Passwords use the
+shared masked input with autocomplete off, the form excludes analytics capture,
+and passwords clear after every attempt while the server settings stay.
 
 During verification **Connect inbox** keeps its place and width with a loading
-indicator. A rejected sign-in shows **Sign-in was rejected. Check your username
-and app password.**; DNS, TCP, TLS and timeout failures show their own guidance
-instead of blaming the password. A retry after an ambiguous failure reuses the
+indicator, as **Continue** does while servers are looked up. A rejected sign-in
+marks the password field and shows **Sign-in was rejected. Check your username
+and app password.** under it; a failed lookup shows under the address with
+**Try again**; DNS, TCP, TLS and timeout failures show their own guidance in a
+box at the end of the form instead of blaming the password. A retry after an ambiguous failure reuses the
 original request id: an in-progress promotion stays retryable, and a completed
 one returns the same inbox without probing credentials again. Check idle,
 checking, refusal and retry on desktop and phone: error copy wraps without
@@ -189,10 +189,8 @@ Channel and connected-inbox metadata belongs to the signed-in viewer. During a
 replacement login the shell may retain its previous identity, but these source
 lists wait for fresh authentication. A delayed list response, signature save, or
 inbox-removal rollback must not populate the replacement account. Check this on
-desktop and phone; the backend-free settings signature suite includes controlled
-old channel/link responses in `account-sources.browser.e2e.ts`. That fixture also
-runs the real context publisher over a stand-in cache: published DM labels and
-inbox exclusions must stay with the new account after old responses arrive.
+desktop and phone. Published DM labels and inbox exclusions must stay with the
+new account after old responses arrive.
 
 ## Email — `/app/component/mail`
 
@@ -409,7 +407,7 @@ opens a **Search tips** sheet with the same operator list; Cancel clears the
 search and returns to the mailbox. Android Back (or `Escape` from a hardware
 keyboard) returns to the mailbox too but keeps what was typed: the next
 opening of the search page shows it again, selected, so typing replaces it
-(`createEmailMobileSearch`'s `leave`). Opening a result and coming back returns to the search page with
+(`createMobileListSearch`'s `leave`). Opening a result and coming back returns to the search page with
 its results. If the flag turns off, the tab changes to one that cannot be
 searched, or a view is picked before a word is typed while the page is open,
 the page closes and its search ends. The
@@ -490,10 +488,8 @@ text ends in a comma or semicolon, so `a@example.com, b@example.com,` adds both.
 A person already in the field still appears among the suggestions, dimmed with
 a check, and picking that row does nothing; the highlight starts on the first
 row that can be picked, so Enter and Tab never remove anyone.
-`recipient-already-added.app.e2e.ts` in the app browser configuration checks
-this in To, Cc and Bcc, and To on a phone. Remove a recipient with its chip's
-X or Backspace; the X is a "Remove <name>" button that Tab reaches and Enter or
-Space presses (`recipient-remove.app.e2e.ts`, desktop and phone).
+Remove a recipient with its chip's X or Backspace. Tab reaches the
+"Remove <name>" button, and Enter or Space activates it.
 Enter or a click picks the highlighted suggestion; on a complete typed address,
 Enter or Tab adds that address unless an arrow key picked another row. Type,
 paste, or Tab straight after picking one and check that both recipients stay
@@ -577,9 +573,7 @@ Hovering a sender's name in a Mail row or a collapsed thread message shows the
 sender's card. Clicking the name, or anywhere else on the row, opens that email
 or message; clicking inside the card (its actions, padding, or name) never
 opens the row underneath. On touch, tapping a collapsed message's sender
-picture opens the message. The backend-free desktop/phone regression is
-`bunx playwright test --config src/features/entity/browser-test/playwright.config.ts`
-from `apps/web`.
+picture opens the message.
 
 `Favorites`, directly below Inbox on desktop, lists starred Macro emails across
 Signal, Noise, and archived mail. It respects the selected inboxes and filters;
@@ -715,6 +709,14 @@ On touch devices, swiping a row left marks it done and swiping right opens
 that start within 40px of the left edge are left to swipe-back navigation.
 Search results use the same reserved column, with actions aligned to the first
 line; snippets, highlighted matches, and expanded hits remain unobstructed.
+
+When the open thread's row is trashed, the desktop reading pane follows the
+list cursor to the next surviving thread, including when the row disappears
+optimistically before the cursor moves. Trashing a different row leaves the
+open thread in place. With no surviving row, Trash clears the reader as header
+Delete does. Undo restores, focuses, and reveals the row without reopening it in the pane,
+also matching header Delete. Check row-menu, selected-row, and keyboard Trash
+with the reading pane enabled, then Undo.
 
 The list holds still while mail changes under it. Scrolled down, new mail or a
 thread marked done elsewhere above the viewport leaves the rows on screen where
@@ -873,11 +875,16 @@ continuation pages. Once replay commits (even after a reload), only those querie
 refresh from the server; they should not refetch over the optimistic state merely
 because a write was queued. Trash
 and its Undo refresh mounted GraphQL lists after the server operation finishes.
-On touch devices a thread open as its own item (`/app/email/<id>`) leaves
-every pane's history when it is trashed from a list, and on the web the
-browser's Back and Forward pass over it too; once Undo restores it, the
+A trashed thread, from a list or from the thread itself (Delete in its title
+menu, or #), leaves every pane's history, whether it was open as its own item
+(`/app/email/<id>`, touch) or beside Mail's list (`/app/mail/<id>`, desktop),
+and on the web the browser's Back and Forward pass over it too; once Undo restores it, the
 browser's Back and Forward reach it again, while the app's own Back still
-doesn't.
+doesn't. Cleanup waits for navigation and Mail's delayed cursor-follow before
+pruning the thread's older entries. The follow wait ends after one second if
+the list cannot move (for example, after trashing its last row), or on Undo or
+a session change. A thread still shown then is excluded from that cleanup so
+the pane stays in Mail; closing the pane or navigating away ends the wait too.
 Press # right after opening a thread, while its mark read is still on its way:
 the row must leave the list and stay out once the mark read lands.
 Archive-based
@@ -916,11 +923,10 @@ read/unread, an entity notification update or a draft save: the optimistic write
 and the returned records update it, and it re-evaluates from the cache (FE-58).
 Every Mail tab is maintained once its local evaluation succeeds; grouped lists and
 filters the cache cannot evaluate are still read again. A reminder reads its
-thread again plus Home's unread presence, whose `unreadReminders` edge no cached
-write fills. Home's work-feed Done and Undo return no notification rows, so they
+thread again. Home's work-feed Done and Undo return no notification rows, so they
 still read every notification reader again. In the
-network panel one `e` in the Email view sends its two mutations and no `Soup`,
-`SoupNotifications` or `ChannelUnreadPresence` query. Verify the open-thread header too:
+network panel one `e` in the Email view sends its two mutations and no `Soup` or
+`SoupNotifications` query. Verify the open-thread header too:
 Mark Not Done remains available for an archived received thread whose inbox timestamp is
 missing; the server decides whether its received-message history allows restoration.
 For optimistic mutation interface changes, delay the network response and verify
@@ -1429,10 +1435,6 @@ field, so typing goes there instead of to app shortcuts. Tab runs To, Cc and
 Bcc when shown, Subject (new emails only), then the body, and Shift+Tab goes
 back; the new email's Cc and Bcc buttons are left out of it. In the body,
 Shift+Tab outdents while there is something to outdent and otherwise leaves.
-`bunx playwright test
---config src/features/email-compose/browser-test/playwright.app.config.ts` (from
-`apps/web`) checks both shortcuts and both buttons in all four composers, and
-the Tab order (`tab-order.app.e2e.ts`).
 While an editable field is focused, Escape is handled by that field before the
 close-reply shortcut.
 An edited reply remains a draft when navigating away and returning. Standalone
@@ -1760,9 +1762,7 @@ closes), its box can't be typed in, so on desktop Send moves the keyboard to the
 card of the message it answers, and back to the box if the send is refused. A
 reply shortcut or a Reply, Reply all or Forward pressed on that message then
 answers the reply being sent: once the send is accepted, a box of that kind
-opens under the sent reply and takes the keyboard. The block-email browser
-suite's `sent-reply.browser.e2e.ts` presses R during the send, sent by the
-button and from the keyboard.
+opens under the sent reply and takes the keyboard.
 Sending a new email opens its thread with the message already shown as sent; it
 must not show the draft or the composer's loading skeleton first. The thread opens by the
 server's id: a new email sent before its draft's first save is confirmed (paste

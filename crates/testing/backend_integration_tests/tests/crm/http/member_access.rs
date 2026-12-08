@@ -69,6 +69,7 @@ impl JwtValidator for Credentials {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: user.into(),
                 fusion_user_id: "fixture".into(),
                 organization_id: None,
@@ -341,14 +342,14 @@ impl properties_core::PermissionService for NoPermissions {
         &self,
         _: &MacroUserIdStr<'a>,
         _: &[uuid::Uuid],
-    ) -> Result<Vec<properties::domain::model::ViewReceipt>, Self::Err> {
+    ) -> Result<Vec<properties_core::model::ViewReceipt>, Self::Err> {
         unreachable!("creation does not read task relationships")
     }
     async fn mint_document_edit_receipts<'a>(
         &self,
         _: &MacroUserIdStr<'a>,
         _: &[uuid::Uuid],
-    ) -> Result<Vec<properties::domain::model::EditReceipt>, Self::Err> {
+    ) -> Result<Vec<properties_core::model::EditReceipt>, Self::Err> {
         unreachable!("creation does not edit task relationships")
     }
     async fn grant_permissions_to_task<'a>(

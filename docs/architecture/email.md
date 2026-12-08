@@ -271,9 +271,7 @@ of suggestions. Closing, paging, sender changes and failed reads cannot erase th
 Scoped addresses and personal-directory users are deduplicated by canonical email
 after matching, preserving the selected representation when a custom address later
 matches a known user. Main new-email and reply/forward views forward the factory;
-AI inference's separate people pool is not reduced to a suggestion page. The real
-composer fixture covers late contacts and scoped/directory deduplication on desktop
-and phone via `recipient-directory.app.e2e.ts` in the app browser configuration.
+AI inference keeps its separate people pool.
 
 ## Async completion and naming
 
@@ -463,7 +461,6 @@ sanitization/color helpers delegate to the package through `@core/email`.
    started from the draft's Rewrite finishes a turn
    (`primitives/draft-refresh.ts`); a newer version remounts it. A working
    copy with unsent edits stays the thread's draft through those reads.
-   `thread-draft-refresh.app.e2e.ts` checks both with the real editor.
 6. Undo recovery survives navigation but is keyed by draft and reply identity.
    One composer cannot overwrite another's snapshot or restoration callback, and
    an older owner's cleanup cannot unregister a newer owner. Recovery history is

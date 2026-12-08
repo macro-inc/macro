@@ -54,6 +54,7 @@ impl JwtValidator for TokenIsUser {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: jwt.to_string(),
                 fusion_user_id: format!("fusion-{jwt}"),
                 organization_id: None,

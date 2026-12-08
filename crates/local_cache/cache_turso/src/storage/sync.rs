@@ -230,25 +230,6 @@ impl SyncStorage for TursoStorage {
         });
         self.latch_result(result)
     }
-
-    async fn put_batch_forgetting_sync(
-        &mut self,
-        records: Vec<(EntityKey<'static>, Record)>,
-    ) -> Result<(), Self::Error> {
-        self.require_healthy()?;
-        let result = (|| {
-            let mut entries = prepare_records(records)?;
-            let connection = self.connection();
-            // It carries the permission marker of a retirement, which
-            // recovery after a crash must find (`put_batch_durable`).
-            driver::write_transaction(&connection, driver::Durability::Durable, || {
-                self.insert_records(&connection, &mut entries)?;
-                write_derived_rows(&connection, &entries)?;
-                clear(&connection)
-            })
-        })();
-        self.latch_result(result)
-    }
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
