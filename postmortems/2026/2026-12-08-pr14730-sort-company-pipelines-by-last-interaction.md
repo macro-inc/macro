@@ -7,7 +7,12 @@ crates:
   - "crm_core"
   - "crm_outbound"
   - "databases_core"
+  - "complete_graph"
+  - "graphql_crm"
+  - "macro_db_client"
   - "backend_integration_tests"
+  - "docs"
+  - "web"
 paths:
   - ".sqlx/query-05ce134cdb1580297703eedf75f96d42b9648faccd323856d55777394b699d5b.json"
   - ".sqlx/query-20bc17f153218880b2ad89b8f157bd087020d9bf73c2b8156e450e9b5108cbbb.json"
@@ -37,6 +42,8 @@ paths:
   - "docs/agent-guide/crm.md"
   - "crates/databases/crm/core/src/pipeline_workflows.rs"
   - "crates/graphql/complete_graph/src/schema/test/crm_record.rs"
+  - "crates/graphql/graphql_crm/src/mutations/pipeline_import.rs"
+  - "crates/graphql/graphql_crm/src/test.rs"
   - "crates/testing/backend_integration_tests/tests/crm/pipeline_workflows.rs"
 severity: user-facing
 source: written
@@ -56,7 +63,7 @@ Tracked pipeline schemas only provisioned editable fields. The storage query eng
 
 ## Fix
 
-Provision a read-only Date field for company pipelines and supply authorized company timestamps before the existing query engine runs. Denied records supply no value. Older pipelines append the field under their existing write lock, atomically with a stable marker; failed upgrades leave reads available. The marker survives deletion, and existing custom fields retain their names and values.
+Provision a read-only Date field for company pipelines and project authorized company timestamps into queries—before filtering, sorting, and paging when a query uses activity (or a formula depending on it), and onto returned rows only for display-only and direct-row reads. Denied records supply no value. Older pipelines append the field under their existing write lock, atomically with a stable marker; failed upgrades leave reads available. The marker survives deletion, and existing custom fields retain their names and values.
 
 Review also found two read-boundary gaps: a failed lazy upgrade could keep a stale
 column marker after another reader committed, and derived columns retained their
@@ -66,8 +73,11 @@ page-only, retained-row and direct-row paths. The regression covers nested
 formulas, denied values and the absence of persisted viewer-specific cells.
 
 Imported custom fields keep their names; the computed field chooses an unused
-suffix after all import columns are known. Replay checks and post-save comparisons
-read guarded stored cells so an activity lookup cannot fail a committed operation.
+suffix after all import columns are known. Replay checks (including GraphQL
+import collision confirmation) and post-save comparisons read guarded stored
+cells so an activity lookup cannot fail a committed operation, and contention
+during post-update readback maps to a storage error rather than a retryable
+edit failure.
 
 ## How it was found
 

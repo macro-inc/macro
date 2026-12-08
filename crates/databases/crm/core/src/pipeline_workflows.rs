@@ -1488,8 +1488,18 @@ where
         };
         let (_, version) = self.apply(receipt, viewer, batch).await?;
         // Only writable fields are reported here; a failed activity projection must
-        // not turn an already committed edit into a failed response.
-        let after = self.pipelines.read_stored_rows(view.clone(), &rows).await?;
+        // not turn an already committed edit into a failed response. Contention on
+        // this post-commit readback must not tell callers to retry the committed edit.
+        let after = self
+            .pipelines
+            .read_stored_rows(view.clone(), &rows)
+            .await
+            .map_err(|error| match error {
+                PipelineError::Crm(CrmError::Contended) => PipelineError::Storage(
+                    rootcause::report!("pipeline readback contended after committed update"),
+                ),
+                other => other,
+            })?;
         let references: Vec<&StorageRow> = after.iter().collect();
         let records = self.records(&view, &references).await?;
         let updated = rows

@@ -280,6 +280,30 @@ async fn activity_backfill_failure_keeps_the_pipeline_readable(pool: PgPool) {
     assert_eq!(query(&s, &a, &p, json!({})).await.rows[0].row_id, row);
     sqlx::raw_sql("DROP TRIGGER refuse_activity_column ON database_columns; DROP FUNCTION refuse_activity_column();")
         .execute(&pool).await.unwrap();
+    // Reject the marker update after the storage write succeeds to verify atomic rollback.
+    sqlx::raw_sql("CREATE FUNCTION refuse_activity_marker() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.last_activity_column_id IS NOT NULL THEN RAISE EXCEPTION 'injected marker failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER refuse_activity_marker BEFORE UPDATE ON crm_pipeline_entities FOR EACH ROW EXECUTE FUNCTION refuse_activity_marker();")
+        .execute(&pool).await.unwrap();
+    let after_marker_fail = s
+        .table(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
+        .await
+        .unwrap();
+    assert!(
+        !after_marker_fail
+            .columns
+            .iter()
+            .any(|c| c.name() == "Last Interaction")
+    );
+    let saved = sqlx::query_scalar!(
+        "SELECT last_activity_column_id FROM crm_pipeline_entities WHERE id = $1",
+        p.id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(saved, None);
+    assert_eq!(query(&s, &a, &p, json!({})).await.rows[0].row_id, row);
+    sqlx::raw_sql("DROP TRIGGER refuse_activity_marker ON crm_pipeline_entities; DROP FUNCTION refuse_activity_marker();")
+        .execute(&pool).await.unwrap();
     let retry = s
         .table(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
         .await
@@ -292,6 +316,14 @@ async fn activity_backfill_failure_keeps_the_pipeline_readable(pool: PgPool) {
             .count(),
         1
     );
+    let saved = sqlx::query_scalar!(
+        "SELECT last_activity_column_id FROM crm_pipeline_entities WHERE id = $1",
+        p.id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(saved.is_some());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

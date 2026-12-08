@@ -32,12 +32,12 @@ Models, ports and services; no I/O. Family guide: [`crm`](../AGENTS.md).
 - Storage repeats pure email-rule reference validation under its locks.
 - Service tests use a no-op metadata fake.
 
-- Company pipeline Last Interaction is a viewer-authorized projection before storage
-  filtering and paging; never persist its values in shared row cells. Its stable
-  metadata identity survives deletion, and legacy upgrades hold the pipeline write
-  guard through schema creation and marker commit. Failed upgrades leave reads usable.
-  Deduplicate projected records per request and share its 15-second deadline across
-  all batches; emit aggregate counts and budget exhaustion without partial results.
+- Company pipeline Last Interaction is viewer-authorized, never stored in shared
+  cells: project before filtering/paging only when a query uses activity (filter,
+  sort, or dependent formula); project returned rows otherwise. Its metadata id
+  survives deletion; legacy upgrades hold the write guard through column and
+  marker commit, leaving reads usable on failure. Deduplicate records per request
+  with one 15-second deadline, reporting counts and budget exhaustion without partials.
 
 - Keep import replay checks and post-save field comparisons on `read_stored_rows`;
   activity projection belongs only on reads that expose computed values. Imported
