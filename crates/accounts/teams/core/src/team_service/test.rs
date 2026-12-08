@@ -57,7 +57,7 @@ use crate::sdk_domain::{
         ToggleAutoJoinDomainError,
     },
     owned_entity_cleanup::ClearedTeam,
-    subscription_terms::{TeamSubscriptionError, TeamSubscriptionTerms},
+    subscription_terms::{TeamBilling, TeamBillingTerms, TeamSubscriptionError},
     team_repo::TeamRepository,
 };
 use crate::sdk_service::TeamServiceImpl;
@@ -9765,27 +9765,34 @@ async fn subscription_terms_are_read_from_the_team_subscription() {
     );
 
     let terms = service
-        .team_subscription_terms(&uuid::Uuid::nil())
+        .team_billing_terms(&uuid::Uuid::nil())
         .await
         .unwrap();
 
-    assert!(!terms.trialing);
+    assert!(matches!(terms, TeamBillingTerms::Subscription(terms) if !terms.trialing));
 }
 
 #[tokio::test]
-async fn subscription_terms_need_a_team_subscription() {
-    let team_repo = MockTeamRepository::new(vec![], "Team", Arc::new(Mutex::new(Vec::new())));
-    let service = TeamServiceImpl::new(
-        team_repo,
-        MockCustomerRepository::default(),
-        RecordingChannelService::default(),
-        MockUserRolesAndPermissionsService::default(),
-        Arc::new(MockNotificationIngress::new(HashSet::new())),
-        NoOpCrmEnqueuer,
-        NoOpTeamCrmSettingsRepository,
-    );
+async fn only_enterprise_billing_terms_can_be_read_without_a_subscription() {
+    for enterprise in [true, false] {
+        let team_repo = MockTeamRepository::new(vec![], "Team", Arc::new(Mutex::new(Vec::new())))
+            .with_enterprise(enterprise);
+        let service = TeamServiceImpl::new(
+            team_repo,
+            MockCustomerRepository::default(),
+            RecordingChannelService::default(),
+            MockUserRolesAndPermissionsService::default(),
+            Arc::new(MockNotificationIngress::new(HashSet::new())),
+            NoOpCrmEnqueuer,
+            NoOpTeamCrmSettingsRepository,
+        );
 
-    let result = service.team_subscription_terms(&uuid::Uuid::nil()).await;
+        let result = service.team_billing_terms(&uuid::Uuid::nil()).await;
 
-    assert!(matches!(result, Err(TeamSubscriptionError::NoSubscription)));
+        if enterprise {
+            assert!(matches!(result, Ok(TeamBillingTerms::Enterprise)));
+        } else {
+            assert!(matches!(result, Err(TeamSubscriptionError::NoSubscription)));
+        }
+    }
 }
