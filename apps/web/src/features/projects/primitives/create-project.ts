@@ -73,6 +73,7 @@ export function createProjectComposer(
     name: initial?.name ?? '',
     description: initial?.description ?? '',
     shareWithTeam: initial?.shareWithTeam ?? true,
+    parentFolderId: initial?.parentFolderId ?? null,
     properties: initial?.properties ?? [],
     tags: initial?.tags ?? [],
     templateApplication: initial?.templateApplication,
@@ -120,6 +121,9 @@ export function createProjectComposer(
     name: state.name,
     description: state.description,
     shareWithTeam: state.shareWithTeam,
+    ...(state.parentFolderId !== undefined && state.parentFolderId !== null
+      ? { parentFolderId: state.parentFolderId }
+      : {}),
     properties: structuredClone(unwrap(state.properties)),
     tags: structuredClone(unwrap(state.tags ?? [])),
     error: state.error,
@@ -159,6 +163,10 @@ export function createProjectComposer(
     shareWithTeam: () => state.shareWithTeam,
     setShareWithTeam: (share: boolean) => {
       if (!recovering()) setState('shareWithTeam', share);
+    },
+    parentFolderId: () => state.parentFolderId ?? null,
+    setParentFolderId: (parentFolderId: string | null) => {
+      if (!recovering()) setState('parentFolderId', parentFolderId);
     },
     drafts: () =>
       new Map(
@@ -271,6 +279,7 @@ export function createProjectComposer(
         name: '',
         description: '',
         shareWithTeam: true,
+        parentFolderId: initial?.parentFolderId ?? null,
         properties: preset,
         tags: [],
         templateApplication: undefined,

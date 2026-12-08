@@ -5,6 +5,7 @@ import { Telemetry } from '@macro-inc/observability';
 import { propertyValueToApi } from '@property/api/converters';
 import { toGraphqlSetPropertyValue } from '@queries/properties/graphql/entity';
 import { refetchSoupEntity } from '@queries/soup/cache';
+import { refreshActiveGraphqlFoldersQueries } from '@queries/storage/graphql-folders';
 import type { CreateInitiativeInput } from '@service-storage/graphql/generated/graphql';
 import type {
   initiativeClient,
@@ -50,6 +51,7 @@ export function createInitiativeInput(
     name: input.name,
     description: input.description.trim() || undefined,
     shareWithTeam: input.shareWithTeam,
+    ...(input.parentFolderId ? { parentFolderId: input.parentFolderId } : {}),
     propertyValues: [...properties, ...tags],
   };
 }
@@ -90,7 +92,7 @@ export function createProjectMutation(
                 scope.generation,
                 scope.host
               );
-              if (scope.isCurrent())
+              if (scope.isCurrent()) {
                 fireAndForget(
                   refetchSoupEntity(project.id, 'initiative', {
                     ownTouch: true,
@@ -98,6 +100,8 @@ export function createProjectMutation(
                   }),
                   'projects'
                 );
+                fireAndForget(refreshActiveGraphqlFoldersQueries(), 'projects');
+              }
             }
             return toProjectDetail(project);
           } finally {

@@ -1,5 +1,6 @@
 import { openBulkEditModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
 import { t } from '@app/lib/i18n';
+import { isRecord } from '@app/lib/split-router';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { globalRemoveFromSplitHistory } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
@@ -229,9 +230,31 @@ function createDeletionCleanup() {
       const splitManager = globalSplitManager();
       if (splitManager) {
         const ids = new Set(newlyDeleted.map((entity) => entity.id));
-        globalRemoveFromSplitHistory(splitManager, (entry) =>
-          ids.has(entry.id)
-        );
+        const removeAfterNavigation = async () => {
+          // Let the caller leave the deleted item before pruning cancels navigation.
+          await Promise.resolve();
+          await splitManager.settled();
+          if (globalSplitManager() !== splitManager) return;
+          globalRemoveFromSplitHistory(splitManager, (entry) => {
+            if (ids.has(entry.id)) return true;
+            const location = entry.entryMetadata;
+            if (!isRecord(location) || !isRecord(location.route)) return false;
+            const matches = location.route.matches;
+            if (!Array.isArray(matches)) return false;
+            const leaf: unknown = matches.at(-1);
+            if (
+              !isRecord(leaf) ||
+              (leaf.id !== 'tasks-task' && leaf.id !== 'tasks-project-task') ||
+              !isRecord(leaf.params)
+            )
+              return false;
+            return (
+              typeof leaf.params.taskId === 'string' &&
+              ids.has(leaf.params.taskId)
+            );
+          });
+        };
+        fireAndForget(removeAfterNavigation(), 'entity.delete.history');
       }
       return newlyDeleted;
     },
@@ -260,6 +283,9 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
           (options.isAdminOfTeammate?.(entity.ownerId) ?? false)
         );
       }
+      return false;
+    }
+    if (entity.type === 'project' && entity.initiativeId) {
       return false;
     }
     // The types the delete mutation supports; it skips any other.

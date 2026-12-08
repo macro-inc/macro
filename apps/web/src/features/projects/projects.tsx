@@ -18,6 +18,7 @@ import {
 import {
   enableEntityAppearance,
   enableGantt,
+  enableProjectFolders,
   enableTaskStartDate,
 } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
@@ -82,6 +83,7 @@ import { ProjectsList } from './views/projects-list';
 export function createProjectsContext(): ProjectsContext {
   const userId = useUserId();
   const startDates = useFeatureFlag(enableTaskStartDate);
+  const projectFolders = useFeatureFlag(enableProjectFolders);
   const wholeDays = useWholeDayDates();
   const templates = useProjectTemplates();
   return {
@@ -115,6 +117,8 @@ export function createProjectsContext(): ProjectsContext {
       }
     ),
     startDatesEnabled: () => startDates().enabled,
+    projectFoldersEnabled: () =>
+      !projectFolders().loading && projectFolders().enabled,
     templates,
     createReferencesSource: (id) => {
       const query = createProjectReferencesQuery(getGraphqlSoupClient, id);
