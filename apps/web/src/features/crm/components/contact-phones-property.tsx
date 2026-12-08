@@ -111,7 +111,13 @@ function PhoneEditor(props: {
       }}
       onSubmit={(event) => {
         event.preventDefault();
-        const e164 = toE164PhoneNumber(draft(), country());
+        const unchangedExisting =
+          props.value !== '' &&
+          draft() === initial.national &&
+          country() === initial.country;
+        const e164 = unchangedExisting
+          ? props.value
+          : toE164PhoneNumber(draft(), country());
         if (!e164) {
           setLocalError(t('crm.phoneInvalid'));
           return;
@@ -155,8 +161,10 @@ function PhoneEditor(props: {
             setDraft(next.value);
             setLocalError(undefined);
             props.clearError();
-            if (target.value !== next.value) {
-              target.value = next.value;
+            // Compare against `raw` because `setDraft` updates `target.value`
+            // synchronously, which resets the browser caret to the end.
+            if (raw !== next.value) {
+              if (target.value !== next.value) target.value = next.value;
               const nextCaret = next.strippedPrefix
                 ? next.value.length
                 : caretPositionAfterFormat(raw, rawCaret, next.value);

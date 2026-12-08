@@ -299,6 +299,31 @@ describe('parseExistingPhone and reformatPhoneForCountry', () => {
     });
   });
 
+  it('preserves canonical digits when a national number starts with its own calling code', () => {
+    // German area code 04930 begins with Germany's calling code 49.
+    const germanNumber = ['+', '49', '49', '30', '1234567'].join('');
+    const reopened = parseExistingPhone(germanNumber, 'US');
+    expect(reopened.country).toBe('DE');
+    expect(reopened.national).toBe('04930 1234567');
+    expect(toE164PhoneNumber(reopened.national, reopened.country)).toBe(
+      germanNumber
+    );
+
+    const pasted = applyPhoneInput(germanNumber, 'US');
+    expect(pasted.country).toBe('DE');
+    expect(pasted.value).toBe('04930 1234567');
+    expect(toE164PhoneNumber(pasted.value, pasted.country)).toBe(germanNumber);
+
+    const edited = applyPhoneInput(
+      `${reopened.national.slice(0, -1)}8`,
+      reopened.country,
+      reopened.national
+    );
+    expect(toE164PhoneNumber(edited.value, edited.country)).toBe(
+      ['+', '49', '49', '30', '1234568'].join('')
+    );
+  });
+
   it('reformats existing national digits when switching country', () => {
     expect(reformatPhoneForCountry('415 555 0199', 'US')).toBe(
       '(415) 555-0199'

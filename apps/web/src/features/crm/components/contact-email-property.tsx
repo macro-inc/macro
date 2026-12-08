@@ -81,6 +81,7 @@ export function ValueEditor(props: {
         <Dialog
           open
           onOpenChange={props.onOpenChange}
+          additionalContentRef={props.additionalContentRef}
           onEscapeKeyDown={(event) => {
             event.preventDefault();
             if (!props.onEscape?.()) props.onOpenChange(false);

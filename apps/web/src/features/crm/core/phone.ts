@@ -240,6 +240,34 @@ export function formatLocalPhoneDigits(
 }
 
 /**
+ * Chooses the cleanest editable national format for `parsed` that still
+ * round-trips back to `parsed.number` under `country`.
+ *
+ * Normally we omit a redundant trunk `0` because the picker already shows the
+ * calling code, but when the subscriber number starts with the country's own
+ * calling code (e.g. a German `04930…` number under `+49`), omitting `0` makes
+ * `parsePhoneNumberFromString` strip the leading `49` a second time on save.
+ * Keeping `formatNational()` (with trunk `0`) preserves the exact digits.
+ */
+function formatEditableNational(
+  parsed: NonNullable<ReturnType<typeof parsePhoneNumberFromString>>,
+  country: PhoneCountryCode,
+  fallback: string
+): string {
+  const withoutTrunk = formatLocalPhoneDigits(parsed.nationalNumber, country);
+  if (toE164PhoneNumber(withoutTrunk, country) === parsed.number) {
+    return withoutTrunk;
+  }
+
+  const withTrunk = parsed.formatNational();
+  if (toE164PhoneNumber(withTrunk, country) === parsed.number) {
+    return withTrunk;
+  }
+
+  return fallback;
+}
+
+/**
  * Splits a saved E.164 phone number into its picker country and formatted
  * national input for editing.
  */
@@ -260,7 +288,7 @@ export function parseExistingPhone(
 
   return {
     country,
-    national: formatLocalPhoneDigits(parsed.nationalNumber, country),
+    national: formatEditableNational(parsed, country, trimmed),
   };
 }
 
@@ -322,15 +350,19 @@ export function applyPhoneInput(
         ayt.getCountry() ??
         primaryCountryForCallingCode(callingCode, currentCountry);
       if (nextCountry) {
-        const parsedNational = ayt.getNumber()?.nationalNumber;
+        const parsed = ayt.getNumber();
         const remaining =
-          parsedNational !== undefined
-            ? parsedNational
+          parsed !== undefined
+            ? parsed.nationalNumber
             : extractDigits(international).slice(callingCode.length);
+        const formatted =
+          parsed !== undefined && parsed.isPossible()
+            ? formatEditableNational(parsed, nextCountry, international)
+            : formatLocalPhoneDigits(remaining, nextCountry);
 
         return {
           country: nextCountry,
-          value: formatLocalPhoneDigits(remaining, nextCountry),
+          value: formatted,
           switchedCountry: nextCountry !== currentCountry,
           strippedPrefix: true,
         };

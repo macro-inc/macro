@@ -47,6 +47,33 @@ test.describe('CRM phone country picker (en-US default)', () => {
     ).toBeVisible();
   });
 
+  test('restores the caret when editing in the middle of a formatted number', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    await expect(input).toBeFocused();
+
+    await input.pressSequentially('4155');
+    await expect(input).toHaveValue('(415) 5');
+
+    // Insert 9 at offset 3 (`(41|5) 5` -> `(419|) 55`) without jumping to end.
+    await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(3, 3));
+    await page.keyboard.type('9');
+    await expect(input).toHaveValue('(419) 55');
+    await expect
+      .poll(() =>
+        input.evaluate((el: HTMLInputElement) => ({
+          start: el.selectionStart,
+          end: el.selectionEnd,
+        }))
+      )
+      .toEqual({ start: 4, end: 4 });
+  });
+
   test('switches country on pasted + and 00 international numbers', async ({
     page,
   }) => {
@@ -227,5 +254,59 @@ test.describe('CRM phone country picker (touch PickerSheet)', () => {
     await input.fill(`0${gbExample.nationalNumber}`);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByTestId('saved-phones')).toHaveText(gbExample.number);
+  });
+});
+
+test.describe('CRM phone country picker (touch tablet Dialog + PickerSheet)', () => {
+  test.use({
+    locale: 'en-US',
+    viewport: { width: 1024, height: 768 },
+    hasTouch: true,
+    isMobile: false,
+  });
+
+  test('keeps the phone dialog and draft open when using the country sheet, and closes on outside tap', async ({
+    page,
+  }) => {
+    await stubNetwork(page);
+    await page.goto(fixture);
+
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    const input = page.getByRole('textbox', { name: 'Phone' });
+    await expect(input).toBeVisible();
+    await input.fill('7400');
+
+    const trigger = page.getByRole('button', {
+      name: 'Country code: United States (+1)',
+    });
+    await trigger.click();
+
+    const search = page.getByRole('textbox', {
+      name: 'Search countries or codes',
+    });
+    await expect(search).toBeVisible();
+    await search.click();
+    await search.fill('United Kingdom');
+    await page.getByRole('option', { name: /United Kingdom/ }).click();
+
+    // Dialog stayed open, country updated, and draft survived.
+    const ukTrigger = page.getByRole('button', {
+      name: 'Country code: United Kingdom (+44)',
+    });
+    await expect(ukTrigger).toHaveText('+44');
+    await expect(input).toHaveValue('7400');
+
+    // Re-opening the sheet and tapping outside both closes the editor.
+    await ukTrigger.click();
+    await expect(search).toBeVisible();
+    await page.mouse.click(10, 10);
+    await expect(input).toHaveCount(0);
+
+    // Tapping outside the dialog alone also closes the editor.
+    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    await expect(input).toBeVisible();
+    await input.fill('555');
+    await page.mouse.click(10, 10);
+    await expect(input).toHaveCount(0);
   });
 });

@@ -25,6 +25,7 @@ export function PhoneCountryPickerMobile(props: {
   disabled?: boolean;
   onOpenChange(open: boolean): void;
   onSelect(country: PhoneCountryCode): void;
+  onContentRef?(element: HTMLElement | undefined): void;
 }) {
   const [search, setSearch] = createSignal('');
   const filtered = createMemo(() =>
@@ -64,7 +65,11 @@ export function PhoneCountryPickerMobile(props: {
         <CaretDownIcon class="size-3 shrink-0 text-ink-extra-muted transition-transform group-data-expanded:rotate-180" />
       </button>
 
-      <PickerSheet.Root open={props.open && !props.disabled} onCancel={close}>
+      <PickerSheet.Root
+        open={props.open && !props.disabled}
+        onCancel={close}
+        contentRef={props.onContentRef}
+      >
         <MobileDrawer.Title class="px-6 pt-4 pb-3 text-lg font-semibold">
           {t('crm.phoneCountry')}
         </MobileDrawer.Title>

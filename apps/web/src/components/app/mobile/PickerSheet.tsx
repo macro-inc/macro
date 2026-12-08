@@ -66,6 +66,8 @@ function Root(props: {
   open: boolean;
   /** Close without applying the picks. */
   onCancel: () => void;
+  /** Receives the mounted drawer content element (and `undefined` on close/unmount). */
+  contentRef?: (element: HTMLElement | undefined) => void;
   children: JSX.Element;
 }) {
   let content: HTMLElement | undefined;
@@ -91,6 +93,7 @@ function Root(props: {
       () => props.open,
       (open) => {
         if (!open) {
+          props.contentRef?.(undefined);
           handBackFocus();
           return;
         }
@@ -101,7 +104,10 @@ function Root(props: {
       { defer: true }
     )
   );
-  onCleanup(handBackFocus);
+  onCleanup(() => {
+    props.contentRef?.(undefined);
+    handBackFocus();
+  });
   return (
     <PickerSheetContext.Provider
       value={{ onCancel: () => props.onCancel(), settled }}
@@ -129,6 +135,7 @@ function Root(props: {
           <MobileDrawer.Content
             ref={(element: HTMLElement) => {
               content = element;
+              props.contentRef?.(element);
               // A listener beside the drawer's own: an onTransitionEnd prop
               // would replace the handler that finishes its slides.
               element.addEventListener('transitionend', (event) => {

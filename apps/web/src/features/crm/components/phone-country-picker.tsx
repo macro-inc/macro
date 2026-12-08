@@ -41,6 +41,7 @@ export function PhoneCountryPicker(props: {
         disabled={props.disabled}
         onOpenChange={props.onOpenChange}
         onSelect={props.onSelect}
+        onContentRef={props.onContentRef}
       />
     </Show>
   );
