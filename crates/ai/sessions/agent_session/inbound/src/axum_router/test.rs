@@ -2,6 +2,7 @@ use super::*;
 use agent_session_core::model::{SessionStatus, session_owner_user};
 use axum::body::Body;
 use axum::http::{Request, header};
+use bot_id::BotId;
 use chrono::Utc;
 use rootcause::Report;
 use std::sync::{Arc, Mutex};
