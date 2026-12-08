@@ -137,6 +137,44 @@ fn removals_unchanged_saves_other_properties_and_unattributed_writes_are_ignored
     assert!(ProjectTaskAdded::from_update(&unattributed, None).is_none());
 }
 
+/// Giving a project an agent, replacing it or removing it changes no task:
+/// only a task joining the project inherits it, and nothing assigns or
+/// starts an agent on the project's tasks.
+#[test]
+fn a_projects_own_assignees_change_touches_no_task() {
+    let agent = |bot: bot_id::BotId| EntityReference {
+        entity_id: bot.into_storage_id().as_ref().to_owned(),
+        entity_type: PropertyEntityType::User,
+        specific_message_id: None,
+    };
+    for (previous, next) in [
+        (vec![], vec![agent(bot_id::BotId::TEST_A)]),
+        (
+            vec![agent(bot_id::BotId::TEST_A)],
+            vec![agent(bot_id::BotId::TEST_B)],
+        ),
+        (vec![agent(bot_id::BotId::TEST_A)], vec![]),
+    ] {
+        let project_assignees = EntityPropertyUpdatedMetadata {
+            entity_id: InitiativeId::generate().to_string(),
+            entity_type: PropertyEntityType::Initiative,
+            property_definition_id: SystemPropertyKey::ASSIGNEES_UUID,
+            value: Some(PropertyValue::EntityRef(next)),
+            previous_value: Some(PropertyValue::EntityRef(previous)),
+            ..update(None, None)
+        };
+        assert!(ProjectTaskAdded::from_update(&project_assignees, None).is_none());
+        assert!(
+            crate::task_assignment::TaskAssignment::from_update(
+                Uuid::now_v7(),
+                &project_assignees,
+                None
+            )
+            .is_none()
+        );
+    }
+}
+
 #[tokio::test]
 async fn an_addition_inherits_with_its_own_receipts() {
     let project = InitiativeId::generate();

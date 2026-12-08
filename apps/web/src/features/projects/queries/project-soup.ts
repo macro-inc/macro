@@ -134,6 +134,10 @@ export function projectSoupRows(
           id: item.id,
           name: item.displayName ?? 'Untitled project',
           appearance: readEntityAppearance(item.appearance),
+          ...(item.folderId !== undefined ? { folderId: item.folderId } : {}),
+          ...(item.parentFolderId !== undefined
+            ? { parentFolderId: item.parentFolderId }
+            : {}),
           updatedAt: item.metadata.updatedAt ?? '',
           createdAt: item.metadata.createdAt ?? undefined,
           taskCount: item.taskCount,

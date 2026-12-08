@@ -1447,7 +1447,12 @@ fn event_content(
                 ),
             ),
             None::<NoTaskNotifications>,
-        ),
+        )
+        .with_agent_assignees(Arc::new(
+            bots_core::assignee_agents::BotRepoAgentAssignees::new(
+                bots_outbound::pg_bots_repo::PgBotsRepo::new(db.clone()),
+            ),
+        )),
         call_core::service::CallRecordQueryServiceImpl::new(
             call_outbound::pg_call_repo::PgCallRepo::new(
                 db.clone(),

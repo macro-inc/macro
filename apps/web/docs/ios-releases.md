@@ -201,6 +201,15 @@ Keep the durable source envelope at version 3: its decoder ignores additive fiel
 so rollback can still read queued commands. This change does not raise the native
 floor or require a native release; use `skip-ios-update` for the compatible change.
 
+### Email Trash restore snapshot compatibility
+
+The optional `emailTrashRestore` field on the cache enqueue result is additive.
+Older native hosts omit it, so newer web bundles keep the existing pre-Trash
+read and server-confirmation fallback. Older web bundles ignore the extra field
+from newer native hosts. The mutation request and durable queue format are
+unchanged. This does not raise the native floor or require an App Store release;
+use `skip-ios-update` for this compatible change.
+
 ### CRM cache command compatibility
 
 New bundles use `current_authority` and `transition_authority` to observe and
