@@ -48,13 +48,40 @@ const DEFAULT_STAGES: [&str; 7] = [
     "Churned",
 ];
 
+const RETRY_BEFORE_CLEANUP: i64 = 20261207220315;
+const CLEANUP_DEAL_VALUES: i64 = 20261207220738;
+
 async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    // These historical-copy tests intentionally stop before source deletion.
+    // These historical-copy tests intentionally stop before source deletion so
+    // lock tests do not contend with later unrelated DDL migrations.
     sqlx::migrate::Migrator {
         migrations: std::borrow::Cow::Owned(
             MACRO_DB_MIGRATIONS
                 .iter()
-                .filter(|migration| migration.version < 20261207220315)
+                .filter(|migration| migration.version < RETRY_BEFORE_CLEANUP)
+                .cloned()
+                .collect(),
+        ),
+        ..sqlx::migrate::Migrator::DEFAULT
+    }
+    .run(pool)
+    .await
+}
+
+/// Applies the full current schema except the retry and source-deletion calls
+/// so tests that exercise current repositories (such as restore) see current
+/// columns while keeping uncopied source rows observable.
+async fn migrate_past_cleanup(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
+    sqlx::migrate::Migrator {
+        migrations: std::borrow::Cow::Owned(
+            MACRO_DB_MIGRATIONS
+                .iter()
+                .filter(|migration| {
+                    !matches!(
+                        migration.version,
+                        RETRY_BEFORE_CLEANUP | CLEANUP_DEAL_VALUES
+                    )
+                })
                 .cloned()
                 .collect(),
         ),
@@ -916,6 +943,298 @@ async fn customized_stages_copy_as_the_record_showed_them(pool: PgPool) {
         .unwrap(),
         Some(3)
     );
+    use properties_core::PropertiesRepo;
+    let repo = PropertiesPgRepo::new(pool.clone());
+    let hidden = repo
+        .copied_company_deal_properties(&[direct, mapped, by_label, unmapped, unmapped_only])
+        .await
+        .unwrap()
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>();
+    assert_eq!(
+        hidden,
+        std::collections::HashSet::from([
+            (direct, definition),
+            (direct, SystemPropertyKey::STAGE_UUID),
+            (mapped, SystemPropertyKey::STAGE_UUID),
+            (by_label, SystemPropertyKey::STAGE_UUID),
+            (unmapped, SystemPropertyKey::COMPANY_OWNER_UUID),
+        ]),
+        "hide the copied effective Stage, but keep unresolved and uncopied Stage values"
+    );
+    assert!(
+        sqlx::query_scalar!(
+            "SELECT stage_label FROM crm_company_deal_copies WHERE company_id = $1",
+            unmapped
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+        .is_none()
+    );
+
+    // A same-name field from another team can be in the captured source
+    // snapshot, but was not the company's effective Stage.
+    value(
+        &pool,
+        direct,
+        other_definition,
+        PropertyValue::SelectOption(vec![alpha]),
+    )
+    .await;
+    sqlx::query!(
+        "UPDATE property_options SET string_value = 'Closed Won' WHERE id = $1",
+        alpha
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!("SELECT crm_copy_company_deal_fields($1, true)", &[direct])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let copied = repo
+        .copied_company_deal_properties(&[direct])
+        .await
+        .unwrap();
+    assert!(!copied.contains(&(direct, other_definition)));
+    assert!(copied.contains(&(direct, SystemPropertyKey::STAGE_UUID)));
+
+    // The system value is unchanged, but the direct value that took precedence
+    // has changed since the snapshot. Neither Stage is proved copied anymore.
+    value(
+        &pool,
+        direct,
+        definition,
+        PropertyValue::SelectOption(vec![discovery]),
+    )
+    .await;
+    assert!(
+        repo.copied_company_deal_properties(&[direct])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn read_proof_follows_copy_stage_precedence_and_guards(pool: PgPool) {
+    use properties_core::PropertiesRepo;
+
+    // Team A: custom Deal Stage with partial legacy_stage_ids.
+    let team_a = fixture(&pool, DEAL_COPY).await;
+    let def_a = macro_uuid::generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO property_definitions (id, team_id, display_name, data_type, is_multi_select, is_system) VALUES ($1, $2, 'Deal Stage', 'SELECT_STRING', false, false)",
+        def_a,
+        team_a
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let opt_a_first = macro_uuid::generate_uuid_v7();
+    let opt_a_second = macro_uuid::generate_uuid_v7();
+    let opt_a_demo = macro_uuid::generate_uuid_v7();
+    for (order, (id, label)) in [
+        (opt_a_first, "Stage One"),
+        (opt_a_second, "Stage Two"),
+        (opt_a_demo, "DEMO"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        sqlx::query!(
+            "INSERT INTO property_options (id, property_definition_id, string_value, display_order) VALUES ($1, $2, $3, $4)",
+            id,
+            def_a,
+            label,
+            order as i32
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query!(
+        "UPDATE team_crm_settings SET legacy_stage_ids = $2 WHERE team_id = $1",
+        team_a,
+        json!({StageOption::Lead.uuid().to_string(): opt_a_first})
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Direct team Stage wins even when the stale system Stage is absent from legacy_stage_ids.
+    let direct_with_unmapped_sys = company(&pool, team_a, false).await;
+    value(
+        &pool,
+        direct_with_unmapped_sys,
+        def_a,
+        PropertyValue::SelectOption(vec![opt_a_second]),
+    )
+    .await;
+    stage(&pool, direct_with_unmapped_sys, StageOption::Qualified).await;
+
+    // System Stage resolved via legacy_stage_ids (no direct value).
+    let mapped_only = company(&pool, team_a, false).await;
+    stage(&pool, mapped_only, StageOption::Lead).await;
+
+    // System Stage resolved via case-insensitive label match against team options.
+    let by_label_only = company(&pool, team_a, false).await;
+    stage(&pool, by_label_only, StageOption::Demo).await;
+
+    // Team B: custom Deal Stage with no legacy_stage_ids at all.
+    let team_b = another_team(&pool, OUTSIDER).await;
+    let def_b = macro_uuid::generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO property_definitions (id, team_id, display_name, data_type, is_multi_select, is_system) VALUES ($1, $2, 'Deal Stage', 'SELECT_STRING', false, false)",
+        def_b,
+        team_b
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let opt_b = macro_uuid::generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO property_options (id, property_definition_id, string_value, display_order) VALUES ($1, $2, 'Intake', 0)",
+        opt_b,
+        def_b
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let no_mapping_direct = company(&pool, team_b, false).await;
+    value(
+        &pool,
+        no_mapping_direct,
+        def_b,
+        PropertyValue::SelectOption(vec![opt_b]),
+    )
+    .await;
+    stage(&pool, no_mapping_direct, StageOption::Lead).await;
+
+    let no_mapping_unresolved = company(&pool, team_b, false).await;
+    stage(&pool, no_mapping_unresolved, StageOption::Lead).await;
+    owner(&pool, no_mapping_unresolved, OUTSIDER).await;
+
+    // Team C: no custom Deal Stage definition at all (system Stage only).
+    let third_owner = "macro|deal-copy-third@example.com";
+    let third_uid = macro_uuid::generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)",
+        third_uid,
+        third_owner
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#,
+        third_owner,
+        third_uid
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let team_c = another_team(&pool, third_owner).await;
+    let system_only = company(&pool, team_c, false).await;
+    stage(&pool, system_only, StageOption::Lead).await;
+    revenue(&pool, system_only, 500.0).await;
+
+    migrate(&pool).await.unwrap();
+
+    let repo = PropertiesPgRepo::new(pool.clone());
+
+    // Duplicate company ids in one request produce deduplicated pairs.
+    let deduped = repo
+        .copied_company_deal_properties(&[direct_with_unmapped_sys, direct_with_unmapped_sys])
+        .await
+        .unwrap();
+    assert_eq!(deduped.len(), 2);
+
+    let hidden: std::collections::HashSet<_> = repo
+        .copied_company_deal_properties(&[
+            direct_with_unmapped_sys,
+            mapped_only,
+            by_label_only,
+            no_mapping_direct,
+            no_mapping_unresolved,
+            system_only,
+        ])
+        .await
+        .unwrap()
+        .into_iter()
+        .collect();
+    assert_eq!(
+        hidden,
+        std::collections::HashSet::from([
+            (direct_with_unmapped_sys, def_a),
+            (direct_with_unmapped_sys, SystemPropertyKey::STAGE_UUID),
+            (mapped_only, SystemPropertyKey::STAGE_UUID),
+            (by_label_only, SystemPropertyKey::STAGE_UUID),
+            (no_mapping_direct, def_b),
+            (no_mapping_direct, SystemPropertyKey::STAGE_UUID),
+            (no_mapping_unresolved, SystemPropertyKey::COMPANY_OWNER_UUID),
+            (system_only, SystemPropertyKey::STAGE_UUID),
+            (system_only, SystemPropertyKey::REVENUE_UUID),
+        ])
+    );
+
+    // Renaming the team option used by label fallback stops hiding the system Stage:
+    // a team with customized stages must not fall back to the raw system option label.
+    sqlx::query!(
+        "UPDATE property_options SET string_value = 'Walkthrough' WHERE id = $1",
+        opt_a_demo
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        repo.copied_company_deal_properties(&[by_label_only])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // Renaming the winning direct option leaves neither direct nor stale system Stage proved.
+    sqlx::query!(
+        "UPDATE property_options SET string_value = 'Stage Two Renamed' WHERE id = $1",
+        opt_a_second
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        repo.copied_company_deal_properties(&[direct_with_unmapped_sys])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // Adding a direct team Stage after copy whose label happens to match the ledger
+    // is still not proved copied because the winning direct value is absent from source_values.
+    value(
+        &pool,
+        mapped_only,
+        def_a,
+        PropertyValue::SelectOption(vec![opt_a_first]),
+    )
+    .await;
+    assert!(
+        repo.copied_company_deal_properties(&[mapped_only])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // On a team without custom stages, changing the system Stage keeps Stage visible
+    // while unchanged Revenue stays hidden.
+    stage(&pool, system_only, StageOption::Demo).await;
+    assert_eq!(
+        repo.copied_company_deal_properties(&[system_only])
+            .await
+            .unwrap(),
+        vec![(system_only, SystemPropertyKey::REVENUE_UUID)]
+    );
 }
 
 #[sqlx::test(migrations = false)]
@@ -1364,7 +1683,7 @@ async fn restoring_an_archived_company_copies_its_deal_once(pool: PgPool) {
     stage(&pool, archived, StageOption::Demo).await;
     owner(&pool, archived, MEMBER).await;
     revenue(&pool, archived, 1250.75).await;
-    migrate(&pool).await.unwrap();
+    migrate_past_cleanup(&pool).await.unwrap();
     assert!(copy(&pool, archived).await.is_none());
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
@@ -1452,7 +1771,7 @@ async fn a_failed_deal_copy_rolls_back_restore(pool: PgPool) {
         json!({"type":"Number","value":"invalid"}),
     )
     .await;
-    migrate(&pool).await.unwrap();
+    migrate_past_cleanup(&pool).await.unwrap();
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let error = repo
         .set_company_hidden(&team, &archived, false)
@@ -1808,7 +2127,7 @@ async fn cleanup_preserves_complete_snapshots_for_restore(pool: PgPool) {
     revenue(&pool, locked, 123.0).await;
     let extra = company(&pool, team, false).await;
     owner(&pool, extra, OWNER).await;
-    migrate(&pool).await.unwrap();
+    migrate_past_cleanup(&pool).await.unwrap();
     let removed = copy(&pool, locked).await.unwrap();
     sqlx::query!("DELETE FROM database_rows WHERE id = $1", removed.row)
         .execute(&pool)
