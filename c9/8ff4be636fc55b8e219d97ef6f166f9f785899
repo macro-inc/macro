@@ -1,0 +1,19 @@
+crates/platform/telemetry/agent_correlation/AGENTS.md
+  s_14e686c89db799::t_aaee3a9df51c5d 38-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c98ff4be636fc55b8e219d97ef6f166f9f785899",
+  "prompts": {},
+  "sessions": {
+    "s_14e686c89db799": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e78dff2-0ef2-4424-ae5c-ea0b43e36ced",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
