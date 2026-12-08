@@ -11,7 +11,7 @@ alwaysApply: false
 
 Reach for these before writing a helper or adding a dependency. `packages/sdk` throws
 `MacroApiError`, and `services/` Bun and Worker code throws and validates with zod.
-Details: [reference](../../../apps/web/docs/reactivity-and-data-reference.md#libraries).
+Details: [libraries](../../../apps/web/.agents/architecture.md#libraries).
 
 - **FE-35** Branch with `match(x).with(...).exhaustive()`, never a `switch` on a
   discriminant (`event.key` is fine). `.otherwise` only for open domains; a wire

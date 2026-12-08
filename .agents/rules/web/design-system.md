@@ -12,8 +12,7 @@ alwaysApply: false
 # Compose controls from the design system
 
 Every bar uses the same few controls, so a new surface looks right by
-construction (`/app/component/ui`). Role table, Button policy, toasts, and
-exceptions: [design system reference](../../../apps/web/docs/design-system-reference.md).
+construction (`/app/component/ui`). Details: [design system](../../../apps/web/.agents/design-system.md).
 
 - **FE-60** Pick the component for the role from the reference's role table;
   import tabs only from `@ui` (ast-grep `tsx-tabs-from-ui`).

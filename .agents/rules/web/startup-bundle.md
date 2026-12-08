@@ -19,6 +19,8 @@ alwaysApply: false
 
 # Startup bundle
 
+Details: [performance](../../../apps/web/.agents/performance.md#startup-bundle).
+
 - Everything statically reachable from `src/index.tsx` runs before the first screen.
   Views, block components, and modals load through `lazy()` from `@core/util/lazy`
   (never Solid's: its instances share one load, so unmounting the first mid-load blanks

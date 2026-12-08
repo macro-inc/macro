@@ -19,8 +19,8 @@ alwaysApply: false
 
 Mock-heavy jsdom tests and trivial implementation mirrors bloat CI compute,
 flake, and churn on refactors without catching real regressions. Read the
-`writing-typescript-unit-tests` skill before adding or editing `.test.ts` or
-`.test.tsx` files.
+`writing-typescript-unit-tests` skill before adding or editing `.test.ts` or `.test.tsx` files.
+Details: [testing](../../../apps/web/.agents/testing.md).
 
 - **FE-55** Keep `.test.tsx` rare: allow it only for unmocked reusable `@ui`
   primitives or stateful interactive controls whose DOM-event reactivity cannot

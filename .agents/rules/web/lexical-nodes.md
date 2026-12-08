@@ -10,6 +10,8 @@ alwaysApply: false
 
 # Lexical nodes
 
+Details: [editors](../../../apps/web/.agents/ui-components.md#editors-and-lexical-nodes).
+
 ## Bump the version counter
 
 When you create a Lexical node or make a breaking change to one, increment the

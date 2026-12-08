@@ -14,7 +14,7 @@ alwaysApply: false
 # Build mobile UI with the shared touch helpers
 
 The web app is also the iOS and Android apps; copy how existing surfaces work at phone
-width. Contracts and examples: [mobile UI patterns](../../../apps/web/docs/mobile-ui-patterns.md).
+width. Details: [mobile](../../../apps/web/.agents/mobile.md).
 
 ## Detection and input
 

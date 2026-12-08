@@ -9,8 +9,7 @@ alwaysApply: false
 
 # Frontend architecture and TypeScript
 
-Contracts and incidents:
-[reference](../../../apps/web/docs/reactivity-and-data-reference.md#architecture).
+Details: [architecture](../../../apps/web/.agents/architecture.md).
 
 - **FE-16** Keep modules single-purpose: feature logic out of generic utils, generic and
   collaboration logic free of feature specifics, styling out of business logic.
