@@ -122,3 +122,54 @@ test('company logo changes use uploads, server URL imports and automatic reset w
   ).rejects.toThrow();
   await expect(macro.crm.companyById('company-2').logoUrl()).rejects.toThrow();
 });
+
+test('setLogo keeps polling when static-file metadata returns 404 before upload visibility', async () => {
+  let metadataCalls = 0;
+  const writes: unknown[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const request = input instanceof Request ? input : new Request(input);
+      const path = new URL(request.url).pathname;
+      if (path.startsWith('/api/file/metadata/')) {
+        metadataCalls += 1;
+        if (metadataCalls === 1)
+          return new Response('could not find metadata by id', { status: 404 });
+        if (metadataCalls === 2) return Response.json({ is_uploaded: false });
+        return Response.json({ is_uploaded: true });
+      }
+      if (request.method === 'PUT') {
+        writes.push(await request.json());
+        return new Response(null, { status: 204 });
+      }
+      return Response.json({ message: 'unexpected' }, { status: 500 });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const macro = new Macro({
+    token: 'token',
+    hosts: {
+      storage: 'https://storage.test',
+      'static-files': 'https://static.test',
+    },
+  });
+  await macro.crm
+    .companyById('company-1')
+    .setLogo(macro.images.byId('eventual-logo'));
+  expect(metadataCalls).toBe(3);
+  expect(writes).toEqual([{ source: 'file', fileId: 'eventual-logo' }]);
+
+  let errorCalls = 0;
+  globalThis.fetch = Object.assign(
+    async () => {
+      errorCalls += 1;
+      return new Response('internal server error', { status: 500 });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  await expect(
+    macro.crm
+      .companyById('company-1')
+      .setLogo(macro.images.byId('broken-logo')),
+  ).rejects.toThrow();
+  expect(errorCalls).toBe(1);
+});

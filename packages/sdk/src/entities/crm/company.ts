@@ -228,24 +228,25 @@ export class Company extends PropertiedEntity<CompanyDetail> {
    *
    * Replaces the automatic domain logo for the whole team.
    * @write
-   * @idempotent
    */
   async setLogo(image: StaticImage): Promise<void> {
     // Like the app's channel-picture flow, wait for static storage's upload acknowledgement.
     for (let attempt = 0; attempt < 90; attempt++) {
-      const metadata = unwrap(
-        await this.client.staticFiles.handleGetMetadata({
-          path: { file_id: image.id },
-        }),
-      );
-      if (metadata.is_uploaded) {
-        await this.mutate((c) =>
-          c.storage.setCrmCompanyLogo({
-            path: { company_id: this.id },
-            body: { source: 'file', fileId: image.id },
-          }),
-        );
-        return;
+      const response = await this.client.staticFiles.handleGetMetadata({
+        path: { file_id: image.id },
+      });
+      // Metadata reads are eventually consistent; a 404 right after upload can mean the row is not visible yet.
+      if (response.response?.status !== 404) {
+        const metadata = unwrap(response);
+        if (metadata.is_uploaded) {
+          await this.mutate((c) =>
+            c.storage.setCrmCompanyLogo({
+              path: { company_id: this.id },
+              body: { source: 'file', fileId: image.id },
+            }),
+          );
+          return;
+        }
       }
       if (attempt < 89)
         await new Promise((resolve) => setTimeout(resolve, 500));
