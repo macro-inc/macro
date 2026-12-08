@@ -419,6 +419,14 @@ cycles:
 cycles-ci:
     bunx --bun biome lint --changed --only=suspicious/noImportCycles
 
+# Fail when a cold dev server's dependency optimizer would find a dependency
+# only after its startup scan: the first page that loads it re-bundles
+# dependencies and can reload mid-load. Transforms every module the HTML
+# entries reach, lazy views and workers included (scripts/check-dev-deps.ts).
+# Run it after adding a worker or a dependency only a lazy view imports.
+check-dev-deps:
+    bun scripts/check-dev-deps.ts
+
 # Build the GraphQL cache wasm module into src/lib/graphql-cache/wasm
 # (gitignored). Unconditional: CI app builds must never gate it on the
 # cache-wasm version (schema or engine changes alter the wasm without a bump).
