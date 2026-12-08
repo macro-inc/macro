@@ -217,10 +217,8 @@ Channel and connected-inbox metadata belongs to the signed-in viewer. During a
 replacement login the shell may retain its previous identity, but these source
 lists wait for fresh authentication. A delayed list response, signature save, or
 inbox-removal rollback must not populate the replacement account. Check this on
-desktop and phone; the backend-free settings signature suite includes controlled
-old channel/link responses in `account-sources.browser.e2e.ts`. That fixture also
-runs the real context publisher over a stand-in cache: published DM labels and
-inbox exclusions must stay with the new account after old responses arrive.
+desktop and phone. Published DM labels and inbox exclusions must stay with the
+new account after old responses arrive.
 
 ## Email — `/app/component/mail`
 
@@ -518,10 +516,8 @@ text ends in a comma or semicolon, so `a@example.com, b@example.com,` adds both.
 A person already in the field still appears among the suggestions, dimmed with
 a check, and picking that row does nothing; the highlight starts on the first
 row that can be picked, so Enter and Tab never remove anyone.
-`recipient-already-added.app.e2e.ts` in the app browser configuration checks
-this in To, Cc and Bcc, and To on a phone. Remove a recipient with its chip's
-X or Backspace; the X is a "Remove <name>" button that Tab reaches and Enter or
-Space presses (`recipient-remove.app.e2e.ts`, desktop and phone).
+Remove a recipient with its chip's X or Backspace. Tab reaches the
+"Remove <name>" button, and Enter or Space activates it.
 Enter or a click picks the highlighted suggestion; on a complete typed address,
 Enter or Tab adds that address unless an arrow key picked another row. Type,
 paste, or Tab straight after picking one and check that both recipients stay
@@ -741,6 +737,14 @@ On touch devices, swiping a row left marks it done and swiping right opens
 that start within 40px of the left edge are left to swipe-back navigation.
 Search results use the same reserved column, with actions aligned to the first
 line; snippets, highlighted matches, and expanded hits remain unobstructed.
+
+When the open thread's row is trashed, the desktop reading pane follows the
+list cursor to the next surviving thread, including when the row disappears
+optimistically before the cursor moves. Trashing a different row leaves the
+open thread in place. With no surviving row, Trash clears the reader as header
+Delete does. Undo restores, focuses, and reveals the row without reopening it in the pane,
+also matching header Delete. Check row-menu, selected-row, and keyboard Trash
+with the reading pane enabled, then Undo.
 
 The list holds still while mail changes under it. Scrolled down, new mail or a
 thread marked done elsewhere above the viewport leaves the rows on screen where
@@ -1459,10 +1463,6 @@ field, so typing goes there instead of to app shortcuts. Tab runs To, Cc and
 Bcc when shown, Subject (new emails only), then the body, and Shift+Tab goes
 back; the new email's Cc and Bcc buttons are left out of it. In the body,
 Shift+Tab outdents while there is something to outdent and otherwise leaves.
-`bunx playwright test
---config src/features/email-compose/browser-test/playwright.app.config.ts` (from
-`apps/web`) checks both shortcuts and both buttons in all four composers, and
-the Tab order (`tab-order.app.e2e.ts`).
 While an editable field is focused, Escape is handled by that field before the
 close-reply shortcut.
 An edited reply remains a draft when navigating away and returning. Standalone
@@ -1790,9 +1790,7 @@ closes), its box can't be typed in, so on desktop Send moves the keyboard to the
 card of the message it answers, and back to the box if the send is refused. A
 reply shortcut or a Reply, Reply all or Forward pressed on that message then
 answers the reply being sent: once the send is accepted, a box of that kind
-opens under the sent reply and takes the keyboard. The block-email browser
-suite's `sent-reply.browser.e2e.ts` presses R during the send, sent by the
-button and from the keyboard.
+opens under the sent reply and takes the keyboard.
 Sending a new email opens its thread with the message already shown as sent; it
 must not show the draft or the composer's loading skeleton first. The thread opens by the
 server's id: a new email sent before its draft's first save is confirmed (paste

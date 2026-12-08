@@ -673,6 +673,20 @@ refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
 with `time.surface` (`calendar.keyboard` for B, `calendar.popover`, `task.time`).
 With the flag off nothing about plans shows and no planned-session query runs.
 
+The calendar's Tasks section includes your open tasks with a due date or planned
+time, plus ones you add with its **+** (the Tasks header on a phone opens the
+picker sheet). Up to eight cached recent tasks appear before typing, in Quick
+Access order, excluding listed and known closed tasks. Typing switches to indexed
+search of open assigned tasks. Picking adds a task first without setting any time or date;
+its membership and newest-first order survive reloads per user on this browser.
+Added tasks precede dated tasks, which sort soonest due first. Adding keeps the
+current Show more/Show less choice. Five rows show initially,
+then **Show more**. Hover or focus an added undated, unplanned row to remove it from the list;
+on touch the remove control stays visible. This never deletes or edits the task.
+Saved membership is retained while a task is dated or completed: it appears once
+in its saved position, disappears while completed, and returns if reopened.
+Explicitly chosen tasks can remain unassigned; automatic dated rows stay assigned-to-me.
+
 On desktop, dragging a task from the calendar's Tasks section onto a time opens
 the slot popover with **Plan time** selected each time. Enter plans an hour;
 left/right arrows choose **Due date** instead, which saves that date and time
@@ -1415,7 +1429,7 @@ the task. Verify the toast at phone and tablet widths with touch
 emulation: the message and action fit without clipping, and `Open` visits the
 created task in place.
 
-1. Click the `Task` button (or `Create` → `Task T`, or keyboard `c` then `t`).
+1. Click the `Task` button (or `Create` → `Task T`, or keyboard `c` then `t` with search mode off).
 2. A dialog opens with the title contenteditable focused (placeholder `New task`), plus
    `Add description...`, and property buttons: `Not Started` (status), `Priority`, assignee
    chip (defaults to you), `Due Date`, `Project` (when Projects is enabled; the standard
@@ -1606,7 +1620,7 @@ its Home row offers. In the Tasks section, Cmd+K and Shift+Cmd+C act on the
 focused task row instead. In Home's project preview the commands live in the
 preview's own hotkey scope, so they apply once the cursor is in the preview.
 
-`New project` and the global Create menu's `Project` action (C, then P) open
+`New project` and the global Create menu's `Project` action (C, then P with search mode off) open
 the same native composer host and layout as task creation,
 with a project name, a Markdown description (`Add description...`), and the
 shared property pills for Status, Priority, Assignees, and Due date. Team
@@ -1908,7 +1922,9 @@ requests are pending, including rows loaded through grouped pagination. The
 confirmation closes when the whole batch succeeds. After a partial failure it
 reports how many items were deleted and keeps only failed items in the dialog for
 retry; successful items must not be submitted again. Confirmed deletions are
-removed from split histories immediately, even if the dialog is then canceled.
+removed from split histories once pending navigation settles, even if the dialog
+is then canceled. App Back and browser Back/Forward skip deleted tasks, including
+tasks opened beside the Tasks list or inside a project; this survives reload.
 Cancel clears stale selection and focuses a surviving failed item or a live
 neighbor; it does not undo successful deletions or run deferred email deletions.
 After a partial deletion is retried successfully, focus uses a surviving neighbor
@@ -2171,10 +2187,6 @@ Lightweight previews fall back to the task completion flag until status
 properties arrive; missing or unknown status without completion stays empty.
 Navigation and creation keep the custom generic checked-square task icon.
 
-The backend-free browser fixture exercises the real row icon, document
-mention, and mention menu row, including completing and reopening without a reload:
-`bunx playwright test --config src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/playwright.config.ts task-status.browser.e2e.ts`.
-
 ![Task status icons in rows, mentions, and mention menu rows](images/task-status-icons.png)
 
 The Task, Subtask, Project, and Tag entries use a wide menu with original icons and muted descriptions. Subtask opens a parent-task picker, then the normal task composer. Saving includes the selected Parent task property; if that link cannot be confirmed, keep the created task and show a warning instead of asking the user to create it again. Canceling either step creates nothing.
@@ -2184,3 +2196,22 @@ The Task, Subtask, Project, and Tag entries use a wide menu with original icons 
 Opening a row clears its unread state immediately; direct details mark read when
 ready. See [reading items](notifications.md#reading-items) for failure, keyboard,
 mobile, and email inbox checks.
+
+## Project Files tab & Drive location (`enable-project-folders`)
+
+When `enable-project-folders` is enabled:
+
+- Desktop and tablet project detail headers include a **Files** section tab
+  (`/projects/:projectId/files`), lazily provisioning the backing Drive folder
+  for legacy projects via `ensureInitiativeFolder`. The tab displays
+  project-rooted breadcrumbs, search, List/Grid toggle, inline subfolder
+  creation, document/database/form creation, drag-and-drop move and upload, and
+  **Open in Drive**. Task documents (`subType: 'TASK'`) are excluded from the
+  Files view.
+- Mobile project detail workspaces mount a dedicated 44px+ **Files** section
+  above **Tasks** in the single-scroll layout.
+- The project Details side panel displays a **Location** section with clickable
+  Drive ancestor breadcrumbs and an owner **Move** picker (preventing moves
+  into self or descendants). **Move to folder…** is also available from the
+  project title menu, and the project composer includes an optional Drive
+  location pill.
