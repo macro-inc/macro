@@ -441,6 +441,16 @@ async fn run_server() -> anyhow::Result<()> {
         ),
         None => None,
     };
+    // One real signed login to the connector with this service's own client
+    // key, so a key or JWKS mistake shows at deploy. Never fails startup.
+    if let Some(check) = connectors
+        .as_ref()
+        .and_then(|composed| composed.connector_login_check.clone())
+    {
+        tokio::spawn(async move {
+            check.run().await;
+        });
+    }
     // The agent API checks a newly selected MCP app against the connectors
     // catalog, the same check the ConfigureAgent tool makes.
     let bots_service = BotServiceImpl::new(

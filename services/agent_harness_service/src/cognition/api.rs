@@ -200,8 +200,14 @@ fn api_router(api_context: ApiContext) -> Router {
             api_context.granola_sync.clone(),
         ));
 
+    // The connector reads Macro's client keys here (its `jwks_uri`): public
+    // keys only, 404 when none are configured to publish.
+    let app = app.merge(connectors_inbound::client_jwks::client_jwks_router(
+        api_context.client_jwks.clone(),
+    ));
+
     // The connector pushes its grant events here (RFC 8935); each is a JWS
-    // checked against its pinned keys.
+    // checked against the keys it publishes at its /jwks.json.
     let app = match api_context.connector_events.clone() {
         Some(events) => {
             app.merge(connectors_inbound::connector_events::connector_events_router(events))

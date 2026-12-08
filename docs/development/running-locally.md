@@ -313,6 +313,9 @@ MACRO_LOCAL_CONNECTOR=~/connect just run_local --instance <name>
   the repo>` and `MACRO_LOCAL_CONNECTOR_FORWARD=localhost` run it behind
   dev's callback forward (the connector README's "Testing against real
   vendors").
+- The local client's key is pinned in the connector's local config (the
+  stack publishes no `/connectors/jwks.json`); deployed environments publish
+  their keys instead ([connector client keys](../runbooks/connector-client-keys.md)).
 - The connector pushes no events to a local stack (its container can't
   reach the stack's https proxy); grant status comes from its answers.
 
