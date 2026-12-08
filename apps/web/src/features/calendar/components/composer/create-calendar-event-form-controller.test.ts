@@ -1038,11 +1038,8 @@ describe('the guests the composer lists', () => {
       attendee('me@example.com', { isSelf: true }),
     ];
     // The editable list leaves out the viewer: only the organizer is chosen.
-    const shown = shownComposerGuests(
-      [guest('host@example.com')],
-      attendees,
-      []
-    );
+    const chosen = [guest('host@example.com')];
+    const shown = shownComposerGuests(chosen, chosen, attendees, []);
     expect(emails(shown)).toEqual(['host@example.com', 'me@example.com']);
   });
 
@@ -1052,11 +1049,8 @@ describe('the guests the composer lists', () => {
       attendee('me@example.com', { isSelf: true }),
       attendee('person@example.com'),
     ];
-    const shown = shownComposerGuests(
-      [guest('host@example.com'), guest('person@example.com')],
-      attendees,
-      []
-    );
+    const chosen = [guest('host@example.com'), guest('person@example.com')];
+    const shown = shownComposerGuests(chosen, chosen, attendees, []);
     expect(emails(shown)).toEqual([
       'host@example.com',
       'person@example.com',
@@ -1069,6 +1063,7 @@ describe('the guests the composer lists', () => {
     expect(
       shownComposerGuests(
         chosen,
+        chosen,
         [
           attendee('host@example.com', { isOrganizer: true }),
           attendee('me@example.com', { isSelf: true }),
@@ -1080,6 +1075,7 @@ describe('the guests the composer lists', () => {
     expect(
       shownComposerGuests(
         organized,
+        organized,
         [
           attendee('me@example.com', { isOrganizer: true, isSelf: true }),
           attendee('person@example.com'),
@@ -1087,5 +1083,24 @@ describe('the guests the composer lists', () => {
         []
       )
     ).toBe(organized);
+  });
+
+  it('keeps a viewer removed from the guests they started among', () => {
+    // A meeting their writable secondary calendar organizes lists the viewer
+    // as a guest they may remove.
+    const attendees = [
+      attendee('team@group.example.com', { isOrganizer: true }),
+      attendee('me@example.com', { isSelf: true }),
+      attendee('person@example.com'),
+    ];
+    const started = [
+      guest('team@group.example.com'),
+      guest('me@example.com'),
+      guest('person@example.com'),
+    ];
+    const removed = [started[0], started[2]];
+    expect(
+      emails(shownComposerGuests(removed, started, attendees, []))
+    ).toEqual(['team@group.example.com', 'person@example.com']);
   });
 });

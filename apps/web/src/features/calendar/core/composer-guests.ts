@@ -25,24 +25,31 @@ export function composerGuestUser(guest: SelectedEventEditorGuest): IUser {
 
 /**
  * The people the composer lists: the chosen guests, then the viewer's own
- * attendee row, which the chosen list leaves out when someone else organizes
- * (a guest can't remove themselves), so the viewer is still listed.
+ * attendee row when the guests the form started with left it out (someone
+ * else organizes, and a guest can't remove themselves), so the viewer is
+ * still listed. A viewer who started among the chosen guests, as on a
+ * calendar they write, and was then removed stays removed.
  */
 export function shownComposerGuests(
   selected: SelectedEventEditorGuest[],
+  initial: SelectedEventEditorGuest[],
   attendees: readonly CalendarAttendee[] | undefined,
   options: EventEditorGuestOption[]
 ): SelectedEventEditorGuest[] {
-  const chosen = new Set(
-    selected.map((guest) => guestEmail(guest).toLowerCase())
-  );
+  const emails = (guests: SelectedEventEditorGuest[]) =>
+    new Set(guests.map((guest) => guestEmail(guest).toLowerCase()));
+  const chosen = emails(selected);
+  const started = emails(initial);
   const viewer = (attendees ?? [])
-    .filter(
-      (attendee) =>
+    .filter((attendee) => {
+      const email = attendee.email.toLowerCase();
+      return (
         attendee.isSelf &&
         !attendee.isOrganizer &&
-        !chosen.has(attendee.email.toLowerCase())
-    )
+        !started.has(email) &&
+        !chosen.has(email)
+      );
+    })
     .map((attendee) => attendee.email);
   if (viewer.length === 0) return selected;
   return [...selected, ...initialGuestOptions(viewer.join(', '), options)];

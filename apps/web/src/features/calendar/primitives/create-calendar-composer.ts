@@ -196,6 +196,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   const shownGuests = createMemo(() =>
     shownComposerGuests(
       controller.selectedGuests(),
+      controller.initialGuests(),
       options.attendees,
       controller.guestOptions()
     )
