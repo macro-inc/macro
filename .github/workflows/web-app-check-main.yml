@@ -1371,6 +1371,8 @@ jobs:
           WASM_PKG_HTTP_CACHE: '1'
         timeout-minutes: 15
         working-directory: apps/web
+      - name: Drop the remote cache token
+        run: echo "SCCACHE_WEBDAV_TOKEN=" >> "$GITHUB_ENV"
       - name: Test changed files
         run: bun run test --changed origin/main --passWithNoTests --silent=passed-only
         env:

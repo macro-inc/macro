@@ -734,22 +734,37 @@ fn web_jobs_restore_the_nix_seed() {
 fn web_checks_share_the_web_ci_volume() {
     let yaml = web_app_check_main().to_string().expect("workflow yaml");
     let root: serde_yaml::Value = serde_yaml::from_str(&yaml).expect("workflow parses");
-    let mut tagged = 0;
     for (id, job) in root["jobs"].as_mapping().expect("jobs") {
-        let id = id.as_str().unwrap_or_default();
-        let runs_on = job["runs-on"].as_str().unwrap_or_default();
-        let Some((_, tag)) = runs_on.split_once("overrides.cache-tag=") else {
-            continue;
-        };
-        tagged += 1;
-        let expected = if id == "generated-code" {
-            vars::WEB_CODEGEN_CACHE_TAG
-        } else {
-            vars::WEB_CI_CACHE_TAG
+        let id = id.as_str().expect("job id");
+        let runs_on = job["runs-on"].as_str().expect("runs-on is one label");
+        let tag = runs_on
+            .split_once("overrides.cache-tag=")
+            .map(|(_, tag)| tag);
+        let expected = match id {
+            "generated-code" => Some(vars::WEB_CODEGEN_CACHE_TAG),
+            "typescript" | "biome-check" | "test-changed" => Some(vars::WEB_CI_CACHE_TAG),
+            // Path filters and native checks mount no cache volume.
+            "path-check" | "android-native-check" | "ios-native-check" => None,
+            other => panic!("new web job {other}: give it the web-ci tag here and in its runs_on"),
         };
         assert_eq!(tag, expected, "web job {id} runs on {runs_on}");
     }
-    assert!(tagged >= 4, "the web checks name their cache tags: {yaml}");
+}
+
+/// The empty-volume fallback for wasm packages needs the remote cache's
+/// credentials before the builds, and the Vitest run gets no token.
+#[test]
+fn changed_tests_restore_wasm_from_the_http_cache_without_exposing_the_token() {
+    let yaml = web_app_check_main().to_string().expect("workflow yaml");
+    let job = job(&yaml, "test-changed", "ios-native-check");
+    let position = |needle: &str| {
+        job.find(needle)
+            .unwrap_or_else(|| panic!("`{needle}` in test-changed: {job}"))
+    };
+    assert!(position("Configure Namespace remote sccache") < position("Build agent-fold WASM"));
+    assert_eq!(job.matches("WASM_PKG_HTTP_CACHE: '1'").count(), 2, "{job}");
+    assert!(position("Build natural-time WASM") < position("Drop the remote cache token"));
+    assert!(position("Drop the remote cache token") < position("Test changed files"));
 }
 
 /// Typecheck and Biome build no wasm, so a manifest or toolchain change alone

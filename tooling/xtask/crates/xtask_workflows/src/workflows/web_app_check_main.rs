@@ -458,13 +458,14 @@ pub(crate) fn test() -> Job {
 /// green while breaking a test it never ran. A change to `package.json` or the
 /// Vitest config runs every file (Vitest's `forceRerunTriggers`).
 ///
-/// It shares the `web-ci` volume with Typecheck and Biome. On a tag of its own
-/// (`web-ci-vitest`), one job per run was its only writer, so few Namespace
-/// nodes held a copy, and about one run in five landed on a node with none and
-/// started from an empty volume: no `/nix`, `node_modules`, wasm packages or
-/// module cache, 15 minutes instead of 8. A tag selects a volume, not runners,
-/// so sharing it queues nothing behind this job. The rare empty volume still
-/// gets `/nix` from the seed and both wasm packages from the HTTP cache.
+/// It shares the `web-ci` volume with Typecheck and Biome
+/// ([`vars::WEB_CI_CACHE_TAG`]). On a tag of its own (`web-ci-vitest`), one job
+/// per run was its only writer, so few Namespace nodes held a copy, and about
+/// one run in five landed on a node with none and started from an empty
+/// volume: no `/nix`, `node_modules`, wasm packages or module cache, 15 minutes
+/// instead of 8. The runner profile is the same either way. On a rare empty
+/// volume, a same-repository PR still gets `/nix` from the seed and both wasm
+/// packages from the HTTP cache. A fork's PR gets neither and builds them.
 fn test_changed() -> Job {
     gated_web_job("Test (changed files)")
         .timeout_minutes(30u32)
@@ -477,8 +478,16 @@ fn test_changed() -> Job {
         .add_step(steps::configure_namespace_sccache(vars::WEB_SCCACHE_NAME))
         .add_step(with_http_wasm_pkg_cache(build_agent_fold_for_tests()))
         .add_step(with_http_wasm_pkg_cache(build_natural_time_for_tests()))
+        .add_step(drop_remote_cache_token())
         .add_step(run_changed_tests())
         .add_step(steps::teardown_nix())
+}
+
+/// Only the wasm builds need the remote cache's token, a workspace-wide write
+/// token; the Vitest run executes the pull request's code and its whole
+/// dependency tree, so it runs without it.
+fn drop_remote_cache_token() -> Step<Run> {
+    Step::new("Drop the remote cache token").run(r#"echo "SCCACHE_WEBDAV_TOKEN=" >> "$GITHUB_ENV""#)
 }
 
 /// [`run_tests`] over the files [`test_changed`] picks, with the pull
