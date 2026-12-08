@@ -123,7 +123,9 @@ network configuration is valid in all of them. A veth pair joins the netns to
 the host, NAT on both sides. nftables inside the netns accepts only the
 guest's own source address; the host's table drops guest traffic to the
 host, other guests, private and link-local ranges, the tailnet (except a
-configured control plane), IPv6 and SMTP. 169.254.169.254 is answered by
+configured control plane), IPv6 and SMTP, and clamps forwarded TCP MSS to the
+route MTU in both directions on guest veths so 1500-byte guest interfaces work
+over lower-MTU uplinks and tunnels. 169.254.169.254 is answered by
 Firecracker's MMDS inside the netns, so guests never reach the cloud
 metadata server. Guests resolve through public resolvers handed to them in
 MMDS.
