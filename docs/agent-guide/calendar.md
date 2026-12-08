@@ -1430,6 +1430,10 @@ the copy Macro's alerts fire from and whose guest list and join link Macro recor
 editor only lets them be changed there. Answering an invitation likewise addresses the
 primary copy. The details popover and the editor act on the displayed copy, so editing or
 deleting it targets that calendar's event at Google.
+Someone invited to only some occurrences of a Google series sees just those occurrences, and
+their answer, with either scope, goes to the occurrences they were invited to. To verify, invite
+a test account to one occurrence of a weekly series: after its next sync the occurrence shows,
+answering it keeps it, and removing the guest or deleting the series removes it.
 When changing only a reminder in the event editor, choose `All events` to apply it
 to the recurring series or `This event` for one occurrence. Saving preserves the
 existing dates, time zone, title, location, description, and repeat rule unless those controls

@@ -326,11 +326,21 @@ pub trait CalendarMutationProvider: Send + Sync + 'static {
     /// `scope` selects what the response covers: the master for
     /// [`CalendarRsvpScope::All`], one exception instance for
     /// [`CalendarRsvpScope::ThisEvent`].
+    ///
+    /// `stand_in_provider_event_id` is the addressed copy's own event when one
+    /// occurrence stands in for the series, as on a calendar invited to only
+    /// some occurrences: such a calendar may hold no master, and the answer
+    /// then lands on the occurrences it holds.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each argument is a distinct part of one provider request"
+    )]
     fn rsvp_event(
         &self,
         access_token: &str,
         target: &ProviderCalendarTarget,
         master_provider_event_id: &str,
+        stand_in_provider_event_id: Option<&str>,
         actor: &ActorInboxes,
         response: AttendeeResponseStatus,
         scope: &CalendarRsvpScope,
