@@ -195,7 +195,6 @@ export default {
     one: 'Email: {{email}} and {{count}} more',
     other: 'Email: {{email}} and {{count}} more',
   },
-  primaryEmail: 'Primary',
   makePrimaryContactEmail: 'Make primary',
   makeContactEmailPrimaryNamed: 'Make {{email}} primary',
   removeContactEmail: 'Remove',
@@ -247,7 +246,6 @@ export default {
   domains: 'Domains',
   addDomain: 'Add domain',
   manageCompanyDomain: 'Domain options for {{domain}}',
-  primaryDomain: 'Primary',
   companyDomainLabel: 'Domain: {{domain}}',
   companyDomainSummary: {
     one: 'Domain: {{domain}} and {{count}} more',
