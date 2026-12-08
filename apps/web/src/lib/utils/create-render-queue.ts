@@ -1,7 +1,7 @@
 import { scheduleIdle, throttle } from '@solid-primitives/scheduled';
 import { onCleanup } from 'solid-js';
 
-/** Coalesces keyed render work and yields between jobs (one at a time). */
+/** Coalesces keyed render work and yields between jobs. */
 export function createRenderQueue() {
   const jobs = new Map<string, { run: () => void; urgent: boolean }>();
   const runNext = () => {
