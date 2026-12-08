@@ -395,6 +395,17 @@ pub enum BillingCadence {
     Year,
 }
 
+/// Whether a subscription is active, trialing, or inactive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubscriptionStatus {
+    /// The subscription is active.
+    Active,
+    /// The subscription is in a trial.
+    Trialing,
+    /// The subscription is in any other state.
+    Inactive,
+}
+
 /// The billing terms of a subscription.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubscriptionTerms {

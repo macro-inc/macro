@@ -1,17 +1,17 @@
-//! Team billing terms for callers outside seat accounting, such as computer
+//! Team billing status for callers outside seat accounting, such as computer
 //! purchase eligibility.
 
-use crate::model::{CustomerError, SubscriptionTerms, TeamError};
+use crate::model::{CustomerError, SubscriptionStatus, TeamError};
 
 /// How a team is billed.
-pub enum TeamBillingTerms {
+pub enum TeamBillingStatus {
     /// The team is billed out of band.
     Enterprise,
-    /// The team's active or trialing subscription.
-    Subscription(SubscriptionTerms),
+    /// The status of the team's linked subscription.
+    Subscription(SubscriptionStatus),
 }
 
-/// Errors from reading a team subscription's terms.
+/// Errors from reading a team's billing status.
 #[derive(Debug, thiserror::Error)]
 pub enum TeamSubscriptionError {
     /// The team has no subscription.
@@ -25,11 +25,11 @@ pub enum TeamSubscriptionError {
     Customer(#[from] CustomerError),
 }
 
-/// Reads a team's billing terms.
+/// Reads a team's billing status.
 pub trait TeamBilling: Clone + Send + Sync + 'static {
-    /// Enterprise billing or the terms of the team's subscription.
-    fn team_billing_terms(
+    /// Enterprise billing or the status of the team's subscription.
+    fn team_billing_status(
         &self,
         team_id: &uuid::Uuid,
-    ) -> impl Future<Output = Result<TeamBillingTerms, TeamSubscriptionError>> + Send;
+    ) -> impl Future<Output = Result<TeamBillingStatus, TeamSubscriptionError>> + Send;
 }

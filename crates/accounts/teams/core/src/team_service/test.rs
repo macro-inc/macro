@@ -57,7 +57,7 @@ use crate::sdk_domain::{
         ToggleAutoJoinDomainError,
     },
     owned_entity_cleanup::ClearedTeam,
-    subscription_terms::{TeamBilling, TeamBillingTerms, TeamSubscriptionError},
+    subscription_terms::{TeamBilling, TeamBillingStatus, TeamSubscriptionError},
     team_repo::TeamRepository,
 };
 use crate::sdk_service::TeamServiceImpl;
@@ -1439,6 +1439,13 @@ impl CustomerRepository<stripe_sdk_types::StripeSdk> for MockCustomerRepository 
                 Ok(())
             }
         }
+    }
+
+    async fn subscription_status(
+        &self,
+        _: &stripe::SubscriptionId,
+    ) -> Result<crate::model::SubscriptionStatus, CustomerError> {
+        Ok(crate::model::SubscriptionStatus::Active)
     }
 
     async fn subscription_terms(
@@ -9751,7 +9758,7 @@ async fn invite_reminders_promise_what_joining_grants() {
 }
 
 #[tokio::test]
-async fn subscription_terms_are_read_from_the_team_subscription() {
+async fn billing_status_is_read_from_the_team_subscription() {
     let mut team_repo = MockTeamRepository::new(vec![], "Team", Arc::new(Mutex::new(Vec::new())));
     team_repo.team_subscription_id = Some("sub_team".parse().unwrap());
     let service = TeamServiceImpl::new(
@@ -9764,16 +9771,19 @@ async fn subscription_terms_are_read_from_the_team_subscription() {
         NoOpTeamCrmSettingsRepository,
     );
 
-    let terms = service
-        .team_billing_terms(&uuid::Uuid::nil())
+    let status = service
+        .team_billing_status(&uuid::Uuid::nil())
         .await
         .unwrap();
 
-    assert!(matches!(terms, TeamBillingTerms::Subscription(terms) if !terms.trialing));
+    assert!(matches!(
+        status,
+        TeamBillingStatus::Subscription(crate::model::SubscriptionStatus::Active)
+    ));
 }
 
 #[tokio::test]
-async fn only_enterprise_billing_terms_can_be_read_without_a_subscription() {
+async fn only_enterprise_billing_status_can_be_read_without_a_subscription() {
     for enterprise in [true, false] {
         let team_repo = MockTeamRepository::new(vec![], "Team", Arc::new(Mutex::new(Vec::new())))
             .with_enterprise(enterprise);
@@ -9787,10 +9797,10 @@ async fn only_enterprise_billing_terms_can_be_read_without_a_subscription() {
             NoOpTeamCrmSettingsRepository,
         );
 
-        let result = service.team_billing_terms(&uuid::Uuid::nil()).await;
+        let result = service.team_billing_status(&uuid::Uuid::nil()).await;
 
         if enterprise {
-            assert!(matches!(result, Ok(TeamBillingTerms::Enterprise)));
+            assert!(matches!(result, Ok(TeamBillingStatus::Enterprise)));
         } else {
             assert!(matches!(result, Err(TeamSubscriptionError::NoSubscription)));
         }

@@ -28,7 +28,7 @@ use teams_core::{
     customer_repo::CustomerRepository,
     model::{
         BillingCadence, CustomerError, ScheduledSeatPlan, SeatDowngrade, SeatPlan,
-        SubscriptionTerms,
+        SubscriptionStatus, SubscriptionTerms,
     },
 };
 
@@ -386,16 +386,24 @@ impl CustomerRepository<stripe_sdk_types::StripeSdk> for CustomerRepositoryImpl 
     }
 
     #[tracing::instrument(skip(self), err)]
+    async fn subscription_status(
+        &self,
+        subscription_id: &stripe::SubscriptionId,
+    ) -> Result<SubscriptionStatus, CustomerError> {
+        let subscription = self.retrieve_subscription(subscription_id).await?;
+        Ok(match subscription.status {
+            stripe::SubscriptionStatus::Active => SubscriptionStatus::Active,
+            stripe::SubscriptionStatus::Trialing => SubscriptionStatus::Trialing,
+            _ => SubscriptionStatus::Inactive,
+        })
+    }
+
+    #[tracing::instrument(skip(self), err)]
     async fn subscription_terms(
         &self,
         subscription_id: &stripe::SubscriptionId,
     ) -> Result<SubscriptionTerms, CustomerError> {
-        let subscription = traced(
-            stripe_span!("stripe.subscription.retrieve", subscription_id = %subscription_id),
-            stripe::Subscription::retrieve(&self.client, subscription_id, &[]),
-        )
-        .await
-        .map_err(storage)?;
+        let subscription = self.retrieve_subscription(subscription_id).await?;
         subscription_terms::terms_of(&subscription)
     }
 
