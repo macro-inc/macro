@@ -122,8 +122,10 @@ function TeammateRowMenu(props: { name: string; onRemove: () => void }) {
         >
           <DotsThreeIcon class="size-3.5 touch:size-4" />
         </Dropdown.Trigger>
-        <Dropdown.Content class="min-w-44">
-          <RemoveTeamAgentMenuItem onSelect={props.onRemove} />
+        <Dropdown.Content class="min-w-44 max-w-64">
+          <Dropdown.Group>
+            <RemoveTeamAgentMenuItem onSelect={props.onRemove} />
+          </Dropdown.Group>
         </Dropdown.Content>
       </Dropdown>
     </span>
