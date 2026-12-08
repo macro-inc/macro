@@ -13,7 +13,7 @@ import {
   CHANNELS_DEFAULT_SORT_BY,
   clampChannelSectionHeight,
 } from './constants';
-import type { ChannelListSort, ChannelsViewState } from './types';
+import type { ChannelsViewState } from './types';
 
 const CHANNELS_ENTRY_STATE_KEY = 'channels.view';
 const channelsLocalStateStorage = createUserScopedStorage(
@@ -71,28 +71,21 @@ const DEFAULT_CHANNELS_ENTRY_STATE = {
   threadsChannelId: undefined,
 } satisfies ChannelsEntryState;
 
-const CHANNEL_LIST_SORTS = [
-  'viewed_at',
-  'updated_at',
-  'created_at',
-  'name',
-] as const satisfies readonly ChannelListSort[];
-
 const channelsPreferencesSchema = z.object({
   version: z.literal(1).default(1),
   sortBy: z
     .object({
       team_channels: z
-        .enum(CHANNEL_LIST_SORTS)
+        .enum(['viewed_at', 'updated_at', 'created_at'])
         .default(CHANNELS_DEFAULT_SORT_BY.team_channels),
       channels: z
-        .enum(CHANNEL_LIST_SORTS)
+        .enum(['viewed_at', 'updated_at', 'created_at'])
         .default(CHANNELS_DEFAULT_SORT_BY.channels),
       direct_messages: z
-        .enum(CHANNEL_LIST_SORTS)
+        .enum(['viewed_at', 'updated_at', 'created_at'])
         .default(CHANNELS_DEFAULT_SORT_BY.direct_messages),
       threads: z
-        .enum(CHANNEL_LIST_SORTS)
+        .enum(['viewed_at', 'updated_at', 'created_at'])
         .default(CHANNELS_DEFAULT_SORT_BY.threads),
     })
     .default(CHANNELS_DEFAULT_SORT_BY),
@@ -101,7 +94,9 @@ const channelsPreferencesSchema = z.object({
       z.string(),
       z
         .object({
-          sort: z.enum([...CHANNEL_LIST_SORTS, 'manual']).optional(),
+          sort: z
+            .enum(['viewed_at', 'updated_at', 'created_at', 'name', 'manual'])
+            .optional(),
           unreadOnly: z.boolean().optional(),
           unreadWhenCollapsed: z.boolean().optional(),
           height: z

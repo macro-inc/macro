@@ -1,6 +1,6 @@
 import type { ChannelEntity } from '@entity';
 import { describe, expect, it } from 'vitest';
-import { sortChannels } from './channel-sort';
+import { channelListOrder, sortChannels } from './channel-sort';
 
 const channel = (
   id: string,
@@ -82,5 +82,32 @@ describe('sortChannels', () => {
       '5',
       '2',
     ]);
+  });
+});
+
+describe('channelListOrder', () => {
+  const sortBy = {
+    team_channels: 'created_at',
+    channels: 'created_at',
+    direct_messages: 'updated_at',
+    threads: 'viewed_at',
+  } as const;
+
+  it('reads a section A to Z when its preferences sort it by name', () => {
+    const state = {
+      sortBy,
+      sectionPreferences: { direct_messages: { sort: 'name' as const } },
+    };
+    expect(channelListOrder(state, 'direct_messages')).toBe('name');
+    expect(channelListOrder(state, 'channels')).toBe('created_at');
+    expect(channelListOrder(state, 'threads')).toBe('viewed_at');
+  });
+
+  it('follows the timestamp sort once a section picks one again', () => {
+    const state = {
+      sortBy: { ...sortBy, team_channels: 'viewed_at' as const },
+      sectionPreferences: { team_channels: { sort: 'viewed_at' as const } },
+    };
+    expect(channelListOrder(state, 'team_channels')).toBe('viewed_at');
   });
 });

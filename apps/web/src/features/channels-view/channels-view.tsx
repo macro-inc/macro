@@ -64,6 +64,7 @@ import { ChannelsRail } from './components/rail/ChannelsRail';
 import { RailListSkeleton } from './components/rail/ChannelsRailSection';
 import { createSectionSearchSource } from './components/rail/next/channel-discovery-source';
 import { MobileSectionsView } from './components/rail/next/mobile/MobileSectionsView';
+import { channelListOrder } from './core/channel-sort';
 import { createChannelDetail } from './primitives/create-channel-detail';
 import { chatListSources, useListedInChat } from './primitives/teammate-dms';
 import {
@@ -315,7 +316,7 @@ function ChannelsViewRoot(props: {
       if (scope === 'threads') return tab() === 'threads';
       return tab() === 'browse';
     },
-    (group) => state.sortBy[group],
+    (group) => channelListOrder(state, group),
     localChannels
   );
   // The lists leave agent teammates' DMs to the Agents view.

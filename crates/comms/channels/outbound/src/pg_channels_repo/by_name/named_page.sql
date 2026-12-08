@@ -1,11 +1,11 @@
     ),
     -- The name the viewer knows each candidate by, the rule the channel list
-    -- service applies after a timestamp page: an agent DM (a private channel
-    -- with one persona) by its persona, a
-    -- channel by its stored name, an unnamed public or team channel by its id,
-    -- an unnamed private channel by its other members' names in byte order,
-    -- and a DM by the other person. A person is their first and last name
-    -- without "N/A" parts, or else the local part of their address.
+    -- service applies after a timestamp page: an agent DM (a DM with one
+    -- persona) by its persona, a channel by its stored name, an unnamed
+    -- public or team channel by its id, an unnamed private channel by its
+    -- other members' names in byte order, and a DM by the other person. A
+    -- person is their first and last name without "N/A" parts, or else the
+    -- local part of their address.
     --
     -- Every candidate is named before the page is cut, since the name is the
     -- sort key: the work is the viewer's candidates, as a timestamp page's
@@ -16,7 +16,7 @@
         LEFT JOIN LATERAL (
             SELECT agent.bot_id
             FROM comms_channel_agents agent
-            WHERE uc.channel_type = 'private'
+            WHERE uc.channel_type = 'direct_message'
               AND agent.channel_id = uc.id
               AND agent.kind = 'direct'
               AND agent.user_id = $1

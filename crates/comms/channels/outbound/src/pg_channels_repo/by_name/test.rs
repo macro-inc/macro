@@ -234,11 +234,11 @@ async fn the_filter_keeps_its_channel_types(pool: Pool<Postgres>) {
     migrator = "MACRO_DB_MIGRATIONS"
 )]
 async fn an_agent_dm_is_listed_under_its_persona(pool: Pool<Postgres>) {
-    // The unnamed group with the owned bot becomes the viewer's agent DM
-    // with it: a persona's conversation is a private channel.
+    // The DM with the deleted bot becomes the viewer's agent DM with it, as
+    // a persona's conversation is a DM with the persona.
     sqlx::query!(
         "INSERT INTO comms_channel_agents (channel_id, bot_id, kind, user_id)
-         VALUES ('c1000000-0000-0000-0000-000000000005', 'b1000000-0000-0000-0000-000000000001', 'direct', $1)",
+         VALUES ('c1000000-0000-0000-0000-00000000000a', 'b1000000-0000-0000-0000-000000000002', 'direct', $1)",
         VIEWER
     )
     .execute(&pool)
@@ -252,8 +252,9 @@ async fn an_agent_dm_is_listed_under_its_persona(pool: Pool<Postgres>) {
     let agent_dm = page
         .iter()
         .find(|channel| {
-            channel.channel.channel.id == Uuid::from_u128(0xc1000000_0000_0000_0000_000000000005)
+            channel.channel.channel.id == Uuid::from_u128(0xc1000000_0000_0000_0000_00000000000a)
         })
         .expect("listed");
-    assert_eq!(agent_dm.channel.channel.name.as_deref(), Some("Helper Owl"));
+    // A deleted persona keeps its name, as its profile does.
+    assert_eq!(agent_dm.channel.channel.name.as_deref(), Some("Retired Robin"));
 }

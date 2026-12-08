@@ -26,6 +26,7 @@ import { sortChannels } from './core/channel-sort';
 import { channelThreadsSoupInput } from './core/channel-threads-query';
 import { channelTypesShownBy } from './core/channel-types';
 import type {
+  ChannelListOrder,
   ChannelListSort,
   ChannelsGroup,
   ChannelsQueryScope,
@@ -52,7 +53,7 @@ const CHANNEL_SORTS = {
   created_at: { method: 'CREATED_AT' },
   name: { method: 'NAME', direction: 'ASC' },
 } as const satisfies Record<
-  ChannelListSort,
+  ChannelListOrder,
   {
     method: NonNullable<SoupInitialInput['sortMethod']>;
     direction?: NonNullable<SoupInitialInput['sortDirection']>;
@@ -126,7 +127,7 @@ export const CHANNELS_QUERY_DEFINITIONS = {
 
 export function channelsSoupInput(
   scope: ChannelsListScope,
-  sortMethod?: ChannelListSort
+  sortMethod?: ChannelListOrder
 ): SoupInitialInput {
   const definition = CHANNELS_QUERY_DEFINITIONS[scope];
 
@@ -214,7 +215,7 @@ export function resolveSelectedChannel(
  */
 function useThreadChannelsDataSource(
   enabled: Accessor<boolean>,
-  sortMethod: Accessor<ChannelListSort>
+  sortMethod: Accessor<ChannelListOrder>
 ): ChannelsDataSource {
   const userId = useUserId();
   const threadsQuery = useSoupItemsQuery(
@@ -300,7 +301,7 @@ function useThreadChannelsDataSource(
 function useChannelsDataSource(
   scope: ChannelsListScope,
   enabled: Accessor<boolean>,
-  sortMethod: Accessor<ChannelListSort | undefined>,
+  sortMethod: Accessor<ChannelListOrder | undefined>,
   cachedChannels: Accessor<readonly ChannelEntity[]>
 ): ChannelsDataSource {
   const account = useQueryAccount();
@@ -441,7 +442,7 @@ function useChannelsDataSource(
 
 function createAccountChannelsSources(
   enabled: (scope: ChannelsSourceScope) => boolean,
-  sortBy: (group: ChannelsSortGroup) => ChannelListSort,
+  sortBy: (group: ChannelsSortGroup) => ChannelListOrder,
   cachedChannels: Accessor<readonly ChannelEntity[]> = () => []
 ): ChannelsSources {
   return {
@@ -485,7 +486,7 @@ function createAccountChannelsSources(
 /** Retire observers with their login session, without clearing account caches. */
 export function useChannelsSources(
   enabled: (scope: ChannelsSourceScope) => boolean,
-  sortBy: (group: ChannelsSortGroup) => ChannelListSort,
+  sortBy: (group: ChannelsSortGroup) => ChannelListOrder,
   cachedChannels: Accessor<readonly ChannelEntity[]> = () => []
 ): ChannelsSources {
   const account = useQueryAccount();

@@ -6,7 +6,11 @@ import {
 } from '@core/util/date';
 import type { ChannelEntity } from '@entity';
 import { match } from 'ts-pattern';
-import type { ChannelListSort } from '../types';
+import type {
+  ChannelListOrder,
+  ChannelsSortGroup,
+  ChannelsViewState,
+} from '../types';
 
 /**
  * When a channel last moved in the `updated_at` sort. An unread channel holds
@@ -50,7 +54,7 @@ function compareIdsDesc(left: string, right: string): number {
 
 export function sortChannels(
   channels: readonly ChannelEntity[],
-  sort: ChannelListSort
+  sort: ChannelListOrder
 ): ChannelEntity[] {
   if (sort === 'name') return channels.slice().sort(compareChannelsByName);
   const sortDate = (channel: ChannelEntity) =>
@@ -63,4 +67,17 @@ export function sortChannels(
   return channels
     .slice()
     .sort((left, right) => compareDateDesc(sortDate(left), sortDate(right)));
+}
+
+/**
+ * The order a list reads: A to Z when its section is sorted by name,
+ * otherwise its timestamp sort.
+ */
+export function channelListOrder(
+  state: Pick<ChannelsViewState, 'sortBy' | 'sectionPreferences'>,
+  group: ChannelsSortGroup
+): ChannelListOrder {
+  if (group !== 'threads' && state.sectionPreferences[group]?.sort === 'name')
+    return 'name';
+  return state.sortBy[group];
 }
