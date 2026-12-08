@@ -22,6 +22,12 @@ export interface TurnOffCalendarTarget {
 export function TurnOffCalendarDialog(props: {
   target: TurnOffCalendarTarget | null;
   onClose: () => void;
+  /**
+   * Element to return focus to when the confirmation closes, for entry points
+   * whose opener (such as a menu item) unmounts before the dialog closes.
+   * Defaults to whatever held focus when it opened.
+   */
+  returnFocus?: () => HTMLElement | undefined;
   /** For a settings page that isn't translated yet. */
   english?: boolean;
 }) {
@@ -48,7 +54,8 @@ export function TurnOffCalendarDialog(props: {
   };
 
   // Callers open this from a signal, so Kobalte has no trigger to give the
-  // keyboard back to: return it to whatever held it when the dialog opened.
+  // keyboard back to: return it to the caller's target or whatever held it
+  // when the dialog opened.
   let opener: HTMLElement | undefined;
   const rememberOpener = () => {
     const active = document.activeElement;
@@ -58,7 +65,7 @@ export function TurnOffCalendarDialog(props: {
         : undefined;
   };
   const returnToOpener = (event: Event) => {
-    const target = opener;
+    const target = props.returnFocus?.() ?? opener;
     opener = undefined;
     if (!target?.isConnected) return;
     event.preventDefault();
