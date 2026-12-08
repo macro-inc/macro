@@ -135,17 +135,39 @@ describe('Native platform analytics', () => {
     }
   );
 
-  it('loads Google tags and sends page views on web', async () => {
+  it('loads Google tags and sends every Google call on web', async () => {
     const { analytics } = await import('./analytics');
 
     expect(hasGoogleTags()).toBe(true);
+    analytics.track('test_event', {}, ['ga']);
+    analytics.trackGoogleConversion('signup', { transaction_id: 'u' });
+    analytics.identify('test-user', {});
     analytics.pageView('Inbox');
+    analytics.reset();
 
+    expect(mocks.gtag).toHaveBeenCalledWith(
+      'event',
+      'test_event',
+      expect.any(Object)
+    );
+    expect(mocks.gtag).toHaveBeenCalledWith(
+      'event',
+      'conversion',
+      expect.objectContaining({ transaction_id: 'u' })
+    );
+    expect(mocks.gtag).toHaveBeenCalledWith(
+      'config',
+      expect.any(String),
+      expect.objectContaining({ user_id: 'test-user' })
+    );
     expect(mocks.gtag).toHaveBeenCalledWith(
       'event',
       'page_view',
       expect.objectContaining({ page_title: 'Inbox' })
     );
+    expect(mocks.gtag).toHaveBeenCalledWith('config', expect.any(String), {
+      user_id: undefined,
+    });
   });
 });
 
