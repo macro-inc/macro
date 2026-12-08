@@ -5,6 +5,7 @@ import {
   $invalidateId,
   $isCommentNode,
   $wrapInCallout,
+  idState,
   localState,
   peerIdState,
   sharedPeersState,
@@ -21,13 +22,15 @@ import {
   $isParagraphNode,
   $isRangeSelection,
   $isRootNode,
-  $setState,
+  $parseSerializedNode,
   getDOMSelection,
   isSelectionWithinEditor,
   type LexicalEditor,
   type LexicalNode,
+  NODE_STATE_KEY,
   type NodeKey,
   type PointType,
+  type SerializedLexicalNode,
 } from 'lexical';
 import {
   type BlockTransformType,
@@ -208,20 +211,48 @@ export function $getWholeBlockTextRange(blocks: LexicalNode[]) {
   return range.isCollapsed() ? null : range;
 }
 
-function $copyBlockTree(node: LexicalNode): LexicalNode[] {
+type SerializedBlock = SerializedLexicalNode & {
+  children?: SerializedBlock[];
+};
+
+// States that name one particular node, so a copy must not carry them.
+const IDENTITY_STATE_KEYS: string[] = [
+  idState.key,
+  peerIdState.key,
+  sharedPeersState.key,
+  localState.key,
+];
+
+function $serializeBlockTree(node: LexicalNode): SerializedBlock[] {
   // A duplicated block carries its contents, but a comment anchor belongs to
-  // the original thread. A copy also needs its own collaboration identity.
+  // the original thread.
   const children = $isElementNode(node)
-    ? node.getChildren().flatMap($copyBlockTree)
+    ? node.getChildren().flatMap($serializeBlockTree)
     : [];
   if ($isCommentNode(node)) return children;
 
-  const copy = $copyNode(node);
-  $setState(copy, peerIdState, null);
-  $setState(copy, sharedPeersState, null);
-  $setState(copy, localState, null);
-  if ($isElementNode(copy)) copy.append(...children);
-  return [copy];
+  const json: SerializedBlock = node.exportJSON();
+  const state = json[NODE_STATE_KEY];
+  if (state) {
+    const kept = Object.fromEntries(
+      Object.entries(state).filter(
+        ([key]) => !IDENTITY_STATE_KEYS.includes(key)
+      )
+    );
+    if (Object.keys(kept).length) json[NODE_STATE_KEY] = kept;
+    else delete json[NODE_STATE_KEY];
+  }
+  if ($isElementNode(node)) json.children = children;
+  return [json];
+}
+
+/**
+ * Copy a block the way paste does, through its JSON. A cloned node keeps
+ * instance caches, such as a decorator component bound to the original's key,
+ * so editing the copy would edit the original.
+ */
+function $copyBlockTree(node: LexicalNode): LexicalNode[] {
+  return $serializeBlockTree(node).map((json) => $parseSerializedNode(json));
 }
 
 export function $duplicateMenuBlocks(blocks: LexicalNode[]) {
@@ -229,7 +260,6 @@ export function $duplicateMenuBlocks(blocks: LexicalNode[]) {
     const group = $isListItemNode(block) ? $collectNestedGroup(block) : [block];
     let anchor = group[group.length - 1];
     for (const copy of group.flatMap($copyBlockTree)) {
-      $invalidateId(copy);
       anchor.insertAfter(copy, false);
       anchor = copy;
     }

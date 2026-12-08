@@ -14,23 +14,31 @@ import { $isHeadingNode, HeadingNode } from '@lexical/rich-text';
 import {
   $createCommentNode,
   $createDatabaseQueryNode,
+  $createDocumentMentionNode,
   $createImageNode,
   $getId,
   $isDatabaseQueryNode,
   $isImageNode,
   $setId,
   CommentNode,
+  clearDecorators,
   DatabaseQueryNode,
+  DocumentMentionNode,
   ImageNode,
   nodeIdPlugin,
+  setDecorator,
 } from '@macro-inc/lexical-core';
 import { I_DATABASE_QUERY_BLOCK } from '@macro-inc/lexical-core/transformers/databaseQuery';
 import {
   $createParagraphNode,
   $createTextNode,
   $getRoot,
+  $isElementNode,
   createEditor,
+  DecoratorNode,
   HISTORY_PUSH_TAG,
+  type LexicalNode,
+  ParagraphNode,
   REDO_COMMAND,
   UNDO_COMMAND,
 } from 'lexical';
@@ -345,6 +353,75 @@ describe('block menu edits', () => {
       },
       { discrete: true }
     );
+  });
+
+  it('renders duplicated images and mentions against the copy, not the original', () => {
+    const editor = createEditor({ nodes: [ImageNode, DocumentMentionNode] });
+    const decoratedKey = (props: { key: string }) => props.key;
+    setDecorator(ImageNode, decoratedKey);
+    setDecorator(DocumentMentionNode, decoratedKey);
+    const unregisterIds = nodeIdPlugin({
+      nodes: [ImageNode, ParagraphNode],
+      mappings: { idToNodeKeyMap: new Map(), nodeKeyToIdMap: new Map() },
+    })(editor);
+    editor.update(
+      () => {
+        $getRoot().append(
+          $createImageNode({
+            srcType: 'url',
+            url: 'https://example.com/photo.png',
+            alt: 'Photo',
+          }),
+          $createParagraphNode().append(
+            $createDocumentMentionNode({
+              documentId: 'fixture-document',
+              documentName: 'Plan',
+              blockName: 'md',
+            })
+          )
+        );
+      },
+      { discrete: true }
+    );
+    // Rendering fills each node's decorator cache, as the editor does.
+    const render = (node: LexicalNode) => {
+      if (!(node instanceof DecoratorNode))
+        throw new Error('Expected a decorator');
+      return node.decorate(editor, editor._config)();
+    };
+    editor.read(() => {
+      const [image, paragraph] = $getRoot().getChildren();
+      if (!$isElementNode(paragraph)) throw new Error('Expected a paragraph');
+      const mention = paragraph.getFirstChildOrThrow();
+      expect(render(image)).toBe(image.getKey());
+      expect(render(mention)).toBe(mention.getKey());
+    });
+
+    editor.update(
+      () => {
+        $duplicateMenuBlocks($getRoot().getChildren());
+      },
+      { discrete: true }
+    );
+
+    editor.read(() => {
+      const [image, imageCopy, paragraph, paragraphCopy] =
+        $getRoot().getChildren();
+      if (!$isElementNode(paragraph) || !$isElementNode(paragraphCopy))
+        throw new Error('Expected paragraphs');
+      const mentionCopy = paragraphCopy.getFirstChildOrThrow();
+      expect(render(imageCopy)).toBe(imageCopy.getKey());
+      expect(render(mentionCopy)).toBe(mentionCopy.getKey());
+      expect(imageCopy.exportJSON()).toEqual({
+        ...image.exportJSON(),
+        $: { id: $getId(imageCopy) },
+      });
+      const ids = [image, imageCopy, paragraph, paragraphCopy].map($getId);
+      expect(ids.every(Boolean)).toBe(true);
+      expect(new Set(ids).size).toBe(ids.length);
+    });
+    unregisterIds();
+    clearDecorators();
   });
 
   it('resolves a range spanning the root to each block and list item once', () => {

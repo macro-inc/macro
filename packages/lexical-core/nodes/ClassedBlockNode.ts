@@ -71,10 +71,11 @@ export class ClassedBlockNode extends ElementNode {
   }
 
   static importJSON(serializedNode: SerializedClassedBlockNode) {
+    // Element fields such as indent come back too, so a JSON copy matches.
     const node = $createClassedBlockNode({
       tag: ALLOWED_TAGS.has(serializedNode.tag) ? serializedNode.tag : 'div',
       classes: serializedNode.classes ?? [],
-    });
+    }).updateFromJSON(serializedNode);
     $applyIdFromSerialized(
       node,
       serializedNode as unknown as SerializedLexicalNode
