@@ -103,6 +103,7 @@ type CreateTask = typeof createTaskWithProperties;
 
 const GROUP = PROPERTY_OPTION_IDS.STATUS.NOT_STARTED;
 const GROUP_ROW = `group:${GROUP}`;
+const COLLAPSED_GROUP = PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS;
 /** A row's ID is not its task's ID, as in the real data source. */
 const rowOf = (taskId: string) => `row:${taskId}`;
 const OUTSIDE_PARENT = '01a0cf92-3101-7e21-9a20-6e21058d20e0';
@@ -195,7 +196,9 @@ function task(id: string, parentId?: string): TaskEntityWithProperties {
  */
 function groupSource(
   tasks: TaskEntityWithProperties[],
-  options: UseTasksDataSourceOptions
+  options: UseTasksDataSourceOptions,
+  /** Loaded tasks of a second group, which is collapsed. */
+  collapsedGroupTasks: TaskEntityWithProperties[] = []
 ): TasksDataSource {
   const entries = createMemo(() =>
     options.tree?.() ? buildTaskTree(tasks) : undefined
@@ -207,26 +210,45 @@ function groupSource(
     label: 'Not started',
     count: tasks.length,
   };
-  const row = (entity: TaskEntityWithProperties): TasksDataSourceItem => ({
+  const row = (
+    entity: TaskEntityWithProperties,
+    groupId = GROUP
+  ): TasksDataSourceItem => ({
     kind: 'entity',
     id: rowOf(entity.id),
     entity,
-    groupId: GROUP,
+    groupId,
   });
+  const collapsedHeader: TasksDataSourceItem = {
+    kind: 'group-header',
+    id: `group:${COLLAPSED_GROUP}`,
+    groupId: COLLAPSED_GROUP,
+    label: 'In progress',
+    count: collapsedGroupTasks.length,
+  };
+  const collapsedGroup =
+    collapsedGroupTasks.length > 0 ? [collapsedHeader] : [];
   // A memo, as in the real source: a row keeps its identity, and so its
   // mounted row and open menu, until the rows change.
   const items = createMemo(() => {
-    if (!options.isGroupExpanded(GROUP)) return [header];
+    if (!options.isGroupExpanded(GROUP)) return [header, ...collapsedGroup];
     const tree = entries();
     const shown = tree
       ? visibleTaskTree(tree, options.isTaskCollapsed ?? (() => false)).map(
           (entry) => entry.task
         )
       : tasks;
-    return [header, ...shown.map(row)];
+    return [header, ...shown.map((task) => row(task)), ...collapsedGroup];
   });
   return {
     items,
+    // Every loaded row, whatever is collapsed.
+    boardRows: () => [
+      header,
+      ...tasks.map((task) => row(task)),
+      ...collapsedGroup,
+      ...collapsedGroupTasks.map((task) => row(task, COLLAPSED_GROUP)),
+    ],
     treeMeta: (rowId) =>
       entries()?.find((entry) => rowOf(entry.task.id) === rowId),
     isLoading: () => false,
@@ -266,7 +288,8 @@ async function mountTaskList(
   tasks: TaskEntityWithProperties[],
   layout: TasksViewState['layout'],
   /** What a page that embeds the list, such as a project, passes the view. */
-  host: Pick<TasksViewProviderProps, 'scopeKey' | 'onCreateTask'> = {}
+  host: Pick<TasksViewProviderProps, 'scopeKey' | 'onCreateTask'> = {},
+  collapsedGroupTasks: TaskEntityWithProperties[] = []
 ) {
   const { router, dispose } = createRoot((dispose) => ({
     router: createSplitRouter({
@@ -363,7 +386,11 @@ async function mountTaskList(
                                   {...host}
                                   initialState={{ layout, groupBy: 'status' }}
                                   sourceFactory={(_state, options) =>
-                                    groupSource(tasks, options)
+                                    groupSource(
+                                      tasks,
+                                      options,
+                                      collapsedGroupTasks
+                                    )
                                   }
                                 >
                                   <Capture />
@@ -718,6 +745,22 @@ it('moves nothing when a task is dropped on its own subtask', async () => {
 
   await waitFor(() => expect(parentTaskSaves).not.toEqual([]));
   expect(parentTaskSaves).toEqual([{ taskId: 'other', parentId: 'parent' }]);
+});
+
+it('moves nothing when a task is dropped on a subtask of its subtask in a collapsed group', async () => {
+  // 'middle' links the two rows, and its group hides it.
+  const list = await mountTaskList(
+    [task('top'), task('leaf', 'middle'), task('other')],
+    'tree',
+    {},
+    [task('middle', 'top')]
+  );
+
+  await list.drag('top', 'leaf');
+  await list.drag('other', 'top');
+
+  await waitFor(() => expect(parentTaskSaves).not.toEqual([]));
+  expect(parentTaskSaves).toEqual([{ taskId: 'other', parentId: 'top' }]);
 });
 
 it('moves nothing when the drag is a copy, with Alt held', async () => {
