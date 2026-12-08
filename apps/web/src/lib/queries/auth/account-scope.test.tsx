@@ -22,6 +22,7 @@ import {
   useRemoveInboxMutation,
 } from '../email/link';
 import { useUpdateEmailSettingsMutation } from '../email/settings';
+import { mountEmailMutation } from '../email/tests/mutation';
 import { currentQueryAccount, resetQueryAccountSession } from './account-scope';
 import { authKeys } from './keys';
 import {
@@ -343,6 +344,34 @@ it('does not roll an old inbox snapshot into a replacement account', async () =>
   expect(client.getQueryData(emailKeys.links(viewer()).queryKey)).toEqual({
     links: [{ id: 'inbox', settings: { signature: 'new account' } }],
   });
+});
+
+it('reads server removal state after a failed disconnect rolls back an older snapshot', async () => {
+  const options = emailLinksQueryOptions(currentQueryAccount(), true);
+  const inbox = { id: 'inbox', macro_id: viewer(), removing: false };
+  api.links.mockResolvedValue(ok({ links: [inbox] }));
+  await client.fetchQuery(options);
+
+  const started = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<never>();
+  api.remove.mockImplementation(() => {
+    started.resolve();
+    return pending.promise;
+  });
+  const mutation = mountEmailMutation(useRemoveInboxMutation, client);
+  const removing = mutation.mutateAsync(inbox.id);
+  const rejected = expect(removing).rejects.toThrow('failed');
+  await started.promise;
+
+  // Another tab's successful disconnect becomes authoritative while ours waits.
+  api.links.mockResolvedValue(ok({ links: [{ ...inbox, removing: true }] }));
+  await client.fetchQuery({ ...options, staleTime: 0 });
+  pending.reject(new Error('failed'));
+  await rejected;
+
+  // A normal read must not reuse the rollback's now-stale, usable snapshot.
+  const refreshed = await client.fetchQuery(options);
+  expect(refreshed.links[0].removing).toBe(true);
 });
 
 it('does not send an old removal after cancellation awaits across an account switch', async () => {

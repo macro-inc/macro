@@ -359,8 +359,8 @@ type RemoveInboxCallbacks = MutationCallbacks<
  * Removes a linked inbox. The viewer's own inbox is deleted in the background,
  * which can take minutes or hours, so its row is marked as removing, as the
  * server will report it until it is gone; an inbox shared with the viewer goes
- * at once. Rolls the cache back on failure and reconciles with the server on
- * success.
+ * at once. Rolls the cache back on failure and reconciles with the server
+ * after either outcome.
  */
 export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
   const account = useQueryAccount();
@@ -442,6 +442,8 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
                 current &&
                 rollbackInboxRemoval(queryClient, owner, current, removed)
             );
+            // Another tab may have disconnected this inbox since the snapshot.
+            invalidateEmailLinks(owner);
           }
         },
         onSettled: (_data, _error, _linkId, result) => {

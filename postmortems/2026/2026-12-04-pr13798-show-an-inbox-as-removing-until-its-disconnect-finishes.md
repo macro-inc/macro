@@ -27,6 +27,7 @@ paths:
   - "apps/web/src/lib/i18n/locales/en.ts"
   - "apps/web/src/lib/i18n/locales/en/email-accounts.ts"
   - "apps/web/src/lib/queries/auth/account-scope.ts"
+  - "apps/web/src/lib/queries/auth/account-scope.test.tsx"
   - "apps/web/src/lib/queries/email/link-removal.test.ts"
   - "apps/web/src/lib/queries/email/link-removal.ts"
   - "apps/web/src/lib/queries/email/link-selection.test.tsx"
@@ -85,7 +86,7 @@ A user report of a disconnect that seemed not to take effect, then code reading 
 
 ## Prevention
 
-`link-removal.test.ts` covers own and delegated removals, concurrent pending disconnects and failed-request rollback, old-server refetches, reactive confirmation state, and completion notices confined to the initiating tab and session. `email-composer.test.ts` removes an explicit or implicit sender while persistence is pending, checks that nothing sends and text survives, then verifies a retry. A local stack walk covered Settings and Mail; `email/email_db_client/src/links/get/test.rs` and `email/email/outbound/src/email_pg_repo/test/link.rs` cover both inbox reads reporting removal from disconnect through deletion; `email/email/core/src/models/link/test.rs` covers the status precedence.
+`link-removal.test.ts` covers own and delegated removals, concurrent pending disconnects and failed-request rollback, old-server refetches, reactive confirmation state, and completion notices confined to the initiating tab and session. `account-scope.test.tsx` verifies a failed disconnect refetches removal state committed by another tab instead of keeping its old rollback snapshot. `email-composer.test.ts` removes an explicit or implicit sender while persistence is pending, checks that nothing sends and text survives, then verifies a retry. A local stack walk covered Settings and Mail; `email/email_db_client/src/links/get/test.rs` and `email/email/outbound/src/email_pg_repo/test/link.rs` cover both inbox reads reporting removal from disconnect through deletion; `email/email/core/src/models/link/test.rs` covers the status precedence.
 
 ## Prior art
 
