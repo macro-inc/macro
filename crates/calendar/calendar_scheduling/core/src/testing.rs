@@ -415,6 +415,7 @@ pub fn request() -> BookingRequest {
         time_zone: chrono_tz::UTC,
         answers: Default::default(),
         request_id: Uuid::new_v4(),
+        form_response_row_id: None,
         language: None,
     }
 }

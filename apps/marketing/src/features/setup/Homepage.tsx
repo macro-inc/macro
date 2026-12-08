@@ -1,6 +1,5 @@
 import { lazy, Show, Suspense } from 'solid-js';
 import {
-  demoHref,
   handleDemoClick,
   handleSignupLinkClick,
 } from '../../app/utils/utilCta';
@@ -12,6 +11,7 @@ import { HomepageTrustBadges } from '../marketing/components/HomepageTrustBadges
 import { HomepageTour } from '../marketing/components/homepage/HomepageTour';
 import { SiteHeader } from '../marketing/components/SiteHeader';
 import { wallpapers } from '../marketing/components/TutorialWallpaper';
+import { DEMO_REQUEST_URL } from '../marketing/core/navigation';
 import '../marketing/components/homepage/macro-homepage.css';
 import '../marketing/components/page-aura.css';
 
@@ -75,12 +75,12 @@ export function Homepage(props: { embedded?: boolean } = {}) {
               </a>
               <a
                 class="macro-home-demo"
-                href={demoHref()}
+                href={DEMO_REQUEST_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => handleDemoClick('hero_book_demo')}
               >
-                Book a demo
+                Request demo
               </a>
             </div>
           </header>

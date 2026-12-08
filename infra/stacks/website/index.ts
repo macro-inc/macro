@@ -391,7 +391,11 @@ const cdn = new aws.cloudfront.Distribution(`cdn-${stack}`, {
       cachePolicyId: appAssetCachePolicy.id,
       compress: true,
     },
-    ...['/app/book/*', '/app/booking/*'].map((pathPattern) => ({
+    ...[
+      '/app/book/*',
+      '/app/booking/*',
+      '/app/form/01a25258-3fe6-7267-8c8a-8eb015c51852/respond',
+    ].map((pathPattern) => ({
       pathPattern,
       targetOriginId: macroWebAppRouteLambdaId,
       cachePolicyId: CACHING_DISABLED,

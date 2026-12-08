@@ -279,9 +279,10 @@ function toUnlockedBooking(
 export function toSubmitOutcome(outcome: SubmissionOutcome): SubmitOutcome {
   return match(outcome)
     .returnType<SubmitOutcome>()
-    .with({ outcome: 'submitted' }, ({ response, booking }) => ({
+    .with({ outcome: 'submitted' }, ({ response, row, booking }) => ({
       kind: 'submitted',
       responseId: response,
+      rowId: row,
       booking: toUnlockedBooking(booking),
     }))
     .with({ outcome: 'stopped' }, ({ section, message }) => ({

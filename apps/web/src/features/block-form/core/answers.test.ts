@@ -10,6 +10,7 @@ import {
   sectionProblems,
   submissionAnswers,
 } from './answers';
+import { DEMO_WORK_EMAIL_QUESTION_ID, demoAnswerProblem } from './demo-request';
 import type {
   FormCellValue,
   FormColumn,
@@ -197,6 +198,43 @@ describe('nextStep', () => {
 });
 
 describe('validation', () => {
+  it('checks the demo intake against booking limits in UTF-8 bytes', () => {
+    const name = '01a256b4-b789-75bf-a44c-8de4620ce2be';
+    const tools = '01a256b4-b789-75bf-a44c-93dfdaba8237';
+
+    expect(demoAnswerProblem(name, 'é'.repeat(100))).toBeUndefined();
+    expect(demoAnswerProblem(name, 'é'.repeat(101))).toBe(
+      'Enter a shorter name.'
+    );
+    expect(demoAnswerProblem(tools, 'é'.repeat(2000))).toBeUndefined();
+    expect(demoAnswerProblem(tools, 'é'.repeat(2001))).toBe(
+      'Shorten your tools answer.'
+    );
+  });
+
+  it('requires email syntax on the demo question while allowing personal email for review', () => {
+    const column: FormColumn = {
+      id: NAME,
+      name: 'Work email',
+      kind: { type: 'text' },
+      options: [],
+    };
+    const ordinary = layout.sections[0].questions[0];
+    const email = { ...ordinary, id: DEMO_WORK_EMAIL_QUESTION_ID };
+    const invalid: FormCellValue = { type: 'text', value: 'not an email' };
+
+    expect(answerProblem(email, column, invalid)).toBe(
+      'Enter a valid email address.'
+    );
+    expect(
+      answerProblem(email, column, {
+        type: 'text',
+        value: 'guest@example.com',
+      })
+    ).toBeUndefined();
+    expect(answerProblem(ordinary, column, invalid)).toBeUndefined();
+  });
+
   it('allows a local file URL only for a file question in author preview', () => {
     const question: FormQuestion = {
       id: 'attachment',

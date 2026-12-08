@@ -25,6 +25,7 @@ import {
   instantFromLocalInput,
   localInputFromInstant,
 } from '../../core/date-answers';
+import { DEMO_WORK_EMAIL_QUESTION_ID } from '../../core/demo-request';
 import type {
   FormCellValue,
   FormColumn,
@@ -338,6 +339,7 @@ export function QuestionField(props: {
       .join(' ') || undefined;
   const invalid = () => !!props.problem;
   const kind = () => props.column.kind;
+  const isWorkEmail = () => props.question.id === DEMO_WORK_EMAIL_QUESTION_ID;
   const multiChoice = () => {
     const current = kind();
     return (
@@ -392,7 +394,13 @@ export function QuestionField(props: {
         </Show>
       </div>
       <Switch>
-        <Match when={kind().type === 'text' && props.widget === 'paragraph'}>
+        <Match
+          when={
+            kind().type === 'text' &&
+            props.widget === 'paragraph' &&
+            !isWorkEmail()
+          }
+        >
           <textarea
             id={id()}
             rows={props.compact ? 2 : 4}
@@ -420,7 +428,9 @@ export function QuestionField(props: {
         <Match when={kind().type === 'text'}>
           <input
             id={id()}
-            type="text"
+            type={isWorkEmail() ? 'email' : 'text'}
+            autocomplete={isWorkEmail() ? 'email' : undefined}
+            required={isWorkEmail() && props.question.required}
             value={textOf(props.value)}
             maxlength={1000}
             placeholder="Your answer"

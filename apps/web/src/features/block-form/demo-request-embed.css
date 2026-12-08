@@ -1,0 +1,23 @@
+/* The website dialog supplies the title and close control for this form. */
+.demo-request-respond {
+  --demo-gutter: clamp(16px, 4vw, 28px);
+  background-color: var(--color-surface-1, #121212);
+  color: var(--color-ink);
+}
+.demo-request-respond > div:has(> [data-form-respond]) {
+  padding-inline: var(--demo-gutter);
+}
+.demo-request-respond [data-form-respond] {
+  padding-block: 20px 28px;
+  gap: 20px;
+}
+.demo-request-respond [data-form-respond] h1 {
+  display: none;
+}
+@media (max-width: 639px) {
+  .demo-request-respond [data-form-respond] { padding-bottom: 84px; }
+}
+@media (min-width: 640px) and (pointer: fine) {
+  .demo-request-respond [role="radiogroup"] { gap: 0; }
+  .demo-request-respond [role="radiogroup"] .min-h-9 { min-height: 2rem; }
+}

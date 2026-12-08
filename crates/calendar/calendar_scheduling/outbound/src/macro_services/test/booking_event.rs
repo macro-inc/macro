@@ -19,6 +19,7 @@ fn record(language: Option<Language>) -> BookingRecord {
         profile_id: Uuid::new_v4(),
         token: Uuid::new_v4(),
         request_id: Uuid::new_v4(),
+        form_response_row_id: None,
         calendar_event_id: Some(Uuid::from_u128(0x20)),
         calendar_id: Some(PRIMARY),
         operation: None,
@@ -28,6 +29,7 @@ fn record(language: Option<Language>) -> BookingRecord {
         booking: Booking {
             id: Uuid::new_v4(),
             event_type_id: event.id,
+            form_response_row_id: None,
             title: "Intro".into(),
             name: "Guest".into(),
             email: "guest@example.com".into(),

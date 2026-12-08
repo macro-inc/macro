@@ -186,9 +186,20 @@ while still checking, or when the check failed, instead of saying nothing).
 
 ## Responding
 
-`/app/form/<uuid>/respond` is one page in two shells: signed-in visitors see
-it inside the app shell (sidebar, command menu); anonymous visitors get a
-focused page, so a public form never hits login. Signed in, a respondent
+On the marketing homepage, **Request demo** collects name, work email, reason,
+team size, and current tools in one section. A qualifying submission saves the
+response and opens the Macro demo calendar in the same dialog. Booking confirms
+with the submitted contact details and tools answer. A visitor who opens the
+booking link directly fills in the event's own guest fields. A request routed to
+review displays the form's saved confirmation message.
+The code routine reads saved responses and posts their status to the configured
+channel. The authorized booking list includes the source response row so the
+routine can update **Demo requested** to **Demo booked** after
+confirmation, including when the same guest submitted twice.
+
+`/app/form/<uuid>/respond` uses the app shell (sidebar, command menu) for
+signed-in visitors opening the form directly. Anonymous visitors and embedded
+forms use a focused page, so a public form never hits login. Signed in, a respondent
 keeps their identity on either audience and can edit their response while the
 form is open; anonymous visitors cannot. The response page has no top bar:
 it uses the builder’s centered 768px content column, the form's cover image and

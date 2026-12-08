@@ -1715,6 +1715,11 @@
             "format": "uuid",
             "description": "Booking link identity."
           },
+          "formResponseRowId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The source form row, included in the authorized booking list."
+          },
           "hosts": {
             "type": "array",
             "items": {

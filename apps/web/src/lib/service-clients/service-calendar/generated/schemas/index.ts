@@ -27,6 +27,7 @@ export * from './bookingDateOverride';
 export * from './bookingEventType';
 export * from './bookingEventTypeDailyLimit';
 export * from './bookingEventTypeEmailLinkId';
+export * from './bookingFormResponseRowId';
 export * from './bookingInsights';
 export * from './bookingLink';
 export * from './bookingLinkDraft';

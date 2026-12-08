@@ -2,7 +2,8 @@ import X from '@icon/system/regular/x.svg';
 import { Dialog } from '@kobalte/core/dialog';
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { handleDemoBooked } from '../../../app/utils/utilCta';
-import { DEMO_BOOKING_URL } from '../core/navigation';
+import { sitePalette } from '../../setup/sitePalette';
+import { DEMO_BOOKING_URL, DEMO_REQUEST_URL } from '../core/navigation';
 import { createFrameEscape } from '../primitives/createFrameEscape';
 import './demo-booking-dialog.css';
 
@@ -16,8 +17,8 @@ export const BOOKING_MADE = 'macro:booking-made';
  * cached before they did) holds a browser error page. Hand the visitor to the
  * booking page itself rather than leave them in front of it.
  */
-const leaveIfRefused = (frame: HTMLIFrameElement) => {
-  if (wasRefused(frame)) window.open(DEMO_BOOKING_URL, '_self');
+const leaveIfRefused = (frame: HTMLIFrameElement, destination: string) => {
+  if (wasRefused(frame)) window.open(destination, '_self');
 };
 
 /** Whether a booking frame holds a browser error page instead of the app. */
@@ -42,9 +43,14 @@ export const wasRefused = (frame: HTMLIFrameElement) => {
  * dialog still opens on the way back up, so a click handler can cancel the
  * click first (the tour page scrolls to its inline booker).
  */
-export function DemoBookingDialog() {
+export function DemoBookingDialog(props: { requestDemo?: boolean } = {}) {
   const [open, setOpen] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
+  const [destination, setDestination] = createSignal(DEMO_BOOKING_URL);
+  const requesting = () => destination() === DEMO_REQUEST_URL;
+  const requestColorScheme = () => {
+    if (requesting()) return sitePalette() === 'cream' ? 'light' : 'dark';
+  };
   let opener: HTMLAnchorElement | undefined;
   let closeButton: HTMLButtonElement | undefined;
   let frame: HTMLIFrameElement | undefined;
@@ -61,7 +67,13 @@ export function DemoBookingDialog() {
       const link = event.target.closest('a');
       // Compared without the query: analytics scripts append tracking
       // parameters to a link as it is pressed.
-      if (!link || link.origin + link.pathname !== DEMO_BOOKING_URL) return;
+      if (!link) return;
+      const url = link.origin + link.pathname;
+      if (
+        url !== DEMO_BOOKING_URL &&
+        !(props.requestDemo && url === DEMO_REQUEST_URL)
+      )
+        return;
       return link;
     };
     // Capture runs before the site router, which is registered on bubble.
@@ -77,6 +89,8 @@ export function DemoBookingDialog() {
       const link = bookingLink(event);
       if (!link || link.hasAttribute('data-booking-direct')) return;
       event.preventDefault();
+      const url = link.origin + link.pathname;
+      setDestination(url);
       opener = link;
       changeOpen(true);
     };
@@ -113,7 +127,9 @@ export function DemoBookingDialog() {
           }}
         >
           <header class="demo-booking-titlebar">
-            <Dialog.Title>Talk to us</Dialog.Title>
+            <Dialog.Title>
+              {requesting() ? 'Request demo' : 'Talk to us'}
+            </Dialog.Title>
             <Dialog.CloseButton
               ref={closeButton}
               class="demo-booking-close"
@@ -131,13 +147,15 @@ export function DemoBookingDialog() {
             <Show when={open()}>
               <iframe
                 ref={frame}
-                src={BOOKING_PATH}
-                title="Book a demo"
+                src={new URL(destination()).pathname}
+                title={requesting() ? 'Request a demo' : 'Book a demo'}
                 class="demo-booking-frame"
+                data-site-color-scheme={requestColorScheme()}
+                style={{ 'color-scheme': requestColorScheme() }}
                 onLoad={(event) => {
                   frameEscape.watch(event.currentTarget);
                   setLoaded(true);
-                  leaveIfRefused(event.currentTarget);
+                  leaveIfRefused(event.currentTarget, destination());
                 }}
               />
             </Show>

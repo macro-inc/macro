@@ -113,6 +113,46 @@ async function fillDetails(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('BookingPicker', () => {
+  it('books with details from intake and asks only unanswered booking questions', async () => {
+    const user = userEvent.setup();
+    const book = vi.fn().mockResolvedValue(receipt);
+    render(() => (
+      <BookingPicker
+        profile={profile}
+        event={intro}
+        source={{ slots: vi.fn().mockResolvedValue([nineAm]), book }}
+        guest={{
+          name: 'Preview Guest',
+          email: 'guest@example.com',
+          formResponseRowId: 'saved-intake',
+          answers: { 'question-topic': 'Compilers' },
+        }}
+        onReceipt={vi.fn()}
+      />
+    ));
+
+    await chooseNineAm(user);
+    expect(screen.queryByLabelText('Email address')).toBeNull();
+    expect(screen.queryByLabelText('What should we cover? *')).toBeNull();
+    await user.type(screen.getByLabelText('Anything else?'), 'Live demo');
+    await user.click(screen.getByRole('button', { name: 'Confirm booking' }));
+
+    expect(book).toHaveBeenCalledWith(
+      profile.id,
+      intro.id,
+      expect.objectContaining({
+        name: 'Preview Guest',
+        email: 'guest@example.com',
+        requestId: expect.any(String),
+        formResponseRowId: 'saved-intake',
+        answers: {
+          'question-topic': 'Compilers',
+          'question-notes': 'Live demo',
+        },
+      })
+    );
+  });
+
   it('names a Macro call on the booking page', () => {
     render(() => (
       <BookingPicker

@@ -647,6 +647,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             profile_id,
             token: Uuid::new_v4(),
             request_id: request.request_id,
+            form_response_row_id: request.form_response_row_id,
             calendar_event_id: None,
             calendar_id: Some(
                 self.calendars
@@ -663,6 +664,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             booking: Booking {
                 id: Uuid::now_v7(),
                 event_type_id: event_id,
+                form_response_row_id: None,
                 title: event.title.clone(),
                 name: request.name.trim().into(),
                 email: request.email.trim().to_lowercase(),
@@ -723,6 +725,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
         };
         if existing.profile_id == profile_id
             && existing.booking.event_type_id == event_id
+            && existing.form_response_row_id == request.form_response_row_id
             && existing.booking.email == request.email.trim().to_lowercase()
             && existing.booking.starts_at == request.starts_at
         {
@@ -767,6 +770,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             .await?
             .into_iter()
             .map(|mut r| {
+                r.booking.form_response_row_id = r.form_response_row_id;
                 r.booking.question_labels = r
                     .event
                     .questions

@@ -211,6 +211,9 @@ pub struct Booking {
     pub id: Uuid,
     /// Booking link identity.
     pub event_type_id: Uuid,
+    /// The source form row, included in the authorized booking list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_response_row_id: Option<Uuid>,
     /// Snapshot of the meeting title.
     pub title: String,
     /// Booker's name.
@@ -271,6 +274,9 @@ pub struct BookingRecord {
     pub token: Uuid,
     /// Client-generated idempotency identity.
     pub request_id: Uuid,
+    /// The form response associated with this booking, if provided.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form_response_row_id: Option<Uuid>,
     /// Creation calendar pinned before the first provider attempt.
     #[serde(default)]
     pub calendar_id: Option<Uuid>,
@@ -304,6 +310,9 @@ pub struct BookingRequest {
     pub answers: BTreeMap<Uuid, String>,
     /// Unique retry-safe operation identity.
     pub request_id: Uuid,
+    /// The form response associated with this booking, if provided.
+    #[serde(default)]
+    pub form_response_row_id: Option<Uuid>,
     /// Interface language of the booking page.
     #[serde(default, deserialize_with = "known_language")]
     pub language: Option<Language>,

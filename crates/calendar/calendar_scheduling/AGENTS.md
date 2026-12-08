@@ -18,6 +18,8 @@ The `CalendarEvent` entity and sync are `crates/calendar/calendar_events`.
   and host admin keep schedule-date semantics.
 - Booking range queries are half-open and capped at 733 days / 5,000 records;
   insights treat query failures as errors, never empty datasets.
+- The authorized booking list includes the optional source form row for
+  correlation. Guest receipts omit it and the retry key stays private.
 - Bookings keep their original event/schedule snapshot after edits or link
   removal: never resolve them through live link config. Reschedule counts
   increment only after a successful move.

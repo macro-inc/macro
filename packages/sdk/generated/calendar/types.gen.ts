@@ -84,6 +84,10 @@ export type Booking = {
      */
     eventTypeId: string;
     /**
+     * The source form row, included in the authorized booking list.
+     */
+    formResponseRowId?: string | null;
+    /**
      * Assigned hosts. Empty in responses to the booker, since a Macro user
      * identity carries the host's sign-in address.
      */

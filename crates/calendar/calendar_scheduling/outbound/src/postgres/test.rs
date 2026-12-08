@@ -70,6 +70,7 @@ fn booking(profile: Uuid, start: DateTime<Utc>) -> BookingRecord {
         profile_id: profile,
         token: Uuid::new_v4(),
         request_id: Uuid::new_v4(),
+        form_response_row_id: None,
         calendar_event_id: None,
         calendar_id: None,
         operation: None,
@@ -79,6 +80,7 @@ fn booking(profile: Uuid, start: DateTime<Utc>) -> BookingRecord {
         booking: Booking {
             id: Uuid::new_v4(),
             event_type_id: event.id,
+            form_response_row_id: None,
             title: "Meeting".into(),
             name: "Booker".into(),
             email: "guest@example.com".into(),

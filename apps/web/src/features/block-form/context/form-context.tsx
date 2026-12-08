@@ -196,6 +196,7 @@ export type SubmitOutcome =
   | {
       kind: 'submitted';
       responseId: string;
+      rowId?: string;
       /** The booking step this response unlocked, if the form has one. */
       booking: UnlockedBooking | null;
     }
@@ -289,7 +290,9 @@ export type FormBooking = {
   /** The event a target books; `null` once it is turned off or deleted. */
   createEvent: (
     target: Accessor<FormBookingTarget | undefined>
-  ) => ReadSource<FormBookingEvent | null>;
+  ) => ReadSource<FormBookingEvent | null> & {
+    refetch: () => Promise<unknown>;
+  };
   /** Availability and booking, the public booking page's own. */
   createSource: () => BookingSource;
   /** Show the native receipt for a booking just made. */

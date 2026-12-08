@@ -7,6 +7,7 @@
 import type { BookingAbandonedAt } from './bookingAbandonedAt';
 import type { BookingAnswers } from './bookingAnswers';
 import type { BookingAttendance } from './bookingAttendance';
+import type { BookingFormResponseRowId } from './bookingFormResponseRowId';
 import type { BookingQuestionLabels } from './bookingQuestionLabels';
 import type { BookingRescheduledAt } from './bookingRescheduledAt';
 import type { BookingStatus } from './bookingStatus';
@@ -29,6 +30,8 @@ retried, and cancelling it is the way to release its time. */
   endsAt: string;
   /** Booking link identity. */
   eventTypeId: string;
+  /** The source form row, included in the authorized booking list. */
+  formResponseRowId?: BookingFormResponseRowId;
   /** Assigned hosts. Empty in responses to the booker, since a Macro user
 identity carries the host's sign-in address. */
   hosts: string[];

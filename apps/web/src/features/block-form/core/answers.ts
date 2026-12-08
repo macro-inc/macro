@@ -1,4 +1,5 @@
 import { match } from 'ts-pattern';
+import { demoAnswerProblem } from './demo-request';
 import { brokenRuleColumns } from './form-layout';
 import type {
   FormAnswers,
@@ -100,8 +101,10 @@ export function answerProblem(
     .with({ type: 'entities' }, ({ value: references }) =>
       single && references.length > 1 ? 'Choose one.' : undefined
     )
+    .with({ type: 'text' }, ({ value: text }) =>
+      demoAnswerProblem(question.id, text)
+    )
     .with(
-      { type: 'text' },
       { type: 'boolean' },
       { type: 'rows' },
       { type: 'clear' },

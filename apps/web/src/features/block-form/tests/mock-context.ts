@@ -173,6 +173,7 @@ export function createMockFormContext(options: {
         failure: () => undefined,
       }),
       createEvent: (target) => ({
+        refetch: async () => {},
         value: () => {
           const current = target();
           if (!current) return undefined;

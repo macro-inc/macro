@@ -413,6 +413,7 @@ async fn cancel_public<R: Repository, C: Calendars, D: Directory, A: MacroAuthor
 fn for_booker(booking: Booking) -> Booking {
     Booking {
         hosts: Vec::new(),
+        form_response_row_id: None,
         ..booking
     }
 }

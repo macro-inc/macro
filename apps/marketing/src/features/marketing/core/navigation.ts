@@ -38,6 +38,9 @@ export const RESOURCE_PAGES = [
 ] as const;
 
 /** Macro team booking link: a live demo with whichever host is free. */
+export const DEMO_REQUEST_URL =
+  'https://macro.com/app/form/01a25258-3fe6-7267-8c8a-8eb015c51852/respond';
+
 export const DEMO_BOOKING_URL =
   'https://macro.com/app/book/6de4003c-15e4-549f-b5a9-0e930bbf56e4/macro-demo';
 

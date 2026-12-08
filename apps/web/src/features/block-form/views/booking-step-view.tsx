@@ -1,6 +1,13 @@
-import { BookingPicker } from '@app/features/scheduling/components/booking-picker';
+import {
+  type BookingGuestDetails,
+  BookingPicker,
+} from '@app/features/scheduling/components/booking-picker';
+import type { BookingReceipt } from '@app/features/scheduling/core/types';
+import { usePending } from '@app/observability/flow';
+import { fireAndForget } from '@core/util/fireAndForget';
 import Check from '@icon/system/regular/check-circle.svg';
 import Eye from '@icon/system/regular/eye.svg';
+import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { Match, Show, Switch } from 'solid-js';
 import { SectionHeading } from '../components/respond/respond-screens';
@@ -13,11 +20,17 @@ import type { UnlockedBooking } from '../core/form-model';
  * but never books.
  */
 export function BookingStepView(props: {
-  booking: UnlockedBooking;
+  booking: Pick<UnlockedBooking, 'title' | 'description' | 'target'>;
   preview: boolean;
+  guest?: BookingGuestDetails;
+  onReceipt?: (receipt: BookingReceipt) => void;
 }) {
   const context = useFormContext();
   const event = context.booking.createEvent(() => props.booking.target);
+  usePending(
+    'form.booking.event',
+    () => event.value() === undefined && !event.failure()
+  );
   const source = context.booking.createSource();
   return (
     <section
@@ -53,12 +66,16 @@ export function BookingStepView(props: {
         }
       >
         <Match when={event.failure()}>
-          <p
-            role="alert"
-            class="rounded-xl border border-edge bg-surface px-4 py-3 text-sm text-ink"
-          >
-            The calendar couldn’t be loaded. Reload the page to try again.
-          </p>
+          <div class="flex items-center justify-between gap-2 rounded-xl border border-edge bg-surface px-4 py-3 text-sm text-ink">
+            <p role="alert">The calendar couldn’t be loaded.</p>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => fireAndForget(event.refetch(), 'form-booking')}
+            >
+              Try again
+            </Button>
+          </div>
         </Match>
         <Match when={event.value() === null}>
           <p
@@ -79,8 +96,9 @@ export function BookingStepView(props: {
                 profile={read().profile}
                 event={read().event}
                 source={source}
+                guest={props.guest}
                 preview={props.preview}
-                onReceipt={context.booking.openReceipt}
+                onReceipt={props.onReceipt ?? context.booking.openReceipt}
               />
             </Show>
           )}

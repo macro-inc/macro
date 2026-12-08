@@ -174,6 +174,7 @@ export type BookingRequest = {
   timeZone: string;
   answers: Record<string, string>;
   requestId: string;
+  formResponseRowId?: string;
 };
 export type BookingReceipt = {
   booking: Booking;

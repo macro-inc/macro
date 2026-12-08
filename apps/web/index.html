@@ -62,6 +62,16 @@
           --bs-ink: oklch(0.16 0 0);
         }
       }
+      html[data-site-color-scheme="light"] #boot-shell {
+        --bs-page: oklch(0.964 0 0);
+        --bs-panel: oklch(1 0 0);
+        --bs-ink: oklch(0.16 0 0);
+      }
+      html[data-site-color-scheme="dark"] #boot-shell {
+        --bs-page: #0e0e0e;
+        --bs-panel: #121212;
+        --bs-ink: oklch(1 0 0);
+      }
       #boot-shell[data-leaving] {
         opacity: 0;
       }
@@ -112,9 +122,14 @@
         const nativeOs = window.__TAURI_OS_PLUGIN_INTERNALS__?.os_type;
         // Match RootFrame's native macOS overlay-titlebar clearance before JS loads.
         if (nativeOs === "macos") shell.style.paddingTop = "40px";
+        const siteColorScheme = window.frameElement?.getAttribute("data-site-color-scheme");
+        const inSiteDialog = siteColorScheme === "light" || siteColorScheme === "dark";
+        if (inSiteDialog) document.documentElement.dataset.siteColorScheme = siteColorScheme;
         let theme = null;
         try {
-          theme = JSON.parse(localStorage.getItem("html-color-theme") || "null");
+          if (!inSiteDialog) {
+            theme = JSON.parse(localStorage.getItem("html-color-theme") || "null");
+          }
         } catch {}
         if (theme && theme.color) {
           document.body.style.backgroundColor = theme.color;
@@ -125,7 +140,7 @@
           const ink = theme.ink || (lightness > 0.6 ? "oklch(0.16 0 0)" : lightness >= 0 ? "oklch(1 0 0)" : "");
           if (ink) shell.style.setProperty("--bs-ink", ink);
         }
-        if (localStorage.getItem("macro:login") !== "true") {
+        if (inSiteDialog || localStorage.getItem("macro:login") !== "true") {
           shell.style.background = "var(--bs-page)";
           shell.innerHTML = `<svg class="bs-mark" viewBox="0 0 24 24"><path d="m6.25 4.038-2.242.879v5.818l-1.756-1.658-2.242.879v6.677c0 .257.106.502.292.678l2.794 2.642 2.244-.879v-5.818l7.084 6.697 2.244-.879v-5.818l7.086 6.698 2.24-.879v-6.677c0-.257-.104-.502-.292-.678l-8.124-7.682-2.244.879v5.818z"/></svg>`;
         } else {

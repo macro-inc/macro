@@ -302,6 +302,7 @@ describe('the booking step', () => {
     ).toEqual({
       kind: 'submitted',
       responseId: 'response-1',
+      rowId: 'row-1',
       booking: {
         sectionId: 'call',
         title: 'Book a call',
@@ -315,7 +316,12 @@ describe('the booking step', () => {
         response: 'response-2',
         row: 'row-2',
       })
-    ).toEqual({ kind: 'submitted', responseId: 'response-2', booking: null });
+    ).toEqual({
+      kind: 'submitted',
+      responseId: 'response-2',
+      rowId: 'row-2',
+      booking: null,
+    });
     expect(
       toSubmitOutcome({
         outcome: 'stopped',

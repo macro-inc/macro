@@ -103,7 +103,7 @@ export function createBookingLinksSource(
  */
 export function createBookingEventSource(
   target: Accessor<FormBookingTarget | undefined>
-): ReadSource<FormBookingEvent | null> {
+): ReadSource<FormBookingEvent | null> & { refetch: () => Promise<unknown> } {
   const profile = useQuery(() =>
     publicProfileQueryOptions(target()?.profileId ?? '', !!target())
   );
@@ -127,5 +127,6 @@ export function createBookingEventSource(
       profile.isError && !thrownResultErrorHasCode(profile.error, 'NOT_FOUND')
         ? loadFailureOf(profile.error)
         : undefined,
+    refetch: () => profile.refetch(),
   };
 }

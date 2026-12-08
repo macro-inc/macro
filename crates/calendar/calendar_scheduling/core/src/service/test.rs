@@ -536,19 +536,26 @@ async fn booking_ranges_are_half_open_bounded_and_authorized() {
     );
     let team = Some(Uuid::new_v4());
     let p = service.save("admin", team, profile(team)).await.unwrap();
+    let response_row_id = Uuid::now_v7();
     let r = service
-        .book(p.id, p.event_types[0].id, request())
+        .book(
+            p.id,
+            p.event_types[0].id,
+            BookingRequest {
+                form_response_row_id: Some(response_row_id),
+                ..request()
+            },
+        )
         .await
         .unwrap();
     let start = r.booking.starts_at;
-    assert_eq!(
-        service
-            .bookings_in_range("member", team, start, start + Duration::hours(1))
-            .await
-            .unwrap()
-            .len(),
-        1
-    );
+    let bookings = service
+        .bookings_in_range("member", team, start, start + Duration::hours(1))
+        .await
+        .unwrap();
+    assert_eq!(bookings.len(), 1);
+    assert_eq!(bookings[0].form_response_row_id, Some(response_row_id));
+    assert!(r.booking.form_response_row_id.is_none());
     assert!(
         service
             .bookings_in_range("member", team, start - Duration::hours(1), start)

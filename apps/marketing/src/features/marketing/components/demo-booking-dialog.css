@@ -20,3 +20,20 @@
   .demo-booking-overlay, .demo-booking-dialog { animation: none; }
 }
 .demo-booking-overlay[data-closed], .demo-booking-dialog[data-closed] { animation: none; }
+
+.demo-booking-dialog:has(iframe[title="Request a demo"]) {
+  width: min(728px, calc(100vw - 32px));
+  border-color: color-mix(in srgb, var(--color-ink) 10%, transparent);
+}
+.demo-booking-dialog:has(iframe[title="Request a demo"]) .demo-booking-titlebar {
+  height: 54px;
+  padding-inline: clamp(16px, 4vw, 28px);
+}
+.demo-booking-dialog:has(iframe[title="Request a demo"]) .demo-booking-titlebar h2 {
+  font-size: 16px;
+  font-weight: 550;
+  color: var(--color-ink);
+}
+@media (max-width: 599px) {
+  .demo-booking-dialog:has(iframe[title="Request a demo"]) { width: 100vw; }
+}
