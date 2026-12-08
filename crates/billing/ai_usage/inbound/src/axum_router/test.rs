@@ -178,9 +178,13 @@ fn ledger_cursor_roundtrips_and_rejects_malformed_values() {
         &URL_SAFE_NO_PAD.encode("not-a-timestamp|00000000-0000-0000-0000-000000000001"),
         &URL_SAFE_NO_PAD.encode("2026-12-01T10:15:30Z|not-a-uuid"),
         &URL_SAFE_NO_PAD.encode("2026-12-01T10:15:30Z|00000000-0000-0000-0000-000000000001|extra"),
-        // Sub-microsecond precision
+        // Sub-microsecond precision (7..=9 digits and >9 digits that Chrono would otherwise truncate)
+        &URL_SAFE_NO_PAD
+            .encode("2026-12-01T10:15:30.1234567Z|00000000-0000-0000-0000-000000000001"),
         &URL_SAFE_NO_PAD
             .encode("2026-12-01T10:15:30.123456789Z|00000000-0000-0000-0000-000000000001"),
+        &URL_SAFE_NO_PAD
+            .encode("2026-06-15T12:00:00.1234560001Z|00000000-0000-0000-0000-000000000001"),
         // Leap second
         &URL_SAFE_NO_PAD.encode("2026-12-31T23:59:60Z|00000000-0000-0000-0000-000000000001"),
         // Out of supported UTC range (pre-1970 and post-9999 via offset)
@@ -193,6 +197,17 @@ fn ledger_cursor_roundtrips_and_rejects_malformed_values() {
             "expected error for cursor {bad}"
         );
     }
+
+    // Trailing zeros beyond 6 fractional digits represent the exact same microsecond and succeed.
+    let zero_padded = URL_SAFE_NO_PAD
+        .encode("2026-06-15T12:00:00.1234560000Z|00000000-0000-0000-0000-000000000001");
+    assert_eq!(
+        decode_ledger_cursor(&zero_padded),
+        Ok(UsageLedgerCursor {
+            created_at: "2026-06-15T12:00:00.123456Z".parse().unwrap(),
+            id: Uuid::from_u128(1),
+        })
+    );
 }
 
 fn test_user_context(user_id: &str) -> model_user::UserContext {
@@ -644,20 +659,30 @@ async fn list_usage_ledger_enforces_user_or_internal_authorization_policy() {
 }
 
 #[tokio::test]
-async fn list_usage_ledger_returns_json_400_on_malformed_query_cursor_or_validation_error() {
+async fn list_usage_ledger_returns_json_error_response_on_query_cursor_and_auth_400() {
     use axum::{body::Body, http::Request};
+    use macro_authorization_inbound::{BOT_TOKEN_HEADER, USER_API_KEY_HEADER};
     use tower::ServiceExt;
 
     let service = Arc::new(RecordingUsageService::default());
     let app = test_router(service.clone());
 
+    let bad_submicro_cursor = URL_SAFE_NO_PAD
+        .encode("2026-06-15T12:00:00.1234560001Z|00000000-0000-0000-0000-000000000001");
+    let bad_uri_with_cursor = format!("/ai-usage/ledger?cursor={bad_submicro_cursor}");
+
     for bad_uri in [
         "/ai-usage/ledger?limit=abc",
         "/ai-usage/ledger?limit=-1",
         "/ai-usage/ledger?from=not-a-date",
+        "/ai-usage/ledger?from=2026-06-15T12:00:00.1234567Z",
+        "/ai-usage/ledger?from=2026-06-15T12:00:00.1234560001Z",
+        "/ai-usage/ledger?until=2026-06-15T12:00:00.1234560001Z",
+        "/ai-usage/ledger?from=2026-12-31T23:59:60Z",
         "/ai-usage/ledger?agent_session_id=bad",
         "/ai-usage/ledger?counted_only=maybe",
         "/ai-usage/ledger?cursor=!!!not-base64!!!",
+        bad_uri_with_cursor.as_str(),
     ] {
         let resp = app
             .clone()
@@ -677,19 +702,79 @@ async fn list_usage_ledger_returns_json_400_on_malformed_query_cursor_or_validat
             .unwrap_or("");
         assert!(
             content_type.starts_with("application/json"),
-            "{bad_uri} must return JSON ErrorBody, got {content_type}"
+            "{bad_uri} must return JSON ErrorResponse, got {content_type}"
         );
         let body = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
             .await
             .unwrap();
         let json: Value = serde_json::from_slice(&body).unwrap();
         assert!(
-            json["error"].as_str().is_some_and(|s| !s.is_empty()),
-            "{bad_uri} must return non-empty error field: {json}"
+            json["message"].as_str().is_some_and(|s| !s.is_empty()),
+            "{bad_uri} must return non-empty message field: {json}"
+        );
+    }
+
+    // Credential-level 400 (conflicting credentials or malformed delegation headers)
+    // must match the exact same JSON ErrorResponse { message } contract.
+    for (label, req) in [
+        (
+            "conflicting bearer + user api key",
+            Request::get("/ai-usage/ledger")
+                .header("authorization", "Bearer macro|alice@example.com")
+                .header(USER_API_KEY_HEADER, "key:macro|alice@example.com")
+                .body(Body::empty())
+                .unwrap(),
+        ),
+        (
+            "bot token missing required scope header",
+            Request::get("/ai-usage/ledger")
+                .header(BOT_TOKEN_HEADER, "bot-acting")
+                .body(Body::empty())
+                .unwrap(),
+        ),
+    ] {
+        let resp = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{label}");
+        let content_type = resp
+            .headers()
+            .get(axum::http::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        assert!(
+            content_type.starts_with("application/json"),
+            "{label} must return JSON ErrorResponse, got {content_type}"
+        );
+        let body = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let json: Value = serde_json::from_slice(&body).unwrap();
+        assert!(
+            json["message"].as_str().is_some_and(|s| !s.is_empty()),
+            "{label} must return non-empty message field: {json}"
         );
     }
     assert!(service.seen.lock().unwrap().is_empty());
 
+    // Trailing zeros beyond 6 fractional digits are exact microseconds and succeed
+    // for from, until, and cursor.
+    let zero_padded_cursor = URL_SAFE_NO_PAD
+        .encode("2026-06-15T12:00:00.1234560000Z|00000000-0000-0000-0000-000000000001");
+    let ok_resp = app
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/ai-usage/ledger?from=2026-06-15T12:00:00.1234560000Z&until=2026-06-16T12:00:00.1234560000Z&cursor={zero_padded_cursor}"
+            ))
+            .header("authorization", "Bearer macro|alice@example.com")
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_resp.status(), StatusCode::OK);
+    assert_eq!(service.seen.lock().unwrap().len(), 1);
+
+    // Service validation error also returns JSON ErrorResponse { message }.
     *service.error.lock().unwrap() = Some("limit must be between 1 and 500");
     let bad_limit_resp = app
         .oneshot(
@@ -701,4 +786,9 @@ async fn list_usage_ledger_returns_json_400_on_malformed_query_cursor_or_validat
         .await
         .unwrap();
     assert_eq!(bad_limit_resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(bad_limit_resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let json: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["message"], "limit must be between 1 and 500");
 }

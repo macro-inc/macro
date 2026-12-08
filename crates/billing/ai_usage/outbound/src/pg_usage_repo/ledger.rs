@@ -1,12 +1,13 @@
 //! Single-pass, index-backed, keyset-paginated ledger queries for a single user.
 //!
-//! Each query scans one composite keyset index ordered by
+//! Each query scans one dedicated composite keyset index ordered by
 //! `(created_at DESC, id DESC)` — `ai_usage_user_created_id_idx`,
-//! `ai_usage_counted_user_created_id_idx`, or
-//! `ai_usage_user_session_created_id_idx` — using PostgreSQL row-value keyset
-//! comparison `(created_at, id) < ($before_at, $before_id)` so page work stays
-//! bounded at `LIMIT` even under timestamp tie groups, absent sessions, or
-//! generic prepared-statement plans.
+//! `ai_usage_counted_user_created_id_idx`,
+//! `ai_usage_user_session_created_id_idx`, or
+//! `ai_usage_counted_user_session_created_id_idx` — using PostgreSQL row-value
+//! keyset comparison `(created_at, id) < ($before_at, $before_id)` so page work
+//! stays bounded at `LIMIT` even under timestamp tie groups, absent sessions,
+//! uncounted sessions, or generic prepared-statement plans.
 
 use super::{UsageColumns, db_error, parse_usage};
 use ai_usage_core::{
@@ -147,10 +148,20 @@ pub(super) async fn query_user_ledger(
         .await
         .map_err(db_error)?;
     // Every ledger query has an exact composite keyset index ordered by
-    // (created_at DESC, id DESC). Disabling incremental sort locally prevents
-    // PG14 from picking Incremental Sort over the global ai_usage_created_at_idx
-    // for heavy MCV users under custom plans.
+    // (created_at DESC, id DESC). Penalizing sort, incremental sort, and bitmap
+    // scans locally forces PG14 onto the dedicated ordered keyset index across
+    // both random_page_cost=1.1 and 4.0, fresh and stale stats, and custom and
+    // generic plans (even while the legacy 2-column prefix indexes remain in
+    // place during rolling deploy).
     sqlx::query!("SET LOCAL enable_incremental_sort = off")
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+    sqlx::query!("SET LOCAL enable_bitmapscan = off")
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
+    sqlx::query!("SET LOCAL enable_sort = off")
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;

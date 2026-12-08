@@ -477,7 +477,7 @@ test('ai.ledger hydrates audio, credit, entity types, and null entity_type', asy
 test('ai.ledger propagates API errors', async () => {
   globalThis.fetch = (async (_input) =>
     Response.json(
-      { error: 'invalid ledger cursor' },
+      { message: 'invalid ledger cursor' },
       { status: 400 },
     )) as typeof fetch;
 
@@ -486,6 +486,7 @@ test('ai.ledger propagates API errors', async () => {
   );
   expect(error).toBeInstanceOf(MacroApiError);
   expect((error as MacroApiError).status).toBe(400);
+  expect((error as MacroApiError).message).toContain('invalid ledger cursor');
 });
 
 test('ai.ledger validates invalid Date, pageSize, and agentSession before fetching', () => {

@@ -265,11 +265,11 @@
             }
           },
           "400": {
-            "description": "Invalid query parameter or cursor",
+            "description": "Invalid query parameter, cursor, or authorization headers",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -299,7 +299,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }

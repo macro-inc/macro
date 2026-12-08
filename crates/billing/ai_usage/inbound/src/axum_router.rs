@@ -27,8 +27,8 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_error_response::ErrorResponse;
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
+use serde::{Deserialize, Deserializer, Serialize};
+use std::{borrow::Cow, sync::Arc};
 use utoipa::{IntoParams, ToSchema};
 use {
     macro_authorization_core::ports::MacroAuthorizationService,
@@ -151,8 +151,10 @@ impl<T, Auth> FromRef<AiUsageRouterState<T, Auth>> for MacroAuthorizationState<A
 #[into_params(parameter_in = Query)]
 pub struct UsageLedgerQuery {
     /// Inclusive lower bound on `created_at` (microsecond-aligned RFC 3339 UTC, `1970-01-01T00:00:00Z..=9999-12-31T23:59:59.999999Z`).
+    #[serde(default, deserialize_with = "deserialize_optional_micros_rfc3339")]
     pub from: Option<DateTime<Utc>>,
     /// Exclusive upper bound on `created_at` (microsecond-aligned RFC 3339 UTC, `1970-01-01T00:00:00Z..=9999-12-31T23:59:59.999999Z`).
+    #[serde(default, deserialize_with = "deserialize_optional_micros_rfc3339")]
     pub until: Option<DateTime<Utc>>,
     /// Optional filter to caller's usage rows attributed to one agent session.
     pub agent_session_id: Option<Uuid>,
@@ -163,6 +165,42 @@ pub struct UsageLedgerQuery {
     /// Page size (`1..=500`, default `100`).
     #[param(minimum = 1, maximum = 500, default = 100)]
     pub limit: Option<u32>,
+}
+
+/// Parse an RFC 3339 timestamp while rejecting any nonzero sub-microsecond
+/// fractional digit (including digits past the 9th decimal place that Chrono
+/// would otherwise truncate), leap seconds, and timestamps outside the
+/// supported ledger UTC range.
+fn parse_micros_rfc3339(raw: &str) -> Result<DateTime<Utc>, &'static str> {
+    if let Some((_, after_dot)) = raw.split_once('.') {
+        let frac = after_dot
+            .split(|c: char| !c.is_ascii_digit())
+            .next()
+            .unwrap_or("");
+        if frac.len() > 6 && frac.as_bytes()[6..].iter().any(|&b| b != b'0') {
+            return Err("timestamps must be microsecond-aligned UTC without leap seconds");
+        }
+    }
+    let dt = DateTime::parse_from_rfc3339(raw)
+        .map_err(|_| "invalid RFC 3339 timestamp")?
+        .with_timezone(&Utc);
+    if !is_valid_ledger_timestamp(dt) {
+        return Err(
+            "timestamps must be microsecond-aligned UTC between 1970-01-01T00:00:00Z and 9999-12-31T23:59:59.999999Z",
+        );
+    }
+    Ok(dt)
+}
+
+fn deserialize_optional_micros_rfc3339<'de, D>(
+    deserializer: D,
+) -> Result<Option<DateTime<Utc>>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let raw = Option::<String>::deserialize(deserializer)?;
+    raw.map(|s| parse_micros_rfc3339(&s).map_err(serde::de::Error::custom))
+        .transpose()
 }
 
 fn encode_ledger_cursor(cursor: UsageLedgerCursor) -> String {
@@ -182,12 +220,7 @@ fn decode_ledger_cursor(cursor: &str) -> Result<UsageLedgerCursor, &'static str>
         .map_err(|_| "invalid ledger cursor")?;
     let raw = std::str::from_utf8(&bytes).map_err(|_| "invalid ledger cursor")?;
     let (timestamp, id) = raw.split_once('|').ok_or("invalid ledger cursor")?;
-    let created_at = DateTime::parse_from_rfc3339(timestamp)
-        .map_err(|_| "invalid ledger cursor")?
-        .with_timezone(&Utc);
-    if !is_valid_ledger_timestamp(created_at) {
-        return Err("invalid ledger cursor");
-    }
+    let created_at = parse_micros_rfc3339(timestamp).map_err(|_| "invalid ledger cursor")?;
     let id = Uuid::parse_str(id).map_err(|_| "invalid ledger cursor")?;
     Ok(UsageLedgerCursor { created_at, id })
 }
@@ -231,6 +264,32 @@ fn error_response(error: UsageError, context: &str) -> Response {
         .into_response()
 }
 
+fn ledger_error_response(status: StatusCode, message: impl Into<Cow<'static, str>>) -> Response {
+    (
+        status,
+        Json(ErrorResponse {
+            message: message.into(),
+        }),
+    )
+        .into_response()
+}
+
+fn ledger_usage_error_response(error: UsageError) -> Response {
+    match error {
+        UsageError::Forbidden => ledger_error_response(StatusCode::FORBIDDEN, "forbidden"),
+        UsageError::InvalidLedgerQuery(message) => {
+            ledger_error_response(StatusCode::BAD_REQUEST, message)
+        }
+        error => {
+            tracing::error!(error = ?error, "failed to list usage ledger");
+            ledger_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "failed to list usage ledger",
+            )
+        }
+    }
+}
+
 /// List one page of the authenticated caller's own AI usage ledger.
 ///
 /// Authorized via `UserOrInternal`: permits direct user sessions, user API
@@ -246,10 +305,10 @@ fn error_response(error: UsageError, context: &str) -> Response {
     params(UsageLedgerQuery),
     responses(
         (status = 200, description = "Page of the caller's AI usage ledger", body = UsageLedgerResponse),
-        (status = 400, description = "Invalid query parameter or cursor", body = ErrorBody),
+        (status = 400, description = "Invalid query parameter, cursor, or authorization headers", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
         (status = 403, description = "Forbidden (delegated bot or harness credentials are not permitted)", body = ErrorResponse),
-        (status = 500, description = "Internal server error", body = ErrorBody),
+        (status = 500, description = "Internal server error", body = ErrorResponse),
     ),
     tag = "ai_usage"
 )]
@@ -265,13 +324,7 @@ pub async fn list_usage_ledger_handler<T: UsageService, Auth: MacroAuthorization
     let Query(query) = match query {
         Ok(query) => query,
         Err(rejection) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(ErrorBody {
-                    error: rejection.body_text(),
-                }),
-            )
-                .into_response();
+            return ledger_error_response(StatusCode::BAD_REQUEST, rejection.body_text());
         }
     };
 
@@ -283,13 +336,7 @@ pub async fn list_usage_ledger_handler<T: UsageService, Auth: MacroAuthorization
     {
         Ok(cursor) => cursor,
         Err(message) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(ErrorBody {
-                    error: message.to_string(),
-                }),
-            )
-                .into_response();
+            return ledger_error_response(StatusCode::BAD_REQUEST, message);
         }
     };
 
@@ -315,7 +362,7 @@ pub async fn list_usage_ledger_handler<T: UsageService, Auth: MacroAuthorization
             next_cursor: page.next_cursor.map(encode_ledger_cursor),
         })
         .into_response(),
-        Err(error) => error_response(error, "failed to list usage ledger"),
+        Err(error) => ledger_usage_error_response(error),
     }
 }
 

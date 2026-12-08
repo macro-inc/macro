@@ -3321,9 +3321,9 @@ export type ListAiUsageLedgerData = {
 
 export type ListAiUsageLedgerErrors = {
     /**
-     * Invalid query parameter or cursor
+     * Invalid query parameter, cursor, or authorization headers
      */
-    400: ErrorBody;
+    400: ErrorResponse;
     /**
      * Unauthorized
      */
@@ -3335,7 +3335,7 @@ export type ListAiUsageLedgerErrors = {
     /**
      * Internal server error
      */
-    500: ErrorBody;
+    500: ErrorResponse;
 };
 
 export type ListAiUsageLedgerError = ListAiUsageLedgerErrors[keyof ListAiUsageLedgerErrors];

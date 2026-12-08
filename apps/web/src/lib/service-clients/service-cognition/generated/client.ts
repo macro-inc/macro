@@ -304,7 +304,7 @@ export type listAiUsageLedgerResponse200 = {
 };
 
 export type listAiUsageLedgerResponse400 = {
-  data: ErrorBody;
+  data: ErrorResponse;
   status: 400;
 };
 
@@ -319,7 +319,7 @@ export type listAiUsageLedgerResponse403 = {
 };
 
 export type listAiUsageLedgerResponse500 = {
-  data: ErrorBody;
+  data: ErrorResponse;
   status: 500;
 };
 
