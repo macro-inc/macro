@@ -869,6 +869,7 @@ dependencies = [
  "lazy-regex",
  "macro_user_id",
  "nom 8.0.0",
+ "rand 0.9.4",
  "rootcause",
  "serde",
  "serde_json",

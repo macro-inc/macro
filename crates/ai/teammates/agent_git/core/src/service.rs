@@ -17,15 +17,22 @@ use crate::models::{
 };
 use crate::ports::{
     AgentGitService, GitBackend, PushRateLimiter, RepoRepository, RepoStore, TeamAdmins,
+    VoiceCatalog,
 };
 use crate::profile::{
     JOB_COMMIT_MESSAGE, ProfileChange, RENAME_COMMIT_MESSAGE, persona_with_job, renamed_settings,
 };
-use crate::template::{PERSONA_PATH, PersonaSeed, RenderError, SETTINGS_PATH, WorkspaceTemplate};
-use crate::voice::{VOICE_PATH, VoiceConfig};
+use crate::template::{
+    PERSONA_PATH, PersonaSeed, RenderError, RenderedFile, SETTINGS_PATH, WorkspaceTemplate,
+};
+use crate::voice::{VOICE_PATH, VoiceConfig, choose_default_voice};
+
+/// Chooses an index in `0..len` (for `len > 0`) when assigning a random call
+/// voice; injectable for deterministic tests.
+type VoiceIndexPicker = Box<dyn Fn(usize) -> usize + Send + Sync>;
 
 /// The adapters [`AgentGitServiceImpl`] runs on.
-pub struct AgentGitAdapters<Repos, Store, Admins, Limiter, Backend, Creators, Flags> {
+pub struct AgentGitAdapters<Repos, Store, Admins, Limiter, Backend, Creators, Flags, Voices> {
     /// Repo rows.
     pub repos: Repos,
     /// Bare repos on disk.
@@ -41,22 +48,26 @@ pub struct AgentGitAdapters<Repos, Store, Admins, Limiter, Backend, Creators, Fl
     /// The agent teammates rollout, checked for the repo's agent's creator on
     /// every clone and push. None, or a failed load, refuses (fail closed).
     pub flags: Option<Flags>,
+    /// Provider voice catalog, consulted when a new repo's invite names no
+    /// call voice.
+    pub voices: Voices,
 }
 
 /// Implements [`AgentGitService`].
-pub struct AgentGitServiceImpl<Repos, Store, Admins, Limiter, Backend, Creators, Flags> {
-    adapters: AgentGitAdapters<Repos, Store, Admins, Limiter, Backend, Creators, Flags>,
+pub struct AgentGitServiceImpl<Repos, Store, Admins, Limiter, Backend, Creators, Flags, Voices> {
+    adapters: AgentGitAdapters<Repos, Store, Admins, Limiter, Backend, Creators, Flags, Voices>,
     limits: RepoLimits,
     template: WorkspaceTemplate,
     slots: GitSlots,
+    pick_voice_index: VoiceIndexPicker,
 }
 
-impl<Repos, Store, Admins, Limiter, Backend, Creators, Flags>
-    AgentGitServiceImpl<Repos, Store, Admins, Limiter, Backend, Creators, Flags>
+impl<Repos, Store, Admins, Limiter, Backend, Creators, Flags, Voices>
+    AgentGitServiceImpl<Repos, Store, Admins, Limiter, Backend, Creators, Flags, Voices>
 {
     /// Build the service.
     pub fn new(
-        adapters: AgentGitAdapters<Repos, Store, Admins, Limiter, Backend, Creators, Flags>,
+        adapters: AgentGitAdapters<Repos, Store, Admins, Limiter, Backend, Creators, Flags, Voices>,
         limits: RepoLimits,
         template: WorkspaceTemplate,
     ) -> Self {
@@ -65,15 +76,26 @@ impl<Repos, Store, Admins, Limiter, Backend, Creators, Flags>
             slots: GitSlots::new(limits.git),
             limits,
             template,
+            pick_voice_index: Box::new(|len| rand::random_range(0..len)),
         }
+    }
+
+    /// Replace the index selector used when assigning a random call voice
+    /// (for deterministic tests).
+    pub fn with_voice_index_picker(
+        mut self,
+        picker: impl Fn(usize) -> usize + Send + Sync + 'static,
+    ) -> Self {
+        self.pick_voice_index = Box::new(picker);
+        self
     }
 }
 
 /// Message of the commit a voice change makes.
 const VOICE_COMMIT_MESSAGE: &str = "Set call voice";
 
-impl<Repos: RepoRepository, Store, Admins, Limiter, Backend, Creators, Flags>
-    AgentGitServiceImpl<Repos, Store, Admins, Limiter, Backend, Creators, Flags>
+impl<Repos: RepoRepository, Store, Admins, Limiter, Backend, Creators, Flags, Voices>
+    AgentGitServiceImpl<Repos, Store, Admins, Limiter, Backend, Creators, Flags, Voices>
 {
     /// The agent's repo row, which must belong to `team_id`.
     async fn team_repo(
@@ -127,8 +149,8 @@ fn limit_body(body: GitBody, limit: u64, message: &'static str) -> GitBody {
     }))
 }
 
-impl<Repos, Store, Admins, Limiter, Backend, Creators: AgentCreators, Flags: FeatureFlags>
-    AgentGitServiceImpl<Repos, Store, Admins, Limiter, Backend, Creators, Flags>
+impl<Repos, Store, Admins, Limiter, Backend, Creators: AgentCreators, Flags: FeatureFlags, Voices>
+    AgentGitServiceImpl<Repos, Store, Admins, Limiter, Backend, Creators, Flags, Voices>
 {
     async fn rollout_on(&self, agent_user_id: &MacroUserIdStr<'_>) -> bool {
         agent_credentials::agent_teammates_enabled(
@@ -140,8 +162,49 @@ impl<Repos, Store, Admins, Limiter, Backend, Creators: AgentCreators, Flags: Fea
     }
 }
 
-impl<Repos, Store, Admins, Limiter, Backend, Creators, Flags> AgentGitService
-    for AgentGitServiceImpl<Repos, Store, Admins, Limiter, Backend, Creators, Flags>
+impl<Repos, Store, Admins, Limiter, Backend, Creators, Flags, Voices: VoiceCatalog>
+    AgentGitServiceImpl<Repos, Store, Admins, Limiter, Backend, Creators, Flags, Voices>
+{
+    /// Render the starter workspace for `seed`, assigning a random voice from
+    /// the catalog when the invite named none. A catalog outage warns and
+    /// leaves `config/voice.json` absent rather than failing repo creation.
+    async fn render_seed(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        seed: &PersonaSeed,
+    ) -> Result<Vec<RenderedFile>, AgentGitError> {
+        if seed.creator_id.is_none() {
+            return Err(AgentGitError::MissingCreator);
+        }
+
+        if seed.voice.is_some() {
+            return self
+                .template
+                .render(agent_user_id, seed)
+                .map_err(render_error);
+        }
+
+        let voice = match self.adapters.voices.available_voices().await {
+            Ok(catalog) => choose_default_voice(&catalog, &*self.pick_voice_index),
+            Err(error) => {
+                tracing::warn!(
+                    error = ?error,
+                    "could not load voice catalog; leaving default call voice unset"
+                );
+                None
+            }
+        };
+
+        let mut seeded = seed.clone();
+        seeded.voice = voice;
+        self.template
+            .render(agent_user_id, &seeded)
+            .map_err(render_error)
+    }
+}
+
+impl<Repos, Store, Admins, Limiter, Backend, Creators, Flags, Voices> AgentGitService
+    for AgentGitServiceImpl<Repos, Store, Admins, Limiter, Backend, Creators, Flags, Voices>
 where
     Repos: RepoRepository,
     Store: RepoStore,
@@ -150,6 +213,7 @@ where
     Backend: GitBackend,
     Creators: AgentCreators + 'static,
     Flags: FeatureFlags + 'static,
+    Voices: VoiceCatalog,
 {
     #[tracing::instrument(name = "agent_git.create_repo", skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id), err)]
     async fn create_repo(
@@ -178,16 +242,11 @@ where
             return Err(AgentGitError::TeamMismatch);
         }
 
+        let files = self.render_seed(&agent_user_id, seed).await?;
         let created = self
             .adapters
             .store
-            .create_repo(
-                &agent_user_id,
-                &self
-                    .template
-                    .render(&agent_user_id, seed)
-                    .map_err(render_error)?,
-            )
+            .create_repo(&agent_user_id, &files)
             .await
             .map_err(internal)?;
 
@@ -257,15 +316,10 @@ where
         if !repo.token_hash.matches(&token.hash()) {
             return Err(AgentGitError::InvalidToken);
         }
+        let files = self.render_seed(&agent_user_id, seed).await?;
         self.adapters
             .store
-            .create_repo(
-                &agent_user_id,
-                &self
-                    .template
-                    .render(&agent_user_id, seed)
-                    .map_err(render_error)?,
-            )
+            .create_repo(&agent_user_id, &files)
             .await
             .map_err(internal)?;
         Ok(CreatedRepo {

@@ -2495,7 +2495,7 @@ pub async fn run() -> anyhow::Result<()> {
     );
     let voices = voice_gateway::router(voice_gateway::VoiceState {
         voices: Arc::new(team_agents_core::voice::Voices::new(
-            speech_gateway::VoiceCatalog(speech),
+            speech_gateway::VoiceCatalog(Arc::clone(&speech)),
             feature_flags.clone(),
             agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
         )),
@@ -2685,6 +2685,7 @@ pub async fn run() -> anyhow::Result<()> {
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         agent_git_tasks.clone(),
         feature_flags.clone(),
+        speech_gateway::VoiceCatalog(speech),
     )
     .await?;
     let screen_router = computer_operator.as_ref().map(|operator| {

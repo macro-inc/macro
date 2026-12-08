@@ -555,6 +555,12 @@ async fn the_catalog_keeps_aura_two_voices_and_each_sample_is_billed_once() {
     assert_eq!(voices.len(), 1);
     assert_eq!(voices[0].model.as_str(), "aura-2-thalia-en");
     assert_eq!(catalog.catalog().await.unwrap(), voices);
+    assert_eq!(
+        agent_git_core::ports::VoiceCatalog::available_voices(&catalog)
+            .await
+            .unwrap(),
+        vec![VoiceModel::parse("aura-2-thalia-en").unwrap()]
+    );
     assert_eq!(catalog_requests.load(Ordering::SeqCst), 1);
 
     let admin = MacroUserIdStr::parse_from_str("macro|admin@example.com").unwrap();
