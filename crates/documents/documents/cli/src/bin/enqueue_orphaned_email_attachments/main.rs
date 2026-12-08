@@ -77,17 +77,14 @@ async fn run(cli: Cli) -> anyhow::Result<Outcome> {
     }
 
     let db_options = target.database_options(cli.apply).await?;
-    if cli.apply
-        && !cli.yes
-        && !inbound::confirm(
-            stdin.lock(),
-            stderr.lock(),
-            environment,
-            db_options.get_host(),
-        )
-    {
-        eprintln!("Orphaned attachment scan refused: confirmation was not received");
-        return Ok(Outcome::Refused);
+    if cli.apply {
+        let host = db_options.get_host();
+        if cli.yes {
+            inbound::write_apply_target(stderr.lock(), environment, host)?;
+        } else if !inbound::confirm(stdin.lock(), stderr.lock(), environment, host) {
+            eprintln!("Orphaned attachment scan refused: confirmation was not received");
+            return Ok(Outcome::Refused);
+        }
     }
 
     // Another scan could have advanced or claimed the file during target
@@ -119,13 +116,14 @@ async fn run(cli: Cli) -> anyhow::Result<Outcome> {
         (None, None) => ScanProgress::start(cli.apply, None),
     };
 
-    tracing::info!(
-        env = %environment,
-        database = db_options.get_host(),
-        queue = outbound::QUEUE,
-        apply = cli.apply,
-        "starting orphaned attachment scan"
-    );
+    if !cli.apply {
+        tracing::info!(
+            env = %environment,
+            database = db_options.get_host(),
+            queue = outbound::QUEUE,
+            "starting orphaned attachment preview"
+        );
+    }
     if restarting || cli.apply {
         // Persist an explicit restart for retries and verify that an apply
         // can replace its checkpoint before it queues the first batch.

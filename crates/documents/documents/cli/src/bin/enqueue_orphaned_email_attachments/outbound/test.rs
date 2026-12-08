@@ -24,6 +24,12 @@ fn binds_secrets_to_deployment_and_aws_account() {
 #[test]
 fn verifies_rds_hostname_and_makes_preview_connections_read_only() {
     let target = Target::new(Environment::Develop).expect("dev target");
+    // SQLx reads PGOPTIONS here. The executable refuses that variable before
+    // resolving the database, but this test calls the parser directly.
+    let base = PgConnectOptions::new_without_pgpass();
+    let expected_preview = base
+        .clone()
+        .options([("default_transaction_read_only", "on")]);
     let options = target
         .parse_database_options(DEV_DSN, false)
         .expect("valid dev DSN");
@@ -35,21 +41,13 @@ fn verifies_rds_hostname_and_makes_preview_connections_read_only() {
     assert_eq!(options.get_database(), Some("macrodb"));
     assert!(options.get_socket().is_none());
     assert!(matches!(options.get_ssl_mode(), PgSslMode::VerifyFull));
-    assert!(
-        options
-            .get_options()
-            .is_some_and(|options| options.contains("default_transaction_read_only=on"))
-    );
+    assert_eq!(options.get_options(), expected_preview.get_options());
 
     let options = target
         .parse_database_options(&format!("{DEV_DSN}?sslmode=require"), true)
         .expect("valid execute DSN");
     assert!(matches!(options.get_ssl_mode(), PgSslMode::VerifyFull));
-    assert!(
-        options
-            .get_options()
-            .is_none_or(|options| !options.contains("default_transaction_read_only"))
-    );
+    assert_eq!(options.get_options(), base.get_options());
 }
 
 #[test]

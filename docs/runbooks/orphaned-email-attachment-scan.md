@@ -21,7 +21,7 @@ recipe asks for `prod dry run` before starting the scan. `--apply` queues
 orphans, and the drain moves unadopted ones to Trash. Apply requires stdin
 and stderr terminals and an affirmative response (`y` in dev or
 `prod enqueue orphans` in prod). For unattended applies pass both `--apply`
-and `--yes`.
+and `--yes`. The command prints the resolved target to stderr before applying.
 
 Use a separate state file per deployment and mode. A rerun resumes after the
 saved cursor. `--after <entity-id>` restarts after that ID with fresh counts.

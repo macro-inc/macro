@@ -169,17 +169,26 @@ pub(super) fn confirm(
         Environment::Develop => "y",
         Environment::Local => return false,
     };
-    let prompt = writeln!(
-        stderr,
-        "Queue orphaned email attachments in {environment} at {host}/macrodb, table {QUEUE}. The drain moves unadopted attachments to Trash.\nType '{expected}' to continue:"
-    )
-    .and_then(|()| stderr.flush());
+    let prompt = write_apply_target(&mut stderr, environment, host)
+        .and_then(|()| writeln!(stderr, "Type '{expected}' to continue:"))
+        .and_then(|()| stderr.flush());
 
     let mut answer = String::new();
     prompt.is_ok()
         && input.read_line(&mut answer).is_ok_and(|bytes| bytes > 0)
         && answer.ends_with('\n')
         && answer.trim_end_matches(['\r', '\n']) == expected
+}
+
+pub(super) fn write_apply_target(
+    mut stderr: impl Write,
+    environment: Environment,
+    host: &str,
+) -> std::io::Result<()> {
+    writeln!(
+        stderr,
+        "Queue orphaned email attachments in {environment} at {host}/macrodb, table {QUEUE}. The drain moves unadopted attachments to Trash."
+    )
 }
 
 pub(super) fn mode(apply: bool) -> &'static str {

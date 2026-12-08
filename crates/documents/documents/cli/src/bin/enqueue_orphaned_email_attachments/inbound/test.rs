@@ -138,6 +138,17 @@ fn confirmation_requires_the_complete_environment_specific_answer() {
 }
 
 #[test]
+fn apply_announcement_reports_the_target_without_a_prompt() {
+    let mut stderr = Vec::new();
+    write_apply_target(&mut stderr, Environment::Production, "primary").expect("announcement");
+    let output = String::from_utf8(stderr).expect("announcement text");
+
+    assert!(output.contains("prod at primary/macrodb"));
+    assert!(output.contains("released_email_attachment_documents"));
+    assert_eq!(output.lines().count(), 1);
+}
+
+#[test]
 fn json_summary_is_one_document_and_uses_a_separate_stream_from_the_prompt() {
     let mut stderr = Vec::new();
     assert!(confirm(
