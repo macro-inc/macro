@@ -7,9 +7,13 @@
 
 /**
  * The contact's email address, of any domain. A company-domain address
-also links the contact to that domain's company, unless the team
-blocks the domain or the company is hidden. Optional: omit it to add
-the contact by name only. Another member's private company reserves its
-domain: creation is refused even when that domain's mail is blocked.
+also links the contact to that domain's company; for Team companies, a
+blocked domain or hidden company leaves the contact unlinked. For the
+caller's own private company, an active company links the contact even
+when its domain is blocked, while an archived private company returns
+409. Optional: omit it to add the contact by name only. Another
+member's private company reserves its domain (and private contacts
+reserve their addresses): creation returns 409 even when that domain's
+mail is blocked.
  */
 export type CreateCrmTeamContactRequestEmail = string | null;

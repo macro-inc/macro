@@ -19,10 +19,14 @@ pub struct CreateCrmTeamContactRequest {
     /// Display name for the contact.
     pub name: String,
     /// The contact's email address, of any domain. A company-domain address
-    /// also links the contact to that domain's company, unless the team
-    /// blocks the domain or the company is hidden. Optional: omit it to add
-    /// the contact by name only. Another member's private company reserves its
-    /// domain: creation is refused even when that domain's mail is blocked.
+    /// also links the contact to that domain's company; for Team companies, a
+    /// blocked domain or hidden company leaves the contact unlinked. For the
+    /// caller's own private company, an active company links the contact even
+    /// when its domain is blocked, while an archived private company returns
+    /// 409. Optional: omit it to add the contact by name only. Another
+    /// member's private company reserves its domain (and private contacts
+    /// reserve their addresses): creation returns 409 even when that domain's
+    /// mail is blocked.
     #[serde(default)]
     pub email: Option<String>,
 }
@@ -30,13 +34,16 @@ pub struct CreateCrmTeamContactRequest {
 /// Manually create a contact for the caller's team without naming a company.
 /// An email at a company's own domain files the contact under the team's
 /// company for that domain, creating the company when the team has none; a
-/// personal or generic provider address, a domain the team blocks, or a
-/// hidden company leaves the contact without a company. Any team member with
-/// CRM access may create one. A contact filed under a company is refused when
-/// that company, or a contact without a company, already has the email as its
-/// primary address, and one left without a company when another such contact
-/// has it (409). Another member's private company domain returns a 409 without
-/// the company's identity. The team's CRM killswitch must be on (403).
+/// personal or generic provider address, a blocked Team domain, or an archived
+/// Team company leaves the contact without a company. For the caller's own
+/// private company, an active parent keeps the link even when its domain's mail
+/// is blocked, while an archived private company is refused (409). Any team
+/// member with CRM access may create one. A contact filed under a company is
+/// refused when that company, or a contact without a company, already has the
+/// email as its primary address, and one left without a company when another
+/// such contact has it (409). Another member's private company domain or
+/// private contact address returns a 409 without the holder's identity. The
+/// team's CRM killswitch must be on (403).
 #[utoipa::path(
     post,
     path = "/crm/contacts",

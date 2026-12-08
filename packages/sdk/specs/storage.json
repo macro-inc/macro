@@ -10350,7 +10350,7 @@
       },
       "post": {
         "tags": ["crm::inbound::axum_router::create_team_contact"],
-        "summary": "Manually create a contact for the caller's team without naming a company.\nAn email at a company's own domain files the contact under the team's\ncompany for that domain, creating the company when the team has none; a\npersonal or generic provider address, a domain the team blocks, or a\nhidden company leaves the contact without a company. Any team member with\nCRM access may create one. A contact filed under a company is refused when\nthat company, or a contact without a company, already has the email as its\nprimary address, and one left without a company when another such contact\nhas it (409). Another member's private company domain returns a 409 without\nthe company's identity. The team's CRM killswitch must be on (403).",
+        "summary": "Manually create a contact for the caller's team without naming a company.\nAn email at a company's own domain files the contact under the team's\ncompany for that domain, creating the company when the team has none; a\npersonal or generic provider address, a blocked Team domain, or an archived\nTeam company leaves the contact without a company. For the caller's own\nprivate company, an active parent keeps the link even when its domain's mail\nis blocked, while an archived private company is refused (409). Any team\nmember with CRM access may create one. A contact filed under a company is\nrefused when that company, or a contact without a company, already has the\nemail as its primary address, and one left without a company when another\nsuch contact has it (409). Another member's private company domain or\nprivate contact address returns a 409 without the holder's identity. The\nteam's CRM killswitch must be on (403).",
         "operationId": "create_crm_team_contact",
         "requestBody": {
           "content": {
@@ -46072,7 +46072,7 @@
         "properties": {
           "email": {
             "type": ["string", "null"],
-            "description": "The contact's email address, of any domain. A company-domain address\nalso links the contact to that domain's company, unless the team\nblocks the domain or the company is hidden. Optional: omit it to add\nthe contact by name only. Another member's private company reserves its\ndomain: creation is refused even when that domain's mail is blocked."
+            "description": "The contact's email address, of any domain. A company-domain address\nalso links the contact to that domain's company; for Team companies, a\nblocked domain or hidden company leaves the contact unlinked. For the\ncaller's own private company, an active company links the contact even\nwhen its domain is blocked, while an archived private company returns\n409. Optional: omit it to add the contact by name only. Another\nmember's private company reserves its domain (and private contacts\nreserve their addresses): creation returns 409 even when that domain's\nmail is blocked."
           },
           "name": {
             "type": "string",
