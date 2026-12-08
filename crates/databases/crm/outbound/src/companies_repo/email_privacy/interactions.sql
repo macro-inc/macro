@@ -15,12 +15,13 @@
 --    up to 201 rows. Small contacts (<= 200 recipient rows) resolve those rows
 --    directly via email_messages_pkey; larger contacts (201..500k+ rows)
 --    intersect idx_email_messages_link_id_sent_date and
---    idx_email_message_recipients_contact_id_message_id via INTERSECT +
---    GROUP BY (zero heap fetches on either table on vacuumed pages, spilling
---    cleanly above work_mem and never degrading to a Nested Loop or unhashed
---    SubPlan), resolving email_messages_pkey lazily in timestamp order for the
---    first 32 rows and deduplicating sent mail by thread_id only if all 32 are
---    ineligible.
+--    idx_email_message_recipients_contact_id_message_id in a single GROUP BY
+--    pass (zero heap fetches on either table on vacuumed pages; PostgreSQL
+--    executes this as HashAggregate spilling cleanly above work_mem or
+--    Sort+GroupAggregate, never an unspilled HashSetOp, Nested Loop, or
+--    unhashed SubPlan), resolving email_messages_pkey lazily in timestamp
+--    order for the first 32 rows and deduplicating sent mail by thread_id only
+--    if all 32 are ineligible.
 -- 3. Received messages: stream lazily in timestamp order via
 --    idx_email_messages_from_contact_received_occurred (ASC only after sent
 --    history yields no eligible message; DESC bounded by >= last_sent_at),
@@ -228,45 +229,43 @@ WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
     LIMIT 201
 ), recipient_mode AS MATERIALIZED (
     SELECT count(*) > 200 AS is_large FROM recipient_probe
-), sent_mailbox_messages AS MATERIALIZED (
-    -- Index-only scan on idx_email_messages_link_id_sent_date (ORDER BY keeps
-    -- this index chosen over idx_email_messages_link_id_sent_covering even
-    -- under stale statistics). Only evaluated when recipient_mode.is_large.
-    SELECT m.id, m.internal_date_ts
-    FROM email_messages m
-    WHERE (SELECT is_large FROM recipient_mode)
-      AND m.link_id = $2 AND m.is_sent AND NOT m.is_draft
-    ORDER BY m.internal_date_ts ASC NULLS LAST
-), matched_large_sent_ids AS MATERIALIZED (
-    -- INTERSECT builds its hash table only on sent_mailbox_messages (1 mailbox)
-    -- and probes email_message_recipients without inserting non-matching rows.
-    SELECT id AS message_id
-    FROM sent_mailbox_messages
-    INTERSECT
-    (
-        SELECT r.message_id
+), matched_large_sent AS MATERIALIZED (
+    -- Intersect the mailbox's sent messages and the target contact's recipient
+    -- message IDs in a single GROUP BY pass (bounded by work_mem). Both inputs
+    -- stream index-only (idx_email_messages_link_id_sent_date and
+    -- idx_email_message_recipients_contact_id_message_id; ORDER BY keeps
+    -- idx_email_messages_link_id_sent_date chosen over
+    -- idx_email_messages_link_id_sent_covering even under stale statistics).
+    -- Plans as HashAggregate (spilling to disk above work_mem) or
+    -- Sort+GroupAggregate — never an unspilled HashSetOp, Nested Loop, or
+    -- unhashed SubPlan under stale/underestimated stats or large match sets.
+    SELECT id, max(internal_date_ts) AS internal_date_ts
+    FROM (
+        SELECT m.id, m.internal_date_ts, TRUE AS from_sent
+        FROM (
+            SELECT m.id, m.internal_date_ts
+            FROM email_messages m
+            WHERE (SELECT is_large FROM recipient_mode)
+              AND m.link_id = $2 AND m.is_sent AND NOT m.is_draft
+            ORDER BY m.internal_date_ts ASC NULLS LAST
+            OFFSET 0
+        ) m
+        UNION ALL
+        SELECT r.message_id AS id, NULL::timestamptz AS internal_date_ts, FALSE AS from_sent
         FROM target_contacts tc
         JOIN LATERAL (
             SELECT r.message_id
             FROM email_message_recipients r
             WHERE (SELECT is_large FROM recipient_mode)
+              AND EXISTS (
+                  SELECT 1 FROM email_messages m
+                  WHERE m.link_id = $2 AND m.is_sent AND NOT m.is_draft
+                  ORDER BY m.internal_date_ts ASC NULLS LAST
+                  LIMIT 1
+              )
               AND r.contact_id = tc.id
             ORDER BY r.message_id ASC
         ) r ON TRUE
-    )
-), matched_large_sent AS MATERIALIZED (
-    -- Recover internal_date_ts via GROUP BY over sent_mailbox_messages and
-    -- matched_large_sent_ids (at most sent_mailbox_messages distinct ids).
-    -- Plans as HashAggregate (spilling cleanly above work_mem) or
-    -- Sort+GroupAggregate — never a Nested Loop or unhashed SubPlan under
-    -- 1-row stale stats or hundreds of thousands of matched sent messages.
-    SELECT id, max(internal_date_ts) AS internal_date_ts
-    FROM (
-        SELECT id, internal_date_ts, TRUE AS from_sent
-        FROM sent_mailbox_messages
-        UNION ALL
-        SELECT message_id AS id, NULL::timestamptz AS internal_date_ts, FALSE AS from_sent
-        FROM matched_large_sent_ids
     ) combined
     GROUP BY id
     HAVING bool_or(from_sent) AND bool_or(NOT from_sent)
@@ -712,6 +711,8 @@ WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
             (
                 -- Stage 2: earliest 32 received messages for target_contacts[tc_ord],
                 -- deduplicated by thread_id before per-thread eligibility checks.
+                -- Skip threads Stage 10 already rejected while keeping the
+                -- 32-row cap and Stage 12 fallback count unchanged.
                 SELECT * FROM (
                     SELECT DISTINCT ON (thread_id) id, thread_id, is_sent, occurred_at, contact_id
                     FROM (
@@ -738,6 +739,8 @@ WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
                     ) s2_raw
                     ORDER BY thread_id, occurred_at ASC, id ASC, contact_id ASC
                 ) s2_dedup
+                WHERE prev.failed_sent_threads IS NULL
+                   OR NOT COALESCE(thread_id = ANY(prev.failed_sent_threads), FALSE)
                 ORDER BY occurred_at ASC, id ASC, contact_id ASC
                 OFFSET 0
             )

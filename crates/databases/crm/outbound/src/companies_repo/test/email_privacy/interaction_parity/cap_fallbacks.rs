@@ -650,3 +650,201 @@ async fn sent_cap_fallback_stage10_handoff_and_precedence_match_reference(
     );
     Ok(())
 }
+
+async fn seed_shared_blocked_sent_and_received_thread(
+    pool: &PgPool,
+    link: Uuid,
+    target_contact: Uuid,
+    blocker_contact: Uuid,
+    thread_id: Uuid,
+    sent_count: usize,
+    recv_count: usize,
+    sent_start: DateTime<Utc>,
+    recv_start: DateTime<Utc>,
+) -> anyhow::Result<()> {
+    let sent_ids: Vec<Uuid> = (0..sent_count).map(|_| Uuid::now_v7()).collect();
+    let recv_ids: Vec<Uuid> = (0..recv_count).map(|_| Uuid::now_v7()).collect();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        thread_id,
+        link
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        r#"WITH seq AS (
+               SELECT u.message_id,
+                      $3::timestamptz + make_interval(secs => u.g) AS ts
+               FROM unnest($2::uuid[]) WITH ORDINALITY AS u(message_id, g)
+           ), ins_messages AS (
+               INSERT INTO email_messages
+                   (id, thread_id, link_id, internal_date_ts, created_at, is_sent, is_draft)
+               SELECT message_id, $4, $1, ts, ts, TRUE, FALSE FROM seq
+           ), ins_target AS (
+               INSERT INTO email_message_recipients (message_id, contact_id, recipient_type)
+               SELECT message_id, $5, 'TO' FROM seq
+           )
+           INSERT INTO email_message_recipients (message_id, contact_id, recipient_type)
+           SELECT message_id, $6, 'CC' FROM seq"#,
+        link,
+        &sent_ids,
+        sent_start,
+        thread_id,
+        target_contact,
+        blocker_contact
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query!(
+        r#"WITH seq AS (
+               SELECT u.message_id,
+                      $3::timestamptz + make_interval(secs => u.g) AS ts
+               FROM unnest($2::uuid[]) WITH ORDINALITY AS u(message_id, g)
+           )
+           INSERT INTO email_messages
+               (id, thread_id, link_id, from_contact_id, internal_date_ts, created_at, is_sent, is_draft)
+           SELECT message_id, $4, $1, $5, ts, ts, FALSE, FALSE FROM seq"#,
+        link,
+        &recv_ids,
+        recv_start,
+        thread_id,
+        target_contact
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stage2_skips_failed_sent_threads_and_preserves_fallback_cap(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (_repo, team, link) = setup(&pool).await?;
+    consent_to_mailbox(&pool, team, link).await?;
+    sqlx::query!(
+        "INSERT INTO crm_blocked_domains (team_id, domain) VALUES ($1, 'blocked.example')",
+        team
+    )
+    .execute(&pool)
+    .await?;
+    let blocker = insert_contact_with_id(&pool, fixed_uuid(800), link, "x@blocked.example").await?;
+
+    // (a) 33 blocked sent + 33 received in the SAME blocked thread T1, plus an
+    // eligible received message in T2 after T1: Stage 10 rejects T1, Stage 2
+    // skips T1 via failed_sent_threads without breaking the 32-row fallback
+    // check, and Stage 12 selects T2.
+    let overflow = insert_contact_with_id(&pool, fixed_uuid(801), link, "s2a@cap.example").await?;
+    seed_shared_blocked_sent_and_received_thread(
+        &pool,
+        link,
+        overflow,
+        blocker,
+        fixed_uuid(802),
+        33,
+        33,
+        at(1),
+        at(2),
+    )
+    .await?;
+    let elig_after_cap = fixed_uuid(803);
+    let elig_after_thread = fixed_uuid(804);
+    insert_message_row(
+        &pool,
+        elig_after_cap,
+        elig_after_thread,
+        link,
+        Some(overflow),
+        MsgTime::Internal(at(8)),
+        false,
+    )
+    .await?;
+    let w_overflow = scan_witnesses(&pool, team, link, "s2a@cap.example").await?;
+    assert_eq!(
+        (
+            w_overflow.first_at,
+            w_overflow.first_message_id,
+            w_overflow.first_thread_id,
+            w_overflow.is_sent,
+            w_overflow.last_message_id,
+            w_overflow.last_is_sent,
+        ),
+        (
+            Some(at(8)),
+            Some(elig_after_cap),
+            Some(elig_after_thread),
+            Some(false),
+            Some(elig_after_cap),
+            Some(false),
+        )
+    );
+
+    // (b) 33 blocked sent + 5 received in the SAME blocked thread T1, plus an
+    // eligible received message in T2 inside Stage 2's 32-row window: Stage 2
+    // skips T1 via failed_sent_threads and selects T2 directly without entering
+    // Stage 12.
+    let in_window = insert_contact_with_id(&pool, fixed_uuid(810), link, "s2b@cap.example").await?;
+    seed_shared_blocked_sent_and_received_thread(
+        &pool,
+        link,
+        in_window,
+        blocker,
+        fixed_uuid(811),
+        33,
+        5,
+        at(1),
+        at(2),
+    )
+    .await?;
+    let elig_in_window = fixed_uuid(812);
+    let elig_in_window_thread = fixed_uuid(813);
+    insert_message_row(
+        &pool,
+        elig_in_window,
+        elig_in_window_thread,
+        link,
+        Some(in_window),
+        MsgTime::Internal(at(6)),
+        false,
+    )
+    .await?;
+    let w_window = scan_witnesses(&pool, team, link, "s2b@cap.example").await?;
+    assert_eq!(
+        (
+            w_window.first_at,
+            w_window.first_message_id,
+            w_window.first_thread_id,
+            w_window.is_sent,
+            w_window.last_message_id,
+            w_window.last_is_sent,
+        ),
+        (
+            Some(at(6)),
+            Some(elig_in_window),
+            Some(elig_in_window_thread),
+            Some(false),
+            Some(elig_in_window),
+            Some(false),
+        )
+    );
+
+    // (c) 33 blocked sent + 32 received in the SAME blocked thread T1 and no
+    // other threads: Stage 2 skips T1 and terminates with None.
+    let none_left = insert_contact_with_id(&pool, fixed_uuid(820), link, "s2c@cap.example").await?;
+    seed_shared_blocked_sent_and_received_thread(
+        &pool,
+        link,
+        none_left,
+        blocker,
+        fixed_uuid(821),
+        33,
+        32,
+        at(1),
+        at(2),
+    )
+    .await?;
+    assert_eq!(
+        scan(&pool, team, link, "s2c@cap.example").await?,
+        (None, None, None)
+    );
+    Ok(())
+}
