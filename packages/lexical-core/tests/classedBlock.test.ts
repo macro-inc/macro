@@ -7,6 +7,7 @@ import {
   $createParagraphNode,
   $createTextNode,
   $getRoot,
+  $parseSerializedNode,
   createEditor,
 } from 'lexical';
 import { describe, expect, it } from 'vitest';
@@ -338,5 +339,37 @@ describe('HTML blockquote transformer', () => {
       expect(outer.getTextContent()).toContain('After');
       expect(nested?.getTextContent()).toContain('Inner');
     });
+  });
+});
+
+describe('ClassedBlockNode JSON', () => {
+  it('keeps its indent through a JSON round trip', () => {
+    const editor = createEditor({
+      nodes: SupportedNodeTypes,
+      onError: (error) => {
+        throw error;
+      },
+    });
+    editor.update(
+      () => {
+        const quote = $createClassedBlockNode({
+          tag: 'blockquote',
+          classes: ['macro_quote'],
+        })
+          .setIndent(2)
+          .append($createParagraphNode().append($createTextNode('Quoted')));
+        const copy = $parseSerializedNode({
+          ...quote.exportJSON(),
+          children: quote.getChildren().map((child) => ({
+            ...child.exportJSON(),
+            children: [],
+          })),
+        });
+        if (!$isClassedBlockNode(copy)) throw new Error('Expected a quote');
+        expect(copy.getIndent()).toBe(2);
+        expect(copy.exportJSON()).toEqual(quote.exportJSON());
+      },
+      { discrete: true }
+    );
   });
 });
