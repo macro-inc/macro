@@ -218,6 +218,18 @@ test.describe('large pull request', () => {
     expect(await card.locator('[data-line]').count()).toBeLessThan(1_000);
   });
 
+  test('aligns the empty checks state with its section heading', async ({
+    page,
+  }) => {
+    await page.goto(`${FIXTURE}?view=details-no-checks`);
+    const heading = page.getByText('Checks', { exact: true });
+    const empty = page.getByText('No checks', { exact: true });
+    await expect(empty).toBeVisible({ timeout: 30_000 });
+    const headingBox = await heading.boundingBox();
+    const emptyBox = await empty.boundingBox();
+    expect(emptyBox?.x).toBeCloseTo(headingBox?.x ?? Number.NaN, 0);
+  });
+
   test('keeps collapse state and the split view across far scrolls', async ({
     page,
   }) => {

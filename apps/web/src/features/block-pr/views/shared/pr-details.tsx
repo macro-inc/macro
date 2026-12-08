@@ -85,7 +85,10 @@ export function PrChecksList(props: {
         each={visible()}
         fallback={
           <Show when={checks().length === 0}>
-            <PrListRow density={props.density}>
+            <PrListRow
+              density={props.density}
+              class={props.spacious ? undefined : 'px-2'}
+            >
               <span class="text-ink-muted">{t('prPage.noChecks')}</span>
             </PrListRow>
           </Show>
