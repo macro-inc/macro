@@ -570,3 +570,116 @@ fn a_call_through_call_loaded_tool_replays_signed() {
         json!("Y2FsbA==")
     );
 }
+
+/// A signed `CallLoadedTool` call whose nested integer arrived as a JSON string
+/// keeps its raw wire arguments through `FixedToolsModel::lay_out` and
+/// persisted history, so Gemini thought signatures match on both the live
+/// follow-up request and cross-turn replay.
+#[test]
+fn a_call_through_call_loaded_tool_with_stringified_integer_replays_signed() {
+    use crate::agent_loop::ToolSearch;
+    use crate::model::fixed_tools::FixedToolsModel;
+    use ai_toolset::SearchableTool;
+    use rig_core::OneOrMany;
+    use rig_core::completion::CompletionRequest;
+    use rig_core::message::{AssistantContent, Message, ToolCall, ToolFunction};
+    use std::collections::HashSet;
+    use std::sync::Arc;
+
+    let id = "call-query";
+    let raw_inner = json!({"insight_id": "a1", "limit": "50"});
+    let catalog = vec![SearchableTool {
+        name: "QueryInsight".to_owned(),
+        description: "Run an insight.".to_owned(),
+        schema: serde_json::from_value(json!({
+            "type": "object",
+            "properties": {
+                "insight_id": {"type": "string"},
+                "limit": {"type": "integer"},
+            },
+            "required": ["insight_id"],
+        }))
+        .unwrap(),
+    }];
+    let tool_search = ToolSearch {
+        catalog: Arc::new(catalog),
+        eager: Arc::new(HashSet::from(["LoadTools".to_owned()])),
+    };
+    let fixed = FixedToolsModel::new((), &tool_search);
+    let laid_out = fixed.lay_out(CompletionRequest {
+        model: None,
+        preamble: None,
+        chat_history: OneOrMany::one(Message::Assistant {
+            id: None,
+            content: OneOrMany::one(AssistantContent::ToolCall(ToolCall::new(
+                id.to_owned(),
+                ToolFunction::new(
+                    "CallLoadedTool".to_owned(),
+                    json!({"arguments": raw_inner, "name": "QueryInsight"}),
+                ),
+            ))),
+        }),
+        documents: vec![],
+        tools: vec![],
+        temperature: None,
+        max_tokens: None,
+        tool_choice: None,
+        additional_params: None,
+        output_schema: None,
+        record_telemetry_content: false,
+    });
+    let Message::Assistant { content, .. } = laid_out.chat_history.first_ref() else {
+        panic!("expected assistant message");
+    };
+    let AssistantContent::ToolCall(rewritten) = content.first_ref() else {
+        panic!("expected tool call");
+    };
+    // FixedToolsModel must keep `"limit": "50"` verbatim (never coerce to 50).
+    assert_eq!(rewritten.function.arguments["arguments"], raw_inner);
+
+    let saved = saved(
+        HYDROGEN,
+        &json!([{
+            "functionCall": {
+                "id": id,
+                "name": "CallLoadedTool",
+                "args": {"name": "QueryInsight", "arguments": raw_inner},
+            },
+            "thoughtSignature": "Y2FsbA==",
+        }]),
+    );
+    let persisted = [
+        AssistantMessagePart::ToolCall {
+            name: "QueryInsight".into(),
+            json: raw_inner.clone(),
+            id: id.into(),
+        },
+        AssistantMessagePart::ToolCallResponseJson {
+            name: "QueryInsight".into(),
+            json: json!({"rows": []}),
+            id: id.into(),
+        },
+    ];
+    assert!(saved.assistant_rounds(&persisted).is_some());
+
+    // Both live step 2 and cross-turn replay match and restore the signature.
+    let (session, _) = started(HYDROGEN, vec![Some(saved)]);
+    let alias = call_alias(id);
+    let mut body = json!({"contents": [
+        {"role": "user", "parts": [{"text": "run insight"}]},
+        {"role": "model", "parts": [{"functionCall": {
+            "id": alias,
+            "name": "CallLoadedTool",
+            "args": rewritten.function.arguments,
+        }}]},
+        {"role": "user", "parts": [{"functionResponse": {
+            "id": alias, "name": "CallLoadedTool", "response": {"rows": []},
+        }}]},
+        {"role": "user", "parts": [{"text": "again"}]},
+    ]});
+    assert_eq!(session.apply(&mut body).restored, 1);
+    assert_eq!(
+        body["contents"][1]["parts"][0]["thoughtSignature"],
+        json!("Y2FsbA==")
+    );
+}

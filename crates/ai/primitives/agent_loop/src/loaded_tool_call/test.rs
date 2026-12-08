@@ -386,6 +386,27 @@ async fn execute_tool_span_is_attributed_to_target_tool() {
         Arc::new(()),
         Arc::new(RwLock::new(request_context)),
     )]);
+
+    // An unloaded catalog tool is rejected before target span attribution.
+    let unloaded_span = tracing::info_span!(
+        "execute_tool",
+        gen_ai.operation.name = "execute_tool",
+        gen_ai.tool.type = "function",
+        gen_ai.tool.name = tracing::field::Empty,
+    );
+    unloaded_span.record("gen_ai.tool.name", CALL_LOADED_TOOL);
+    let unloaded_args = json!({"name": "mcp__analytics__ping", "arguments": {}}).to_string();
+    let rejected = rig_tools
+        .execute(
+            CALL_LOADED_TOOL,
+            &unloaded_args,
+            &mut rig_agent::tool::ToolContext::new(),
+        )
+        .instrument(unloaded_span)
+        .await;
+    assert!(!rejected.is_success());
+
+    // An admitted (catalog + loaded) tool re-attributes the execute_tool span.
     let outer = tracing::info_span!(
         "execute_tool",
         gen_ai.operation.name = "execute_tool",
@@ -406,25 +427,84 @@ async fn execute_tool_span_is_attributed_to_target_tool() {
     assert!(result.is_success(), "{}", result.output().render());
     provider.force_flush().unwrap();
 
-    let spans = exporter.get_finished_spans().unwrap();
-    let span = spans
-        .iter()
-        .find(|span| {
+    let spans: Vec<_> = exporter
+        .get_finished_spans()
+        .unwrap()
+        .into_iter()
+        .filter(|span| {
             span.attributes.iter().any(|kv| {
                 kv.key.as_str() == "gen_ai.operation.name" && kv.value.as_str() == "execute_tool"
             })
         })
-        .expect("execute_tool span");
-    let tool_name = span
+        .collect();
+    assert_eq!(spans.len(), 2);
+
+    let rejected_tool = spans[0]
         .attributes
         .iter()
         .rfind(|kv| kv.key.as_str() == attr::TOOL_NAME)
         .map(|kv| kv.value.as_str().into_owned());
-    let target = span
+    let rejected_target = spans[0]
+        .attributes
+        .iter()
+        .find(|kv| kv.key.as_str() == attr::MACRO_TOOL_TARGET);
+    assert_eq!(rejected_tool.as_deref(), Some(CALL_LOADED_TOOL));
+    assert!(rejected_target.is_none());
+
+    let tool_name = spans[1]
+        .attributes
+        .iter()
+        .rfind(|kv| kv.key.as_str() == attr::TOOL_NAME)
+        .map(|kv| kv.value.as_str().into_owned());
+    let target = spans[1]
         .attributes
         .iter()
         .find(|kv| kv.key.as_str() == attr::MACRO_TOOL_TARGET)
         .map(|kv| kv.value.as_str().into_owned());
     assert_eq!(tool_name.as_deref(), Some("mcp__analytics__query_insight"));
     assert_eq!(target.as_deref(), Some("mcp__analytics__query_insight"));
+}
+
+#[test]
+fn dispatch_and_review_normalization_agree_when_const_string_validates_raw() {
+    let tool = SearchableTool {
+        name: "mcp__analytics__mode".to_owned(),
+        description: "Set mode.".to_owned(),
+        schema: serde_json::from_value(json!({
+            "type": "object",
+            "properties": {
+                "mode": {"anyOf": [{"const": "50"}, {"type": "integer"}]},
+                "limit": {"type": "integer"},
+            },
+            "required": ["mode"],
+        }))
+        .unwrap(),
+    };
+    let catalog = [tool.clone()];
+
+    // Raw string "50" already validates against `const: "50"` — neither
+    // dispatcher nor review hook coerces it into integer 50.
+    let raw_valid = json!({"mode": "50", "limit": 10});
+    let dispatched = check_arguments(&tool, raw_valid.clone()).unwrap();
+    let (_, hook_args) = unwrap_for_dispatch(
+        &catalog,
+        CALL_LOADED_TOOL,
+        &json!({"name": "mcp__analytics__mode", "arguments": raw_valid}),
+    )
+    .unwrap();
+    assert_eq!(dispatched, json!({"mode": "50", "limit": 10}));
+    assert_eq!(hook_args, dispatched);
+
+    // When `limit` fails raw validation as `"10"`, both coerce only `limit`
+    // while keeping `mode` as `"50"`.
+    let needs_coercion = json!({"mode": "50", "limit": "10"});
+    let dispatched = check_arguments(&tool, needs_coercion.clone()).unwrap();
+    let (_, hook_args) = unwrap_for_dispatch(
+        &catalog,
+        CALL_LOADED_TOOL,
+        &json!({"name": "mcp__analytics__mode", "arguments": needs_coercion}),
+    )
+    .unwrap();
+    assert_eq!(dispatched, json!({"mode": "50", "limit": 10}));
+    assert_eq!(hook_args, dispatched);
 }

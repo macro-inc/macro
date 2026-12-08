@@ -83,21 +83,22 @@ pub(crate) fn unwrap(tool_name: &str, arguments: &Value) -> Option<(String, Valu
     Some((name, arguments))
 }
 
-/// Like [`unwrap`], also applying schema-aware string decoding for the target
-/// catalog tool so stream observers, approval hooks, and canonical request
-/// rewrites agree with the arguments [`tool`] dispatches.
-pub(crate) fn unwrap_and_coerce(
+/// Like [`unwrap`], also applying the exact same validation-gated
+/// normalization as [`check_arguments`] (coercing stringified values only when
+/// full schema validation fails) so dispatch-facing review hooks agree with
+/// what [`tool`] dispatches, while wire replay keeps the raw arguments.
+pub(crate) fn unwrap_for_dispatch(
     catalog: &[SearchableTool],
     tool_name: &str,
     arguments: &Value,
 ) -> Option<(String, Value)> {
-    let (name, mut inner) = unwrap(tool_name, arguments)?;
-    if let Some(tool) = catalog.iter().find(|tool| tool.name == name)
-        && let Ok(schema) = serde_json::to_value(&tool.schema)
-    {
-        decode_strings(&schema, &mut inner);
-    }
-    Some((name, inner))
+    let (name, inner) = unwrap(tool_name, arguments)?;
+    let normalized = catalog
+        .iter()
+        .find(|tool| tool.name == name)
+        .and_then(|tool| check_arguments(tool, inner.clone()).ok())
+        .unwrap_or(inner);
+    Some((name, normalized))
 }
 
 /// The `CallLoadedTool` tool of a session whose on-demand tools are
@@ -135,7 +136,6 @@ where
                         "`name` must name the loaded tool to call",
                     ));
                 };
-                attribute_execute_tool_span(name);
                 let inner_args = match arguments.get("arguments") {
                     Some(Value::Object(_)) => arguments["arguments"].clone(),
                     Some(Value::String(text)) => serde_json::from_str::<Value>(text)
@@ -166,6 +166,9 @@ where
                 {
                     return Err(ToolExecutionError::other(not_loaded(name)));
                 }
+                // Attribute the runtime's `execute_tool` span to the target
+                // tool only after catalog and loaded-state admission pass.
+                attribute_execute_tool_span(name);
                 let arguments = check_arguments(tool, inner_args)?;
                 call_toolset(&toolset, &context, &request_context, name, &arguments).await
             })
@@ -175,7 +178,7 @@ where
 
 /// Attributes the active `execute_tool` span opened by the runtime to the
 /// target loaded tool instead of `CallLoadedTool`.
-pub(crate) fn attribute_execute_tool_span(name: &str) {
+fn attribute_execute_tool_span(name: &str) {
     if !current_span_is_named(attr::span_name::EXECUTE_TOOL) {
         return;
     }
@@ -290,10 +293,19 @@ fn decode_strings(schema: &Value, value: &mut Value) {
     }
 }
 
-/// Whether `schema` (via `type`, `anyOf`, or `oneOf`) admits `name`.
+/// Whether `schema` (via `type`, `const`, `enum`, `anyOf`, or `oneOf`) admits `name`.
 fn schema_admits(schema: &Value, name: &str) -> bool {
     if let Some(types) = schema.get("type") {
         return takes(types, name);
+    }
+    if let Some(constant) = schema.get("const") {
+        return json_type(constant) == name
+            || (name == "number" && json_type(constant) == "integer");
+    }
+    if let Some(values) = schema.get("enum").and_then(Value::as_array) {
+        return values
+            .iter()
+            .any(|v| json_type(v) == name || (name == "number" && json_type(v) == "integer"));
     }
     branches(schema).any(|branch| schema_admits(branch, name))
 }

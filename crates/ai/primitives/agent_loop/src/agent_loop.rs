@@ -794,11 +794,6 @@ impl HistoryTools {
                             continue;
                         };
                         call_names.insert(&call.id, &call.function.name);
-                        if let Some(tool) =
-                            catalog.iter().find(|tool| tool.name == call.function.name)
-                        {
-                            found.add(tool);
-                        }
                     }
                 }
                 Message::User { content } => {
@@ -824,6 +819,14 @@ impl HistoryTools {
                                 found.add(tool);
                             }
                         }
+                        // A historical catalog tool call re-registers only when
+                        // its result shows it actually ran, never when it was
+                        // rejected as unloaded or failed to execute.
+                        if result_proves_loaded(&text)
+                            && let Some(tool) = catalog.iter().find(|tool| tool.name == *tool_name)
+                        {
+                            found.add(tool);
+                        }
                     }
                 }
                 Message::System { .. } => {}
@@ -838,4 +841,16 @@ impl HistoryTools {
             self.tools.push(tool.clone());
         }
     }
+}
+
+/// Whether a replayed tool result came from an actual tool execution rather
+/// than an unloaded rejection or plain error string.
+fn result_proves_loaded(text: &str) -> bool {
+    let trimmed = text.trim_start();
+    if trimmed.is_empty() || trimmed.contains("has not been loaded yet") {
+        return false;
+    }
+    serde_json::from_str::<serde_json::Value>(trimmed).is_ok()
+        || trimmed.starts_with('{')
+        || trimmed.starts_with('[')
 }

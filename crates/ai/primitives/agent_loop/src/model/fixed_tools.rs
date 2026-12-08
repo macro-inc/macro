@@ -7,8 +7,7 @@
 //! such a call (see [`crate::loaded_tool_call`]).
 
 use crate::agent_loop::ToolSearch;
-use crate::loaded_tool_call::{unwrap_and_coerce, wrap};
-use ai_toolset::SearchableTool;
+use crate::loaded_tool_call::{unwrap, wrap};
 use ai_toolset::tool_search::CALL_LOADED_TOOL;
 use rig_core::completion::{
     CompletionError, CompletionModel, CompletionRequest, CompletionResponse,
@@ -25,9 +24,6 @@ pub(crate) struct FixedToolsModel<M> {
     inner: M,
     /// The session's eager tool names; `None` sends requests as they are.
     eager: Option<Arc<HashSet<String>>>,
-    /// The session's searchable catalog, used to normalize coerced arguments
-    /// consistently across live and replayed requests.
-    catalog: Arc<Vec<SearchableTool>>,
 }
 
 impl<M> FixedToolsModel<M> {
@@ -39,27 +35,24 @@ impl<M> FixedToolsModel<M> {
             eager: tool_search
                 .loads_on_demand()
                 .then(|| tool_search.eager.clone()),
-            catalog: tool_search.catalog.clone(),
         }
     }
 
     /// Requests sent as they are: the provider loads tools another way.
     pub(crate) fn unchanged(inner: M) -> Self {
-        Self {
-            inner,
-            eager: None,
-            catalog: Arc::default(),
-        }
+        Self { inner, eager: None }
     }
 
-    fn lay_out(&self, mut request: CompletionRequest) -> CompletionRequest {
+    pub(crate) fn lay_out(&self, mut request: CompletionRequest) -> CompletionRequest {
         let Some(eager) = &self.eager else {
             return request;
         };
         let declared = |name: &str| eager.contains(name) || name == CALL_LOADED_TOOL;
         request.tools.retain(|tool| declared(&tool.name));
         // A call to anything else is to a loaded tool, whether the catalog
-        // still holds it or not: written the same way on every request.
+        // still holds it or not: written with its exact provider-emitted
+        // arguments (no nested schema coercion) so prompt-cache prefixes and
+        // Gemini thought-signature digests match verbatim live and on replay.
         for message in request.chat_history.iter_mut() {
             let Message::Assistant { content, .. } = message else {
                 continue;
@@ -68,11 +61,8 @@ impl<M> FixedToolsModel<M> {
                 let AssistantContent::ToolCall(call) = content else {
                     continue;
                 };
-                let (name, arguments) = match unwrap_and_coerce(
-                    &self.catalog,
-                    &call.function.name,
-                    &call.function.arguments,
-                ) {
+                let (name, arguments) = match unwrap(&call.function.name, &call.function.arguments)
+                {
                     Some(loaded) => loaded,
                     None if !declared(&call.function.name) => {
                         (call.function.name.clone(), call.function.arguments.clone())

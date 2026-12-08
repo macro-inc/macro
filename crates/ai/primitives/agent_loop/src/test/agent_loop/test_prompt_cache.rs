@@ -1117,3 +1117,81 @@ async fn connecting_an_integration_mid_session_keeps_tools_fixed() {
         assert_eq!(before["tools"], after["tools"], "{model}");
     }
 }
+
+/// A rejected `CallLoadedTool` call to an unloaded catalog tool on turn 1 must
+/// not re-register that tool as loaded on turn 2; it remains rejected until
+/// `LoadTools` explicitly loads it.
+#[tokio::test]
+async fn unloaded_call_rejected_on_turn_one_stays_rejected_on_turn_two() {
+    let transport = ScriptedProvider::new([
+        // Turn 1: model calls CallLoadedTool without loading first -> rejected.
+        responses_call(
+            "call_unloaded_1",
+            "CallLoadedTool",
+            json!({"name": "EditPresentation", "arguments": {"id": "deck"}}),
+        ),
+        responses_text("could not edit yet"),
+        // Turn 2: model retries CallLoadedTool without loading -> still rejected;
+        // then loads via LoadTools and succeeds.
+        responses_call(
+            "call_unloaded_2",
+            "CallLoadedTool",
+            json!({"name": "EditPresentation", "arguments": {"id": "deck"}}),
+        ),
+        responses_call(
+            "call_load",
+            "LoadTools",
+            json!({"names": ["EditPresentation"]}),
+        ),
+        responses_call(
+            "call_loaded",
+            "CallLoadedTool",
+            json!({"name": "EditPresentation", "arguments": {"id": "deck"}}),
+        ),
+        responses_text("edited now"),
+    ]);
+
+    let (_, turn1) = run_session(
+        &transport,
+        OPENAI_MODEL,
+        split_prompt("task A"),
+        "edit my deck",
+    )
+    .await;
+    assert!(turn1.error.is_none(), "{:?}", turn1.error);
+    assert!(!edited(&turn1), "unloaded tool must not run on turn 1");
+    assert!(turn1.tool_responses().into_iter().any(|response| {
+        matches!(response, ToolResponse::Err { description, .. } if description.contains("has not been loaded yet"))
+    }));
+
+    let history = next_turn("edit my deck", turn1, "try again");
+    let mut session = util::test_loop()
+        .with_streamed_tool_calls()
+        .with_model(OPENAI_MODEL)
+        .test_routed_session(
+            &router(&transport),
+            Arc::new(deferring_toolset(editor_catalog())),
+            Arc::new(()),
+            split_prompt("task A"),
+            util::usage_ctx(),
+        )
+        .await;
+    let stream = session
+        .send_message(crate::to_rig_messages(&history))
+        .await
+        .unwrap();
+    let turn2 = util::collect(stream).await;
+    assert!(turn2.error.is_none(), "{:?}", turn2.error);
+    let responses = turn2.tool_responses();
+    assert!(
+        matches!(
+            responses.first(),
+            Some(ToolResponse::Err { description, .. }) if description.contains("has not been loaded yet")
+        ),
+        "turn 2 must still reject unloaded tool before LoadTools: {responses:?}"
+    );
+    assert!(
+        edited(&turn2),
+        "tool must succeed after LoadTools on turn 2"
+    );
+}

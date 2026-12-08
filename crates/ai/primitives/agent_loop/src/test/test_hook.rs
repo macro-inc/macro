@@ -684,10 +684,18 @@ async fn call_loaded_tool_hooks_and_user_finisher_receive_coerced_arguments() {
     assert!(matches!(action, ToolResultAction::Rewrite(_)));
 
     let parts = drain(&mut rx);
+    // StreamPart::ToolCall preserves raw provider arguments for replay/cache
+    // fidelity, while PendingUserTool handed to the review finisher receives
+    // the exact schema-normalized dispatch arguments.
+    let raw_inner = serde_json::json!({
+        "insight_id": "a1",
+        "limit": "50",
+        "labels": "[\"bug\",\"auth\"]",
+    });
     assert!(matches!(
         &parts[0],
         StreamPart::ToolCall(call)
-            if call.name == "mcp__analytics__query_insight" && call.json == expected
+            if call.name == "mcp__analytics__query_insight" && call.json == raw_inner
     ));
     let calls = finished_calls.lock().unwrap();
     assert_eq!(calls.len(), 1);
