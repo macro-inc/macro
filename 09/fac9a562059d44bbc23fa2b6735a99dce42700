@@ -1,0 +1,21 @@
+Cargo.lock
+  s_cca6622ec96261::t_66fd121a1837c1 31792
+crates/workspace_hack/Cargo.toml
+  s_cca6622ec96261::t_7977b3c81cebe8 70,255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "09fac9a562059d44bbc23fa2b6735a99dce42700",
+  "prompts": {},
+  "sessions": {
+    "s_cca6622ec96261": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d35cd2ec-1ee6-468a-bd17-1c0461a306e1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
