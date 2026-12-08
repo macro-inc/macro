@@ -53,6 +53,10 @@ for (const mobile of [false, true]) {
       await expect(editor(page)).toContainText('Original reply', {
         timeout: 60_000,
       });
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-touch-device',
+        String(mobile)
+      );
       expect(await page.evaluate(() => window.innerWidth)).toBe(
         mobile ? 390 : 1440
       );
@@ -250,6 +254,44 @@ for (const mobile of [false, true]) {
       await page.screenshot({
         path: testInfo.outputPath('rewritten-attachment.png'),
       });
+    });
+
+    test('Rewrite opened on mount follows upload blocking and recovery', async ({
+      page,
+    }) => {
+      await page.goto(
+        `/tests/functional/email-draft-reply/index.html?rewrite=1${mobile ? '&mobile=1' : ''}`
+      );
+      const input = page.getByRole('textbox', {
+        name: 'How should Macro change it?',
+      });
+      await expect(input).toBeEnabled();
+      await input.fill('Keep the attachment');
+      const choosingFile = page.waitForEvent('filechooser');
+      await button(page, 'Attach').click();
+      await (await choosingFile).setFiles({
+        name: 'large.pdf',
+        mimeType: 'application/pdf',
+        buffer: Buffer.alloc(30_000_000),
+      });
+      await expect(
+        page.getByRole('button', { name: /^Send( email)?$/ })
+      ).toBeDisabled();
+      await expect(input).toBeDisabled();
+      await expect(button(page, 'Rewrite')).toBeDisabled();
+      await expect(page.getByTestId('current-text')).toHaveText('');
+      await button(page, 'Complete file upload').click();
+      await expect(input).toBeEnabled();
+      await expect(input).toHaveValue('Keep the attachment');
+      await input.press('Enter');
+      await expect(page.getByTestId('instruction')).toHaveText(
+        'Keep the attachment'
+      );
+      await button(page, 'Complete writing').click();
+      await expect(editor(page)).toContainText('Rewritten reply');
+      await expect(page.getByTestId('saved-body')).toContainText(
+        'uploaded-document'
+      );
     });
 
     // Losing any embedded node during replacement would silently strip it from the saved reply.

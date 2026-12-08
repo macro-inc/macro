@@ -113,6 +113,8 @@ const draftReply: EmailThreadDraftReply = {
   },
 };
 const mobile = new URLSearchParams(location.search).has('mobile');
+document.documentElement.dataset.touchDevice = String(mobile);
+const rewriteInitially = new URLSearchParams(location.search).has('rewrite');
 
 const context: EmailComposeContext = {
   createRecipientSource: undefined,
@@ -241,6 +243,7 @@ function Thread() {
           }}
         >
           <ThreadReplyInput
+            rewriteInitially={rewriteInitially}
             mobileCompose={
               mobile
                 ? { onClose: () => {}, registerClose: () => {} }

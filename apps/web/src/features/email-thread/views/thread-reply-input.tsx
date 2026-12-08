@@ -88,7 +88,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
         : 'no-draft'
   );
 
-  let replyEditor: ReplyEditor | undefined;
+  const [replyEditor, setReplyEditor] = createSignal<ReplyEditor>();
   const [rewrite, setRewrite] = createSignal<
     | { phase: 'closed' }
     | { phase: 'editing' | 'writing' | 'error'; instruction: string }
@@ -110,11 +110,11 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
   let rewriteAttempt = 0;
   const cancelRewrite = () => {
     setRewrite({ phase: 'closed' });
-    replyEditor?.focus();
+    replyEditor()?.focus();
   };
   const submitRewrite = async (instruction: string) => {
     const capability = viewContext.draftReply;
-    const editor = replyEditor;
+    const editor = replyEditor();
     if (
       !capability ||
       !editor ||
@@ -131,7 +131,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
     setRewrite({ phase: 'writing', instruction });
     const written = await capability.rewrite(instruction, text);
     if (!mounted || attempt !== rewriteAttempt) return;
-    if (id !== draftId() || replyEditor !== editor) {
+    if (id !== draftId() || replyEditor() !== editor) {
       setRewrite({ phase: 'error', instruction });
       return;
     }
@@ -165,7 +165,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
     return id
       ? viewContext.rendering.renderDraftOrigin?.(id, {
           onRewrite: () => {
-            if (replyEditor?.disabled()) return;
+            if (replyEditor()?.disabled()) return;
             setEngaged(true);
             setRewrite({ phase: 'editing', instruction: '' });
           },
@@ -246,7 +246,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
               generating={rewriting}
               suppressAutofocus={() => rewrite().phase !== 'closed'}
               onEditorReady={(editor) => {
-                replyEditor = editor;
+                setReplyEditor(editor);
               }}
               onReloadDraft={() => {
                 setEngaged(false);
@@ -336,7 +336,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
                       disabled={
                         viewContext.draftReply?.offline() ||
                         viewContext.draftReply?.writing() ||
-                        replyEditor?.disabled()
+                        replyEditor()?.disabled()
                       }
                       onCancel={cancelRewrite}
                       onSubmit={(instruction) =>
