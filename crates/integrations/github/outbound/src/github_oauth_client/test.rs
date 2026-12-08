@@ -5,6 +5,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::*;
+use upstream_error::UpstreamError;
 
 struct MockResponse {
     status: &'static str,

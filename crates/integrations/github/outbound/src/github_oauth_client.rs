@@ -3,10 +3,12 @@
 use std::time::Duration;
 
 use reqwest::{StatusCode, header::HeaderMap};
-use upstream_error::{UpstreamError, UpstreamFailure};
+use upstream_error::UpstreamFailure;
 
 use super::pull_request_metadata::fetch_pull_request_metadata;
-use super::throttling::throttling;
+use super::throttling::{
+    response_text, throttling, transport_error, unexpected, unexpected_response, upstream,
+};
 
 use github_core::{
     models::{
@@ -26,52 +28,8 @@ mod merge_options;
 mod test;
 
 const GITHUB_API_BASE_URL: &str = "https://api.github.com";
-/// GitHub's name in error messages users see.
-const GITHUB: &str = "GitHub";
 const USER_AGENT: &str = "Macro-Auth-Service";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-
-fn upstream(failure: UpstreamFailure) -> GithubError {
-    GithubError::Upstream(UpstreamError {
-        service: GITHUB,
-        failure,
-    })
-}
-
-/// A request that got no usable answer from GitHub.
-pub(crate) fn transport_error(error: reqwest::Error) -> GithubError {
-    tracing::error!(error=?error, "request to github failed");
-    upstream(UpstreamFailure::from_transport(&error))
-}
-
-/// A response the call did not expect: GitHub throttling or failing is
-/// upstream; anything else is ours to look into.
-pub(crate) async fn unexpected_response(response: reqwest::Response, context: &str) -> GithubError {
-    let status = response.status();
-    let headers = response.headers().clone();
-    let body = response_text(response).await;
-    unexpected(status, &headers, body, context)
-}
-
-/// [`unexpected_response`] for a call that already read the body.
-fn unexpected(status: StatusCode, headers: &HeaderMap, body: String, context: &str) -> GithubError {
-    let failure = throttling(status, headers, &body)
-        .or_else(|| UpstreamFailure::from_status(status, headers));
-    match failure {
-        Some(failure) => {
-            tracing::error!(status=%status, body=%body, context, "github is failing");
-            upstream(failure)
-        }
-        None => GithubError::Internal(anyhow::anyhow!("{context} (status {status}): {body}")),
-    }
-}
-
-async fn response_text(response: reqwest::Response) -> String {
-    response
-        .text()
-        .await
-        .unwrap_or_else(|_| "unknown error".to_string())
-}
 
 /// Github email information from /user/emails endpoint
 #[derive(Debug, serde::Deserialize)]
