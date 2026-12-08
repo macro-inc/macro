@@ -13,19 +13,12 @@ import {
 } from '@app/components/entity-detail/entity-detail-target';
 import { ViewBreadcrumbs, ViewShell } from '@app/components/view-shell';
 import { useSplitRouter } from '@app/lib/split-router';
-import { globalSplitManager } from '@app/signal/splitLayout';
 import { MarkdownDetailBreadcrumbItem } from '@block-md/component/MarkdownDetailBreadcrumbItem';
 import { parkedDocumentPages } from '@block-md/leave-deleted-markdown-block';
 import type { MarkdownDocumentKind } from '@block-md/types';
 import { SidePanel } from '@components/app/side-panel';
-import {
-  paneOf,
-  type SplitId,
-} from '@components/app/split-layout/layoutManager';
-import {
-  returnSplitToRecentListView,
-  useSplitPanelOrThrow,
-} from '@components/app/split-layout/layoutUtils';
+import { paneOf } from '@components/app/split-layout/layoutManager';
+import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import {
   leaveDeletedEntry,
   showsDocument,
@@ -70,12 +63,7 @@ function useLeaveDeletedDocument() {
     await router.settled();
     return leaveDeletedEntry(router, showsDocument(router.routes, documentId), [
       { pane: paneOf(panel.handle.id), openList: navigationStack.pop },
-      ...parkedDocumentPages(router, documentId, (pane) => {
-        const handle = globalSplitManager()?.getSplit(
-          pane as string as SplitId
-        );
-        if (handle) returnSplitToRecentListView(handle, { replace: true });
-      }),
+      ...parkedDocumentPages(router, documentId),
     ]);
   };
   return (documentId: string) => fireAndForget(leave(documentId), 'drive-view');

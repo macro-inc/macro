@@ -1,10 +1,8 @@
 import { markdownEntityFromMetadata } from '@app/features/entity-appearance/queries/document-appearance';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { useSplitRouter } from '@app/lib/split-router';
-import { globalSplitManager } from '@app/signal/splitLayout';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SidePanel } from '@components/app/side-panel';
-import type { SplitId } from '@components/app/split-layout/layoutManager';
 import {
   returnSplitToRecentListView,
   useCanAutofocusSplitContent,
@@ -67,12 +65,9 @@ export default function MarkdownBlockAdapter(props: BlockMarkdownProps) {
   const split = useSplitPanelOrThrow();
   const leaveDeleted = () =>
     fireAndForget(
-      leaveDeletedMarkdownBlock(router, documentId, (options, pane) => {
-        const handle = pane
-          ? globalSplitManager()?.getSplit(pane as string as SplitId)
-          : split.handle;
-        if (handle) returnSplitToRecentListView(handle, options);
-      }),
+      leaveDeletedMarkdownBlock(router, documentId, (options) =>
+        returnSplitToRecentListView(split.handle, options)
+      ),
       'block-md'
     );
   const canAutofocus = useCanAutofocusSplitContent();

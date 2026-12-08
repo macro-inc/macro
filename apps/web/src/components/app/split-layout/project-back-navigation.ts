@@ -150,7 +150,10 @@ export async function leaveDeletedProject(
     pages.push({
       pane,
       openList: () =>
-        router.navigatePane(pane, '/tasks/projects', { replace: true }),
+        router.navigatePane(pane, '/tasks/projects', {
+          replace: true,
+          allowDuplicate: true,
+        }),
     });
   }
   return leaveDeletedEntry(router, shows, pages);

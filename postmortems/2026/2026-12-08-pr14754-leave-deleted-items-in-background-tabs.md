@@ -10,7 +10,6 @@ paths:
   - "apps/web/src/components/app/split-layout/project-back-navigation.ts"
   - "apps/web/src/components/app/split-layout/tests/leave-deleted-entry.test.ts"
   - "apps/web/src/components/app/split-layout/tests/project-back-navigation.test.ts"
-  - "apps/web/src/features/block-md/component/Block.tsx"
   - "apps/web/src/features/block-md/leave-deleted-markdown-block.ts"
   - "apps/web/src/features/drive-view/components/DriveDetailView.tsx"
   - "apps/web/src/features/tasks-view/leave-deleted-tasks.ts"

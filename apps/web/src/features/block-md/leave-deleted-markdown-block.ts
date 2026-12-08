@@ -1,5 +1,5 @@
-import type { PaneId } from '@app/lib/split-router';
 import type { SplitRouter } from '@app/lib/split-router/router/create-router';
+import { paneRoute } from '@app/routes/app-route';
 import {
   type DeletedEntryPage,
   leaveDeletedEntry,
@@ -8,8 +8,7 @@ import {
 
 export function parkedDocumentPages(
   router: SplitRouter,
-  documentId: string,
-  returnToList: (pane: PaneId) => unknown
+  documentId: string
 ): DeletedEntryPage[] {
   const shows = showsDocument(router.routes, documentId);
   const open = router.panes();
@@ -36,10 +35,14 @@ export function parkedDocumentPages(
                 },
               },
             },
-            { replace: true }
+            { replace: true, allowDuplicate: true }
           );
         }
-        return returnToList(pane);
+        return router.navigatePane(
+          pane,
+          { location: { route: paneRoute({ id: 'view-home', params: {} }) } },
+          { replace: true, allowDuplicate: true }
+        );
       },
     });
   }
@@ -49,13 +52,11 @@ export function parkedDocumentPages(
 export async function leaveDeletedMarkdownBlock(
   router: SplitRouter,
   documentId: string,
-  returnToList: (options: { replace: true }, pane?: PaneId) => unknown
+  returnToList: (options: { replace: true }) => unknown
 ) {
   const shows = showsDocument(router.routes, documentId);
   await router.settled();
-  const pages = parkedDocumentPages(router, documentId, (pane) =>
-    returnToList({ replace: true }, pane)
-  );
+  const pages = parkedDocumentPages(router, documentId);
   await returnToList({ replace: true });
   await leaveDeletedEntry(router, shows, pages);
 }

@@ -551,25 +551,25 @@ describe('deleted entries in parked tabs', () => {
 });
 
 describe('deleted documents currently shown in parked tabs', () => {
-  it.each(['/md', '/drive/md'])(
-    'leaves the parked %s document before pruning it',
-    async (prefix) => {
+  it.each([
+    ['/md', 'view-home'],
+    ['/drive/md', 'drive'],
+  ])(
+    'leaves the sole parked %s document on its list without activating another tab',
+    async (prefix, expected) => {
       const app = openApp(`${prefix}/${deleted}`, '/drive');
-      await app.router.openLayout(app.router.layoutFromHref('/drive'));
+      await app.router.openLayout(app.router.layoutFromHref('/home'));
       const active = app.router.panes()[0]!;
 
-      await leaveDeletedMarkdownBlock(
-        app.router,
-        deleted,
-        (options, pane = active) =>
-          app.router.navigatePane(pane, '/drive', options)
+      await leaveDeletedMarkdownBlock(app.router, deleted, (options) =>
+        app.router.navigatePane(active, '/home', options)
       );
 
       expect(app.router.panes()).toEqual([active]);
       expect(app.router.retainedPanes()).toContain(app.pane);
-      expect(app.history()).toEqual(['drive']);
+      expect(app.history()).toEqual([expected]);
       await app.router.showLayout([app.pane]);
-      expect(app.shown()).toEqual(['drive']);
+      expect(app.shown()).toEqual([expected]);
       expect(app.router.canGo(app.pane, -1)).toBe(false);
       expect(app.router.canGo(app.pane, 1)).toBe(false);
     }
