@@ -2893,7 +2893,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         team_id: &uuid::Uuid,
         user_id: &str,
         company_ids: &[uuid::Uuid],
-        hidden: Option<bool>,
+        hidden: crm_core::companies_repo::CrmCompanyHiddenFilter,
         search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
@@ -2924,11 +2924,13 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // pg_soup_repo/expanded/by_cursor.rs. NULL = first page.
         let cursor_ts = cursor.as_ref().map(|c| c.last_sort_ts);
         let cursor_id = cursor.as_ref().map(|c| c.last_id.to_string());
+        let hidden_param = hidden.as_sql_param();
 
         // Rows arrive contiguous per company with the primary domain first.
-        // `$5` (`hidden`) defaults to visible-only when `NULL`; the
-        // admin/owner role check for `Some(true)` is enforced upstream
-        // in soup's axum router.
+        // `$5` (`hidden_param`): `Some(false)` = active only, `Some(true)` =
+        // archived only, `None` = both on explicit-id branches (browse branches
+        // always default `NULL` to `FALSE`). Admin/owner role checks are
+        // enforced upstream in `CrmService::list_companies_for_soup`.
         let query = sqlx::query_file_as!(
             CompanySoupRow,
             "src/companies_repo/list_companies_for_soup.sql",
@@ -2936,7 +2938,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             company_ids,
             limit,
             sort_method_str,
-            hidden,
+            hidden_param,
             cursor_ts,
             cursor_id,
             user_id,
