@@ -184,6 +184,23 @@ describe('normalizeGithubMarkdown', () => {
     }
   });
 
+  it('keeps a code span in an image attribute inside valid tag JSON', () => {
+    const { editor } = importMarkdown(
+      normalizeGithubMarkdown(
+        [
+          `<img width="600" alt='\`a"b\`' src="https://example.com/a.png">`,
+          '',
+          `See <img alt='\`c"d\`' src="https://example.com/b.png"> here`,
+        ].join('\n')
+      )
+    );
+    editor.read(() => {
+      expect(
+        collect($getRoot(), $isImageNode).map((image) => image.getAlt())
+      ).toEqual(['`a"b`', '`c"d`']);
+    });
+  });
+
   it('keeps an HTML image whose URL holds parentheses or spaces whole', () => {
     expect(
       normalizeGithubMarkdown(

@@ -160,7 +160,7 @@ function sizedImage(
  * in a table row becomes an `<m-inline-image>`, which imports in place, so it
  * shows where GitHub shows it. A decorative badge becomes its alt text.
  */
-function inlineImages(line: string): string {
+function inlineImages(line: string, saved: string[]): string {
   // Alt text may hold escaped brackets, as `imageTag` writes them.
   const imageOnly = /^\s*!\[(?:\\.|[^\]\\])*\]\([^)]*\)\s*$/.test(line);
   return line.replace(
@@ -169,17 +169,25 @@ function inlineImages(line: string): string {
       if (isDecorativeSource(src)) return alt;
       // Unescape what `imageTag` and table cells escaped: a tag keeps them
       // literal, and the table splitter does not unescape inside a tag.
-      const plainAlt = alt.replace(/\\([[\]|])/g, '$1');
+      // A code span in an attribute was saved behind a placeholder; put it back
+      // before the fields go into a tag's JSON, which escapes it there.
+      const restore = (value: string) =>
+        value.replace(
+          PLACEHOLDER_PATTERN,
+          (_placeholder, index: string) => saved[Number(index)] ?? ''
+        );
+      const plainAlt = restore(alt.replace(/\\([[\]|])/g, '$1'));
+      const url = restore(src.replace(/\\\|/g, '|'));
       const size = titleSize(title);
       if (!imageOnly) {
         return inlineImageTag({
-          url: src.replace(/\\\|/g, '|'),
+          url,
           alt: plainAlt,
           constrainedWidth: size.width,
           constrainedHeight: size.height,
         });
       }
-      if (title?.startsWith(SIZE)) return sizedImage(plainAlt, src, size);
+      if (title?.startsWith(SIZE)) return sizedImage(plainAlt, url, size);
       return image;
     }
   );
@@ -359,7 +367,7 @@ function convertHtml(prose: string, saved: string[]): string {
   );
 }
 
-function convertLines(text: string): string {
+function convertLines(text: string, saved: string[]): string {
   return (
     text
       .split('\n')
@@ -376,7 +384,7 @@ function convertLines(text: string): string {
         // A lone `<br>` is spacing between blocks, not a line break.
         if (/^\s*(?:<br\s*\/?>\s*)+$/i.test(line)) return '';
         if (/^\s*$/.test(line)) return '';
-        return inlineImages(line);
+        return inlineImages(line, saved);
       })
       .join('\n')
       // Removals leave runs of blank lines; one separates blocks.
@@ -396,7 +404,10 @@ function protectCodeSpans(prose: string, saved: string[]): string {
 }
 
 function convertProse(prose: string, saved: string[]): string {
-  return convertLines(convertHtml(protectCodeSpans(prose, saved), saved));
+  return convertLines(
+    convertHtml(protectCodeSpans(prose, saved), saved),
+    saved
+  );
 }
 
 /**
