@@ -26,11 +26,11 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
 - `modified_at` is list recency: bump it for user-visible work, requested
   metadata changes and warm claims, never runtime claims, recovery or system
   events. Wrap new list-field publishers in `SessionListRealtime`.
-- Publish `opened` before sandbox provisioning so the session reaches Home.
+- The harness publishes `opened` before sandbox provisioning so Home shows it.
 - Capture gateway viewers before hard deletion. Send `deleted` after commit.
   Authorize session and parent trackers eight at a time. Soup deletes via lifecycle.
-- Use the search lease's database-clock `granted_at` to version every index write.
-- `ReadAgentSession` folds the full history. Raw log limits break replay and turn numbering.
+- Version every search index write with the lease's database-clock `granted_at`.
+- `ReadAgentSession` folds all history. Raw log limits break replay and turn numbering.
 - `source` and `visibility` decide behavior; origin is descriptive. Only
   `agent_trigger`'s teammate depth limit reads `depth`.
 - Following never grants access; a non-billable session never claims a warm
@@ -38,11 +38,11 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
   cleared.
 - Persist `AcpReady` through the fenced log before opening or restoring on an
   already-initialized shared runtime.
-- Session activity hides whole property events without current definition access.
+- Activity hides property events without current definition access.
 - A merged CRM record's old-id rows check as its survivor (`visible_crm_history`).
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
-- An agent without HTTP MCP that refuses its MCP servers is opened again without them.
+- An agent without HTTP MCP refusing its servers reopens without them.
 
 Docs: [notifications](../../../../docs/design/agent-session-notifications.md),
 [alerts runbook](../../../../docs/runbooks/agent-sessions.md).

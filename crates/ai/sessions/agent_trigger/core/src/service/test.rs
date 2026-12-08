@@ -94,6 +94,7 @@ fn system_bot(bot_id: BotId) -> Bot {
 
 fn message(mentions: Vec<SimpleMention>) -> MessagePostedMetadata {
     MessagePostedMetadata {
+        silent: false,
         parent: messages_core::models::MessageParent::Channel(Uuid::from_u128(1)),
         message_id: Uuid::from_u128(2),
         thread_id: Some(Uuid::from_u128(3)),

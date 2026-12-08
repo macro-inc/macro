@@ -43,8 +43,6 @@ projections, and routed conversation detail.
 From `apps/web`:
 
 - `bun run test src/features/channels-view src/lib/queries/channel src/lib/queries/soup/graphql/items.test.ts`
-- `bunx playwright test --config src/features/channel/Channel/browser-test/playwright.config.ts`
-- `bunx playwright test --config src/features/channels-view/components/rail/next/browser-test/playwright.config.ts` (under `tests/view-parity/isolated-network.sh ""` where the host network changes)
 
 Docs: `docs/agent-guide/channels.md`,
 [channels e2e guide](../../../tests/channels-e2e/AGENTS.md).
