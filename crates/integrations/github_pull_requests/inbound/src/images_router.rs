@@ -33,9 +33,15 @@ use github_pull_requests_core::{
     ports::GithubPullRequestImages,
 };
 
+#[cfg(test)]
+mod test;
+
 /// An attachment never changes under its id, but a viewer's access can end: keep it in the
 /// viewer's own cache for a day, never a shared one.
 const IMAGE_CACHE_CONTROL: &str = "private, max-age=86400";
+/// The response depends on who asks: another account in the same browser, with another session
+/// cookie or token, must not reuse it from the cache without its own access check.
+const IMAGE_VARY: &str = "Cookie, Authorization";
 /// The image is served from the API origin, so opened on its own it must run nothing.
 const IMAGE_CONTENT_SECURITY_POLICY: &str = "default-src 'none'; sandbox";
 
@@ -179,6 +185,7 @@ impl IntoResponse for ImageResponse {
                     header::CACHE_CONTROL,
                     HeaderValue::from_static(IMAGE_CACHE_CONTROL),
                 ),
+                (header::VARY, HeaderValue::from_static(IMAGE_VARY)),
                 (
                     header::X_CONTENT_TYPE_OPTIONS,
                     HeaderValue::from_static("nosniff"),
