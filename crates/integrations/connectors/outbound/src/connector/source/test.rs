@@ -135,7 +135,12 @@ fn source(pool: &PgPool, server: &MockServer) -> (ConnectorSource, Arc<MemoryFlo
     let grants = GrantsRepo::new(pool.clone(), cipher());
     let flows = Arc::new(MemoryFlows::default());
     let source = ConnectorSource::new(
-        Arc::new(ConnectorAccess::new(config, grants)),
+        Arc::new(ConnectorAccess::new(
+            config,
+            grants,
+            crate::connector::VendorRedirects::new(crate::guarded_http::AddressPolicy::AnyAddress)
+                .unwrap(),
+        )),
         ConnectionsRepo::new(pool.clone()),
         flows.clone(),
     );
@@ -876,4 +881,53 @@ async fn an_mcp_server_refused_for_a_missing_scope_asks_for_a_step_up(pool: PgPo
     assert!(grants[0].wants_step_up);
     assert_eq!(grants[0].wanted_scopes, ["mcp:read"]);
     assert_eq!(linear_grant_state(&source).await, GrantState::NeedsScope);
+}
+
+/// A download the vendor answers with a pre-signed URL on another host (the
+/// connector passes the redirect through) is followed there: the bytes come
+/// back, and the storage host sees neither the grant's token nor a proof.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn a_download_follows_the_vendors_presigned_url_without_credentials(pool: PgPool) {
+    let (server, _) = rest_grant_upstream(&pool, "linear", "linear").await;
+    let storage = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/download.aspx"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![0_u8, 159, 146, 150]))
+        .mount(&storage)
+        .await;
+    let presigned = format!(
+        "http://localhost:{}/download.aspx?tempauth=sig",
+        storage.address().port()
+    );
+    Mock::given(method("GET"))
+        .and(path("/proxy/linear/api/v1.0/me/drive/items/1/content"))
+        .respond_with(ResponseTemplate::new(302).insert_header("location", presigned.as_str()))
+        .mount(&server)
+        .await;
+    let (source, _) = source(&pool, &server);
+    let connection = source.connections(&user(USER)).await.unwrap().remove(0);
+    let api = connection.api.unwrap();
+    assert!(api.downloads_bytes());
+
+    let answer = api
+        .call_bytes(
+            connectors_core::models::ApiRequest {
+                method: http::Method::GET,
+                url: "https://graph.microsoft.com/v1.0/me/drive/items/1/content".to_owned(),
+                headers: http::HeaderMap::new(),
+                body: None,
+            },
+            1024,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(answer.status, http::StatusCode::OK);
+    assert_eq!(answer.body, vec![0_u8, 159, 146, 150]);
+    let sent = &storage.received_requests().await.unwrap()[0];
+    assert!(!sent.headers.contains_key("authorization"));
+    assert!(!sent.headers.contains_key("dpop"));
 }
