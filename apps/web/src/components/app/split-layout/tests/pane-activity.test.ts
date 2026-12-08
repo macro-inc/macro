@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createLiveInterval,
   holdWhileParked,
+  shownAfterPaint,
   whileLive,
 } from '../pane-activity';
 
@@ -101,5 +102,53 @@ describe('whileLive', () => {
 
     setLive(true);
     expect(events).toEqual(['setup', 'dispose', 'setup']);
+  });
+});
+
+describe('shownAfterPaint', () => {
+  it('turns off at once, and on only after the showing frame and the next have painted', async () => {
+    vi.useFakeTimers({
+      toFake: [
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+    const [shown, setShown] = createSignal(true);
+    const live = inRoot(() => shownAfterPaint(shown));
+    await settle();
+    expect(live()).toBe(true);
+
+    setShown(false);
+    expect(live()).toBe(false);
+
+    setShown(true);
+    // The switch paints with the pane still held.
+    expect(live()).toBe(false);
+    vi.advanceTimersToNextTimer(); // the frame
+    expect(live()).toBe(false);
+    vi.advanceTimersToNextTimer(); // the frame after it
+    expect(live()).toBe(false);
+    vi.advanceTimersToNextTimer(); // the task after it paints
+    expect(live()).toBe(true);
+  });
+
+  it('parking again before the frame paints keeps the pane held', async () => {
+    vi.useFakeTimers({
+      toFake: [
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+    const [shown, setShown] = createSignal(false);
+    const live = inRoot(() => shownAfterPaint(shown));
+    await settle();
+    setShown(true);
+    setShown(false);
+    vi.runAllTimers();
+    expect(live()).toBe(false);
   });
 });

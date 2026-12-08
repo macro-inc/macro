@@ -202,8 +202,9 @@ describe('desktop tab layers', () => {
 
     tabManager.activateTab(first);
     await flush(router);
-    expect(liveOf(first)).toBe('yes');
+    // Parking is immediate; the shown tab resumes once its frame has painted.
     expect(liveOf(second)).toBe('no');
+    await vi.waitFor(() => expect(liveOf(first)).toBe('yes'));
     expect(panels.mounted).toBe(2);
     expect(panels.unmounted).toBe(0);
   });

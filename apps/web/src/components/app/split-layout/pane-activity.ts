@@ -3,6 +3,8 @@ import {
   createContext,
   createEffect,
   createMemo,
+  createSignal,
+  on,
   onCleanup,
   untrack,
   useContext,
@@ -72,6 +74,43 @@ export function holdWhileParked<T>(
   );
 
   return () => held() as T;
+}
+
+/**
+ * `shown`, but turning true only once the frame that shows the pane again,
+ * and the one after it, have painted. A tab switch paints the pane as it was (held leaves keep
+ * their last values) and catches up in the next task, so the catch-up never
+ * delays the switch. Turns false at once.
+ */
+export function shownAfterPaint(shown: Accessor<boolean>): Accessor<boolean> {
+  const [painted, setPainted] = createSignal(untrack(shown));
+  createEffect(
+    on(
+      shown,
+      (isShown) => {
+        if (!isShown) {
+          setPainted(false);
+          return;
+        }
+        // A task queued from rAF runs after that frame paints. Wait one more
+        // frame, so the catch-up doesn't hold back the next one either (the
+        // switch's own follow-up work, a second paint).
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            timer = setTimeout(() => setPainted(true), 0);
+          });
+        });
+        onCleanup(() => {
+          cancelAnimationFrame(frame);
+          clearTimeout(timer);
+        });
+      },
+      { defer: true }
+    )
+  );
+
+  return () => shown() && painted();
 }
 
 /** `setInterval` that stops while the pane is parked and runs `fn` once on show. */

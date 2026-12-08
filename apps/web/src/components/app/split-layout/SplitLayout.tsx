@@ -35,7 +35,11 @@ import {
 } from './layoutManager';
 import { createMobilePaneStack } from './mobile/createMobilePaneStack';
 import { MobileSplitContainer } from './mobile/MobileSplitContainer';
-import { type PaneActivity, PaneActivityContext } from './pane-activity';
+import {
+  type PaneActivity,
+  PaneActivityContext,
+  shownAfterPaint,
+} from './pane-activity';
 import {
   consumeSplitBelowIntent,
   installSplitBelowIntentTracker,
@@ -136,9 +140,11 @@ export function SplitLayout() {
   function SplitLayer(props: { layer: string }) {
     const live = () => layers().isLive(props.layer);
     // Views under a parked layer hold their render work; see pane-activity.ts.
+    // Render work resumes after the switch has painted the tab as it was.
+    const caughtUp = shownAfterPaint(live);
     const activity: PaneActivity = {
       shown: live,
-      live: () => !layers().suspends?.() || live(),
+      live: () => !layers().suspends?.() || caughtUp(),
       keepMounted: (busy) => {
         const release = untrack(layers).keepMounted?.(props.layer, busy);
         if (release) onCleanup(release);
