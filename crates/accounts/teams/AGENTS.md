@@ -8,15 +8,16 @@ CRM sync to `crates/databases/crm`, computers to `crates/ai/teammates/hosted_run
 
 ## Checks
 
-- `cargo test -p teams_core -p teams_inbound -p teams_outbound`. Repair missed teammate DMs with
-  `just crates/accounts/teams/backfill_teammate_dms_local` (README).
+- `cargo test -p teams_core -p teams_inbound -p teams_outbound`.
+- Preview missed teammate DMs with
+  `just crates/accounts/teams/backfill_teammate_dms_dev`. See the [README](README.md#delivery-semantics-and-compatibility) for repair commands.
 
 ## Gotchas
 
 - Keep default link share, interface language, and blocked-task completion policy on `PatchTeamRequest`.
 
-- Team-admin mutations refuse programs and bots (`refuse_programs`, 403); an
-  agent account's own key counts as a person.
+- Joining a team and team-admin mutations refuse programs and bots
+  (`refuse_programs`, 403); an agent account's own key counts as a person.
 - One team per user is enforced only by `team_owner_id_unique` and
   `team_user_user_id_unique`; a new insert path maps both to
   `CreateTeamError::AlreadyOnTeam` (409), not 500.

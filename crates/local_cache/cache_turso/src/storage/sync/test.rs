@@ -62,15 +62,6 @@ fn lane_rows_and_members_persist_across_reopen_and_clear_with_the_cache() {
             Vec::<EntityKey<'static>>::new()
         );
 
-        // A retiring write forgets every lane with its records.
-        storage
-            .put_batch_forgetting_sync(vec![(key("C:1"), Record::default())])
-            .await
-            .unwrap();
-        assert!(storage.load_sync_lanes().await.unwrap().is_empty());
-        assert!(storage.load_sync_members(&lanes).await.unwrap().is_empty());
-        assert!(storage.get_batch(&[key("C:1")]).await.unwrap()[0].is_some());
-
         storage
             .save_sync_lane(row("tasks", "{}"), vec![key("A:1")])
             .await

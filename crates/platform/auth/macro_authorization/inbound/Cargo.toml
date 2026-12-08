@@ -28,6 +28,7 @@ tracing-opentelemetry = { workspace = true }
 agent_credentials = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
 http-body-util = { workspace = true }
+macro_authorization_outbound = { workspace = true }
 macro_auth = { workspace = true, features = ["testing"] }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["testing"] }

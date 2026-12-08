@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { HeaderActionButton } from '@components/app/HeaderActionButton';
-import { EntityIcon } from '@core/component/EntityIcon';
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import { ForwardToChannel } from '@core/component/ForwardToChannel';
 import {
   ShareCard,
@@ -58,7 +58,8 @@ export function ShareCrmRecord(props: { record: CrmShareRecord }) {
             header={
               <ShareDialogTitle
                 icon={
-                  <EntityIcon
+                  <CrmRecordIcon
+                    recordId={props.record.id}
                     targetType={iconType()}
                     size="sm"
                     class="shrink-0"

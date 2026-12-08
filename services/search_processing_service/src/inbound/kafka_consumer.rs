@@ -1053,13 +1053,13 @@ struct PollEnd {
 async fn poll_events<L: Lane>(
     consumer: &LaneConsumer<L>,
     workers: WorkerPool,
+    mut sampler: BacklogSampler,
     ledger: &mut OffsetLedger,
     reports: &mut mpsc::UnboundedReceiver<WorkerReport>,
     shutdown: impl Future<Output = ()> + Send,
 ) -> PollEnd {
     let mut shutdown = std::pin::pin!(shutdown);
     let mut uncommitted = None;
-    let mut sampler = BacklogSampler::new(workers.metrics.pending_ages().clone());
     let mut sample_tick = tokio::time::interval(SAMPLE_INTERVAL);
     sample_tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
@@ -1340,7 +1340,11 @@ pub(crate) async fn run_event_consumer<L: Lane>(
     leave: LeaveTogether,
     shutdown: impl Future<Output = ()> + Send,
 ) -> Result<(), Report> {
-    let consumer = KafkaEventConsumer::<SearchProcessingConsumerGroup>::from_env(brokers)?;
+    let sampler = BacklogSampler::new(context.metrics.pending_ages().clone());
+    let consumer = KafkaEventConsumer::<SearchProcessingConsumerGroup>::from_env_with_statistics(
+        brokers,
+        sampler.statistics_observer(),
+    )?;
     let consumer = KafkaConsumerAdapter::<SearchProcessingConsumerGroup, ()>::new(consumer)
         .subscribe::<L>()
         .context("failed to subscribe to search processing event topics")?;
@@ -1362,7 +1366,15 @@ pub(crate) async fn run_event_consumer<L: Lane>(
     let PollEnd {
         result: poll_result,
         uncommitted,
-    } = poll_events(&consumer, pool, &mut ledger, &mut reports, shutdown).await;
+    } = poll_events(
+        &consumer,
+        pool,
+        sampler,
+        &mut ledger,
+        &mut reports,
+        shutdown,
+    )
+    .await;
     let stop_began = tokio::time::Instant::now();
     // A worker waiting to retry queues its event for a replay instead. After
     // a graceful stop it also starts no more records, which the rewind

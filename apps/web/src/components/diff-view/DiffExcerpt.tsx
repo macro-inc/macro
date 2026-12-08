@@ -1,9 +1,12 @@
-import { PierreFileDiff } from '@app/components/diff-view/pierre/PierreFileDiff';
+import {
+  needsLineWindowing,
+  PierreFileDiff,
+} from '@app/components/diff-view/pierre/PierreFileDiff';
 import { createThemeType } from '@app/components/diff-view/pierre/theme';
 import File from '@icon/system/regular/file.svg';
-import type { FileDiffMetadata } from '@pierre/diffs';
+import { type FileDiffMetadata, Virtualizer } from '@pierre/diffs';
 import { Button, Layer } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 
 /** A single captured hunk, without a new patch request or comment gutter. */
 export function DiffExcerpt(props: {
@@ -20,6 +23,16 @@ export function DiffExcerpt(props: {
 }) {
   const themeType = createThemeType();
   const [expanded, setExpanded] = createSignal(false);
+  // A long hunk, such as a large new file, renders only the rows inside the
+  // excerpt's scroll box; expanded, the box shows and renders them all.
+  const virtualizer =
+    typeof IntersectionObserver !== 'undefined' &&
+    needsLineWindowing(props.context.diff)
+      ? new Virtualizer()
+      : undefined;
+  let box!: HTMLDivElement;
+  onMount(() => virtualizer?.setup(box));
+  onCleanup(() => virtualizer?.cleanUp());
   return (
     <Layer offset={1}>
       <div
@@ -52,6 +65,7 @@ export function DiffExcerpt(props: {
           </Show>
         </div>
         <div
+          ref={box}
           class="overflow-y-auto"
           style={{ 'max-height': expanded() ? 'none' : '216px' }}
         >
@@ -73,6 +87,7 @@ export function DiffExcerpt(props: {
                 : undefined
             }
             hunkSeparators="simple"
+            virtualizer={virtualizer}
           />
         </div>
       </div>

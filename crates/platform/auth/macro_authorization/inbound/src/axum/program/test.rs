@@ -36,6 +36,16 @@ fn every_program_counts_as_a_program_run() {
     assert!(!is_program_run(CredentialAttribution::Person, &browser));
 }
 
+/// An artifact's page runs code its editor wrote as the person viewing it, so
+/// every refusal for programs applies to it, the ones that only ask a program
+/// to confirm included.
+#[test]
+fn an_artifact_page_is_a_program_and_an_agent_run() {
+    let browser = HeaderMap::new();
+    assert!(is_program_run(CredentialAttribution::Artifact, &browser));
+    assert!(is_agent_run(CredentialAttribution::Artifact, &browser));
+}
+
 /// The bootstrap marks every request a code step makes, owner routines' too,
 /// so the header alone must not turn a signed owner step into an agent run.
 /// Only a signed agent, or a header without any signed program attribution,
