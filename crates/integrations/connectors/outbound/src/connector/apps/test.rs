@@ -107,3 +107,21 @@ fn an_import_app_prefers_rest_but_can_connect_over_mcp() {
         Some(Surfaces::new(false, true))
     );
 }
+
+/// Macro's own OAuth apps never go to the connector, whatever it lists.
+#[test]
+fn the_connector_never_serves_macros_own_apps() {
+    let catalog = [
+        provider("github-mcp", ProviderKind::Mcp),
+        provider("google-mail-mcp", ProviderKind::Mcp),
+        provider("google-calendar-mcp", ProviderKind::Mcp),
+        provider("slack", ProviderKind::Api),
+    ];
+    for app_slug in ["github", "gmail", "google_calendar", "slack"] {
+        assert!(
+            connect_provider(&app(app_slug), &catalog).is_none(),
+            "{app_slug}"
+        );
+        assert_eq!(surfaces(&app(app_slug), &catalog), None, "{app_slug}");
+    }
+}

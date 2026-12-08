@@ -169,27 +169,24 @@ fn github_macro_connect_off_counts_the_account_link() {
 }
 
 #[test]
-fn github_macro_connect_on_counts_connect() {
+fn github_macro_connect_on_still_counts_the_account_link() {
     let resolution = run(MacroConnectEnabledFlag::On, every_source(app_key("github")));
 
     assert_eq!(
         handle_name(&resolution, &app_key("github")).as_deref(),
-        Some("Connect")
+        Some("GithubLink")
     );
 }
 
 #[test]
-fn github_macro_connect_on_with_only_the_link_is_not_connected() {
+fn github_macro_connect_on_with_only_the_link_is_connected() {
     let resolution = run(
         MacroConnectEnabledFlag::On,
         vec![held(SourceKind::GithubLink, app_key("github"))],
     );
 
-    assert_eq!(
-        resolution.mcp.status(&app_key("github")),
-        Status::NotConnected
-    );
-    assert_eq!(resolution.mcp.handles().count(), 0);
+    assert_eq!(resolution.mcp.status(&app_key("github")), Status::Connected);
+    assert_eq!(resolution.mcp.handles().count(), 1);
 }
 
 #[test]
@@ -275,10 +272,10 @@ fn url_server_whose_grant_is_dead_needs_reauth() {
 // Rule 1: any other source is ignored.
 
 #[test]
-fn rule1_flagged_users_native_connection_to_a_connect_app_is_not_connected() {
+fn rule1_flagged_users_connect_connection_to_an_overlaid_app_is_not_used() {
     let resolution = run(
         MacroConnectEnabledFlag::On,
-        vec![held(SourceKind::Native, server_key(STRIPE_SERVER))],
+        vec![held(SourceKind::Connect, app_key("stripe"))],
     );
 
     assert_eq!(
@@ -407,16 +404,13 @@ fn shared_overlay_address_row_counts_for_every_app_there() {
 }
 
 #[test]
-fn shared_overlay_address_row_counts_only_for_the_apps_native_serves() {
+fn shared_overlay_address_row_counts_for_every_app_there_even_when_connect_serves_one() {
     let resolution = run(
         MacroConnectEnabledFlag::On,
         vec![held(SourceKind::Native, server_key(ATLASSIAN_SERVER))],
     );
 
-    assert_eq!(
-        resolution.mcp.status(&app_key("jira")),
-        Status::NotConnected
-    );
+    assert_eq!(resolution.mcp.status(&app_key("jira")), Status::Connected);
     assert_eq!(
         resolution.mcp.status(&app_key("confluence")),
         Status::Connected
@@ -425,11 +419,11 @@ fn shared_overlay_address_row_counts_only_for_the_apps_native_serves() {
         resolution.mcp.status(&server_key(ATLASSIAN_SERVER)),
         Status::NotConnected
     );
-    assert_eq!(resolution.mcp.resolved().len(), 1);
+    assert_eq!(resolution.mcp.resolved().len(), 2);
 }
 
 #[test]
-fn shared_overlay_address_row_is_ignored_when_connect_serves_every_app_there() {
+fn shared_overlay_address_row_counts_when_connect_serves_every_app_there() {
     let connect = ConnectSupport::new([
         (app("jira"), Surfaces::new(true, true)),
         (app("slack"), Surfaces::new(true, true)),
@@ -443,7 +437,11 @@ fn shared_overlay_address_row_is_ignored_when_connect_serves_every_app_there() {
         vec![held(SourceKind::Native, server_key(ATLASSIAN_SERVER))],
     );
 
-    assert!(resolution.mcp.resolved().is_empty());
+    assert_eq!(resolution.mcp.status(&app_key("jira")), Status::Connected);
+    assert_eq!(
+        resolution.mcp.status(&app_key("confluence")),
+        Status::Connected
+    );
 }
 
 // Rule 6: API access comes from the counted connection.
@@ -535,7 +533,7 @@ fn aliases_resolve_once_and_prefer_a_usable_connection() {
 }
 
 #[test]
-fn disabled_connector_does_not_fall_back_to_native_overlay() {
+fn an_overlaid_app_ignores_a_disabled_connect_row() {
     let resolution = run(
         MacroConnectEnabledFlag::On,
         vec![
@@ -543,8 +541,11 @@ fn disabled_connector_does_not_fall_back_to_native_overlay() {
             held(SourceKind::Native, server_key(STRIPE_SERVER)),
         ],
     );
-    assert_eq!(resolution.mcp.status(&app_key("stripe")), Status::Disabled);
-    assert_eq!(resolution.mcp.handles().count(), 0);
+    assert_eq!(resolution.mcp.status(&app_key("stripe")), Status::Connected);
+    assert_eq!(
+        handle_name(&resolution, &app_key("stripe")).as_deref(),
+        Some("Native")
+    );
 }
 
 #[test]
@@ -565,7 +566,7 @@ fn overlaid_app_macro_connect_off_counts_native() {
 }
 
 #[test]
-fn overlaid_app_macro_connect_on_connect_serves_it_counts_connect() {
+fn overlaid_app_macro_connect_on_connect_serves_it_still_counts_native() {
     let resolution = run(
         MacroConnectEnabledFlag::On,
         vec![
@@ -576,7 +577,7 @@ fn overlaid_app_macro_connect_on_connect_serves_it_counts_connect() {
 
     assert_eq!(
         handle_name(&resolution, &app_key("stripe")).as_deref(),
-        Some("Connect")
+        Some("Native")
     );
     assert_eq!(resolution.mcp.resolved().len(), 1);
 }

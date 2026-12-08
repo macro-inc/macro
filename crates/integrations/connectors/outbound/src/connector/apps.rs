@@ -48,6 +48,18 @@ pub(crate) fn api_mcp_server(provider: &str, catalog: &[Provider]) -> Option<url
 /// otherwise connect over MCP so agents still get tools.
 const API_FIRST_APPS: &[&str] = &["attio", "clickup", "granola", "hubspot", "jira"];
 
+/// Apps Macro connects with its own registered OAuth clients (the GitHub
+/// account link, email and calendar, Slack's MCP sign-in): they stay
+/// Macro's, so the connector never serves them, whatever it lists.
+pub(crate) const MACRO_OWNED_APPS: &[&str] = &[
+    "github",
+    "gmail",
+    "google_calendar",
+    "microsoft_outlook",
+    "microsoft_outlook_calendar",
+    "slack",
+];
+
 /// The app `provider` serves, or `None` when its id reads as no app slug.
 pub(crate) fn app_of(provider: &str) -> Option<ConnectorId> {
     if let Some((_, app)) = PROVIDER_APPS.iter().find(|(known, _)| *known == provider) {
@@ -104,6 +116,9 @@ pub(crate) fn connect_provider<'a>(
     app: &ConnectorId,
     catalog: &'a [Provider],
 ) -> Option<&'a Provider> {
+    if MACRO_OWNED_APPS.contains(&app.as_str()) {
+        return None;
+    }
     let serving = serving(app, catalog);
     if API_FIRST_APPS.contains(&app.as_str()) {
         let api = |provider: &&&Provider| provider.kind == ProviderKind::Api;

@@ -3,8 +3,8 @@
 //!
 //! | App | Flag off | Flag on, Connect serves it | Flag on, Connect does not |
 //! |---|---|---|---|
-//! | GitHub | the account link | Connect | the account link |
-//! | An overlaid app | native | Connect | native |
+//! | GitHub | the account link | the account link | the account link |
+//! | An overlaid app | native | native | native |
 //! | Any other catalog app | unavailable | Connect | unavailable |
 //! | A server added by URL | its own row | its own row | its own row |
 //!
@@ -179,14 +179,16 @@ pub(crate) fn counted_source(
     overlays: &Overlays,
     connect: &ConnectSupport,
 ) -> Option<SourceKind> {
-    if macro_connect_enabled == MacroConnectEnabledFlag::On && connect.surfaces(app).is_some() {
-        return Some(SourceKind::Connect);
-    }
-
+    // Macro's own integrations stay Macro's: the GitHub account link and
+    // the overlaid apps Macro signs in to natively never move to Connect.
     if *app == ConnectorId::github() {
         Some(SourceKind::GithubLink)
     } else if overlays.is_overlaid(app) {
         Some(SourceKind::Native)
+    } else if macro_connect_enabled == MacroConnectEnabledFlag::On
+        && connect.surfaces(app).is_some()
+    {
+        Some(SourceKind::Connect)
     } else {
         None
     }

@@ -101,12 +101,14 @@ fn designated(
     connect: &ConnectSupport,
     app: &ConnectorId,
 ) -> Option<SourceKind> {
-    if macro_connect_enabled == MacroConnectEnabledFlag::On && connect.surfaces(app).is_some() {
-        Some(SourceKind::Connect)
-    } else if app.as_str() == "github" {
+    if app.as_str() == "github" {
         Some(SourceKind::GithubLink)
     } else if overlays().is_overlaid(app) {
         Some(SourceKind::Native)
+    } else if macro_connect_enabled == MacroConnectEnabledFlag::On
+        && connect.surfaces(app).is_some()
+    {
+        Some(SourceKind::Connect)
     } else {
         None
     }
@@ -257,7 +259,9 @@ proptest! {
             let held_through_connect = connections.iter().any(|input| {
                 input.source == SourceKind::Connect && input.key == ConnectorKey::App(app.clone())
             });
-            if connect.surfaces(&app).is_some() && !held_through_connect {
+            let counts_connect = designated(MacroConnectEnabledFlag::On, &connect, &app)
+                == Some(SourceKind::Connect);
+            if counts_connect && !held_through_connect {
                 prop_assert_eq!(resolution.mcp.status(&ConnectorKey::App(app)), Status::NotConnected);
             }
         }
