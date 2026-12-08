@@ -225,6 +225,8 @@ fragment SoupItemPatchFields on GraphqlSoupEntity {
 	}
 	... on GraphqlSoupInitiative {
         appearance
+		folderId
+		parentFolderId
 		metadata { ownerId createdAt updatedAt viewedAt }
 		viewerPermission {
 			__typename
@@ -275,6 +277,8 @@ fragment SoupItemPatchFields on GraphqlSoupEntity {
 		projectName: name
 		ownerId
 		parentId
+		initiativeId
+		appearance
 		createdAt
 		updatedAt
 		viewedAt

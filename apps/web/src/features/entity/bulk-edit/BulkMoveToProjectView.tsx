@@ -1,7 +1,10 @@
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { openFolderIds } from '@components/app/split-layout/open-folders';
+import { EntityIcon } from '@core/component/EntityIcon';
 import { toast } from '@core/component/Toast/Toast';
+import { enableProjectFolders } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -55,7 +58,14 @@ export const BulkMoveToProjectView = (props: {
 }) => {
   const id = createUniqueId();
   const userId = useUserId();
+  const projectFoldersFlag = useFeatureFlag(enableProjectFolders);
+  const projectFoldersEnabled = () =>
+    !projectFoldersFlag().loading && projectFoldersFlag().enabled;
   const folderList = createFolderList();
+  const visibleFolders = () =>
+    projectFoldersEnabled()
+      ? folderList.folders()
+      : folderList.folders().filter((folder) => !folder.initiativeId);
   const moveEntities = createMoveEntitiesToFolder('bulk_move');
   const [attachHotkeys] = useHotkeyDOMScope('bulk-move-to-project', true);
   let searchInput!: HTMLInputElement;
@@ -65,7 +75,7 @@ export const BulkMoveToProjectView = (props: {
 
   const destinations = createMemo(() =>
     folderDestinations({
-      folders: folderList.folders(),
+      folders: visibleFolders(),
       openFolderIds: openFolderIds(globalSplitManager()),
       userId: userId(),
       entities: props.entities,
@@ -195,7 +205,19 @@ export const BulkMoveToProjectView = (props: {
             >
               {(folder) => (
                 <>
-                  <FolderIcon class="size-4 shrink-0 text-ink-muted" />
+                  <Show
+                    when={folder().initiativeId}
+                    fallback={
+                      <FolderIcon class="size-4 shrink-0 text-ink-muted" />
+                    }
+                  >
+                    <EntityIcon
+                      targetType="initiative"
+                      appearance={folder().appearance}
+                      size="sm"
+                      class="shrink-0"
+                    />
+                  </Show>
                   <div class="flex min-w-0 flex-1 items-center gap-2 mobile:flex-col mobile:items-start mobile:gap-0.5">
                     <span class="min-w-0 max-w-full flex-1 truncate font-medium mobile:flex-none">
                       {folder().name}
