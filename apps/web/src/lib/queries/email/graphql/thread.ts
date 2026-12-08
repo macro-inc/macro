@@ -109,6 +109,13 @@ type ThreadIdentity = {
   kind: 'remote' | 'local' | 'unknown';
 };
 
+const STRUCTURAL_THREAD_ERROR_CODES: ReadonlySet<string> = new Set([
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'GONE',
+]);
+
 /**
  * How long an open thread waits for the cache to tell a local draft from a
  * server thread before reading it from the server. The lookup normally answers
@@ -255,8 +262,7 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
   const host = getGraphqlCacheHost();
   const [identity, setIdentity] = createSignal<ThreadIdentity>();
   const [returnedIdentity, setReturnedIdentity] = createSignal<{
-    requested: string;
-    queried: string;
+    generation: number;
     canonical: string;
   }>();
   let request = 0;
@@ -337,12 +343,35 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
   });
   const queryThreadId = () =>
     identity()?.requested === threadId() ? identity()!.canonical : threadId();
+  // Each route or canonical-ID change starts a new generation so returning to
+  // an earlier thread after another thread's errored response with data cannot
+  // retain the other thread's pages, while a same-ID policy change keeps them.
+  const queryTarget = createMemo<{
+    generation: number;
+    requested: string;
+    queried: string;
+  }>((previous) => {
+    const requested = threadId();
+    const queried = queryThreadId();
+    if (
+      previous &&
+      previous.requested === requested &&
+      previous.queried === queried
+    ) {
+      return previous;
+    }
+    return {
+      generation: (previous?.generation ?? 0) + 1,
+      requested,
+      queried,
+    };
+  });
   const resolvedThreadId = () => {
+    const target = queryTarget();
     const returned = returnedIdentity();
-    return returned?.requested === threadId() &&
-      returned.queried === queryThreadId()
+    return returned?.generation === target.generation
       ? returned.canonical
-      : queryThreadId();
+      : target.queried;
   };
   const query = createUrqlInfiniteQuery<
     EmailThreadPageQuery,
@@ -376,21 +405,36 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
       : undefined,
     // A late identity answer can change the policy without changing the
     // loaded thread. Keep its pages through that read, including offline
-    // failures, but never carry them to another route or canonical ID.
+    // failures, but never carry them across a route or canonical-ID change.
+    // `returnedIdentity` is read untracked so clean page-0 results do not
+    // re-run the options memo and re-select loaded pages; any query change
+    // already re-runs options through `queryTarget()` and `identity()`.
     keepPreviousData:
-      returnedIdentity()?.requested === threadId() &&
-      returnedIdentity()?.queried === queryThreadId(),
+      untrack(returnedIdentity)?.generation === queryTarget().generation,
     onResult: (result, { pageIndex }) => {
       const canonical = result.data?.user.emailThread?.id;
       const queried = result.operation.variables.threadId;
-      if (
-        pageIndex !== 0 ||
-        result.error ||
-        !canonical ||
-        queried !== untrack(queryThreadId)
-      )
+      const target = untrack(queryTarget);
+      if (pageIndex !== 0 || queried !== target.queried) return;
+      if (result.error || !canonical) {
+        const revoked = result.error
+          ? mapGraphqlThreadError(result.error).errors.some((entry) =>
+              STRUCTURAL_THREAD_ERROR_CODES.has(entry.code)
+            )
+          : result.data?.user.emailThread === null;
+        if (revoked) {
+          setReturnedIdentity((previous) =>
+            previous?.generation === target.generation ? undefined : previous
+          );
+        }
         return;
-      setReturnedIdentity({ requested: untrack(threadId), queried, canonical });
+      }
+      setReturnedIdentity((previous) =>
+        previous?.generation === target.generation &&
+        previous.canonical === canonical
+          ? previous
+          : { generation: target.generation, canonical }
+      );
     },
     select: ({ pages, pageParams }) => {
       const mapped = {

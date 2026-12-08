@@ -32,10 +32,12 @@ An offline replacement read then failed with no data left to render.
 
 ## Fix
 
-Retain previous pages only when the last successful response matches both
-the requested route and queried canonical ID. Route and identity changes
-still clear data. Typed access and missing-thread errors remain exposed to
-the existing load gate, which prioritizes them over retained content.
+Retain previous pages only when the last successful response matches the
+current route and canonical-ID generation. Navigating away or changing
+canonical ID starts a new generation and clears data, even if an intermediate
+thread returned mappable data with an error. Typed access and missing-thread
+errors remain exposed to the existing load gate, which prioritizes them over
+retained content.
 
 ## How it was found
 
@@ -47,6 +49,8 @@ resolution until after going offline reproduced the same unmount locally.
 A regression loads two pages while identity is held, releases that lookup,
 and then fails the replacement read. It checks retained pages and transport,
 access-denial, and missing-thread errors. All three cases fail without the fix.
+A second regression checks an A-to-B-to-A route reuse where B returns mappable
+data alongside a GraphQL error and fails before the fix.
 Existing navigation coverage verifies that another thread clears prior data.
 The controlled browser case passed ten runs across both providers; a typed
 access denial still removed the composer and showed the access-error view.
