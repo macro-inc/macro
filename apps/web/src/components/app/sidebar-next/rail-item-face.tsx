@@ -6,13 +6,16 @@ import { useSidebarPrefs } from './use-sidebar-prefs';
  * label while the rail is expanded. The square sits at the button's left edge
  * in both states, so expanding only adds text beside each icon and never moves
  * it. Overlays (unread dots, badges) position against the square.
+ *
+ * The negative margin cancels the button's 1px border, so the square starts at
+ * the button's outer edge whether the button centres it or starts it left.
  */
 export function RailItemFace(props: { label: string; children: JSX.Element }) {
   const { railExpanded } = useSidebarPrefs();
 
   return (
     <>
-      <span class="pointer-events-none relative flex size-10 shrink-0 items-center justify-center">
+      <span class="pointer-events-none relative -mx-px flex size-10 shrink-0 items-center justify-center">
         {props.children}
       </span>
       <Show when={railExpanded()}>
