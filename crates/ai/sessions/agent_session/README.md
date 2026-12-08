@@ -5,18 +5,35 @@ The live writer commits each changed state with its log frame under the session'
 ownership fence. Streamed tokens do not trigger repeated projection writes.
 
 Apply migrations before deploying the writer. For sessions created before the
-projection existed, run the bounded backfill against the intended MacroDB:
+projection existed, preview a bounded batch on the intended deployment:
 
 ```bash
-cargo build -p agent_session_cli --bin backfill_turn_states
-target/debug/backfill_turn_states --database-url "$DATABASE_URL" --limit 100
+cargo run -p agent_session_cli --bin backfill_turn_states -- --env dev --limit 100
 ```
 
-Repeat the second command until it reports `examined=0`. Each invocation folds
-at most 100 session histories. It uses the same fold as the live writer and
-initializes only missing projections, checking the latest log cursor while
-holding the session lock. A concurrent append or projection causes that session
-to be skipped; rerunning is safe. It does not change logs or session timestamps.
+Choose `--env dev` or `--env prod` explicitly. Use AWS credentials authorized
+to read that deployment's `macro-db-dev` or `macro-db-prod` secret. The CLI
+verifies the selected RDS primary's certificate and hostname with the
+embedded us-east-1 CA bundle. Unset `DATABASE_URL`, uppercase `PG*` variables,
+`LOCAL_AWS_URL`, `AWS_ENDPOINT_URL*`, and `LOG_SENSITIVE_BODIES` before running it.
+
+The default read-only preview reports `pending`, the number of sessions with
+missing projections in the selected batch. Add `--execute` to initialize those
+projections and type `yes` when the CLI displays the action, environment, and
+database on stderr. For unattended writes, pass both `--execute` and `--yes`.
+Repeat the write command until it reports `examined=0`.
+
+Each write pass folds up to `--limit` session histories (100 by default) and
+reports `examined` and `projected`. It initializes only missing projections
+whose log cursor is still current under the session lock. A concurrent append
+or projection skips that session. Reruns are safe and preserve logs and
+session timestamps.
+
+Use `--json` for one newline-terminated stdout document with either
+`{"mode":"dry-run","pending":0}` or
+`{"mode":"execute","examined":0,"projected":0}`. Progress and prompts go to
+stderr. Exit codes are 0 for success or help, 1 for an operational failure,
+2 for an argument error, and 3 for a refused invocation.
 
 ## Runtime working branches
 
