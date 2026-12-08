@@ -18,7 +18,10 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`email_api_client`](email_api_client/AGENTS.md) | Provider-neutral email contracts and the Gmail and Outlook adapters. |
 | [`email_api_client/core`](email_api_client/core/AGENTS.md) (package `email_api_client_core`) | Part of the Email feature: the provider-neutral half of email provider integrations. |
 | [`email_api_client/outbound`](email_api_client/outbound/AGENTS.md) (package `email_api_client_outbound`) | Part of the Email feature: the Gmail and Outlook (Microsoft Graph) adapters for the ports in `crates/email/email_api_client/core`, and the Redis admission gate every … |
-| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads, contacts, labels, links, attachments, sync tokens, CRM cleanup and backfill — plus … |
+| [`email_contacts`](email_contacts/AGENTS.md) | Part of the Email feature: the `email_contacts` and `email_message_recipients` tables — the contacts a message names, the provider's contact sync, and the contact … |
+| [`email_contacts/core`](email_contacts/core/) (package `email_contacts_core`) | Part of `email_contacts`: contact normalization, dedupe and read policy behind its ports. No I/O. |
+| [`email_contacts/outbound`](email_contacts/outbound/) (package `email_contacts_outbound`) | Part of `email_contacts`: the Postgres statements behind the core's ports and the contact reads. |
+| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads, labels, links, attachments, sync tokens and backfill — plus … |
 | [`email_reply_writer`](email_reply_writer/AGENTS.md) | Part of Email: writes Mail's Draft reply with a model, hosted by the agent harness (plan check, metering). |
 | [`email_reply_writer/core`](email_reply_writer/core/) (package `email_reply_writer_core`) | Part of `email_reply_writer`: the writer service, model choice and prompt. No I/O. |
 | [`email_reply_writer/inbound`](email_reply_writer/inbound/) (package `email_reply_writer_inbound`) | Part of `email_reply_writer`: the internal `POST /email_reply/draft` route. |

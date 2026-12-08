@@ -39,12 +39,12 @@ impl BackfillRepository for PgBackfillWorker {
         .map_err(Into::into)
     }
     async fn has_contact_messages(&self, link: Uuid, email: &str) -> Result<bool, Self::Err> {
-        email_db_client::contacts::get::link_has_any_message_with(&self.jobs.0, link, email)
+        email_contacts_outbound::get::link_has_any_message_with(&self.jobs.0, link, email)
             .await
             .map_err(Into::into)
     }
     async fn sent_contacts(&self, link: Uuid) -> Result<Vec<CrmContactRecipient>, Self::Err> {
-        email_db_client::contacts::get::fetch_sent_message_recipient_contacts_by_link(
+        email_contacts_outbound::get::fetch_sent_message_recipient_contacts_by_link(
             &self.jobs.0,
             link,
         )
@@ -52,7 +52,7 @@ impl BackfillRepository for PgBackfillWorker {
         .map_err(Into::into)
     }
     async fn received_contacts(&self, link: Uuid) -> Result<Vec<CrmContactRecipient>, Self::Err> {
-        email_db_client::contacts::get::fetch_received_sender_contacts_by_link(&self.jobs.0, link)
+        email_contacts_outbound::get::fetch_received_sender_contacts_by_link(&self.jobs.0, link)
             .await
             .map_err(Into::into)
     }

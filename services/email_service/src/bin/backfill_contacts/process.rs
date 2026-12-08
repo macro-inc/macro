@@ -14,7 +14,7 @@ pub async fn process_macro_id(
         .await?
         .unwrap();
     let contact_emails =
-        email_db_client::contacts::get::fetch_contacts_emails_by_link_id(db_pool, link.id).await?;
+        email_contacts_outbound::get::fetch_contacts_emails_by_link_id(db_pool, link.id).await?;
     println!(
         "Found {} contacts to process for {}.",
         contact_emails.len(),

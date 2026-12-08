@@ -148,9 +148,15 @@ impl BackfillFollowupRepository for PgBackfillWorker {
         &self,
         messages: &[Uuid],
     ) -> anyhow::Result<InboxSyncAttachmentRecipients> {
-        email_db_client::contacts::get::fetch_db_recipients_in_bulk(&self.jobs.0, messages).await
+        Ok(
+            email_contacts_outbound::get::fetch_db_recipients_in_bulk(&self.jobs.0, messages)
+                .await?,
+        )
     }
     async fn contact_emails(&self, link: Uuid) -> anyhow::Result<Vec<String>> {
-        email_db_client::contacts::get::fetch_contacts_emails_by_link_id(&self.jobs.0, link).await
+        Ok(
+            email_contacts_outbound::get::fetch_contacts_emails_by_link_id(&self.jobs.0, link)
+                .await?,
+        )
     }
 }

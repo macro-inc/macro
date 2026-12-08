@@ -304,11 +304,15 @@ async fn process_and_store_contacts<B: MacroEventBroker>(
         }
     }
     let contacts = deduplicated_contacts;
+    let db_contacts: Vec<_> = contacts
+        .iter()
+        .map(email_db_client::parse::service_to_db::map_new_contact_to_db)
+        .collect();
 
     let db_start = Instant::now();
     // Insert the processed contacts into the database without sfs_urls
     let (_rows_affected, changed_contact_ids) =
-        email_db_client::contacts::upsert_sync::upsert_contacts(db, &contacts)
+        email_contacts_outbound::upsert_sync::upsert_contacts(db, &db_contacts)
             .await
             .map_err(|e| {
                 let error_message = "Unable to upsert contacts into DB";

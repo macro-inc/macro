@@ -115,6 +115,13 @@ impl EmailSearchSource for NoThreads {
     async fn inbox_labels(&self, _: &[Uuid]) -> Result<Vec<String>, Report> {
         unreachable!()
     }
+
+    async fn thread_senders(
+        &self,
+        _: &[Uuid],
+    ) -> Result<email_contacts_core::reads::ThreadContactsMap, Report> {
+        unreachable!()
+    }
 }
 
 /// Only the included sources read their facts, and the channel messages

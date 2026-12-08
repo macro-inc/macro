@@ -8,6 +8,7 @@ version = "0.1.0"
 anyhow = { workspace = true }
 chrono = { workspace = true }
 doppleganger = { workspace = true }
+email_contacts_outbound = { workspace = true }
 email_utils = { workspace = true }
 futures = { workspace = true }
 item_filters = { workspace = true }

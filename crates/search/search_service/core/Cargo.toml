@@ -15,6 +15,7 @@ anyhow = { workspace = true }
 async-trait = { workspace = true }
 crm_core = { workspace = true, default-features = false, features = ["search"] }
 chrono = { workspace = true }
+email_contacts_core = { workspace = true }
 entity_access_core = { workspace = true, default-features = false  }
 futures = { workspace = true }
 item_filters = { workspace = true, default-features = false }

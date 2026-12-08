@@ -94,8 +94,7 @@ pub async fn ensure_colleague_dms(db: &PgPool, link: &Link) {
         return;
     }
     let emails =
-        match email_db_client::contacts::get::fetch_address_book_emails_by_link_id(db, link.id)
-            .await
+        match email_contacts_outbound::get::fetch_address_book_emails_by_link_id(db, link.id).await
         {
             Ok(emails) => emails,
             Err(error) => {
@@ -114,7 +113,7 @@ pub async fn ensure_top_contact_dms(db: &PgPool, link: &Link) {
     if !link.is_primary {
         return;
     }
-    let emails = match email_db_client::contacts::get::fetch_top_sent_contact_emails_by_link_id(
+    let emails = match email_contacts_outbound::get::fetch_top_sent_contact_emails_by_link_id(
         db,
         link.id,
         MAX_TOP_CONTACT_DMS,

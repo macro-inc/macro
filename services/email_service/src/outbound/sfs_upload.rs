@@ -39,9 +39,11 @@ pub struct PgSfsPhotoContacts(pub PgPool);
 
 impl SfsPhotoContacts for PgSfsPhotoContacts {
     async fn upsert(&self, contact: Contact) -> anyhow::Result<()> {
-        email_db_client::contacts::upsert_sync::upsert_contacts(&self.0, &[contact])
+        let contact = email_db_client::parse::service_to_db::map_new_contact_to_db(&contact);
+        email_contacts_outbound::upsert_sync::upsert_contacts(&self.0, &[contact])
             .await
             .map(|_| ())
+            .map_err(Into::into)
     }
 
     async fn link(&self, link_id: Uuid) -> anyhow::Result<Option<Link>> {

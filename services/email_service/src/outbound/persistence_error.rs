@@ -14,6 +14,14 @@ impl std::fmt::Debug for InboxPersistenceError {
     }
 }
 
+/// A statement error from a store that returns `sqlx` errors, wrapped as the
+/// legacy stores wrap theirs so its cause chain still holds the `sqlx::Error`.
+impl From<sqlx::Error> for InboxPersistenceError {
+    fn from(error: sqlx::Error) -> Self {
+        Self(anyhow::Error::from(error))
+    }
+}
+
 impl InboxPersistenceError {
     pub fn into_inner(self) -> anyhow::Error {
         self.0

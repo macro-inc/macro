@@ -149,6 +149,13 @@ impl EmailSearchSource for Source {
     async fn inbox_labels(&self, _: &[Uuid]) -> Result<Vec<String>, Report> {
         Ok(self.labels.clone())
     }
+
+    async fn thread_senders(
+        &self,
+        _: &[Uuid],
+    ) -> Result<email_contacts_core::reads::ThreadContactsMap, Report> {
+        unreachable!()
+    }
 }
 
 fn viewer() -> MacroUserId<Lowercase<'static>> {

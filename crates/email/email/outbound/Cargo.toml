@@ -28,6 +28,7 @@ doppleganger = { workspace = true, features = ["chrono", "uuid"] }
 either = { workspace = true }
 email_api_client_core = { workspace = true, optional = true  }
 email_core = { workspace = true, default-features = false  }
+email_contacts_outbound = { workspace = true }
 email_db_client = { workspace = true }
 email_types = { workspace = true }
 email_utils = { workspace = true }

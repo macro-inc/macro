@@ -1,5 +1,5 @@
+use crate::labels;
 use crate::parse::db_to_service;
-use crate::{contacts, labels};
 
 use chrono::{DateTime, Utc};
 use email_types::db;
@@ -48,10 +48,11 @@ pub async fn get_parsed_search_message_by_id(
 
     let message_ids: Vec<Uuid> = vec![db_message.id];
 
-    let senders_map = contacts::get::get_senders_contacts_map(&mut *conn, &message_ids).await?;
+    let senders_map =
+        email_contacts_outbound::get::get_senders_contacts_map(&mut *conn, &message_ids).await?;
 
     let recipients_map =
-        contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
+        email_contacts_outbound::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
 
     let labels_map = labels::get::fetch_message_labels_in_bulk(&mut *conn, &message_ids).await?;
     let excluded = fetch_excluded_from_search(&mut *conn, &message_ids).await?;
@@ -128,9 +129,10 @@ pub async fn get_parsed_search_messages_by_thread_ids(
 
     let message_ids: Vec<Uuid> = db_messages.iter().map(|m| m.id).collect();
 
-    let senders_map = contacts::get::get_senders_contacts_map(&mut *conn, &message_ids).await?;
+    let senders_map =
+        email_contacts_outbound::get::get_senders_contacts_map(&mut *conn, &message_ids).await?;
     let recipients_map =
-        contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
+        email_contacts_outbound::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
     let labels_map = labels::get::fetch_message_labels_in_bulk(&mut *conn, &message_ids).await?;
     let excluded = fetch_excluded_from_search(&mut *conn, &message_ids).await?;
 
@@ -265,9 +267,11 @@ pub async fn get_parsed_search_messages_page_by_thread_id(
 
     let message_ids: Vec<Uuid> = db_messages.iter().map(|m| m.id).collect();
 
-    let senders_map = contacts::get::get_senders_contacts_map(&mut *tx, &message_ids).await?;
+    let senders_map =
+        email_contacts_outbound::get::get_senders_contacts_map(&mut *tx, &message_ids).await?;
 
-    let recipients_map = contacts::get::fetch_db_recipients_in_bulk(&mut *tx, &message_ids).await?;
+    let recipients_map =
+        email_contacts_outbound::get::fetch_db_recipients_in_bulk(&mut *tx, &message_ids).await?;
 
     let labels_map = labels::get::fetch_message_labels_in_bulk(&mut *tx, &message_ids).await?;
     let excluded = fetch_excluded_from_search(&mut *tx, &message_ids).await?;

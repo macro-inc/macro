@@ -77,7 +77,7 @@ async fn frozen_envelope_and_each_recipient_read_use_the_same_order(pool: Pool<P
     .execute(&mut *tx)
     .await
     .unwrap();
-    let single = email_db_client::contacts::get::fetch_db_recipients(&mut *tx, message)
+    let single = email_contacts_outbound::get::fetch_db_recipients(&mut *tx, message)
         .await
         .unwrap();
     assert_eq!(
@@ -87,7 +87,7 @@ async fn frozen_envelope_and_each_recipient_read_use_the_same_order(pool: Pool<P
             .collect::<Vec<_>>(),
         [Some("first@example.com"), Some("second@example.com")]
     );
-    let bulk = email_db_client::contacts::get::fetch_db_recipients_in_bulk(&mut *tx, &[message])
+    let bulk = email_contacts_outbound::get::fetch_db_recipients_in_bulk(&mut *tx, &[message])
         .await
         .unwrap();
     assert_eq!(

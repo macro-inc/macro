@@ -160,6 +160,13 @@ impl EmailSearchSource for Unread {
     async fn inbox_labels(&self, _: &[Uuid]) -> Result<Vec<String>, Report> {
         unreachable!()
     }
+
+    async fn thread_senders(
+        &self,
+        _: &[Uuid],
+    ) -> Result<email_contacts_core::reads::ThreadContactsMap, Report> {
+        unreachable!()
+    }
 }
 
 impl AgentSessionSearchSource for Unread {

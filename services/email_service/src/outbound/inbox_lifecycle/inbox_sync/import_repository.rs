@@ -160,7 +160,7 @@ impl InboxSyncAttachmentStore for PgInboxSync {
         &self,
         messages: &[Uuid],
     ) -> Result<InboxSyncAttachmentRecipients, Self::Err> {
-        email_db_client::contacts::get::fetch_db_recipients_in_bulk(&self.0, messages)
+        email_contacts_outbound::get::fetch_db_recipients_in_bulk(&self.0, messages)
             .await
             .map_err(Into::into)
     }
@@ -175,9 +175,17 @@ impl InboxSyncNotificationFacts for PgInboxSync {
         &self,
         messages: &[Uuid],
     ) -> Result<HashMap<Uuid, service::address::ContactInfo>, Self::Err> {
-        email_db_client::contacts::get::fetch_sender_contact_info(&self.0, messages)
-            .await
-            .map_err(Into::into)
+        let contacts =
+            email_contacts_outbound::get::fetch_sender_contacts_by_message_ids(&self.0, messages)
+                .await?;
+        Ok(contacts
+            .into_iter()
+            .filter_map(|contact| {
+                let id = contact.id;
+                email_db_client::parse::db_to_service::map_db_contact_to_service(Some(contact))
+                    .map(|info| (id, info))
+            })
+            .collect())
     }
     async fn primaries(&self, owner: &str, link: Uuid) -> Result<Vec<String>, Self::Err> {
         macro_db_client::macro_user_links::get_primaries_for_link(&self.0, owner, link)

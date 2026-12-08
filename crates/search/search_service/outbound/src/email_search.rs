@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use email_contacts_outbound::get::ThreadContactsMap;
 use email_db_client::threads::search_filters::{
     ThreadAttachmentKind, ThreadStateFilter, calendar_thread_ids, draft_thread_ids,
     sent_thread_ids, thread_ids_matching_states,
@@ -212,5 +213,11 @@ impl EmailSearchSource for EmailSearchPgSource {
             names.extend(labels.into_iter().filter_map(|label| label.name));
         }
         Ok(names)
+    }
+
+    async fn thread_senders(&self, thread_ids: &[Uuid]) -> Result<ThreadContactsMap, Report> {
+        email_contacts_outbound::get::fetch_contacts_by_thread_ids(&self.db, thread_ids)
+            .await
+            .map_err(|error| rootcause::report!("{error:#}"))
     }
 }

@@ -8,6 +8,7 @@
 //! resolve them by, so those are checked against the threads of each page of
 //! hits.
 
+use email_contacts_core::reads::ThreadContactsMap;
 use item_filters::ast::email::AttachmentKind;
 use item_filters::{EmailFilters, EmailSearchView, NotificationState, SharedEmailFilter};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
@@ -311,6 +312,12 @@ pub trait EmailSearchSource {
         &self,
         link_ids: &[Uuid],
     ) -> impl Future<Output = Result<Vec<String>, Report>> + Send;
+
+    /// Each thread's distinct senders as `(email, name)`, oldest message first.
+    fn thread_senders(
+        &self,
+        thread_ids: &[Uuid],
+    ) -> impl Future<Output = Result<ThreadContactsMap, Report>> + Send;
 }
 
 pub struct EmailSearchService<S>(pub S);

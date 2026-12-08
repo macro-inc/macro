@@ -37,7 +37,7 @@ impl InboxSyncDeleteTransaction for PgInboxSyncTransaction {
         &mut self,
         message_id: Uuid,
     ) -> Result<Vec<(db::contact::Contact, db::address::EmailRecipientType)>, Self::Err> {
-        email_db_client::contacts::get::fetch_db_recipients(&mut *self.0, message_id)
+        email_contacts_outbound::get::fetch_db_recipients(&mut *self.0, message_id)
             .await
             .map_err(Into::into)
     }
@@ -46,7 +46,7 @@ impl InboxSyncDeleteTransaction for PgInboxSyncTransaction {
         &mut self,
         message_id: Uuid,
     ) -> Result<Option<db::contact::Contact>, Self::Err> {
-        email_db_client::contacts::get::get_sender_by_message_id(&mut *self.0, message_id)
+        email_contacts_outbound::get::get_sender_by_message_id(&mut *self.0, message_id)
             .await
             .map_err(Into::into)
     }
@@ -76,14 +76,18 @@ impl InboxSyncDeleteTransaction for PgInboxSyncTransaction {
         link_id: Uuid,
         emails: Vec<String>,
     ) -> Result<(), ProcessingError> {
-        email_db_client::crm_cleanup::candidates::insert_candidates(&mut *self.0, link_id, &emails)
-            .await
-            .map_err(|e| {
-                ProcessingError::Retryable(DetailedError {
-                    reason: FailureReason::DatabaseQueryFailed,
-                    source: e.context("Failed to insert crm cleanup candidates"),
-                })
-            })?;
+        email_outbound::crm_cleanup_pg::candidates::insert_candidates(
+            &mut *self.0,
+            link_id,
+            &emails,
+        )
+        .await
+        .map_err(|e| {
+            ProcessingError::Retryable(DetailedError {
+                reason: FailureReason::DatabaseQueryFailed,
+                source: e.context("Failed to insert crm cleanup candidates"),
+            })
+        })?;
 
         Ok(())
     }

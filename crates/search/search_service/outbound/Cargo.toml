@@ -11,6 +11,7 @@ async-trait = { workspace = true }
 calendar_events_core = { workspace = true, default-features = false }
 contacts_core = { workspace = true }
 crm_core = { workspace = true, default-features = false, features = ["search"] }
+email_contacts_outbound = { workspace = true }
 email_db_client = { workspace = true }
 entity_access_core = { workspace = true, default-features = false  }
 entity_access_outbound = { workspace = true, default-features = true }

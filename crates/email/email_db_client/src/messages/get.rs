@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use crate::labels::get;
 use crate::parse::db_to_service;
 use crate::parse::db_to_service::map_attachmentless_db_message_to_service;
-use crate::{attachments, contacts, labels, messages};
+use crate::{attachments, labels, messages};
 
 use email_types::email::db;
 use email_types::email::service::message::Message;
@@ -219,10 +219,11 @@ pub async fn fetch_messages_metadata(
 
     let message_ids: Vec<Uuid> = db_messages.iter().map(|m| m.id).collect();
 
-    let senders_map = contacts::get::get_senders_contacts_map(&mut *conn, &message_ids).await?;
+    let senders_map =
+        email_contacts_outbound::get::get_senders_contacts_map(&mut *conn, &message_ids).await?;
 
     let recipients_map =
-        contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
+        email_contacts_outbound::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
 
     let labels_map = get::fetch_message_labels_in_bulk(&mut *conn, &message_ids).await?;
 
@@ -417,8 +418,8 @@ pub async fn get_message_to_send(
 
     // fetch data from each table concurrently
     let (sender_res, recipients_res) = tokio::try_join!(
-        async { contacts::get::get_sender_by_message_id(pool, message_id).await },
-        contacts::get::fetch_db_recipients(pool, db_message.id)
+        async { email_contacts_outbound::get::get_sender_by_message_id(pool, message_id).await },
+        email_contacts_outbound::get::fetch_db_recipients(pool, db_message.id)
     )?;
 
     // db message will always have sender id
@@ -501,8 +502,16 @@ pub async fn convert_db_messages_to_service_concurrent(
         draft_attachments_map,
         forwarded_attachments_map,
     ) = tokio::try_join!(
-        contacts::get::fetch_senders_by_message_ids(pool, &message_ids),
-        contacts::get::fetch_db_recipients_in_bulk(pool, &message_ids),
+        async {
+            email_contacts_outbound::get::fetch_senders_by_message_ids(pool, &message_ids)
+                .await
+                .map_err(anyhow::Error::from)
+        },
+        async {
+            email_contacts_outbound::get::fetch_db_recipients_in_bulk(pool, &message_ids)
+                .await
+                .map_err(anyhow::Error::from)
+        },
         messages::scheduled::get::fetch_scheduled_messages_in_bulk(pool, &message_ids),
         labels::get::fetch_message_labels_in_bulk(pool, &message_ids),
         attachments::provider::fetch_db_attachments_in_bulk(pool, &message_ids_with_attachments),

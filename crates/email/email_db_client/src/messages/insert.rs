@@ -4,7 +4,7 @@ pub(crate) mod test;
 use crate::attachments::provider;
 use crate::messages::replying_to_id;
 use crate::parse::service_to_db::addresses_from_message;
-use crate::{contacts, labels, messages, parse, threads};
+use crate::{labels, messages, parse, threads};
 
 use email_types::email::db::address::UpsertedRecipients;
 use email_types::email::service::label::system_labels;
@@ -55,7 +55,12 @@ pub async fn insert_message_with_tx(
     )
     .await?;
 
-    contacts::upsert_message::upsert_message_recipients(tx, message_db_id, &recipents).await?;
+    email_contacts_outbound::upsert_message::upsert_message_recipients(
+        tx,
+        message_db_id,
+        &recipents,
+    )
+    .await?;
 
     // Also when Gmail reports no labels, so a re-sync removes the stored ones.
     let provider_label_ids: Vec<String> = message
@@ -281,12 +286,13 @@ impl<U: Fn(&anyhow::Error) -> bool> BackfillMessageWriter<'_, U> {
     ) -> anyhow::Result<Vec<Option<UpsertedRecipients>>> {
         let mut recipients = Vec::with_capacity(messages.len());
         for (index, message) in messages.iter().enumerate() {
-            match contacts::upsert_message::parse_and_upsert_message_contacts(
+            match email_contacts_outbound::upsert_message::parse_and_upsert_message_contacts(
                 self.pool,
                 self.link_id,
                 addresses_from_message(message),
             )
             .await
+            .map_err(anyhow::Error::from)
             {
                 Ok(upserted) => recipients.push(Some(upserted)),
                 Err(error) if (self.is_unstorable)(&error) => {
@@ -426,9 +432,10 @@ async fn insert_message_in_tx(
     // across messages, so inserting them in the txn can cause deadlocks.
     let addresses = addresses_from_message(message);
 
-    let recipients =
-        contacts::upsert_message::parse_and_upsert_message_contacts(pool, link_id, addresses)
-            .await?;
+    let recipients = email_contacts_outbound::upsert_message::parse_and_upsert_message_contacts(
+        pool, link_id, addresses,
+    )
+    .await?;
 
     let mut tx = pool.begin().await?;
 

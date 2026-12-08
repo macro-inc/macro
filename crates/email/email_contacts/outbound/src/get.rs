@@ -1,28 +1,25 @@
+//! Contact and recipient reads. Each statement runs on the pool or
+//! connection the caller passes; what the read keeps of its rows is
+//! [`email_contacts_core::reads`].
+
 #[cfg(test)]
 mod test;
 
-use crate::parse::db_to_service::map_db_contact_to_service;
 use chrono::{DateTime, Utc};
+use email_contacts_core::reads::{self, ThreadSender};
+pub use email_contacts_core::reads::{CrmContactRange, ThreadContactsMap};
+use email_types::db;
 use email_types::service::address;
-use email_types::{db, service};
-use email_utils::{dedupe_emails, is_generic_email};
 use sqlx::PgPool;
 use sqlx::types::Uuid;
 use std::collections::{HashMap, HashSet};
-
-pub type ThreadContactsMap = HashMap<Uuid, Vec<(String, Option<String>)>>;
-
-/// `(email, name, first_at, last_at)` for a contact's known activity
-/// range on a link — what the `populate_crm_for_user` historical seed
-/// turns into CRM population requests.
-pub type CrmContactRange = (String, Option<String>, DateTime<Utc>, DateTime<Utc>);
 
 /// fetch message sender from db
 #[tracing::instrument(skip(executor), err)]
 pub async fn get_sender_by_message_id<'e, E>(
     executor: E,
     message_id: Uuid,
-) -> anyhow::Result<Option<db::contact::Contact>>
+) -> Result<Option<db::contact::Contact>, sqlx::Error>
 where
     E: sqlx::Executor<'e, Database = sqlx::Postgres>,
 {
@@ -51,11 +48,12 @@ where
     Ok(result)
 }
 
+/// The sender contacts of `message_ids`, keyed by contact id.
 #[tracing::instrument(skip(executor), err)]
 pub async fn get_senders_contacts_map<'e, E>(
     executor: E,
     message_ids: &[Uuid],
-) -> anyhow::Result<HashMap<Uuid, db::contact::Contact>>
+) -> Result<HashMap<Uuid, db::contact::Contact>, sqlx::Error>
 where
     E: sqlx::Executor<'e, Database = sqlx::Postgres>,
 {
@@ -96,7 +94,7 @@ struct RecipientQueryResult {
 pub async fn fetch_sent_message_recipient_contacts_by_link(
     pool: &PgPool,
     link_id: Uuid,
-) -> anyhow::Result<Vec<CrmContactRange>> {
+) -> Result<Vec<CrmContactRange>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"
         SELECT
@@ -140,7 +138,7 @@ pub async fn fetch_sent_message_recipient_contacts_by_link(
 pub async fn fetch_received_sender_contacts_by_link(
     pool: &PgPool,
     link_id: Uuid,
-) -> anyhow::Result<Vec<CrmContactRange>> {
+) -> Result<Vec<CrmContactRange>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"
         SELECT
@@ -184,7 +182,7 @@ pub async fn link_has_any_message_with(
     pool: &PgPool,
     link_id: Uuid,
     email: &str,
-) -> anyhow::Result<bool> {
+) -> Result<bool, sqlx::Error> {
     let normalized = email.to_ascii_lowercase();
     sqlx::query_scalar!(
         r#"
@@ -215,7 +213,6 @@ pub async fn link_has_any_message_with(
     )
     .fetch_one(pool)
     .await
-    .map_err(Into::into)
 }
 
 /// fetch recipients (to, cc, bcc) from db
@@ -223,7 +220,7 @@ pub async fn link_has_any_message_with(
 pub async fn fetch_db_recipients<'e, E>(
     executor: E,
     message_db_id: Uuid,
-) -> anyhow::Result<Vec<(db::contact::Contact, db::address::EmailRecipientType)>>
+) -> Result<Vec<(db::contact::Contact, db::address::EmailRecipientType)>, sqlx::Error>
 where
     E: sqlx::Executor<'e, Database = sqlx::Postgres>,
 {
@@ -266,7 +263,6 @@ where
     })
     .fetch_all(executor)
     .await
-    .map_err(Into::into)
 }
 
 /// Fetches all recipients for a given list of message IDs in a single query
@@ -274,7 +270,7 @@ where
 pub async fn fetch_db_recipients_in_bulk<'e, E>(
     executor: E,
     message_ids: &[Uuid],
-) -> anyhow::Result<HashMap<Uuid, Vec<(db::contact::Contact, db::address::EmailRecipientType)>>>
+) -> Result<HashMap<Uuid, Vec<(db::contact::Contact, db::address::EmailRecipientType)>>, sqlx::Error>
 where
     E: sqlx::Executor<'e, Database = sqlx::Postgres>,
 {
@@ -330,72 +326,12 @@ where
     Ok(recipients_map)
 }
 
-/// Fetch UUID for a given email address
-#[tracing::instrument(skip(pool, email_address), err)]
-pub async fn fetch_id_by_email(
-    pool: &mut sqlx::PgConnection,
-    link_id: Uuid,
-    email_address: &str,
-) -> anyhow::Result<Option<Uuid>> {
-    sqlx::query_scalar!(
-        r#"
-        SELECT id
-        FROM email_contacts
-        WHERE LOWER(email_address) = LOWER($1) AND link_id = $2
-        "#,
-        email_address,
-        link_id
-    )
-    .fetch_optional(pool)
-    .await
-    .map_err(Into::into)
-}
-
-/// Fetch contact for a given email address
-#[tracing::instrument(skip(pool, email_address), err)]
-pub async fn fetch_contact_by_email(
-    pool: &PgPool,
-    link_id: Uuid,
-    email_address: &str,
-) -> anyhow::Result<Option<service::address::ContactInfo>> {
-    let contact = sqlx::query_as!(
-        db::contact::Contact,
-        r#"
-        SELECT id, link_id, email_address, name, original_photo_url, sfs_photo_url, created_at, updated_at
-        FROM email_contacts
-        WHERE LOWER(email_address) = LOWER($1) AND link_id = $2
-        "#,
-        email_address,
-        link_id
-    )
-        .fetch_optional(pool)
-        .await?;
-
-    Ok(contact.and_then(|c| map_db_contact_to_service(Some(c))))
-}
-
-#[tracing::instrument(skip(pool), err)]
-pub async fn fetch_sender_contact_info(
-    pool: &PgPool,
-    message_ids: &[Uuid],
-) -> anyhow::Result<HashMap<Uuid, address::ContactInfo>> {
-    let db_contacts = fetch_sender_contacts_by_message_ids(pool, message_ids).await?;
-
-    let mut result = HashMap::with_capacity(db_contacts.len());
-    for addr in db_contacts {
-        let id = addr.id;
-        let contact_info = map_db_contact_to_service(Some(addr));
-        result.insert(id, contact_info.unwrap()); // always exists since we are wrapping arg in option above
-    }
-
-    Ok(result)
-}
-
+/// The distinct sender contacts of `message_ids`.
 #[tracing::instrument(skip(executor), err)]
 pub async fn fetch_sender_contacts_by_message_ids<'e, E>(
     executor: E,
     message_ids: &[Uuid],
-) -> anyhow::Result<Vec<db::contact::Contact>>
+) -> Result<Vec<db::contact::Contact>, sqlx::Error>
 where
     E: sqlx::Executor<'e, Database = sqlx::Postgres>,
 {
@@ -429,7 +365,6 @@ where
     )
     .fetch_all(executor)
     .await
-    .map_err(Into::into)
 }
 
 /// Fetches sender contacts for multiple messages and returns a map keyed by message_id
@@ -437,7 +372,7 @@ where
 pub async fn fetch_senders_by_message_ids<'e, E>(
     executor: E,
     message_ids: &[Uuid],
-) -> anyhow::Result<HashMap<Uuid, db::contact::Contact>>
+) -> Result<HashMap<Uuid, db::contact::Contact>, sqlx::Error>
 where
     E: sqlx::Executor<'e, Database = sqlx::Postgres>,
 {
@@ -505,19 +440,13 @@ where
 pub async fn fetch_contacts_by_thread_ids(
     pool: &PgPool,
     thread_ids: &[Uuid],
-) -> anyhow::Result<ThreadContactsMap> {
+) -> Result<ThreadContactsMap, sqlx::Error> {
     if thread_ids.is_empty() {
         return Ok(HashMap::new());
     }
 
-    struct Row {
-        thread_id: Uuid,
-        email_address: String,
-        name: Option<String>,
-    }
-
     let rows = sqlx::query_as!(
-        Row,
+        ThreadSender,
         r#"
         SELECT
             m.thread_id,
@@ -533,18 +462,7 @@ pub async fn fetch_contacts_by_thread_ids(
     .fetch_all(pool)
     .await?;
 
-    let mut result: ThreadContactsMap = HashMap::new();
-    for row in rows {
-        let contacts = result.entry(row.thread_id).or_default();
-        if !contacts
-            .iter()
-            .any(|(e, n)| *e == row.email_address && *n == row.name)
-        {
-            contacts.push((row.email_address, row.name));
-        }
-    }
-
-    Ok(result)
+    Ok(reads::group_thread_senders(rows))
 }
 
 /// returns all email addresses and names the passed link has sent emails to.
@@ -552,7 +470,7 @@ pub async fn fetch_contacts_by_thread_ids(
 pub async fn fetch_contacts_by_link_id(
     pool: &PgPool,
     link_id: Uuid,
-) -> anyhow::Result<Vec<address::ContactInfoWithInteraction>> {
+) -> Result<Vec<address::ContactInfoWithInteraction>, sqlx::Error> {
     // Execute the query directly returning service::Contact objects
     let db_contacts = sqlx::query_as!(
         db::contact::ContactWithInteraction,
@@ -616,7 +534,7 @@ pub async fn fetch_contacts_by_link_id(
 pub async fn fetch_address_book_emails_by_link_id(
     pool: &PgPool,
     link_id: Uuid,
-) -> anyhow::Result<Vec<String>> {
+) -> Result<Vec<String>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"
         SELECT DISTINCT
@@ -633,11 +551,9 @@ pub async fn fetch_address_book_emails_by_link_id(
     .fetch_all(pool)
     .await?;
 
-    Ok(rows
-        .into_iter()
-        .map(|row| row.email)
-        .filter(|email| !is_generic_email(email))
-        .collect())
+    Ok(reads::without_generic_emails(
+        rows.into_iter().map(|row| row.email).collect(),
+    ))
 }
 
 /// The non-automated addresses the link has sent the most messages to, most
@@ -647,10 +563,10 @@ pub async fn fetch_top_sent_contact_emails_by_link_id(
     pool: &PgPool,
     link_id: Uuid,
     limit: usize,
-) -> anyhow::Result<Vec<String>> {
+) -> Result<Vec<String>, sqlx::Error> {
     // Automated addresses are dropped after the query, so read a wider window
     // than the caller asked for.
-    let window = i64::try_from(limit.saturating_mul(5)).unwrap_or(i64::MAX);
+    let window = reads::top_sent_window(limit);
     let rows = sqlx::query!(
         r#"
         SELECT
@@ -678,12 +594,10 @@ pub async fn fetch_top_sent_contact_emails_by_link_id(
     .fetch_all(pool)
     .await?;
 
-    Ok(rows
-        .into_iter()
-        .map(|row| row.email)
-        .filter(|email| !is_generic_email(email))
-        .take(limit)
-        .collect())
+    Ok(reads::top_sent_emails(
+        rows.into_iter().map(|row| row.email).collect(),
+        limit,
+    ))
 }
 
 /// returns all non-generic email addresses the passed link has sent emails to.
@@ -691,7 +605,7 @@ pub async fn fetch_top_sent_contact_emails_by_link_id(
 pub async fn fetch_contacts_emails_by_link_id(
     pool: &PgPool,
     link_id: Uuid,
-) -> anyhow::Result<Vec<String>> {
+) -> Result<Vec<String>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"
         SELECT DISTINCT
@@ -714,9 +628,7 @@ pub async fn fetch_contacts_emails_by_link_id(
     .fetch_all(pool)
     .await?;
 
-    let deduped = dedupe_emails(rows.into_iter().map(|row| row.email_address).collect());
-    Ok(deduped
-        .into_iter()
-        .filter(|e| !is_generic_email(e))
-        .collect())
+    Ok(reads::sent_contact_emails(
+        rows.into_iter().map(|row| row.email_address).collect(),
+    ))
 }

@@ -11,6 +11,6 @@ impl InboxContactsRepository for PgInboxContacts {
     type Err = InboxPersistenceError;
 
     async fn contacts(&self, link: Uuid) -> Result<Vec<ContactInfoWithInteraction>, Self::Err> {
-        Ok(email_db_client::contacts::get::fetch_contacts_by_link_id(&self.0, link).await?)
+        Ok(email_contacts_outbound::get::fetch_contacts_by_link_id(&self.0, link).await?)
     }
 }

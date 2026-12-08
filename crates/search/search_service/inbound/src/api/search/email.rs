@@ -1,12 +1,13 @@
 use crate::api::context::SearchHandlerState;
 use crate::api::search::simple::SearchError;
-use email_db_client::contacts::get::ThreadContactsMap;
+use email_contacts_core::reads::ThreadContactsMap;
 use email_types::service::message::{MessageSenderInfo, ThreadHistoryInfo};
 use indexmap::IndexMap;
 use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
 use opensearch_client::search::model::SearchGotoContent;
 use properties_types::{EntityReference, EntityType};
 use search_service_core::adapters::SearchAdapters;
+use search_service_core::email_search::EmailSearchSource;
 use search_types::email::{
     EmailSearchParticipant, EmailSearchResponseItem, EmailSearchResponseItemWithMetadata,
     EmailSearchResult,
@@ -98,13 +99,19 @@ pub(in crate::api::search) async fn enrich_emails<Adapters: SearchAdapters>(
         })
         .collect();
 
+    let emails = ctx.adapters.emails();
     let (message_senders_map, contacts_map) = tokio::try_join!(
         email_db_client::messages::get::get_message_sender_and_pretty_sender(
             &ctx.db,
             &link_ids,
             &message_ids,
         ),
-        email_db_client::contacts::get::fetch_contacts_by_thread_ids(&ctx.db, &thread_ids),
+        async {
+            emails
+                .thread_senders(&thread_ids)
+                .await
+                .map_err(anyhow::Error::from)
+        },
     )
     .map_err(SearchError::InternalError)?;
 

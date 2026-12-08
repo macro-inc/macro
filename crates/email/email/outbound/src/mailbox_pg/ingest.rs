@@ -33,13 +33,13 @@ impl PgMailboxSync {
             .ok_or(MailboxError::Persistence)?;
         let addresses = email_db_client::parse::service_to_db::addresses_from_message(&message);
         let recipients =
-            email_db_client::contacts::upsert_message::parse_and_upsert_message_contacts(
+            email_contacts_outbound::upsert_message::parse_and_upsert_message_contacts(
                 &self.db,
                 lease.mailbox.link_id,
                 addresses,
             )
             .await
-            .map_err(wrapped_db_error)?;
+            .map_err(db_error)?;
         let mut tx = self.begin().await.map_err(db_error)?;
         let active = sqlx::query!(r#"
             SELECT id FROM email_links WHERE id = $1 AND sync_generation = $2 AND grant_generation = $3
@@ -536,7 +536,7 @@ impl MailboxIngest for PgMailboxSync {
         // is left. Written last: the candidate row lock lasts until commit, and
         // every deletion of mail with the same contact waits on it.
         let emails = email_core::crm_cleanup::candidate_emails(&mailbox_address, correspondents);
-        email_db_client::crm_cleanup::candidates::insert_candidates(
+        crate::crm_cleanup_pg::candidates::insert_candidates(
             &mut *tx,
             lease.mailbox.link_id,
             &emails,

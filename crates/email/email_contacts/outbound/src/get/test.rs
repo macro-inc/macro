@@ -1,9 +1,9 @@
-use crate::contacts::get::{
+use crate::get::{
     fetch_address_book_emails_by_link_id, fetch_contacts_by_link_id, fetch_db_recipients_in_bulk,
     fetch_senders_by_message_ids, fetch_top_sent_contact_emails_by_link_id,
     link_has_any_message_with,
 };
-use anyhow::Result;
+type Result<T = ()> = std::result::Result<T, rootcause::Report>;
 use email_types::db::address::EmailRecipientType;
 use email_types::email::service::address::ContactInfoWithInteraction;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -19,12 +19,18 @@ use std::collections::HashMap;
     fixtures(path = "../../../fixtures", scripts("fetch_contacts_two_links"))
 )]
 async fn fetch_contacts_unions_across_links_for_one_user(pool: Pool<Postgres>) -> Result<()> {
-    let links = crate::links::get::fetch_links_by_fusionauth_user_id(&pool, "fa-multi").await?;
+    // The caller's inboxes, as the handler reads them from `email_links`.
+    let links = sqlx::query_scalar!(
+        "SELECT id FROM email_links WHERE fusionauth_user_id = $1",
+        "fa-multi"
+    )
+    .fetch_all(&pool)
+    .await?;
     assert_eq!(links.len(), 2, "user owns two inboxes");
 
     let mut contacts: HashMap<Uuid, Vec<ContactInfoWithInteraction>> = HashMap::new();
-    for link in &links {
-        contacts.insert(link.id, fetch_contacts_by_link_id(&pool, link.id).await?);
+    for link in links {
+        contacts.insert(link, fetch_contacts_by_link_id(&pool, link).await?);
     }
 
     let link1 = Uuid::parse_str("d1000000-0000-0000-0000-000000000001")?;

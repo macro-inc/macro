@@ -127,6 +127,7 @@ ego-tree = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 email_api_client_core = { workspace = true  }
 email_api_client_outbound = { workspace = true, features = ["outbound-gmail", "outbound-outlook", "microsoft-gate"] }
+email_contacts_outbound = { workspace = true }
 email_db_client = { workspace = true }
 email_utils = { workspace = true }
 futures = { workspace = true }
