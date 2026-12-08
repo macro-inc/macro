@@ -389,13 +389,21 @@ describe('leaving a deleted agent conversation', () => {
   it('lets navigation already in flight finish before removing a deleted conversation', async () => {
     const app = openApp('/agents', '/agents');
     await app.open(`/agents/${deleted}`);
-    const navigation = app.open(`/agents/${other}`);
+    let allow = (_allowed: boolean) => {};
+    const guard = new Promise<boolean>((resolve) => {
+      allow = resolve;
+    });
+    app.router.registerGuard(app.pane, 1, () => guard);
+    const navigation = app.open('/home');
+    expect(app.shown()).toEqual([`agents:${deleted}`]);
 
-    await leaveDeletedAgentSession(app.router, deleted, app.pane);
+    const deletion = leaveDeletedAgentSession(app.router, deleted, app.pane);
+    allow(true);
     await navigation;
+    await deletion;
 
-    expect(app.shown()).toEqual([`agents:${other}`]);
-    expect(app.history()).toEqual(['view-agents', `agents:${other}`]);
+    expect(app.shown()).toEqual(['view-home']);
+    expect(app.history()).toEqual(['view-agents', 'view-home']);
   });
 
   it('closes a fresh conversation split beside Agents without reopening it', async () => {
