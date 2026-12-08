@@ -466,6 +466,62 @@ async fn sync_does_not_resume_on_a_link_being_deleted(pool: Pool<Postgres>) -> a
     Ok(())
 }
 
+/// The kinds of lifecycle work queued for `link_id`, in order.
+async fn queued_lifecycle_work(
+    pool: &Pool<Postgres>,
+    link_id: Uuid,
+) -> anyhow::Result<Vec<String>> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT payload->>'kind' AS "kind!" FROM email_mailbox_lifecycle_outbox WHERE link_id = $1 ORDER BY payload->>'kind'"#,
+        link_id
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../email_db_client/fixtures",
+        scripts("purge_link")
+    )
+)]
+async fn a_finished_purge_drops_only_its_links_queued_delete(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    for (link_id, kind) in [
+        (PURGED, "delete_mailbox"),
+        (PURGED, "access_removed"),
+        (KEPT, "delete_mailbox"),
+    ] {
+        let payload = if kind == "delete_mailbox" {
+            serde_json::json!({"kind": kind, "reason": "ManuallyDisabled"})
+        } else {
+            serde_json::json!({"kind": kind, "viewer": "macro|viewer@example.com"})
+        };
+        sqlx::query!(
+            "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload) VALUES ($1,$2,$3)",
+            macro_uuid::generate_uuid_v7(),
+            link_id,
+            payload
+        )
+        .execute(&pool)
+        .await?;
+    }
+
+    purge_link(&pool, PURGED, tiny_batches()).await?;
+
+    assert_eq!(
+        queued_lifecycle_work(&pool, PURGED).await?,
+        vec!["access_removed"]
+    );
+    assert_eq!(
+        queued_lifecycle_work(&pool, KEPT).await?,
+        vec!["delete_mailbox"]
+    );
+    Ok(())
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn purge_of_a_missing_link_is_a_no_op(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let missing = macro_uuid::generate_uuid_v7();

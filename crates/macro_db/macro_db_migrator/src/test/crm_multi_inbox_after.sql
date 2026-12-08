@@ -10,6 +10,7 @@ DECLARE
     u3 CONSTANT TEXT := 'macro|user-0003@example.com';
     u4 CONSTANT TEXT := 'macro|user-0004@example.com';
     u5 CONSTANT TEXT := 'macro|user-0005@example.com';
+    u6 CONSTANT TEXT := 'macro|user-0006@example.com';
     u2_owner CONSTANT TEXT := 'macro|user-1050@example.com';
     outsider CONSTANT TEXT := 'macro|outsider@other.example.com';
     shared_macro CONSTANT TEXT := 'macro|sales@team1.example.com';
@@ -17,6 +18,9 @@ DECLARE
     l1_pri CONSTANT UUID := '00000000-0000-0000-0001-000000000001';
     l2_pri CONSTANT UUID := '00000000-0000-0000-0001-000000000002';
     l3_pri CONSTANT UUID := '00000000-0000-0000-0001-000000000003';
+    l3_new CONSTANT UUID := '00000000-0000-0000-0002-000000000003';
+    l3_temp CONSTANT UUID := '00000000-0000-0000-0002-000000000013';
+    l6_pri CONSTANT UUID := '00000000-0000-0000-0001-000000000006';
     l_shared1 CONSTANT UUID := '00000000-0000-0000-0009-000000000001';
     l_shared2 CONSTANT UUID := '00000000-0000-0000-0009-000000000002';
     l_outsider CONSTANT UUID := '00000000-0000-0000-0009-000000000009';
@@ -34,6 +38,7 @@ DECLARE
     req_s1 CONSTANT UUID := '00000000-0000-0000-0008-000000000091';
     cnt BIGINT;
     idx TEXT;
+    err_constraint TEXT;
 BEGIN
     -- 1. Exact 1:1 row mapping across all 8 tables (1,100 seeded + 1 legacy u3 = 1,101 consent)
     SELECT count(*) INTO cnt FROM crm_email_consent;
@@ -70,11 +75,12 @@ BEGIN
         RAISE EXCEPTION 'backfill mutated bulk consent rows';
     END IF;
 
-    -- Outbox: u1 (modern), u2 (legacy -> consent link), u3 (legacy -> consent link) survive;
+    -- Outbox: u1 (modern), u2 (legacy -> consent link), u3 (legacy -> consent link),
+    -- and u6 (legacy upsert repointed from purged l6_old to live l6_pri) survive;
     -- u4 (dead legacy orphan) and u5 (dead modern orphan with deleted link) were pruned.
     SELECT count(*) INTO cnt FROM crm_email_backfill_outbox;
-    IF cnt <> 3 THEN
-        RAISE EXCEPTION 'expected 3 surviving outbox rows after pruning 2 dead orphans, got %', cnt;
+    IF cnt <> 4 THEN
+        RAISE EXCEPTION 'expected 4 surviving outbox rows after pruning 2 dead orphans, got %', cnt;
     END IF;
     IF NOT EXISTS (
         SELECT 1 FROM crm_email_backfill_outbox WHERE team_id = team1 AND user_id = u1 AND mailbox_link_id = l1_pri AND link_id = l1_pri
@@ -82,10 +88,12 @@ BEGIN
         SELECT 1 FROM crm_email_backfill_outbox WHERE team_id = team1 AND user_id = u2 AND mailbox_link_id = l2_pri AND link_id IS NULL
     ) OR NOT EXISTS (
         SELECT 1 FROM crm_email_backfill_outbox WHERE team_id = team1 AND user_id = u3 AND mailbox_link_id = l3_pri AND link_id IS NULL
+    ) OR NOT EXISTS (
+        SELECT 1 FROM crm_email_backfill_outbox WHERE team_id = team1 AND user_id = u6 AND mailbox_link_id = l6_pri AND link_id IS NULL
     ) OR EXISTS (
         SELECT 1 FROM crm_email_backfill_outbox WHERE user_id IN (u4, u5)
     ) THEN
-        RAISE EXCEPTION 'outbox 1:1 mapping or dead-orphan pruning failed';
+        RAISE EXCEPTION 'outbox 1:1 mapping, legacy repointing, or dead-orphan pruning failed';
     END IF;
 
     -- Remaining 6 tables mapped 1:1
@@ -154,11 +162,21 @@ BEGIN
 
     FOREACH idx IN ARRAY ARRAY[
         'crm_email_consent_team_link_uidx',
-        'crm_email_consent_link_idx',
         'crm_email_policy_work_team_link_uidx',
         'crm_email_policy_previews_team_link_uidx',
+        'crm_email_backfill_outbox_team_link_uidx'
+    ] LOOP
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_index
+            WHERE indexrelid = idx::regclass AND indisvalid AND indisready AND indisunique
+        ) THEN
+            RAISE EXCEPTION 'unique index % is missing, invalid, or non-unique', idx;
+        END IF;
+    END LOOP;
+
+    FOREACH idx IN ARRAY ARRAY[
+        'crm_email_consent_link_idx',
         'crm_email_policy_previews_due_link',
-        'crm_email_backfill_outbox_team_link_uidx',
         'crm_email_backfill_outbox_mailbox_link_idx',
         'crm_email_backfill_outbox_due_link',
         'crm_email_policy_audit_team_link_event_idx',
@@ -216,9 +234,13 @@ BEGIN
 
     BEGIN
         INSERT INTO crm_email_consent (team_id, user_id, link_id)
-        VALUES (team1, u2, l3_pri);
+        VALUES (team1, u4, l3_pri);
         RAISE EXCEPTION 'expected duplicate (team_id, link_id) to fail unique index';
-    EXCEPTION WHEN unique_violation THEN NULL;
+    EXCEPTION WHEN unique_violation THEN
+        GET STACKED DIAGNOSTICS err_constraint = CONSTRAINT_NAME;
+        IF err_constraint <> 'crm_email_consent_team_link_uidx' THEN
+            RAISE EXCEPTION 'expected crm_email_consent_team_link_uidx violation, got %', err_constraint;
+        END IF;
     END;
 
     BEGIN
@@ -319,6 +341,39 @@ BEGIN
     IF EXISTS (SELECT 1 FROM crm_email_consent WHERE team_id = team1 AND user_id = u2)
        OR EXISTS (SELECT 1 FROM crm_email_backfill_outbox WHERE team_id = team1 AND user_id = u2) THEN
         RAISE EXCEPTION 'email_links DELETE did not cascade consent and backfill outbox';
+    END IF;
+
+    -- 9b. Purging an old link after primary replacement or legacy upsert must NOT
+    --     cascade-delete queued legacy outbox work whose consent points at a live link.
+    INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider) VALUES
+        (l3_new, u3, 'fa_pri_3_new', 'user-0003@example.com', 'GMAIL'),
+        (l3_temp, u3, 'fa_temp_3', 'temp-3@other.example.com', 'GMAIL');
+    UPDATE crm_email_consent SET link_id = l3_new WHERE team_id = team1 AND user_id = u3;
+    DELETE FROM email_links WHERE id = l3_pri;
+    IF NOT EXISTS (
+        SELECT 1 FROM crm_email_backfill_outbox
+        WHERE team_id = team1 AND user_id = u3
+          AND link_id IS NULL AND mailbox_link_id = l3_new
+    ) THEN
+        RAISE EXCEPTION 'purging replaced primary link deleted legacy outbox row while consent pointed at live l3_new';
+    END IF;
+
+    -- Modern -> legacy upsert while consent points at l3_new must also survive purging l3_temp.
+    UPDATE crm_email_backfill_outbox
+    SET link_id = l3_temp, consent_incarnation = inc_s1, policy_version = 1, work_id = work_s1
+    WHERE team_id = team1 AND user_id = u3;
+    INSERT INTO crm_email_backfill_outbox (team_id, user_id)
+    VALUES (team1, u3)
+    ON CONFLICT (team_id, user_id) DO UPDATE
+    SET link_id = NULL, consent_incarnation = NULL, policy_version = NULL,
+        work_id = NULL, requested_at = now();
+    DELETE FROM email_links WHERE id = l3_temp;
+    IF NOT EXISTS (
+        SELECT 1 FROM crm_email_backfill_outbox
+        WHERE team_id = team1 AND user_id = u3
+          AND link_id IS NULL AND mailbox_link_id = l3_new
+    ) THEN
+        RAISE EXCEPTION 'post-FK legacy upsert failed to survive purge of old link l3_temp';
     END IF;
 
     -- 10. Cascade D: DELETE FROM team cascades BOTH member and shared rows (with active_rule_revision)

@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 //! Pipeline workflows as an agent drives them: records and fields by name,
 //! through the real pipeline, CRM and access services.
 
@@ -258,7 +260,8 @@ async fn deals_are_added_found_moved_and_removed_by_name(pool: PgPool) {
             "Outcome",
             "Owner",
             "Revenue",
-            "Revenue currency"
+            "Revenue currency",
+            "Last Interaction",
         ]
     );
 
@@ -1087,8 +1090,56 @@ async fn a_tracked_pipeline_still_requires_a_record(pool: PgPool) {
     ));
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn updating_writable_fields_succeeds_when_activity_lookup_fails(pool: PgPool) {
+    let Fixture {
+        workflows, acme, ..
+    } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let deals = sales(&workflows, PipelineSharing::Private).await;
+    let id = deals.pipeline.pipeline.id;
+    let added = workflows
+        .add(
+            &owner,
+            id,
+            vec![EntryAddition {
+                record: Some(RecordTarget::Id(acme)),
+                set: vec![("Stage".into(), FieldInput::One("Prospect".into()))],
+            }],
+            false,
+        )
+        .await
+        .unwrap();
+    let entry = added.added[0].entry_id;
+    // Inject an activity lookup failure; updating a writable field must not depend on it.
+    sqlx::raw_sql(
+        "ALTER TABLE crm_companies RENAME COLUMN last_interaction TO unavailable_activity",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let updated = workflows
+        .update(
+            &owner,
+            id,
+            vec![EntryUpdate {
+                target: EntryTarget::Entry(entry),
+                set: vec![("Stage".into(), FieldInput::One("Demo".into()))],
+            }],
+            None,
+        )
+        .await
+        .expect("writable-field update must not fail when activity lookup is unavailable");
+    assert_eq!(updated.updated.len(), 1);
+    assert_eq!(updated.updated[0].changes[0].before, labels("Prospect"));
+    assert_eq!(updated.updated[0].changes[0].after, labels("Demo"));
+}
+
 #[path = "pipeline_workflows/http.rs"]
 mod http;
+
+#[path = "pipeline_workflows/sort_race.rs"]
+mod sort_race;
 
 #[path = "pipeline_workflows/member_access.rs"]
 mod member_access;

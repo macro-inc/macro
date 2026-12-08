@@ -12,7 +12,6 @@ export default {
   findATime: 'Find a time to connect',
   chooseMeeting: 'Choose a meeting',
   noEvents: 'There are no bookable events right now.',
-  minutes: { one: '{{count}} minute', other: '{{count}} minutes' },
   macroCall: 'Macro call',
   videoMeeting: 'Video meeting',
   meeting: 'Meeting',

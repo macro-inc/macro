@@ -179,8 +179,7 @@ updater refuses (`liveBehaviorDiffersFromHead`).
 
 ## Connected apps
 
-A teammate's owner connects apps (the connector catalog: Pipedream or
-Macro Connect) and remote MCP servers for it in Macro, through
+A teammate's owner connects apps (the connector catalog: Pipedream) and remote MCP servers for it in Macro, through
 `/teammates/{account}/connectors` (the `/connectors` routes, for an account
 its inviter manages while they are on its team; never a program, and never
 the teammate itself, which `/connectors` refuses). The connections are stored under the teammate's own

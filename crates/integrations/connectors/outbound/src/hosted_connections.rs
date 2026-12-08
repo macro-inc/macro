@@ -1,12 +1,14 @@
-//! The `pipedream_mcp_connections` table, shared by the two hosted sources.
+//! The `pipedream_mcp_connections` table, where hosted sources keep their
+//! connections.
 //!
-//! Pipedream and Macro Connect keep their connections in one table keyed by
-//! `(user_id, app_slug)`, told apart by `provider`. Each source reads and
-//! writes through a [`HostedRepo`] bound to its own provider, so neither can
-//! see or change the other's rows. The one exception is
-//! [`HostedRepo::replace`]: the key is shared, so a connection completed
-//! through one provider takes the app's row from the other, and the caller
-//! revokes the grant it replaced.
+//! Rows are keyed by `(user_id, app_slug)` and told apart by `provider`.
+//! A source reads and writes through a [`HostedRepo`] bound to its own
+//! provider, so it never sees or changes another provider's rows. The one
+//! exception is [`HostedRepo::replace`]: the key is shared, so a connection
+//! completed through one provider takes the app's row from any other, and
+//! the caller revokes the grants it replaced. Rows of a provider Macro no
+//! longer runs (`connect`, the original Macro Connect) stay in the table
+//! until replaced; their grants are not revoked.
 
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -52,8 +54,6 @@ impl Revocation {
 pub(crate) enum Provider {
     /// Pipedream Connect: `account_id` is a Pipedream account (`apn_...`).
     Pipedream,
-    /// Macro Connect: `account_id` is the Connect app id.
-    Connect,
 }
 
 impl Provider {
@@ -61,7 +61,6 @@ impl Provider {
     pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Pipedream => "pipedream",
-            Self::Connect => "connect",
         }
     }
 }
@@ -92,7 +91,7 @@ pub(crate) struct Grant {
 
 /// Revoking a grant a hosted provider keeps for a user.
 ///
-/// `#[async_trait]` because a source holds the other provider's revoker as
+/// `#[async_trait]` because a source holds a provider's revoker as
 /// `Arc<dyn RevokeGrant>`.
 #[async_trait::async_trait]
 pub(crate) trait RevokeGrant: Send + Sync {
@@ -184,12 +183,13 @@ impl HostedRepo {
     /// Store `row` as the user's only row for the app `slugs` name, whoever
     /// held it before, and turn it on.
     ///
-    /// The table's key is `(user_id, app_slug)` across both providers, and an
+    /// The table's key is `(user_id, app_slug)` across providers, and an
     /// app can be stored under several slugs (`slack`, `slack_v2`). Every
     /// row under any of `slugs` is deleted and the new one inserted in one
     /// transaction, so the user ends with exactly one row for the app. A
-    /// display name the user gave the app before is kept. Returns the rows
-    /// removed, for the caller to revoke their grants.
+    /// display name the user gave the app before is kept. Returns the grants
+    /// of the rows removed, for the caller to revoke; a row of a provider
+    /// Macro no longer runs is removed with no grant to revoke.
     #[tracing::instrument(skip_all, fields(provider = self.provider.as_str(), app = %row.app_slug), err)]
     pub(crate) async fn replace(
         &self,
@@ -240,22 +240,22 @@ impl HostedRepo {
 
         transaction.commit().await.map_err(Report::new)?;
 
-        removed
+        Ok(removed
             .into_iter()
-            .map(|previous| {
-                let provider = match previous.provider.as_str() {
-                    "pipedream" => Provider::Pipedream,
-                    "connect" => Provider::Connect,
-                    other => {
-                        return Err(rootcause::report!("unknown connection provider {other:?}"));
-                    }
-                };
-                Ok(Grant {
-                    provider,
+            .filter_map(|previous| match previous.provider.as_str() {
+                "pipedream" => Some(Grant {
+                    provider: Provider::Pipedream,
                     account_id: previous.account_id,
-                })
+                }),
+                other => {
+                    tracing::warn!(
+                        provider = other,
+                        "replaced a row of a provider Macro no longer runs; its grant is not revoked"
+                    );
+                    None
+                }
             })
-            .collect()
+            .collect())
     }
 
     /// Turn the user's rows under `slugs` on or off. Returns how many rows

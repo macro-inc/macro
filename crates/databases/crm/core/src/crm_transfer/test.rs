@@ -41,6 +41,7 @@ fn overview(record_type: PipelineRecordType) -> PipelineOverview {
     PipelineOverview {
         pipeline: AccessiblePipeline {
             pipeline: Pipeline {
+                last_activity_column_id: None,
                 commercial_fields: Default::default(),
                 id: Uuid::now_v7(),
                 team_id: Uuid::now_v7(),
@@ -56,6 +57,7 @@ fn overview(record_type: PipelineRecordType) -> PipelineOverview {
             },
             grant: AccessLevel::Owner,
         },
+        views: Vec::new(),
         fields: vec![
             field("Company", FieldKind::Record(record_type)),
             PipelineField {

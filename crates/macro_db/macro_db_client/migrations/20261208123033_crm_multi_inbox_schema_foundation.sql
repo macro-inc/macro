@@ -65,8 +65,13 @@ ALTER TABLE crm_email_policy_source_events
         after_link_id IS NULL OR (source_kind = 'team' AND after_user_id IS NOT NULL)
     );
 
--- Backfill mailbox_link_id for any existing outbox rows and prune dead orphans
--- whose mailbox link no longer exists (the outbox worker discards them anyway).
+-- Backfill mailbox_link_id for existing outbox rows: modern rows (link_id IS
+-- NOT NULL) keep their pinned link_id, while legacy rows (link_id IS NULL)
+-- follow the member's live consent link (preferring primary) else primary link,
+-- matching the legacy outbox worker's consent + primary-link eligibility check.
+-- Prune only rows whose resolved link does not exist in email_links (modern
+-- rows targeting a deleted link, or legacy rows with no live consent/primary
+-- link — both discarded by the outbox worker).
 WITH resolved AS (
     SELECT
         o.ctid AS row_id,
@@ -74,9 +79,11 @@ WITH resolved AS (
             WHEN o.link_id IS NOT NULL THEN
                 (SELECT l.id FROM email_links l WHERE l.id = o.link_id)
             ELSE COALESCE(
-                (SELECT c.link_id FROM crm_email_consent c
+                (SELECT c.link_id
+                 FROM crm_email_consent c
+                 JOIN email_links l ON l.id = c.link_id
                  WHERE c.team_id = o.team_id AND c.user_id = o.user_id
-                 ORDER BY c.updated_at DESC, c.link_id
+                 ORDER BY l.is_primary DESC, (l.deleting_at IS NOT NULL), c.updated_at DESC, c.link_id
                  LIMIT 1),
                 (SELECT l.id FROM email_links l
                  WHERE l.macro_id = o.user_id AND l.is_primary
@@ -103,26 +110,41 @@ ALTER TABLE crm_email_backfill_outbox
         CHECK (link_id IS NULL OR mailbox_link_id = link_id);
 
 -- Trigger required solely because a generated column cannot query crm_email_consent
--- or email_links when an existing deployed writer omits link_id on legacy outbox rows.
+-- or email_links when an existing deployed writer omits or clears link_id on legacy
+-- outbox rows:
+-- - Modern write (NEW.link_id IS NOT NULL): pin mailbox_link_id := NEW.link_id.
+-- - Legacy write (NEW.link_id IS NULL, INSERT or UPDATE): refresh mailbox_link_id
+--   from live consent (preferring primary) else live primary link so converting or
+--   overwriting an existing row never leaves a stale mailbox_link_id pointing at an
+--   old link. If no live link resolves, preserve any non-null NEW.mailbox_link_id
+--   (never setting the NOT NULL column to NULL on UPDATE; an INSERT omitting
+--   mailbox_link_id with no resolvable link fails NOT NULL instead of queuing a
+--   dead orphan).
 CREATE FUNCTION crm_email_backfill_outbox_sync_mailbox_link() RETURNS TRIGGER
 LANGUAGE plpgsql AS $$
+DECLARE
+    resolved_link_id UUID;
 BEGIN
     IF NEW.link_id IS NOT NULL THEN
         IF NEW.mailbox_link_id IS DISTINCT FROM NEW.link_id THEN
             NEW.mailbox_link_id := NEW.link_id;
         END IF;
-    ELSIF NEW.mailbox_link_id IS NULL THEN
-        SELECT c.link_id INTO NEW.mailbox_link_id
+    ELSE
+        SELECT c.link_id INTO resolved_link_id
         FROM crm_email_consent c
+        JOIN email_links l ON l.id = c.link_id
         WHERE c.team_id = NEW.team_id AND c.user_id = NEW.user_id
-        ORDER BY c.updated_at DESC, c.link_id
+        ORDER BY l.is_primary DESC, (l.deleting_at IS NOT NULL), c.updated_at DESC, c.link_id
         LIMIT 1;
-        IF NEW.mailbox_link_id IS NULL THEN
-            SELECT l.id INTO NEW.mailbox_link_id
+        IF resolved_link_id IS NULL THEN
+            SELECT l.id INTO resolved_link_id
             FROM email_links l
             WHERE l.macro_id = NEW.user_id AND l.is_primary
             ORDER BY (l.deleting_at IS NOT NULL), l.id
             LIMIT 1;
+        END IF;
+        IF resolved_link_id IS NOT NULL THEN
+            NEW.mailbox_link_id := resolved_link_id;
         END IF;
     END IF;
     RETURN NEW;
@@ -132,6 +154,36 @@ $$;
 CREATE TRIGGER crm_email_backfill_outbox_06_mailbox_link
     BEFORE INSERT OR UPDATE ON crm_email_backfill_outbox
     FOR EACH ROW EXECUTE FUNCTION crm_email_backfill_outbox_sync_mailbox_link();
+
+-- Keep legacy (link_id IS NULL) member outbox rows aligned when a member's
+-- primary consent link moves to a replacement mailbox, so purging the old link
+-- cannot cascade-delete queued legacy work whose consent still points to a live
+-- primary link.
+CREATE FUNCTION crm_email_consent_sync_legacy_outbox_link() RETURNS TRIGGER
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.owner_kind = 'member'
+       AND EXISTS (SELECT 1 FROM email_links l WHERE l.id = NEW.link_id AND l.is_primary) THEN
+        UPDATE crm_email_backfill_outbox o
+        SET mailbox_link_id = NEW.link_id
+        WHERE o.team_id = NEW.team_id
+          AND o.user_id = NEW.user_id
+          AND o.owner_kind = 'member'
+          AND o.link_id IS NULL
+          AND o.mailbox_link_id IS DISTINCT FROM NEW.link_id
+          AND NOT EXISTS (
+              SELECT 1 FROM crm_email_backfill_outbox existing
+              WHERE existing.team_id = NEW.team_id
+                AND existing.mailbox_link_id = NEW.link_id
+          );
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER crm_email_consent_20_sync_legacy_outbox
+    AFTER INSERT OR UPDATE OF link_id ON crm_email_consent
+    FOR EACH ROW EXECUTE FUNCTION crm_email_consent_sync_legacy_outbox_link();
 
 -- Future per-mailbox primary keys and query/cascade indexes.
 CREATE UNIQUE INDEX crm_email_consent_team_link_uidx

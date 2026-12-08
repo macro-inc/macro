@@ -6,8 +6,9 @@ model selector. Transcripts and runtime live in `features/block-agent`.
 ## Start here
 
 - `views/AgentsView.tsx`: query, selection, draft, and navigation ownership.
-- `views/agents-sidebar/`: desktop sidebar and team agent teammates
-  (`/agents/dm/<channelId>`); `phone-list.tsx` + `phone-sidebar.tsx` on phones.
+- `views/agents-sidebar/`: desktop sidebar and the viewer's owned agent
+  teammates (`/agents/dm/<channelId>`); `phone-list.tsx` + `phone-sidebar.tsx`
+  on phones.
 - `core/model-selection.ts` + `model-selector.tsx`: the one model selector,
   shared by Home, new chats, sessions, universal input, and routines.
 
@@ -28,7 +29,8 @@ model selector. Transcripts and runtime live in `features/block-agent`.
   `Show` inside the portal; unmounting presence-managed `Popover.Content`
   breaks Kobalte's close state. Run open-autofocus imperatively in `untrack`.
 - Custom-agent model pins stay browser-local per account and agent; never
-  mutate the agent's shared default.
+  mutate the agent's shared default. An away machine's cached catalog
+  (`cachedAt`) lists and resolves channels but never retires a kept model.
 - An agent picked from the new-conversation `@` menu goes through
   `rosterAgentForMention` + `selectAgent`; no second selection path.
 - The phone composer keeps file inputs and overlay owners mounted while

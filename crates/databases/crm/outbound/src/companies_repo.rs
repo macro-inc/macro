@@ -823,6 +823,20 @@ impl CompaniesRepositoryImpl {
         .map_err(|e| CrmError::StorageLayerError(e.into()))
     }
 
+    /// Apply a 15 s transaction-local statement timeout only when the caller
+    /// has not set one, preserving any explicit caller timeout.
+    pub(super) async fn set_default_statement_timeout(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ) -> Result<(), CrmError> {
+        sqlx::query!(
+            "SELECT set_config('statement_timeout', CASE WHEN current_setting('statement_timeout') = '0' THEN '15s' ELSE current_setting('statement_timeout') END, true)"
+        )
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(())
+    }
+
     /// Hold the existing team alive through manual or consented email writes.
     /// A create that finds it gone refuses with [`team_gone`].
     /// Record availability is independent of mailbox contribution consent.
@@ -2285,10 +2299,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        sqlx::query!("SET LOCAL statement_timeout = '15s'")
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::set_default_statement_timeout(&mut tx).await?;
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
 
         if !email_sync {
@@ -2393,10 +2404,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        sqlx::query!("SET LOCAL statement_timeout = '15s'")
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::set_default_statement_timeout(&mut tx).await?;
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
         if hidden {
             let preserves_email = sqlx::query_scalar!(
@@ -2476,14 +2484,6 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         } else {
-            // Bound the new team history work while preserving a caller's timeout.
-            sqlx::query!(
-                "SELECT set_config('statement_timeout', CASE WHEN current_setting('statement_timeout') = '0' THEN '15s' ELSE current_setting('statement_timeout') END, true)"
-            )
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
             // Serialize with additive deal copies before taking the company row lock.
             sqlx::query!("SELECT pg_advisory_xact_lock(1413824845, 2)")
                 .execute(&mut *tx)
@@ -3495,10 +3495,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .begin()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        sqlx::query!("SET LOCAL statement_timeout = '15s'")
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::set_default_statement_timeout(&mut tx).await?;
         let rows = sqlx::query!(
             r#"
             SELECT

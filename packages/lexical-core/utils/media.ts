@@ -45,3 +45,20 @@ export function calculateEffectiveDimensions(
     height: Math.round(height * effectiveScale),
   };
 }
+
+/**
+ * The `<m-inline-image>` tag for an image. Brackets and `<` are escaped in the
+ * JSON, so the tag can sit inside link text and never closes early.
+ */
+export function inlineImageTag(data: {
+  url: string;
+  alt: string;
+  constrainedWidth?: number;
+  constrainedHeight?: number;
+}): string {
+  const json = JSON.stringify(data).replace(
+    /[<[\]]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`
+  );
+  return `<m-inline-image>${json}</m-inline-image>`;
+}

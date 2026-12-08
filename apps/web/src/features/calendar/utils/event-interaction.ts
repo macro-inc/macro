@@ -49,6 +49,20 @@ export function canEditCalendarEvent(event: CalendarEvent) {
   return canDeleteCalendarEvent(event) && !event.isSnapshot;
 }
 
+/**
+ * Whether the viewer can answer an occurrence's invitation from event details.
+ * Shared by the RSVP context and the phone details sheet so the pinned footer
+ * reserves space only when RSVP controls render.
+ */
+export function canRsvpToCalendarEvent(event: CalendarEvent) {
+  return (
+    !event.teamProjection &&
+    !event.isCancelled &&
+    event.viewerCan.rsvp &&
+    event.attendees.some((attendee) => attendee.isSelf)
+  );
+}
+
 /** Whether an occurrence can safely be moved or resized from the calendar. */
 export function canEditCalendarEventTime(event: CalendarEvent) {
   return (

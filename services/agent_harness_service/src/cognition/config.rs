@@ -8,9 +8,6 @@ use service_urls::AiEditingWorkerUrl;
 
 use crate::cognition::core::constants::DEFAULT_DOCUMENT_BATCH_LIMIT;
 
-#[cfg(test)]
-mod test;
-
 env_vars!(
     pub struct DatabaseUrl;
     pub struct DocumentStorageBucket;
@@ -67,9 +64,6 @@ maybe_env_vars!(
     pub struct PosthogApiKey;
     /// PostHog ingestion origin. Falls back to the US origin when unset.
     pub struct PosthogHost;
-    /// Macro's customer key for the Macro Connect API. When unset, Connect
-    /// is off and every connection goes through Pipedream.
-    pub struct ConnectCustomerKey;
 );
 
 /// The configuration parameters for the application.
@@ -157,9 +151,6 @@ pub struct Config {
     pub posthog_api_key: PosthogApiKey,
     /// PostHog ingestion origin for integration analytics.
     pub posthog_host: PosthogHost,
-    /// Customer key for Macro Connect, which serves the apps it has in its
-    /// catalog to users in the Connect rollout.
-    pub connect_customer_key: ConnectCustomerKey,
     /// The internal api key
     pub internal_api_key: InternalApiKey,
     /// AI editing worker URL
@@ -237,13 +228,6 @@ impl Config {
             mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::from_env(
             )?,
             pipedream,
-            connect: agent_tools::connectors_config::connect_config(
-                self.connect_customer_key.value(),
-            )?,
-            feature_flags: agent_tools::connectors_config::feature_flags_config(
-                self.posthog_api_key.value(),
-                self.posthog_host.value(),
-            ),
         })
     }
 
@@ -348,7 +332,6 @@ impl Config {
             pipedream_webhook_secret: PipedreamWebhookSecret::Unset,
             posthog_api_key: PosthogApiKey::Unset,
             posthog_host: PosthogHost::Unset,
-            connect_customer_key: ConnectCustomerKey::Unset,
             internal_api_key: InternalApiKey::Comptime(""),
             ai_editing_worker_url: AiEditingWorkerUrl::unwrap_new().to_string(),
             document_permission_jwt: DocumentPermissionJwt::Comptime("DOCUMENT_PERMISSION_JWT"),
