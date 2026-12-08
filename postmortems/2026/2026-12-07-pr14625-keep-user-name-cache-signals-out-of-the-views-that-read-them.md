@@ -1,6 +1,6 @@
 ---
 pr: 14625
-title: "fix(web): keep the user-name cache's signals out of the views that read them"
+title: "fix(web): keep user-name cache signals out of the views that read them"
 date: 2026-12-07
 area: "web"
 crates:
@@ -9,12 +9,12 @@ paths:
   - "apps/web/docs/reactivity-and-data-reference.md"
   - "apps/web/src/lib/queries/auth/user-name-cache.test.ts"
   - "apps/web/src/lib/queries/auth/user-name-cache.ts"
-  - "postmortems/2026/2026-12-07-pr14625-keep-the-user-name-cache-s-signals-out-of-the-views-that-read-them.md"
+  - "postmortems/2026/2026-12-07-pr14625-keep-user-name-cache-signals-out-of-the-views-that-read-them.md"
 severity: internal
 source: written
 ---
 
-# fix(web): keep the user-name cache's signals out of the views that read them
+# fix(web): keep user-name cache signals out of the views that read them
 
 [#14625](https://github.com/macro-inc/macro/pull/14625), not yet merged.
 
