@@ -1035,8 +1035,9 @@ mod cascades {
 
     /// An agent's unstamped change for the routine's owner: its session's
     /// stored cascade decides. A routine run's session is that run's own
-    /// write (silent) or its chain's; a person's request starts the routine;
-    /// no known session, or no invocation, stays an own write.
+    /// write (silent) or its chain's; a person's request starts the routine
+    /// (and pays its hourly budget); no known session, or no invocation,
+    /// stays an own write.
     #[tokio::test]
     async fn an_unstamped_agent_change_for_the_owner_resolves_through_its_session() {
         let owner = user();
@@ -1066,5 +1067,56 @@ mod cascades {
                 "{cause:?} {correlation:?}"
             );
         }
+    }
+
+    /// An agent working on its owner's request, in a session no run stamped,
+    /// still pays the routine's hourly budget: it never loops unbounded.
+    #[tokio::test]
+    async fn a_person_s_agent_session_pays_the_hourly_budget() {
+        let owner = user();
+        let for_owner = || IncomingEvent {
+            agent_correlation_id: Some(generate_uuid_v7()),
+            ..agent_update(Some(owner.as_ref()))
+        };
+        let repo = Arc::new(Repo::default());
+        let mut routine = configuration();
+        routine.automated_runs = Some(crate::cascade::AutomatedRuns::PerHour {
+            runs: RunsPerHour::new(2).unwrap(),
+        });
+        repo.0.lock().unwrap().configurations = vec![routine];
+        let service = service(&repo, CascadeLimits::DEFAULT)
+            .with_session_cascades(Arc::new(Sessions(SessionCause::Person)));
+        for inserted in [1, 1, 0] {
+            assert_eq!(
+                service.ingest(&for_owner()).await.unwrap(),
+                EventIngestionResult::Admitted { inserted }
+            );
+        }
+        let state = repo.0.lock().unwrap();
+        assert_eq!(state.blocked.len(), 1);
+        assert_eq!(state.blocked[0].reason, BlockReason::AutomatedBudget);
+    }
+
+    /// A redelivered event the routine already took, now at its budget, is
+    /// skipped silently: no "Not started" record for a run that started.
+    #[tokio::test]
+    async fn a_redelivered_admitted_event_at_the_budget_is_not_refused() {
+        let repo = Arc::new(Repo::default());
+        let mut routine = configuration();
+        routine.automated_runs = Some(crate::cascade::AutomatedRuns::PerHour {
+            runs: RunsPerHour::new(1).unwrap(),
+        });
+        repo.0.lock().unwrap().configurations = vec![routine];
+        let service = service(&repo, CascadeLimits::DEFAULT);
+        let event = agent_update(None);
+        assert_eq!(
+            service.ingest(&event).await.unwrap(),
+            EventIngestionResult::Admitted { inserted: 1 }
+        );
+        assert_eq!(
+            service.ingest(&event).await.unwrap(),
+            EventIngestionResult::Admitted { inserted: 0 }
+        );
+        assert!(repo.0.lock().unwrap().blocked.is_empty());
     }
 }

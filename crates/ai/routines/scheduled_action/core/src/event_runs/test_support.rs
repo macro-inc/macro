@@ -301,6 +301,12 @@ impl EventRunRepository for Repo {
         self.0.lock().unwrap().blocked.push(blocked);
         Ok(None)
     }
+    async fn is_admitted(&self, key: EventRunKey) -> Result<bool, Report> {
+        let state = self.0.lock().unwrap();
+        Ok(state.pending.iter().any(|p| p.key() == key)
+            || state.started.iter().any(|(p, _, _)| p.key() == key)
+            || state.finished.iter().any(|(finished, _)| *finished == key))
+    }
     async fn recent_admissions(
         &self,
         id: Uuid,

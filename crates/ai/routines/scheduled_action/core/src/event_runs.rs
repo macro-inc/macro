@@ -462,6 +462,10 @@ pub trait EventRunRepository: Send + Sync + 'static {
         blocked: BlockedTrigger,
     ) -> impl Future<Output = Result<Option<crate::cascade::RefusalNotice>, Report>> + Send;
 
+    /// Whether the event run `key` was already admitted: a redelivered event
+    /// it took is neither counted against nor refused by the hourly budget.
+    fn is_admitted(&self, key: EventRunKey) -> impl Future<Output = Result<bool, Report>> + Send;
+
     /// How many runs `action_id` has been admitted for events published at or
     /// after `since`, counting at most `limit`. Backs the automated run budget
     /// (`AutomatedRunBudget`); it reads a bounded range of the run key.
