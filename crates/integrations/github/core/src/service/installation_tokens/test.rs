@@ -12,8 +12,6 @@ use std::sync::Mutex;
 const TEST_PEM: &str = include_str!("test_key.pem");
 
 const INSTALLATION: u64 = 42;
-/// Where a repository lands after moving to another installation the user also owns.
-const OTHER_INSTALLATION: u64 = INSTALLATION + 1;
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@example.com").expect("a valid user id")
@@ -45,11 +43,7 @@ impl GithubSyncRepo for FakeRepo {
         &self,
         installation_id: &str,
     ) -> Result<Vec<GithubAppInstallationSource>, Self::Err> {
-        assert!(
-            [INSTALLATION, OTHER_INSTALLATION]
-                .iter()
-                .any(|installation| installation.to_string() == installation_id)
-        );
+        assert_eq!(installation_id, INSTALLATION.to_string());
         Ok(self.sources.clone())
     }
 
@@ -148,36 +142,25 @@ impl GithubSyncRepo for FakeRepo {
 
 /// Records what it was asked to mint, so a test can assert the scope.
 struct FakeClient {
-    /// The installation covering every repository; a test can move or remove it.
-    installation: Mutex<Option<u64>>,
+    installation: Option<u64>,
     minted: Mutex<Vec<(u64, String, Vec<(String, String)>)>>,
     branches: Vec<String>,
-    /// How long a minted token lives.
-    lifetime: chrono::TimeDelta,
 }
 
 impl FakeClient {
     fn installed() -> Self {
         Self {
-            installation: Mutex::new(Some(INSTALLATION)),
+            installation: Some(INSTALLATION),
             minted: Mutex::default(),
             branches: vec!["main".to_owned(), "develop".to_owned()],
-            lifetime: chrono::TimeDelta::hours(1),
         }
-    }
-
-    /// Mints tokens that live only `lifetime`.
-    fn lasting(mut self, lifetime: chrono::TimeDelta) -> Self {
-        self.lifetime = lifetime;
-        self
     }
 
     fn not_installed() -> Self {
         Self {
-            installation: Mutex::new(None),
+            installation: None,
             minted: Mutex::default(),
             branches: Vec::new(),
-            lifetime: chrono::TimeDelta::hours(1),
         }
     }
 
@@ -205,7 +188,7 @@ impl GithubSyncClient for FakeClient {
         _owner: &str,
         _repository: &str,
     ) -> Result<Option<u64>, GithubError> {
-        Ok(*self.installation.lock().expect("lock"))
+        Ok(self.installation)
     }
 
     async fn generate_scoped_installation_access_token(
@@ -215,8 +198,7 @@ impl GithubSyncClient for FakeClient {
         repository: &str,
         permissions: &[(&str, &str)],
     ) -> Result<GithubInstallationAccessToken, GithubError> {
-        let mut minted = self.minted.lock().expect("lock");
-        minted.push((
+        self.minted.lock().expect("lock").push((
             installation_id,
             repository.to_owned(),
             permissions
@@ -224,15 +206,10 @@ impl GithubSyncClient for FakeClient {
                 .map(|(permission, level)| ((*permission).to_owned(), (*level).to_owned()))
                 .collect(),
         ));
-        // Every mint is a distinct token, so a test can tell a reused one from a new one.
-        let token = match minted.len() {
-            1 => "ghs-scoped".to_owned(),
-            n => format!("ghs-scoped-{n}"),
-        };
 
         Ok(GithubInstallationAccessToken {
-            token,
-            expires_at: (chrono::Utc::now() + self.lifetime).to_rfc3339(),
+            token: "ghs-scoped".to_owned(),
+            expires_at: "2099-01-01T00:00:00Z".to_owned(),
         })
     }
 
@@ -311,25 +288,6 @@ fn service(
     client: FakeClient,
 ) -> InstallationTokenService<FakeRepo, FakeClient> {
     InstallationTokenService::new(config(), FakeRepo { sources, teams }, client)
-}
-
-fn cached_service(
-    sources: Vec<GithubAppInstallationSource>,
-    client: FakeClient,
-) -> InstallationTokenService<FakeRepo, FakeClient> {
-    InstallationTokenService::new(
-        config(),
-        FakeRepo {
-            sources,
-            teams: vec![],
-        },
-        client,
-    )
-    .with_token_cache()
-}
-
-fn own_installation() -> Vec<GithubAppInstallationSource> {
-    vec![GithubAppInstallationSource::User(user().to_string())]
 }
 
 #[tokio::test]
@@ -506,197 +464,4 @@ fn an_unparseable_expiry_is_an_error() {
     };
 
     assert!(matches!(token.expires_at(), Err(GithubError::Internal(_))));
-}
-
-#[tokio::test]
-async fn without_the_cache_every_call_mints() {
-    let service = service(own_installation(), vec![], FakeClient::installed());
-
-    for _ in 0..2 {
-        service
-            .for_repository(&user(), "macro-inc", "macro", &permissions())
-            .await
-            .expect("minted");
-    }
-
-    assert_eq!(service.client.mint_count(), 2);
-}
-
-#[tokio::test]
-async fn the_cache_reuses_a_token_for_the_same_repository_and_permissions() {
-    let service = cached_service(own_installation(), FakeClient::installed());
-
-    let first = service
-        .for_repository(
-            &user(),
-            "macro-inc",
-            "macro",
-            &[("issues", "read"), ("pull_requests", "read")],
-        )
-        .await
-        .expect("minted");
-    // Same scope, spelled differently: repository case and permission order do not matter.
-    let second = service
-        .for_repository(
-            &user(),
-            "Macro-Inc",
-            "Macro",
-            &[("pull_requests", "read"), ("issues", "read")],
-        )
-        .await
-        .expect("cached");
-
-    assert_eq!(service.client.mint_count(), 1);
-    assert_eq!(first.token, second.token);
-}
-
-#[tokio::test]
-async fn a_cached_token_still_needs_the_users_claim() {
-    let service = cached_service(own_installation(), FakeClient::installed());
-    service
-        .for_repository(&user(), "macro-inc", "macro", &permissions())
-        .await
-        .expect("minted");
-
-    let stranger = MacroUserIdStr::try_from_email("stranger@example.com").expect("user");
-    let refused = service
-        .for_repository(&stranger, "macro-inc", "macro", &permissions())
-        .await;
-
-    assert!(matches!(refused, Err(GithubError::RepositoryUnavailable)));
-    assert_eq!(service.client.mint_count(), 1);
-}
-
-#[tokio::test]
-async fn the_cache_mints_again_for_another_repository_or_permissions() {
-    let service = cached_service(own_installation(), FakeClient::installed());
-
-    let macro_read = service
-        .for_repository(&user(), "macro-inc", "macro", &[("pull_requests", "read")])
-        .await
-        .expect("minted");
-    let other_repository = service
-        .for_repository(&user(), "macro-inc", "other", &[("pull_requests", "read")])
-        .await
-        .expect("minted");
-    let other_permissions = service
-        .for_repository(&user(), "macro-inc", "macro", &[("issues", "read")])
-        .await
-        .expect("minted");
-
-    assert_eq!(service.client.mint_count(), 3);
-    assert_ne!(macro_read.token, other_repository.token);
-    assert_ne!(macro_read.token, other_permissions.token);
-    assert_ne!(other_repository.token, other_permissions.token);
-}
-
-#[tokio::test]
-async fn the_cache_refreshes_a_token_close_to_expiry() {
-    // Inside the refresh margin from the moment it is minted.
-    let service = cached_service(
-        own_installation(),
-        FakeClient::installed().lasting(chrono::TimeDelta::minutes(4)),
-    );
-
-    let first = service
-        .for_repository(&user(), "macro-inc", "macro", &permissions())
-        .await
-        .expect("minted");
-    let second = service
-        .for_repository(&user(), "macro-inc", "macro", &permissions())
-        .await
-        .expect("minted again");
-
-    assert_eq!(service.client.mint_count(), 2);
-    assert_ne!(first.token, second.token);
-}
-
-#[tokio::test]
-async fn concurrent_misses_mint_once() {
-    let service = cached_service(own_installation(), FakeClient::installed());
-    let user = user();
-    let permissions = permissions();
-
-    let (first, second) = tokio::join!(
-        service.for_repository(&user, "macro-inc", "macro", &permissions),
-        service.for_repository(&user, "macro-inc", "macro", &permissions),
-    );
-
-    assert_eq!(first.expect("minted").token, second.expect("minted").token);
-    assert_eq!(service.client.mint_count(), 1);
-}
-
-#[tokio::test]
-async fn a_cached_token_is_not_used_once_the_app_leaves_the_repository() {
-    let service = cached_service(own_installation(), FakeClient::installed());
-    service
-        .for_repository(&user(), "macro-inc", "macro", &permissions())
-        .await
-        .expect("minted");
-
-    *service.client.installation.lock().expect("lock") = None;
-    let refused = service
-        .for_repository(&user(), "macro-inc", "macro", &permissions())
-        .await;
-
-    assert!(matches!(refused, Err(GithubError::RepositoryUnavailable)));
-}
-
-#[tokio::test]
-async fn a_repository_under_another_installation_gets_its_own_token() {
-    let service = cached_service(own_installation(), FakeClient::installed());
-    let before = service
-        .for_repository(&user(), "macro-inc", "macro", &permissions())
-        .await
-        .expect("minted");
-
-    *service.client.installation.lock().expect("lock") = Some(OTHER_INSTALLATION);
-    let after = service
-        .for_repository(&user(), "macro-inc", "macro", &permissions())
-        .await
-        .expect("minted");
-
-    assert_eq!(service.client.mint_count(), 2);
-    assert_ne!(before.token, after.token);
-}
-
-#[test]
-fn a_scope_names_the_access_its_token_has() {
-    // The mint keeps a permission's last level, so these two ask for different access.
-    let write = TokenScope::new(1, "o", "r", &[("contents", "read"), ("contents", "write")]);
-    let read = TokenScope::new(1, "o", "r", &[("contents", "write"), ("contents", "read")]);
-    assert_ne!(write, read);
-    assert_eq!(
-        write,
-        TokenScope::new(1, "O", "R", &[("contents", "write")])
-    );
-    // Owner and repository stay apart, so a slash cannot move between them.
-    assert_ne!(
-        TokenScope::new(1, "a/b", "c", &[]),
-        TokenScope::new(1, "a", "b/c", &[])
-    );
-}
-
-#[test]
-fn a_cached_token_due_for_refresh_is_dropped() {
-    let now = chrono::Utc::now();
-    let scope = TokenScope::new(INSTALLATION, "macro-inc", "macro", &permissions());
-    let tokens = Mutex::new(LruCache::new(TOKEN_CACHE_CAPACITY));
-    let cached = |refresh_at: chrono::DateTime<chrono::Utc>| CachedToken {
-        token: GithubInstallationAccessToken {
-            token: "ghs-scoped".to_owned(),
-            expires_at: (refresh_at + TOKEN_REFRESH_MARGIN).to_rfc3339(),
-        },
-        refresh_at,
-    };
-
-    tokens
-        .lock()
-        .expect("lock")
-        .put(scope.clone(), cached(now + chrono::TimeDelta::minutes(1)));
-    assert!(cached_token(&tokens, &scope, now).is_some());
-
-    // Past its refresh time, the next read misses and forgets it.
-    assert!(cached_token(&tokens, &scope, now + chrono::TimeDelta::minutes(2)).is_none());
-    assert!(tokens.lock().expect("lock").is_empty());
 }

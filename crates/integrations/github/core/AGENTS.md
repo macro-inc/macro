@@ -18,9 +18,3 @@ The domain: models, ports and services. No I/O. Family guide: [`github`](../AGEN
   disabled; those declarations are ungated and need no `ports` feature.
   PR payloads come from `github_pr_notification_types`.
 - Sync uses `documents_core` models and the `DocumentService` port.
-
-## Gotchas
-
-- `InstallationTokenService::with_token_cache` reuses a token only for the same
-  installation, repository and permissions, and checks the user's installation
-  claim on every call, cache hit or not.
