@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH base AS (\n                SELECT GREATEST(\n                    now(),\n                    COALESCE(\n                        (SELECT MAX(created_at) FROM crm_contact_phones WHERE contact_id = $1),\n                        '-infinity'::timestamptz\n                    )\n                ) AS at\n            )\n            INSERT INTO crm_contact_phones (contact_id, phone, source, created_at)\n            SELECT $1, item.phone, $3, (SELECT at FROM base) + item.ord * INTERVAL '1 microsecond'\n            FROM UNNEST($2::text[]) WITH ORDINALITY AS item(phone, ord)\n            ON CONFLICT (contact_id, phone) DO UPDATE SET created_at = EXCLUDED.created_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c27e0555fba2891f47af2f5067fd8505cbeff77cec4d813e45c505bd23db6449"
+}
