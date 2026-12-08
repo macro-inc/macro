@@ -389,3 +389,146 @@ async fn set_based_domain_matching_agrees_with_domain_blocked_on_edge_cases(
     }
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn private_participants_withhold_every_contributed_copy(pool: PgPool) -> anyhow::Result<()> {
+    let (repo, team, owner_link) = setup(&pool).await?;
+    consent_to_mailbox(&pool, team, owner_link).await?;
+    let company = insert_company(&pool, team, true, &["private.example.com"]).await?;
+    let inherited = insert_contact(&pool, company, "original@private.example.com").await?;
+    sqlx::query!(
+        "INSERT INTO crm_contact_emails(contact_id, email) VALUES ($1, 'inherited-alias@other.example.com')",
+        inherited,
+    ).execute(&pool).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+        company,
+        OWNER,
+    )
+    .execute(&pool)
+    .await?;
+    let person = repo
+        .create_contact_for_team(
+            &team,
+            Some("standalone@example.com"),
+            "[dev-verify] Private person",
+            Utc::now(),
+        )
+        .await?;
+    sqlx::query!(
+        "UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1",
+        person.id,
+        OWNER,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO crm_contact_emails(contact_id, email) VALUES ($1, 'standalone-alias@other.example.com')",
+        person.id,
+    ).execute(&pool).await?;
+
+    let mut links = vec![owner_link];
+    for (user, role) in [
+        ("macro|member@example.com", "member"),
+        ("macro|admin@example.com", "admin"),
+    ] {
+        insert_member(&pool, team, user).await?;
+        sqlx::query!(
+            "UPDATE team_user SET team_role = $3::text::team_role WHERE team_id = $1 AND user_id = $2",
+            team,
+            user,
+            role
+        )
+        .execute(&pool)
+        .await?;
+        let link = insert_email_link(&pool, user, user.strip_prefix("macro|").unwrap()).await?;
+        consent_to_mailbox(&pool, team, link).await?;
+        links.push(link);
+    }
+    let mut exposed = Vec::new();
+    for (case, private_address, draft) in [
+        ("unseen-domain", "unseen@private.example.com", false),
+        ("subdomain", "unseen@sub.private.example.com", false),
+        (
+            "inherited-alias",
+            "INHERITED-ALIAS@other.example.com",
+            false,
+        ),
+        ("standalone", "standalone@example.com", false),
+        (
+            "standalone-alias",
+            "standalone-alias@other.example.com",
+            false,
+        ),
+        ("draft", "standalone@example.com", true),
+        ("padded-domain", " unseen@private.example.com ", false),
+        ("padded-alias", " inherited-alias@other.example.com ", false),
+        ("padded-draft", " standalone@example.com ", true),
+    ] {
+        for (copy, link) in links.iter().copied().enumerate() {
+            let public_address = format!("public-{case}@public.example.com");
+            let thread = insert_interaction(&pool, link, &public_address, at(1), true).await?;
+            sqlx::query!(
+                "UPDATE email_threads SET provider_id = $2 WHERE id = $1",
+                thread,
+                case
+            )
+            .execute(&pool)
+            .await?;
+            if draft {
+                insert_draft(&pool, link, thread).await?;
+            }
+            add_participant(&pool, link, thread, private_address, "BCC", draft).await?;
+            if allowed(&pool, team, thread).await? {
+                exposed.push(format!("{case}/copy-{copy}"));
+            }
+        }
+    }
+    assert!(
+        exposed.is_empty(),
+        "private participants remained shared: {exposed:?}"
+    );
+    for link in &links {
+        for case in [
+            "unseen-domain",
+            "subdomain",
+            "inherited-alias",
+            "standalone",
+            "standalone-alias",
+            "draft",
+            "padded-domain",
+            "padded-alias",
+            "padded-draft",
+        ] {
+            assert_eq!(
+                scan(
+                    &pool,
+                    team,
+                    *link,
+                    &format!("public-{case}@public.example.com")
+                )
+                .await?,
+                (None, None, None)
+            );
+        }
+        // A private person's domain does not block unrelated people there.
+        let ordinary =
+            insert_interaction(&pool, *link, "unrelated@example.com", at(2), true).await?;
+        assert!(allowed(&pool, team, ordinary).await?);
+        assert_eq!(
+            scan(&pool, team, *link, "unrelated@example.com").await?,
+            (Some(at(2)), Some(at(2)), Some(true))
+        );
+    }
+    // Withholding affects CRM eligibility only; every mailbox copy remains stored.
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT COUNT(*) FROM email_threads WHERE link_id = ANY($1)",
+            &links
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(30)
+    );
+    Ok(())
+}

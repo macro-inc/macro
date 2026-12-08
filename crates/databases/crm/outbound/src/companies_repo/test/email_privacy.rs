@@ -727,7 +727,7 @@ async fn company_less_capture_rechecks_consent_and_eligible_message_direction(
         || repo.populate_unfiled_contact(&team, &link, "gmail.com", address, Some("Person"));
     deliver().await?;
     assert!(
-        repo.get_contact_by_email_for_team(&team, address, false)
+        repo.get_contact_by_email_for_team(&team, address, false, None)
             .await?
             .is_none()
     );
@@ -735,14 +735,14 @@ async fn company_less_capture_rechecks_consent_and_eligible_message_direction(
     // A population cannot promote a received-only interaction.
     deliver().await?;
     assert!(
-        repo.get_contact_by_email_for_team(&team, address, false)
+        repo.get_contact_by_email_for_team(&team, address, false, None)
             .await?
             .is_none()
     );
     insert_interaction(&pool, link, address, received, true).await?;
     deliver().await?;
     let contact = repo
-        .get_contact_by_email_for_team(&team, address, false)
+        .get_contact_by_email_for_team(&team, address, false, None)
         .await?
         .expect("consented sent email creates a person");
     assert_eq!(contact.company_id, None);
@@ -758,7 +758,7 @@ async fn company_less_capture_rechecks_consent_and_eligible_message_direction(
     .await?;
     deliver().await?;
     assert_eq!(
-        repo.get_contact_by_email_for_team(&team, address, false)
+        repo.get_contact_by_email_for_team(&team, address, false, None)
             .await?
             .unwrap()
             .id,

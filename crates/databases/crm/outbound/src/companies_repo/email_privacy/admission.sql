@@ -20,5 +20,6 @@ SELECT EXISTS (
           AND (($5::uuid IS NULL AND c.mode = 'all' AND c.enabled)
                OR c.policy_version = $6)
       ))
+      AND NOT crm_email_address_private($1, $3)
       AND NOT crm_email_domain_blocked($1, c.user_id, split_part($3, '@', 2))
 ) AS "admitted!"

@@ -941,6 +941,13 @@ impl<'a> TeamRead<'a> {
     }
 
     fn push_allowed(&self, builder: &mut QueryBuilder<'static, Postgres>) {
+        // Each guard's uncorrelated probe runs once per statement, including
+        // competing-copy guards, in the same snapshot as the candidate rows.
+        builder.push(" AND CASE WHEN (SELECT crm_email_team_has_private_records(");
+        builder.push_bind(self.team_id);
+        builder.push(")) THEN NOT crm_email_thread_private(");
+        builder.push_bind(self.team_id);
+        builder.push(", t.id) ELSE TRUE END");
         if !self.selected_inboxes.is_empty() {
             // Inclusion and exclusions inspect the same full thread. Share
             // its participants so long threads are not expanded twice for

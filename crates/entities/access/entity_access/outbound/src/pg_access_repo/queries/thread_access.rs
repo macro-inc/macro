@@ -236,8 +236,19 @@ async fn thread_access(
     //     contact without a company opts out through its own hidden flag.
     //
     // Untracked external addresses remain subject to both domain blocklists.
-    let crm_fut = sqlx::query_scalar!(
-        r#"
+    // Type-erase the transaction future so callers' async state machines
+    // (such as connection_gateway) stay within Rust's default layout depth.
+    let crm_fut: std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<bool, sqlx::Error>> + Send + '_>,
+    > = Box::pin(async {
+        // Pools are supplied by multiple services, without a shared timeout.
+        // Bound participant-dependent CRM checks even if the caller disconnects.
+        let mut tx = pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await?;
+        let granted = sqlx::query_scalar!(
+            r#"
         WITH thread_owner AS (
             SELECT el.macro_id
             FROM email_threads t
@@ -318,10 +329,14 @@ async fn thread_access(
               )
         ) AS "granted!"
         "#,
-        thread_id,
-        user_id_str
-    )
-    .fetch_one(pool);
+            thread_id,
+            user_id_str
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok::<_, sqlx::Error>(granted)
+    });
 
     let (share_rows, crm_granted) = tokio::join!(share_fut, crm_fut);
 
