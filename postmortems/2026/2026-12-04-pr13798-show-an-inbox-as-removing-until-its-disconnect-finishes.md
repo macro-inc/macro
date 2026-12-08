@@ -36,6 +36,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-email/openapi.json"
   - "apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql/soup.graphql"
+  - "apps/web/tests/email-e2e/ledger/manifest/settings.ts"
   - "apps/web/tests/email-e2e/states-settings-remove.spec.ts"
   - "crates/email/email/core/AGENTS.md"
   - "crates/email/email/core/src/mailbox/catalog.rs"
