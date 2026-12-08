@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14892
 title: "fix(channels): window the section channel picker so large accounts can open it"
 date: 2026-12-08
 area: "channels"
@@ -15,14 +15,14 @@ paths:
   - "apps/web/tests/functional/section-channels-picker/fixture.tsx"
   - "apps/web/tests/functional/section-channels-picker/index.html"
   - "apps/web/tests/functional/vite.config.ts"
-  - "postmortems/2026/2026-12-08-pr0-window-the-section-channel-picker.md"
+  - "postmortems/2026/2026-12-08-pr14892-window-the-section-channel-picker.md"
 severity: user-facing
 source: written
 ---
 
 # fix(channels): window the section channel picker so large accounts can open it
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#14892](https://github.com/macro-inc/macro/pull/14892).
 
 ## Symptom
 
