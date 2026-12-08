@@ -2,6 +2,9 @@
  * @vitest-environment jsdom
  */
 
+import { queryClient } from '@queries/client';
+import { pullRequestMentionKeys } from '@queries/storage/keys';
+import type { ForeignEntity } from '@service-storage/generated/schemas';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -17,8 +20,17 @@ import {
   sourceLabel,
 } from './CursorSystemNotification';
 
-const mocks = vi.hoisted(() => ({ openExternalUrl: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  openExternalUrl: vi.fn(),
+  openWithSplit: vi.fn(),
+}));
 vi.mock('@core/util/url', () => ({ openExternalUrl: mocks.openExternalUrl }));
+vi.mock('@components/app/split-layout/layout', () => ({
+  useSplitLayout: () => ({
+    openWithSplit: mocks.openWithSplit,
+    preloadContent: vi.fn(),
+  }),
+}));
 
 const ci = {
   key: 'k',
@@ -38,6 +50,7 @@ const ci = {
 
 beforeEach(() => {
   mocks.openExternalUrl.mockReset();
+  mocks.openWithSplit.mockReset();
   // jsdom has no layout; the body's overflow check is covered in the browser suite.
   vi.stubGlobal(
     'ResizeObserver',
@@ -51,6 +64,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  queryClient.clear();
 });
 
 describe('CursorSystemNotification', () => {
@@ -191,7 +205,13 @@ describe('a pull request comment', () => {
     expect(card.querySelector('[data-tone]')).toBeNull();
   });
 
+  const prKey = pullRequestMentionKeys.byGithubKey(
+    'macro-inc/macro/pull/13199'
+  ).queryKey;
+
   it('opens the pull request and the comment from their chips', () => {
+    // Macro has not synced this pull request: it opens on GitHub.
+    queryClient.setQueryData(prKey, null);
     const view = render(() => <CursorSystemNotification {...prComment} />);
     fireEvent.click(view.getByText('#13199'));
     expect(mocks.openExternalUrl).toHaveBeenCalledWith(
@@ -201,6 +221,32 @@ describe('a pull request comment', () => {
     expect(mocks.openExternalUrl).toHaveBeenCalledWith(
       prComment.attributes.commentUrl
     );
+  });
+
+  it('opens a pull request Macro has synced in its PR view, not on GitHub', () => {
+    const synced: ForeignEntity = {
+      id: 'pr-13199',
+      foreignEntityId: 'macro-inc/macro/pull/13199',
+      foreignEntitySource: 'github_pull_request',
+      metadata: { url: prComment.attributes.pr },
+      createdAt: '',
+      updatedAt: '',
+      storedForAuthEntity: '',
+      storedForId: '',
+    };
+    queryClient.setQueryData(prKey, synced);
+    const view = render(() => <CursorSystemNotification {...prComment} />);
+    fireEvent.click(view.getByText('#13199'));
+    expect(mocks.openWithSplit).toHaveBeenCalledWith(
+      { type: 'pr', id: 'pr-13199' },
+      expect.objectContaining({ preferNewSplit: true })
+    );
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+
+    // Cmd-click goes to the link itself.
+    fireEvent.click(view.getByText('#13199'), { metaKey: true });
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith(prComment.attributes.pr);
+    expect(mocks.openWithSplit).toHaveBeenCalledOnce();
   });
 
   it('decodes the escaped body and cleans it as the PR block cleans comments', () => {

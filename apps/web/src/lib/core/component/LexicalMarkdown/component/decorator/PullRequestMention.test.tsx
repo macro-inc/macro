@@ -13,7 +13,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@components/app/split-layout/layout', () => ({
-  useSplitLayout: () => ({ openWithSplit: mocks.openWithSplit }),
+  useSplitLayout: () => ({
+    openWithSplit: mocks.openWithSplit,
+    preloadContent: vi.fn(),
+  }),
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { success: mocks.toastSuccess, failure: mocks.toastFailure },
@@ -24,6 +27,10 @@ vi.mock('@core/util/url', () => ({
 vi.mock('@queries/storage/pr-mention', () => ({
   usePrMentionQuery: () => idQuery,
   usePullRequestByGithubKeyQuery: () => githubKeyQuery,
+  readCachedPullRequest: () => lookup.cached,
+  pullRequestLookupIsDue: () => lookup.cached === undefined,
+  fetchPullRequestById: (id: string) => lookup.fetch(id),
+  fetchPullRequestByGithubKey: (key: string) => lookup.fetch(key),
 }));
 vi.mock('@queries/auth/github-link', () => ({
   useGithubLinkStatusQuery: () => githubLinkStatusQuery,
@@ -66,6 +73,16 @@ const pullRequest: ForeignEntity = {
 };
 
 const [resolved, setResolved] = createSignal<ForeignEntity>();
+// What the opener's own lookup sees: the cache, then a request.
+const lookup: {
+  cached: ForeignEntity | null | undefined;
+  fetch: ReturnType<
+    typeof vi.fn<(key: string) => Promise<ForeignEntity | null>>
+  >;
+} = {
+  cached: undefined,
+  fetch: vi.fn<(key: string) => Promise<ForeignEntity | null>>(),
+};
 const [githubLinkStatus, setGithubLinkStatus] = createSignal<
   'linked' | 'unlinked' | 'reauthentication_required'
 >('linked');
@@ -101,6 +118,8 @@ const githubLinkStatusQuery = {
 beforeEach(() => {
   setResolved(undefined);
   setGithubLinkStatus('linked');
+  lookup.cached = undefined;
+  lookup.fetch.mockReset();
   mocks.openWithSplit.mockReset();
   mocks.openExternalUrl.mockReset();
   mocks.toastSuccess.mockReset();
@@ -321,6 +340,7 @@ describe('opening a pull request', () => {
   });
 
   it('opens a mention Macro has not synced on GitHub', () => {
+    lookup.cached = null;
     render(() => <PullRequestMention id="" url={url} key="node" theme={{}} />);
 
     fireEvent.click(screen.getByText('macro-inc/macro#7956'));
@@ -329,26 +349,81 @@ describe('opening a pull request', () => {
     expect(mocks.openWithSplit).not.toHaveBeenCalled();
   });
 
-  it('opens a PR entity link on GitHub, from its key when the URL is missing', () => {
-    render(() => (
-      <PullRequestEntityLink
-        entity={{
-          ...pullRequest,
-          metadata: {
-            name: title,
-            owner: 'macro-inc',
-            repo: 'macro',
-            number: 7956,
-            status: 'merged',
-          },
-        }}
-      />
-    ));
+  it('opens an unsettled URL mention on GitHub at once and starts its lookup', () => {
+    lookup.fetch.mockResolvedValue(pullRequest);
+    render(() => <PullRequestMention id="" url={url} key="node" theme={{}} />);
 
-    fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(screen.getByText('macro-inc/macro#7956'));
 
     expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
     expect(mocks.openWithSplit).not.toHaveBeenCalled();
+    expect(lookup.fetch).toHaveBeenCalledWith('macro-inc/macro/pull/7956');
+  });
+
+  it('opens a mention on GitHub when this viewer cannot read the synced PR', () => {
+    lookup.cached = null;
+    render(() => (
+      <PullRequestMention id={pullRequest.id} url={url} key="node" theme={{}} />
+    ));
+
+    fireEvent.click(screen.getByText('macro-inc/macro#7956'));
+
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
+    expect(mocks.openWithSplit).not.toHaveBeenCalled();
+  });
+
+  it('opens an id-only mention in its PR view before its lookup settles', () => {
+    render(() => (
+      <PullRequestMention
+        id={pullRequest.id}
+        label="macro-inc/macro#7956"
+        key="node"
+        theme={{}}
+      />
+    ));
+
+    fireEvent.click(screen.getByText('macro-inc/macro#7956'));
+
+    expect(mocks.openWithSplit).toHaveBeenCalledWith(
+      { type: 'pr', id: pullRequest.id },
+      { preferNewSplit: true }
+    );
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+  });
+
+  it('opens a mention with a Macro id in its PR view before its lookup settles', () => {
+    render(() => (
+      <PullRequestMention id={pullRequest.id} url={url} key="node" theme={{}} />
+    ));
+
+    fireEvent.click(screen.getByText('macro-inc/macro#7956'));
+
+    expect(mocks.openWithSplit).toHaveBeenCalledWith(
+      { type: 'pr', id: pullRequest.id },
+      { preferNewSplit: true }
+    );
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+  });
+
+  it('opens a synced PR on GitHub on Cmd-click', () => {
+    render(() => <PullRequestEntityLink entity={pullRequest} />);
+
+    fireEvent.click(screen.getByRole('button'), { metaKey: true });
+
+    expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
+    expect(mocks.openWithSplit).not.toHaveBeenCalled();
+  });
+
+  it('opens a PR entity link in its PR view even when it has a GitHub URL', () => {
+    render(() => <PullRequestEntityLink entity={pullRequest} />);
+
+    fireEvent.click(screen.getByRole('button'));
+
+    expect(mocks.openWithSplit).toHaveBeenCalledWith(
+      { type: 'pr', id: pullRequest.id },
+      { preferNewSplit: true }
+    );
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
   });
 });
 

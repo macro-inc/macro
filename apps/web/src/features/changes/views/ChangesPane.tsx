@@ -39,6 +39,7 @@ import {
   DiffPatchSkeleton,
 } from '../components/changes-skeleton';
 import { NoteAnnotation } from '../components/NoteAnnotation';
+import { viewPullRequest } from '../context/changes-context';
 import { useChanges } from '../context/changes-controller';
 import {
   type ChangesState,
@@ -560,10 +561,9 @@ export function ChangesPane(props: { fullWidth?: boolean }) {
               pullRequestUrl={context.host.pullRequestUrl()}
               pullRequestTitle={context.host.pullRequestTitle?.()}
               changeCounts={changeCounts()}
-              onViewPullRequest={() => {
-                const url = context.host.pullRequestUrl();
-                if (url) context.host.openExternal(url);
-              }}
+              onViewPullRequest={(event) =>
+                viewPullRequest(context.host, event)
+              }
               onSpotlight={props.fullWidth ? undefined : layout.spotlight}
               onClose={layout.close}
             />

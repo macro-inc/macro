@@ -1,6 +1,6 @@
 import { TextShimmer } from '@app/features/block-agent/ui';
+import { usePullRequestOpener } from '@app/features/block-pr/hooks/usePullRequestOpener';
 import { useSessionActivity } from '@core/agent-session/session-activity';
-import { openExternalUrl } from '@core/util/url';
 import type { AgentSessionEntity } from '@entity';
 import FilledSparkleIcon from '@icon/system/fill/sparkle-fill.svg?component-solid';
 import RoutineIcon from '@icon/system/regular/clock-clockwise.svg';
@@ -34,6 +34,7 @@ type Props = {
 
 /** Persisted list metadata stays fresh through the session update events. */
 export function AgentSessionListItem(props: Props) {
+  const pullRequests = usePullRequestOpener();
   const mode = () =>
     props.entity.harness
       ? modeForKind(kindForHarness(props.entity.harness))
@@ -133,10 +134,18 @@ export function AgentSessionListItem(props: Props) {
           <AgentSessionCodeDetails
             details={details()}
             statusIndicator={codeStatusIndicator()}
-            onOpenPullRequest={() => {
-              // PRs open on GitHub for now, not in the PR split.
-              const url = details().pullRequest?.url;
-              if (url) openExternalUrl(url);
+            onOpenPullRequest={(event) => {
+              const pr = details().pullRequest;
+              if (pr) {
+                pullRequests.open(pr, event, {
+                  newSplit: event.shiftKey,
+                  referredFrom: props.surface === 'home' ? 'home' : 'agents',
+                });
+              }
+            }}
+            onPullRequestIntent={() => {
+              const pr = details().pullRequest;
+              if (pr) pullRequests.prefetch(pr);
             }}
           />
         )}

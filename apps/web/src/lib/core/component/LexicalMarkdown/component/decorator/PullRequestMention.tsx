@@ -1,3 +1,4 @@
+import { usePullRequestOpener } from '@app/features/block-pr/hooks/usePullRequestOpener';
 import { pullRequestGithubUrl } from '@app/features/block-pr/util/pr-github-url';
 import {
   parseGithubPrUrl,
@@ -5,10 +6,8 @@ import {
   toGithubKey,
 } from '@app/features/block-pr/util/prKey';
 import { t } from '@app/lib/i18n';
-import { useSplitLayout } from '@components/app/split-layout/layout';
 import { HoverCard } from '@core/component/HoverCard';
 import { toast } from '@core/component/Toast/Toast';
-import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { openExternalUrl } from '@core/util/url';
 import {
   useNativeSplitNavigationHandler,
@@ -596,7 +595,7 @@ export function PullRequestMention(props: PullRequestMentionDecoratorProps) {
   const lexicalWrapper = useContext(LexicalWrapperContext);
   const editor = lexicalWrapper?.editor;
   const selection = () => lexicalWrapper?.selection;
-  const { openWithSplit } = useSplitLayout()!;
+  const pullRequests = usePullRequestOpener();
 
   const githubLinkQuery = useGithubLinkStatusQuery({
     enabled: () => !lexicalWrapper?.skipPreviewFetch,
@@ -640,18 +639,14 @@ export function PullRequestMention(props: PullRequestMentionDecoratorProps) {
   // has not synced (or the viewer cannot read) opens on GitHub, as does any
   // mention shown as a plain GitHub link (Enter included).
   const open = (e: MouseEvent | KeyboardEvent | null) => {
-    const synced = syncedEntity();
     const url = githubUrl();
-    if ((!synced || shouldRenderAsPlainLink()) && url) {
+    if (shouldRenderAsPlainLink() && url) {
       openExternalUrl(url);
       return;
     }
-    const id = synced?.id ?? entityId();
-    if (!id) return;
-    openWithSplit(
-      { type: 'pr', id },
-      { preferNewSplit: openInNewSplitForMention(e?.shiftKey, e != null) }
-    );
+    const synced = syncedEntity();
+    // Until its lookup settles, the opener resolves the PR itself.
+    pullRequests.open(synced ? { entity: synced } : { id: props.id, url }, e);
   };
 
   if (editor) {
@@ -730,28 +725,20 @@ export function PullRequestMention(props: PullRequestMentionDecoratorProps) {
 /**
  * The mention's face for a pull request already in hand, outside any
  * editor: the status icon and `title #N` pill with the same hover preview,
- * opening the PR on GitHub on click. For surfaces that resolve the entity
- * themselves - a pull request shared on a channel message - rather than
- * carrying a mention node.
+ * opening the PR in its PR view as a mention does (the hover card keeps
+ * Open on GitHub). For surfaces that resolve the entity themselves - a pull
+ * request shared on a channel message - rather than carrying a mention node.
  */
 export function PullRequestEntityLink(props: {
   entity: ForeignEntity;
   class?: string;
 }) {
-  const { openWithSplit } = useSplitLayout()!;
+  const pullRequests = usePullRequestOpener();
   const parts = createMemo(() => pullRequestParts(props.entity, undefined));
   const status = createMemo(() => pullRequestStatus(props.entity));
   const open = (e: MouseEvent | KeyboardEvent) => {
     e.stopPropagation();
-    const url = pullRequestGithubUrl(props.entity);
-    if (url) {
-      openExternalUrl(url);
-      return;
-    }
-    openWithSplit(
-      { type: 'pr', id: props.entity.id },
-      { preferNewSplit: openInNewSplitForMention(e.shiftKey, true) }
-    );
+    pullRequests.open({ entity: props.entity }, e);
   };
   const navHandlers = useSplitNavigationHandler<HTMLButtonElement>(open);
 

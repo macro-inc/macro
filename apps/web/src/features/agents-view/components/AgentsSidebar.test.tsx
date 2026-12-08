@@ -6,6 +6,8 @@ import {
   useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
 import { setActiveScope } from '@core/hotkey/state';
+import { queryClient } from '@queries/client';
+import { pullRequestMentionKeys } from '@queries/storage/keys';
 import {
   cleanup,
   fireEvent,
@@ -53,7 +55,7 @@ vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => sidebarState.touch,
 }));
 vi.mock('@components/app/split-layout/layout', () => ({
-  useSplitLayout: () => ({ openWithSplit }),
+  useSplitLayout: () => ({ openWithSplit, preloadContent: vi.fn() }),
 }));
 vi.mock('@core/util/url', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@core/util/url')>()),
@@ -105,6 +107,7 @@ afterEach(() => {
   cleanup();
   motionStyles.remove();
   localStorage.clear();
+  queryClient.clear();
   unreadFilter.mockReturnValue(false);
   sidebarState.agentUpdates = false;
   sidebarState.touch = false;
@@ -729,7 +732,7 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
       pullRequestState: 'open',
     });
     const pr = screen.getByRole('link', {
-      name: 'Open pull request #42, Open on GitHub',
+      name: 'Open pull request #42, Open',
     });
     expect(pr.getAttribute('href')).toBe(
       'https://github.com/macro-inc/macro/pull/42'
@@ -738,9 +741,17 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     expect(view.container.querySelector('[data-kind="code"]')).toBeTruthy();
     expect(screen.getByText('#42')).toBeTruthy();
     expect(screen.queryByText('Open')).toBeNull();
+    // Macro has not synced it, so it opens on GitHub.
+    queryClient.setQueryData(
+      pullRequestMentionKeys.byGithubKey('macro-inc/macro/pull/42').queryKey,
+      null
+    );
     fireEvent.mouseDown(pr, { button: 0, detail: 1 });
     fireEvent.click(pr);
     expect(open).not.toHaveBeenCalled();
+    expect(openExternalUrl).toHaveBeenLastCalledWith(
+      'https://github.com/macro-inc/macro/pull/42'
+    );
     fireEvent.click(session, { shiftKey: true });
     expect(open).toHaveBeenCalledOnce();
     const newSplit =
@@ -755,7 +766,7 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     });
     expect(
       screen.getByRole('link', {
-        name: 'Open pull request #42, Merged on GitHub',
+        name: 'Open pull request #42, Merged',
       })
     ).toBeTruthy();
     expect(screen.getByText('#42')).toBeTruthy();
@@ -853,7 +864,7 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
       pullRequestUrl: 'https://github.com/macro-inc/macro/pull/42',
     });
     expect(
-      screen.getByRole('link', { name: 'Open pull request #42 on GitHub' })
+      screen.getByRole('link', { name: 'Open pull request #42' })
     ).toBeTruthy();
     expect(screen.queryByText('Open')).toBeNull();
   });
@@ -914,7 +925,7 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     ).toBeNull();
   });
 
-  it('opens a synced PR on GitHub without activating its session', () => {
+  it('opens a synced PR in its PR view without activating its session', () => {
     const { setEntity, open } = setup();
     setEntity({
       ...conversation,
@@ -922,17 +933,45 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
       pullRequestId: 'pr-entity',
       pullRequestState: 'merged',
     });
+    queryClient.setQueryData(
+      pullRequestMentionKeys.foreignEntity('pr-entity').queryKey,
+      {
+        id: 'pr-entity',
+        foreignEntityId: 'macro-inc/macro/pull/42',
+        foreignEntitySource: 'github_pull_request',
+        metadata: {},
+        createdAt: '',
+        updatedAt: '',
+        storedForAuthEntity: '',
+        storedForId: '',
+      }
+    );
     openWithSplit.mockClear();
+    openExternalUrl.mockClear();
     fireEvent.click(
       screen.getByRole('link', {
-        name: 'Open pull request #42, Merged on GitHub',
+        name: 'Open pull request #42, Merged',
       })
     );
     expect(open).not.toHaveBeenCalled();
-    expect(openExternalUrl).toHaveBeenLastCalledWith(
-      'https://github.com/macro-inc/macro/pull/42'
+    expect(openWithSplit).toHaveBeenCalledWith(
+      { type: 'pr', id: 'pr-entity' },
+      expect.objectContaining({
+        preferNewSplit: false,
+        referredFrom: surface === 'home' ? 'home' : 'agents',
+      })
     );
-    expect(openWithSplit).not.toHaveBeenCalled();
+    expect(openExternalUrl).not.toHaveBeenCalled();
+
+    // Shift opens it beside, as Shift on the row opens the session beside.
+    fireEvent.click(
+      screen.getByRole('link', { name: 'Open pull request #42, Merged' }),
+      { shiftKey: true }
+    );
+    expect(openWithSplit).toHaveBeenLastCalledWith(
+      { type: 'pr', id: 'pr-entity' },
+      expect.objectContaining({ preferNewSplit: true })
+    );
   });
 });
 

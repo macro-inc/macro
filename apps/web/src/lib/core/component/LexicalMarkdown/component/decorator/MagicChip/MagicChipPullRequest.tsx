@@ -1,11 +1,11 @@
 import { MergePullRequestButton } from '@app/features/block-pr/component/MergePullRequestButton';
+import { usePullRequestOpener } from '@app/features/block-pr/hooks/usePullRequestOpener';
 import type { PullRequestCheck } from '@app/features/block-pr/primitives/pull-request-ready-to-merge';
 import {
   parseGithubPrUrl,
   prDisplayName,
   toGithubKey,
 } from '@app/features/block-pr/util/prKey';
-import { openExternalUrl } from '@core/util/url';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import GitPullRequest from '@icon/system/regular/git-pull-request.svg';
 import { isAllowedLinkUrl } from '@macro-inc/lexical-core/utils/link-url';
@@ -22,6 +22,7 @@ export const MagicChipPullRequest: Component<{ url: string }> = (props) => {
   });
   const query = usePullRequestByGithubKeyQuery(githubKey);
   const entity = () => (query.isSuccess ? query.data : undefined);
+  const pullRequests = usePullRequestOpener();
   const metadata = (): Record<string, unknown> => {
     const value = entity()?.metadata;
     return value && typeof value === 'object' && !Array.isArray(value)
@@ -102,11 +103,12 @@ export const MagicChipPullRequest: Component<{ url: string }> = (props) => {
   // Hover swaps the row's translucent fill. The button's gradient overlay
   // stacked on that fill repaints only behind the text boxes, leaving stale
   // patches.
-  // The chip opens the PR on GitHub, never the PR block. A plain click goes
-  // through openExternalUrl so the desktop and mobile apps hand it to the
-  // system browser; modified clicks keep the browser's own link behavior.
-  // `internal-link` keeps an editor's link hover menu off the chip, and only
-  // a link-scheme URL becomes the href a modified click follows.
+  // The chip opens the PR as a mention does: its PR view once Macro has
+  // synced it and this viewer can read it, otherwise GitHub (through
+  // openExternalUrl, so the desktop and mobile apps hand it to the system
+  // browser). Shift opens beside; Cmd, Ctrl and Alt go to GitHub, as on every
+  // pull request item. `internal-link` keeps an editor's link hover menu off
+  // the chip, and only a link-scheme URL becomes its href.
   return (
     <>
       <a
@@ -124,10 +126,12 @@ export const MagicChipPullRequest: Component<{ url: string }> = (props) => {
         data-magic-chip-pull-request={props.url}
         on:click={(event) => {
           event.stopPropagation();
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-            return;
           event.preventDefault();
-          openExternalUrl(props.url);
+          const synced = entity();
+          pullRequests.open(
+            synced ? { entity: synced } : { url: props.url },
+            event
+          );
         }}
       >
         {content()}

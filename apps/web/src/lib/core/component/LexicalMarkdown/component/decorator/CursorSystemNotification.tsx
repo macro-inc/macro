@@ -16,6 +16,7 @@
  * markdown), and keeps a long one collapsed until asked.
  */
 
+import { usePullRequestOpener } from '@app/features/block-pr/hooks/usePullRequestOpener';
 import { githubDisplayLogin } from '@app/features/block-pr/util/githubMarkdown';
 import { parseGithubPrUrl } from '@app/features/block-pr/util/prKey';
 import { openExternalUrl } from '@core/util/url';
@@ -238,6 +239,8 @@ type Detail = {
   icon?: Component<{ class?: string }>;
   href?: string;
   title?: string;
+  /** A GitHub pull request: opens as a mention does, in-app once synced. */
+  pullRequest?: boolean;
 };
 
 /** The footer chips, in reading order. */
@@ -289,7 +292,10 @@ export function details(attributes: Record<string, string>): Detail[] {
   return chips;
 }
 
-/** A pull request as `#N`, opening it on GitHub when it is a GitHub URL. */
+/**
+ * A pull request as `#N`. A GitHub URL opens in its PR view once Macro has
+ * synced it, otherwise on GitHub.
+ */
 function pullRequestChip(pr: string): Detail {
   const href = safeHttpUrl(pr.trim());
   const reference = href ? parseGithubPrUrl(href) : null;
@@ -299,6 +305,7 @@ function pullRequestChip(pr: string): Detail {
       icon: GitPullRequestIcon,
       href,
       title: `${reference.owner}/${reference.repo}#${reference.number}`,
+      pullRequest: true,
     };
   }
   const number = pr.trim().replace(/^#/, '');
@@ -310,7 +317,10 @@ function pullRequestChip(pr: string): Detail {
 }
 
 function DetailChip(props: { detail: Detail }) {
+  const pullRequests = usePullRequestOpener();
   const href = () => props.detail.href;
+  const pullRequestUrl = () =>
+    props.detail.pullRequest ? props.detail.href : undefined;
   return (
     <Dynamic
       component={href() ? 'a' : 'span'}
@@ -325,11 +335,19 @@ function DetailChip(props: { detail: Detail }) {
       onMouseDown={(event: MouseEvent) => {
         if (href()) event.preventDefault();
       }}
+      onPointerEnter={() => {
+        const url = pullRequestUrl();
+        if (url) pullRequests.prefetch({ url });
+      }}
       onClick={(event: MouseEvent) => {
         const target = href();
         if (!target) return;
         event.preventDefault();
-        openExternalUrl(target);
+        // A pull request opens as a mention does (Cmd, Ctrl and Alt go to
+        // GitHub, Shift opens beside).
+        const url = pullRequestUrl();
+        if (url) pullRequests.open({ url }, event);
+        else openExternalUrl(target);
       }}
     >
       <Show when={props.detail.icon}>

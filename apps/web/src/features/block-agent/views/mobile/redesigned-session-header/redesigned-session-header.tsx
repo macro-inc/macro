@@ -4,10 +4,10 @@ import { CodeDetailsContent } from '@app/features/agents-view/views/shared/code-
 import type { CodeDetailsActions } from '@app/features/agents-view/views/shared/code-details-drawer/context';
 import { CodeDetailsRoot } from '@app/features/agents-view/views/shared/code-details-drawer/root';
 import { CodeDetailsTrigger } from '@app/features/agents-view/views/shared/code-details-drawer/trigger';
+import { usePullRequestOpener } from '@app/features/block-pr/hooks/usePullRequestOpener';
 import { t } from '@app/lib/i18n';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import { SplitFileMenu } from '@components/app/split-layout/components/SplitFileMenu';
-import { useSplitLayout } from '@components/app/split-layout/layout';
 import { ProviderIcon } from '@core/component/AI/component/ProviderIcon';
 import { BlockLiveIndicators } from '@core/component/LiveIndicators';
 import { toast } from '@core/component/Toast/Toast';
@@ -26,7 +26,7 @@ export function MobileAgentSessionHeader(props: {
   onDelete?: (id: string) => void;
 }) {
   const { sessionId, metadata } = useAgentSession();
-  const layout = useSplitLayout();
+  const pullRequests = usePullRequestOpener();
   const codeSource = createSessionCodeDetailsSource(
     sessionId,
     () => props.session?.ownerId
@@ -56,14 +56,8 @@ export function MobileAgentSessionHeader(props: {
     };
   };
   const actions: CodeDetailsActions = {
-    openPullRequest: (pr) => {
-      if (pr.id)
-        layout.openWithSplit(
-          { type: 'pr', id: pr.id },
-          { referredFrom: 'agents' }
-        );
-      else openExternalUrl(pr.url);
-    },
+    openPullRequest: (pr) =>
+      pullRequests.open(pr, null, { referredFrom: 'agents' }),
     openBranch: openExternalUrl,
     copyBranch: async (branch) => {
       const copied = await writeClipboardData({ 'text/plain': branch });

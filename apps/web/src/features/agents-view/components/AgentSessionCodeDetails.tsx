@@ -10,6 +10,8 @@ import type { SessionCodeDetails } from '../core/session-code-details';
 export function AgentSessionCodeDetails(props: {
   details: SessionCodeDetails;
   onOpenPullRequest?: (event: MouseEvent) => void;
+  /** Hover or focus on the pull request: warm what opening it needs. */
+  onPullRequestIntent?: () => void;
   /** Status indicator to render at the start of the details line. */
   statusIndicator?: JSX.Element;
 }) {
@@ -44,7 +46,9 @@ export function AgentSessionCodeDetails(props: {
             target="_blank"
             rel="noreferrer"
             class="pointer-events-auto relative inline-flex shrink-0 items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-            aria-label={`Open pull request #${pr().number}${statusLabel() ? `, ${statusLabel()}` : ''} on GitHub`}
+            aria-label={`Open pull request #${pr().number}${statusLabel() ? `, ${statusLabel()}` : ''}`}
+            onPointerEnter={() => props.onPullRequestIntent?.()}
+            onFocus={() => props.onPullRequestIntent?.()}
             onMouseDown={(event) => {
               if (props.onOpenPullRequest) event.preventDefault();
             }}

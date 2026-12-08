@@ -9,6 +9,7 @@ import { createSignal, Show } from 'solid-js';
 import { ChangesReadyCard } from '../components/ChangesReadyCard';
 import { ChangesToggleButton } from '../components/ChangesToggleButton';
 import { ReviewNotesChip } from '../components/ReviewNotesChip';
+import { viewPullRequest } from '../context/changes-context';
 import { useOptionalChanges } from '../context/changes-controller';
 
 export function ChangesToggle() {
@@ -45,10 +46,7 @@ export function ChangesHandoff() {
           layout.open();
           if (first) review.activate(first.path);
         }}
-        onViewPullRequest={() => {
-          const url = context.host.pullRequestUrl();
-          if (url) context.host.openExternal(url);
-        }}
+        onViewPullRequest={(event) => viewPullRequest(context.host, event)}
         onDismiss={controller.dismissHandoff}
       />
     </Show>

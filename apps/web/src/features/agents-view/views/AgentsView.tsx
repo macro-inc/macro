@@ -2,6 +2,7 @@ import { ViewShell } from '@app/components/view-shell';
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
 import { startPendingSession } from '@app/features/block-agent/context/pending-session';
 import { leaveDeletedAgentSession } from '@app/features/block-agent/leave-deleted-agent-session';
+import { usePullRequestOpener } from '@app/features/block-pr/hooks/usePullRequestOpener';
 import { AgentSettings } from '@app/features/settings/AgentSettings';
 import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { IntegrationsPage } from '@app/features/settings/IntegrationsPage';
@@ -157,6 +158,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
   const inlinePreviewLayout = useInlinePreviewLayout();
   const mobileLayout = () => !inlinePreviewLayout();
   const layout = useSplitLayout();
+  const pullRequests = usePullRequestOpener();
   const orchestrator = useGlobalBlockOrchestrator();
   const userId = useUserId();
   const updatesFlag = useFeatureFlag(enableAgentUpdates);
@@ -542,16 +544,11 @@ function AgentsWorkspace(props: AgentsViewProps) {
       { referredFrom: 'agents' }
     );
   const actions: ConversationActions = {
-    openPullRequest: (pr, event) => {
-      if (pr.id) {
-        layout.openWithSplit(
-          { type: 'pr', id: pr.id },
-          { preferNewSplit: event.shiftKey, referredFrom: 'agents' }
-        );
-      } else {
-        openExternalUrl(pr.url);
-      }
-    },
+    openPullRequest: (pr, event) =>
+      pullRequests.open(pr, event, {
+        newSplit: event.shiftKey,
+        referredFrom: 'agents',
+      }),
     openBranch: openExternalUrl,
     copyBranch: async (branch) => {
       const copied = await writeClipboardData({ 'text/plain': branch });

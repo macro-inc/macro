@@ -116,7 +116,8 @@ in its header, without a visible Changes title. Diff controls float above the
 stack inside the diff column, with Unified/Split on the left and collapse/refresh
 on the right, without a full-pane toolbar or bottom border. The pane has no outer
 top, right, or bottom border; the resize divider separates it from the host.
-The metadata opens GitHub; narrow panes truncate the branch range. Unified/Split
+The metadata opens the host's pull request (`openPullRequest`: the session host
+opens it in Macro once synced; otherwise GitHub); narrow panes truncate the branch range. Unified/Split
 retains its text labels at every non-touch width. The shared `DiffStats` shows
 exact totals beside five subtly hatched green/red squares with inset edges,
 summarizing the addition/deletion mix without animation.

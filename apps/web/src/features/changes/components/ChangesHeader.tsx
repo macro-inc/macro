@@ -19,7 +19,7 @@ export function ChangesHeader(props: {
   pullRequestUrl: string | undefined;
   pullRequestTitle?: string;
   changeCounts?: { additions: number; deletions: number };
-  onViewPullRequest: () => void;
+  onViewPullRequest: (event: MouseEvent) => void;
   onSpotlight?: () => void;
   onClose: () => void;
 }) {
@@ -81,16 +81,11 @@ export function ChangesHeader(props: {
                 }
                 title={props.range}
                 onClick={(event) => {
-                  if (
-                    event.button !== 0 ||
-                    event.metaKey ||
-                    event.ctrlKey ||
-                    event.shiftKey ||
-                    event.altKey
-                  )
-                    return;
+                  // The opener sends Cmd, Ctrl and Alt to GitHub; Shift opens
+                  // the pull request beside.
+                  if (event.button !== 0) return;
                   event.preventDefault();
-                  props.onViewPullRequest();
+                  props.onViewPullRequest(event);
                 }}
               >
                 <Show when={props.range}>
