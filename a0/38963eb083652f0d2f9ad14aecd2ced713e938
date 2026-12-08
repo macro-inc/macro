@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-08-pr14842-surface-claude-codes-select-dialogs-as-macro-permission-requests.md
+  s_e3db2f2512b766::t_34ca24b83f7ddb 1-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a038963eb083652f0d2f9ad14aecd2ced713e938",
+  "prompts": {},
+  "sessions": {
+    "s_e3db2f2512b766": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "684b964b-bdea-4cf4-a0ef-61a5e767350d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
