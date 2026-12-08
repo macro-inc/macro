@@ -410,17 +410,17 @@ export function useProjectTemplates(): ProjectTemplates {
 
       // The field catalog and the captured project are independent reads:
       // wait for both together rather than one round trip after the other.
-      const [, result] = await Telemetry.span('project_template.capture', () =>
-        Promise.all([
-          definitions.refetch(),
+      const [, result] = await Promise.all([
+        definitions.refetch(),
+        Telemetry.span('project_template.capture', () =>
           throwOnErr(() =>
             captureProjectTemplate(
               projectId,
               Intl.DateTimeFormat().resolvedOptions().timeZone
             )
-          ),
-        ])
-      );
+          )
+        ),
+      ]);
       assertCurrent(viewer, teamId);
       if (definitions.isError)
         throw new Error('Project template fields are unavailable');
