@@ -26,6 +26,7 @@ import {
   PrTitleRow,
   prStatusFadeState,
 } from './pr-header';
+import { PrLargePreview } from './pr-large-preview';
 import {
   PrChangesLoadingPreview,
   PrOverviewLoadingPreview,
@@ -874,6 +875,13 @@ export default defineDoc({
       id: 'changes',
       title: 'Layered borderless file containers and sticky headers',
       render: ChangesDemo,
+      fill: true,
+    },
+    {
+      id: 'large',
+      title:
+        'Large PR: 500 files, a 5,000-line file and 300 discussion entries',
+      render: () => <PrLargePreview />,
       fill: true,
     },
     {

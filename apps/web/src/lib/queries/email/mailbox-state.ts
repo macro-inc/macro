@@ -3,6 +3,7 @@ import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-excha
 import { fireAndForget } from '@core/util/fireAndForget';
 import { withinBudget } from '@core/util/within-budget';
 import {
+  type OptimisticMutationEnqueued,
   optimisticMutationContext,
   optimisticMutationDispositionOf,
 } from '@graphql-cache/exchange/optimistic';
@@ -11,6 +12,7 @@ import {
   selectRecords,
 } from '@graphql-cache/exchange/record-selection';
 import type { CacheHost } from '@graphql-cache/host/types';
+import type { EmailTrashRestoreSnapshot } from '@graphql-cache/protocol';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { onEmailTrashAcknowledged } from '@service-storage/email-mailbox-effects-exchange';
@@ -337,6 +339,7 @@ async function setEmailMailboxFolderState(
   }: BatchOptions
 ): Promise<PromiseSettledResult<void>[]> {
   const trashing = input.field === 'TRASHED' && input.value;
+  const session = queryAccountSession();
   const restoring = input.field === 'TRASHED' && !input.value;
   const write =
     trashing || restoring
@@ -399,7 +402,25 @@ async function setEmailMailboxFolderState(
     // side by side: it is this client's host that must still be enabled.
     const onEnqueued =
       write || onDispatched || onPredictionQueued
-        ? ({ transactionId }: { transactionId?: string }) => {
+        ? ({
+            transactionId,
+            emailTrashRestore,
+          }: OptimisticMutationEnqueued) => {
+            // Dispatch can immediately start Undo; its snapshot must be ready
+            // before the enqueue receipt releases that wait.
+            if (
+              trashing &&
+              restorePoint &&
+              emailTrashRestore &&
+              session === queryAccountSession()
+            )
+              trace.run(() =>
+                keepQueuedTrashRestorePoint(
+                  restorePoint,
+                  input.threadIds,
+                  emailTrashRestore
+                )
+              );
             write?.enqueued(transactionId);
             onPredictionQueued?.();
             if (onDispatched && host && !host.disabled) onDispatched();
@@ -612,6 +633,48 @@ function restoreFieldsOf(
     mailDraftPreview: preview(thread.mailDraftPreview),
     mailSentPreview: preview(thread.mailSentPreview),
   };
+}
+
+/** The enqueue turn can read a row whose earlier bounded read timed out.
+ * Its owner generation is evidence; never restamp previously copied fields,
+ * or call it a pre-Trash rendered row for the immediate-Undo shortcut. */
+function keepQueuedTrashRestorePoint(
+  restorePoint: EmailTrashRestorePoint,
+  threadIds: readonly (string | number)[],
+  snapshot: EmailTrashRestoreSnapshot
+): void {
+  const authority = crmSnapshotAuthorization();
+  if (
+    !cacheSessionGeneration.confirmed() ||
+    authority.paused ||
+    snapshot.generation !== authority.epoch
+  )
+    return;
+  if (restorePoint.threads.size === 0)
+    restorePoint.authorizationEpoch = snapshot.generation;
+  if (restorePoint.authorizationEpoch !== snapshot.generation) return;
+  const wanted = new Set(threadIds.map(String));
+  const span = Telemetry.span('email.trash.restore_point.enqueue');
+  try {
+    let kept = 0;
+    for (const { record, recordKey } of snapshot.records) {
+      if (
+        !record ||
+        typeof record !== 'object' ||
+        !carriesRestoreFields(record) ||
+        !wanted.has(String(record.id)) ||
+        recordKey !== `GraphqlSoupEmailThread:${record.id}` ||
+        restorePoint.threads.has(String(record.id))
+      )
+        continue;
+      restorePoint.threads.set(String(record.id), restoreFieldsOf(record));
+      kept += 1;
+    }
+    span.setAttr('email.thread_count', threadIds.length);
+    span.setAttr('email.restore_point.from_enqueue', kept);
+  } finally {
+    span.end();
+  }
 }
 
 /** Keeps the threads a list shows as it shows them, and reads the others

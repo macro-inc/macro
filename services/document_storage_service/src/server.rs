@@ -654,6 +654,9 @@ async fn run_server() -> anyhow::Result<()> {
             Some(notification_service),
         )
         .with_event_broker(macro_event_broker.clone())
+        .with_agent_assignees(Arc::new(
+            bots_core::assignee_agents::BotRepoAgentAssignees::new(PgBotsRepo::new(db.clone())),
+        ))
         .with_initiative_assignees(Arc::new(
             project_outbound::InitiativeAssigneeAdapter::new(PgInitiativeRepo::new(db.clone())),
         )),
