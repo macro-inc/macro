@@ -41,7 +41,8 @@ pub async fn generate_database_query(
     Json(mut request): Json<DatabaseQueryRequest>,
 ) -> Result<Json<DatabaseQueryAnswer>, StructuredCompletionError> {
     // A caller that has not reloaded since a model retired still names it.
-    request.model = ai_chat_core::models::current_model(&request.model).to_owned();
+    request.model =
+        agent_loop::current_model(&request.model, ai_chat_core::models::CHAT_MODELS).to_owned();
     if !model_access.has_access(&request.model) {
         return Err(StructuredCompletionError {
             error: format!("No access to model {}", request.model),

@@ -1,0 +1,16 @@
+[package]
+edition = "2024"
+name = "macro_rpc_build"
+publish = false
+version = "0.1.0"
+description = "The build-script half of macro_rpc: compiles a service crate's proto/ with protox, generates tonic + prost code and writes the descriptor set reflection serves."
+
+[dependencies]
+prost = { workspace = true }
+protox = { workspace = true }
+tonic-prost-build = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+tempfile = { workspace = true }

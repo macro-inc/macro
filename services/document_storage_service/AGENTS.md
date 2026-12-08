@@ -1,8 +1,7 @@
 # document_storage_service
 
-DSS composes document/item CRUD and cross-entity APIs. Soup GraphQL lives in
-`crates/graphql/graphql_soup`; mounted domains own policy. Content lives in
-`crates/documents/collab_surface` and `services/sync_service`.
+DSS composes document/item CRUD and cross-entity APIs; domains own policy.
+Soup: `crates/graphql/graphql_soup`. Content: `crates/documents/collab_surface`, `services/sync_service`.
 
 ## Gotchas
 - Clone the dependency repository into request loaders, not new pools; clean
@@ -16,17 +15,18 @@ DSS composes document/item CRUD and cross-entity APIs. Soup GraphQL lives in
 - PR detail and Soup reads hydrate sync-owned native stacks from PostgreSQL,
   resolving optional Macro record IDs within the source; never call GitHub to
   populate a stack during a read.
-- PostHog gates fail closed (`enable-time-tracking`, `enable-passwords-v1`,
-  `enable-programmatic-calls`, `enable-crm-thread-exclusions` on writes); a
-  local stack turns time tracking and Passwords on without PostHog. The
-  stream kill switch `disable-soup-sync-stream` fails open.
-  `enable-soup-source-items` is read only at startup.
+- PostHog fails closed: `enable-time-tracking`, `enable-passwords-v1`,
+  `enable-programmatic-calls`, `enable-crm-thread-exclusions`,
+  `enable-crm-phone-numbers` writes. Local stacks enable time tracking and
+  Passwords; `disable-soup-sync-stream` fails open.
+  Read `enable-soup-source-items` only at startup.
 - Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and
-  `PASSWORDS_JWT_SIGNING_KEY` go together (partial config fails startup);
-  values stay in OpenBao; account or membership deletion never erases items.
-  Only human sessions get a vault actor (`CredentialOrigin::Session`). Agent
-  credential requests check channel access via `src/outbound/passwords_channels.rs`;
-  `deliver_credential_requests` publishes their outbox to `macro.passwords` every 2 s.
+  `PASSWORDS_JWT_KMS_KEY_ID` go together (partial config fails startup).
+  OpenBao values outlive accounts and memberships.
+  Vault actors need `CredentialOrigin::Session` from a human.
+  `src/outbound/passwords_channels.rs` checks agent channel access.
+  `deliver_credential_requests` drains to `macro.passwords` every 2 s.
+  [Local upgrade](../../infra/local/openbao/README.md#retained-volume-rsa-to-es256-upgrade)
 - `/agent-approvals/agent` takes only an agent's API key; card routes a session.
 - `x-macro-crm-access` hints cache state; it never authorizes.
 - Debug worker stacks are 8 MiB (`src/main.rs`); increase stack size rather

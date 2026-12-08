@@ -778,7 +778,7 @@ async fn configure_agent_patches_only_named_fields() {
     let response = ConfigureAgent {
         bot_id,
         instructions: Some("Diagnose first, then make the smallest tested fix.".to_string()),
-        default_model: Some("claude-sonnet-4-5".to_string()),
+        default_model: Some("claude-sonnet-5-5".to_string()),
         ..ConfigureAgent::default()
     }
     .call(ServiceContext(context), RequestContext::new(user_id()))
@@ -795,7 +795,7 @@ async fn configure_agent_patches_only_named_fields() {
         patch,
         PatchAgentRequest {
             instructions: Some("Diagnose first, then make the smallest tested fix.".to_string()),
-            default_model: Some("claude-sonnet-4-5".to_string()),
+            default_model: Some("claude-sonnet-5-5".to_string()),
             ..PatchAgentRequest::default()
         }
     );
@@ -803,7 +803,7 @@ async fn configure_agent_patches_only_named_fields() {
         response.agent.instructions,
         "Diagnose first, then make the smallest tested fix."
     );
-    assert_eq!(response.agent.default_model, "claude-sonnet-4-5");
+    assert_eq!(response.agent.default_model, "claude-sonnet-5-5");
     assert_eq!(response.agent.harness, "cursor");
     assert!(
         response

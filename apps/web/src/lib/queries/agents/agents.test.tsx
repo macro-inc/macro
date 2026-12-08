@@ -46,7 +46,7 @@ import { useUploadAgentAvatarMutation } from './avatar';
 const params: CreateAgentParams = {
   channelIds: ['channel-new'],
   channelScope: 'selected',
-  defaultModel: 'claude-sonnet-4-5',
+  defaultModel: 'claude-sonnet-5-5',
   handle: 'bug-fixer',
   harness: 'in-memory',
   name: 'Bug fixer',
@@ -69,7 +69,7 @@ function agent(channelIds: string[]): Agent {
     },
     instructions: 'Fix bugs.',
     harness: 'in-memory',
-    default_model: 'claude-sonnet-4-5',
+    default_model: 'claude-sonnet-5-5',
     channel_scope: 'selected',
     channel_ids: channelIds,
     is_coding: false,

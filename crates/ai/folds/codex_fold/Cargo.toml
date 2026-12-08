@@ -10,4 +10,5 @@ workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_fold_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
+agent_fold_core = { workspace = true, features = ["test-utils"] }
 insta = { version = "1.48.0", features = ["json"] }

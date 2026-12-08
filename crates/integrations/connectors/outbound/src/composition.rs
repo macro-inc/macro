@@ -6,12 +6,14 @@
 //! Call one of them once per process, at startup: the flag's cache, the
 //! overlay table's cache and Connect's catalog cache live in what it builds.
 
-use crate::app_directory::{HostedAppDirectory, NoAppDirectory};
+use crate::app_directory::HostedAppDirectory;
+use crate::app_directory::merged::MergedAppDirectory;
+use crate::app_directory::native::{ConnectCatalog, NativeAppDirectory, ShippedMetadata};
 use crate::github_link::GithubLinkSource;
 use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
 use crate::hosted_connections::{HostedRepo, Provider, RevokeGrant};
-use crate::macro_connect::{ConnectSource, ConnectVendorClient};
+use crate::macro_connect::{ConnectAppCatalog, ConnectSource, ConnectVendor, ConnectVendorClient};
 use crate::macro_connect_flag::CachedMacroConnectEnabledFlag;
 use crate::mcp_runtime::RmcpRuntime;
 use crate::native::oauth::OAuthService;
@@ -25,9 +27,12 @@ use crate::pipedream::source::PipedreamSource;
 use authentication_service_client::AuthServiceClient;
 use connectors_core::catalog::Overlays;
 use connectors_core::discovery::{AppDirectory, Catalog};
-use connectors_core::ports::{OverlayCatalog, ServerDirectory, Source};
+use connectors_core::ports::{
+    MacroConnectEnabledFlagReader, OverlayCatalog, ServerDirectory, Source,
+};
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
+use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use rootcause::Report;
 use rootcause::compat::IntoRootcause as _;
@@ -138,8 +143,11 @@ pub fn build(
 
 /// [`build`], with the catalog and the server sign-ins the routes need.
 ///
-/// The catalog is Pipedream's directory, whatever source a user connects an
-/// app through; without Pipedream it is empty.
+/// The catalog lists every app a native source connects (the overlay
+/// table, GitHub, and Connect's apps for a user on its rollout), with the
+/// metadata shipped in `app_directory/native_apps.json`. With Pipedream it is
+/// Pipedream's directory with those apps' native entries in place, and the
+/// native catalog alone while Pipedream's directory is down.
 pub fn compose(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -189,6 +197,11 @@ pub fn compose(
         .transpose()?
         .map(Arc::new);
 
+    let connect_catalog = connect.clone().map(|vendor| {
+        Arc::new(ConnectAppCatalog::new(vendor as Arc<dyn ConnectVendor>))
+            as Arc<dyn ConnectCatalog>
+    });
+
     let mut sources: Vec<Arc<dyn Source<McpServer>>> = vec![native.clone(), Arc::new(github)];
     if let Some(client) = &pipedream {
         let connect_grants = connect
@@ -223,16 +236,26 @@ pub fn compose(
         })
         .transpose()?;
 
+    let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
+    let flag = SharedFlag(Arc::new(CachedMacroConnectEnabledFlag::new(flags)));
+    let native_directory = NativeAppDirectory::new(
+        overlays.clone(),
+        flag.clone(),
+        connect_catalog,
+        Arc::new(ShippedMetadata::load()?),
+    );
     let directory: Arc<dyn AppDirectory> = match &pipedream {
-        Some(client) => Arc::new(HostedAppDirectory::new(client.clone())),
-        None => Arc::new(NoAppDirectory),
+        Some(client) => Arc::new(MergedAppDirectory::new(
+            native_directory,
+            HostedAppDirectory::new(client.clone()),
+        )),
+        None => Arc::new(native_directory),
     };
 
-    let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
     let connectors = Connectors::new(
         sources,
         Some(native as Arc<dyn ServerDirectory<McpServer>>),
-        CachedMacroConnectEnabledFlag::new(flags),
+        flag,
         overlays.clone(),
     );
 
@@ -250,5 +273,16 @@ struct SharedOverlays(Arc<PgOverlayCatalog>);
 impl OverlayCatalog for SharedOverlays {
     async fn overlays(&self) -> Result<Overlays, Report> {
         self.0.overlays().await
+    }
+}
+
+/// One rollout flag and its per-user cache, read by the services and the
+/// catalog.
+#[derive(Clone)]
+struct SharedFlag(Arc<CachedMacroConnectEnabledFlag<PostHogFeatureFlags>>);
+
+impl MacroConnectEnabledFlagReader for SharedFlag {
+    async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, Report> {
+        self.0.read(user).await
     }
 }

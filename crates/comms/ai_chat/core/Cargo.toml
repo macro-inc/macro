@@ -37,6 +37,7 @@ utoipa = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+agent_loop = { workspace = true }
 async-trait = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 schemars = { workspace = true }

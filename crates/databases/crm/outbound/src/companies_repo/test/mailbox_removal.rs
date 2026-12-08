@@ -1360,3 +1360,85 @@ async fn a_correspondent_renamed_while_their_teardown_waits_stays(pool: PgPool) 
         "the renamed person stays, and their company with them"
     );
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn trash_restore_preserves_new_archive_email_semantics(pool: PgPool) {
+    use crm_core::companies_repo::CompaniesRepository;
+
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let id = company(1);
+    // A new archive can retain a contact-scoped veto without any domain.
+    sqlx::query!("DELETE FROM crm_domains WHERE company_id = $1", id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "UPDATE crm_companies SET archive_preserves_email = TRUE WHERE id = $1",
+        id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let removed = repo
+        .remove(
+            &scope(ADMIN, true),
+            &sams_mailbox(),
+            &command(&repo, SAM_MAILBOX, true).await,
+        )
+        .await
+        .unwrap();
+    assert!(removed.companies.contains(&id));
+    repo.restore(&scope(ADMIN, true), removed.removal_id.unwrap(), None)
+        .await
+        .unwrap();
+    repo.set_company_hidden(&TEAM, &id, false).await.unwrap();
+    assert!(
+        !sqlx::query_scalar!("SELECT email_sync FROM crm_companies WHERE id = $1", id)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn mailbox_teardown_keeps_mail_preserving_archives(pool: PgPool) {
+    use crm_core::companies_repo::CompaniesRepository;
+
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let id = company(1);
+    sqlx::query!(
+        "UPDATE crm_companies SET archive_preserves_email = TRUE, email_sync = TRUE WHERE id = $1",
+        id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let members = repo.qualify(TEAM, SAM_MAILBOX, false).await.unwrap();
+    assert!(!members.companies.contains(&id));
+    assert!(!members.contacts.contains(&person(1, 1)));
+    assert!(!members.contacts.contains(&person(1, 2)));
+    let admins = repo.qualify(TEAM, SAM_MAILBOX, true).await.unwrap();
+    assert!(admins.companies.contains(&id));
+    assert_eq!(admins.archived_companies, 1);
+
+    repo.depopulate_link_in_team(&TEAM, &SAM_MAILBOX)
+        .await
+        .unwrap();
+    assert_eq!(existing(&pool, &[id, person(1, 1), person(1, 2)]).await, 3);
+    let company = sqlx::query!(
+        "SELECT hidden, email_sync, archive_preserves_email FROM crm_companies WHERE id = $1",
+        id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(company.hidden);
+    assert!(company.email_sync);
+    assert!(company.archive_preserves_email);
+}

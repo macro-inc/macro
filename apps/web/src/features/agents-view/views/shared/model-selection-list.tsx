@@ -20,7 +20,7 @@ import {
 } from '../../components/unified-model-selector/root';
 import { ModelSelectionSection } from '../../components/unified-model-selector/selection-section';
 import { agentPickerGroups } from '../../core/agent-picker-groups';
-import { modelSelection } from '../../core/model-selection';
+import { modelSelection, selectionRow } from '../../core/model-selection';
 import { MACRO_PERSONA_ID, type RosterAgent } from '../../core/roster';
 import type { createModelSelectorNavigation } from '../../primitives/model-selector-navigation';
 import { ModelSelectorIdentity } from './model-selector-identity';
@@ -51,39 +51,52 @@ export function ModelSelectionList(props: {
   );
   const searching = () => Boolean(nav.query().trim());
   const auto = () => filtered().auto;
-  const searchModels = () =>
-    filtered().allModels.filter((model) => model !== auto());
-  const savedModels = () =>
-    (state.recentModelIds ?? []).flatMap(
-      (id) =>
-        catalog().find((model) => model.id === id && model.id !== auto()?.id) ??
-        []
-    );
-  const recent = () => {
-    const current = catalog().find(
-      (model) => model.id === state.model && model.id !== auto()?.id
-    );
-    const ids = [
-      ...new Set([
-        ...(current && savedModels().length ? [current.id] : []),
-        ...savedModels().map((model) => model.id),
-      ]),
-    ];
-    return ids
-      .slice(0, 5)
-      .flatMap((id) => catalog().find((model) => model.id === id) ?? []);
+  // A search lists the matching channels first, so a typed "opus" can still
+  // follow the line, then every matching release.
+  const searchModels = () => [
+    ...filtered().channels,
+    ...filtered().allModels.filter((model) => model !== auto()),
+  ];
+  /** What the host has chosen: a channel ref checks its Suggested row, a pin its own row. */
+  const chosen = () => state.selection ?? state.model;
+  // Recents keep what was picked, a channel or a pinned release, and show a
+  // channel under its current latest name.
+  const row = (id: string) => {
+    const option = selectionRow(id, catalog());
+    return option && option.id !== auto()?.id ? option : undefined;
   };
-  const suggested = () => {
-    const recentIds = new Set(recent().map((model) => model.id));
-    return filtered()
-      .suggested.filter(
-        (model) => model.id !== auto()?.id && !recentIds.has(model.id)
+  const savedModels = () =>
+    (state.recentModelIds ?? []).flatMap((id) => row(id) ?? []);
+  const recent = () => {
+    // Recent lists Macro's models; another agent's choice is not one of them.
+    const selection = state.suggestedSelected !== false ? chosen() : undefined;
+    const current = selection ? row(selection) : undefined;
+    const rows = [
+      ...(current && savedModels().length ? [current] : []),
+      ...savedModels(),
+    ];
+    return rows
+      .filter(
+        (model, index) =>
+          rows.findIndex((other) => other.id === model.id) === index
       )
       .slice(0, 5);
+  };
+  // Every channel in the catalog, so each line can be followed.
+  const suggested = () => {
+    const recentIds = new Set(recent().map((model) => model.id));
+    return filtered().suggested.filter(
+      (model) => model.id !== auto()?.id && !recentIds.has(model.id)
+    );
   };
   const agentModels = createMemo(() =>
     modelSelection(state.models, [], nav.query(), true)
   );
+  /**
+   * The agent's own channels (Cursor's Opus, Sol, ...) above its full list,
+   * which keeps every release for pinning; a search keeps the matching ones.
+   */
+  const agentChannels = () => agentModels().channels;
   const clearSearch = () => {
     nav.setQuery('');
     search?.focus({ preventScroll: true });
@@ -235,6 +248,7 @@ export function ModelSelectionList(props: {
             />
             <Input
               ref={search}
+              variant="bare"
               value={nav.query()}
               aria-label={
                 nav.page() === 'agentModels'
@@ -248,7 +262,7 @@ export function ModelSelectionList(props: {
               }
               onInput={(event) => nav.setQuery(event.currentTarget.value)}
               class={cn(
-                'h-full min-w-0 flex-1 border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 text-sm leading-5',
+                'h-full min-w-0 flex-1 rounded-none border-0 p-0 text-sm leading-5',
                 props.mobile && 'text-base leading-6'
               )}
             />
@@ -350,7 +364,7 @@ export function ModelSelectionList(props: {
                         mobile={props.mobile}
                         selected={
                           state.suggestedSelected !== false
-                            ? state.model
+                            ? chosen()
                             : undefined
                         }
                         disabled={state.disabled || state.suggestedDisabled}
@@ -368,9 +382,7 @@ export function ModelSelectionList(props: {
                       models={searchModels()}
                       mobile={props.mobile}
                       selected={
-                        state.suggestedSelected !== false
-                          ? state.model
-                          : undefined
+                        state.suggestedSelected !== false ? chosen() : undefined
                       }
                       disabled={state.disabled || state.suggestedDisabled}
                       onPick={pickModel}
@@ -388,7 +400,7 @@ export function ModelSelectionList(props: {
                         mobile={props.mobile}
                         selected={
                           state.suggestedSelected !== false
-                            ? state.model
+                            ? chosen()
                             : undefined
                         }
                         disabled={state.disabled || state.suggestedDisabled}
@@ -406,7 +418,7 @@ export function ModelSelectionList(props: {
                         mobile={props.mobile}
                         selected={
                           state.suggestedSelected !== false
-                            ? state.model
+                            ? chosen()
                             : undefined
                         }
                         disabled={state.disabled || state.suggestedDisabled}
@@ -459,9 +471,7 @@ export function ModelSelectionList(props: {
                     models={[option()]}
                     mobile={props.mobile}
                     selected={
-                      state.suggestedSelected !== false
-                        ? state.model
-                        : undefined
+                      state.suggestedSelected !== false ? chosen() : undefined
                     }
                     disabled={state.disabled || state.suggestedDisabled}
                     onPick={pickModel}
@@ -479,9 +489,7 @@ export function ModelSelectionList(props: {
                     models={group().options}
                     mobile={props.mobile}
                     selected={
-                      state.suggestedSelected !== false
-                        ? state.model
-                        : undefined
+                      state.suggestedSelected !== false ? chosen() : undefined
                     }
                     disabled={state.disabled || state.suggestedDisabled}
                     onPick={pickModel}
@@ -547,12 +555,26 @@ export function ModelSelectionList(props: {
                   <ModelRows
                     models={[option()]}
                     mobile={props.mobile}
-                    selected={state.model}
+                    selected={chosen()}
                     disabled={state.disabled}
                     onPick={(id) => pickModel(id, true)}
                   />
                 </ModelSelectionSection>
               )}
+            </Show>
+            <Show when={agentChannels().length}>
+              <ModelSelectionSection
+                title={t('agentControls.suggested')}
+                mobile={props.mobile}
+              >
+                <ModelRows
+                  models={agentChannels()}
+                  mobile={props.mobile}
+                  selected={chosen()}
+                  disabled={state.disabled}
+                  onPick={(id) => pickModel(id, true)}
+                />
+              </ModelSelectionSection>
             </Show>
             <Key each={agentModels().allProviders} by="label">
               {(group) => (
@@ -563,7 +585,7 @@ export function ModelSelectionList(props: {
                   <ModelRows
                     models={group().options}
                     mobile={props.mobile}
-                    selected={state.model}
+                    selected={chosen()}
                     disabled={state.disabled}
                     onPick={(id) => pickModel(id, true)}
                   />

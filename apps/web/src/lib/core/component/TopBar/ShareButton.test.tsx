@@ -1,3 +1,4 @@
+import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { ForwardToChannel } from '@core/component/ForwardToChannel';
 import {
   render as baseRender,
@@ -55,9 +56,11 @@ let queryClient = new QueryClient();
 const render = (ui: () => JSX.Element) =>
   baseRender(ui, {
     wrapper: (props) => (
-      <QueryClientProvider client={queryClient}>
-        {props.children}
-      </QueryClientProvider>
+      <PosthogProvider>
+        <QueryClientProvider client={queryClient}>
+          {props.children}
+        </QueryClientProvider>
+      </PosthogProvider>
     ),
   });
 
@@ -117,7 +120,15 @@ vi.mock('@queries/storage/databases', () => ({
   updateDatabaseSharePermissions: mocks.updateDatabasePermissions,
 }));
 vi.mock('@app/lib/analytics/analytics-context', () => ({
-  useAnalytics: () => ({ track: vi.fn() }),
+  useAnalytics: () => ({
+    track: vi.fn(),
+    posthog: {
+      __loaded: false,
+      featureFlags: { getFlags: () => [] },
+      onFeatureFlags: () => () => {},
+      getFeatureFlagResult: () => undefined,
+    },
+  }),
 }));
 vi.mock('@core/component/ForwardMessageComposer', () => ({
   createForwardMessageComposer: () => ({

@@ -1,7 +1,10 @@
 import { draftEditorHtml } from '@app/features/email-compose/core/draft-editor-html';
 import { plainTextToHtml } from '@app/features/email-compose/core/plain-text-to-html';
 import type { ReplyType } from '@app/features/email-compose/core/reply-type';
-import { ReplyInputView } from '@app/features/email-compose/views/reply-input';
+import {
+  type ReplyEditor,
+  ReplyInputView,
+} from '@app/features/email-compose/views/reply-input';
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isEditableInput } from '@core/util/isEditableInput';
@@ -17,6 +20,7 @@ import {
 } from 'solid-js';
 import { match } from 'ts-pattern';
 import { isPersonalMessage } from '../../email-message/core/is-personal-message';
+import { DraftReplyInput } from '../components/draft-reply-input';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
 import { createDraftRefresh } from '../primitives/draft-refresh';
@@ -29,6 +33,7 @@ interface ThreadReplyInputProps {
   setShowReply?: Setter<boolean>;
   markdownDomRef?: (ref: HTMLDivElement) => void | HTMLDivElement;
   unframed?: boolean;
+  rewriteInitially?: boolean;
   mobileCompose?: {
     onClose: () => void;
     registerClose: (handler: () => void) => void;
@@ -74,7 +79,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
   // user engages with the composer. From then on the mounted instance is
   // authoritative (later fetches are typically echoes of its own saves), so
   // the key latches and the input never remounts underneath the user.
-  const [engaged, setEngaged] = createSignal(false);
+  const [engaged, setEngaged] = createSignal(!!props.rewriteInitially);
   const seedKey = createMemo<string>((prev) =>
     engaged() && prev !== undefined
       ? prev
@@ -83,11 +88,66 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
         : 'no-draft'
   );
 
-  const draftRefresh = createDraftRefresh({
+  const [replyEditor, setReplyEditor] = createSignal<ReplyEditor>();
+  const [rewrite, setRewrite] = createSignal<
+    | { phase: 'closed' }
+    | { phase: 'editing' | 'writing' | 'error'; instruction: string }
+  >(
+    props.rewriteInitially
+      ? { phase: 'editing', instruction: '' }
+      : { phase: 'closed' }
+  );
+  createDraftRefresh({
     unedited: () => !engaged(),
     present: viewContext.thread.present ?? (() => true),
     refresh: ctx.query.refetch,
   });
+  const rewriteInstruction = () => {
+    const current = rewrite();
+    return current.phase === 'closed' ? '' : current.instruction;
+  };
+  const rewriting = () => rewrite().phase === 'writing';
+  let rewriteAttempt = 0;
+  const cancelRewrite = () => {
+    setRewrite({ phase: 'closed' });
+    replyEditor()?.focus();
+  };
+  const submitRewrite = async (instruction: string) => {
+    const capability = viewContext.draftReply;
+    const editor = replyEditor();
+    if (
+      !capability ||
+      !editor ||
+      editor.disabled() ||
+      capability.offline() ||
+      capability.writing() ||
+      rewriting()
+    )
+      return;
+    const attempt = ++rewriteAttempt;
+    const id = draftId();
+    const text = editor.text();
+    setEngaged(true);
+    setRewrite({ phase: 'writing', instruction });
+    const written = await capability.rewrite(instruction, text);
+    if (!mounted || attempt !== rewriteAttempt) return;
+    if (id !== draftId() || replyEditor() !== editor) {
+      setRewrite({ phase: 'error', instruction });
+      return;
+    }
+    setRewrite(
+      written === undefined
+        ? { phase: 'error', instruction }
+        : { phase: 'closed' }
+    );
+    if (written === undefined) return;
+    if (editor.disabled() || editor.text() !== text) {
+      setRewrite({ phase: 'error', instruction });
+      return;
+    }
+    editor.replace(written);
+    editor.focus();
+  };
 
   const draftHTML = createMemo(() => {
     const draft = props.draft;
@@ -104,7 +164,11 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
     const id = draftId();
     return id
       ? viewContext.rendering.renderDraftOrigin?.(id, {
-          onRewrite: draftRefresh.followRewrite,
+          onRewrite: () => {
+            if (replyEditor()?.disabled()) return;
+            setEngaged(true);
+            setRewrite({ phase: 'editing', instruction: '' });
+          },
         })
       : undefined;
   });
@@ -179,6 +243,11 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
           <Layer depth={props.mobileCompose ? 0 : 2}>
             <ReplyInputView
               context={viewContext.compose}
+              generating={rewriting}
+              suppressAutofocus={() => rewrite().phase !== 'closed'}
+              onEditorReady={(editor) => {
+                setReplyEditor(editor);
+              }}
               onReloadDraft={() => {
                 setEngaged(false);
                 fireAndForget(ctx.query.refetch(), 'thread-reply-input');
@@ -253,7 +322,33 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
               isEditingExisting={
                 props.replyingTo() == null && props.draft != null
               }
-              footer={draftOrigin()}
+              footer={
+                <Show
+                  when={rewrite().phase !== 'closed'}
+                  fallback={draftOrigin()}
+                >
+                  <div class="px-3 py-1.5">
+                    <DraftReplyInput
+                      rewrite
+                      instruction={rewriteInstruction()}
+                      writing={rewriting()}
+                      error={rewrite().phase === 'error'}
+                      disabled={
+                        viewContext.draftReply?.offline() ||
+                        viewContext.draftReply?.writing() ||
+                        replyEditor()?.disabled()
+                      }
+                      onCancel={cancelRewrite}
+                      onSubmit={(instruction) =>
+                        fireAndForget(
+                          submitRewrite(instruction),
+                          'email-rewrite'
+                        )
+                      }
+                    />
+                  </div>
+                </Show>
+              }
             />
           </Layer>
         )}

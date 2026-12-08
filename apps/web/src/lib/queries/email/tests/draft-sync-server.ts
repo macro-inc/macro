@@ -49,6 +49,8 @@ export type Fault =
 export type ServerRequest = {
   operation: string;
   draftId?: string;
+  /** The input decoded from the actual transport request. */
+  input: unknown;
   /** Requests this server has seen for the operation and draft, this one included. */
   nth: number;
 };
@@ -331,7 +333,7 @@ export function createServer() {
     const key = `${operation}:${draftId}`;
     const nth = (counts.get(key) ?? 0) + 1;
     counts.set(key, nth);
-    const request = { operation, draftId, nth };
+    const request = { operation, draftId, nth, input: structuredClone(input) };
     requests.push({ ...request, at: Date.now() });
     const fault = state.fault?.(request);
     await wait(

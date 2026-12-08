@@ -4,17 +4,22 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { SoupProjectSoupPropertiesFieldAllOfTwoAppearance } from './soupProjectSoupPropertiesFieldAllOfTwoAppearance';
 import type { SoupProjectSoupPropertiesFieldAllOfTwoDeletedAt } from './soupProjectSoupPropertiesFieldAllOfTwoDeletedAt';
+import type { SoupProjectSoupPropertiesFieldAllOfTwoInitiativeId } from './soupProjectSoupPropertiesFieldAllOfTwoInitiativeId';
 import type { SoupProjectSoupPropertiesFieldAllOfTwoParentId } from './soupProjectSoupPropertiesFieldAllOfTwoParentId';
 import type { SoupProjectSoupPropertiesFieldAllOfTwoViewedAt } from './soupProjectSoupPropertiesFieldAllOfTwoViewedAt';
 
 export type SoupProjectSoupPropertiesFieldAllOfTwo = {
+  appearance?: SoupProjectSoupPropertiesFieldAllOfTwoAppearance;
   /** The time the project was created */
   createdAt: string;
   /** The time the project was deleted */
   deletedAt?: SoupProjectSoupPropertiesFieldAllOfTwoDeletedAt;
   /** The id of the project */
   id: string;
+  /** Linked initiative (user-facing Project) id when this folder backs a Project. */
+  initiativeId?: SoupProjectSoupPropertiesFieldAllOfTwoInitiativeId;
   /** The name of the project */
   name: string;
   /** The owner of the project */

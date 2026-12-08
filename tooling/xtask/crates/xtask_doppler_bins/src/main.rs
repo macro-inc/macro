@@ -17,6 +17,9 @@
 //! Input is a newline-delimited file of paths relative to the repository root
 //! (typically `git diff --name-only ...`). Output is the affected bin names, one
 //! per line, sorted and deduplicated.
+//!
+//! With `--validate-rpc`, validates the affected deployments' internal RPC
+//! credentials against their Doppler configs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -24,6 +27,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use guppy::graph::{BuildTargetId, PackageGraph};
 use xtask_graph::build_graph;
+
+mod rpc;
 
 #[cfg(test)]
 mod test;
@@ -54,33 +59,50 @@ fn main() -> Result<()> {
             let graph = build_graph(true)?;
             run(&graph, Path::new(changed_files_path))
         }
-        _ => bail!("usage: cargo x doppler-bins <changed-files-path>"),
+        ["--validate-rpc", changed_files_path] => {
+            let graph = build_graph(true)?;
+            let changed = read_changed_files(&graph, Path::new(changed_files_path))?;
+            let services = read_services(&graph)?;
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(rpc::validate_configs(&graph, &changed, &services))
+        }
+        _ => bail!("usage: cargo x doppler-bins [--validate-rpc] <changed-files-path>"),
     }
 }
 
 fn run(graph: &PackageGraph, changed_files_path: &Path) -> Result<()> {
-    let repo_root = graph.workspace().root();
-    let services: ServicesConfig = serde_json::from_slice(
-        &std::fs::read(repo_root.join(SERVICES_CONFIG)).context("reading service inventory")?,
-    )
-    .context("parsing service inventory")?;
+    let changed = read_changed_files(graph, changed_files_path)?;
+    let services = read_services(graph)?;
+    for bin in config_bins(graph, &changed, &services)? {
+        println!("{bin}");
+    }
+    Ok(())
+}
 
+fn read_services(graph: &PackageGraph) -> Result<ServicesConfig> {
+    let path = graph.workspace().root().join(SERVICES_CONFIG);
+    serde_json::from_slice(&std::fs::read(path).context("reading service inventory")?)
+        .context("parsing service inventory")
+}
+
+fn read_changed_files(
+    graph: &PackageGraph,
+    changed_files_path: &Path,
+) -> Result<BTreeSet<PathBuf>> {
+    let repo_root = graph.workspace().root();
     let changed_files = std::fs::read_to_string(changed_files_path).with_context(|| {
         format!(
             "reading changed files from {}",
             changed_files_path.display()
         )
     })?;
-    let changed: BTreeSet<PathBuf> = changed_files
+    Ok(changed_files
         .lines()
         .filter(|line| !line.is_empty())
         .map(|line| repo_root.join(line).into_std_path_buf())
-        .collect();
-
-    for bin in config_bins(graph, &changed, &services)? {
-        println!("{bin}");
-    }
-    Ok(())
+        .collect())
 }
 
 fn config_bins(

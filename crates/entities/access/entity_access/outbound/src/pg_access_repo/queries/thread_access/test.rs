@@ -992,6 +992,45 @@ async fn grants_when_only_contact_for_participant_is_on_a_different_team(
 // ---------------------------------------------------------------------------
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn migrated_contact_veto_does_not_block_other_personal_provider_senders(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = setup_shared_team(&pool, true).await;
+    let company = insert_crm_company(&pool, team, false, false).await;
+    insert_crm_contact(&pool, company, "person@personal-provider.test", false).await;
+    let vetoed = create_thread(
+        &pool,
+        OWNER,
+        "person@personal-provider.test",
+        &[("recipient@external.test", "TO")],
+    )
+    .await;
+    let other = create_thread(
+        &pool,
+        OWNER,
+        "other@personal-provider.test",
+        &[("recipient@external.test", "TO")],
+    )
+    .await;
+    assert_eq!(access_as_requester(&pool, &vetoed).await, None);
+    assert_eq!(
+        access_as_requester(&pool, &other).await,
+        Some(AccessLevel::Comment)
+    );
+    sqlx::raw_sql(include_str!("../../../../../../../../macro_db/macro_db_client/migrations/20261207222456_crm_materialize_legacy_domain_blocks.sql")).execute(&pool).await?;
+    sqlx::raw_sql("CALL crm_materialize_legacy_domain_blocks()")
+        .execute(&pool)
+        .await?;
+    assert_eq!(access_as_requester(&pool, &vetoed).await, None);
+    assert_eq!(
+        access_as_requester(&pool, &other).await,
+        Some(AccessLevel::Comment)
+    );
+    assert!(!sqlx::query_scalar!(r#"SELECT EXISTS (SELECT 1 FROM crm_blocked_domains WHERE team_id = $1 AND domain = 'personal-provider.test') AS "blocked!""#, team).fetch_one(&pool).await?);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn denies_when_a_company_has_email_sync_off(pool: PgPool) -> anyhow::Result<()> {
     let team_id = setup_shared_team(&pool, true).await;
     let thread_id = create_thread(

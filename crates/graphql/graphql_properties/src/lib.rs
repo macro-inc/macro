@@ -50,7 +50,8 @@ pub use objects::{
 };
 pub use tags::{GraphqlTagScope, GraphqlTagSet, load_tag_sets};
 pub use task_dependencies::{
-    GraphqlTaskDependencyState, PropertiesTaskDependencyReader, TaskDependencyLoader,
-    TaskDependencyReader, load_dependent_tasks, load_task_dependencies, load_task_dependency_batch,
-    task_dependency_loader,
+    GraphqlTaskDependencyState, PropertiesTaskDependencyReader, TaskDependencyDataLoader,
+    TaskDependencyLoader, TaskDependencyReader, TaskStatePropertyLoader, load_blocker_tasks,
+    load_dependent_tasks, load_task_dependencies, load_task_dependency_batch,
+    prefetch_task_dependencies, task_dependency_loader, task_state_property_loader,
 };
