@@ -6,15 +6,17 @@
  */
 
 /**
- * A mailbox that shares, or has shared, a member's email with the team's CRM.
+ * A mailbox that shares, or has shared, email with the team's CRM.
  */
 export interface SharedMailbox {
   /** Its address. */
   email: string;
+  /** True when this row represents a promoted shared inbox rather than a member's mailbox. */
+  isSharedInbox?: boolean;
   /** The mailbox (`email_links.id`). */
   linkId: string;
   /** Whether it shares with the team now. */
   sharing: boolean;
-  /** The member it belongs to. */
+  /** The member it belongs to, or the promoted shared inbox owner id. */
   userId: string;
 }

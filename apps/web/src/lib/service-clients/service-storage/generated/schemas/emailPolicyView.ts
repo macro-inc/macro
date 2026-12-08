@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+import type { EmailConsentOwnerKind } from './emailConsentOwnerKind';
 import type { EmailContributionMode } from './emailContributionMode';
 import type { EmailPolicyViewLinkId } from './emailPolicyViewLinkId';
 import type { EmailPolicyViewMailboxEmail } from './emailPolicyViewMailboxEmail';
@@ -24,10 +25,12 @@ export interface EmailPolicyView {
   enabled: boolean;
   /** Exact mailbox represented by the consent or prospective first grant. */
   link_id?: EmailPolicyViewLinkId;
-  /** The caller's mailbox address. */
+  /** The mailbox address. */
   mailbox_email?: EmailPolicyViewMailboxEmail;
   /** Current scope of contribution. */
   mode: EmailContributionMode;
+  /** Member mailbox vs promoted shared inbox. */
+  owner_kind: EmailConsentOwnerKind;
   /** Active immutable definition revision. */
   revision?: EmailPolicyViewRevision;
   rules?: EmailPolicyViewRules;

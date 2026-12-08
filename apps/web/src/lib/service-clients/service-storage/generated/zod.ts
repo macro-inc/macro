@@ -11057,6 +11057,12 @@ export const getCrmEmailPrivacyQueryParams = zod.object({
     .describe(
       'Return only consent and mailbox fields, without querying domain lists.'
     ),
+  link_id: zod
+    .uuid()
+    .nullish()
+    .describe(
+      'Optional mailbox identifier to inspect when `consent_only=true`.'
+    ),
 });
 
 export const getCrmEmailPrivacyResponse = zod
@@ -11088,6 +11094,47 @@ export const getCrmEmailPrivacyResponse = zod
           .describe(
             'Exact current primary connection; clients bind opt-in to this identifier.'
           ),
+        mailboxes: zod
+          .array(
+            zod
+              .object({
+                can_enable: zod
+                  .boolean()
+                  .describe(
+                    'Whether the caller may enable sharing for this mailbox right now.'
+                  ),
+                email_address: zod.string().describe('Mailbox address.'),
+                enabled: zod
+                  .boolean()
+                  .describe(
+                    "Whether this mailbox currently shares with the team's CRM."
+                  ),
+                is_primary: zod
+                  .boolean()
+                  .describe(
+                    "True when this is the member's primary sign-in mailbox."
+                  ),
+                link_id: zod
+                  .uuid()
+                  .describe('Exact connection identifier (`email_links.id`).'),
+                mode: zod
+                  .enum(['all', 'selected'])
+                  .describe(
+                    'The scope of an explicitly granted mailbox contribution.'
+                  ),
+              })
+              .describe(
+                'One connected mailbox owned by the caller, with its CRM sharing state.'
+              )
+          )
+          .describe(
+            "All of the caller's connected mailboxes with their individual CRM sharing state."
+          ),
+        multi_inbox_available: zod
+          .boolean()
+          .describe(
+            'Whether opting in secondary and promoted shared inboxes is enabled for the caller.'
+          ),
         personal_domain_warnings: zod
           .record(
             zod.string(),
@@ -11103,6 +11150,47 @@ export const getCrmEmailPrivacyResponse = zod
         personal_domains: zod
           .array(zod.string())
           .describe("Domains excluded only for the caller's contributions."),
+        shared_inboxes: zod
+          .array(
+            zod
+              .object({
+                can_manage: zod
+                  .boolean()
+                  .describe(
+                    'Whether the caller may enroll this shared inbox or edit its rules.'
+                  ),
+                can_stop: zod
+                  .boolean()
+                  .describe(
+                    'Whether the caller may stop this shared inbox from sharing.'
+                  ),
+                email_address: zod.string().describe('Shared mailbox address.'),
+                enabled: zod
+                  .boolean()
+                  .describe(
+                    "Whether this shared inbox currently shares with the team's CRM."
+                  ),
+                is_connected: zod
+                  .boolean()
+                  .describe(
+                    'Whether the caller holds a live `macro_user_links` delegate edge to this inbox.'
+                  ),
+                link_id: zod
+                  .uuid()
+                  .describe('Exact connection identifier (`email_links.id`).'),
+                mode: zod
+                  .enum(['all', 'selected'])
+                  .describe(
+                    'The scope of an explicitly granted mailbox contribution.'
+                  ),
+              })
+              .describe(
+                "One promoted shared inbox visible in the team's CRM settings."
+              )
+          )
+          .describe(
+            'Promoted shared inboxes enrolled for the team or enrollable by the caller.'
+          ),
         team_domain_warnings: zod
           .record(
             zod.string(),
@@ -11132,11 +11220,18 @@ export const getCrmEmailPrivacyResponse = zod
         mailbox_email: zod
           .string()
           .nullish()
-          .describe('The primary mailbox that would contribute, if connected.'),
+          .describe(
+            'The primary (or requested) mailbox that would contribute, if connected.'
+          ),
         mailbox_link_id: zod
           .uuid()
           .nullish()
-          .describe('Exact current primary mailbox connection.'),
+          .describe('Exact current primary (or requested) mailbox connection.'),
+        shared_link_ids: zod
+          .array(zod.uuid())
+          .describe(
+            "Every mailbox accessible to the caller (own or connected shared inbox) currently sharing with the team's CRM."
+          ),
       })
       .describe(
         'Current mailbox consent without loading domain exclusion lists.'
@@ -11236,6 +11331,47 @@ export const updateCrmEmailPrivacyResponse = zod
       .describe(
         'Exact current primary connection; clients bind opt-in to this identifier.'
       ),
+    mailboxes: zod
+      .array(
+        zod
+          .object({
+            can_enable: zod
+              .boolean()
+              .describe(
+                'Whether the caller may enable sharing for this mailbox right now.'
+              ),
+            email_address: zod.string().describe('Mailbox address.'),
+            enabled: zod
+              .boolean()
+              .describe(
+                "Whether this mailbox currently shares with the team's CRM."
+              ),
+            is_primary: zod
+              .boolean()
+              .describe(
+                "True when this is the member's primary sign-in mailbox."
+              ),
+            link_id: zod
+              .uuid()
+              .describe('Exact connection identifier (`email_links.id`).'),
+            mode: zod
+              .enum(['all', 'selected'])
+              .describe(
+                'The scope of an explicitly granted mailbox contribution.'
+              ),
+          })
+          .describe(
+            'One connected mailbox owned by the caller, with its CRM sharing state.'
+          )
+      )
+      .describe(
+        "All of the caller's connected mailboxes with their individual CRM sharing state."
+      ),
+    multi_inbox_available: zod
+      .boolean()
+      .describe(
+        'Whether opting in secondary and promoted shared inboxes is enabled for the caller.'
+      ),
     personal_domain_warnings: zod
       .record(
         zod.string(),
@@ -11251,6 +11387,47 @@ export const updateCrmEmailPrivacyResponse = zod
     personal_domains: zod
       .array(zod.string())
       .describe("Domains excluded only for the caller's contributions."),
+    shared_inboxes: zod
+      .array(
+        zod
+          .object({
+            can_manage: zod
+              .boolean()
+              .describe(
+                'Whether the caller may enroll this shared inbox or edit its rules.'
+              ),
+            can_stop: zod
+              .boolean()
+              .describe(
+                'Whether the caller may stop this shared inbox from sharing.'
+              ),
+            email_address: zod.string().describe('Shared mailbox address.'),
+            enabled: zod
+              .boolean()
+              .describe(
+                "Whether this shared inbox currently shares with the team's CRM."
+              ),
+            is_connected: zod
+              .boolean()
+              .describe(
+                'Whether the caller holds a live `macro_user_links` delegate edge to this inbox.'
+              ),
+            link_id: zod
+              .uuid()
+              .describe('Exact connection identifier (`email_links.id`).'),
+            mode: zod
+              .enum(['all', 'selected'])
+              .describe(
+                'The scope of an explicitly granted mailbox contribution.'
+              ),
+          })
+          .describe(
+            "One promoted shared inbox visible in the team's CRM settings."
+          )
+      )
+      .describe(
+        'Promoted shared inboxes enrolled for the team or enrollable by the caller.'
+      ),
     team_domain_warnings: zod
       .record(
         zod.string(),
@@ -11274,6 +11451,15 @@ export const updateCrmEmailPrivacyResponse = zod
 /**
  * @summary Read sharing state without initializing consent or scheduling work.
  */
+export const getCrmEmailPolicyQueryParams = zod.object({
+  link_id: zod
+    .uuid()
+    .nullish()
+    .describe(
+      "Target mailbox (`email_links.id`); omit for the caller's primary mailbox."
+    ),
+});
+
 export const getCrmEmailPolicyResponseRulesSchemaVersionMin = 0;
 
 export const getCrmEmailPolicyResponse = zod
@@ -11293,13 +11479,15 @@ export const getCrmEmailPolicyResponse = zod
       .describe(
         'Exact mailbox represented by the consent or prospective first grant.'
       ),
-    mailbox_email: zod
-      .string()
-      .nullish()
-      .describe("The caller's mailbox address."),
+    mailbox_email: zod.string().nullish().describe('The mailbox address.'),
     mode: zod
       .enum(['all', 'selected'])
       .describe('The scope of an explicitly granted mailbox contribution.'),
+    owner_kind: zod
+      .enum(['member', 'shared'])
+      .describe(
+        "Whether a CRM email consent row belongs to a team member's mailbox or a promoted shared inbox."
+      ),
     revision: zod
       .number()
       .nullish()
@@ -11442,6 +11630,15 @@ export const getCrmEmailPolicyResponse = zod
 /**
  * @summary Direct member/agent activation with CAS, idempotency and verified audit.
  */
+export const updateCrmEmailPolicyQueryParams = zod.object({
+  link_id: zod
+    .uuid()
+    .nullish()
+    .describe(
+      "Target mailbox (`email_links.id`); omit for the caller's primary mailbox."
+    ),
+});
+
 export const updateCrmEmailPolicyBodyChangeRulesSchemaVersionMin = 0;
 
 export const updateCrmEmailPolicyBody = zod
@@ -11591,6 +11788,12 @@ export const updateCrmEmailPolicyBody = zod
       .describe(
         'An observed consent state, not an authorization credential. Never refresh\nthis token automatically after a conflict and replay a sharing command.'
       ),
+    link_id: zod
+      .uuid()
+      .nullish()
+      .describe(
+        "Optional mailbox target; omit to target the caller's primary mailbox."
+      ),
     request_id: zod
       .uuid()
       .describe(
@@ -11664,7 +11867,7 @@ export const updateCrmEmailPolicyResponse = zod
   );
 
 /**
- * @summary Read only the acting member's audit history.
+ * @summary Read only the acting member's (or targeted shared inbox's) audit history.
  */
 export const listCrmEmailPolicyHistoryQueryParams = zod.object({
   before: zod
@@ -11672,6 +11875,12 @@ export const listCrmEmailPolicyHistoryQueryParams = zod.object({
     .nullish()
     .describe(
       'Exclusive audit event cursor; pages contain at most fifty events.'
+    ),
+  link_id: zod
+    .uuid()
+    .nullish()
+    .describe(
+      "Target mailbox (`email_links.id`); omit for the acting member's own history."
     ),
 });
 
@@ -11681,6 +11890,12 @@ export const listCrmEmailPolicyHistoryResponse = zod
       .array(
         zod
           .object({
+            actor_user_id: zod
+              .string()
+              .nullish()
+              .describe(
+                'Authenticated team member who performed the action, when distinct or tracked.'
+              ),
             consent_incarnation: zod
               .uuid()
               .nullish()
@@ -11762,8 +11977,17 @@ export const listCrmEmailPolicyHistoryResponse = zod
   .describe('Owner history has a fixed fifty-event page.');
 
 /**
- * @summary Inspect the owner's current count preview; no email content is returned.
+ * @summary Inspect the current count preview; no email content is returned.
  */
+export const getCrmEmailRulePreviewQueryParams = zod.object({
+  link_id: zod
+    .uuid()
+    .nullish()
+    .describe(
+      "Target mailbox (`email_links.id`); omit for the caller's primary mailbox."
+    ),
+});
+
 export const getCrmEmailRulePreviewResponseCountsAddedDefault = 0;
 export const getCrmEmailRulePreviewResponseCountsAddedMin = 0;
 
@@ -11866,6 +12090,15 @@ export const getCrmEmailRulePreviewResponse = zod.union([
 /**
  * @summary Start optional count-only work; this never initializes or activates consent.
  */
+export const previewCrmEmailRulesQueryParams = zod.object({
+  link_id: zod
+    .uuid()
+    .nullish()
+    .describe(
+      "Target mailbox (`email_links.id`); omit for the caller's primary mailbox."
+    ),
+});
+
 export const previewCrmEmailRulesBodyRulesSchemaVersionMin = 0;
 
 export const previewCrmEmailRulesBody = zod
@@ -11911,6 +12144,12 @@ export const previewCrmEmailRulesBody = zod
       .nullish()
       .describe(
         'Current preview ID from inspection, or null before the first preview.'
+      ),
+    link_id: zod
+      .uuid()
+      .nullish()
+      .describe(
+        "Optional mailbox target; omit to preview the caller's primary mailbox."
       ),
     rules: zod
       .object({
@@ -12087,10 +12326,19 @@ export const previewCrmEmailRulesResponse = zod
   );
 
 /**
- * @summary Cancel the owner's current named preview, including while rollout is off.
+ * @summary Cancel the current named preview, including while rollout is off.
  */
 export const cancelCrmEmailRulePreviewParams = zod.object({
   preview_id: zod.uuid(),
+});
+
+export const cancelCrmEmailRulePreviewQueryParams = zod.object({
+  link_id: zod
+    .uuid()
+    .nullish()
+    .describe(
+      "Target mailbox (`email_links.id`); omit for the caller's primary mailbox."
+    ),
 });
 
 /**
@@ -12098,6 +12346,15 @@ export const cancelCrmEmailRulePreviewParams = zod.object({
  */
 export const getCrmEmailRuleRevisionParams = zod.object({
   revision: zod.number(),
+});
+
+export const getCrmEmailRuleRevisionQueryParams = zod.object({
+  link_id: zod
+    .uuid()
+    .nullish()
+    .describe(
+      "Target mailbox (`email_links.id`); omit for the caller's primary mailbox."
+    ),
 });
 
 export const getCrmEmailRuleRevisionResponseRulesSchemaVersionMin = 0;
@@ -12204,6 +12461,15 @@ export const getCrmEmailRuleRevisionResponse = zod.union([
 /**
  * @summary Canonicalize and authorize a definition without sharing mail.
  */
+export const validateCrmEmailRulesQueryParams = zod.object({
+  link_id: zod
+    .uuid()
+    .nullish()
+    .describe(
+      "Target mailbox (`email_links.id`); omit for the caller's primary mailbox."
+    ),
+});
+
 export const validateCrmEmailRulesBodySchemaVersionMin = 0;
 
 export const validateCrmEmailRulesBody = zod
@@ -12515,12 +12781,22 @@ export const previewCrmMailboxRemovalResponse = zod
     mailbox: zod
       .object({
         email: zod.string().describe('Its address.'),
+        isSharedInbox: zod
+          .boolean()
+          .optional()
+          .describe(
+            "True when this row represents a promoted shared inbox rather than a member's mailbox."
+          ),
         linkId: zod.uuid().describe('The mailbox (`email_links.id`).'),
         sharing: zod.boolean().describe('Whether it shares with the team now.'),
-        userId: zod.string().describe('The member it belongs to.'),
+        userId: zod
+          .string()
+          .describe(
+            'The member it belongs to, or the promoted shared inbox owner id.'
+          ),
       })
       .describe(
-        "A mailbox that shares, or has shared, a member's email with the team's CRM."
+        "A mailbox that shares, or has shared, email with the team's CRM."
       ),
     revision: zod
       .string()
@@ -21330,13 +21606,21 @@ records to it before. Admins and owners only.
 export const listCrmSharedMailboxesResponseItem = zod
   .object({
     email: zod.string().describe('Its address.'),
+    isSharedInbox: zod
+      .boolean()
+      .optional()
+      .describe(
+        "True when this row represents a promoted shared inbox rather than a member's mailbox."
+      ),
     linkId: zod.uuid().describe('The mailbox (`email_links.id`).'),
     sharing: zod.boolean().describe('Whether it shares with the team now.'),
-    userId: zod.string().describe('The member it belongs to.'),
+    userId: zod
+      .string()
+      .describe(
+        'The member it belongs to, or the promoted shared inbox owner id.'
+      ),
   })
-  .describe(
-    "A mailbox that shares, or has shared, a member's email with the team's CRM."
-  );
+  .describe("A mailbox that shares, or has shared, email with the team's CRM.");
 export const listCrmSharedMailboxesResponse = zod.array(
   listCrmSharedMailboxesResponseItem
 );
