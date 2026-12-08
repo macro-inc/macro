@@ -20,6 +20,7 @@ approval, with the steps under [First apply](#first-apply).
 | `modules/buckets.nix` | Buckets `macro-observability-k8s-{loki,tempo,mimir}`, configured as the host's buckets. Loki and Tempo use theirs while the cluster is tested and move to the host's at the switch; Mimir keeps its own. Forgejo's `macro-forgejo`, the same plus versioning, noncurrent versions kept 30 days. |
 | `modules/rds.nix` | Grafana's Postgres 17, db.t4g.small, Multi-AZ, 20 GiB gp3, reachable only from the cluster security group; its RDS-managed password rotates once a year (first Sunday of January, 05:00–06:00 UTC) instead of every 7 days. |
 | `modules/forgejo.nix` | Forgejo's Postgres 17 `observability-forgejo` (db.t4g.micro, single-AZ, 20 GiB gp3, TLS only by parameter group, 14-day backups, RDS-managed password rotated yearly like Grafana's), reachable only from the cluster security group; its secrets under `forgejo/`, created without a value ("Forgejo"); and an AWS Backup vault and plan (daily, kept 35 days) for every EBS volume tagged `kubernetes.io/created-for/pvc/namespace = forgejo` (the EBS CSI driver tags each volume it provisions), with its backup role. |
+| `modules/forgejo-ssh.nix` | Git over SSH (`settings.forgejo.ssh`): an internet-facing Network Load Balancer `obs-k8s-forgejo-ssh` in the ALB's public subnets, TCP 22 open to `sourceCidrs` (any address), forwarding to the IP target group `obs-k8s-forgejo-ssh` (Forgejo's SSH port 2222, TCP health check), its security group rules NLB → pods, the alias record `ssh.git.macro-internal.com`, and once `forgejo.serving` a no-healthy-target alarm. |
 | `modules/edge.nix` | IP target groups `obs-k8s-grafana`, `obs-k8s-otlp` and `obs-k8s-argocd` and the security group rules ALB → pods on port 8080; `obs-k8s-forgejo` (port 3000, `GET /api/healthz`) straight to the Forgejo pods, with its own rules on 3000. At the switch (`settings.switched`), listener rules for `grafana.`, `otlp.`, `argo.` and `git.macro-internal.com` (priorities 10 to 13). `argo.` and `git.` are new, not the stack's (`own`), so this layer also makes their alias records (A only: the ALB is IPv4) and DNS-validated certificates added to the stack's listener by SNI. |
 | `modules/private-ingest.nix` | The private path into OTLP ingest for other AWS accounts (`settings.privateIngest`): two /27 subnets of its own in us-east-2a and 2b, an internal Network Load Balancer there with a security group, a TLS listener on 443 with the stack's certificate (it names `otlp.macro-internal.com`), the IP target group `obs-k8s-otlp-private` (edge pods, port 8080, health check `/healthz`), the security group rules NLB → pods, a PrivateLink endpoint service (acceptance required, only `allowedPrincipals`, also offered in `supportedRegions`) and a no-healthy-target alarm. See "Private ingest". |
 | `modules/alarms.nix` | At the switch (`settings.switched`), per target group: no healthy target, and target 5xx, to the stack's alarm topic. Forgejo's only once `settings.forgejo.serving` is on. |
@@ -164,7 +165,8 @@ Secrets and load balancer controller policies in place. Then, in this order:
 1. Set the secrets Forgejo needs before its first start. Each is a plain
    string except `google-oauth`:
    ```sh
-   put() { aws secretsmanager put-secret-value --region us-east-2 --secret-id "forgejo/$1" --secret-string "$2"; }
+   # `=`: a base64 value may start with `-`, which the CLI would take for a flag.
+   put() { aws secretsmanager put-secret-value --region us-east-2 --secret-id "forgejo/$1" --secret-string="$2"; }
    b64url() { openssl rand -base64 32 | tr '+/' '-_' | tr -d '='; }
    put secret-key "$(openssl rand -hex 32)"
    put internal-token "$(openssl rand -hex 48)"
@@ -182,9 +184,10 @@ Secrets and load balancer controller policies in place. Then, in this order:
 2. In `../cluster/env/prod.nix` set `macro.forgejo.database` to
    `{ host = <forgejo_db_address>; secretArn = <forgejo_db_secret_arn>; }`
    (`nix run .#tofu -- main output`). Until then Forgejo runs no replicas.
-3. Once Forgejo serves, sign in as `forgejo-admin` and create an API token for
-   KEDA to read pending jobs with, then `put keda-token "<token>"`. The runners
-   don't scale until it is set.
+3. Once Forgejo serves, create an API token for KEDA to read pending jobs
+   with, as `forgejo-admin` through the CLI in the pod (`../cluster/README.md`
+   "Forgejo runners"), then `put keda-token "<token>"`. The runners don't
+   scale until it is set.
 4. When `obs-k8s-forgejo` shows a healthy target, set `forgejo.serving = true`
    and apply: the plan adds its two alarms, nothing else.
 
