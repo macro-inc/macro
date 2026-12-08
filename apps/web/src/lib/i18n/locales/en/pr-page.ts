@@ -1,5 +1,7 @@
 export default {
   providerContextUnavailable: 'Linked identity data could not be loaded.',
+  loadingDiscussion: 'Loading discussion…',
+  discussionLoadError: 'Could not load this discussion.',
   autoMergeFailed: 'Could not update automatic merging.',
   autoMergeStackConfirmLabel: 'Update stack',
   autoMergeStackConfirm: 'Update automatic merging for this stack?',

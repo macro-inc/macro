@@ -13,7 +13,7 @@ components unrouted and agent-session Changes behavior independent.
 
 ## Invariants
 
-- Keep Soup authoritative for PR metadata, reviews and stored stacks; sourceContext supplies only linked identities and never gates or caches the stack.
+- Keep PR metadata/reviews/stacks Soup-owned and visible during Discussion loading/errors; retry Discussion alone. sourceContext supplies identities, not stacks.
 - Keep REST writes pending and account/target-fenced, with accepted-operation recovery; confirmed records arrive through soupUpdates, never optimistic writes or PR-record refetches.
 - Open stored stack IDs directly, with cached-only provider fallback; never use the unbounded by-source lookup, and fence completion by account/page/intent/lifetime.
 - Keep synthetic fixtures in gallery/tests only; never switch routed data/actions through URLs or storage, or fake absent backend capabilities.

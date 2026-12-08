@@ -46,6 +46,7 @@ import {
   prPageTimelineFeed,
 } from '../../primitives/pr-page-timeline';
 import { isGithubBotLogin } from '../../util/githubMarkdown';
+import { PrDiscussionBoundary } from './pr-discussion-boundary';
 import { PrExpandableBody } from './pr-expandable-body';
 import { PrGithubAvatar, PrOpenedDate } from './pr-header';
 
@@ -457,6 +458,7 @@ export function PrTimeline(props: {
   scroller?: HTMLElement;
 }) {
   const { model } = useChanges();
+  const { discussion } = usePrPage();
   // The Changes owner keeps the patch gated; share one parse across this feed.
   const diffs = createMemo(() => {
     const patch = model?.patch?.();
@@ -635,49 +637,53 @@ export function PrTimeline(props: {
         />
       </div>
       <CollapseTransition open={open()}>
-        <div class="flex min-w-0 flex-col gap-2">
-          <Show
-            when={entries().length > 0}
-            fallback={
-              <div class="flex min-w-0 items-center gap-2 text-sm text-ink-muted">
-                <Show
-                  when={hideBots() && hiddenBotCount() > 0}
-                  fallback={<span>{t('prPage.noCommentsYet')}</span>}
-                >
-                  <span>
-                    {t('prPage.botCommentsHidden', { count: hiddenBotCount() })}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setHideBots(false)}
-                  >
-                    {t('prPage.show')}
-                  </Button>
-                </Show>
-              </div>
-            }
-          >
-            {/* Without a page scroller (galleries, tests) every entry renders. */}
+        <PrDiscussionBoundary state={discussion}>
+          <div class="flex min-w-0 flex-col gap-2">
             <Show
-              when={props.scroller}
-              keyed
+              when={entries().length > 0}
               fallback={
-                <Key each={entries()} by="key">
-                  {(entry) => (
-                    <PrTimelineItemView
-                      item={entry()}
-                      onFile={props.onFile}
-                      diffs={diffs()}
-                    />
-                  )}
-                </Key>
+                <div class="flex min-w-0 items-center gap-2 text-sm text-ink-muted">
+                  <Show
+                    when={hideBots() && hiddenBotCount() > 0}
+                    fallback={<span>{t('prPage.noCommentsYet')}</span>}
+                  >
+                    <span>
+                      {t('prPage.botCommentsHidden', {
+                        count: hiddenBotCount(),
+                      })}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setHideBots(false)}
+                    >
+                      {t('prPage.show')}
+                    </Button>
+                  </Show>
+                </div>
               }
             >
-              {(scroller) => rows(scroller)}
+              {/* Without a page scroller (galleries, tests) every entry renders. */}
+              <Show
+                when={props.scroller}
+                keyed
+                fallback={
+                  <Key each={entries()} by="key">
+                    {(entry) => (
+                      <PrTimelineItemView
+                        item={entry()}
+                        onFile={props.onFile}
+                        diffs={diffs()}
+                      />
+                    )}
+                  </Key>
+                }
+              >
+                {(scroller) => rows(scroller)}
+              </Show>
             </Show>
-          </Show>
-        </div>
+          </div>
+        </PrDiscussionBoundary>
       </CollapseTransition>
     </section>
   );

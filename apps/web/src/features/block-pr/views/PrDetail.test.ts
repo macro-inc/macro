@@ -13,6 +13,7 @@ import type { JSX } from 'solid-js';
 import { createComponent, createRoot, createSignal, Show } from 'solid-js';
 import { Dynamic, render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPrDetailState } from '../data/pr-detail';
 import { prForeignEntityDataFromSoup } from '../data/queries';
 
 beforeEach(() => {
@@ -495,6 +496,92 @@ describe('Soup PR detail mapping', () => {
     expect(result.pullRequest.reviews).toBeUndefined();
     expect(result.baseIsDefault).toBeUndefined();
     expect(result.stack).toBeUndefined();
+  });
+});
+
+describe('independent PR metadata and discussion reads', () => {
+  it('keeps metadata readable during discussion loading and failure, then retries only discussion', async () => {
+    const metadata = prForeignEntityDataFromSoup(pr);
+    let metadataRefreshes = 0;
+    let discussionStatus: 'pending' | 'error' | 'success' = 'pending';
+    const discussionData = {
+      comments: [
+        {
+          id: 42,
+          source: 'issue_comment' as const,
+          body: 'Review discussion',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+      reviewThreads: [],
+    };
+    const state = createPrDetailState(
+      {
+        data: metadata,
+        status: 'success',
+        isPending: false,
+        isLoading: false,
+        refetch: async () => {
+          metadataRefreshes += 1;
+        },
+      },
+      {
+        get data() {
+          if (discussionStatus !== 'success')
+            throw new Error('An unsettled discussion read suspends');
+          return discussionData;
+        },
+        get status() {
+          return discussionStatus;
+        },
+        refetch: async () => {
+          discussionStatus = 'success';
+        },
+      }
+    );
+
+    expect(state.query.data?.pullRequest.name).toBe('Update');
+    expect(state.query.data?.pullRequest.comments).toBeUndefined();
+    expect(state.query.status).toBe('success');
+    expect(state.query.isPending).toBe(false);
+    expect(state.query.isLoading).toBe(false);
+    expect(state.discussion.status()).toBe('pending');
+
+    discussionStatus = 'error';
+    expect(state.query.data?.prRef).toEqual(metadata.prRef);
+    expect(state.query.data?.reviewers).toEqual(metadata.reviewers);
+    expect(state.query.data?.pullRequest.reviewThreads).toBeUndefined();
+    expect(state.query.status).toBe('success');
+    expect(state.discussion.status()).toBe('error');
+
+    await state.discussion.retry();
+    expect(state.discussion.status()).toBe('success');
+    expect(state.query.data?.pullRequest.comments).toEqual(
+      discussionData.comments
+    );
+    expect(state.query.data?.pullRequest.reviewThreads).toEqual([]);
+    expect(state.query.data?.prRef).toEqual(metadata.prRef);
+    expect(metadataRefreshes).toBe(0);
+  });
+
+  it('preserves metadata failures even when discussion succeeds', () => {
+    const state = createPrDetailState(
+      {
+        data: undefined,
+        status: 'error',
+        isPending: false,
+        isLoading: false,
+        refetch: async () => {},
+      },
+      {
+        data: { comments: [], reviewThreads: [] },
+        status: 'success',
+        refetch: async () => {},
+      }
+    );
+    expect(state.query.data).toBeUndefined();
+    expect(state.query.status).toBe('error');
+    expect(state.discussion.status()).toBe('success');
   });
 });
 

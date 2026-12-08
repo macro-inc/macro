@@ -8,6 +8,11 @@ import {
 import type { PrPageActions } from './pr-page-actions';
 import type { PrPageReadModel } from './pr-page-read-model';
 
+/** Discussion failures do not change the page's metadata lifecycle. */
+export type PrDiscussionReadState = {
+  status: Accessor<'pending' | 'error' | 'success'>;
+  retry: () => Promise<void>;
+};
 export type PrPageContext = {
   page: Accessor<PrPageReadModel | undefined>;
   actions: PrPageActions;
@@ -17,6 +22,7 @@ export type PrPageContext = {
   /** Read lifecycle, independent of optional linked metadata. */
   status?: Accessor<'pending' | 'error' | 'success'>;
   retry?: () => void;
+  discussion?: PrDiscussionReadState;
 };
 
 const PrPageContextValue = createContext<PrPageContext>();

@@ -8,6 +8,59 @@ import { usePrMergeabilityQuery } from './mergeability';
 import { createPrDiscussionSource } from './prDiscussionSource';
 import { type PrForeignEntityData, usePrForeignEntityQuery } from './queries';
 
+type ReadState<T> = {
+  readonly data: T | undefined;
+  readonly status: 'pending' | 'error' | 'success';
+  refetch: () => Promise<unknown>;
+};
+
+/** Keep independent query lifecycles explicit for the detail page. */
+export function createPrDetailState(
+  metadata: ReadState<PrForeignEntityData> & {
+    readonly isPending: boolean;
+    readonly isLoading: boolean;
+  },
+  discussion: ReadState<
+    NonNullable<ReturnType<typeof useGithubPullRequestDiscussionQuery>['data']>
+  >
+) {
+  return {
+    query: {
+      get data(): PrForeignEntityData | undefined {
+        const value = metadata.data;
+        if (!value) return undefined;
+        // Reading pending query data can suspend the entire page in Solid.
+        const loadedDiscussion =
+          discussion.status === 'success' ? discussion.data : undefined;
+        return {
+          ...value,
+          pullRequest: {
+            ...value.pullRequest,
+            comments: loadedDiscussion?.comments,
+            reviewThreads: loadedDiscussion?.reviewThreads,
+          },
+        };
+      },
+      get status() {
+        return metadata.status;
+      },
+      get isPending() {
+        return metadata.isPending;
+      },
+      get isLoading() {
+        return metadata.isLoading;
+      },
+      refetch: () => Promise.all([metadata.refetch(), discussion.refetch()]),
+    },
+    discussion: {
+      status: () => discussion.status,
+      retry: async () => {
+        await discussion.refetch();
+      },
+    },
+  };
+}
+
 /** Shared data model for routed, split, and embedded PR page hosts. */
 export function usePrDetail(
   foreignEntityId: Accessor<string>,
@@ -19,33 +72,8 @@ export function usePrDetail(
   const metadata = usePrForeignEntityQuery(foreignEntityId);
   const discussion = useGithubPullRequestDiscussionQuery(foreignEntityId);
   usePending('pr.discussion', () => discussion.isLoading);
-  const query = {
-    get data(): PrForeignEntityData | undefined {
-      const value = metadata.data;
-      if (!value || discussion.isPending || discussion.isError)
-        return undefined;
-      return {
-        ...value,
-        pullRequest: {
-          ...value.pullRequest,
-          comments: discussion.data?.comments,
-          reviewThreads: discussion.data?.reviewThreads,
-        },
-      };
-    },
-    get status(): 'pending' | 'error' | 'success' {
-      if (metadata.status === 'error' || discussion.isError) return 'error';
-      if (metadata.isPending || discussion.isPending) return 'pending';
-      return metadata.status;
-    },
-    get isPending() {
-      return metadata.isPending || discussion.isPending;
-    },
-    get isLoading() {
-      return metadata.isLoading || discussion.isLoading;
-    },
-    refetch: () => Promise.all([metadata.refetch(), discussion.refetch()]),
-  };
+  const state = createPrDetailState(metadata, discussion);
+  const query = state.query;
   usePending('pr.detail', () => query.isLoading);
   const discussionSource = createPrDiscussionSource();
   const data = (): PrForeignEntityData | undefined =>
@@ -102,6 +130,7 @@ export function usePrDetail(
   return {
     query,
     data,
+    discussion: state.discussion,
     discussionSource,
     changeCounts,
     mergeability,

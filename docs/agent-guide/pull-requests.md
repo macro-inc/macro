@@ -39,6 +39,9 @@ PR identity, status, reviews, and stack metadata remain Soup-owned. Opening a PR
 loads its complete stored discussion separately by record ID; list pages do not
 hydrate thread/comment snapshots. Matching live pushes refresh that discussion
 without copying REST metadata into Soup, and reconnect/focus recover missed updates.
+Metadata, actions, and the description stay visible while discussion loads or
+fails. A failed discussion shows its own error and **Retry** action, which
+reloads only discussion on desktop, phone, and standalone PR hosts.
 PR-related webhooks and ordinary PR sync read thread state inline, at most once
 per PR every five seconds. A later-started fetch wins over older in-flight
 results. Rate limits and failed reads retain stored discussion; the next PR event

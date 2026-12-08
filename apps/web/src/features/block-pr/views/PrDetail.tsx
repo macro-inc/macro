@@ -48,6 +48,7 @@ import {
 import { PrTimeline } from '../component/PrTimeline';
 import { PullRequestActionsButton } from '../component/PullRequestActionsButton';
 import { PrSidePanelSections } from '../component/sidepanel/PrSidePanelSections';
+import type { PrDiscussionReadState } from '../context/pr-page-context';
 import { usePrDetail } from '../data/pr-detail';
 import type { createPrDiscussionSource } from '../data/prDiscussionSource';
 import type {
@@ -64,6 +65,7 @@ import { githubAvatarUrl, githubDisplayLogin } from '../util/githubMarkdown';
 import { PR_HOST_MIN_WIDTH } from '../util/pr-layout';
 import type { PrRef } from '../util/prKey';
 import { prDisplayName, prHtmlUrl } from '../util/prKey';
+import { PrDiscussionBoundary } from './shared/pr-discussion-boundary';
 
 export { usePrDetail } from '../data/pr-detail';
 
@@ -72,6 +74,7 @@ type PrDetailBodyProps = {
   data?: PrForeignEntityData;
   status: ReturnType<typeof usePrForeignEntityQuery>['status'];
   discussionSource: ReturnType<typeof createPrDiscussionSource>;
+  discussion?: PrDiscussionReadState;
   onRetry: () => void;
 };
 
@@ -108,12 +111,14 @@ export function PrDetailBody(props: PrDetailBodyProps) {
                   pullRequest={data().pullRequest}
                 />
                 <PrDescription pullRequest={data().pullRequest} />
-                <Suspense fallback={<PrTimelineSkeleton />}>
-                  <PrTimeline
-                    githubItems={data().pullRequest.comments ?? []}
-                    source={props.discussionSource}
-                  />
-                </Suspense>
+                <PrDiscussionBoundary state={props.discussion}>
+                  <Suspense fallback={<PrTimelineSkeleton />}>
+                    <PrTimeline
+                      githubItems={data().pullRequest.comments ?? []}
+                      source={props.discussionSource}
+                    />
+                  </Suspense>
+                </PrDiscussionBoundary>
               </>
             )}
           </Show>
@@ -152,6 +157,7 @@ export function PrDetailContent(props: PrDetailBodyProps) {
               status={props.status}
               onRetry={props.onRetry}
               discussionSource={props.discussionSource}
+              discussion={props.discussion}
             />
           </div>
         </SidePanel.Layout>
@@ -293,6 +299,7 @@ export function StandalonePrDetail(props: { foreignEntityId: string }) {
                 data={detail.data()}
                 status={detail.query.status}
                 discussionSource={detail.discussionSource}
+                discussion={detail.discussion}
                 onRetry={() =>
                   fireAndForget(detail.query.refetch(), 'pr-detail')
                 }

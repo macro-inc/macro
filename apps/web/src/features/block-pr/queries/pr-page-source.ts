@@ -180,6 +180,7 @@ export function usePrPageContext(
     actions,
     lifecycle,
     detail,
+    discussion: model.discussion,
     providerContext: {
       error: model.sourceContextError,
       retry: model.retrySourceContext,
