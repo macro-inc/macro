@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-08-pr14930-turn-on-the-gemini-4-catalog-wherever-its-key-is-set.md
+  s_55c563e60f8661::t_870e42b13f4a1a 2,12,23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "848725a67e7cdd797a2440658904c5f6993d7dc2",
+  "prompts": {},
+  "sessions": {
+    "s_55c563e60f8661": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0e26b48-9dca-4e85-945d-4fa58f9b06f0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
