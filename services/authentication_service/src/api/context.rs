@@ -323,6 +323,7 @@ pub(crate) struct ApiContext {
         Arc<email_core::inbox_entitlement::InboxConnectionService<email_outbound::EmailPgRepo>>,
     pub github_link_service: Arc<GithubLinkServiceType>,
     pub auth_client: Arc<fusionauth::FusionAuthClient>,
+    pub inbox_grant_relocations: crate::rpc::account_links::InboxGrantRelocations,
     pub microsoft_auth: Option<Arc<dyn MicrosoftAuth>>,
     /// Encrypts users' Cursor API keys.
     pub cursor_api_key_cipher: Arc<CursorApiKeyCipher<macro_kms::AwsKms>>,

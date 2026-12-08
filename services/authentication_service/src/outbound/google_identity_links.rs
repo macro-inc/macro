@@ -26,6 +26,26 @@ pub enum RemoveIdentityLinkError {
     Unlink(#[source] FusionAuthClientError),
 }
 
+/// Serialize relocations of the same mailbox across authentication replicas.
+pub(crate) async fn lock_mailbox_relocation(
+    db: &sqlx::PgPool,
+    email: &str,
+) -> Result<sqlx::Transaction<'static, sqlx::Postgres>, sqlx::Error> {
+    let key = format!("auth:inbox-grant-relocation:{}", email.to_lowercase());
+    let mut lock = db.begin().await?;
+    // Bound the server-side wait even if the Rust task stops polling it.
+    sqlx::query!("SET LOCAL statement_timeout = '12s'")
+        .execute(&mut *lock)
+        .await?;
+    sqlx::query!(
+        "SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended($1, 0))",
+        key
+    )
+    .fetch_one(&mut *lock)
+    .await?;
+    Ok(lock)
+}
+
 /// Selects the IdP link to remove by matching its display name against the linked email.
 ///
 /// A FusionAuth user can hold several links to the same identity provider, one per email

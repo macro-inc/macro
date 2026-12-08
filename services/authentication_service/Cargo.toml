@@ -31,6 +31,8 @@ rate_limit = []
 return_passwordless_code = []
 
 [dependencies]
+authentication_service_rpc = { workspace = true }
+macro_rpc = { workspace = true }
 agent_mailbox_outbound = { workspace = true, default-features = false }
 cursor_api_key = { workspace = true }
 analytics_client = { workspace = true }
@@ -238,6 +240,8 @@ hosted_runtimes_inbound = {workspace = true,  default-features = false}
 hosted_runtimes_outbound = {workspace = true,  default-features = false, features = ["fleet"]}
 
 [dev-dependencies]
+hyper-util = { workspace = true }
+tonic = { workspace = true }
 macro_kms = { workspace = true, features = ["fake"] }
 aes-gcm = { workspace = true }
 feature_flags_core = { workspace = true, features = ["test-utils"] }

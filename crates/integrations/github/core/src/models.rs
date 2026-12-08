@@ -38,7 +38,7 @@ pub use installation_state::{
 };
 pub use link::{
     GithubAccessToken, GithubExchangeTokenResponse, GithubGrantLinkOutcome, GithubLink,
-    GithubLinkStatus, GithubUserInfo,
+    GithubLinkStatus, GithubLinkToken, GithubUserInfo,
 };
 pub use repository::{GithubRepository, PullRequestIndexPage, PullRequestIndexRequest};
 pub use sync::{

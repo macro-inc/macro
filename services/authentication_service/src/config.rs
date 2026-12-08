@@ -183,6 +183,9 @@ pub struct Config {
     /// The environment we are in
     #[macro_config_default(Environment::new_or_prod())]
     pub environment: Environment,
+    /// Enables internal gRPC when running the service locally.
+    #[macro_config_default(false)]
+    pub local_internal_rpc_enabled: bool,
     /// Dev only: comma-separated Macro user ids that get computers without the
     /// PostHog flag. Refused in production.
     pub computers_rollout_allowlist: Option<String>,
@@ -257,6 +260,31 @@ pub struct Config {
     /// calendar feature isn't using yet.
     #[macro_config_default(false)]
     pub calendar_scope_enabled: bool,
+}
+
+/// A local REST-only process may omit all RPC credentials. Reject partial or
+/// unreadable inputs without including their contents in the error.
+pub(crate) fn should_serve_internal_rpc(
+    environment: Environment,
+    local_enabled: bool,
+    mut read_credential: impl FnMut(&'static str) -> Result<Option<String>, std::env::VarError>,
+) -> anyhow::Result<bool> {
+    if !matches!(environment, Environment::Local) || local_enabled {
+        return Ok(true);
+    }
+
+    for key in [
+        "INTERNAL_RPC_CERTIFICATE",
+        "INTERNAL_RPC_PRIVATE_KEY",
+        "INTERNAL_RPC_CA_BUNDLE",
+    ] {
+        if !matches!(read_credential(key), Ok(None)) {
+            anyhow::bail!(
+                "{key} is set while local internal RPC is disabled. Set LOCAL_INTERNAL_RPC_ENABLED=true or unset all RPC credentials."
+            );
+        }
+    }
+    Ok(false)
 }
 
 /// Complete Microsoft OAuth credentials used to enable Outlook account linking.

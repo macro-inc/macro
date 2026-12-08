@@ -522,3 +522,40 @@ fn the_computers_agents_worker_is_off_unless_turned_on() {
     let config: Config = serde_json::from_value(values).unwrap();
     assert!(config.computer_agent_effects().is_err());
 }
+
+#[test]
+fn auth_rpc_is_optional_only_for_local_runs_without_credentials() {
+    assert!(!should_serve_internal_rpc(Environment::Local, false, |_| Ok(None)).unwrap());
+    assert!(should_serve_internal_rpc(Environment::Local, true, |_| Ok(None)).unwrap());
+    assert!(should_serve_internal_rpc(Environment::Develop, false, |_| Ok(None)).unwrap());
+    assert!(should_serve_internal_rpc(Environment::Production, false, |_| Ok(None)).unwrap());
+}
+
+#[test]
+fn local_rest_only_rejects_set_or_unreadable_rpc_credentials() {
+    for key in [
+        "INTERNAL_RPC_CERTIFICATE",
+        "INTERNAL_RPC_PRIVATE_KEY",
+        "INTERNAL_RPC_CA_BUNDLE",
+    ] {
+        let error = should_serve_internal_rpc(Environment::Local, false, |name| {
+            Ok((name == key).then(|| "credential contents".into()))
+        })
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains(key));
+        assert!(!error.contains("credential contents"));
+    }
+
+    let error = should_serve_internal_rpc(Environment::Local, false, |name| {
+        if name == "INTERNAL_RPC_PRIVATE_KEY" {
+            Err(std::env::VarError::NotUnicode("credential contents".into()))
+        } else {
+            Ok(None)
+        }
+    })
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("INTERNAL_RPC_PRIVATE_KEY"));
+    assert!(!error.contains("credential contents"));
+}

@@ -57,7 +57,11 @@ pub(crate) mod trace_capture;
 /// alongside `/` so the dedicated ALB keeps working during cutover.
 const GATEWAY_PATH_PREFIX: &str = "/auth";
 
-pub(crate) async fn setup_and_serve(state: ApiContext, port: usize) -> anyhow::Result<()> {
+pub(crate) async fn setup_and_serve(
+    state: ApiContext,
+    port: usize,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> anyhow::Result<()> {
     let cors = macro_cors::cors_layer_with_headers(vec![
         HeaderName::from_static(MACRO_REFRESH_TOKEN_HEADER),
         // Click ids on the passwordless POST. A header that is not listed here
@@ -99,7 +103,7 @@ pub(crate) async fn setup_and_serve(state: ApiContext, port: usize) -> anyhow::R
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(macro_entrypoint::shutdown_signal())
+    .with_graceful_shutdown(shutdown)
     .await
     .context("error starting service")
 }

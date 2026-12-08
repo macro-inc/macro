@@ -47,4 +47,4 @@ FusionAuth `user.create` webhook, not the precheck routes. Docs:
   claims still fail. Keep the provider's issuer discovery and verification setting.
 - Some older `"User"` ids keep capitals; only the profile delete matches them
   case-insensitively.
-- Deploy server endpoints before the web clients that need them.
+- Deploy server endpoints before callers. Serve gRPC beside REST during rollout.
