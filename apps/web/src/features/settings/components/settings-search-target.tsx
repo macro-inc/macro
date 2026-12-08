@@ -2,6 +2,48 @@ import { settingsTarget } from '@core/signal/settingsTab';
 import { createEffect, type JSX, onCleanup } from 'solid-js';
 import type { SettingsSearchResult } from '../core/settings-search';
 
+const SCROLL_PADDING = 16;
+const USER_NAV_KEYS = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+  'Tab',
+]);
+
+function desiredScrollTop(
+  page: HTMLElement,
+  target: HTMLElement,
+  focusTarget: HTMLElement
+): number {
+  const pageRect = page.getBoundingClientRect();
+  if (pageRect.height === 0) return page.scrollTop;
+  const targetRect = target.getBoundingClientRect();
+  // Prefer showing the target section from its heading; if the focused control
+  // inside it would sit outside the viewport (e.g. a long list above an input),
+  // scroll far enough to bring the focused control completely into view.
+  let top = page.scrollTop + targetRect.top - pageRect.top - SCROLL_PADDING;
+
+  if (focusTarget !== target) {
+    const focusRect = focusTarget.getBoundingClientRect();
+    const focusBottomAfter = focusRect.bottom - (top - page.scrollTop);
+    if (focusBottomAfter > pageRect.bottom - SCROLL_PADDING) {
+      top += focusBottomAfter - (pageRect.bottom - SCROLL_PADDING);
+    }
+
+    const focusTopAfter = focusRect.top - (top - page.scrollTop);
+    if (focusTopAfter < pageRect.top + SCROLL_PADDING) {
+      top = page.scrollTop + focusRect.top - pageRect.top - SCROLL_PADDING;
+    }
+  }
+
+  const clampedTop = Math.max(0, top);
+  const maxScroll = page.scrollHeight - page.clientHeight;
+  return maxScroll > 0 ? Math.min(clampedTop, maxScroll) : clampedTop;
+}
+
 /** Waits for a routed/lazy settings page, then reveals its matching control. */
 export function SettingsSearchTarget(props: {
   /** A settings search hit, or any control to point out by its target. */
@@ -14,7 +56,83 @@ export function SettingsSearchTarget(props: {
     const result = request ?? props.result;
     if (!result) return;
     let highlighted: HTMLElement | undefined;
+    let focusedElement: HTMLElement | undefined;
+    let userScrolled = false;
+    let tracked:
+      | {
+          page: HTMLElement;
+          content: Element | null;
+          target: HTMLElement;
+          focusTarget: HTMLElement;
+        }
+      | undefined;
+    let resizeObserver: ResizeObserver | undefined;
+
+    const detachPageTracking = () => {
+      resizeObserver?.disconnect();
+      resizeObserver = undefined;
+      if (!tracked) return;
+      tracked.page.removeEventListener('wheel', onUserScroll);
+      tracked.page.removeEventListener('touchstart', onUserScroll);
+      tracked.page.removeEventListener('pointerdown', onUserScroll);
+      tracked.page.removeEventListener('keydown', onUserKeyDown);
+      tracked = undefined;
+    };
+
+    const stopTracking = () => {
+      observer.disconnect();
+      detachPageTracking();
+    };
+
+    const onUserScroll = () => {
+      userScrolled = true;
+      stopTracking();
+    };
+
+    const onUserKeyDown = (event: KeyboardEvent) => {
+      if (!USER_NAV_KEYS.has(event.key)) return;
+      userScrolled = true;
+      stopTracking();
+    };
+
+    const observePageLayout = (
+      page: HTMLElement,
+      target: HTMLElement,
+      focusTarget: HTMLElement
+    ) => {
+      const content = page.firstElementChild;
+      if (
+        tracked &&
+        tracked.page === page &&
+        tracked.content === content &&
+        tracked.target === target &&
+        tracked.focusTarget === focusTarget
+      ) {
+        return;
+      }
+      detachPageTracking();
+      tracked = { page, content, target, focusTarget };
+      page.addEventListener('wheel', onUserScroll, { passive: true });
+      page.addEventListener('touchstart', onUserScroll, { passive: true });
+      page.addEventListener('pointerdown', onUserScroll, { passive: true });
+      page.addEventListener('keydown', onUserKeyDown);
+
+      if (typeof ResizeObserver === 'undefined') return;
+      resizeObserver = new ResizeObserver(() => {
+        if (!userScrolled) reveal();
+      });
+      resizeObserver.observe(page);
+      if (content) {
+        resizeObserver.observe(content);
+      }
+      resizeObserver.observe(target);
+      if (focusTarget !== target) {
+        resizeObserver.observe(focusTarget);
+      }
+    };
+
     const reveal = () => {
+      if (userScrolled) return true;
       const candidates = root.querySelectorAll<HTMLElement>(
         '[data-settings-target]'
       );
@@ -30,31 +148,43 @@ export function SettingsSearchTarget(props: {
       if (!focusTarget) return false;
       target.tabIndex = -1;
       const page = target.closest<HTMLElement>('[data-settings-page]');
-      if (page)
-        page.scrollTo({
-          top:
-            page.scrollTop +
-            focusTarget.getBoundingClientRect().top -
-            page.getBoundingClientRect().top -
-            16,
-          behavior: 'instant',
-        });
-      focusTarget.focus({ preventScroll: true });
-      target.classList.add('ring-2', 'ring-accent', 'ring-offset-2');
-      highlighted = target;
+      if (page) {
+        const nextTop = desiredScrollTop(page, target, focusTarget);
+        if (Math.abs(nextTop - page.scrollTop) > 0.5) {
+          page.scrollTo({ top: nextTop, behavior: 'instant' });
+        }
+        // Keep the target aligned if Suspense fallbacks or async sections
+        // above or inside it collapse/expand after initial reveal.
+        observePageLayout(page, target, focusTarget);
+      }
+      const active = document.activeElement;
+      const focusDropped = !active || active === document.body;
+      if (!focusedElement || (!focusedElement.isConnected && focusDropped)) {
+        focusTarget.focus({ preventScroll: true });
+        focusedElement = focusTarget;
+      }
+      if (highlighted !== target) {
+        highlighted?.classList.remove('ring-2', 'ring-accent', 'ring-offset-2');
+        target.classList.add('ring-2', 'ring-accent', 'ring-offset-2');
+        highlighted = target;
+      }
       return true;
     };
+
     const observer = new MutationObserver(() => {
-      if (reveal()) observer.disconnect();
+      if (!userScrolled) reveal();
     });
-    if (!reveal()) observer.observe(root, { childList: true, subtree: true });
+    reveal();
+    // Stay attached through the reveal window so async Suspense/query
+    // insertions or removals keep the target in view until the user scrolls.
+    observer.observe(root, { childList: true, subtree: true });
     const timeout = setTimeout(() => {
-      observer.disconnect();
+      stopTracking();
       highlighted?.classList.remove('ring-2', 'ring-accent', 'ring-offset-2');
     }, 4000);
     onCleanup(() => {
       clearTimeout(timeout);
-      observer.disconnect();
+      stopTracking();
       highlighted?.classList.remove('ring-2', 'ring-accent', 'ring-offset-2');
     });
   });

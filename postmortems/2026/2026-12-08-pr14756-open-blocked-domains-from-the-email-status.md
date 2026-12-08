@@ -7,6 +7,7 @@ crates:
   - "web"
 paths:
   - "apps/web/src/features/crm/crm-adapter.ts"
+  - "apps/web/src/features/settings/components/settings-search-target.test.tsx"
   - "apps/web/src/features/settings/components/settings-search-target.tsx"
   - "apps/web/src/lib/core/constant/SettingsState.tsx"
   - "apps/web/src/lib/core/signal/settingsTab.ts"
@@ -29,19 +30,19 @@ A company's Email blocked link opened CRM settings with the domain controls belo
 
 ## Root cause
 
-The record action supplied only the CRM tab. It did not pass the section target used by Settings search, and generic panel focus could override a more specific destination.
+The record action supplied only the CRM tab. It did not pass the section target used by Settings search, and generic panel focus could override a more specific destination. In addition, `SettingsSearchTarget` scrolled once and disconnected its observer immediately; on desktop CRM settings, the lazy `MemberAccess` Suspense skeleton above Blocked domains collapsed to `0px` milliseconds later under `[overflow-anchor:none]`, shifting the focused add field above the viewport.
 
 ## Fix
 
-Pass a blocked-domains input target through the existing Settings search reveal component. Clear it on ordinary navigation and prevent pending panel-focus callbacks from overriding it.
+Pass a blocked-domains input target through the existing Settings search reveal component, clear it on ordinary navigation, and prevent pending panel-focus callbacks from overriding it. In `SettingsSearchTarget`, scroll to show the section while ensuring the focused control stays in view, and keep tracking layout mutations and resizes through the reveal window until the user scrolls or navigates.
 
 ## How it was found
 
-A deployed desktop and phone walkthrough checked the record action's destination and keyboard focus.
+A deployed desktop and phone walkthrough checked the record action's destination and keyboard focus, and the full-stack desktop CRM cases caught the post-focus layout shift when `toBeInViewport` failed with ratio 0.
 
 ## Prevention
 
-The existing desktop and phone CRM browser cases now require the domain add field to be focused and in the viewport after activating the record status. A targeted real-browser check fails with the previous reveal component and passes with the new one at both widths.
+Added `apps/web/src/features/settings/components/settings-search-target.test.tsx` reproducing the collapsing skeleton and growing-content layout shifts (failing before the fix) plus user-scroll cancellation, and extended the existing desktop and phone CRM browser cases to require the domain add field to be focused and in the viewport after activating the record status.
 
 ## Prior art
 
