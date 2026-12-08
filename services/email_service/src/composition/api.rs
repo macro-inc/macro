@@ -155,6 +155,13 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
                 Arc::new(auth_service_client.clone()),
             ),
         ))
+        // Renders drafts saved with a Markdown body, as confirmed sends do.
+        .with_markdown_renderer(email_outbound::LexicalMarkdownRenderer::new(
+            lexical_client::LexicalClient::new(
+                config.internal_api_key.to_string(),
+                service_urls::LexicalServiceUrl::new()?.to_string(),
+            ),
+        ))
         .with_macro_event_broker(macro_event_broker.clone()),
     );
     let draft_replies = Arc::new(email_core::draft_reply::DraftReplyService::new(

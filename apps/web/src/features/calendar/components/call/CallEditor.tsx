@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
+import { sheetRowButtonClasses } from '@components/app/mobile/SheetRow';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { Button, Dropdown } from '@ui';
 import { createEffect, createSignal, For, Show } from 'solid-js';
@@ -9,6 +10,7 @@ import {
   type CalendarCallChoice,
   type CalendarCallKind,
 } from '../../core/calendar-call';
+import { composerSelectTriggerClasses } from '../composer/parts/ComposerFieldRow';
 import {
   ComposerMenuCheck,
   ComposerMenuContent,
@@ -140,8 +142,10 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
                       trigger = element;
                     }}
                     variant="row"
-                    size="select"
-                    class="-ml-3 h-auto min-h-9 w-[calc(100%+--spacing(3))] flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none"
+                    size="md"
+                    class={composerSelectTriggerClasses(
+                      '-ml-3 h-auto min-h-9 w-[calc(100%+--spacing(3))] flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none'
+                    )}
                     fullWidth
                     aria-label={label()}
                     disabled={props.disabled}
@@ -221,8 +225,10 @@ export function MobileCallEditor(props: CallEditorProps) {
             trigger={(content, label) => (
               <Button
                 variant="row"
-                size="sheet-row"
-                class="grid h-auto grid-cols-[18px_minmax(0,1fr)] items-start gap-x-3 whitespace-normal px-3 py-1.5 text-left"
+                size="lg"
+                class={sheetRowButtonClasses(
+                  'grid h-auto grid-cols-[18px_minmax(0,1fr)] items-start gap-x-3 whitespace-normal px-3 py-1.5 text-left'
+                )}
                 fullWidth
                 aria-label={label()}
                 onClick={() => {
@@ -262,8 +268,10 @@ export function MobileCallEditor(props: CallEditorProps) {
                   trigger = element;
                 }}
                 variant="row"
-                size="sheet-row"
-                class="grid h-auto grid-cols-[18px_minmax(0,1fr)] items-start gap-x-3 whitespace-normal px-3 py-1.5 text-left"
+                size="lg"
+                class={sheetRowButtonClasses(
+                  'grid h-auto grid-cols-[18px_minmax(0,1fr)] items-start gap-x-3 whitespace-normal px-3 py-1.5 text-left'
+                )}
                 fullWidth
                 disabled={props.disabled}
                 aria-label={label()}
@@ -290,8 +298,10 @@ export function MobileCallEditor(props: CallEditorProps) {
                 {(choice) => (
                   <Button
                     variant="row"
-                    size="sheet-row"
-                    class="h-auto flex-col items-start justify-center gap-0 whitespace-normal px-3 py-1.5 text-left"
+                    size="lg"
+                    class={sheetRowButtonClasses(
+                      'h-auto flex-col items-start justify-center gap-0 whitespace-normal px-3 py-1.5 text-left'
+                    )}
                     fullWidth
                     aria-pressed={
                       props.hasChoice !== false && props.value === choice

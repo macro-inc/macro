@@ -12,6 +12,7 @@ export default {
   viewDiscussion: 'View discussion',
   startDiscussion: 'Start a discussion',
   addToDiscussion: 'Add to the discussion…',
+  discussionViewOnly: 'You have view-only access.',
   discussionUnavailable: 'Discussion is unavailable for this item.',
   discussionLoadError: 'Could not load discussion.',
   loadEarlierMessages: 'Load earlier messages',

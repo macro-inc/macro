@@ -1,4 +1,5 @@
 import { createUrqlInfiniteQuery } from '@app/lib/urql-solid/create-urql-infinite-query';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { ActivityEventFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import {
   type ActivityFeedInput,
@@ -69,6 +70,9 @@ export function createMyActivityQuery(
 ) {
   const client = createMemo(context.graphql);
   const [pushed, setPushed] = createSignal<readonly ActivityEvent[]>([]);
+  // Pushed rows retain response content outside the query observer, including
+  // merge names. Retire them with the same session as the loaded pages.
+  onCleanup(cacheSessionGeneration.onChanged(() => setPushed([])));
   const result = createUrqlInfiniteQuery<
     MyActivityQuery,
     MyActivityQueryVariables,

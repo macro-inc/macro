@@ -29,7 +29,7 @@ source: written
 
 # fix(teams): keep team inputs
 
-[#123](https://github.com/macro-inc/macro/pull/123), merged 2026-12-02.
+[#123](https://github.com/macro-inc/macro/pull/123).
 
 ## Symptom
 
@@ -151,9 +151,6 @@ class PostmortemFiles(unittest.TestCase):
             POSTMORTEM.replace("fix(teams): keep team inputs", "fix(scope): summary, as the PR title"),
             "`fix(scope): summary`",
         )
-
-    def test_the_placeholder_merge_date_fails(self) -> None:
-        self.assert_fails(NAME, POSTMORTEM.replace("merged 2026-12-02", "merged YYYY-MM-DD"), "`merged YYYY-MM-DD`")
 
     def test_the_placeholder_pr_link_fails(self) -> None:
         self.assert_fails(NAME, POSTMORTEM.replace("/pull/123)", "/pull/0)"), "`/pull/0)`")
