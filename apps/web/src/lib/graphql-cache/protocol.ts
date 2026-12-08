@@ -256,14 +256,16 @@ export type EntityFilterCacheResult =
       keys: string[];
       /** Survivors backed only by previous server membership evidence. */
       retainedKeys: string[];
-      optimistic: boolean;      /** How the cache answered a property sort (`window`, `fallback:{reason}`, `set-based`); absent otherwise and from older engines. */
+      optimistic: boolean;
+      /** How the cache answered a property sort (`window`, `fallback:{reason}`, `set-based`); absent otherwise and from older engines. */
       sortPlan?: string;
     }
   | {
       kind: 'complete';
       revision: CacheRevision;
       keys: string[];
-      optimistic: boolean;      /** How the cache answered a property sort (`window`, `fallback:{reason}`, `set-based`); absent otherwise and from older engines. */
+      optimistic: boolean;
+      /** How the cache answered a property sort (`window`, `fallback:{reason}`, `set-based`); absent otherwise and from older engines. */
       sortPlan?: string;
     }
   | { kind: 'unsupported' }
