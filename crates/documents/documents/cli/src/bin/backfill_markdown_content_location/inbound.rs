@@ -13,6 +13,10 @@ use macro_env::Environment;
 use super::target::{Target, check_process_overrides};
 
 /// Backfill markdown document content lifecycle from sync-service state.
+///
+/// Previews call sync-service /exists, which can persist a document ID in a
+/// cold Durable Object. Apply is required to update lifecycle fields or
+/// initialize a sync snapshot.
 #[derive(Clone, Debug, Parser)]
 #[command(version, about)]
 pub(super) struct Cli {

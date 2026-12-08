@@ -9,6 +9,8 @@ use url::Url;
 
 use super::inbound::Deployment;
 
+const RDS_CA_BUNDLE: &[u8] = include_bytes!("rds-us-east-1-bundle.pem");
+
 pub(super) struct Target {
     pub(super) environment: Environment,
     pub(super) sync: SyncServiceUrl,
@@ -78,7 +80,9 @@ impl Target {
         let options = secret
             .parse::<PgConnectOptions>()
             .map_err(|_| anyhow::anyhow!("invalid PostgreSQL options in selected secret"))?;
-        Ok(options.ssl_mode(PgSslMode::Require))
+        Ok(options
+            .ssl_mode(PgSslMode::VerifyFull)
+            .ssl_root_cert_from_pem(RDS_CA_BUNDLE.to_vec()))
     }
 }
 
@@ -91,7 +95,8 @@ pub(super) fn check_process_overrides(
             || key.starts_with("AWS_ENDPOINT_URL")
             || matches!(
                 key.as_ref(),
-                "DATABASE_URL"
+                "LOG_SENSITIVE_BODIES"
+                    | "DATABASE_URL"
                     | "LOCAL_AWS_URL"
                     | "DOCUMENT_STORAGE_BUCKET"
                     | "SYNC_SERVICE_AUTH_KEY"
@@ -201,7 +206,7 @@ mod tests {
             options.get_host(),
             "macro-db-dev.example.us-east-1.rds.amazonaws.com"
         );
-        assert!(matches!(options.get_ssl_mode(), PgSslMode::Require));
+        assert!(matches!(options.get_ssl_mode(), PgSslMode::VerifyFull));
 
         for url in [
             url.replace("macro-db-dev", "macro-db-prod"),
@@ -227,6 +232,9 @@ mod tests {
             "PGHOSTADDR",
             "PGPASSWORD",
             "PGOPTIONS",
+            "PGSSLKEY",
+            "PGSSLCERT",
+            "LOG_SENSITIVE_BODIES",
             "AWS_ENDPOINT_URL",
             "AWS_ENDPOINT_URL_S3",
             "LOCAL_AWS_URL",

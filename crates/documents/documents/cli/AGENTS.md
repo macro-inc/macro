@@ -17,7 +17,8 @@ and a fixed document storage bucket for that deployment. Unset ambient
 `DATABASE_URL`, `PG*`, service URL overrides and local AWS endpoint settings.
 The CLI also rejects the old environment variables for the service keys and bucket.
 
-The default previews changes. `--initialize-missing` also probes S3 for missing
+The default previews changes. The sync-service `/exists` probe can persist a
+document ID in a cold Durable Object. `--initialize-missing` also probes S3 for missing
 sync documents. Add `--apply` to update lifecycle fields and, if requested,
 initialize missing sync documents. Apply requires terminal confirmation (type
 `y` in dev or `prod backfill` in prod) or `--yes`. Stdout carries the final
