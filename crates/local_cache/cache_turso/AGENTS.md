@@ -47,4 +47,4 @@ WAL checkpoints and slow-SQL telemetry: [graphql-cache README](../../clients/AGE
   Derived tables register in `DERIVED_STORES`.
 - While `backfilling` reports `mail-attachment`, hosts answer queries reading
   attachment kinds from the server.
-- Storage 15 adds the channel tables (`upgrade_14_to_15`; [channel timeline cache](../../../docs/architecture/channel-timeline-cache.md)); their page reads stay on `channel_timeline_scan_idx`.
+- Channel page reads stay on `channel_timeline_scan_idx` (storage 15).
