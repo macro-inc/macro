@@ -27,18 +27,20 @@ pub async fn create_user(
 
     let mut transaction = db.begin().await?;
 
-    // Create macro user
+    // Create macro user (unconfirmed until FusionAuth fires user.create.complete
+    // or mints a JWT, so a retry after a timed-out user.create can adopt it).
     let macro_user_id = sqlx::query!(
         r#"
-        INSERT INTO "macro_user" ("id", "username", "stripe_customer_id", "email", "has_trialed")
-        VALUES ($1, $2, $3, $4, $5)
+        INSERT INTO "macro_user" ("id", "username", "stripe_customer_id", "email", "has_trialed", "signup_confirmed")
+        VALUES ($1, $2, $3, $4, $5, $6)
         RETURNING id
         "#,
         &id,
         username,
         macro_user_customer_id,
         email,
-        false // has_trialed
+        false, // has_trialed
+        false, // signup_confirmed
     )
     .map(|row| row.id)
     .fetch_one(&mut *transaction)
