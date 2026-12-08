@@ -7,6 +7,7 @@
 
 import type { EditPipelineRequestName } from './editPipelineRequestName';
 import type { EditPipelineRequestSharing } from './editPipelineRequestSharing';
+import type { EditPipelineRequestViewSort } from './editPipelineRequestViewSort';
 import type { FieldOptions } from './fieldOptions';
 import type { FieldRename } from './fieldRename';
 import type { NewFieldRequest } from './newFieldRequest';
@@ -14,7 +15,7 @@ import type { OptionRemoval } from './optionRemoval';
 import type { OptionRename } from './optionRename';
 
 /**
- * Changes to a pipeline's name, sharing, fields and options, applied
+ * Changes to a pipeline's name, sharing, fields, options and saved-view sort, applied
 together.
  */
 export interface EditPipelineRequest {
@@ -33,4 +34,5 @@ export interface EditPipelineRequest {
   /** Options to relabel. */
   renameOptions?: OptionRename[];
   sharing?: EditPipelineRequestSharing;
+  viewSort?: EditPipelineRequestViewSort;
 }
