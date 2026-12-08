@@ -420,13 +420,6 @@ export default {
       'Escolha uma tarefa principal e divida o trabalho num passo mais pequeno.',
     guideProject: 'Agrupe tarefas relacionadas em torno de um objetivo comum.',
     guideTag: 'Etiquete o trabalho para o organizar e filtrar entre projetos.',
-    guideConversation: 'Inicie uma conversa com um agente existente.',
-    guideWorkAgent:
-      'Crie um assistente com instruções e acesso ao seu espaço de trabalho Macro.',
-    guideCodingAgent:
-      'Crie um agente que trabalha num ambiente de programação ligado.',
-    guideRoutine:
-      'Configure um agente para ser executado segundo um horário recorrente.',
     guideCompany:
       'Acompanhe uma organização, as suas pessoas e a sua relação com ela.',
     guideContact:

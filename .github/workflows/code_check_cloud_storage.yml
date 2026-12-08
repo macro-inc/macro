@@ -778,6 +778,8 @@ jobs:
         run: cargo fmt --check
       - name: unused dependencies
         run: cargo shear --format github
+      - name: check internal RPC certificate ownership
+        run: cargo run --locked --manifest-path tooling/xtask/Cargo.toml -- doppler-bins --check-rpc-ownership
       - name: verify KMS certificates with Rust mTLS
         if: needs.path-check.outputs.rpc_kms_interop == 'true'
         run: |

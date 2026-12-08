@@ -864,6 +864,7 @@ export function NotificationsView(props: NotificationsViewProps) {
             id={card.row().id}
             icon={<InboxRowAvatar row={card.row()} />}
             who={display().who}
+            plainTextTitle={card.row().type === 'team_member_joined'}
             what={display().what}
             body={display().body}
             time={formatTimestamp(new Date(card.row().latestAt))}

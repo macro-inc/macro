@@ -129,7 +129,11 @@ fields must be absent from the teammate's property lists, including their names,
 values, and edit controls. Verify denied mutations at the service boundary as well.
 
 Companies lists every visible company, ungrouped, with a Last Interaction
-column. Company icons use the logo resolved for the primary (earliest-created) domain across lists, record headers, mentions and pickers, on desktop and phone. The shared icon reserves its existing size and shows the building while loading, when no logo exists or when loading fails. Images use the same unfurl proxy as link favicons. Only authorized company projections carry the logo URL; upload is not supported. Deals are pipeline entries. Legacy Stage, Owner and Revenue disappear
+column.
+
+Company icons use the logo resolved for the primary (earliest-created) domain across lists, record headers, mentions and pickers, on desktop and phone. The shared icon reserves its existing size and shows the building while loading, when no logo exists or when loading fails. Automatic images use the same unfurl proxy as link favicons. Press the header logo to upload or replace a PNG, JPEG, WebP or GIF (up to 2 MiB), or reset to automatic. The custom image overrides the primary domain logo for the team. Like rename, anyone who can edit the company can change it. `PUT /crm/companies/{id}/logo` accepts `source: "file"` with `fileId`, `source: "public_url"` with `url`, or `source: "automatic"`. `SetCompanyLogo` and SDK `company.setLogo(image)`, `setLogoFromUrl(url)` and `resetLogo()` use the same domain service. Both uploaded files and public URL imports validate decoded raster bytes up to 2 MiB and copy the verified bytes into a new caller-owned static file; public URL imports pass through the unfurl service's safe fetcher. File IDs and effective URLs travel only in authorized company projections, including search and the normal GraphQL cache; shared-pipeline previews for denied CRM viewers carry neither. Bytes use the unguessable static-image URL model of channel/profile pictures. Merges retain the surviving company's logo override (including an absent override), following the existing company-name rule.
+
+Deals are pipeline entries. Legacy Stage, Owner and Revenue disappear
 from a company's Properties only after their copy is recorded. Uncopied values
 remain readable and frozen. An archived company's values stay on that company,
 under its existing archive access rules, until restore copies them into the
@@ -892,7 +896,9 @@ the property and direction stay selected. Another pipeline keeps its own setting
 Named table and board views retain their shared settings through the same walk.
 A saved-view change blocked by a busy pipeline uses the existing failure toast:
 **This view is busy. Try again in a moment.** The view restores its saved settings
-and reloads; choose the setting again to retry. Verify that the rejected change
+and reloads; choose the setting again to retry. A failed view delete reports through
+the same failure toast (not a duplicate inline error), restores the view, and
+returns selection to it unless you switched views. Verify that the rejected change
 leaves the stored sort untouched and that the same change saves once the pipeline
 is available.
 Ask Macro's `ListPipelines` includes saved view IDs, names and current sort keys.
@@ -1008,7 +1014,7 @@ the default stages and Email sync.
 
 Company and person overview headers show **Team**, using the sharing dialog’s
 visibility badge. It describes record access, not email contribution; archived
-records also retain their separate **Archived** status. A company’s **Email blocked** action opens CRM settings when a team domain block or legacy veto applies. A person whose company has the legacy sync veto shows **Email blocked**; a personal-address veto never blocks other senders on the same provider.
+records also retain their separate **Archived** status. A company’s **Email blocked** action opens the Blocked domains section in CRM settings and focuses its add field when a team domain block or legacy veto applies. A person whose company has the legacy sync veto shows **Email blocked**; a personal-address veto never blocks other senders on the same provider.
 
 CRM access does not require contributing email. The banner **Your emails aren’t
 contributing to CRM** opens **Review and opt in**. The dialog's **Your email

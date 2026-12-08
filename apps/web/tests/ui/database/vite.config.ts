@@ -12,6 +12,7 @@ export default defineConfig(async (env) =>
     cacheDir: `${directory}.vite`,
     optimizeDeps: {
       entries: [
+        'tests/ui/database/contact-mentions.html',
         'tests/ui/database/grid.html',
         'tests/ui/database/import-plan-row.html',
         'tests/ui/database/timeline.html',

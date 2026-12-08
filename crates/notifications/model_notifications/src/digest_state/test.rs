@@ -40,3 +40,12 @@ fn colleague_joined_macro_never_lands_in_a_digest() {
             .is_left()
     );
 }
+
+#[test]
+fn team_member_joined_never_lands_in_a_digest() {
+    assert!(
+        digest_email_block_list()
+            .notification_is_allowed(row_of::<TeamMemberJoinedMetadata>())
+            .is_right()
+    );
+}

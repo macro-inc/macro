@@ -1090,3 +1090,33 @@ impl From<rootcause::Report> for ConnectorsError {
 
 /// The result of a connectors service call.
 pub type Result<T, E = ConnectorsError> = std::result::Result<T, E>;
+
+/// One public key Macro signs with as the connector service's OAuth client
+/// (an RFC 7517 JWK, EC P-256), as `GET /connectors/jwks.json` publishes
+/// it. Only public members exist here.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct ClientJwk {
+    /// `EC`.
+    pub kty: String,
+    /// `P-256`.
+    pub crv: String,
+    /// The x coordinate, base64url.
+    pub x: String,
+    /// The y coordinate, base64url.
+    pub y: String,
+    /// The bare KMS key id, exactly as the signer names it in its tokens.
+    pub kid: String,
+    /// `sig`.
+    #[serde(rename = "use")]
+    pub key_use: String,
+    /// `ES256`.
+    pub alg: String,
+}
+
+/// Every key Macro may sign with as the connector's client, current and
+/// rotating, which the connector reads from its `jwks_uri`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct ClientJwks {
+    /// The keys.
+    pub keys: Vec<ClientJwk>,
+}

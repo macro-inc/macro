@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM team_join_notification_outbox WHERE id = $1 AND NOT confirmed",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "efa92c55f1658f024e27c4846f625eb9b6d8627ca902f6330420782f6ea78cfe"
+}

@@ -4,17 +4,17 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Map
 
-- `call_link`: Postgres links from archived call records to CRM records
+- `call_link`: Postgres links from archived calls to CRM records
 - `companies_repo`: Postgres storage; live hint recovery and history jobs share
   eligibility reads, with write-time revalidation and distinct authority.
 - `email_policy`: Remote rollout gate for selective contribution authoring.
 - `lookup`: Postgres CRM parent reader for the message store
-- `no_op_resolver`: Resolver stub for binaries that skip CRM population
+- `no_op_resolver`: Resolver stub for binaries without CRM population
 - `search_repo`: Postgres CRM search repository
-- `phone_rollout`: Default-off global gate shared by manual and CSV phone writes.
-- `thread_exclusions`: Remote rollout gate for owner-managed thread-exclusion writes.
-- `record_visibility`: Primary-backed owner/provenance facts and private-record rollout gate.
-- `unfurl_resolver`: Unfurl-backed company metadata resolver
+- `phone_rollout`: Default-off global gate for manual and CSV phone writes.
+- `thread_exclusions`: Remote rollout gate for owner thread-exclusion writes.
+- `record_visibility`: Primary-backed owner/provenance facts and visibility gate.
+- `unfurl_resolver`, `company_logo_images`: Metadata resolver and logo uploads/proxy imports.
 - `crm_trash`: The CRM Trash's expiry.
 - `record_merge`: Merges across every owner of rows that name the merged records.
 - `pipelines`: Atomic pipeline storage over the databases domain writer.
@@ -45,6 +45,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   services deploy. Keep sync bits/union readers for contact-address vetoes.
   Mailbox cleanup retains archives whatever their sync bit; only an
   admin-authorized removal may take archived records.
-- Eight `crm_email_*` tables derive `member_user_id`/`shared_macro_id` for
-  `team`/`team_user`/`promoted_shared_mailboxes` FKs; keep `(team_id, user_id)` PKs and
-  outbox `mailbox_link_id` trigger until writers switch.
+- Eight `crm_email_*` tables derive `member_user_id`/`shared_macro_id` FKs.
+  Writers/claims key by `(team_id, link_id)` / `mailbox_link_id` with a
+  single-primary `member_user_id` bridge; drop bridge when swapping PKs.

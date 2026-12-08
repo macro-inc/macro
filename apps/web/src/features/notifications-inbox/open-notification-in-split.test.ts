@@ -301,3 +301,37 @@ it('opens the newest or chosen CRM email sharing notice where its rules are', ()
   );
   expect(mocks.entity).not.toHaveBeenCalled();
 });
+
+it('only lists a team-join row whose notifications agree with the row’s team', () => {
+  const notice: UnifiedNotification = {
+    ...request('team-join-1'),
+    notification_event_type: 'team_member_joined',
+    notification_metadata: {
+      tag: 'team_member_joined',
+      content: {
+        teamId: 'team-1',
+        teamName: 'Example team',
+        memberId: 'macro|member@example.com',
+        memberName: null,
+        joinMethod: 'domainAutoJoin',
+      },
+    },
+  };
+  const row: NotificationInboxRow = {
+    ...teamRow([notice]),
+    type: 'team_member_joined',
+  };
+  expect(isVisibleInboxRow(row, undefined)).toBe(true);
+  expect(
+    isVisibleInboxRow(
+      {
+        ...row,
+        content: {
+          ...row.content,
+          entity: { ...row.content.entity, id: 'team-2' },
+        },
+      },
+      undefined
+    )
+  ).toBe(false);
+});

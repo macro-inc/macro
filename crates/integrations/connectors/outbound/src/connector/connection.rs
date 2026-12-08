@@ -8,7 +8,9 @@ use super::grants::GrantStatus;
 use crate::signed_mcp::SignedHttpClient;
 use bytes::Bytes;
 use connector_client::{Actor, Error as ClientError, GrantId};
-use connectors_core::models::{ApiRequest, ApiResponse, ConnectorKey, RequestSigner, Upstream};
+use connectors_core::models::{
+    ApiBytesResponse, ApiRequest, ApiResponse, ConnectorKey, RequestSigner, Upstream,
+};
 use connectors_core::ports::{ApiConnection, McpConnection, SourceRefusal};
 use http::{HeaderMap, HeaderValue, Method, header};
 use http_body_util::BodyExt as _;
@@ -341,32 +343,34 @@ impl McpConnection<McpServer> for ConnectorApp {
     }
 }
 
-#[async_trait::async_trait]
-impl ApiConnection for ConnectorApp {
-    /// Through the proxy: the app's URL keeps its path and query, sent under
-    /// `/proxy/<provider>/api`, where the connector puts it under the
-    /// provider's base URL. A refused token is refreshed and tried once more.
-    #[tracing::instrument(name = "connector.api_call", skip_all, fields(grant_id = %self.0.grant_id, method = %request.method, status = tracing::field::Empty), err)]
-    async fn call(&self, request: ApiRequest) -> Result<ApiResponse, Report> {
+impl ConnectorApp {
+    /// Send `request` through the proxy, a refused token refreshed and tried
+    /// once more, and follow the vendor's redirects
+    /// ([`VendorRedirects`](super::VendorRedirects)): the answer at the end.
+    async fn send(
+        &self,
+        request: &ApiRequest,
+    ) -> Result<http::Response<connector_client::Body>, Report> {
         let client = self.0.access.client().await?;
         let body = match &request.body {
             Some(body) => Bytes::from(serde_json::to_vec(body).map_err(Report::new)?),
             None => Bytes::new(),
         };
+        let mut headers = request.headers.clone();
+        if request.body.is_some() {
+            headers.insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/json"),
+            );
+        }
         let mut retried = false;
         let response =
             loop {
                 let mut outgoing = http::Request::builder()
                     .method(request.method.clone())
                     .uri(request.url.as_str());
-                if let Some(headers) = outgoing.headers_mut() {
-                    headers.extend(request.headers.clone());
-                    if request.body.is_some() {
-                        headers.insert(
-                            header::CONTENT_TYPE,
-                            HeaderValue::from_static("application/json"),
-                        );
-                    }
+                if let Some(sent) = outgoing.headers_mut() {
+                    sent.extend(headers.clone());
                 }
                 let outgoing = outgoing.body(body.clone()).map_err(Report::new)?;
                 let token = self.0.token().await?;
@@ -392,6 +396,30 @@ impl ApiConnection for ConnectorApp {
                     Ok(response) => break response,
                 }
             };
+        let asked = Url::parse(&request.url).map_err(Report::new)?;
+        self.0
+            .access
+            .redirects()
+            .follow(&asked, &request.method, &headers, &body, response)
+            .await
+    }
+}
+
+#[async_trait::async_trait]
+impl ApiConnection for ConnectorApp {
+    /// File contents come back byte for byte: a download the vendor answers
+    /// with a pre-signed URL on another host is followed there.
+    fn downloads_bytes(&self) -> bool {
+        true
+    }
+
+    /// Through the proxy: the app's URL keeps its path and query, sent under
+    /// `/proxy/<provider>/api`, where the connector puts it under the
+    /// provider's base URL. A refused token is refreshed and tried once more,
+    /// and a vendor's redirect is followed without the grant's credentials.
+    #[tracing::instrument(name = "connector.api_call", skip_all, fields(grant_id = %self.0.grant_id, method = %request.method, status = tracing::field::Empty), err)]
+    async fn call(&self, request: ApiRequest) -> Result<ApiResponse, Report> {
+        let response = self.send(&request).await?;
         let (parts, body) = response.into_parts();
         tracing::Span::current().record("status", parts.status.as_u16());
         let bytes = read_body(body).await?;
@@ -399,6 +427,43 @@ impl ApiConnection for ConnectorApp {
             status: parts.status,
             headers: parts.headers,
             body: String::from_utf8_lossy(&bytes).into_owned(),
+        })
+    }
+
+    /// As [`call`](Self::call), keeping the body byte for byte up to `limit`.
+    #[tracing::instrument(name = "connector.api_call_bytes", skip_all, fields(grant_id = %self.0.grant_id, method = %request.method, status = tracing::field::Empty, over_limit = tracing::field::Empty), err)]
+    async fn call_bytes(
+        &self,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, Report> {
+        let response = self.send(&request).await?;
+        let (parts, mut body) = response.into_parts();
+        tracing::Span::current().record("status", parts.status.as_u16());
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        let mut read = bytes::BytesMut::new();
+        let mut over_limit = false;
+        while let Some(frame) = body.frame().await {
+            let frame = frame
+                .map_err(|error| rootcause::report!("could not read the app's answer: {error}"))?;
+            if let Ok(data) = frame.into_data() {
+                if read.len().saturating_add(data.len()) > limit {
+                    over_limit = true;
+                    break;
+                }
+                read.extend_from_slice(&data);
+            }
+        }
+        tracing::Span::current().record("over_limit", over_limit);
+        Ok(ApiBytesResponse {
+            status: parts.status,
+            headers: parts.headers,
+            body: if over_limit {
+                Vec::new()
+            } else {
+                read.to_vec()
+            },
+            over_limit,
         })
     }
 }

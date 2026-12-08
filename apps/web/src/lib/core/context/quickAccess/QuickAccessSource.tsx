@@ -308,7 +308,7 @@ function getCrmCompanyVersion(
   viewedAt?: string
 ): string {
   const domains = company.domains.map((d) => d.domain).join(',');
-  return `${company.name}|${domains}|${company.updatedAt}|${viewedAt}|${company.iconUrl}`;
+  return `${company.name}|${domains}|${company.updatedAt}|${viewedAt}|${company.iconUrl}|${company.customLogoFileId}`;
 }
 
 function getCrmContactVersion(contact: CrmContactEntity): string {

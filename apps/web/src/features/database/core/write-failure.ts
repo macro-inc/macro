@@ -96,6 +96,22 @@ function capitalized(text: string): string {
   return text.charAt(0).toLocaleUpperCase() + text.slice(1);
 }
 
+/**
+ * Reports view-op failures through one toast slot, replacing an open view
+ * failure toast in place so consecutive failures (such as a busy sort followed
+ * by a busy delete) never show duplicate notices.
+ */
+export function createViewFailureNotifier(
+  show: (message: string, options?: { replace?: number }) => number | undefined
+) {
+  let activeToastId: number | undefined;
+  return (failure: DatabaseOpFailure, subject = 'this view') => {
+    activeToastId = show(databaseOpMessage(failure, subject), {
+      replace: activeToastId,
+    });
+  };
+}
+
 /** Why the table's rows could not be read again. */
 export type DatabaseReadFailure =
   | DatabaseSqlFailure

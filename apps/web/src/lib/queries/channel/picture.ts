@@ -1,6 +1,6 @@
 import { staticFileSizedEndpoint } from '@core/constant/servers';
 import { throwOnErr } from '@core/util/result';
-import { staticFileClient } from '@service-static-files/client';
+import { waitForStaticFileUpload } from '@service-static-files/wait-for-upload';
 import { storageServiceClient } from '@service-storage/client';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createSignal, onCleanup } from 'solid-js';
@@ -20,21 +20,6 @@ export function handleChannelPictureChanged(payload: { channel_id: string }) {
   queryClient.invalidateQueries({
     queryKey: channelKeys.picture(payload.channel_id).queryKey,
   });
-}
-
-async function waitForPictureUpload(fileId: string) {
-  // Allow the static-file consumer's 20-second queue retry plus processing time.
-  const maxAttempts = 90;
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const metadata = await throwOnErr(() =>
-      staticFileClient.getMetadata({ file_id: fileId })
-    );
-    if (metadata.is_uploaded) return;
-    if (attempt < maxAttempts - 1) {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-  }
-  throw new Error('Picture upload confirmation timed out');
 }
 
 function channelPictureQueryOptions(id: string) {
@@ -103,7 +88,7 @@ export function useSetChannelPictureMutation(
   return useMutation(() => ({
     mutationFn: async (args: { channelId: string; file: File | null }) => {
       const pictureId = args.file ? await upload(args.file) : null;
-      if (pictureId) await waitForPictureUpload(pictureId);
+      if (pictureId) await waitForStaticFileUpload(pictureId);
       await throwOnErr(() =>
         storageServiceClient.setChannelPicture({
           channel_id: args.channelId,
