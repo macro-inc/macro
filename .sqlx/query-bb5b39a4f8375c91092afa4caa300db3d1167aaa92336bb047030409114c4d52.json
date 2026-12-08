@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                    SELECT 1 FROM crm_email_consent c\n                    JOIN email_links l ON l.id = c.link_id AND l.macro_id = c.user_id AND l.is_primary AND l.deleting_at IS NULL\n                    JOIN team_user member ON member.team_id = c.team_id AND member.user_id = c.user_id\n                    JOIN crm_email_policy_work w ON w.team_id = c.team_id AND w.link_id = c.link_id AND w.user_id = c.user_id\n                    WHERE c.team_id = $1 AND c.link_id = $3 AND c.user_id = $2\n                      AND c.consent_incarnation = $4 AND (c.enabled OR c.selected_enabled)\n                      AND w.consent_incarnation = $4 AND w.policy_version = $5 AND w.work_id = $6\n                ) AS \"enabled!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "enabled!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bb5b39a4f8375c91092afa4caa300db3d1167aaa92336bb047030409114c4d52"
+}

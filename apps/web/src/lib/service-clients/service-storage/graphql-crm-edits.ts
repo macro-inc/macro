@@ -38,6 +38,8 @@ import {
   type RenameCrmCompanyInput,
   RestoreCrmTrashRecordsDocument,
   type RestoreCrmTrashRecordsInput,
+  SetCrmCompanyLogoDocument,
+  type SetCrmCompanyLogoInput,
 } from './graphql/generated/graphql';
 import { getGraphqlCacheHost, getGraphqlSoupClient } from './graphql-soup';
 
@@ -270,6 +272,18 @@ export function renameGraphqlCrmCompany(input: RenameCrmCompanyInput) {
       RenameCrmCompanyDocument,
       { input },
       (data) => data.renameCrmCompany,
+      { span }
+    );
+  });
+}
+
+export function setGraphqlCrmCompanyLogo(input: SetCrmCompanyLogoInput) {
+  return Telemetry.span('crm.company_logo', (span) => {
+    span.setAttr('crm.record_id', String(input.companyId));
+    return edit(
+      SetCrmCompanyLogoDocument,
+      { input },
+      (data) => data.setCrmCompanyLogo,
       { span }
     );
   });

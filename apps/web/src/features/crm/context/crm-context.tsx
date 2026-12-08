@@ -327,6 +327,8 @@ export type CrmContext = {
     { id?: string }
   >;
   renameCompany(): CrmMutation<{ companyId: string; name: string }>;
+  changeCompanyLogo(): CrmMutation<{ companyId: string; file: File | null }>;
+  chooseCompanyLogo(onChoose: (file: File) => void): void;
   renameContact(): CrmMutation<{
     contactId: string;
     companyId?: string | null;

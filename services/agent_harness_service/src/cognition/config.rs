@@ -194,7 +194,7 @@ impl Config {
 
     /// What this process's one connectors composition is built from. Call
     /// it on a configuration whose secrets are resolved.
-    pub fn connectors_config(
+    pub async fn connectors_config(
         &self,
     ) -> anyhow::Result<connectors_outbound::composition::ConnectorsConfig> {
         let mcp_credentials_key = connectors_outbound::composition::AesKey::try_from(
@@ -228,6 +228,15 @@ impl Config {
             mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::from_env(
             )?,
             pipedream,
+            connector: agent_tools::connectors_config::connector_config(self.environment).await?,
+            connect_v2_local_rollout: agent_tools::connectors_config::connect_v2_local_rollout(
+                self.environment,
+            )?,
+            client_jwks: agent_tools::connectors_config::connector_client_jwks().await?,
+            feature_flags: agent_tools::connectors_config::feature_flags_config(
+                self.posthog_api_key.value(),
+                self.posthog_host.value(),
+            ),
         })
     }
 

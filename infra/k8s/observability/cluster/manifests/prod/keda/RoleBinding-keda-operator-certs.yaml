@@ -1,0 +1,21 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/component: operator
+    app.kubernetes.io/instance: keda
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: keda-operator-certs
+    app.kubernetes.io/part-of: keda-operator
+    app.kubernetes.io/version: 2.21.1
+    helm.sh/chart: keda-2.21.1
+  name: keda-operator-certs
+  namespace: keda
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: keda-operator-certs
+subjects:
+  - kind: ServiceAccount
+    name: keda-operator
+    namespace: keda

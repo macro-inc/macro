@@ -411,8 +411,8 @@ pub fn build(
             "url": "/api/webhook",
             "body": { "webhook": {
                 "description": "Create User Webhook",
-                "connectTimeout": 1000,
-                "readTimeout": 2000,
+                "connectTimeout": 5000,
+                "readTimeout": 15000,
                 "url": "http://authentication-service:8080/webhooks/user",
                 "global": true,
                 "eventsEnabled": {
@@ -428,8 +428,8 @@ pub fn build(
             "url": "/api/webhook",
             "body": { "webhook": {
                 "description": "Delete User Webhook",
-                "connectTimeout": 1000,
-                "readTimeout": 2000,
+                "connectTimeout": 5000,
+                "readTimeout": 30000,
                 "url": "http://authentication-service:8080/webhooks/user/delete",
                 "global": true,
                 "eventsEnabled": { "user.delete.complete": true },

@@ -245,6 +245,11 @@ fn cookie_block(instance: &Instance) -> String {
 /// Keep the path (no strip) — gateway tenants are mounted under this prefix.
 const DEV_GATEWAY_ORIGIN: &str = "https://dev-gateway.macro.com";
 
+/// The `/dss` paths `event_stream_service` serves, as the gateway routes them.
+pub(super) const EVENT_STREAM_ROUTES: [&str; 2] = ["/dss/events/*", "/dss/webhook/events/stream"];
+/// The compose service the event stream routes reach.
+const EVENT_STREAM_TARGET: &str = "event_stream_service";
+
 /// Generate the reverse-proxy routes for every inventoried service that exposes
 /// a path prefix. The inventory is the single source, so adding a service's
 /// proxy route is one field there — not a hand-edit here that can drift.
@@ -265,6 +270,15 @@ fn service_routes(mode: Mode) -> String {
             // the single-origin proxy by fanning out to the deployed gateway.
             out.push_str(&dev_gateway_route_block(prefix, svc.is_websocket));
         }
+    }
+    // The event stream service keeps the storage service's `/dss` paths, as
+    // the gateway routes them. Caddy puts these `handle` routes before
+    // `handle_path /dss/*` (checked with `caddy adapt`); the path is kept,
+    // since the service serves its routes under `/dss` too.
+    for path in EVENT_STREAM_ROUTES {
+        out.push_str(&format!(
+            "    handle {path} {{\n        reverse_proxy {EVENT_STREAM_TARGET}:8080\n    }}\n"
+        ));
     }
     for prefix in ["/preview", "/scheduled-action", "/cognition", "/mcp"] {
         if mode == Mode::Local {

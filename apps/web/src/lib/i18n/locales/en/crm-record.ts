@@ -1,4 +1,11 @@
 export default {
+  logoUpdated: 'Updated company logo',
+  changeLogo: 'Change company logo',
+  uploadLogo: 'Upload logo',
+  replaceLogo: 'Replace logo',
+  resetLogo: 'Reset to automatic',
+  logoFailed: 'Could not update company logo. Please try again.',
+  logoFormat: 'Choose a PNG, JPG, WebP, or GIF image up to 2 MiB',
   emailTeam: 'Email team',
   email: 'Email',
   addTask: 'Add task',

@@ -6,7 +6,10 @@ import { userNameCache } from '@queries/auth/user-name-cache-runtime';
 import { AccountStatus } from '@service-auth/generated/schemas/accountStatus';
 import { getOwner, onCleanup } from 'solid-js';
 import { type MacroId, macroIdToEmail, tryMacroId } from './macroId';
+import { isPlaceholderAddress, shownEmail } from './shown-email';
 import type { UserNameItem, UserNamePreviewFetcher } from './types';
+
+export { isPlaceholderAddress, shownEmail };
 
 /** Initials from structured names, falling back to the email's first letter. */
 export function getInitials(
@@ -83,33 +86,6 @@ export function getDisplayName(
 ): string {
   return id ? display(getUserNameItem(id), id, options) : '';
 }
-/**
- * Whether an address is under the reserved `.invalid` domain, which nobody can
- * mail. An agent teammate's account is made with one as a placeholder, which
- * is never shown or copied.
- */
-export function isPlaceholderAddress(email: string): boolean {
-  return /\.invalid$/i.test(email.trim());
-}
-
-/**
- * The address to show and copy for an account, given its name as the server
- * served it. A person's is the email their id carries. An agent teammate's id
- * carries a placeholder, so its address is the one the server serves, its
- * mailbox's: none before the name arrives, or while it has no mailbox.
- */
-export function shownEmail(
-  id: MacroId,
-  name: Pick<UserNameItem, 'email'> | undefined
-): string | undefined {
-  const fromId = macroIdToEmail(id);
-  if (!isPlaceholderAddress(fromId)) return fromId;
-
-  const served = name?.email;
-  if (!served || isPlaceholderAddress(served)) return undefined;
-  return served;
-}
-
 /** Reactive `shownEmail`; it reads names only for agent teammates. */
 export function getShownEmail(
   id: MacroId | undefined | null

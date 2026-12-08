@@ -465,6 +465,43 @@ and checked for completeness before its scoped address index is built. This
 schema deployment changes no service reads. Private-mail readers switch to the
 team-scoped lookup only after the backfill has deployed and been verified.
 
+### Multi-inbox and shared-inbox schema foundation
+
+Per-mailbox and promoted shared-inbox consent storage is prepared across four
+additive migrations with no behavior change. Existing primary keys (`(team_id,
+user_id)`) and deployed `ON CONFLICT (team_id, user_id)` writers remain intact:
+
+- `crm_email_consent`, `crm_email_policy_work`, and `crm_email_policy_previews`
+  gain unique indexes on `(team_id, link_id)` (their future primary keys).
+  `crm_email_backfill_outbox` gains `mailbox_link_id NOT NULL` (with a unique
+  index on `(team_id, mailbox_link_id)`, an `email_links(id)` `ON DELETE CASCADE`
+  foreign key, and a per-mailbox due index) while keeping `link_id` nullable for
+  legacy rows and `crm_email_backfill_generation`. A `BEFORE INSERT OR UPDATE`
+  trigger (`crm_email_backfill_outbox_06_mailbox_link`) derives `mailbox_link_id`
+  when deployed legacy writers omit `link_id`.
+- `crm_email_consent`, `crm_email_backfill_outbox`, `crm_email_policy_work`,
+  `crm_email_policy_previews`, `crm_email_rule_revisions`,
+  `crm_email_policy_audit`, `crm_email_policy_idempotency`, and
+  `crm_email_thread_exclusions` gain `owner_kind` (`member` | `shared`, default
+  `member`) and stored generated columns `member_user_id` and `shared_macro_id`
+  derived from `(owner_kind, user_id)`. Discriminated `ON DELETE CASCADE` foreign
+  keys to `team(id)`, `team_user(user_id, team_id)`, and
+  `promoted_shared_mailboxes(macro_id)` (each backed by a cascade index) replace
+  the unconditional `team_user` foreign key, preserving exact member membership
+  enforcement and cascades while allowing future enrollment of promoted shared
+  mailboxes without permitting delegated human accounts.
+- `crm_email_policy_audit` gains nullable `actor_user_id` and a
+  `(team_id, link_id, event_id DESC)` index; `crm_email_policy_source_events`
+  gains nullable `after_link_id` (constrained to `source_kind = 'team'`).
+
+Rollout proceeds in stages: deploy the additive schema first, then deploy the
+writer/claim cutover to `(team_id, link_id)` / `(team_id, mailbox_link_id)`
+(with a temporary single-primary `member_user_id` replacement bridge while the
+legacy `(team_id, user_id)` primary keys remain), then swap primary keys, remove
+the bridge, and ship multi-inbox and shared-inbox behavior behind the
+default-off `enable-crm-multi-inbox` flag, followed by UI/SDK/docs and legacy
+path cleanup.
+
 The initial rollout is internal only. It depends on the full cache retirement and
 generation contract, including a store build for native clients. Older installed
 mobile builds can retain downloaded rows until their next full clear; do not

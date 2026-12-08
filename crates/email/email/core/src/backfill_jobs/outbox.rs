@@ -67,6 +67,8 @@ pub struct CrmOutboxRow {
     pub team_id: Uuid,
     /// Owner whose mailbox was consented.
     pub user_id: String,
+    /// Mailbox link keyed by this outbox slot (populated for legacy and modern rows).
+    pub mailbox_link_id: Uuid,
     /// Persisted parent trace metadata.
     pub traceparent: Option<String>,
     /// All four generation fields are absent only on legacy history.

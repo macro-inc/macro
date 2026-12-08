@@ -5,6 +5,7 @@ mod channel_push;
 mod computer_setup;
 mod password_access_request;
 mod ping;
+mod team_member_joined;
 pub use access_request::{
     ChannelAccessRequestedMetadata, EntityAccessGrantedMetadata, EntityAccessRequestedMetadata,
     RequestedAccessLevel, RuntimeAccessRemovedMetadata, StoppedAgent,
@@ -35,6 +36,7 @@ pub use ping::{PingAgent, PingMessage, PingMetadata};
 use rootcause::Report;
 use rootcause::report;
 use serde::{Deserialize, Serialize};
+pub use team_member_joined::{TeamMemberJoinMethod, TeamMemberJoinedMetadata};
 use unicode_segmentation::UnicodeSegmentation;
 use utoipa::ToSchema;
 use uuid::Uuid;

@@ -11,8 +11,10 @@ are relative to `crates/platform/events/event_stream`.
 
 ## How the live stream works
 
-Each DSS process runs its own ungrouped Kafka consumer over the public topics
-(`inbound/src/stream_consumer.rs`), as main's webhook stream consumer did. A
+Each `event_stream_service` process runs its own ungrouped Kafka consumer over
+the public topics (`inbound/src/stream_consumer.rs`). The gateway and the
+local proxy route `/dss/events/*` and `/dss/webhook/events/stream` to that
+service, so clients keep the storage service's paths. A
 freshly started process seeks every partition to its first record of the
 last 2 minutes (`KafkaEventConsumer::assign_topics_since`, by broker
 timestamp) and fills the feed with what was published before it started,
@@ -122,7 +124,7 @@ the durable delivery.
   publisher's trace (`kafka_util::record_trace_context`). Nobody else gets
   one; persisted webhooks never.
 - `ContactsOf` admits a subscriber who has the user in their directory
-  (directed; DSS reads it through the `contacts-list-reads` flag).
+  (directed; the stream reads it through the `contacts-list-reads` flag).
 - Without the flag a stream behaves as before: `*` matches every stable
   event (main's contract; agents rely on it), `family.*` is a literal name,
   preview events are never delivered, and any `*` string passes validation
