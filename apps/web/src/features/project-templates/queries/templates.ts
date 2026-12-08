@@ -407,19 +407,23 @@ export function useProjectTemplates(): ProjectTemplates {
       const teamId = team()?.id;
       assertCurrent(viewer, teamId);
       setNeedsDefinitions(true);
-      await definitions.refetch();
+
+      // The field catalog and the captured project are independent reads:
+      // wait for both together rather than one round trip after the other.
+      const [, result] = await Telemetry.span('project_template.capture', () =>
+        Promise.all([
+          definitions.refetch(),
+          throwOnErr(() =>
+            captureProjectTemplate(
+              projectId,
+              Intl.DateTimeFormat().resolvedOptions().timeZone
+            )
+          ),
+        ])
+      );
       assertCurrent(viewer, teamId);
       if (definitions.isError)
         throw new Error('Project template fields are unavailable');
-      const result = await Telemetry.span('project_template.capture', () =>
-        throwOnErr(() =>
-          captureProjectTemplate(
-            projectId,
-            Intl.DateTimeFormat().resolvedOptions().timeZone
-          )
-        )
-      );
-      assertCurrent(viewer, teamId);
       return contents(result);
     },
   };
