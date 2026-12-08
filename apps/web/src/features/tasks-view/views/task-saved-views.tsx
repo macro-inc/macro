@@ -61,7 +61,12 @@ import { useTaskFilters } from '../filters/use-task-filters';
 import { tasksTabSearch, tasksTabSearchCodec } from '../tasks-tab-search';
 import { useTasksView } from '../tasks-view-context';
 
-const LAYOUT_LABELS = { list: 'List', board: 'Board', gantt: 'Gantt' };
+const LAYOUT_LABELS = {
+  list: 'List',
+  board: 'Board',
+  gantt: 'Gantt',
+  tree: 'Tree',
+};
 
 function sortDirectionLabel(sort: TaskSavedViewConfig['sort'][number]) {
   if (isTaskDateSort(sort.id)) return 'missing last';
