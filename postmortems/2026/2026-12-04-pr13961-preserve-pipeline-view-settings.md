@@ -30,7 +30,9 @@ Named views already stored sort, filters and layout through pipeline operations.
 ## Fix
 
 Keep All records settings in the existing browser preference storage, scoped by
-pipeline, dropping references to deleted columns on restoration. Preserve named views' shared storage and the existing defaults.
+pipeline, dropping references to deleted columns on restoration. Refresh the
+view-settings schema after grid columns are added or deleted, so new columns
+are not mistaken for deleted ones. Preserve named views' shared storage and the existing defaults.
 
 ## How it was found
 
@@ -41,7 +43,9 @@ and saved-view operations confirmed the split between temporary and saved state.
 
 Browser regressions use the production view state and sort controls to check
 leaving and reopening, isolation between pipelines, and column-header sort after
-a reload, including a layout change while the schema is still loading.
+a reload, including a layout change while the schema is still loading. A cache
+regression verifies that adding or deleting columns refreshes the schema used
+by view settings, while ordinary row writes do not.
 
 ## Prior art
 

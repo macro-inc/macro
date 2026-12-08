@@ -195,7 +195,7 @@ function PipelineRecords(props: {
     else if (entityType === 'CONTACT')
       props.onOpenRecord?.({ type: 'contact', id }, event);
   };
-  const api = createPipelineApi(storageServiceClient, props.pipeline);
+  const api = createPipelineApi(deps, props.pipeline);
   const [composing, setComposing] =
     createSignal<Record<string, DatabaseCellValue>>();
   return (
