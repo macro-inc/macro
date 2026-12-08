@@ -15,8 +15,10 @@
  * text, then repaints with the worker's tokens.
  */
 
+import { fireAndForget } from '@core/util/fireAndForget';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import {
+  DEFAULT_TOKENIZE_MAX_LENGTH,
   DIFFS_TAG_NAME,
   type DiffLineAnnotation,
   FileDiff,
@@ -95,6 +97,28 @@ function keyedDiff(diff: FileDiffMetadata): FileDiffMetadata {
     keyedDiffs.set(diff, keyed);
   }
   return keyed;
+}
+
+// The pool rejects a task it drops because it terminated or the task was
+// replaced; neither is a failure.
+const CANCELED_TASK = 'WorkerPoolManager: operation canceled';
+
+async function primeHighlight(
+  pool: WorkerPoolManager,
+  diff: FileDiffMetadata,
+  span: Span
+) {
+  try {
+    await pool.primeDiffHighlightCache(diff);
+    span.setAttr('diff.highlight_outcome', 'success');
+  } catch (error) {
+    const canceled =
+      error instanceof Error && error.message.startsWith(CANCELED_TASK);
+    span.setAttr('diff.highlight_outcome', canceled ? 'cancelled' : 'error');
+    if (!canceled) span.error(error);
+  } finally {
+    span.end();
+  }
 }
 
 export type PierreFileDiffHandle = {
@@ -188,22 +212,22 @@ export function PierreFileDiff(props: {
 
   // Starts the diff's highlight in the pool before it renders, so the render
   // joins that task instead of submitting its own; the task settles as the
-  // tokens arrive and the diff repaints with them. A cached diff starts none.
+  // tokens arrive and the diff repaints with them. A cached diff starts none,
+  // nor does one Pierre always shows as plain text for its size.
   const highlightInWorker = (
     pool: WorkerPoolManager,
     diff: FileDiffMetadata,
     parent: Span
   ) => {
     if (pool.getDiffResultCache(diff)) return;
+    const lines = Math.max(
+      diff.additionLines.length,
+      diff.deletionLines.length
+    );
+    if (lines > DEFAULT_TOKENIZE_MAX_LENGTH) return;
     const span = parent.span('diff.highlight');
     span.setAttr('diff.rows', diff.unifiedLineCount);
-    pool.primeDiffHighlightCache(diff).then(
-      () => span.end(),
-      (error: unknown) => {
-        span.error(error);
-        span.end();
-      }
-    );
+    fireAndForget(primeHighlight(pool, diff, span), 'diff-view-highlight');
   };
 
   // A unified drag can run from deleted lines into added ones; its ends are

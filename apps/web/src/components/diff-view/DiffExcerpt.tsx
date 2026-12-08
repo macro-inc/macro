@@ -43,7 +43,10 @@ export function DiffExcerpt(props: {
     return state?.kind === 'ready' ? state.pool : undefined;
   };
   let box!: HTMLDivElement;
-  onMount(() => virtualizer?.setup(box));
+  // The skeleton gives way to the diff inside this wrapper, which the
+  // virtualizer watches for size changes.
+  let content!: HTMLDivElement;
+  onMount(() => virtualizer?.setup(box, content));
   onCleanup(() => virtualizer?.cleanUp());
   return (
     <Layer offset={1}>
@@ -83,43 +86,45 @@ export function DiffExcerpt(props: {
             'max-height': expanded() ? 'none' : `${COLLAPSED_HEIGHT}px`,
           }}
         >
-          <Show
-            when={workers()?.kind !== 'loading'}
-            fallback={
-              <Skeleton.Root
-                label={`Loading diff for ${props.context.path}`}
-                class="h-[216px] overflow-hidden px-4 py-3"
-              >
-                <Skeleton.Text
-                  lines={6}
-                  size="xs"
-                  widths={['3/4', '1/2', '2/3', '4/5', '2/5', '3/5']}
-                />
-              </Skeleton.Root>
-            }
-          >
-            <PierreFileDiff
-              path={props.context.path}
-              diff={props.context.diff}
-              diffStyle="unified"
-              themeType={themeType()}
-              annotations={[]}
-              renderAnnotation={() => undefined}
-              selection={
-                props.context.side
-                  ? {
-                      path: props.context.path,
-                      side: props.context.side,
-                      lineNumber: props.context.line,
-                      endLineNumber: props.context.line,
-                    }
-                  : undefined
+          <div ref={content}>
+            <Show
+              when={workers()?.kind !== 'loading'}
+              fallback={
+                <Skeleton.Root
+                  label={`Loading diff for ${props.context.path}`}
+                  class="h-[216px] overflow-hidden px-4 py-3"
+                >
+                  <Skeleton.Text
+                    lines={6}
+                    size="xs"
+                    widths={['3/4', '1/2', '2/3', '4/5', '2/5', '3/5']}
+                  />
+                </Skeleton.Root>
               }
-              hunkSeparators="simple"
-              virtualizer={virtualizer}
-              workers={pool()}
-            />
-          </Show>
+            >
+              <PierreFileDiff
+                path={props.context.path}
+                diff={props.context.diff}
+                diffStyle="unified"
+                themeType={themeType()}
+                annotations={[]}
+                renderAnnotation={() => undefined}
+                selection={
+                  props.context.side
+                    ? {
+                        path: props.context.path,
+                        side: props.context.side,
+                        lineNumber: props.context.line,
+                        endLineNumber: props.context.line,
+                      }
+                    : undefined
+                }
+                hunkSeparators="simple"
+                virtualizer={virtualizer}
+                workers={pool()}
+              />
+            </Show>
+          </div>
         </div>
       </div>
     </Layer>

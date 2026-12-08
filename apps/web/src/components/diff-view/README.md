@@ -27,8 +27,10 @@ renders. Pierre still highlights a whole file on the main thread when it first
 renders. `DiffExcerpt` windows a long hunk inside its own scroll box and
 highlights it in a worker (`pierre/diff-workers.ts`): the rows paint as plain
 text, then repaint with the same tokens the main thread would produce. Until the
-pool is ready the box shows a skeleton at its collapsed height; if the pool fails
-the hunk highlights on the main thread. Highlighting only the excerpt's visible
+pool is ready the box shows a skeleton at its collapsed height; if the pool fails,
+or a worker cannot load and it does not start within 10 s, the hunk highlights on
+the main thread. Each hunk is cropped once per parsed file
+(`captured-diff-excerpt.ts`), so comments on one hunk share a single highlight. Highlighting only the excerpt's visible
 lines would be wrong, since a grammar's state carries from one line to the next.
 Selecting a file keeps its header aligned while queued diffs or asynchronous
 highlighting change earlier card heights. Wheel, pointer, and keyboard interaction

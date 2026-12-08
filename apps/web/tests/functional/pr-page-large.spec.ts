@@ -211,6 +211,9 @@ test.describe('large pull request', () => {
     // Opening Changes loads the diffs the discussion's excerpts crop.
     await openChanges(page);
     await pick(page, 'Changes', 'Overview');
+    // The excerpt pool starts with the first long excerpt; workers the app
+    // started earlier do not count.
+    workers = 0;
     const since = await page.evaluate(
       () => (window as unknown as { longTasks: number[] }).longTasks.length
     );
@@ -253,6 +256,7 @@ test.describe('large pull request', () => {
       )
       .toBe(true);
     expect(workers).toBeGreaterThan(0);
+    // Plain rows carry no token colours, so the poll above saw the worker's.
     // On the main thread one such excerpt was a multi-second task.
     const longest = await page.evaluate(
       (from) =>
