@@ -31,3 +31,8 @@ The domain: models, ports and services. No I/O. Family guide: [`crm`](../AGENTS.
   derive team facts from the checked port.
 - Storage repeats pure email-rule reference validation under its locks.
 - Domain service tests use a local no-op metadata fake.
+
+- Company pipeline Last Interaction is a viewer-authorized projection before storage
+  filtering and paging; never persist its values in shared row cells. Its stable
+  metadata identity survives deletion, and legacy upgrades hold the pipeline write
+  guard through schema creation and marker commit. Failed upgrades leave reads usable.

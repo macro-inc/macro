@@ -1,5 +1,6 @@
 //! Company/contact pipelines: CRM policy over reusable database storage.
 
+mod activity;
 mod columns;
 pub mod records;
 mod references;
@@ -142,6 +143,9 @@ pub struct Pipeline {
     pub primary_column_id: ColumnId,
     /// Stable identities for Outcome and amount/currency fields.
     pub commercial_fields: super::pipeline_commercial::CommercialFields,
+    /// Internal identity retained even after the optional activity field is deleted.
+    #[serde(skip)]
+    pub last_activity_column_id: Option<ColumnId>,
     /// Whether the pipeline has a team grant.
     pub sharing: PipelineSharing,
     /// Creation time.
@@ -244,6 +248,8 @@ pub struct PipelineBlueprint {
     pub record_type: Option<PipelineRecordType>,
     /// Outcome and amount/currency fields provisioned with a tracked pipeline's table.
     pub commercial_fields: super::pipeline_commercial::CommercialFields,
+    /// Computed company activity field, absent for other pipeline kinds.
+    pub last_activity_column_id: Option<ColumnId>,
     /// Initial grants.
     pub sharing: PipelineSharing,
     /// Schema owned by the database domain.
@@ -435,6 +441,19 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         &self,
         id: Uuid,
     ) -> impl Future<Output = Result<Option<Self::Guard>, Self::Error>> + Send;
+    /// Record a newly provisioned activity column under the pipeline write guard.
+    fn set_activity_column(
+        &self,
+        guard: &mut Self::Guard,
+        id: Uuid,
+        column: ColumnId,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    /// Last email interaction for readable companies only. Denied records are absent.
+    fn company_activity(
+        &self,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, DateTime<Utc>>, Self::Error>> + Send;
     /// Read stage rules, keyed by stable column and option identities.
     fn stage_requirements(
         &self,
@@ -938,7 +957,7 @@ pub(crate) fn pipeline_blueprint(
     let id = macro_uuid::generate_uuid_v7();
     let primary_column_id = ColumnId::generate();
     // Only a pipeline that tracks a record holds deals; a generic one is a free-form table.
-    let (columns, commercial_fields) = match input.record_type {
+    let (mut columns, commercial_fields) = match input.record_type {
         Some(record_type) => {
             let mut columns = tracked_columns(primary_column_id, record_type, labels);
             let commercial_fields = super::pipeline_commercial::provision(&mut columns);
@@ -946,8 +965,16 @@ pub(crate) fn pipeline_blueprint(
         }
         None => (generic_columns(primary_column_id), Default::default()),
     };
+    let last_activity_column_id =
+        (input.record_type == Some(PipelineRecordType::Company)).then(|| {
+            let column = activity::column();
+            let id = column.id;
+            columns.push(column);
+            id
+        });
     PipelineBlueprint {
         commercial_fields,
+        last_activity_column_id,
         id,
         team_id,
         record_type: input.record_type,
@@ -1198,6 +1225,13 @@ where
                 }
             },
         };
+        let pipeline = self
+            .repo
+            .get_many(&[pipeline.id])
+            .await
+            .map_err(storage)?
+            .pop()
+            .ok_or(PipelineError::NotFound)?;
         Ok((pipeline, viewer, guard))
     }
 
@@ -1208,6 +1242,7 @@ where
         pipeline: &Pipeline,
         mut batch: OpBatch,
     ) -> Result<OpBatch, PipelineError> {
+        activity::validate_writes(pipeline.last_activity_column_id, &batch)?;
         // Insert defaults come first so they can satisfy a stage's required fields.
         // The table read for them also serves the stage rules.
         let mut table = None;
@@ -1620,9 +1655,26 @@ where
             .collect();
         let mut entries = Vec::with_capacity(references.len());
         for (pipeline, grant, group) in groups {
-            let Some(table) = tables.remove(&pipeline.table_id) else {
+            let Some(mut table) = tables.remove(&pipeline.table_id) else {
                 continue;
             };
+            activity::decorate_columns(pipeline, &mut table.columns);
+            let projection = activity::CompanyActivity {
+                repo: &self.repo,
+                pipeline,
+                viewer: viewer.as_ref(),
+            };
+            let column_ids: Vec<_> = table
+                .columns
+                .iter()
+                .map(|column| column.column.id)
+                .collect();
+            databases_core::storage::StorageRowProjection::project(
+                &projection,
+                &column_ids,
+                &mut table.rows,
+            )
+            .await?;
             let cells: HashMap<_, _> = table
                 .rows
                 .into_iter()
@@ -1889,7 +1941,9 @@ where
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<TableDetail, PipelineError> {
-        let pipeline = self.pipeline(&receipt).await?;
+        let pipeline = self
+            .with_activity_column(self.pipeline(&receipt).await?)
+            .await;
         let _guard = self
             .repo
             .lock_live(pipeline.id)
@@ -1912,6 +1966,7 @@ where
         for column in &mut table.columns {
             column.writable &= editable;
         }
+        activity::decorate_columns(&pipeline, &mut table.columns);
         Ok(table)
     }
 
@@ -1935,16 +1990,24 @@ where
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         query: StorageRowsQuery,
     ) -> Result<StorageRows, PipelineError> {
-        let pipeline = self.pipeline(&receipt).await?;
+        let pipeline = self
+            .with_activity_column(self.pipeline(&receipt).await?)
+            .await;
         let _guard = self
             .repo
             .lock_live(pipeline.id)
             .await
             .map_err(storage)?
             .ok_or(PipelineError::NotFound)?;
+        let viewer = actor(&receipt)?;
+        let projection = activity::CompanyActivity {
+            repo: &self.repo,
+            pipeline: &pipeline,
+            viewer: viewer.as_ref(),
+        };
         Ok(self
             .databases
-            .storage_rows(pipeline.database_id, pipeline.table_id, query)
+            .storage_rows_projected(pipeline.database_id, pipeline.table_id, query, &projection)
             .await?)
     }
 
@@ -1953,7 +2016,9 @@ where
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         rows: &[RowId],
     ) -> Result<Vec<StorageRow>, PipelineError> {
-        let pipeline = self.pipeline(&receipt).await?;
+        let pipeline = self
+            .with_activity_column(self.pipeline(&receipt).await?)
+            .await;
         let _guard = match self
             .repo
             .lock_live_for_import(pipeline.id)
@@ -1966,10 +2031,31 @@ where
                 return Err(super::model::CrmError::Contended.into());
             }
         };
-        Ok(self
+        let mut rows = self
             .databases
             .storage_row_cells(pipeline.database_id, pipeline.table_id, rows)
-            .await?)
+            .await?;
+        if let Some(column) = pipeline.last_activity_column_id {
+            let table = self.databases.storage_tables(pipeline.database_id).await?;
+            if table
+                .iter()
+                .any(|table| table.columns.iter().any(|entry| entry.column.id == column))
+            {
+                let viewer = actor(&receipt)?;
+                let projection = activity::CompanyActivity {
+                    repo: &self.repo,
+                    pipeline: &pipeline,
+                    viewer: viewer.as_ref(),
+                };
+                databases_core::storage::StorageRowProjection::project(
+                    &projection,
+                    &[column],
+                    &mut rows,
+                )
+                .await?;
+            }
+        }
+        Ok(rows)
     }
 
     async fn read_rows(
@@ -1977,17 +2063,40 @@ where
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         rows: &[RowId],
     ) -> Result<Vec<StorageRow>, PipelineError> {
-        let pipeline = self.pipeline(&receipt).await?;
+        let pipeline = self
+            .with_activity_column(self.pipeline(&receipt).await?)
+            .await;
         let _guard = self
             .repo
             .lock_live(pipeline.id)
             .await
             .map_err(storage)?
             .ok_or(PipelineError::NotFound)?;
-        Ok(self
+        let mut rows = self
             .databases
             .storage_row_cells(pipeline.database_id, pipeline.table_id, rows)
-            .await?)
+            .await?;
+        if let Some(column) = pipeline.last_activity_column_id {
+            let table = self.databases.storage_tables(pipeline.database_id).await?;
+            if table
+                .iter()
+                .any(|table| table.columns.iter().any(|entry| entry.column.id == column))
+            {
+                let viewer = actor(&receipt)?;
+                let projection = activity::CompanyActivity {
+                    repo: &self.repo,
+                    pipeline: &pipeline,
+                    viewer: viewer.as_ref(),
+                };
+                databases_core::storage::StorageRowProjection::project(
+                    &projection,
+                    &[column],
+                    &mut rows,
+                )
+                .await?;
+            }
+        }
+        Ok(rows)
     }
 
     async fn record_rows(

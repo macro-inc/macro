@@ -9,8 +9,8 @@ use crate::models::{AppliedOps, WritesOutcome};
 use crate::ports::DatabaseStorage;
 use crate::provisioning::DatabaseStorageProvisioner;
 use crate::storage::{
-    DatabaseStorageService, DatabaseStorageTransactions, StorageRow, StorageRows, StorageRowsQuery,
-    StorageRowsRead, StorageTableRows,
+    DatabaseStorageService, DatabaseStorageTransactions, NoStorageProjection, StorageRow,
+    StorageRowProjection, StorageRows, StorageRowsQuery, StorageRowsRead, StorageTableRows,
 };
 use databases_types::{ColumnChange, ColumnKind, DatabaseOp, NewColumn};
 
@@ -183,6 +183,17 @@ where
         table: TableId,
         request: StorageRowsQuery,
     ) -> Result<StorageRows, DatabaseError> {
+        self.storage_rows_projected(id, table, request, &NoStorageProjection)
+            .await
+    }
+
+    async fn storage_rows_projected<P: StorageRowProjection>(
+        &self,
+        id: DatabaseId,
+        table: TableId,
+        request: StorageRowsQuery,
+        projection: &P,
+    ) -> Result<StorageRows, DatabaseError> {
         const PAGE_SIZE: i64 = 500;
         let entry = self
             .storage_entries(id)
@@ -206,7 +217,47 @@ where
             }
             after = refs.last().map(|row| row.id);
             let ids: Vec<_> = refs.iter().map(|row| row.id).collect();
-            let cells = self.cells.cells(&ids).await.map_err(repository_error)?;
+            let mut cells = self.cells.cells(&ids).await.map_err(repository_error)?;
+            if entry
+                .columns
+                .iter()
+                .any(|column| projection.columns().contains(&column.column.id))
+            {
+                let mut projected: Vec<_> = refs
+                    .iter()
+                    .map(|row| {
+                        storage_row(
+                            row.id,
+                            cells.get(&row.id).unwrap_or(&HashMap::new()),
+                            &entry.columns,
+                        )
+                    })
+                    .collect();
+                let columns: Vec<_> = entry
+                    .columns
+                    .iter()
+                    .map(|column| column.column.id)
+                    .collect();
+                projection.project(&columns, &mut projected).await?;
+                for row in projected {
+                    let values = cells.entry(row.row_id).or_default();
+                    for column in entry
+                        .columns
+                        .iter()
+                        .filter(|column| projection.columns().contains(&column.column.id))
+                    {
+                        let definition = column.column.property_definition_id;
+                        match row.cells.get(&column.column.id) {
+                            Some(value) => {
+                                values.insert(definition, value.clone());
+                            }
+                            None => {
+                                values.remove(&definition);
+                            }
+                        }
+                    }
+                }
+            }
             for row in refs {
                 let cells = cells.get(&row.id).cloned().unwrap_or_default();
                 if request

@@ -36,3 +36,6 @@ The domain: models, ports and services. No I/O. Family guide: [`databases`](../A
 - `cargo test -p databases_core --all-features`
 
 Activity models use `activity_core` with defaults disabled.
+
+- `StorageRowProjection` supplies authorized host-computed values in bounded batches
+  before the common storage query applies filtering, ordering and pagination.

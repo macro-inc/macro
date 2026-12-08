@@ -69,6 +69,31 @@ pub struct StorageRowsQuery {
     pub row_ids: Option<Vec<RowId>>,
 }
 
+/// A trusted host's computed cells. Values must already obey its viewer's access.
+/// Applied to bounded batches before the shared query engine filters or orders rows.
+pub trait StorageRowProjection: Sync {
+    /// The placements this projection owns; other stored cells remain untouched.
+    fn columns(&self) -> &[ColumnId];
+    /// Replace computed cells; remove denied values rather than preserving stored ones.
+    fn project(
+        &self,
+        columns: &[ColumnId],
+        rows: &mut [StorageRow],
+    ) -> impl Future<Output = Result<(), DatabaseError>> + Send;
+}
+
+/// An ordinary storage read has no host-computed cells.
+pub struct NoStorageProjection;
+
+impl StorageRowProjection for NoStorageProjection {
+    fn columns(&self) -> &[ColumnId] {
+        &[]
+    }
+    async fn project(&self, _: &[ColumnId], _: &mut [StorageRow]) -> Result<(), DatabaseError> {
+        Ok(())
+    }
+}
+
 /// Trusted domain capability. Consumers enforce access and hold their own
 /// lifecycle guard through each call. This never creates a database app entity.
 pub trait DatabaseStorageService: Send + Sync + 'static {
@@ -90,6 +115,14 @@ pub trait DatabaseStorageService: Send + Sync + 'static {
         id: DatabaseId,
         table: TableId,
         query: StorageRowsQuery,
+    ) -> impl Future<Output = Result<StorageRows, DatabaseError>> + Send;
+    /// Query with authorized host-computed cells, before filtering, sorting and paging.
+    fn storage_rows_projected<P: StorageRowProjection>(
+        &self,
+        id: DatabaseId,
+        table: TableId,
+        query: StorageRowsQuery,
+        projection: &P,
     ) -> impl Future<Output = Result<StorageRows, DatabaseError>> + Send;
     /// Read the cells of those of `rows` that belong to a table in the
     /// authorized resource, in the table's row order. Unlike
