@@ -11,9 +11,9 @@ The desktop-only For you page (`/app/for-you`) over the suggestion feed
 - `primitives/feed.ts`: rows, actions, optimistic dismiss and undo, focus.
 - `queries/suggestions-source.ts` + `queries/generation.ts`: feed reads,
   write-followed reads, and bounded polling.
-- `suggestion-actions.ts`: the only bridge to splits, composer, and routines.
-- `draft-origin.tsx`: the email footer linking a drafted reply to its
-  suggestion.
+- `suggestion-actions.ts`: For you's bridge to splits, routines, and the
+  composer, which gets a prompt after its items' chips (`composerDraft`).
+- `draft-origin.tsx`: the email footer tying a drafted reply to its suggestion.
 
 ## Gotchas
 
@@ -47,4 +47,3 @@ The desktop-only For you page (`/app/for-you`) over the suggestion feed
 From `apps/web`:
 
 - `bun run test src/features/suggestions`
-- `bunx playwright test --config src/features/suggestions/browser-test/playwright.config.ts`

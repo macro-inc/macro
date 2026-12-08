@@ -120,7 +120,10 @@ pub struct Hello {
 pub struct Build {
     /// Its version.
     pub version: String,
-    /// The commit it was built from.
+    /// The source revision of the image it runs on (the flake's rev, or
+    /// `<rev>-dirty`), or `unknown` when the image names none. The image,
+    /// not the daemon's package, carries it, so the package doesn't change
+    /// with every commit.
     pub commit: String,
 }
 

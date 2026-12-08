@@ -33,8 +33,3 @@ model selection live in `features/agents-view`.
 From `apps/web`:
 
 - `bun run test src/features/block-agent`
-- `bunx playwright test --config src/features/block-agent/browser-test/playwright.config.ts`
-- `bunx playwright test --config src/features/block-agent/browser-test/attachments.playwright.config.ts`
-- `bunx playwright test --config src/features/agents-view/browser-test/playwright.config.ts session-composer.browser.e2e.ts`
-
-See [`browser-test/README.md`](browser-test/README.md).

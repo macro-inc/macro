@@ -517,6 +517,7 @@
           (lib.fileset.fileFilter (file: file.hasExt "sql") ../crates/local_cache/cache_turso/src)
           # cache-core embeds its unrecorded-schema marker with `include_bytes!`.
           ../crates/local_cache/cache_core/src/schema_change/unrecorded.schema
+          ../crates/local_cache/soup_filter_cache_adapter/src/mail/trash_restore.graphql
           ../apps/web/tauri/src-tauri/tauri.macos.conf.json
         ];
         inherit frontend;

@@ -40,6 +40,7 @@ impl JwtValidator for Sessions {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: OWNER.to_owned(),
                 fusion_user_id: "fusion".to_owned(),
                 permissions: None,
