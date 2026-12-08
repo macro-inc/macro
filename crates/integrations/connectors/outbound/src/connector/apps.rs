@@ -34,6 +34,15 @@ const PROVIDER_APPS: &[(&str, &str)] = &[
     ("youtube", "youtube_data_api"),
 ];
 
+/// The vendor MCP server a REST provider's grant also serves (Linear's,
+/// Google Drive's), as the connector's catalog lists it (`mcp_url`).
+pub(crate) fn api_mcp_server(provider: &str, catalog: &[Provider]) -> Option<url::Url> {
+    catalog
+        .iter()
+        .find(|listed| listed.id == provider)
+        .and_then(|listed| listed.mcp_url.clone())
+}
+
 /// Apps whose connect goes through a provider other than the default (the
 /// MCP provider named like the app): Granola's sync reads its REST API.
 const CONNECT_PROVIDERS: &[(&str, &str)] = &[("granola", "granola")];
@@ -60,17 +69,23 @@ fn serving<'a>(app: &ConnectorId, catalog: &'a [Provider]) -> Vec<&'a Provider> 
     serving
 }
 
-/// The surface a connection through `provider` gives: MCP for an MCP
-/// server, the API for a REST API. A provider the catalog no longer lists
-/// is read from its id.
+/// The surfaces a connection through `provider` gives: MCP for an MCP
+/// server, the API for a REST API (and MCP too where its token serves the
+/// vendor's MCP server). A provider the catalog no longer lists is read from
+/// its id.
 pub(crate) fn surfaces_of(provider: &str, catalog: &[Provider]) -> Surfaces {
-    let mcp = catalog
+    let mcp_server = catalog
         .iter()
         .find(|listed| listed.id == provider)
         .map_or(provider.ends_with("-mcp"), |listed| {
             listed.kind == ProviderKind::Mcp
         });
-    Surfaces::new(mcp, !mcp)
+    // A REST provider whose token also serves the vendor's MCP server
+    // gives both.
+    Surfaces::new(
+        mcp_server || api_mcp_server(provider, catalog).is_some(),
+        !mcp_server,
+    )
 }
 
 /// What the connector provides for `app`, or `None` when it serves it not:

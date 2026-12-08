@@ -830,12 +830,13 @@ impl Upstream {
         }
     }
 
-    /// The upstream at `url` whose every request `signer` signs.
-    pub fn signed(url: Url, signer: Arc<dyn RequestSigner>) -> Self {
+    /// The upstream at `url` whose every request `signer` signs, with the
+    /// extra `headers` that address it.
+    pub fn signed(url: Url, signer: Arc<dyn RequestSigner>, headers: http::HeaderMap) -> Self {
         Self {
             url,
             bearer: None,
-            headers: http::HeaderMap::new(),
+            headers,
             signer: Some(signer),
         }
     }

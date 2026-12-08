@@ -7,6 +7,7 @@ fn provider(id: &str, kind: ProviderKind) -> Provider {
         kind,
         icon_url: None,
         scopes: Vec::new(),
+        mcp_url: None,
     }
 }
 
@@ -37,11 +38,28 @@ fn a_connect_prefers_the_mcp_provider_named_like_the_app() {
 
 #[test]
 fn a_rest_only_app_connects_its_api() {
-    let catalog = [provider("linear", ProviderKind::Api)];
+    let catalog = [provider("jira", ProviderKind::Api)];
     assert_eq!(
-        surfaces(&app("linear"), &catalog),
+        surfaces(&app("jira"), &catalog),
         Some(Surfaces::new(false, true))
     );
+}
+
+#[test]
+fn a_rest_grant_listed_with_an_mcp_url_also_serves_mcp() {
+    let catalog = [Provider {
+        mcp_url: Some(url::Url::parse("https://mcp.linear.app/mcp").unwrap()),
+        ..provider("linear", ProviderKind::Api)
+    }];
+    assert_eq!(
+        surfaces(&app("linear"), &catalog),
+        Some(Surfaces::new(true, true))
+    );
+    assert_eq!(
+        api_mcp_server("linear", &catalog).unwrap().as_str(),
+        "https://mcp.linear.app/mcp"
+    );
+    assert!(api_mcp_server("jira", &catalog).is_none());
 }
 
 #[test]

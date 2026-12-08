@@ -94,6 +94,7 @@ async fn connector() -> MockServer {
         .and(path("/providers"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([
             {"id": "notion-mcp", "name": "Notion", "kind": "mcp"},
+            {"id": "linear", "name": "Linear", "kind": "api", "mcp_url": "https://mcp.linear.app/mcp"},
         ])))
         .mount(&server)
         .await;
@@ -304,4 +305,56 @@ fn cipher() -> macro_kms::DirectCipher<std::sync::Arc<dyn macro_kms::Kms>> {
         std::sync::Arc::new(macro_kms::FakeKms::new()) as std::sync::Arc<dyn macro_kms::Kms>,
         macro_kms::KmsKeyId::new("alias/test".to_owned()).unwrap(),
     )
+}
+
+/// A Linear grant is a REST provider's, whose token also serves Linear's MCP
+/// server: the connection gives MCP too, reached through the proxy at the
+/// server's path with `Base-Url-Override` naming its origin.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn a_linear_grant_serves_linears_mcp_server_through_the_proxy(pool: PgPool) {
+    sqlx::query!(
+        "INSERT INTO pipedream_mcp_connections (user_id, app_slug, server_name, account_id, provider) VALUES ($1, 'linear', 'Linear', 'g-linear', 'connect')",
+        USER,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let server = connector().await;
+    let (source, _) = source(&pool, &server);
+    source
+        .access
+        .grants()
+        .put(
+            &user(USER),
+            &GrantId::parse("g-linear").unwrap(),
+            "linear",
+            &Secret::new("rt"),
+        )
+        .await
+        .unwrap();
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=refresh_token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "grant-token", "token_type": "DPoP", "expires_in": 300,
+        })))
+        .mount(&server)
+        .await;
+
+    let connections = source.connections(&user(USER)).await.unwrap();
+    let linear = &connections[0];
+    assert!(linear.api.is_some());
+    let upstream = linear.mcp.as_ref().unwrap().upstream().await.unwrap();
+    assert_eq!(
+        upstream.url().as_str(),
+        format!("{}/proxy/mcp", server.uri())
+    );
+    assert_eq!(
+        upstream.headers()["base-url-override"],
+        "https://mcp.linear.app"
+    );
+    assert!(upstream.signer().is_some());
 }

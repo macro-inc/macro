@@ -1148,6 +1148,10 @@ pub fn ensure_method_allowed(method: &Method) -> Result<(), EgressError> {
     }
 }
 
+/// The header the connector reads as where to send a grant's call (another of
+/// its provider's allowed hosts).
+const BASE_URL_OVERRIDE: &str = "base-url-override";
+
 /// Headers that must not be forwarded upstream.
 ///
 /// Two kinds, and the distinction matters. `authorization` and `cookie` are
@@ -1213,6 +1217,9 @@ const STRIPPED_SCOPING_PREFIX: &str = "x-pd-";
 /// stream, and `accept` is how a client asks for one.
 pub fn sanitize_request_headers(headers: &mut HeaderMap) {
     strip(headers, STRIPPED_REQUEST_HEADERS);
+    // Where the connector sends a grant's call; only the resolved call sets
+    // it, as a scoping header, never the sandbox.
+    headers.remove(BASE_URL_OVERRIDE);
     strip_scoping(headers);
 }
 

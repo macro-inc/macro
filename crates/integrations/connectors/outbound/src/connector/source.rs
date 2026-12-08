@@ -4,7 +4,7 @@
 //! `connector_grants`.
 
 use super::access::ConnectorAccess;
-use super::apps::{app_of, connect_provider, surfaces, surfaces_of};
+use super::apps::{api_mcp_server, app_of, connect_provider, surfaces, surfaces_of};
 use super::connection::{ConnectorApp, GrantConnection};
 use super::flows::{Flow, Flows};
 use super::grants::{GrantStatus, StoredGrant};
@@ -85,6 +85,7 @@ impl ConnectorSource {
         let app = ConnectorId::parse(&row.app_slug).map_err(Report::new)?;
         let key = ConnectorKey::App(app);
         // A row with no grant here is an old Macro Connect connection.
+        let mcp_server = grant.and_then(|grant| api_mcp_server(&grant.provider_id, catalog));
         let (grant_state, provided) = match grant {
             Some(grant) => (
                 match grant.status {
@@ -101,6 +102,7 @@ impl ConnectorSource {
             row.user.clone(),
             grant_id,
             key.clone(),
+            mcp_server,
         ))));
         Ok(SourceConnection {
             source: SourceKind::Connect,

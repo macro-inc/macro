@@ -339,6 +339,11 @@ pub struct Provider {
     /// The scopes it offers.
     #[serde(default)]
     pub scopes: Vec<ScopeInfo>,
+    /// For a REST provider whose grant also serves the vendor's MCP server:
+    /// that server, reached through the proxy with a base-URL override
+    /// (wire amendment 12).
+    #[serde(default)]
+    pub mcp_url: Option<Url>,
 }
 
 /// The proxy's own error (an answer marked [`ERROR_HEADER`]), as the

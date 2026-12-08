@@ -32,6 +32,9 @@ pub(crate) struct GrantConnection {
     user: MacroUserIdStr<'static>,
     grant_id: GrantId,
     key: ConnectorKey,
+    /// The vendor MCP server a REST provider's token also serves (Linear's);
+    /// `None` for an MCP provider, whose server is the proxy root.
+    mcp_server: Option<Url>,
 }
 
 impl GrantConnection {
@@ -40,13 +43,36 @@ impl GrantConnection {
         user: MacroUserIdStr<'static>,
         grant_id: GrantId,
         key: ConnectorKey,
+        mcp_server: Option<Url>,
     ) -> Self {
         Self {
             access,
             user,
             grant_id,
             key,
+            mcp_server,
         }
+    }
+
+    /// Where the grant's MCP server is reached through the proxy, and the
+    /// headers that address it: the proxy root for an MCP provider; for a
+    /// REST provider's vendor server, its path under the proxy with
+    /// `Base-Url-Override` naming its origin.
+    async fn mcp_endpoint(&self) -> Result<(Url, HeaderMap), Report> {
+        let root = self.proxy_root().await?;
+        let Some(server) = &self.mcp_server else {
+            return Ok((root, HeaderMap::new()));
+        };
+        let url = root
+            .join(server.path().trim_start_matches('/'))
+            .map_err(Report::new)?;
+        let origin = server.origin().ascii_serialization();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            connector_client::wire::BASE_URL_OVERRIDE,
+            HeaderValue::try_from(origin).map_err(Report::new)?,
+        );
+        Ok((url, headers))
     }
 
     /// The grant's access token, a refused refresh as the source's refusal.
@@ -129,7 +155,7 @@ pub(crate) struct ConnectorApp(pub(crate) Arc<GrantConnection>);
 impl McpConnection<McpServer> for ConnectorApp {
     #[tracing::instrument(name = "connector.dial", skip_all, fields(grant_id = %self.0.grant_id), err)]
     async fn dial(&self) -> Result<McpServer, Report> {
-        let url = self.0.proxy_root().await?;
+        let (url, headers) = self.0.mcp_endpoint().await?;
         // A dead grant is refused here, not as a failed handshake.
         self.0.token().await?;
         let http = reqwest::Client::builder()
@@ -137,7 +163,10 @@ impl McpConnection<McpServer> for ConnectorApp {
             .build()
             .map_err(Report::new)?;
         let client = SignedHttpClient::new(http, self.0.clone() as Arc<dyn RequestSigner>);
-        let config = StreamableHttpClientTransportConfig::with_uri(url.as_str());
+        let mut config = StreamableHttpClientTransportConfig::with_uri(url.as_str());
+        for (name, value) in &headers {
+            config.custom_headers.insert(name.clone(), value.clone());
+        }
         let transport = StreamableHttpClientTransport::with_client(client, config);
         match tokio::time::timeout(HANDSHAKE_TIMEOUT, client_info().serve(transport)).await {
             Ok(Ok(server)) => Ok(server),
@@ -150,9 +179,11 @@ impl McpConnection<McpServer> for ConnectorApp {
 
     async fn upstream(&self) -> Result<Upstream, Report> {
         self.0.token().await?;
+        let (url, headers) = self.0.mcp_endpoint().await?;
         Ok(Upstream::signed(
-            self.0.proxy_root().await?,
+            url,
             self.0.clone() as Arc<dyn RequestSigner>,
+            headers,
         ))
     }
 }

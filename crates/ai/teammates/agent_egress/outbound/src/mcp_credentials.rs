@@ -253,7 +253,8 @@ fn upstream_call(
             signer.clone(),
             &connector.origin,
             connector.local_cleartext,
-        );
+        )
+        .map(|call| call.scoped_by(upstream.headers().clone()));
     }
     let call = match upstream.bearer() {
         Some(bearer) => {
