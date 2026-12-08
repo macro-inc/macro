@@ -2105,15 +2105,49 @@ fn property_literal_predicate(
         PropertyMatchValue::SelectOption(_) => PropertyProbe::PerCandidate,
         PropertyMatchValue::EntityRef(_) | PropertyMatchValue::DateRange(_) => probe,
     };
-    format!(
-        r#"EXISTS (
+    match probe {
+        PropertyProbe::Planned => format!(
+            r#"EXISTS (
             SELECT 1 FROM entity_properties ep_prop
             WHERE ep_prop.entity_id = {entity_id_sql}
             {entity_type_clause}
             AND ep_prop.property_definition_id = '{property_definition_id}'
-            AND {value_predicate}{fence}
-        )"#,
-        fence = probe.fence(),
+            AND {value_predicate}
+        )"#
+        ),
+        PropertyProbe::PerCandidate => per_candidate_property_exists(
+            entity_id_sql,
+            &entity_type_clause,
+            *property_definition_id,
+            &value_predicate,
+        ),
+    }
+}
+
+/// One candidate's property row, read by its key behind a fence, then tested.
+/// A fence only after the value test still lets Postgres answer that test from
+/// the property's GIN index: when it overestimated `entity_properties`, it
+/// planned each probe as a `BitmapAnd` with the status index, which read every
+/// task holding the option, once per candidate (11 s for 3,000 tasks). Behind
+/// the inner fence only the row's key can choose an index; the outer one keeps
+/// the `EXISTS` a per-candidate subplan.
+fn per_candidate_property_exists(
+    entity_id_sql: &str,
+    entity_type_clause: &str,
+    property_definition_id: Uuid,
+    value_predicate: &str,
+) -> String {
+    format!(
+        r#"EXISTS (
+            SELECT 1 FROM (
+                SELECT ep_prop.values FROM entity_properties ep_prop
+                WHERE ep_prop.entity_id = {entity_id_sql}
+                {entity_type_clause}
+                AND ep_prop.property_definition_id = '{property_definition_id}'
+                {PER_CANDIDATE}
+            ) ep_prop
+            WHERE {value_predicate} {PER_CANDIDATE}
+        )"#
     )
 }
 
