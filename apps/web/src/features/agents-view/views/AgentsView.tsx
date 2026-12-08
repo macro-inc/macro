@@ -898,11 +898,11 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                 onSessionId={(sessionId) =>
                                   adoptSessionId(conversation.id, sessionId)
                                 }
-                                onDeleted={() =>
+                                onDeleted={(sessionId) =>
                                   fireAndForget(
                                     leaveDeletedAgentSession(
                                       router,
-                                      conversation.id,
+                                      sessionId,
                                       pane()
                                     ),
                                     'agents-view'

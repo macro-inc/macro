@@ -34,6 +34,7 @@ import {
 import { leaveDeletedMarkdownBlock } from '@block-md/leave-deleted-markdown-block';
 import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it } from 'vitest';
+import { fileDeleteRequest } from '../components/file-delete-request';
 import { leaveDeletedEntry, showsDocument } from '../leave-deleted-entry';
 
 const routes: SplitRoutes = {
@@ -455,4 +456,46 @@ describe('leaving a deleted agent conversation', () => {
     expect(app.history()).toEqual(['view-home']);
     expect(await app.traverse('forward')).toEqual(['view-home']);
   });
+});
+
+describe('agent deletion after adopting a session id', () => {
+  it.each([false, true])(
+    'cleans up the captured resolved session with later navigation: %s',
+    async (navigateAway) => {
+      const placeholder = '01992d2f-8444-7000-8000-0000000000a1';
+      const app = openApp('/agents', '/agents');
+      await app.open(`/agents/${placeholder}`);
+      await app.router.rewriteCurrent(app.pane, `/agents/${deleted}`);
+      const request = fileDeleteRequest(
+        {
+          type: 'agent_session',
+          id: deleted,
+          name: 'Conversation',
+          ownerId: 'user-id',
+          botId: 'bot-id',
+          status: 'idle',
+        },
+        (id) => leaveDeletedAgentSession(app.router, id, app.pane),
+        () => {
+          throw new Error('Unexpected default fallback');
+        },
+        () => {
+          throw new Error('Unexpected deletion failure');
+        }
+      );
+      if (navigateAway) await app.open(`/agents/${other}`);
+
+      await request.onFinish();
+
+      expect(app.shown()).toEqual([
+        navigateAway ? `agents:${other}` : 'view-agents',
+      ]);
+      expect(app.history()).toEqual(
+        navigateAway ? ['view-agents', `agents:${other}`] : ['view-agents']
+      );
+      expect(
+        (await app.traverse('forward')).some((entry) => entry.includes(deleted))
+      ).toBe(false);
+    }
+  );
 });

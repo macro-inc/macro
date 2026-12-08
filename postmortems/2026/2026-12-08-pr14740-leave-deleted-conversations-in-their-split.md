@@ -6,13 +6,21 @@ area: "agents"
 crates:
   - "apps/web"
 paths:
-  - "apps/web/src/features/agents-view/views/AgentsView.tsx"
-  - "apps/web/src/features/block-agent/leave-deleted-agent-session.ts"
-  - "apps/web/src/features/block-agent/component/Block.tsx"
-  - "apps/web/src/features/block-agent/views/agent-session-header.tsx"
   - "apps/web/src/components/app/block-toolbar.tsx"
+  - "apps/web/src/components/app/split-layout/components/SplitFileMenu.tsx"
+  - "apps/web/src/components/app/split-layout/components/file-delete-request.ts"
   - "apps/web/src/components/app/split-layout/tests/leave-deleted-entry.test.ts"
+  - "apps/web/src/features/agents-view/components/AgentSessionPane.tsx"
+  - "apps/web/src/features/agents-view/views/AgentsView.test.tsx"
+  - "apps/web/src/features/agents-view/views/AgentsView.tsx"
+  - "apps/web/src/features/block-agent/component/Block.tsx"
+  - "apps/web/src/features/block-agent/leave-deleted-agent-session.ts"
+  - "apps/web/src/features/block-agent/views/agent-session-header.tsx"
+  - "apps/web/src/features/block-agent/views/mobile/agent-session-header.tsx"
+  - "apps/web/src/features/block-agent/views/mobile/redesigned-session-header/redesigned-session-header.tsx"
+  - "apps/web/src/features/next-soup/actions/use-block-entity-commands.ts"
   - "docs/agent-guide/ai-chat.md"
+  - "postmortems/2026/2026-12-08-pr14740-leave-deleted-conversations-in-their-split.md"
 severity: user-facing
 source: written
 ---
@@ -31,7 +39,7 @@ The workspace deletion callback requested its composer instead of leaving the de
 
 ## Fix
 
-Use `leaveDeletedEntry` with the session's route claim and owning pane for workspace and standalone headers. It returns to surviving history, closes a fresh split beside others, or opens Agents in a lone pane, then removes every alias of the conversation from history.
+Use `leaveDeletedEntry` with the session's route claim and owning pane for workspace and standalone headers. Capture the deleted entity ID when its menu action starts, including session IDs adopted after creation fallback, and carry that ID through completion. It returns to surviving history, closes a fresh split beside others, or opens Agents in a lone pane, then removes every alias of the conversation from history.
 
 ## How it was found
 
@@ -39,7 +47,7 @@ Reproduced in the running development app using a throwaway conversation, Shift-
 
 ## Prevention
 
-Real split-router regression tests cover sibling closure, surviving conversation history, route aliases, direct-link fallback, standalone phone navigation, and deletion finishing during a newer navigation. Three fail with the previous composer-replacement behavior.
+Real split-router regression tests cover sibling closure, surviving conversation history, route aliases, direct-link fallback, standalone phone navigation, and deletion finishing during a newer navigation. Three fail with the previous composer-replacement behavior. Resolved-ID tests cover an adopted route and a deletion completing after a newer conversation opens.
 
 ## Prior art
 

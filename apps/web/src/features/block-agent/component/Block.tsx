@@ -66,16 +66,20 @@ function AgentBlockHeader(props: {
   const header = useAgentSessionHeader(props);
   const router = useSplitRouter();
   const { pane } = usePaneContext();
-  const { sessionId } = useAgentSession();
-  const onDeleted = () => {
-    const id = sessionId();
-    if (!id) return;
+  const onDeleted = (id: string) => {
     fireAndForget(
       leaveDeletedAgentSession(router, id, pane()),
       'agent-session'
     );
   };
-  useBlockEntityCommands({ resolveEntity: header.entity, onDeleted });
+  useBlockEntityCommands({
+    resolveEntity: header.entity,
+    onDeleted: (entities) => {
+      for (const entity of entities) {
+        if (entity.type === 'agent_session') onDeleted(entity.id);
+      }
+    },
+  });
 
   return (
     <Show

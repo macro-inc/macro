@@ -24,7 +24,7 @@ import { useAgentSession } from '../context/AgentSessionContext';
 export function AgentSessionHeader(props: {
   session: AgentSessionResponse | undefined;
   header: AgentSessionHeaderState;
-  onDelete: () => void;
+  onDelete: (id: string) => void;
 }) {
   const { sessionId, metadata } = useAgentSession();
   const { actions } = props.header;

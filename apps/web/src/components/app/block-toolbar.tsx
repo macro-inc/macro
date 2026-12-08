@@ -38,7 +38,7 @@ export function BlockToolbar(props: {
   entity?: EntityData;
   /** Feature-owned access when the session loads outside legacy Block state. */
   permissions?: Permissions;
-  onDelete?: () => void;
+  onDelete?: (id: string) => void;
 }) {
   const activeTools = () =>
     (props.tools ?? []).filter((tool) => !tool.condition || tool.condition());
