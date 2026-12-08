@@ -63,6 +63,7 @@ export default {
   helpMessage: 'Message support',
   helpCall: 'Book a call',
   helpEmail: 'Email {{email}}',
+  helpHide: 'Hide this button',
   signedInAs: 'Signed in as {{name}}',
 
   // Customize sidebar
