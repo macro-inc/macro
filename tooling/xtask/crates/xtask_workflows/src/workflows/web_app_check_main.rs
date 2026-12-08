@@ -457,17 +457,26 @@ pub(crate) fn test() -> Job {
 /// runs only in `Main Tests`, after the merge, so without this a change merged
 /// green while breaking a test it never ran. A change to `package.json` or the
 /// Vitest config runs every file (Vitest's `forceRerunTriggers`).
+///
+/// It shares the `web-ci` volume with Typecheck and Biome. On a tag of its own
+/// (`web-ci-vitest`), one job per run was its only writer, so few Namespace
+/// nodes held a copy, and about one run in five landed on a node with none and
+/// started from an empty volume: no `/nix`, `node_modules`, wasm packages or
+/// module cache, 15 minutes instead of 8. A tag selects a volume, not runners,
+/// so sharing it queues nothing behind this job. The rare empty volume still
+/// gets `/nix` from the seed and both wasm packages from the HTTP cache.
 fn test_changed() -> Job {
     gated_web_job("Test (changed files)")
         .timeout_minutes(30u32)
-        .runs_on(runners::Runner::Mid.with_cache_tag(vars::WEB_TEST_CHANGED_CACHE_TAG))
+        .runs_on(mid_web_runner())
         .add_step(checkout("Checkout Repo", true))
         .add_step(steps::prepare_blobless_checkout())
         .add_step(steps::mount_web_test_cache_volume())
-        .add_step(steps::setup_nix())
+        .add_step(steps::setup_nix_with_seed())
         .add_step(steps::setup_reqs_web("Setup", false))
-        .add_step(build_agent_fold_for_tests())
-        .add_step(build_natural_time_for_tests())
+        .add_step(steps::configure_namespace_sccache(vars::WEB_SCCACHE_NAME))
+        .add_step(with_http_wasm_pkg_cache(build_agent_fold_for_tests()))
+        .add_step(with_http_wasm_pkg_cache(build_natural_time_for_tests()))
         .add_step(run_changed_tests())
         .add_step(steps::teardown_nix())
 }
@@ -812,7 +821,14 @@ fn build_natural_time_for_tests() -> Step<Run> {
 /// Namespace's HTTP cache. Both are writable by every PR job, so only PR jobs
 /// read them; deploys keep their own (`build_web_app`).
 fn with_wasm_pkg_cache(step: Step<Run>) -> Step<Run> {
-    with_volume_wasm_pkg_cache(step).add_env(("WASM_PKG_HTTP_CACHE", "1"))
+    with_http_wasm_pkg_cache(with_volume_wasm_pkg_cache(step))
+}
+
+/// Adds Namespace's HTTP cache to a wasm build that already reads the volume's,
+/// for PR jobs only. It needs the remote sccache's credentials
+/// (`configure_namespace_sccache`); without them it builds as before.
+fn with_http_wasm_pkg_cache(step: Step<Run>) -> Step<Run> {
+    step.add_env(("WASM_PKG_HTTP_CACHE", "1"))
 }
 
 /// [`with_wasm_pkg_cache`] without Namespace's HTTP cache, which pull
