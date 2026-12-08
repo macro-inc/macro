@@ -1,5 +1,5 @@
 use super::*;
-use crate::fake::{FakeMacroConnectEnabledFlag, FakeOverlays};
+use crate::fake::FakeOverlays;
 use crate::overlays::PgOverlayCatalog;
 use connectors_core::catalog::Overlays;
 use connectors_core::models::ServerUrl;
@@ -7,9 +7,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike as _;
 use sqlx::PgPool;
 
-const ON: &str = "macro|on@example.com";
-const OFF: &str = "macro|off@example.com";
-const BROKEN: &str = "macro|broken@example.com";
+const USER: &str = "macro|user@example.com";
 
 fn user(id: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(id).unwrap().into_owned()
@@ -28,18 +26,6 @@ fn overlays(slugs: &[&str]) -> FakeOverlays {
     })))
 }
 
-fn flags() -> FakeMacroConnectEnabledFlag {
-    FakeMacroConnectEnabledFlag(
-        [
-            (user(ON), Ok(true)),
-            (user(OFF), Ok(false)),
-            (user(BROKEN), Err("flag provider down".to_owned())),
-        ]
-        .into_iter()
-        .collect(),
-    )
-}
-
 fn shipped() -> Arc<ShippedMetadata> {
     Arc::new(
         ShippedMetadata::parse(
@@ -53,47 +39,8 @@ fn shipped() -> Arc<ShippedMetadata> {
     )
 }
 
-/// Connect's catalog: Notion (replacing the hosted `notion`) and an app only
-/// Connect serves.
-struct FakeConnect {
-    down: bool,
-}
-
-#[async_trait::async_trait]
-impl ConnectCatalog for FakeConnect {
-    async fn apps(&self) -> Result<Vec<ConnectCatalogApp>, Report> {
-        if self.down {
-            return Err(rootcause::report!("Connect is down"));
-        }
-        Ok(vec![
-            ConnectCatalogApp {
-                ids: vec![app("notion")],
-                replaces_hosted: true,
-                name: "Notion (Connect)".to_owned(),
-                description: Some("Notion through Connect.".to_owned()),
-                icon_url: Some("https://connect.example/notion.svg".to_owned()),
-            },
-            ConnectCatalogApp {
-                ids: vec![app("acme")],
-                replaces_hosted: false,
-                name: "Acme".to_owned(),
-                description: None,
-                icon_url: None,
-            },
-        ])
-    }
-}
-
-fn directory(
-    overlaid: &[&str],
-    connect: Option<FakeConnect>,
-) -> NativeAppDirectory<FakeOverlays, FakeMacroConnectEnabledFlag> {
-    NativeAppDirectory::new(
-        overlays(overlaid),
-        flags(),
-        connect.map(|connect| Arc::new(connect) as Arc<dyn ConnectCatalog>),
-        shipped(),
-    )
+fn directory(overlaid: &[&str]) -> NativeAppDirectory<FakeOverlays> {
+    NativeAppDirectory::new(overlays(overlaid), shipped())
 }
 
 fn ids(page: &CatalogPage) -> Vec<&str> {
@@ -133,10 +80,10 @@ fn a_slug_with_no_metadata_is_named_from_the_slug() {
 }
 
 #[tokio::test]
-async fn without_connect_the_catalog_is_the_overlaid_apps_and_github_by_name() {
-    let directory = directory(&["sentry", "zeta_app"], None);
+async fn the_catalog_is_the_overlaid_apps_and_github_by_name() {
+    let directory = directory(&["sentry", "zeta_app"]);
 
-    let page = directory.search(&user(ON), None, None, 20).await.unwrap();
+    let page = directory.search(&user(USER), None, None, 20).await.unwrap();
 
     assert_eq!(ids(&page), vec!["github", "sentry", "zeta_app"]);
     assert_eq!(page.next_cursor, None);
@@ -152,88 +99,33 @@ async fn without_connect_the_catalog_is_the_overlaid_apps_and_github_by_name() {
 }
 
 #[tokio::test]
-async fn connect_apps_are_listed_only_for_a_user_on_the_rollout() {
-    let directory = directory(&["sentry"], Some(FakeConnect { down: false }));
+async fn every_native_app_is_one_the_hosted_directory_lists() {
+    let directory = directory(&["sentry"]);
 
-    let on = directory.search(&user(ON), None, None, 20).await.unwrap();
-    let off = directory.search(&user(OFF), None, None, 20).await.unwrap();
-    let broken = directory
-        .search(&user(BROKEN), None, None, 20)
-        .await
-        .unwrap();
+    let apps = directory.apps(&user(USER)).await.unwrap();
 
-    assert_eq!(ids(&on), vec!["acme", "github", "notion", "sentry"]);
-    assert_eq!(ids(&off), vec!["github", "sentry"]);
-    // A failed flag read is off (rule 9).
-    assert_eq!(ids(&broken), vec!["github", "sentry"]);
-}
-
-#[tokio::test]
-async fn connects_entry_wins_but_keeps_the_shipped_categories() {
-    let directory = directory(&["notion"], Some(FakeConnect { down: false }));
-
-    let notion = directory
-        .retrieve(&user(ON), &app("notion"))
-        .await
-        .unwrap()
-        .unwrap();
-    let off = directory
-        .retrieve(&user(OFF), &app("notion"))
-        .await
-        .unwrap()
-        .unwrap();
-
-    assert_eq!(notion.name, "Notion (Connect)");
-    assert_eq!(
-        notion.icon_url.as_deref(),
-        Some("https://connect.example/notion.svg")
-    );
-    assert_eq!(notion.categories, vec!["Productivity".to_owned()]);
-    assert_eq!(off.name, "Notion");
-}
-
-#[tokio::test]
-async fn connect_being_down_leaves_the_rest_of_the_catalog() {
-    let directory = directory(&["sentry"], Some(FakeConnect { down: true }));
-
-    let page = directory.search(&user(ON), None, None, 20).await.unwrap();
-
-    assert_eq!(ids(&page), vec!["github", "sentry"]);
-}
-
-#[tokio::test]
-async fn only_apps_the_hosted_directory_does_not_list_are_marked_so() {
-    let directory = directory(&["sentry"], Some(FakeConnect { down: false }));
-
-    let apps = directory.apps(&user(ON)).await.unwrap();
-
-    let beyond: Vec<_> = apps
-        .iter()
-        .filter(|native| !native.hosted_lists_it)
-        .map(|native| native.app.id.as_str())
-        .collect();
-    assert_eq!(beyond, vec!["acme"]);
+    assert!(apps.iter().all(|native| native.hosted_lists_it));
 }
 
 #[tokio::test]
 async fn search_matches_name_or_slug_and_pages_by_offset() {
-    let directory = directory(&["sentry", "zeta_app", "alpha", "beta"], None);
+    let directory = directory(&["sentry", "zeta_app", "alpha", "beta"]);
 
     let by_name = directory
-        .search(&user(OFF), Some("zeta app"), None, 20)
+        .search(&user(USER), Some("zeta app"), None, 20)
         .await
         .unwrap();
     let by_slug = directory
-        .search(&user(OFF), Some("zeta_"), None, 20)
+        .search(&user(USER), Some("zeta_"), None, 20)
         .await
         .unwrap();
-    let first = directory.search(&user(OFF), None, None, 2).await.unwrap();
+    let first = directory.search(&user(USER), None, None, 2).await.unwrap();
     let second = directory
-        .search(&user(OFF), None, first.next_cursor.as_deref(), 2)
+        .search(&user(USER), None, first.next_cursor.as_deref(), 2)
         .await
         .unwrap();
     let last = directory
-        .search(&user(OFF), None, second.next_cursor.as_deref(), 2)
+        .search(&user(USER), None, second.next_cursor.as_deref(), 2)
         .await
         .unwrap();
 
@@ -245,7 +137,7 @@ async fn search_matches_name_or_slug_and_pages_by_offset() {
     assert_eq!(last.next_cursor, None);
     assert!(
         directory
-            .search(&user(OFF), None, Some("not-a-number"), 2)
+            .search(&user(USER), None, Some("not-a-number"), 2)
             .await
             .is_err()
     );
@@ -253,10 +145,13 @@ async fn search_matches_name_or_slug_and_pages_by_offset() {
 
 #[tokio::test]
 async fn an_app_no_native_source_serves_is_not_found_and_advertises_nothing() {
-    let directory = directory(&["sentry"], None);
+    let directory = directory(&["sentry"]);
 
-    let missing = directory.retrieve(&user(ON), &app("gmail")).await.unwrap();
-    let tools = directory.tools(&user(ON), &app("sentry")).await.unwrap();
+    let missing = directory
+        .retrieve(&user(USER), &app("gmail"))
+        .await
+        .unwrap();
+    let tools = directory.tools(&user(USER), &app("sentry")).await.unwrap();
 
     assert_eq!(missing, None);
     assert!(tools.is_empty());
