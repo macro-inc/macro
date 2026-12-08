@@ -1,0 +1,224 @@
+crates/ai/routines/scheduled_action/outbound/src/pg_scheduled_action_repo/sub_routines.rs
+  s_46b25d283ea5d8::t_8566d7911f8dce 121-122,131,161,181,203,251
+crates/ai/routines/scheduled_action/outbound/src/tokio_dispatcher/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 13-14
+crates/ai/routines/scheduled_action/core/src/routine_limit/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 14-15
+crates/ai/routines/scheduled_action/outbound/src/pg_scheduled_action_repo/test/user_cleanup.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 39-40
+crates/macro_db/macro_db_client/migrations/20261207233938_scheduled_action_cascade_columns.sql
+  s_46b25d283ea5d8::t_f74470c1c29246 1-9
+crates/ai/routines/scheduled_action/inbound/src/task_dates.rs
+  s_46b25d283ea5d8::t_fbeb2e0bfc09ea 36-37
+crates/ai/routines/scheduled_action/core/src/service/test/nul_characters.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 93-94
+crates/ai/routines/scheduled_action/core/src/event_trigger/test.rs
+  s_46b25d283ea5d8::t_fbeb2e0bfc09ea 44-45,337-338,563-564,795-796,867-868,942-943,1185-1186
+crates/ai/routines/scheduled_action/core/src/service/test/sub_routines.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 25,39-40,55,158,171,227-228,269,465-466,529-530,636-637,783-784,1164-1165
+crates/ai/routines/scheduled_action/core/src/cascade/test.rs
+  s_46b25d283ea5d8::t_0f7be7c252d28d 1-268
+crates/ai/routines/scheduled_action/inbound/src/kafka_consumer.rs
+  s_46b25d283ea5d8::t_c8a9d82ae296a8 83-84,94-95,105-106,116-117,127-128,138-139,149-150
+crates/ai/routines/scheduled_action/outbound/src/pg_scheduled_action_repo/test/routine_limit.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 44-45,65-66,76-77,125-126,141-142,164-165
+crates/ai/routines/scheduled_action/core/src/execution/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 428-429,481
+crates/ai/routines/scheduled_action/core/src/service/test.rs
+  s_46b25d283ea5d8::t_0f7be7c252d28d 1153-1155,2452-2460,2484-2487
+  s_46b25d283ea5d8::t_84440cf245cb6c 1071
+  s_46b25d283ea5d8::t_96e736aae40ebe 595-596,611,1265-1266,1338-1339,1741-1742,1827-1828,1856-1857,1983-1984,2017-2018,2051-2052,2247,2253,2259
+  s_46b25d283ea5d8::t_7c090fd8d28811 1095
+  s_46b25d283ea5d8::t_288f78f8196c57 2414-2451,2461-2483,2488-2491
+crates/ai/routines/scheduled_action/core/src/target_runner/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 207-208,747
+crates/platform/telemetry/agent_correlation/AGENTS.md
+  s_46b25d283ea5d8::t_d8effdb5be1ecf 40-43
+crates/ai/routines/scheduled_action/core/src/drafts.rs
+  s_46b25d283ea5d8::t_16510479e04fc8 744
+crates/ai/routines/scheduled_action/core/src/service/test/routine_limit.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 28-29,154-155,168-169,215-216
+crates/ai/routines/scheduled_action/outbound/src/pg_event_run_repo/test.rs
+  s_46b25d283ea5d8::t_9c1ee429242e60 1469,1474-1475,1480-1481,1595,1598-1600
+  s_46b25d283ea5d8::t_62663129aa8ac3 80,148-149,161,185,255,551,633,983,989,997
+  s_46b25d283ea5d8::t_3403f7b9cb6e57 407,801
+  s_46b25d283ea5d8::t_613e6128898053 1592-1593,1597
+  s_46b25d283ea5d8::t_59101644ad2d83 1347-1460,1465-1468,1470-1473,1476-1479,1482-1571,1573-1575,1582-1591,1594,1596,1601-1625
+  s_46b25d283ea5d8::t_fbeb2e0bfc09ea 347-348
+  s_46b25d283ea5d8::t_0f7be7c252d28d 648-649,1461-1464,1572,1576-1581
+  s_46b25d283ea5d8::t_d7be556da4a16e 1626
+crates/ai/routines/scheduled_action/outbound/src/pg_scheduled_action_repo.rs
+  s_46b25d283ea5d8::t_0f7be7c252d28d 168
+  s_46b25d283ea5d8::t_8566d7911f8dce 106-107,169,297-298,317,323,346-350,389,392,397,422-426,476,494,512,532,724-783
+  s_46b25d283ea5d8::t_28452ed0db5737 784,786-803
+  s_46b25d283ea5d8::t_0811ed85768e16 20-21,28,870-871,876,879,882
+  s_46b25d283ea5d8::t_826008f0423a53 785,804
+crates/ai/routines/scheduled_action/core/src/suggestions/text/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 10-11
+crates/ai/routines/scheduled_action/outbound/Cargo.toml
+  s_46b25d283ea5d8::t_978bfb55d86451 8,27
+crates/ai/routines/scheduled_action/core/src/target_runner.rs
+  s_46b25d283ea5d8::t_fca0527692755b 63-64
+crates/ai/routines/scheduled_action/core/src/service/test/user_cleanup.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 155-156
+crates/ai/routines/scheduled_action/core/src/program_runner/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 130-131,335-336,429-430,543-544
+  s_46b25d283ea5d8::t_7a94c2ff36240e 759
+crates/testing/backend_integration_tests/tests/scheduled_action/event_routines.rs
+  s_46b25d283ea5d8::t_fbeb2e0bfc09ea 624-625,1032-1033
+crates/ai/routines/scheduled_action/inbound/src/swagger.rs
+  s_46b25d283ea5d8::t_1f0db3dc934fca 9,73,104-117
+  s_46b25d283ea5d8::t_0f7be7c252d28d 10
+crates/ai/routines/scheduled_action/core/src/templates/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 179,295-296,511-512,543-544
+crates/macro_db/macro_db_client/migrations/20261207233937_scheduled_action_cascade_run.sql
+  s_46b25d283ea5d8::t_613e6128898053 50-53
+  s_46b25d283ea5d8::t_f74470c1c29246 1-49,54-57
+crates/ai/routines/scheduled_action/core/src/event_runs/test_support.rs
+  s_46b25d283ea5d8::t_fbeb2e0bfc09ea 26-27
+  s_46b25d283ea5d8::t_ed0425e6d4343a 52,204-207,253,256-274,291-293,297-300,391-395,397,425
+  s_46b25d283ea5d8::t_96e736aae40ebe 403
+crates/ai/routines/scheduled_action/core/src/cascade.rs
+  s_46b25d283ea5d8::t_f9b9073ae5c56d 1-371
+  s_46b25d283ea5d8::t_4944d28fbd7202 408-454
+  s_46b25d283ea5d8::t_aacadcd59c33a9 372-407
+crates/ai/routines/scheduled_action/outbound/src/agent_session_client/test.rs
+  s_46b25d283ea5d8::t_16510479e04fc8 151,263,425
+crates/ai/routines/scheduled_action/outbound/src/pg_routine_usage/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 213-214,714-715
+crates/ai/routines/scheduled_action/core/src/event_runs/dispatch/test.rs
+  s_46b25d283ea5d8::t_fbeb2e0bfc09ea 753-754
+  s_46b25d283ea5d8::t_84440cf245cb6c 230,233
+crates/ai/routines/scheduled_action/AGENTS.md
+  s_46b25d283ea5d8::t_d8effdb5be1ecf 24
+  s_46b25d283ea5d8::t_7e549679220f64 25-33
+crates/ai/routines/scheduled_action/inbound/src/axum_router.rs
+  s_46b25d283ea5d8::t_0f7be7c252d28d 1139-1140
+  s_46b25d283ea5d8::t_a428ead8ea91d6 869
+  s_46b25d283ea5d8::t_41f10f33bf42de 255-257,457,525,827,846-847,850-853,858-868,870-896,902,1092-1114,1141-1156
+  s_46b25d283ea5d8::t_84a12fa7c3a23c 897-901
+  s_46b25d283ea5d8::t_aab89666daf87f 413,498
+  s_46b25d283ea5d8::t_f242386e5501d7 254,903,1157
+crates/ai/routines/scheduled_action/core/src/lib.rs
+  s_46b25d283ea5d8::t_eb34bd8f09b4f2 4
+crates/ai/routines/scheduled_action/inbound/src/kafka_consumer/test.rs
+  s_46b25d283ea5d8::t_5cef3d64edf8aa 447-476
+crates/ai/routines/scheduled_action/core/src/ports.rs
+  s_46b25d283ea5d8::t_4944d28fbd7202 202-222
+  s_46b25d283ea5d8::t_44ca7effd94bbd 479-482,486
+  s_46b25d283ea5d8::t_6ac0348e95f2f8 496-502
+  s_46b25d283ea5d8::t_aacadcd59c33a9 175-201,1013-1024,1030-1040
+  s_46b25d283ea5d8::t_d29e993d22bcdb 503
+crates/ai/routines/scheduled_action/core/src/program_runner.rs
+  s_46b25d283ea5d8::t_0f7be7c252d28d 372
+  s_46b25d283ea5d8::t_2e2932218560fd 342,349,357,375-377,383
+crates/ai/routines/scheduled_action/core/src/drafts/progress/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 16-17
+services/agent_harness_service/src/scheduling.rs
+  s_46b25d283ea5d8::t_4de38278fc46f2 722-729
+  s_46b25d283ea5d8::t_785c4d0847d50d 236-268,926-927,950-951
+  s_46b25d283ea5d8::t_16510479e04fc8 389
+crates/ai/routines/scheduled_action/core/src/event_runs/admission.rs
+  s_46b25d283ea5d8::t_05c6dc9a2d4da3 348-352
+  s_46b25d283ea5d8::t_0f7be7c252d28d 227,249-255
+  s_46b25d283ea5d8::t_daff115d275d48 6-9,22-23,33-34,38-45,48-57,62,64-70,73-90,99-103,111-112,116-144,179-180,226,228-237,246-248,256-264,267-276,284,287-290,293-295,302-337,364-368,370-372,404-418,434-437,462,470-491
+crates/ai/routines/scheduled_action/outbound/src/pg_cascade.rs
+  s_46b25d283ea5d8::t_613e6128898053 353-355,364-368,376-378,383
+  s_46b25d283ea5d8::t_28452ed0db5737 16-17,314,331,356,386-426,428-452
+  s_46b25d283ea5d8::t_f84203f4a80c2d 57
+  s_46b25d283ea5d8::t_1f713659b96b75 1-15,18-56,58-205,210-313,315-330,332-352,357-363,369-375,379-382,384-385,427,453
+  s_46b25d283ea5d8::t_0f7be7c252d28d 206-209
+crates/graphql/graphql_scheduled_action/src/query/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 126-127
+crates/ai/routines/scheduled_action/core/src/execution.rs
+  s_46b25d283ea5d8::t_968d3c18718861 114,128,157,176-181,233-273,343,472-479,495-510,530-550,562,598-599
+  s_46b25d283ea5d8::t_f1111e63d73d3e 332-338,518-525,602,717-725,731-732
+  s_46b25d283ea5d8::t_0f7be7c252d28d 339-342,555-561,704-706
+  s_46b25d283ea5d8::t_bbccb6a77e4b6e 700-701,707
+  s_46b25d283ea5d8::t_2e2932218560fd 61-62,81
+  s_46b25d283ea5d8::t_a72f72a385586e 274,344-345,511
+crates/ai/routines/scheduled_action/core/src/service.rs
+  s_46b25d283ea5d8::t_0f7be7c252d28d 1689-1692,1737-1740
+  s_46b25d283ea5d8::t_feb089b6fe0373 942,1011
+  s_46b25d283ea5d8::t_4c0c09b7eb4caf 943-944
+  s_46b25d283ea5d8::t_4d6992d114a210 539-542,595,927-929,1012-1014,1621,1794,1852-1875
+  s_46b25d283ea5d8::t_3a202490d83271 594,1620
+  s_46b25d283ea5d8::t_6ac0348e95f2f8 1715-1736,1741-1793
+  s_46b25d283ea5d8::t_25546d71822d1f 1364,1393
+  s_46b25d283ea5d8::t_e11efe0ec54abc 1645-1647
+  s_46b25d283ea5d8::t_44ca7effd94bbd 1634-1637,1641,1648,1650-1688,1693-1694
+  s_46b25d283ea5d8::t_818e62a8ac64b5 86-87,151,181,208,235,263,290
+  s_46b25d283ea5d8::t_4a6f3c0d0e9940 1795,1876
+crates/ai/routines/scheduled_action/outbound/src/pg_draft_hand_backs/check_test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 180-181
+crates/ai/routines/scheduled_action/outbound/src/lib.rs
+  s_46b25d283ea5d8::t_978bfb55d86451 10
+crates/ai/routines/scheduled_action/core/src/service/test/appearance.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 145-146,232-233
+crates/ai/routines/scheduled_action/outbound/src/pg_scheduled_action_repo/sub_routines/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 18-19,33-34,153-154,252-253
+crates/ai/routines/scheduled_action/core/src/event_runs/admission/test.rs
+  s_46b25d283ea5d8::t_fbeb2e0bfc09ea 274-275,309-310,425-426,467-468,689-690,727-728
+  s_46b25d283ea5d8::t_0f7be7c252d28d 805-808,830-833,846-849,867-870,890-893,898-902,904-907,957-962
+  s_46b25d283ea5d8::t_5f732da91fbe53 784-804,809-829,834-845,850-866,871-889,894-897,903,908-956,963-1069
+  s_46b25d283ea5d8::t_e34bbd4c8b22f2 1070
+crates/ai/routines/scheduled_action/core/src/event_trigger/test/email_labels.rs
+  s_46b25d283ea5d8::t_fbeb2e0bfc09ea 17-18
+crates/ai/routines/scheduled_action/core/src/models.rs
+  s_46b25d283ea5d8::t_968d3c18718861 723-727
+  s_46b25d283ea5d8::t_6ac0348e95f2f8 958,960,1207-1304
+  s_46b25d283ea5d8::t_4d6992d114a210 197-212,314,524-526
+  s_46b25d283ea5d8::t_bb2ad1cc881b50 192-196,291-295,313,588-590,598-601,607-610,614-644,663-666,718-722,825-828,842,877-957,959
+  s_46b25d283ea5d8::t_1efba45952e660 1
+  s_46b25d283ea5d8::t_36d4bd5f15034a 961
+crates/ai/routines/scheduled_action/core/src/service/sub_routines.rs
+  s_46b25d283ea5d8::t_c55c61ea3a79a9 375
+  s_46b25d283ea5d8::t_c552b50f21ce57 183-186
+  s_46b25d283ea5d8::t_abe61083eb74ed 174-182,187
+  s_46b25d283ea5d8::t_3a202490d83271 159
+  s_46b25d283ea5d8::t_25546d71822d1f 160-162
+  s_46b25d283ea5d8::t_e11efe0ec54abc 376-377
+crates/ai/routines/scheduled_action/core/src/nul_characters/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 8-9,90-91,99-100
+crates/ai/routines/scheduled_action/outbound/src/pg_event_run_repo.rs
+  s_46b25d283ea5d8::t_978bfb55d86451 16,18-21,52,64-65,85-89,150,201,217,245-261,314-317,372-373,459-464,488-494,497
+crates/ai/routines/scheduled_action/outbound/src/pg_draft_hand_backs/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 18-19
+crates/ai/routines/scheduled_action/core/src/event_trigger.rs
+  s_46b25d283ea5d8::t_0f7be7c252d28d 1321-1322
+  s_46b25d283ea5d8::t_eb34bd8f09b4f2 1170-1175,1355-1372
+  s_46b25d283ea5d8::t_d3400c6b9b7890 1373-1374
+crates/ai/routines/scheduled_action/core/src/service/test/admission.rs
+  s_46b25d283ea5d8::t_84440cf245cb6c 20
+crates/ai/routines/scheduled_action/core/src/event_runs.rs
+  s_46b25d283ea5d8::t_4913501a1689a0 195-197,345-347,356-388,441-444,450,453-461
+  s_46b25d283ea5d8::t_7b1ce4db2f892a 462
+crates/ai/routines/scheduled_action/core/src/service/test/inboxes.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 37-38,106-107
+crates/ai/routines/scheduled_action/outbound/src/pg_polling_dispatcher/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 199-200
+crates/ai/routines/scheduled_action/core/src/models/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 21-22,57-58,88-89,278-279
+crates/ai/routines/scheduled_action/outbound/src/pg_scheduled_action_repo/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 111-112,272-273,324-325,388-389,413-414,591-592,640-641,680-681,698-699,744-745,769-770,795-796
+crates/ai/routines/scheduled_action/core/src/drafts/test.rs
+  s_46b25d283ea5d8::t_96e736aae40ebe 388-389,763-764,1226-1227
+Cargo.lock
+  s_46b25d283ea5d8::t_dc51386bfe3e7e 980,2020,2027,2134,2142,10897,10907,24078,24134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f208f165337c95f2943c882c26f14ca83f4d664d",
+  "prompts": {},
+  "sessions": {
+    "s_46b25d283ea5d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6fbac81-eba5-4f01-b25c-110cb17aef21",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
