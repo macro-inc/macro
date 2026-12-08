@@ -235,6 +235,29 @@ export function trashEntity(
   return deleteEntity(entity, trashGraphqlEntity, onDeletion, trace);
 }
 
+/** Drops this device's copy of an entity the server no longer has, which no
+ * delete can reach: a device that missed its trashing, or a permanent delete,
+ * keeps listing it. Without a live cache the lists read again after the
+ * delete settles, and the server leaves the entity out of them. False when
+ * the cache refused to drop it. */
+export async function forgetMissingEntity(
+  entity: EntityRefInput,
+  onDeletion?: OnSoupDeletion
+): Promise<boolean> {
+  const key = soupEntityKey(entity);
+  const host = getGraphqlCacheHost();
+  if (!key || !host) return true;
+  const generation = cacheSessionGeneration.capture();
+  onDeletion?.onDispatched(soupOperationTime());
+  const forgotten = await catchToResult(() => host.deleteRecords([key]));
+  onDeletion?.onAcknowledged(
+    Promise.resolve(
+      forgotten.isOk() && cacheSessionGeneration.isCurrent(generation)
+    )
+  );
+  return forgotten.isOk();
+}
+
 /** A restore can also update the enclosing folder. Only the target and its
  * restored subtree can supersede previous delete intents. */
 function restoredEntityKeys(

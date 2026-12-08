@@ -6,6 +6,7 @@ import { duplicateDatabase } from '@queries/storage/databases';
 import { getDeletedTree } from '@queries/storage/deleted';
 import {
   duplicateEntity,
+  forgetMissingEntity,
   type OnSoupDeletion,
   permanentlyDeleteEntity,
   restoreEntity,
@@ -94,6 +95,40 @@ export async function setFileType(args: {
   return true;
 }
 
+type DeleteAccess =
+  | { kind: 'level'; level: string | undefined }
+  | { kind: 'missing' }
+  | { kind: 'unknown' };
+
+const MISSING_DOCUMENT_CODES = new Set(['NOT_FOUND', 'GONE']);
+const REFUSED_DOCUMENT_CODES = new Set(['FORBIDDEN', 'UNAUTHORIZED']);
+
+/** A document's access as a delete needs it. A 404 or 410 means the server no
+ * longer has it; a refusal means the caller is not its owner. Any other failed
+ * read (offline, a server error) says nothing about ownership. Other kinds
+ * keep `getItemAccessLevel`'s answer. */
+async function deleteAccess(
+  itemType: ItemType,
+  id: string
+): Promise<DeleteAccess> {
+  if (itemType !== 'document')
+    return {
+      kind: 'level',
+      level: await getItemAccessLevel({ itemType, id }),
+    };
+  const metadata = await storageServiceClient.getDocumentMetadata({
+    documentId: id,
+  });
+  if (metadata.isOk())
+    return { kind: 'level', level: metadata.value.userAccessLevel };
+  const codes = metadata.error.map((error) => error.code);
+  if (codes.some((code) => MISSING_DOCUMENT_CODES.has(code)))
+    return { kind: 'missing' };
+  if (codes.some((code) => REFUSED_DOCUMENT_CODES.has(code)))
+    return { kind: 'level', level: undefined };
+  return { kind: 'unknown' };
+}
+
 export async function deleteItem(
   args: { itemType: ItemType; id: string },
   onGraphqlDeletion?: OnSoupDeletion
@@ -101,8 +136,20 @@ export async function deleteItem(
   const { itemType, id } = args;
 
   const session = queryAccountSession();
-  const accessLevel = await getItemAccessLevel({ itemType, id });
+  const access = await deleteAccess(itemType, id);
   if (session !== queryAccountSession()) return false;
+  if (access.kind === 'unknown') return false;
+  if (access.kind === 'missing') {
+    // Only a stale copy on this device is left: a history removal would
+    // report success and leave it listed.
+    const forgotten = await forgetMissingEntity(
+      { type: 'DOCUMENT', id },
+      onGraphqlDeletion
+    );
+    if (forgotten) refetchResources();
+    return forgotten;
+  }
+  const accessLevel = access.level;
 
   if (accessLevel === 'owner') {
     if (
