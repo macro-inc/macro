@@ -2,6 +2,8 @@
 -- it missed the prompt cache. Nullable and written once with the
 -- finalization; never read by admission, pricing or settlement. Adding
 -- nullable columns without defaults rewrites nothing.
+SET LOCAL lock_timeout = '3s';
+
 ALTER TABLE ai_usage_observation
     ADD COLUMN service_tier text,
     ADD COLUMN prompt_cache_outcome text,

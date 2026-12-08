@@ -619,11 +619,9 @@ impl<M: CompletionModel> CompletionModel for TracedModel<M> {
             );
         }
         self.telemetry.record_request(&request);
-        let result = with_prompt_sections(
-            self.telemetry.prompt_sections(),
-            self.inner.stream(request),
-        )
-        .await;
+        let result =
+            with_prompt_sections(self.telemetry.prompt_sections(), self.inner.stream(request))
+                .await;
         if let Err(error) = &result {
             self.telemetry.record_chat_failure(error);
         }

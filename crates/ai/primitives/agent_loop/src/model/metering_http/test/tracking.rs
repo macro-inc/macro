@@ -1,8 +1,8 @@
 use super::*;
-use {ai_usage_core::TrackedInvocation, ai_usage_core::UsageTracking};
 use ai_usage_core::{
     DerivedCacheMiss, PromptCacheDiagnosis, PromptCacheOutcome, ProviderCacheMiss, ServiceTier,
 };
+use {ai_usage_core::TrackedInvocation, ai_usage_core::UsageTracking};
 
 #[derive(Default)]
 struct Observations {
@@ -395,6 +395,9 @@ async fn anthropic_calls_ask_for_a_diagnosis_against_the_previous_message_of_the
         Bytes::from_static(
             br#"{"id":"msg_2","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":0,"cache_creation_input_tokens":3100,"speed":"standard"},"diagnostics":{"cache_miss_reason":{"type":"system_changed","cache_missed_input_tokens":3000}}}"#,
         ),
+        Bytes::from_static(
+            br#"{"id":"msg_3","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":0,"cache_creation_input_tokens":3100,"speed":"standard"},"diagnostics":null}"#,
+        ),
     ]);
     let client = MeteredHttpClient::new(transport.clone(), "anthropic", WireProtocol::Anthropic);
     let first = json!({"model":"claude-opus-4-8","max_tokens":50,"system":"v1",
@@ -403,17 +406,30 @@ async fn anthropic_calls_ask_for_a_diagnosis_against_the_previous_message_of_the
         "messages":[{"role":"user","content":[{"type":"text","text":"hi"}]},
             {"role":"assistant","content":"hello"},
             {"role":"user","content":[{"type":"text","text":"more","cache_control":{"type":"ephemeral"}}]}]});
+    let other_model = json!({"model":"claude-sonnet-4-6","max_tokens":50,"system":"v2",
+        "messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]});
     tracked_send(
         &journal,
         &client,
         "https://api.anthropic.com/v1/messages",
-        vec![first, second],
+        vec![first, second, other_model],
     )
     .await;
 
     let bodies = transport.bodies.lock().unwrap();
-    assert_eq!(bodies[0]["diagnostics"], json!({"previous_message_id": null}));
-    assert_eq!(bodies[1]["diagnostics"], json!({"previous_message_id": "msg_1"}));
+    assert_eq!(
+        bodies[0]["diagnostics"],
+        json!({"previous_message_id": null})
+    );
+    assert_eq!(
+        bodies[1]["diagnostics"],
+        json!({"previous_message_id": "msg_1"})
+    );
+    // Another model: opt in without naming the other model's message.
+    assert_eq!(
+        bodies[2]["diagnostics"],
+        json!({"previous_message_id": null})
+    );
     assert_eq!(
         *journal.diagnostics.lock().unwrap(),
         vec![
@@ -435,6 +451,15 @@ async fn anthropic_calls_ask_for_a_diagnosis_against_the_previous_message_of_the
                     changed_section: None,
                 }),
             },
+            CallDiagnostics {
+                service_tier: Some(ServiceTier::Standard),
+                prompt_cache: Some(PromptCacheDiagnosis {
+                    outcome: PromptCacheOutcome::Miss,
+                    provider_reason: None,
+                    derived_reason: Some(DerivedCacheMiss::ModelChanged),
+                    changed_section: None,
+                }),
+            },
         ]
     );
 }
@@ -443,15 +468,37 @@ async fn anthropic_calls_ask_for_a_diagnosis_against_the_previous_message_of_the
 async fn diagnosis_fields_go_only_to_the_providers_own_hosts() {
     for (provider, protocol, uri) in [
         // A proxy or emulator speaking the same wire protocol.
-        ("anthropic", WireProtocol::Anthropic, "https://proxy.example.test/v1/messages"),
-        ("openai", WireProtocol::Responses, "https://proxy.example.test/v1/responses"),
+        (
+            "anthropic",
+            WireProtocol::Anthropic,
+            "https://proxy.example.test/v1/messages",
+        ),
+        (
+            "openai",
+            WireProtocol::Responses,
+            "https://proxy.example.test/v1/responses",
+        ),
         // Another provider behind the same protocol, on an official-looking host.
-        ("fireworks", WireProtocol::Anthropic, "https://api.anthropic.com/v1/messages"),
-        ("fireworks", WireProtocol::Responses, "https://api.openai.com/v1/responses"),
+        (
+            "fireworks",
+            WireProtocol::Anthropic,
+            "https://api.anthropic.com/v1/messages",
+        ),
+        (
+            "fireworks",
+            WireProtocol::Responses,
+            "https://api.openai.com/v1/responses",
+        ),
+        // Chat Completions on OpenAI's host does not accept Responses' field.
+        (
+            "openai",
+            WireProtocol::ChatCompletions,
+            "https://api.openai.com/v1/chat/completions",
+        ),
     ] {
         let journal = Arc::new(Observations::default());
         let transport = Transport::new(Bytes::from_static(
-            br#"{"id":"resp_1","usage":{"input_tokens":10,"output_tokens":5}}"#,
+            br#"{"id":"resp_1","usage":{"input_tokens":10,"output_tokens":5,"prompt_tokens":10,"completion_tokens":5}}"#,
         ));
         let client = MeteredHttpClient::new(transport.clone(), provider, protocol);
         let body = json!({"model":"model","max_tokens":50,"input":[]});

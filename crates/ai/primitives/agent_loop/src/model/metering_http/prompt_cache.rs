@@ -209,9 +209,9 @@ impl RequestShape {
         match changed {
             Some(section) => Some(section.section.into()),
             // The session dropped its last section(s).
-            None if current.len() < previous.len() => {
-                previous.get(current.len()).map(|section| section.section.into())
-            }
+            None if current.len() < previous.len() => previous
+                .get(current.len())
+                .map(|section| section.section.into()),
             None => None,
         }
     }
@@ -251,11 +251,17 @@ impl CacheProbe {
             .ok()
             .and_then(|mut calls| calls.get(&lineage).cloned());
         let span = tracing::Span::current();
-        span.set_str(attr::MACRO_PROMPT_HISTORY_HASH, hex(hash_all(&shape.history)));
+        span.set_str(
+            attr::MACRO_PROMPT_HISTORY_HASH,
+            hex(hash_all(&shape.history)),
+        );
         if let Some(previous) = &previous
             && let Some(prefix) = shape.history.get(..previous.shape.history.len())
         {
-            span.set_str(attr::MACRO_PROMPT_HISTORY_PREFIX_HASH, hex(hash_all(prefix)));
+            span.set_str(
+                attr::MACRO_PROMPT_HISTORY_PREFIX_HASH,
+                hex(hash_all(prefix)),
+            );
         }
         Self {
             lineage,
@@ -402,7 +408,11 @@ pub(super) fn provider_cache_miss(
     let word = match protocol {
         // `diagnostics: null` means nothing diverged; a null reason means
         // the comparison had not finished.
-        WireProtocol::Anthropic => match response.get("diagnostics")?.as_object()?.get("cache_miss_reason") {
+        WireProtocol::Anthropic => match response
+            .get("diagnostics")?
+            .as_object()?
+            .get("cache_miss_reason")
+        {
             Some(Value::Object(reason)) => reason.get("type")?.as_str()?,
             Some(Value::Null) => "pending",
             _ => return None,

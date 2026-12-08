@@ -1,9 +1,9 @@
 use super::*;
 use ai_usage_core::SYSTEM_USER_ID;
+use ai_usage_core::tracking::UsageTrackingService;
 use ai_usage_core::{
     DerivedCacheMiss, PromptCacheDiagnosis, PromptCacheOutcome, ProviderCacheMiss, ServiceTier,
 };
-use ai_usage_core::tracking::UsageTrackingService;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::sync::Arc;
 
@@ -81,7 +81,10 @@ async fn observations_are_idempotent_and_never_enter_financial_accounting(pool: 
                   prompt_cache_derived_reason, prompt_cache_changed_section
            FROM ai_usage_observation WHERE invocation_id = $1"#,
         request.invocation_id.as_uuid(),
-    ).fetch_one(&pool).await.unwrap();
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(row.service_tier.as_deref(), Some("priority"));
     assert_eq!(row.prompt_cache_outcome.as_deref(), Some("partial_miss"));
     assert_eq!(
