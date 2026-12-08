@@ -3,6 +3,7 @@ open	Opening a channel shows its latest messages in order; switching channels sh
 scroll-history	Scrolling back through a long history shows every message once, in order	SCROLL-01	
 scroll-to-bottom	Scroll to bottom is offered when scrolled up and returns to the latest message	SCROLL-02,NAV-06,KEY-09	
 scroll-live	A new message arrives in view at the end, and does not move a reader who is scrolled up	SCROLL-03,SCROLL-04	
+send-into-view	A message the person sends while reading older ones, or from a link far back, comes into view after the latest	SCROLL-05,SCROLL-06	
 message-links	A link to a message, a reply or a missing message opens the right place; Copy link gives such a link	NAV-01,NAV-02,NAV-03,NAV-04,NAV-07	
 read-forward	Reading forward from an old message reaches the latest with nothing missing or repeated	NAV-05	
 send	A message sent with Enter or the button shows once, in order, for both people, live and after reload	MSG-01,MSG-02,MSG-03,MSG-16	

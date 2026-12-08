@@ -139,3 +139,49 @@ test('SCROLL-04 scrolled up, a message from someone else does not move what is b
   await (await view.scrollDownUntilOffered()).click();
   await expect(view.message('arrives below the window')).toBeInViewport();
 });
+
+// If this fails, a message the person sends while reading older ones lands
+// below the window, with nothing on screen to show it was sent.
+test('SCROLL-05 scrolled up, a message the person sends comes into view', async ({
+  page,
+  ada,
+  people,
+}) => {
+  const channel = await ada.createChannel({ members: [people.ben] });
+  await ada.postAll(
+    channel.id,
+    Array.from({ length: 70 }, (_, index) => `filler ${index + 1}`)
+  );
+  const view = new ChannelView(page, channel.id);
+  await view.open();
+  await view.expectAtBottom();
+  await view.wheel(-3_000);
+  await expect(view.message('filler 70')).not.toBeInViewport();
+
+  await view.send('sent from up here');
+
+  await expect(view.message('sent from up here')).toBeInViewport();
+  await view.expectAtBottom();
+});
+
+// If this fails, a message the person sends from a link far back in the
+// history is sent out of sight, and the latest messages never load.
+test('SCROLL-06 opened far back at a link, a message the person sends comes into view after the latest', async ({
+  page,
+  ada,
+  people,
+}) => {
+  const channel = await ada.createChannel({ members: [people.ben] });
+  const sent = await ada.postAll(
+    channel.id,
+    Array.from({ length: 120 }, (_, index) => `filler ${index + 1}`)
+  );
+  const view = new ChannelView(page, channel.id);
+  await view.open({ messageId: sent[2].id });
+  await expect(view.message('filler 3')).toBeInViewport();
+
+  await view.send('sent from far back');
+
+  await expect(view.message('sent from far back')).toBeInViewport();
+  await view.expectEndsWith(['filler 120', 'sent from far back']);
+});
