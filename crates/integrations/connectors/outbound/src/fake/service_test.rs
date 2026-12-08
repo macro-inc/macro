@@ -10,12 +10,13 @@ use mcp_toolset::McpServer;
 use std::sync::Arc;
 
 use crate::fake::source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
-use crate::fake::{FakeConnection, FakeConnectors, FakeOverlays};
+use crate::fake::{FakeConnectV2Flag, FakeConnection, FakeConnectors, FakeOverlays};
 use ai_toolset::ToolSet;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 type Connectors = connectors_core::service::Connectors<crate::mcp_runtime::RmcpRuntime>;
+mod connect_v2;
 mod remove_all;
 
 const STRIPE_SERVER: &str = "https://mcp.stripe.com";
@@ -41,9 +42,12 @@ fn server_key(url: &str) -> ConnectorKey {
 }
 
 /// Every source over one table, with the catalog the tests share:
-/// Pipedream lists Notion, Linear, Granola and Asana; Stripe is overlaid.
+/// Pipedream lists Notion, Linear, Granola and Asana; Stripe is overlaid;
+/// the connector serves Linear (with an API), Slack and Stripe.
 struct World {
     store: SharedStore,
+    /// Users on the `connect-v2` flag, or whose flag read fails.
+    flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
     /// Sources whose listing fails.
     down: Vec<SourceKind>,
     /// Sources that fail to remove a connection.
@@ -54,6 +58,7 @@ impl World {
     fn new() -> Self {
         Self {
             store: Arc::new(Mutex::new(FakeStore::default())),
+            flags: HashMap::new(),
             down: Vec::new(),
             removal_down: Vec::new(),
         }
@@ -61,6 +66,17 @@ impl World {
 
     fn holding(self, row: FakeRow) -> Self {
         lock(&self.store).rows.push(row);
+        self
+    }
+
+    fn flagged(mut self, user: &MacroUserIdStr<'static>) -> Self {
+        self.flags.insert(user.clone(), Ok(true));
+        self
+    }
+
+    fn flag_failing(mut self, user: &MacroUserIdStr<'static>) -> Self {
+        self.flags
+            .insert(user.clone(), Err("the flag service is down".to_owned()));
         self
     }
 
@@ -87,6 +103,11 @@ impl World {
             SourceKind::GithubLink => {
                 HashMap::from([(ConnectorId::github(), Surfaces::new(true, false))])
             }
+            SourceKind::ConnectV2 => HashMap::from([
+                (app("linear"), Surfaces::new(true, true)),
+                (app("slack"), Surfaces::new(true, false)),
+                (app("stripe"), Surfaces::new(true, false)),
+            ]),
             SourceKind::Native => HashMap::new(),
         };
 
@@ -103,6 +124,7 @@ impl World {
             SourceKind::Native,
             SourceKind::GithubLink,
             SourceKind::Pipedream,
+            SourceKind::ConnectV2,
         ]
         .into_iter()
         .map(|kind| -> Arc<dyn Source<McpServer>> {
@@ -124,6 +146,7 @@ impl World {
         Connectors::new(
             sources,
             Some(Arc::new(self.source(SourceKind::Native))),
+            FakeConnectV2Flag(self.flags.clone()),
             FakeOverlays(Self::overlays()),
         )
     }
@@ -224,7 +247,7 @@ impl Source<McpServer> for Down {
 }
 
 fn row(source: SourceKind, key: ConnectorKey) -> FakeRow {
-    let api = matches!(source, SourceKind::Pipedream);
+    let api = matches!(source, SourceKind::Pipedream | SourceKind::ConnectV2);
     FakeRow::new(user(), source, key, api)
 }
 
