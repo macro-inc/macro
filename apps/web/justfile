@@ -259,6 +259,11 @@ test-i18n-browser *ARGS:
 test-database-browser *ARGS:
     env -u LD_LIBRARY_PATH bunx playwright test --config tests/ui/database/playwright.config.ts {{ARGS}}
 
+# Comment cards beside marked text, and the narrow message header and action
+# menu they render, in Chromium. Same LD_LIBRARY_PATH caveat as above.
+test-comments-browser *ARGS:
+    env -u LD_LIBRARY_PATH bunx playwright test --config tests/ui/comments/playwright.config.ts {{ARGS}}
+
 # The presentation editor over the real pptx engine wasm and corpus decks, and
 # its collaboration over the sync Worker in Miniflare, in Chromium. Builds the
 # engine and the Worker first when their sources changed. Same LD_LIBRARY_PATH

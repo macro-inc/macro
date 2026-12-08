@@ -11,7 +11,7 @@ test.beforeEach(async ({ page, baseURL, hasTouch }) => {
 });
 
 test('hover links each comment card to its marked text', async ({ page }) => {
-  await page.goto('/src/features/block-md/comments/browser-test/hover.html');
+  await page.goto('/tests/ui/comments/hover.html');
   const editor = page.getByRole('textbox', { name: 'Document' });
   const firstMark = editor
     .locator('mark')
@@ -57,9 +57,7 @@ test('hover links each comment card to its marked text', async ({ page }) => {
 test('disabled comment hover ignores editor and card pointer events', async ({
   page,
 }) => {
-  await page.goto(
-    '/src/features/block-md/comments/browser-test/hover.html?disabled'
-  );
+  await page.goto('/tests/ui/comments/hover.html?disabled');
   const mark = page
     .locator('mark')
     .filter({ hasText: 'First commented range' });
@@ -82,9 +80,7 @@ async function visibleBox(locator: Locator) {
 
 async function hoverHeader(page: Page, id: string) {
   await page.clock.setFixedTime(new Date('2026-06-01T12:00:00Z'));
-  await page.goto(
-    '/src/features/block-md/comments/browser-test/hover-toolbar.html'
-  );
+  await page.goto('/tests/ui/comments/hover-toolbar.html');
   const message = page.locator(`[data-message-id="${id}"]`);
   const header = message.locator('[data-message-slot="header"]');
   const toolbar = message.getByRole('toolbar', { name: 'Message actions' });

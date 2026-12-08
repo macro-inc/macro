@@ -1,4 +1,6 @@
 import '@app/index.css';
+import { createCommentHover } from '@block-md/comments/commentHover';
+import type { MarkStore } from '@block-md/comments/commentType';
 import { commentPlugin } from '@core/component/LexicalMarkdown/plugins/comments/commentPlugin';
 import { theme } from '@core/component/LexicalMarkdown/theme';
 import { $createCommentNode, CommentNode } from '@macro-inc/lexical-core';
@@ -11,8 +13,6 @@ import {
 import { For, onCleanup, onMount } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { render } from 'solid-js/web';
-import { createCommentHover } from '../commentHover';
-import type { MarkStore } from '../commentType';
 
 function Fixture() {
   const enabled = !new URLSearchParams(location.search).has('disabled');

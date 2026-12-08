@@ -115,6 +115,11 @@ jobs:
               - 'apps/web/tests/ui/database/**'
               - 'apps/web/src/features/database/**'
               - 'apps/web/src/components/gantt/**'
+            comments_changed:
+              - 'apps/web/tests/ui/comments/**'
+              - 'apps/web/src/features/block-md/comments/**'
+              - 'apps/web/src/lib/core/comments/**'
+              - 'apps/web/src/features/channel/Message/**'
             pptx_changed:
               - 'apps/web/tests/engines/pptx/**'
               - 'apps/web/scripts/sandboxed-frame-bundle.ts'

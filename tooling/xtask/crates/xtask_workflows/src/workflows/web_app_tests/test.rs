@@ -66,6 +66,7 @@ fn suites_run_over_the_changes_since_the_last_pass() {
         "should_run",
         "i18n_changed",
         "database_grid_changed",
+        "comments_changed",
         "pptx_changed",
     ] {
         let expected = format!(
@@ -204,6 +205,7 @@ fn browser_suites_build_the_wasm_they_load_first() {
         "just test-signup-browser",
         "just test-i18n-browser",
         "just test-database-browser",
+        "just test-comments-browser",
     ] {
         let at = browser
             .find(suite)

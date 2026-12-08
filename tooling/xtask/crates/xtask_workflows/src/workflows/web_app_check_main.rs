@@ -71,6 +71,8 @@ pub(crate) struct PathCheckOutputs {
     pub(crate) i18n_changed: JobOutput<Flag>,
     /// Whether the database grid browser tests' surfaces changed.
     pub(crate) database_grid_changed: JobOutput<Flag>,
+    /// Whether the comment card browser tests' surfaces changed.
+    pub(crate) comments_changed: JobOutput<Flag>,
     /// Whether the presentation editor browser tests' inputs changed.
     pub(crate) pptx_changed: JobOutput<Flag>,
 }
@@ -83,6 +85,7 @@ pub(crate) const PATH_CHECK: JobHandle<PathCheckOutputs> = JobHandle::new(
         static_should_run: JobOutput::new("path-check", "static_should_run"),
         i18n_changed: JobOutput::new("path-check", "i18n_changed"),
         database_grid_changed: JobOutput::new("path-check", "database_grid_changed"),
+        comments_changed: JobOutput::new("path-check", "comments_changed"),
         pptx_changed: JobOutput::new("path-check", "pptx_changed"),
     },
 );
@@ -107,6 +110,8 @@ pub(crate) struct FilterOutputs {
     pub(crate) i18n_changed: StepOutput<Flag>,
     /// The `database_grid_changed` filter's match.
     pub(crate) database_grid_changed: StepOutput<Flag>,
+    /// The `comments_changed` filter's match.
+    pub(crate) comments_changed: StepOutput<Flag>,
     /// The `pptx_changed` filter's match.
     pub(crate) pptx_changed: StepOutput<Flag>,
     /// The `suite_changed` filter's match: against a base commit only, the
@@ -123,6 +128,7 @@ pub(crate) const FILTER: StepHandle<FilterOutputs> = StepHandle::new(
         codegen_inputs: StepOutput::new("filter", "codegen_inputs"),
         i18n_changed: StepOutput::new("filter", "i18n_changed"),
         database_grid_changed: StepOutput::new("filter", "database_grid_changed"),
+        comments_changed: StepOutput::new("filter", "comments_changed"),
         pptx_changed: StepOutput::new("filter", "pptx_changed"),
         suite_changed: StepOutput::new("filter", "suite_changed"),
     },
@@ -523,6 +529,7 @@ pub(crate) fn browser() -> Job {
         .add_step(run_signup_browser_tests())
         .add_step(run_i18n_browser_tests())
         .add_step(run_database_browser_tests())
+        .add_step(run_comments_browser_tests())
         .add_step(steps::teardown_nix())
 }
 
@@ -662,6 +669,8 @@ pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
     // browser tests render: translations, the menu primitives, and settings
     // navigation. `database_grid_changed` covers the database browser
     // tests: the grid, and the timeline with the Gantt it draws.
+    // `comments_changed` covers the comment card browser tests: the markdown
+    // comment margin and the message row its cards render.
     // `pptx_changed` covers
     // the presentation editor suite: the editor, the engine wasm crate and its
     // web wrapper, the sync Worker (with the crates it compiles) and the
@@ -669,7 +678,7 @@ pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
     // the lockfiles and toolchain both builds read. Shared UI it renders is
     // left to the nightly run, which runs every suite.
     let filters = format!(
-        "should_run:\n{artifact_paths}{also_checked}static_should_run:\n{static_paths}{also_checked}codegen_inputs:\n  - 'apps/web/scripts/generate-api-schema.ts'\n  - 'apps/web/scripts/services.ts'\n  - 'packages/sdk/**'\n  - 'apps/docs/**'\n  - '.github/actions/setup-reqs-web/**'\ni18n_changed:\n  - 'apps/web/tests/ui/i18n/**'\n  - 'apps/web/src/lib/i18n/**'\n  - 'apps/web/src/lib/core/component/ContextMenu.tsx'\n  - 'apps/web/src/lib/core/constant/settingsTabsConfig.tsx'\n  - 'apps/web/src/components/ui/components/Dropdown.tsx'\n  - 'apps/web/src/features/settings/**'\ndatabase_grid_changed:\n  - 'apps/web/tests/ui/database/**'\n  - 'apps/web/src/features/database/**'\n  - 'apps/web/src/components/gantt/**'\n{PPTX_PATHS}"
+        "should_run:\n{artifact_paths}{also_checked}static_should_run:\n{static_paths}{also_checked}codegen_inputs:\n  - 'apps/web/scripts/generate-api-schema.ts'\n  - 'apps/web/scripts/services.ts'\n  - 'packages/sdk/**'\n  - 'apps/docs/**'\n  - '.github/actions/setup-reqs-web/**'\ni18n_changed:\n  - 'apps/web/tests/ui/i18n/**'\n  - 'apps/web/src/lib/i18n/**'\n  - 'apps/web/src/lib/core/component/ContextMenu.tsx'\n  - 'apps/web/src/lib/core/constant/settingsTabsConfig.tsx'\n  - 'apps/web/src/components/ui/components/Dropdown.tsx'\n  - 'apps/web/src/features/settings/**'\ndatabase_grid_changed:\n  - 'apps/web/tests/ui/database/**'\n  - 'apps/web/src/features/database/**'\n  - 'apps/web/src/components/gantt/**'\ncomments_changed:\n  - 'apps/web/tests/ui/comments/**'\n  - 'apps/web/src/features/block-md/comments/**'\n  - 'apps/web/src/lib/core/comments/**'\n  - 'apps/web/src/features/channel/Message/**'\n{PPTX_PATHS}"
     );
     // Two commits: the filter diffs their trees. A change to how the suites
     // run (the workflows `Main Tests` calls, their generator, an action they
@@ -939,6 +948,17 @@ fn run_database_browser_tests() -> Step<Run> {
         .run("bunx playwright install-deps chromium\njust test-database-browser")
         .if_condition(after_the_browser_setup(
             PATH_CHECK.outputs.database_grid_changed.read().is_set(),
+        ))
+        .working_directory(xtask_paths::repo_dir!("apps/web"))
+}
+
+/// Comment cards beside marked text, and the narrow message header and action
+/// menu they render, in Chromium. Only when those surfaces change.
+fn run_comments_browser_tests() -> Step<Run> {
+    Step::new("Comment Browser Tests")
+        .run("just test-comments-browser")
+        .if_condition(after_the_browser_setup(
+            PATH_CHECK.outputs.comments_changed.read().is_set(),
         ))
         .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
