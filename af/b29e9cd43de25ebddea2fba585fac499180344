@@ -1,0 +1,31 @@
+apps/web/src/features/settings/connections/leftover-row.tsx
+  s_b67fb86bf2d2be::t_e4e98e911e8982 203
+crates/integrations/connectors/core/src/resolve.rs
+  s_1150ed274e46ed::t_0023d6978f0fe5 244
+crates/integrations/connectors/outbound/src/connector/connection.rs
+  s_1150ed274e46ed::t_563c797a9bc1e4 104-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "afb29e9cd43de25ebddea2fba585fac499180344",
+  "prompts": {},
+  "sessions": {
+    "s_1150ed274e46ed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e65a53fb-143f-4cc6-8ed1-54e64aa7de51",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b67fb86bf2d2be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b33a8ad-2224-4df7-84ef-cc3b60f6acec",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
