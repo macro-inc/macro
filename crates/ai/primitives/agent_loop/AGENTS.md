@@ -46,5 +46,4 @@ Add or change models with the `upgrade-model` skill; pricing is in `ai_usage`.
   feedback, at most `MAX_TEXT_TOOL_CALL_RETRIES` times a run
   (`src/text_tool_call.rs`); the stream holds such lines back. Gemini replay
   counts prompts past the saved history (that feedback) as the current turn.
-- `complete_with_params` meters native one-shot Gemini calls through admission;
-  keep HTTP attempts billable and request content out of spans.
+- `complete_with_params` meters like `complete`; keep request content out of spans.
