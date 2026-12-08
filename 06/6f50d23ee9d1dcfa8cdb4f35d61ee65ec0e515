@@ -1,0 +1,81 @@
+apps/docs/product/booking-links.mdx
+  s_ec78ebbeaf507a::t_d873639d7be76c 13
+apps/web/src/components/entity-detail/DocumentTitleHoverCard.tsx
+  s_ec78ebbeaf507a::t_bc80d9bdf9c9d7 3,50-51,53-54,57
+apps/web/src/features/block-form/components/builder/booking-card.tsx
+  s_ec78ebbeaf507a::t_b0f5d051e9c4a3 1-2,109-112,235-239
+apps/web/src/features/block-form/components/builder/booking-link-dialog.tsx
+  s_ec78ebbeaf507a::t_dbd1a370187937 1-2,66-70
+apps/web/src/features/entity/owner/owner-display.tsx
+  s_ec78ebbeaf507a::t_6106a94a1e5e19 10,41,51-57,79,95,110,122,133,150,160,172,183,195,212,221,230,253-254,271,282,293,302
+apps/web/src/features/scheduling/components/booking-card.tsx
+  s_ec78ebbeaf507a::t_cb171b0bc7d7a7 1,11,361
+apps/web/src/features/scheduling/components/booking-picker.tsx
+  s_ec78ebbeaf507a::t_dda8997b2d1767 1-2,239
+apps/web/src/features/scheduling/components/booking-value-slider.tsx
+  s_ec78ebbeaf507a::t_192a5318fa3eb3 23-27,72-73,77-78,80,82-85,131,198
+apps/web/src/features/scheduling/components/event-editor.tsx
+  s_ec78ebbeaf507a::t_23518fddb2409e 1-2,421-423
+apps/web/src/features/scheduling/components/event-review.tsx
+  s_ec78ebbeaf507a::t_6ac3372273a604 1-2,165
+apps/web/src/features/scheduling/components/event-types-panel.tsx
+  s_ec78ebbeaf507a::t_fe4851c3701005 2,12,209,366-369,436,449
+apps/web/src/features/scheduling/components/insights-panel.tsx
+  s_ec78ebbeaf507a::t_e214136a22edfc 310,395,469,642,649
+apps/web/src/features/scheduling/components/public-booking-profile.tsx
+  s_ec78ebbeaf507a::t_3cd87e5311e154 1-2,67
+apps/web/src/features/scheduling/core/types.ts
+  s_ec78ebbeaf507a::t_358c8d9ff017f8 356,364-367,387
+apps/web/src/features/scheduling/views/bookings-view.tsx
+  s_ec78ebbeaf507a::t_cc9e80d4c28f92 96
+apps/web/src/features/scheduling/views/owner-settings-section.tsx
+  s_ec78ebbeaf507a::t_3462961f48026a 315
+apps/web/src/lib/core/component/AI/component/tool/BookingLinks.tsx
+  s_ec78ebbeaf507a::t_4816cc321e20ac 2-3,40-44
+apps/web/src/lib/core/component/DocumentPreview.tsx
+  s_ec78ebbeaf507a::t_3e0324b0dd8d51 108-109,1048-1054,1099,1103-1107,1109,1112
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentCard.tsx
+  s_ec78ebbeaf507a::t_1abe976d50ebbd 13,122,597-599,645,648
+apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/components/MentionsMenuItem.tsx
+  s_ec78ebbeaf507a::t_f0423393029855 2,8,67
+apps/web/src/lib/core/component/PreviewAuthorName.tsx
+  s_ec78ebbeaf507a::t_7490d5749db51a 1-103
+apps/web/src/lib/core/component/preview-author.test.ts
+  s_ec78ebbeaf507a::t_fff5f041b81c27 1-277
+apps/web/src/lib/core/component/preview-author.ts
+  s_ec78ebbeaf507a::t_78abef27cd9483 1-169
+apps/web/src/lib/core/util/duration.test.ts
+  s_ec78ebbeaf507a::t_42161f6a16d835 1-24
+apps/web/src/lib/core/util/duration.ts
+  s_ec78ebbeaf507a::t_7fafea80386531 11-38
+apps/web/src/lib/i18n/locales/en/common.ts
+  s_ec78ebbeaf507a::t_f9c3a03d963907 93-96
+apps/web/src/lib/queries/bots/profiles.test.ts
+  s_ec78ebbeaf507a::t_ab0833441f036c 12-13,140-170
+apps/web/src/lib/queries/bots/profiles.ts
+  s_ec78ebbeaf507a::t_7db4b3c42edf16 116-128,138,141-142,144
+docs/agent-guide/calendar.md
+  s_ec78ebbeaf507a::t_a01ab29c63cc9f 2066,2070-2071,2200-2201,2260-2261,2271-2272,2298,2303
+postmortems/2026/2026-12-04-pr13737-say-booking-link-instead-of-event-type.md
+  s_ec78ebbeaf507a::t_a4c6c60d6b4992 1-47
+postmortems/2026/2026-12-04-pr13744-write-a-booking-links-duration-one-way-everywhere.md
+  s_ec78ebbeaf507a::t_0b200a080c766f 1-80
+postmortems/2026/2026-12-07-pr14541-resolve-bot-names-in-mention-previews-and-owner-hover-cards.md
+  s_ec78ebbeaf507a::t_fbfaffa1e1f11e 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "066f50d23ee9d1dcfa8cdb4f35d61ee65ec0e515",
+  "prompts": {},
+  "sessions": {
+    "s_ec78ebbeaf507a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58ef3185-f8df-419f-bfdf-d1df8ef992ac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
