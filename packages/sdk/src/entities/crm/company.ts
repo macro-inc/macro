@@ -94,10 +94,10 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   /** The company's display description, if any. */
   readonly description = this.field('description');
 
-  /** The effective custom or automatic company logo URL, if available. */
+  /** Effective logo URL, if available. */
   readonly logoUrl = this.field('iconUrl');
 
-  /** The uploaded override, absent when using the automatic domain logo. */
+  /** Uploaded override; undefined for automatic. */
   readonly customLogo = this.mappedField('customLogoFileId', (id) =>
     id ? StaticImage.byId(this.client, id) : undefined,
   );
@@ -225,8 +225,10 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
+   * Set the logo.
+   *
    * Use a PNG, JPEG, GIF or WebP uploaded by you with macro.images.upload().
-   * The custom image replaces the automatic domain logo for the whole team.
+   * Replaces the automatic domain logo for the whole team.
    * @write
    * @idempotent
    */
@@ -254,8 +256,10 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * Copy a public PNG, JPEG, GIF or WebP image (at most 2 MiB) into Macro and use it as this company's logo.
-   * Available in MCP and code mode; the server fetches the image, so no local file access is needed.
+   * Import a logo.
+   *
+   * Copies a PNG, JPEG, GIF or WebP (at most 2 MiB) into Macro.
+   * Available in MCP and code mode without local file access.
    * @write
    * @openworld
    */
@@ -268,7 +272,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
     );
   }
 
-  /** Restore the automatic logo resolved from the company's primary domain.
+  /** Use the domain logo.
    * @write
    * @idempotent
    */

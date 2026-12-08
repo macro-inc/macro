@@ -20,9 +20,9 @@ import { useUserId } from '@core/context/user';
 import { useProfilePictureUrl } from '@core/signal/profilePicture';
 import { emailToMacroId, getInitialsFromName } from '@core/user';
 import { idToEmail } from '@core/user/util';
+import { openFilePicker } from '@core/util/filePicker';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazy } from '@core/util/lazy';
-import { openFilePicker } from '@core/util/upload';
 import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import type { EntityData } from '@entity';
 import { useAllProperties } from '@property/editor/hooks/useAllProperties';
@@ -37,6 +37,7 @@ import {
   useIsTeamAdmin,
 } from '@queries/team/teams';
 import { patchTeamCrmSettings } from '@service-auth/crm';
+import { waitForStaticFileUpload } from '@service-static-files/wait-for-upload';
 import { storageServiceClient } from '@service-storage/client';
 import {
   crmAccessAuthority,
@@ -475,7 +476,13 @@ export function createAppCrmContext(): CrmContext {
     createCompanyImporter: () => createCompanyImporter(deps),
     createContact: (...args) => useCreateContactMutation(deps, ...args),
     renameCompany: (...args) => useSetCompanyNameMutation(deps, ...args),
-    changeCompanyLogo: () => useSetCompanyLogoMutation(deps),
+    changeCompanyLogo: () =>
+      useSetCompanyLogoMutation(deps, async (file) => {
+        const { createStaticFile } = await import('@core/util/create');
+        const fileId = await createStaticFile(file);
+        await waitForStaticFileUpload(fileId);
+        return fileId;
+      }),
     chooseCompanyLogo: (onChoose) =>
       openFilePicker(
         {

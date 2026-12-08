@@ -1,6 +1,6 @@
 import { staticFileSizedEndpoint } from '@core/constant/servers';
 import { throwOnErr } from '@core/util/result';
-import { waitForStaticFileUpload } from '@service-static-files/client';
+import { waitForStaticFileUpload } from '@service-static-files/wait-for-upload';
 import { storageServiceClient } from '@service-storage/client';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createSignal, onCleanup } from 'solid-js';
