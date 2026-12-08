@@ -17,6 +17,25 @@ export type EmailPrivacy = {
 export type MailboxDomainConflict = 'company' | 'personal_provider';
 
 export type EmailBlockScope = 'team' | 'personal';
+
+/** Splits blocked domains into regular entries and those tied to archived companies. */
+export function partitionBlockedDomains(
+  domains: readonly string[],
+  archivedTeamDomains: Record<string, string> | undefined,
+  includeArchived: boolean
+): { regular: string[]; archived: string[] } {
+  const regular: string[] = [];
+  const archived: string[] = [];
+  for (const domain of domains) {
+    if (includeArchived && archivedTeamDomains?.[domain]) {
+      archived.push(domain);
+    } else {
+      regular.push(domain);
+    }
+  }
+  return { regular, archived };
+}
+
 export type EmailConsent = Pick<
   EmailPrivacy,
   'enabled' | 'mailboxEmail' | 'mailboxLinkId'

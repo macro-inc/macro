@@ -1034,8 +1034,14 @@ place without a reload, the row shows it with sharing still off until the
 member opts in.
 
 When selective contribution is enabled, the contribution row holds **Change**
-and, while sharing, **Stop sharing my emails**, and **Sharing rules** sits below
-**Your email contribution** and above the blocked domains and excluded threads. **Edit JSON**,
+and, while sharing, **Stop sharing my emails**. **Change** opens **Change email
+sharing**, which lists **Selected by rules**, **All eligible email**, and
+**Sharing off**, marks the option in use **Current** without an action button,
+and keeps **Review and opt in** reachable only when switching to all eligible
+email. **Sharing rules** sits below **Your email contribution** and above the
+blocked domains and excluded threads only while sharing is selected by rules;
+in all-mail and off modes it is hidden, and **History** appears in **Your email
+contribution** when history exists (or failed to load). **Edit JSON**,
 **Preview counts**, and **History** open separate settings pages, including inside
 the phone settings sheet. Opening these pages never initializes consent.
 **Save and share** validates the JSON first and shows server validation problems,
@@ -1057,9 +1063,9 @@ rules/history and withdraw with the single **Stop sharing my emails** action.
 
 Any member can add a team domain; only team admins/owners can remove one, and
 only they see **Remove** on **Blocked domains** rows. A long domain wraps beside
-**Remove** instead of pushing it onto its own line. Archiving a company lists
-its domains there until it is restored. Admins see that the row's company is
-archived and get **Open company** (where **Restore** is) instead of **Remove**;
+**Remove** instead of pushing it onto its own line. Archiving a company lists its domains there until it is restored. For admins,
+archived companies' domains are grouped under one note above those rows and get
+**Open company** (where **Restore** is) instead of **Remove**;
 shift-click opens it in a new split, and a company already open in another split
 is brought to the front instead. Members, who can't see
 archived companies, get a plain row. A remove refused because the company was

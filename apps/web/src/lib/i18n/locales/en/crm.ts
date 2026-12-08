@@ -18,7 +18,6 @@ export default {
   policyRules: 'Sharing rules',
   policyEdit: 'Edit JSON',
   policySetup: 'Set up rules',
-  policyChoose: 'Choose which email to share',
   policyChoices: 'Use threads, people, addresses, domains or companies.',
   policySelected: 'Primary mailbox · Selected by rules',
   policyAll: 'Primary mailbox · All eligible mail',
@@ -150,6 +149,7 @@ export default {
     'Use schema_version: 1 and an include array. An empty array selects nothing. Rules use any-match logic; exclusions always win.',
   policyModeTitle: 'Change email sharing',
   policyModeDescription: 'Choose what your primary mailbox contributes.',
+  policyModeCurrent: 'Current',
   policyModeSelected: 'Selected by rules',
   policyModeAll: 'All eligible email',
   policyModeAllDescription:
@@ -372,8 +372,8 @@ export default {
   privacyNoDomains: 'No domains blocked.',
   privacyRemove: 'Remove',
   privacyRemoveDomain: 'Remove {{domain}}',
-  privacyArchivedCompanyDomain:
-    'Its company is archived. Restore the company first to remove this domain.',
+  privacyArchivedCompanyDomainsNote:
+    'Archived companies — restore a company to remove its domain.',
   privacyOpenArchivedCompany: 'Open company',
   privacyOpenArchivedCompanyLabel: 'Open the archived company for {{domain}}',
   privacyArchivedCompanyConflict:
