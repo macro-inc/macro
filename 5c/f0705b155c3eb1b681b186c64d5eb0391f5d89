@@ -1,0 +1,77 @@
+crates/ai/cloud_agents/cursor_cloud_agents/core/fixtures/real/search_tools.sse
+  s_2eb10c32d391bb::t_fcce1c455832cc 707
+crates/ai/cloud_agents/bots/inbound/src/toolset/types.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 123
+  s_2eb10c32d391bb::t_3cb29bc620b83f 127
+crates/importers/import_clickup/SPEC.md
+  s_2eb10c32d391bb::t_fcce1c455832cc 10-11
+crates/ai/sessions/agent_harness/core/src/model.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 416
+crates/importers/README.md
+  s_2eb10c32d391bb::t_fcce1c455832cc 36
+  s_2eb10c32d391bb::t_3cb29bc620b83f 5-7
+crates/ai/cloud_agents/bots/core/src/models.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 250,295
+  s_2eb10c32d391bb::t_3cb29bc620b83f 301
+crates/ai/cloud_agents/cursor_cloud_agents/core/fixtures/real/list_and_delete.sse
+  s_2eb10c32d391bb::t_fcce1c455832cc 654
+crates/importers/import/outbound/src/mcp_slack_source/fixtures/tools_list.json
+  s_2eb10c32d391bb::t_fcce1c455832cc 5,18,31
+crates/importers/import_notion/outbound/src/connected/test.rs
+  s_2eb10c32d391bb::t_9401c345cd0884 134
+  s_2eb10c32d391bb::t_fcce1c455832cc 136
+crates/importers/import_attio/outbound/src/client.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 1
+crates/importers/import_notion/outbound/AGENTS.md
+  s_2eb10c32d391bb::t_3cb29bc620b83f 12-13
+crates/ai/cloud_agents/bots/outbound/src/pg_bots_repo/tests.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 865
+crates/importers/import/core/src/service/drive_workspace.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 49
+crates/importers/import_asana/AGENTS.md
+  s_2eb10c32d391bb::t_fcce1c455832cc 3,15
+crates/importers/import_attio/outbound/src/client/test/connection.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 222
+crates/ai/cloud_agents/bots/inbound/src/toolset/configure_agent.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 114
+services/agent_harness_service/src/code_mode/connected_apps/test.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 102
+crates/importers/import_notion/outbound/src/connected.rs
+  s_2eb10c32d391bb::t_7763bb605de6fd 115
+crates/ai/sessions/agent_session/core/src/model.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 164
+crates/importers/import_clickup/AGENTS.md
+  s_2eb10c32d391bb::t_fcce1c455832cc 4
+crates/ai/code_mode/system_skills/src/configure_agent.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 34
+crates/ai/cloud_agents/bots/core/src/ports.rs
+  s_2eb10c32d391bb::t_3cb29bc620b83f 477-479
+crates/ai/code_mode/agent_code_mode/core/src/connected_apps.rs
+  s_2eb10c32d391bb::t_fd75f14475e4f0 31
+crates/ai/sessions/agent_harness/inbound/src/app_connections.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 38
+crates/ai/cloud_agents/bots/core/src/service.rs
+  s_2eb10c32d391bb::t_ce4626a1bf1033 34,84
+  s_2eb10c32d391bb::t_fcce1c455832cc 45,73,1091
+crates/ai/routines/routines/core/src/lib.rs
+  s_2eb10c32d391bb::t_fcce1c455832cc 206
+  s_2eb10c32d391bb::t_3cb29bc620b83f 210
+crates/importers/AGENTS.md
+  s_2eb10c32d391bb::t_3cb29bc620b83f 3-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5cf0705b155c3eb1b681b186c64d5eb0391f5d89",
+  "prompts": {},
+  "sessions": {
+    "s_2eb10c32d391bb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255fe-bd0a-74f3-9972-a3f98066cdbd",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
