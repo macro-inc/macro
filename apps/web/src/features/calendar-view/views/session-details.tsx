@@ -33,12 +33,8 @@ export function SessionDetailsPopover(props: {
       <Popover.Portal>
         <Layer depth={3}>
           <Popover.Content
-            class="menu-surface portal-scope z-modal w-80 max-w-[calc(100vw-32px)] p-3 outline-none"
+            class="menu-surface portal-scope z-modal min-w-80 w-max max-w-[min(26rem,calc(100vw-32px))] p-3.5 outline-none"
             onInteractOutside={handleOpenEventOutsidePress}
-            onOpenAutoFocus={(event) => {
-              // As event details: keep the keyboard on the calendar's keys.
-              event.preventDefault();
-            }}
             onCloseAutoFocus={(event) => {
               const shouldRestoreFocus = !event.defaultPrevented;
               event.preventDefault();

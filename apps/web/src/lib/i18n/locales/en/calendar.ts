@@ -644,6 +644,16 @@ export default {
   taskOverdue: 'Overdue',
   // A Tasks list row's mark: the task has time planned on the calendar.
   taskPlanned: 'Planned',
+  // Clickable planned-time mark on a Tasks sidebar row.
+  editPlannedTime: 'Edit planned time: {{time}}',
+  // Inline planned-session time editor controls.
+  sessionEditDay: 'Planned day',
+  sessionStartTime: 'Planned start time',
+  sessionEndTime: 'Planned end time',
+  sessionDayLabel: 'Day',
+  sessionTimeLabel: 'Time',
+  sessionDurationLabel: 'Duration',
+  sessionOpenTask: 'Open',
   // Takes a planned block off the calendar.
   removeSession: 'Remove',
   // Logs a missed block's planned length in one press, as `Log 1h`.

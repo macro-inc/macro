@@ -1,3 +1,4 @@
+import { PROPERTY_OPTION_IDS } from '@property/identifiers';
 import { describe, expect, it } from 'vitest';
 import {
   blockSpans,
@@ -5,11 +6,22 @@ import {
   draggedTaskOf,
   droppedSessionSpan,
   isSessionBlockId,
+  nextPlannedSessionByTask,
   plannedTaskIds,
+  sessionBlockLayout,
   sessionOfBlockId,
+  sessionStatusTone,
+  sidebarPlannedLabel,
   taskDragEventData,
 } from './calendar-session';
 import { taskDueFlagId } from './calendar-task';
+import {
+  changeSessionDay,
+  changeSessionDuration,
+  changeSessionEnd,
+  changeSessionStart,
+  sameSessionSpan,
+} from './session-edit';
 
 const at = (date: number, hour: number, minute = 0) =>
   new Date(2026, 11, date, hour, minute);
@@ -154,5 +166,165 @@ describe('blockSpans', () => {
     const block = { start: at(8, 11), end: at(8, 12) };
     expect(blockSpans(block, at(8, 11).getTime())).toBe(true);
     expect(blockSpans(block, at(8, 12).getTime())).toBe(false);
+  });
+});
+
+describe('sessionBlockLayout', () => {
+  it('uses single-line at 15m, compact at 30m, and standard above 30m', () => {
+    expect(sessionBlockLayout(at(8, 11, 15), at(8, 11, 30))).toBe(
+      'single-line'
+    );
+    expect(sessionBlockLayout(at(8, 10, 0), at(8, 10, 30))).toBe('compact');
+    expect(sessionBlockLayout(at(8, 12, 0), at(8, 12, 45))).toBe('standard');
+    expect(sessionBlockLayout(at(8, 12, 0), at(8, 13, 0))).toBe('standard');
+  });
+});
+
+describe('sessionStatusTone', () => {
+  it('maps task status to its rail tone', () => {
+    expect(sessionStatusTone(undefined)).toBe('open');
+    expect(sessionStatusTone({ completed: false })).toBe('open');
+    expect(
+      sessionStatusTone({
+        completed: false,
+        statusId: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+      })
+    ).toBe('in-progress');
+    expect(
+      sessionStatusTone({
+        completed: false,
+        statusId: PROPERTY_OPTION_IDS.STATUS.IN_REVIEW,
+      })
+    ).toBe('in-review');
+    expect(sessionStatusTone({ completed: true })).toBe('completed');
+    expect(
+      sessionStatusTone({
+        completed: false,
+        statusId: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+      })
+    ).toBe('completed');
+  });
+});
+
+describe('nextPlannedSessionByTask & sidebarPlannedLabel', () => {
+  it('picks the earliest not-yet-ended session per task', () => {
+    const picked = nextPlannedSessionByTask(
+      [
+        {
+          id: 'ended',
+          taskId: 'task-a',
+          startsAt: at(8, 9).toISOString(),
+          endsAt: at(8, 10).toISOString(),
+        },
+        {
+          id: 'later',
+          taskId: 'task-a',
+          startsAt: at(10, 14).toISOString(),
+          endsAt: at(10, 15).toISOString(),
+        },
+        {
+          id: 'sooner',
+          taskId: 'task-a',
+          startsAt: at(8, 14).toISOString(),
+          endsAt: at(8, 15).toISOString(),
+        },
+        {
+          id: 'active',
+          taskId: 'task-b',
+          startsAt: at(8, 11, 30).toISOString(),
+          endsAt: at(8, 12, 30).toISOString(),
+        },
+      ],
+      NOW
+    );
+    expect(picked.get('task-a')?.id).toBe('sooner');
+    expect(picked.get('task-b')?.id).toBe('active');
+    expect(picked.size).toBe(2);
+  });
+
+  it('formats same-day planned time with clock time, coming week as weekday, and later as date', () => {
+    const formatTime = (date: Date) => `${date.getHours()}:00`;
+    expect(sidebarPlannedLabel(at(8, 14), NOW, 'en-US', formatTime)).toBe(
+      '14:00'
+    );
+    expect(sidebarPlannedLabel(at(10, 14), NOW, 'en-US', formatTime)).toBe(
+      'Thu'
+    );
+    expect(sidebarPlannedLabel(at(18, 14), NOW, 'en-US', formatTime)).toBe(
+      'Dec 18'
+    );
+    expect(
+      sidebarPlannedLabel(new Date(2027, 0, 5, 10), NOW, 'en-US', formatTime)
+    ).toBe('Jan 5, 2027');
+  });
+});
+
+describe('session-edit', () => {
+  it('moves to another day while preserving start clock time and duration', () => {
+    const next = changeSessionDay(
+      at(8, 12, 30),
+      at(8, 14, 0),
+      new Date(2026, 11, 11)
+    );
+    expect(next).toEqual({
+      start: at(11, 12, 30),
+      end: at(11, 14, 0),
+    });
+  });
+
+  it('shifts start time on the same day while preserving duration', () => {
+    const next = changeSessionStart(at(8, 12, 0), at(8, 13, 30), '15:15');
+    expect(next).toEqual({
+      start: at(8, 15, 15),
+      end: at(8, 16, 45),
+    });
+    expect(
+      changeSessionStart(at(8, 12, 0), at(8, 13, 0), 'invalid')
+    ).toBeUndefined();
+  });
+
+  it('updates end time and rolls into the next day when ending past midnight', () => {
+    expect(
+      changeSessionEnd(at(8, 12, 0), { value: '13:30', dayOffset: 0 })
+    ).toEqual({
+      start: at(8, 12, 0),
+      end: at(8, 13, 30),
+    });
+    expect(
+      changeSessionEnd(at(8, 23, 0), { value: '00:30', dayOffset: 1 })
+    ).toEqual({
+      start: at(8, 23, 0),
+      end: at(9, 0, 30),
+    });
+    expect(
+      changeSessionEnd(at(8, 23, 0), { value: '00:30', dayOffset: 0 })
+    ).toEqual({
+      start: at(8, 23, 0),
+      end: at(9, 0, 30),
+    });
+  });
+
+  it('updates duration in minutes and rejects non-positive durations', () => {
+    expect(changeSessionDuration(at(8, 12, 0), 45)).toEqual({
+      start: at(8, 12, 0),
+      end: at(8, 12, 45),
+    });
+    expect(changeSessionDuration(at(8, 12, 0), 0)).toBeUndefined();
+    expect(changeSessionDuration(at(8, 12, 0), -15)).toBeUndefined();
+  });
+
+  it('treats spans matching to the minute as equal', () => {
+    expect(
+      sameSessionSpan(
+        { start: new Date(2026, 11, 8, 12, 0, 10), end: at(8, 13, 0) },
+        { start: new Date(2026, 11, 8, 12, 0, 45), end: at(8, 13, 0) }
+      )
+    ).toBe(true);
+    expect(
+      sameSessionSpan(
+        { start: at(8, 12, 0), end: at(8, 13, 0) },
+        { start: at(8, 12, 0), end: at(8, 13, 15) }
+      )
+    ).toBe(false);
   });
 });

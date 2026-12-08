@@ -3,7 +3,6 @@ import type {
   CalendarGridTaskSessions,
 } from '@app/features/calendar/components/CalendarGrid';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
-import { SessionDetails } from '@app/features/calendar/components/sessions/SessionDetails';
 import {
   blockSpans,
   type CalendarSessionBlock,
@@ -12,6 +11,11 @@ import {
   sessionBoundaries,
   sessionOfBlockId,
 } from '@app/features/calendar/core/calendar-session';
+import {
+  type SessionEditField,
+  type SessionTimeSpan,
+  sameSessionSpan,
+} from '@app/features/calendar/core/session-edit';
 import {
   type CalendarTaskSurface,
   useCalendarTaskActions,
@@ -38,7 +42,7 @@ import {
 import type { TimeWriteResult } from '@app/features/time-tracking/queries/write-result';
 import { createTimerActions } from '@app/features/time-tracking/views/shared/timer-actions';
 import { t } from '@app/lib/i18n';
-import { usePending } from '@app/observability/flow';
+import { beginInteraction, usePending } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { differenceInMinutes } from 'date-fns';
@@ -197,6 +201,9 @@ export function CalendarSessions(props: {
     get blocks() {
       return blocks();
     },
+    get selectedBlockId() {
+      return selectedBlockId();
+    },
     get canPlan() {
       return !reads.failed();
     },
@@ -251,6 +258,41 @@ export function CalendarSessions(props: {
     closeDetails();
     taskActions.open(block.task, props.surface);
   };
+  const editTime = (
+    block: TaskBlock,
+    next: SessionTimeSpan,
+    field: SessionEditField
+  ) => {
+    const session = sessionOf(block.blockId);
+    if (!session || !props.isActive()) return;
+    if (sameSessionSpan({ start: block.start, end: block.end }, next)) return;
+    const interaction = beginInteraction('calendar.session.edit', {
+      attributes: {
+        'task.id': session.taskId,
+        'time.session.id': session.id,
+        'calendar.session.edit.surface': 'calendar.popover',
+        'calendar.session.edit.field': field,
+      },
+    });
+    const save = async () => {
+      try {
+        const result = await writes.move(
+          session,
+          next.start,
+          next.end,
+          'calendar.popover'
+        );
+        interaction.span.setAttr(
+          'calendar.session.edit.outcome',
+          result.isOk() ? result.value.kind : result.error.kind
+        );
+        if (result.isErr()) toast.failure(t('calendar.sessionSaveFailed'));
+      } finally {
+        interaction.end();
+      }
+    };
+    fireAndForget(save(), 'calendar.sessions.edit');
+  };
 
   return (
     <Show when={selectedBlockId()} keyed>
@@ -261,38 +303,44 @@ export function CalendarSessions(props: {
               anchor={() => selected()?.anchor}
               title={block().task?.title || t('calendar.untitledTask')}
               onClose={closeDetails}
-            >
-              <SessionDetails
-                block={block()}
-                when={formatEventScheduleInEnglish(
-                  {
-                    start: block().start.toISOString(),
-                    end: block().end.toISOString(),
-                    allDay: false,
-                  },
-                  props.timeFormat()
-                )}
-                timerSeconds={timesTask(block()) ? timer.seconds() : undefined}
-                timerDisabled={timer.busy() || timer.offline()}
-                startDisabled={
-                  timer.busy() || timer.offline() || timer.pending()
-                }
-                logLabel={
-                  block().kind === 'missed'
-                    ? t('calendar.logSession', {
-                        length: formatLength(
-                          differenceInMinutes(block().end, block().start)
-                        ),
-                      })
-                    : undefined
-                }
-                onOpenTask={() => openTask(block())}
-                onStartTimer={() => startTimer(block())}
-                onStopTimer={stopTimer}
-                onLog={() => log(block())}
-                onRemove={() => remove(block())}
-              />
-            </SessionDetailsOverlay>
+              block={block()}
+              when={formatEventScheduleInEnglish(
+                {
+                  start: block().start.toISOString(),
+                  end: block().end.toISOString(),
+                  allDay: false,
+                },
+                props.timeFormat()
+              )}
+              timeFormat={props.timeFormat()}
+              weekStartsOn={calendarView.displaySettings.weekStartsOn}
+              timerSeconds={timesTask(block()) ? timer.seconds() : undefined}
+              timerDisabled={timer.busy() || timer.offline()}
+              startDisabled={timer.busy() || timer.offline() || timer.pending()}
+              logLabel={
+                block().kind === 'missed'
+                  ? t('calendar.logSession', {
+                      length: formatLength(
+                        differenceInMinutes(block().end, block().start)
+                      ),
+                    })
+                  : undefined
+              }
+              canComplete={
+                block().task ? taskActions.canComplete(block().task!) : false
+              }
+              onComplete={() => {
+                const task = block().task;
+                if (task && props.isActive())
+                  taskActions.complete(task, props.surface);
+              }}
+              onOpenTask={() => openTask(block())}
+              onChangeTime={(next, field) => editTime(block(), next, field)}
+              onStartTimer={() => startTimer(block())}
+              onStopTimer={stopTimer}
+              onLog={() => log(block())}
+              onRemove={() => remove(block())}
+            />
           )}
         </Show>
       )}

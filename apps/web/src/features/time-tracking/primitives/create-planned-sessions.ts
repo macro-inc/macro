@@ -41,6 +41,7 @@ const NO_VIEWER: TimeWriteResult = err({
 export type PlannedSessionSurface =
   | 'calendar.drag'
   | 'calendar.popover'
+  | 'calendar.sidebar'
   | 'calendar.keyboard'
   | 'task.time'
   | 'timer.undo';

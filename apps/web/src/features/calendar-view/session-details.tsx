@@ -1,31 +1,34 @@
-import { isMobile } from '@core/mobile/isMobile';
-import { type JSX, Show } from 'solid-js';
+import {
+  SessionDetails,
+  type SessionDetailsProps,
+} from '@app/features/calendar/components/sessions/SessionDetails';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { Show } from 'solid-js';
 import { SessionDetailsSheet } from './views/mobile/session-details';
 import { SessionDetailsPopover } from './views/session-details';
 
-/** A block's details: a popover beside it, or a sheet on a phone. */
-export function SessionDetailsOverlay(props: {
-  anchor: () => HTMLElement | undefined;
-  title: string;
-  onClose: () => void;
-  children: JSX.Element;
-}) {
+/** A block's details and inline time editor: popover on desktop, bottom sheet on touch. */
+export function SessionDetailsOverlay(
+  props: SessionDetailsProps & {
+    anchor: () => HTMLElement | undefined;
+    title: string;
+    onClose: () => void;
+  }
+) {
   return (
     <Show
-      when={isMobile()}
+      when={isTouchDevice()}
       fallback={
         <SessionDetailsPopover
           anchor={props.anchor}
           title={props.title}
           onClose={props.onClose}
         >
-          {props.children}
+          <SessionDetails {...props} />
         </SessionDetailsPopover>
       }
     >
-      <SessionDetailsSheet title={props.title} onClose={props.onClose}>
-        {props.children}
-      </SessionDetailsSheet>
+      <SessionDetailsSheet {...props} />
     </Show>
   );
 }
