@@ -523,24 +523,25 @@ impl std::io::Write for LogBuffer {
     }
 }
 
-/// What `run` logs at INFO and above, with or without the entrypoint's model-output filter.
-async fn logs_of<T>(filtered: bool, run: impl Future<Output = T>) -> (T, String) {
+/// What `run` logs at INFO and above, with or without the entrypoint's `WithholdModelOutput`.
+async fn logs_of<T>(withhold: bool, run: impl Future<Output = T>) -> (T, String) {
     use tracing::instrument::WithSubscriber;
     use tracing_subscriber::{Layer, filter::LevelFilter, layer::SubscriberExt};
 
     let logs = LogBuffer::default();
     let writer = logs.clone();
-    let subscriber = tracing_subscriber::registry()
-        .with(tracing_subscriber::filter::filter_fn(move |metadata| {
-            !filtered || !macro_entrypoint::carries_model_output(metadata)
-        }))
-        .with(
-            tracing_subscriber::fmt::layer()
-                .with_writer(move || writer.clone())
-                .with_ansi(false)
-                .with_filter(LevelFilter::INFO),
-        );
-    let output = run.with_subscriber(subscriber).await;
+    let stack = tracing_subscriber::registry().with(
+        tracing_subscriber::fmt::layer()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .with_filter(LevelFilter::INFO),
+    );
+    let dispatch = if withhold {
+        tracing::Dispatch::new(macro_entrypoint::WithholdModelOutput::new(stack))
+    } else {
+        tracing::Dispatch::new(stack)
+    };
+    let output = run.with_subscriber(dispatch).await;
     let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
     (output, logs)
 }
@@ -564,13 +565,15 @@ where
 }
 
 /// rig logs a 200 it can't parse with the body or raw stream chunk, which is the
-/// model's answer. The entrypoint's filter drops those events from every sink.
+/// model's answer. The entrypoint swaps those events for a content-free warning.
 #[tokio::test]
 async fn an_unparseable_model_answer_never_reaches_the_logs() {
     // serde's message for these bodies quotes "private model answer" too.
+    const GEMINI_ANSWER: &[u8] = br#"{"candidates":"private model answer"}"#;
+    const COMPATIBLE_ANSWER: &[u8] = br#"{"choices":"private model answer"}"#;
     let gemini_client = gemini::Client::builder()
         .api_key("fixture-key")
-        .http_client(ReplyTransport(br#"{"candidates":"private model answer"}"#))
+        .http_client(ReplyTransport(GEMINI_ANSWER))
         .build()
         .unwrap();
     let gemini = GeminiModel::new(
@@ -579,7 +582,7 @@ async fn an_unparseable_model_answer_never_reaches_the_logs() {
     );
     let compatible_client = rig_core::providers::openai::CompletionsClient::builder()
         .api_key("fixture-key")
-        .http_client(ReplyTransport(br#"{"choices":"private model answer"}"#))
+        .http_client(ReplyTransport(COMPATIBLE_ANSWER))
         .build()
         .unwrap();
     let compatible = crate::model::openai::OpenAiChatCompletionsModel::new(
@@ -631,14 +634,40 @@ async fn an_unparseable_model_answer_never_reaches_the_logs() {
                 .await,
             ),
         ];
-        for (case, (failed, logs)) in cases {
+        for ((case, (failed, logs)), (provider, source, answer)) in cases.into_iter().zip([
+            ("gemini", "response", GEMINI_ANSWER),
+            ("gemini", "stream_chunk", GEMINI_ANSWER),
+            ("openai", "stream_chunk", COMPATIBLE_ANSWER),
+        ]) {
             assert!(failed, "{case}: the answer must not parse");
-            // Unfiltered, rig really does log the answer, so the filter is what keeps it out.
+            // Without the wrapper rig really does log the answer, so the wrapper is what keeps it out.
             assert_eq!(
                 logs.contains("private"),
                 !filtered,
                 "{case} (filtered: {filtered}): {logs}"
             );
+            if filtered {
+                let withheld = logs
+                    .lines()
+                    .find(|line| line.contains("content is withheld"))
+                    .unwrap_or_else(|| panic!("{case}: no replacement warning: {logs}"));
+                assert!(
+                    withheld.contains(&format!("provider=\"{provider}\"")),
+                    "{case}: {withheld}"
+                );
+                assert!(
+                    withheld.contains("error_kind=\"data\""),
+                    "{case}: {withheld}"
+                );
+                assert!(
+                    withheld.contains(&format!("source=\"{source}\"")),
+                    "{case}: {withheld}"
+                );
+                assert!(
+                    withheld.contains(&format!("bytes={}", answer.len())),
+                    "{case}: {withheld}"
+                );
+            }
         }
     }
 }

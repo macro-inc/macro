@@ -920,6 +920,7 @@ tower-http = { version = "0.6.1", features = [
 toml = "0.8"
 toml_edit = "0.22"
 tracing = "0.1.44"
+tracing-core = "0.1.36"
 tracing-opentelemetry = "0.32.1"
 tracing-subscriber = { version = "0.3.22", features = ["env-filter", "json"] }
 tracing-tree = "0.4.0"

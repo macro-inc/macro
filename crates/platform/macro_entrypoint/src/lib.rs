@@ -4,11 +4,13 @@
 
 mod datadog_fmt;
 mod grafana;
+mod model_output;
 mod shutdown;
 
 #[cfg(test)]
 mod test;
 
+pub use model_output::WithholdModelOutput;
 pub use shutdown::shutdown_signal;
 
 use macro_env::Environment;
@@ -230,37 +232,41 @@ impl MacroEntrypoint {
                         OpenTelemetryTracingBridge::new(p).with_filter(otel_logs_filter())
                     });
 
-                    Registry::default()
-                        .with(tracing_subscriber::filter::filter_fn(move |metadata| {
-                            logs_allowed(self.suppressed_targets, metadata)
-                        }))
-                        .with(RootcauseLayer.with_filter(rootcause_filter))
-                        .with(
-                            tracing_subscriber::fmt::layer()
-                                .with_ansi(true)
-                                .with_file(true)
-                                .with_line_number(true)
-                                .pretty()
-                                .with_filter(rust_log_filter),
-                        )
-                        .with(otel_layer)
-                        .with(log_bridge)
-                        .init();
+                    WithholdModelOutput::new(
+                        Registry::default()
+                            .with(tracing_subscriber::filter::filter_fn(move |metadata| {
+                                dependency_logs_allowed(self.suppressed_targets, metadata.target())
+                            }))
+                            .with(RootcauseLayer.with_filter(rootcause_filter))
+                            .with(
+                                tracing_subscriber::fmt::layer()
+                                    .with_ansi(true)
+                                    .with_file(true)
+                                    .with_line_number(true)
+                                    .pretty()
+                                    .with_filter(rust_log_filter),
+                            )
+                            .with(otel_layer)
+                            .with(log_bridge),
+                    )
+                    .init();
                 } else {
-                    Registry::default()
-                        .with(tracing_subscriber::filter::filter_fn(move |metadata| {
-                            logs_allowed(self.suppressed_targets, metadata)
-                        }))
-                        .with(RootcauseLayer.with_filter(rust_log_filter.clone()))
-                        .with(
-                            tracing_subscriber::fmt::layer()
-                                .with_ansi(true)
-                                .with_file(true)
-                                .with_line_number(true)
-                                .pretty()
-                                .with_filter(rust_log_filter),
-                        )
-                        .init();
+                    WithholdModelOutput::new(
+                        Registry::default()
+                            .with(tracing_subscriber::filter::filter_fn(move |metadata| {
+                                dependency_logs_allowed(self.suppressed_targets, metadata.target())
+                            }))
+                            .with(RootcauseLayer.with_filter(rust_log_filter.clone()))
+                            .with(
+                                tracing_subscriber::fmt::layer()
+                                    .with_ansi(true)
+                                    .with_file(true)
+                                    .with_line_number(true)
+                                    .pretty()
+                                    .with_filter(rust_log_filter),
+                            ),
+                    )
+                    .init();
                 }
 
                 InitializedEntrypoint {
@@ -276,12 +282,14 @@ impl MacroEntrypoint {
                 },
             ) => {
                 let rust_log_filter = rust_log_env_filter();
-                let subscriber = Registry::default()
-                    .with(tracing_subscriber::filter::filter_fn(move |metadata| {
-                        logs_allowed(self.suppressed_targets, metadata)
-                    }))
-                    .with(RootcauseLayer.with_filter(rust_log_filter.clone()))
-                    .with(HierarchicalLayer::new(level).with_filter(rust_log_filter));
+                let subscriber = WithholdModelOutput::new(
+                    Registry::default()
+                        .with(tracing_subscriber::filter::filter_fn(move |metadata| {
+                            dependency_logs_allowed(self.suppressed_targets, metadata.target())
+                        }))
+                        .with(RootcauseLayer.with_filter(rust_log_filter.clone()))
+                        .with(HierarchicalLayer::new(level).with_filter(rust_log_filter)),
+                );
                 tracing::subscriber::set_global_default(subscriber).unwrap();
                 InitializedEntrypoint {
                     tracer_provider: None,
@@ -323,14 +331,16 @@ impl MacroEntrypoint {
                     .event_format(datadog_fmt::DatadogFormat { inner: json_format })
                     .with_filter(rust_log_filter);
 
-                Registry::default()
-                    .with(tracing_subscriber::filter::filter_fn(move |metadata| {
-                        logs_allowed(self.suppressed_targets, metadata)
-                    }))
-                    .with(RootcauseLayer.with_filter(rootcause_filter))
-                    .with(fmt_layer)
-                    .with(otel_layer)
-                    .init();
+                WithholdModelOutput::new(
+                    Registry::default()
+                        .with(tracing_subscriber::filter::filter_fn(move |metadata| {
+                            dependency_logs_allowed(self.suppressed_targets, metadata.target())
+                        }))
+                        .with(RootcauseLayer.with_filter(rootcause_filter))
+                        .with(fmt_layer)
+                        .with(otel_layer),
+                )
+                .init();
 
                 // Prod/develop logs reach Datadog as JSON on stdout (the fmt
                 // layer above); no OTLP log export there.
@@ -547,39 +557,15 @@ struct LocalOptions {
     tree_tracing: Option<usize>,
 }
 
-fn logs_allowed(suppressed: &[&str], metadata: &tracing::Metadata<'_>) -> bool {
-    dependency_logs_allowed(suppressed, metadata.target()) && !carries_model_output(metadata)
-}
-
 fn dependency_logs_allowed(suppressed: &[&str], target: &str) -> bool {
     !under_any(suppressed, target)
 }
 
-fn under_any(prefixes: &[&str], target: &str) -> bool {
+pub(crate) fn under_any(prefixes: &[&str], target: &str) -> bool {
     prefixes.iter().any(|prefix| {
         target == *prefix
             || target
                 .strip_prefix(prefix)
                 .is_some_and(|suffix| suffix.starts_with("::"))
     })
-}
-
-/// rig's Gemini and OpenAI provider modules; OpenAI-compatible streaming lives under `openai`.
-const MODEL_OUTPUT_TARGETS: &[&str] =
-    &["rig_core::providers::gemini", "rig_core::providers::openai"];
-
-/// Whether this callsite is one of rig's parse-failure errors that attach a model answer: the
-/// response `body`, or the raw stream chunk as an explicit `message` field beside the log message.
-/// `init` drops these in every sink. Decided from the callsite alone, so it costs nothing per event.
-pub fn carries_model_output(metadata: &tracing::Metadata<'_>) -> bool {
-    let fields = metadata.fields();
-    metadata.is_event()
-        && *metadata.level() == tracing::Level::ERROR
-        && under_any(MODEL_OUTPUT_TARGETS, metadata.target())
-        && (fields.field("body").is_some()
-            || fields
-                .iter()
-                .filter(|field| field.name() == "message")
-                .count()
-                > 1)
 }

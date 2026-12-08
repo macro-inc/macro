@@ -18,6 +18,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
+tracing-core = { workspace = true }
 tracing-panic = "0.1"
 tracing-subscriber = { workspace = true }
 tracing-tree = { workspace = true }

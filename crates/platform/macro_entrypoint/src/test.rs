@@ -8,6 +8,11 @@ use std::sync::{Arc, Mutex, Once};
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 use tracing_subscriber::fmt::MakeWriter;
 
+/// Serializes two tests that, run together, rarely (about 1 in 200 runs) failed the
+/// `enabled!(DEBUG)` check in `rust_log_warn_does_not_drop_info_spans`; tracing caches callsite
+/// interest across every live scoped subscriber. Production installs one global subscriber.
+static CALLSITE_INTEREST: Mutex<()> = Mutex::new(());
+
 #[derive(Clone, Default)]
 struct SharedWriter(Arc<Mutex<Vec<u8>>>);
 
@@ -205,6 +210,9 @@ fn rootcause_tracing_subscriber_captures_span_chain() {
 
 #[test]
 fn rust_log_warn_does_not_drop_info_spans() {
+    let _serial = CALLSITE_INTEREST
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let (exporter, provider) = test_tracer_provider();
     let tracer = provider.tracer("test");
 
@@ -229,10 +237,14 @@ fn rust_log_warn_does_not_drop_info_spans() {
         .with_writer(logs.clone())
         .with_filter(rust_log_filter);
 
-    let subscriber = Registry::default()
-        .with(RootcauseLayer.with_filter(rootcause_filter))
-        .with(fmt_layer)
-        .with(otel_layer);
+    // Wrapped as in `init`, so span lookups (`Span::current().context()`, the OTel layer's
+    // `WithContext`) go through `WithholdModelOutput`.
+    let subscriber = WithholdModelOutput::new(
+        Registry::default()
+            .with(RootcauseLayer.with_filter(rootcause_filter))
+            .with(fmt_layer)
+            .with(otel_layer),
+    );
 
     // The span context DatadogFormat reads via Span::current() is only observable here
     // outside event dispatch: under a scoped test dispatcher, tracing's re-entrancy guard
@@ -437,27 +449,37 @@ fn explicit_rust_log_still_wins_over_the_floor() {
 
 #[test]
 fn dependency_and_model_output_suppression_keep_service_logs() {
+    let _serial = CALLSITE_INTEREST
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let output = SharedWriter::default();
-    let subscriber = Registry::default()
-        .with(tracing_subscriber::filter::filter_fn(|metadata| {
-            logs_allowed(&["russh", "rmcp"], metadata)
-        }))
-        .with(
-            tracing_subscriber::fmt::layer()
-                .with_ansi(false)
-                .with_writer(output.clone())
-                .with_filter(EnvFilter::new("info")),
-        );
+    // Shaped like `init`: the wrapper around a global filter and a per-layer filtered sink.
+    let subscriber = WithholdModelOutput::new(
+        Registry::default()
+            .with(tracing_subscriber::filter::filter_fn(|metadata| {
+                dependency_logs_allowed(&["russh", "rmcp"], metadata.target())
+            }))
+            .with(
+                tracing_subscriber::fmt::layer()
+                    .with_ansi(false)
+                    .with_writer(output.clone())
+                    .with_filter(EnvFilter::new("info")),
+            ),
+    );
+    // serde's message quotes the answer: `invalid type: string "test-only-answer", ...`.
+    let error = serde_json::from_str::<Vec<u8>>(r#""test-only-answer""#).unwrap_err();
+    let chunk = r#""test-only-answer""#;
     tracing::subscriber::with_default(subscriber, || {
         tracing::info!(target: "russh::server", username = "test-only-token", "authentication");
         tracing::info!(target: "rmcp::service", "script containing test-only-token");
         tracing::info!(target: "preview_gateway", "gateway ready");
         tracing::info!(target: "russh_unrelated", "unrelated target");
         // The shapes of rig 0.41's parse-failure errors, which attach the model's answer.
-        let chunk = "test-only-answer";
-        tracing::error!(target: "rig_core::providers::gemini::completion", error = "parse", body = "test-only-answer", "Failed to deserialize Gemini completion response");
-        tracing::error!(target: "rig_core::providers::gemini::streaming", error = "parse", message = chunk, "Failed to parse SSE message");
-        tracing::error!(target: "rig_core::providers::openai::completion::streaming", error = "parse", message = chunk, "Failed to parse SSE message");
+        tracing::info_span!("chat").in_scope(|| {
+            tracing::error!(target: "rig_core::providers::gemini::completion", error = %error, body = %chunk, "Failed to deserialize Gemini completion response");
+        });
+        tracing::error!(target: "rig_core::providers::gemini::streaming", ?error, message = chunk, "Failed to parse SSE message");
+        tracing::error!(target: "rig_core::providers::openai::completion::streaming", ?error, message = chunk, "Failed to parse SSE message");
         // rig's other events and spans stay.
         tracing::error!(target: "rig_core::providers::gemini::streaming", error = "reset", "SSE error");
         tracing::warn!(target: "rig_core::providers::openai::completion", message = "rate limited", "provider returned an error response");
@@ -480,6 +502,29 @@ fn dependency_and_model_output_suppression_keep_service_logs() {
         "{text}"
     );
     assert!(text.contains("service body"), "{text}");
+    // Each withheld event leaves a content-free warning in its span.
+    let withheld: Vec<&str> = text
+        .lines()
+        .filter(|line| line.contains("content is withheld"))
+        .collect();
+    assert_eq!(withheld.len(), 3, "{text}");
+    let bytes = format!("bytes={}", chunk.len());
+    for (line, provider, source) in [
+        (withheld[0], "gemini", "response"),
+        (withheld[1], "gemini", "stream_chunk"),
+        (withheld[2], "openai", "stream_chunk"),
+    ] {
+        assert!(line.contains(" WARN "), "{line}");
+        assert!(line.contains(&format!("provider=\"{provider}\"")), "{line}");
+        assert!(line.contains(&format!("source=\"{source}\"")), "{line}");
+        assert!(line.contains("error_kind=\"data\""), "{line}");
+        assert!(line.contains(&bytes), "{line}");
+    }
+    assert!(
+        withheld[0].contains("chat: macro_entrypoint::model_output:"),
+        "{}",
+        withheld[0]
+    );
     let entrypoint = MacroEntrypoint::default()
         .suppress_dependency_logs(&["russh"])
         .local()
