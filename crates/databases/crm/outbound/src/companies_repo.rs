@@ -3296,11 +3296,22 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         team_id: &uuid::Uuid,
         email: &str,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> Result<Option<CrmContact>, CrmError> {
-        // Matches any of a contact's addresses, which are stored lowercased.
-        // Team scope and hidden-row semantics mirror get_contact_for_team.
+        // Filter ownership before ambiguity detection or hydration. An admin
+        // can include archives but cannot see another member's private record.
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let rows = sqlx::query!(
             r#"
+            WITH address AS MATERIALIZED (SELECT LOWER($1::text) AS email)
             SELECT
                 ct.id,
                 ct.company_id,
@@ -3329,21 +3340,37 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                       )
                     ORDER BY held.created_at, held.email
                 ) AS "company_domain_emails!"
-            FROM crm_contact_emails ce
-            JOIN crm_contacts ct ON ct.id = ce.contact_id
-            LEFT JOIN crm_companies co ON co.id = ct.company_id
-            WHERE ce.email = LOWER($1)
-              AND ct.team_id = $2
+            FROM address
+            CROSS JOIN LATERAL (
+                SELECT contact_id FROM crm_contact_emails
+                WHERE team_id = $2 AND email BETWEEN address.email AND address.email
+                ORDER BY email, contact_id OFFSET 0
+            ) ce
+            CROSS JOIN LATERAL (
+                SELECT * FROM crm_contacts WHERE id = ce.contact_id OFFSET 0
+            ) ct
+            LEFT JOIN LATERAL (
+                SELECT team_id, hidden, visibility, user_id FROM crm_companies
+                WHERE id = ct.company_id OFFSET 0
+            ) co ON TRUE
+            WHERE ct.team_id = $2
               AND ($3 OR (ct.hidden = FALSE AND co.hidden IS NOT TRUE))
+              AND (ct.visibility = 'team' OR ct.user_id = $4)
+              AND (ct.company_id IS NULL OR
+                   (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $4)))
             LIMIT 2
             "#,
             email,
             team_id,
             include_hidden,
+            actor,
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
         if rows.len() > 1 {
             return Err(CrmError::InvalidRequest(
@@ -3368,18 +3395,26 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         }))
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip_all, fields(%team_id), err)]
     async fn get_company_by_domain_for_team(
         &self,
         team_id: &uuid::Uuid,
         domain: &str,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
         // `crm_domains_team_id_lower_domain_unique` holds at most one row.
         let company_id = sqlx::query_scalar!(
-            "SELECT company_id FROM crm_domains WHERE team_id = $1 AND LOWER(domain) = $2",
+            "SELECT d.company_id FROM crm_domains d
+             CROSS JOIN LATERAL (
+                 SELECT team_id, visibility, user_id FROM crm_companies
+                 WHERE id = d.company_id OFFSET 0
+             ) c
+             WHERE d.team_id = $1 AND LOWER(d.domain) = $2 AND c.team_id = $1
+               AND (c.visibility = 'team' OR c.user_id = $3)",
             team_id,
             domain,
+            actor,
         )
         .fetch_optional(&self.pool)
         .await

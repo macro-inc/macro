@@ -53,7 +53,7 @@ async fn phones_are_normalized_replaced_cleared_and_read_on_every_contact_surfac
         saved.phones
     );
     assert_eq!(
-        repo.get_contact_by_email_for_team(&team, "person@phones.example.com", false)
+        repo.get_contact_by_email_for_team(&team, "person@phones.example.com", false, None)
             .await?
             .unwrap()
             .phones,

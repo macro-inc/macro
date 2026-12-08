@@ -205,11 +205,12 @@ pub trait TransferRecords: Send + Sync + 'static {
         phones: &[(Uuid, phone_number::PhoneNumber)],
     ) -> impl Future<Output = Result<u64, TransferError>> + Send;
 
-    /// Every company id the viewer's team CRM tracks, by each of its domains.
-    fn company_domains(
+    /// The visible company holding this domain in the viewer's team.
+    fn company_by_domain(
         &self,
         viewer: &Viewer,
-    ) -> impl Future<Output = Result<std::collections::HashMap<String, Uuid>, TransferError>> + Send;
+        domain: &str,
+    ) -> impl Future<Output = Result<Option<Uuid>, TransferError>> + Send;
 
     /// Create a company named `name` for `domain`.
     fn create_company(

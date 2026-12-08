@@ -864,7 +864,8 @@ pub trait CompaniesRepository:
     /// `Ok(None)` when the contact doesn't exist, belongs to a different
     /// team, or — for non-admin viewers (`include_hidden = false`) — the
     /// contact or its parent company is hidden. With `include_hidden = true`
-    /// (admin/owner), every owned contact is reachable.
+    /// (admin/owner), archives are reachable. Private contacts and private
+    /// parents require their owner's `actor`, regardless of archive privileges.
     /// Returns [`CrmError::InvalidRequest`] if multiple visible contacts match;
     /// callers must select an explicit contact ID rather than guess a company.
     fn get_contact_by_email_for_team(
@@ -872,6 +873,7 @@ pub trait CompaniesRepository:
         team_id: &uuid::Uuid,
         email: &str,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<Option<CrmContact>, CrmError>> + Send;
 
     /// Fetches a single CRM company by id, scoped to `team_id`,
@@ -897,11 +899,13 @@ pub trait CompaniesRepository:
     /// [`Self::get_company_for_team`] without its contacts. `Ok(None)` when
     /// the team tracks no company at the domain, or when that company is
     /// hidden and `include_hidden` is false.
+    /// Private companies require their owner's `actor`, including for admins.
     fn get_company_by_domain_for_team(
         &self,
         team_id: &uuid::Uuid,
         domain: &str,
         include_hidden: bool,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<Option<CrmCompanyWithContacts>, CrmError>> + Send;
 
     /// Read the team's CRM configuration from `team_crm_settings`.

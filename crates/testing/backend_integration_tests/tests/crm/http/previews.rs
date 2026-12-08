@@ -18,7 +18,7 @@ use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use harness_id::HarnessId;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use macro_user_id::user_id::MacroUserIdStr;
+use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use model_user::UserContext;
 use rootcause::Report;
 use serde_json::{Value, json};
@@ -726,5 +726,124 @@ async fn private_previews_pipeline_names_do_not_override_record_access(pool: PgP
         // CRM-denied member, but cannot authorize a private record preview.
         assert_eq!(companies.len(), if enabled { 2 } else { 1 });
         assert_eq!(contacts.len(), if enabled { 4 } else { 1 });
+    }
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/private_previews.sql")
+)]
+async fn private_natural_key_lookups_hide_records_from_every_other_team_role(pool: PgPool) {
+    let app = app(pool);
+    for viewer in OTHER_VIEWERS {
+        for caller in [
+            Caller::User(viewer),
+            Caller::ApiKey(viewer),
+            Caller::Internal(Some(viewer)),
+        ] {
+            let (status, company) = send_as(
+                &app,
+                caller,
+                "/companies/by-domain?domain=private.example.com",
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(company, json!({"company":null}));
+            for number in [1001, 1002, 1003, 1006] {
+                let (status, contact) = send_as(
+                    &app,
+                    caller,
+                    &format!("/contacts/by-email?email=person-{number}@example.com"),
+                    None,
+                )
+                .await;
+                assert_eq!(status, StatusCode::OK);
+                assert_eq!(contact, json!({"contact":null}), "{caller:?}");
+            }
+            let (status, visible) = send_as(
+                &app,
+                caller,
+                "/contacts/by-email?email=person-1004@example.com",
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(visible["contact"]["id"], ids(&[1004])[0].to_string());
+        }
+    }
+    let (status, owned) = send(
+        &app,
+        RECORD_OWNER,
+        "/companies/by-domain?domain=private.example.com",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(owned["company"]["id"], ids(&[101])[0].to_string());
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/private_previews.sql")
+)]
+async fn private_csv_lookup_refuses_private_and_archived_domains_without_aborting(pool: PgPool) {
+    use crm_core::crm_transfer::{Created, CrmTransferRecords, TransferRecords};
+    use databases_core::models::Viewer;
+    let records = CrmTransferRecords::new(
+        Arc::new(CrmServiceImpl::new(
+            CompaniesRepositoryImpl::new(pool.clone()),
+            NoOpCompanyMetadataResolver,
+        )),
+        Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
+            pool.clone(),
+        ))),
+    );
+    for actor in OTHER_VIEWERS {
+        let viewer = Viewer {
+            user_id: MacroUserIdStr::parse_from_str(actor).unwrap().into_owned(),
+            acting_bot: None,
+        };
+        assert_eq!(
+            records
+                .company_by_domain(&viewer, "private.example.com")
+                .await
+                .unwrap(),
+            None
+        );
+        assert!(matches!(
+            records
+                .create_company(&viewer, "[dev-verify] conflict", "private.example.com")
+                .await
+                .unwrap(),
+            Created::Refused(_)
+        ));
+        assert_eq!(
+            records
+                .company_by_domain(&viewer, "team.example.com")
+                .await
+                .unwrap(),
+            Some(ids(&[102])[0])
+        );
+    }
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden=true WHERE id=$1",
+        ids(&[102])[0]
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for actor in OTHER_VIEWERS {
+        let viewer = Viewer {
+            user_id: MacroUserIdStr::parse_from_str(actor).unwrap().into_owned(),
+            acting_bot: None,
+        };
+        assert_eq!(
+            records
+                .company_by_domain(&viewer, "team.example.com")
+                .await
+                .unwrap(),
+            None
+        );
     }
 }

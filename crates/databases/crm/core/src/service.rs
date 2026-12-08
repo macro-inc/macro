@@ -494,7 +494,8 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     /// role decides whether hidden contacts and hidden parent companies are
     /// visible. The email is validated and normalized before it crosses the
     /// repository port. Multiple visible matches are an actionable error;
-    /// callers must choose a contact ID.
+    /// callers must choose a contact ID. Private contact and parent scopes are
+    /// restricted to the receipt's actor, including for admins and team owners.
     fn get_contact_by_email(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
@@ -504,7 +505,8 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     /// The caller's team's company for `domain`, read like
     /// [`CrmService::get_company_for_team`] without its contacts. The domain
     /// is validated and normalized like a created company's. A member gets
-    /// `None` for a hidden company; admins and owners get it.
+    /// `None` for a hidden company; admins and owners get it. A private company
+    /// requires the receipt's actor to own it, regardless of team role.
     fn get_company_by_domain(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
@@ -1794,7 +1796,12 @@ where
         let email =
             normalize_contact_email(email).inspect_err(|error| tracing::info!(error = %error))?;
         self.companies_repository
-            .get_contact_by_email_for_team(&access.team_id(), &email, access.include_hidden())
+            .get_contact_by_email_for_team(
+                &access.team_id(),
+                &email,
+                access.include_hidden(),
+                access.member_user(),
+            )
             .await
             .inspect_err(|error| match error {
                 CrmError::InvalidRequest(_) => tracing::info!(error = %error),
@@ -1811,7 +1818,12 @@ where
         access.check_access(&self.companies_repository).await?;
         let domain = normalize_company_domain(domain)?;
         self.companies_repository
-            .get_company_by_domain_for_team(&access.team_id(), &domain, access.include_hidden())
+            .get_company_by_domain_for_team(
+                &access.team_id(),
+                &domain,
+                access.include_hidden(),
+                access.member_user(),
+            )
             .await
     }
 

@@ -577,6 +577,7 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _email: &str,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<Option<CrmContact>, CrmError> {
         unimplemented!()
     }
@@ -586,6 +587,7 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _domain: &str,
         _include_hidden: bool,
+        _actor: Option<&str>,
     ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
         unimplemented!()
     }

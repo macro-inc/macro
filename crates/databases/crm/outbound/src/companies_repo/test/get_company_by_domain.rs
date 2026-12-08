@@ -27,7 +27,7 @@ async fn finds_the_team_company_by_any_of_its_domains(pool: PgPool) -> anyhow::R
 
     for domain in ["acme.example.com", "acme.example.org"] {
         let found = repo
-            .get_company_by_domain_for_team(&team, domain, false)
+            .get_company_by_domain_for_team(&team, domain, false, None)
             .await?
             .expect("company found by its domain");
         assert_eq!(found.company.id, company, "{domain}");
@@ -37,18 +37,18 @@ async fn finds_the_team_company_by_any_of_its_domains(pool: PgPool) -> anyhow::R
     }
 
     assert!(
-        repo.get_company_by_domain_for_team(&team, "shared.example.com", true)
+        repo.get_company_by_domain_for_team(&team, "shared.example.com", true, None)
             .await?
             .is_none(),
         "another team's company stays out"
     );
     assert!(
-        repo.get_company_by_domain_for_team(&other_team, "shared.example.com", false)
+        repo.get_company_by_domain_for_team(&other_team, "shared.example.com", false, None)
             .await?
             .is_some_and(|found| found.company.id == foreign)
     );
     assert!(
-        repo.get_company_by_domain_for_team(&team, "missing.example.com", true)
+        repo.get_company_by_domain_for_team(&team, "missing.example.com", true, None)
             .await?
             .is_none()
     );
@@ -68,12 +68,12 @@ async fn a_hidden_company_is_found_only_with_hidden_rows(pool: PgPool) -> anyhow
     let repo = CompaniesRepositoryImpl::new(pool.clone());
 
     assert!(
-        repo.get_company_by_domain_for_team(&team, "hidden.example.com", false)
+        repo.get_company_by_domain_for_team(&team, "hidden.example.com", false, None)
             .await?
             .is_none()
     );
     assert!(
-        repo.get_company_by_domain_for_team(&team, "hidden.example.com", true)
+        repo.get_company_by_domain_for_team(&team, "hidden.example.com", true, None)
             .await?
             .is_some_and(|found| found.company.id == company && found.company.hidden)
     );
@@ -108,6 +108,67 @@ async fn the_service_normalizes_the_domain_and_rejects_anything_else(
             ),
             "{invalid}"
         );
+    }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn private_domain_lookup_has_no_archive_privilege_bypass(pool: PgPool) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|private-owner@example.com";
+    seed_team(&pool, team, owner).await?;
+    enable_crm_for_team(&pool, team).await?;
+    let company = insert_company(
+        &pool,
+        team,
+        true,
+        &["private.example.com", "alias.example.com"],
+    )
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility='private',user_id=$2 WHERE id=$1",
+        company,
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    for hidden in [false, true] {
+        sqlx::query!(
+            "UPDATE crm_companies SET hidden=$2 WHERE id=$1",
+            company,
+            hidden
+        )
+        .execute(&pool)
+        .await?;
+        for domain in ["private.example.com", "alias.example.com"] {
+            for (actor, include_hidden) in [
+                (Some("macro|member@example.com"), false),
+                (Some("macro|admin@example.com"), true),
+                (Some("macro|team-owner@example.com"), true),
+                (None, true),
+            ] {
+                assert!(
+                    repo.get_company_by_domain_for_team(&team, domain, include_hidden, actor)
+                        .await?
+                        .is_none()
+                );
+            }
+            assert_eq!(
+                repo.get_company_by_domain_for_team(&team, domain, true, Some(owner))
+                    .await?
+                    .unwrap()
+                    .company
+                    .id,
+                company
+            );
+            assert_eq!(
+                repo.get_company_by_domain_for_team(&team, domain, false, Some(owner))
+                    .await?
+                    .is_some(),
+                !hidden
+            );
+        }
     }
     Ok(())
 }

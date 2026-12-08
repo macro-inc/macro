@@ -1,7 +1,6 @@
 //! [`TransferRecords`] over the CRM service: the viewer's team CRM, with the
 //! same receipts and refusals as the single-record tools.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use databases_core::models::Viewer;
@@ -13,15 +12,11 @@ use uuid::Uuid;
 
 use super::super::{
     auth::{CrmCompanyReceipt, CrmTeamReceipt},
-    companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor},
     model::CrmError,
     service::CrmService,
 };
 use super::models::{Created, TransferError, TransferRecords};
 use entity_access_core::models::{MemberTeamRole, ViewAccessLevel};
-
-/// Companies read per page while matching domains.
-const PAGE: i64 = 500;
 
 /// [`TransferRecords`] through [`CrmService`].
 pub struct CrmTransferRecords<Crm, Access> {
@@ -60,6 +55,7 @@ impl<Crm: CrmService, Access: EntityAccessService> CrmTransferRecords<Crm, Acces
 /// A refusal the user can fix by changing the row, as opposed to a failure.
 fn refusal(error: CrmError) -> Result<Created, TransferError> {
     match error {
+        CrmError::CompanyDomainPrivate => Ok(Created::Refused(error.to_string())),
         CrmError::CompanyAlreadyExistsForTeam | CrmError::ContactAlreadyExistsForCompany => {
             Ok(Created::Exists)
         }
@@ -85,43 +81,19 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
         Ok(self.crm.import_contact_phones(&team, phones).await?)
     }
 
-    async fn company_domains(
+    async fn company_by_domain(
         &self,
         viewer: &Viewer,
-    ) -> Result<HashMap<String, Uuid>, TransferError> {
+        domain: &str,
+    ) -> Result<Option<Uuid>, TransferError> {
         let team = self.team(viewer).await?;
-        let mut domains = HashMap::new();
-        let mut cursor = None;
-        loop {
-            let page = self
-                .crm
-                .list_companies_for_soup(
-                    &team,
-                    viewer.user_id.as_ref(),
-                    &[],
-                    Some(false),
-                    None,
-                    CrmCompanyListSort::UpdatedAt,
-                    cursor,
-                    PAGE,
-                )
-                .await?;
-            for company in &page {
-                for domain in &company.company.domains {
-                    domains.insert(domain.domain.to_ascii_lowercase(), company.company.id);
-                }
-            }
-            match page.last() {
-                Some(last) if page.len() as i64 == PAGE => {
-                    cursor = Some(CrmCompanySoupCursor {
-                        last_sort_ts: last.company.updated_at,
-                        last_id: last.company.id,
-                        last_name: None,
-                    });
-                }
-                _ => return Ok(domains),
-            }
-        }
+        Ok(self
+            .crm
+            .get_company_by_domain(&team, domain)
+            .await?
+            // Imports never match archived companies, including for admins.
+            .filter(|record| !record.company.hidden)
+            .map(|record| record.company.id))
     }
 
     async fn create_company(

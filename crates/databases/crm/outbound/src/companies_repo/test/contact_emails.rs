@@ -147,7 +147,7 @@ async fn addresses_are_added_chosen_and_removed_without_touching_the_record(
         "an identical retry changes nothing"
     );
     let found = repo
-        .get_contact_by_email_for_team(&team, &second, true)
+        .get_contact_by_email_for_team(&team, &second, true, None)
         .await?
         .unwrap();
     assert_eq!(found.id, id);
@@ -161,7 +161,7 @@ async fn addresses_are_added_chosen_and_removed_without_touching_the_record(
     assert_eq!(removed.email.as_deref(), Some(first.as_str()));
     assert_eq!(removed.emails, std::slice::from_ref(&first));
     assert!(
-        repo.get_contact_by_email_for_team(&team, &second, true)
+        repo.get_contact_by_email_for_team(&team, &second, true, None)
             .await?
             .is_none(),
         "a removed address no longer finds the contact"

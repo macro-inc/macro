@@ -32,7 +32,9 @@ pub struct GetContactByEmailResponse {
 /// `contact` when no visible contact exists. Any team member may resolve a
 /// visible contact; admin/owner callers may also resolve hidden contacts and
 /// contacts under hidden companies. Returns 400 when several visible contacts
-/// match; callers must choose an explicit contact ID instead.
+/// match; callers must choose an explicit contact ID instead. Private contacts
+/// and contacts under private companies are visible only to their owner,
+/// regardless of the caller's team role.
 #[utoipa::path(
     get,
     path = "/crm/contacts/by-email",

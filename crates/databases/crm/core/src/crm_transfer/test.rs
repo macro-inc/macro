@@ -241,6 +241,7 @@ struct Records {
     contacts: HashMap<String, Uuid>,
     ambiguous_contacts: HashSet<String>,
     unavailable_contacts: HashSet<String>,
+    private_domains: HashSet<String>,
     companies_created: Mutex<Vec<String>>,
     contacts_created: Mutex<Vec<(Uuid, String)>>,
     phones: Mutex<Vec<(Uuid, phone_number::PhoneNumber)>>,
@@ -261,8 +262,12 @@ impl TransferRecords for Records {
         Ok(phones.len() as u64)
     }
 
-    async fn company_domains(&self, _: &Viewer) -> Result<HashMap<String, Uuid>, TransferError> {
-        Ok(self.domains.clone())
+    async fn company_by_domain(
+        &self,
+        _: &Viewer,
+        domain: &str,
+    ) -> Result<Option<Uuid>, TransferError> {
+        Ok(self.domains.get(domain).copied())
     }
 
     async fn create_company(
@@ -271,6 +276,9 @@ impl TransferRecords for Records {
         _: &str,
         domain: &str,
     ) -> Result<Created, TransferError> {
+        if self.private_domains.contains(domain) {
+            return Ok(Created::Refused(CrmError::CompanyDomainPrivate.to_string()));
+        }
         if domain == "gmail.com" {
             return Ok(Created::Refused(
                 "gmail.com is a personal email domain".into(),
@@ -941,4 +949,33 @@ async fn csv_phone_columns_remain_pipeline_fields_when_rollout_is_off() {
     assert_eq!(outcome.filled_fields, ["Phone"]);
     assert!(service.records.phones.lock().unwrap().is_empty());
     assert_eq!(service.workflows.added.lock().unwrap()[0].set.len(), 1);
+}
+
+#[tokio::test]
+async fn private_domain_refusal_keeps_other_csv_rows_importable() {
+    let service = CrmTransferServiceImpl::new(
+        Arc::new(Workflows::new(overview(PipelineRecordType::Company))),
+        Records {
+            private_domains: HashSet::from(["private.example.com".to_owned()]),
+            ..Records::default()
+        },
+        Files {
+            file: Some(CsvFile {
+                name: "[dev-verify] companies".into(),
+                text: "Company,Domains\n[dev-verify] withheld,private.example.com\n[dev-verify] visible,team.example.com\n".into(),
+            }),
+            ..Files::default()
+        },
+    );
+    let result = service
+        .import_companies(&viewer(), CsvInput::File(Uuid::nil()), None)
+        .await
+        .unwrap();
+    assert_eq!((result.created, result.existing), (1, 0));
+    assert_eq!(result.failed.len(), 1);
+    assert_eq!(result.failed[0].key, "private.example.com");
+    assert_eq!(
+        *service.records.companies_created.lock().unwrap(),
+        ["team.example.com"]
+    );
 }

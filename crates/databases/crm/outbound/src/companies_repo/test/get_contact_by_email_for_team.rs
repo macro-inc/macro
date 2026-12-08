@@ -37,20 +37,20 @@ async fn email_lookup_requires_an_unambiguous_visible_contact(pool: PgPool) -> a
         .await?;
 
     assert!(matches!(
-        repo.get_contact_by_email_for_team(&team_id, "Jane@Example.com", false).await,
+        repo.get_contact_by_email_for_team(&team_id, "Jane@Example.com", false, None).await,
         Err(CrmError::InvalidRequest(message)) if message.contains("Select a contact by ID")
     ));
 
     repo.set_contact_hidden(&team_id, &second.id, true).await?;
     assert_eq!(
-        repo.get_contact_by_email_for_team(&team_id, "jane@example.com", false)
+        repo.get_contact_by_email_for_team(&team_id, "jane@example.com", false, None)
             .await?
             .unwrap()
             .id,
         first.id
     );
     assert!(matches!(
-        repo.get_contact_by_email_for_team(&team_id, "jane@example.com", true)
+        repo.get_contact_by_email_for_team(&team_id, "jane@example.com", true, None)
             .await,
         Err(CrmError::InvalidRequest(_))
     ));
@@ -58,7 +58,7 @@ async fn email_lookup_requires_an_unambiguous_visible_contact(pool: PgPool) -> a
     repo.set_company_hidden(&team_id, &second_company, true)
         .await?;
     assert_eq!(
-        repo.get_contact_by_email_for_team(&team_id, "jane@example.com", false)
+        repo.get_contact_by_email_for_team(&team_id, "jane@example.com", false, None)
             .await?
             .unwrap()
             .id,
@@ -81,7 +81,7 @@ async fn get_contact_by_email_returns_team_contact_case_insensitively(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let contact = repo
-        .get_contact_by_email_for_team(&team_id, "Alice@Example.com", false)
+        .get_contact_by_email_for_team(&team_id, "Alice@Example.com", false, None)
         .await?
         .expect("contact should be returned");
 
@@ -104,7 +104,7 @@ async fn get_contact_by_email_does_not_leak_across_teams(pool: PgPool) -> anyhow
 
     let repo = CompaniesRepositoryImpl::new(pool);
     let result = repo
-        .get_contact_by_email_for_team(&team_b, "alice@example.com", false)
+        .get_contact_by_email_for_team(&team_b, "alice@example.com", false, None)
         .await?;
 
     assert!(result.is_none());
@@ -129,13 +129,13 @@ async fn get_contact_by_email_applies_hidden_contact_visibility(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     assert!(
-        repo.get_contact_by_email_for_team(&team_id, "alice@example.com", false)
+        repo.get_contact_by_email_for_team(&team_id, "alice@example.com", false, None)
             .await?
             .is_none()
     );
 
     let admin = repo
-        .get_contact_by_email_for_team(&team_id, "alice@example.com", true)
+        .get_contact_by_email_for_team(&team_id, "alice@example.com", true, None)
         .await?
         .expect("admin should see hidden contact");
     assert_eq!(admin.id, contact_id);
@@ -161,15 +161,112 @@ async fn get_contact_by_email_applies_hidden_company_visibility(
 
     let repo = CompaniesRepositoryImpl::new(pool);
     assert!(
-        repo.get_contact_by_email_for_team(&team_id, "alice@example.com", false)
+        repo.get_contact_by_email_for_team(&team_id, "alice@example.com", false, None)
             .await?
             .is_none()
     );
 
     let admin = repo
-        .get_contact_by_email_for_team(&team_id, "alice@example.com", true)
+        .get_contact_by_email_for_team(&team_id, "alice@example.com", true, None)
         .await?
         .expect("admin should reach contact under hidden company");
     assert_eq!(admin.id, contact_id);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn private_email_matches_are_filtered_before_ambiguity(pool: PgPool) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|private-owner@example.com";
+    seed_team(&pool, team, owner).await?;
+    enable_crm_for_team(&pool, team).await?;
+    let company = insert_company(&pool, team, true, &["private.example.com"]).await?;
+    let other_company = insert_company(&pool, team, true, &["team.example.com"]).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let private = repo
+        .create_contact_for_company(
+            &team,
+            &company,
+            Some("person@example.com"),
+            "[dev-verify] private",
+            Utc::now(),
+            false,
+        )
+        .await?;
+    let visible = repo
+        .create_contact_for_company(
+            &team,
+            &other_company,
+            Some("person@example.com"),
+            "[dev-verify] team",
+            Utc::now(),
+            false,
+        )
+        .await?;
+    sqlx::query!(
+        "INSERT INTO crm_contact_emails(contact_id,email) VALUES ($1,'alias@example.com')",
+        private.id
+    )
+    .execute(&pool)
+    .await?;
+    for inherited in [false, true] {
+        sqlx::query!(
+            "UPDATE crm_contacts SET visibility=$2,user_id=$3 WHERE id=$1",
+            private.id,
+            if inherited { "team" } else { "private" },
+            owner
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!(
+            "UPDATE crm_companies SET visibility=$2,user_id=$3 WHERE id=$1",
+            company,
+            if inherited { "private" } else { "team" },
+            owner
+        )
+        .execute(&pool)
+        .await?;
+        for (actor, include_hidden) in [
+            (Some("macro|member@example.com"), false),
+            (Some("macro|admin@example.com"), true),
+            (Some("macro|team-owner@example.com"), true),
+            (None, true),
+        ] {
+            assert!(
+                repo.get_contact_by_email_for_team(
+                    &team,
+                    "alias@example.com",
+                    include_hidden,
+                    actor
+                )
+                .await?
+                .is_none()
+            );
+            assert_eq!(
+                repo.get_contact_by_email_for_team(
+                    &team,
+                    "person@example.com",
+                    include_hidden,
+                    actor
+                )
+                .await?
+                .unwrap()
+                .id,
+                visible.id
+            );
+        }
+        assert_eq!(
+            repo.get_contact_by_email_for_team(&team, "alias@example.com", false, Some(owner))
+                .await?
+                .unwrap()
+                .id,
+            private.id
+        );
+        assert!(matches!(
+            repo.get_contact_by_email_for_team(&team, "person@example.com", true, Some(owner))
+                .await,
+            Err(CrmError::InvalidRequest(_))
+        ));
+    }
     Ok(())
 }

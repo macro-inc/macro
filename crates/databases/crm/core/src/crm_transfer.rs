@@ -275,6 +275,10 @@ where
         if let Some(id) = domains.get(domain) {
             return Ok(Ok((id, false)));
         }
+        if let Some(id) = self.records.company_by_domain(viewer, domain).await? {
+            domains.insert(domain, id);
+            return Ok(Ok((id, false)));
+        }
         Ok(
             match self.records.create_company(viewer, name, domain).await? {
                 Created::New(id) => {
@@ -652,7 +656,7 @@ where
             ));
         }
         tracing::info!(rows = parsed.rows.len(), "importing companies");
-        let domains = SharedDomains::new(self.records.company_domains(viewer).await?);
+        let domains = SharedDomains::new(HashMap::new());
         let companies = unique_companies(&parsed.rows);
         let results = self.companies(viewer, &companies, &domains).await?;
         let mut created = 0;
@@ -747,7 +751,7 @@ where
             ));
         }
         tracing::info!(rows = parsed.rows.len(), "importing pipeline entries");
-        let domains = SharedDomains::new(self.records.company_domains(viewer).await?);
+        let domains = SharedDomains::new(HashMap::new());
         let mut outcome = self
             .fill(
                 viewer,
