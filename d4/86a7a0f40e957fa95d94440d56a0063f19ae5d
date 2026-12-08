@@ -1,0 +1,34 @@
+crates/ai/teammates/macrod/src/herdr/acp_agent/permission.rs
+  s_e3db2f2512b766::t_5d3188df088dc9 3-5,7,14-15,71-101,153-161,166-169,190-193,226-247,254-255,294,298-299
+  s_e3db2f2512b766::t_b04656f4ec29c4 295-297
+  s_e3db2f2512b766::t_ce19db9fe18e65 300
+crates/ai/teammates/macrod/README.md
+  s_e3db2f2512b766::t_5db7ef017667e0 123-127
+crates/ai/teammates/macrod/src/herdr/acp_agent/permission/test.rs
+  s_e3db2f2512b766::t_f6aed42f0d1e46 7-8,19,125-168,171
+  s_e3db2f2512b766::t_b04656f4ec29c4 169
+  s_e3db2f2512b766::t_caa0c6672920aa 170,172
+crates/ai/teammates/macrod/src/herdr/controls/test.rs
+  s_e3db2f2512b766::t_f6aed42f0d1e46 101-111,113,115-123,126-148
+  s_e3db2f2512b766::t_8ffafed356b446 112,114
+  s_e3db2f2512b766::t_b04656f4ec29c4 124-125
+crates/ai/teammates/macrod/src/herdr/controls.rs
+  s_e3db2f2512b766::t_b04656f4ec29c4 68-69
+  s_e3db2f2512b766::t_cf5bef7dde582f 27-67,70-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d486a7a0f40e957fa95d94440d56a0063f19ae5d",
+  "prompts": {},
+  "sessions": {
+    "s_e3db2f2512b766": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "684b964b-bdea-4cf4-a0ef-61a5e767350d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
