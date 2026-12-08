@@ -23,11 +23,25 @@ import {
   PropertyRootContext,
   type PropertyRootContextValue,
 } from '../../core/context';
-import type { EntityProperty } from '../../types';
+import type { EntityProperty, PropertyApiValues } from '../../types';
 import type { CreatedEntity } from '../selectors/types';
 import { EntityEditor, EntitySheetEditor } from './EntityEditor';
 
 const agentId = 'bot|00000000-0000-0000-0000-000000000123';
+const otherAgentId = 'bot|00000000-0000-0000-0000-000000000456';
+// The viewer's own and team agents; `undefined` while they load.
+const ownAgents = vi.hoisted(() => ({
+  list: [{ id: 'bot|00000000-0000-0000-0000-000000000456' }] as
+    | { id: string }[]
+    | undefined,
+}));
+// What the project question answers, and the saves it was asked about.
+const projectQuestion = vi.hoisted(() => ({
+  answer: true,
+  asked: [] as { projectId: string; after: string[] }[],
+}));
+// Agent setups the menu opened.
+const agentSetups = vi.hoisted(() => [] as unknown[]);
 const userId = 'macro|alice@example.com';
 const TEAM = ['macro|alice@example.com', 'macro|teammate@example.com'];
 // `null` is an account without a team: `GET /team` answers 204.
@@ -36,6 +50,14 @@ const team = vi.hoisted(() => ({ members: [] as string[] | null }));
 const accounts = vi.hoisted(() => new Map<string, string>());
 // User IDs whose account lookup fails.
 const failedLookups = vi.hoisted(() => new Set<string>());
+// People outside the team who can open each task or project, by item ID.
+const outsideTeam = vi.hoisted(() => new Map<string, string[]>());
+// A lookup of who can open an item that answers over time, by item ID: its ids
+// (`undefined` until it answers) and whether they are current rather than an
+// older answer a refetch is replacing.
+const outsideTeamAnswers = vi.hoisted(
+  () => new Map<string, () => { ids: string[] | undefined; current: boolean }>()
+);
 // The Share invites a picker opened, by task.
 const invites = vi.hoisted(() => [] as { taskId: string; email: string }[]);
 // What each invite calls to give the pill focus back as its Share closes.
@@ -72,6 +94,19 @@ vi.mock('@core/user/util', () => ({
 vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => <span /> }));
 vi.mock('@queries/contacts/use-directory', () => ({
   usePinnedContactUsers: () => () => [],
+}));
+vi.mock('@queries/share/outside-team-people', () => ({
+  useOutsideTeamPeople: (entity: () => { id: string } | undefined) => {
+    const answer = () => {
+      const item = entity();
+      if (!item) return { ids: undefined, current: false };
+      const answers = outsideTeamAnswers.get(item.id);
+      return answers
+        ? answers()
+        : { ids: outsideTeam.get(item.id) ?? [], current: true };
+    };
+    return { ids: () => answer().ids, current: () => answer().current };
+  },
 }));
 vi.mock('@queries/auth/macro-account', () => ({
   useMacroAccountQuery: (userId: () => string | undefined) => ({
@@ -203,16 +238,44 @@ vi.mock('@queries/team/teams', () => ({
   }),
 }));
 vi.mock('../../queries/agent-assignees', () => ({
-  useAgentAssignees: (enabled: () => boolean) => () =>
-    enabled()
-      ? [
-          {
-            id: 'bot|00000000-0000-0000-0000-000000000123',
-            name: 'Research assistant',
-            email: '@research',
-          },
-        ]
-      : [],
+  useAssignableAgents: (enabled: () => boolean) => ({
+    agents: () =>
+      enabled()
+        ? [
+            {
+              id: 'bot|00000000-0000-0000-0000-000000000123',
+              name: 'Research assistant',
+              email: '@research',
+            },
+            {
+              id: 'bot|00000000-0000-0000-0000-000000000456',
+              name: 'Bid assistant',
+              email: '@bid',
+            },
+          ]
+        : [],
+    own: () => (enabled() ? ownAgents.list : undefined),
+  }),
+}));
+// The question reads the project's tasks and opens a dialog; this stands in
+// for a person answering it.
+vi.mock('../../agent-assignee/project-agent-guard', () => ({
+  useProjectAgentGuard:
+    (options: { projectId: string }) =>
+    async (
+      _before: { entity_id: string }[],
+      after: { entity_id: string }[]
+    ) => {
+      projectQuestion.asked.push({
+        projectId: options.projectId,
+        after: after.map((ref) => ref.entity_id),
+      });
+      return projectQuestion.answer;
+    },
+}));
+vi.mock('@app/features/agents-view/primitives/open-page', () => ({
+  openAgentsPage: (_layout: unknown, page: string, params: unknown) =>
+    agentSetups.push({ page, params }),
 }));
 vi.mock('../../utils', async () => ({
   ...(await import('../../utils/typeGuards')),
@@ -282,9 +345,20 @@ const property: EntityProperty = {
 function setup(
   selfFilter?: { entityType: EntityType; blockId?: string },
   value = property,
-  Editor = EntityEditor
+  Editor = EntityEditor,
+  // An editor opened where no properties panel keeps its picks listed.
+  {
+    withPanel = true,
+    section,
+  }: { withPanel?: boolean; section?: 'agents' | 'agents-only' } = {}
 ) {
-  const onSave = vi.fn(async () => undefined);
+  const onSave = vi.fn(
+    async (
+      _property: unknown,
+      _value: PropertyApiValues,
+      _names?: ReadonlyMap<string, string>
+    ) => undefined
+  );
   const [currentValue, setCurrentValue] = createSignal(value);
   const [editorOpen, setEditorOpen] = createSignal(true);
   const changeEditorOpen = (open: boolean) => setEditorOpen(open);
@@ -295,28 +369,36 @@ function setup(
     canEdit: () => true,
     editorOpen,
     openEditor: () => changeEditorOpen(true),
+    editorSection: () => section,
     closeEditor: () => changeEditorOpen(false),
     restoreFocus,
     onSave,
   };
-  render(() => (
-    <PropertiesProvider
-      entityType="TASK"
-      canEdit
-      properties={() => [currentValue()]}
-      onRefresh={() => {}}
-      onPropertyAdded={() => {}}
-      onPropertyDeleted={() => {}}
-      saveHandler={{
-        saveProperty: async () => {},
-        saveDate: async () => {},
-      }}
-    >
-      <PropertyRootContext.Provider value={context}>
-        <Editor selfFilter={selfFilter} />
-      </PropertyRootContext.Provider>
-    </PropertiesProvider>
-  ));
+  const editor = () => (
+    <PropertyRootContext.Provider value={context}>
+      <Editor selfFilter={selfFilter} />
+    </PropertyRootContext.Provider>
+  );
+  render(() =>
+    withPanel ? (
+      <PropertiesProvider
+        entityType="TASK"
+        canEdit
+        properties={() => [currentValue()]}
+        onRefresh={() => {}}
+        onPropertyAdded={() => {}}
+        onPropertyDeleted={() => {}}
+        saveHandler={{
+          saveProperty: async () => {},
+          saveDate: async () => {},
+        }}
+      >
+        {editor()}
+      </PropertiesProvider>
+    ) : (
+      editor()
+    )
+  );
   return Object.assign(onSave, {
     setProperty: setCurrentValue,
     setEditorOpen: changeEditorOpen,
@@ -335,6 +417,13 @@ beforeEach(() => {
   failedLookups.clear();
   invites.length = 0;
   inviteFocusReturns.length = 0;
+  outsideTeam.clear();
+  outsideTeamAnswers.clear();
+  localStorage.clear();
+  ownAgents.list = [{ id: otherAgentId }];
+  projectQuestion.answer = true;
+  projectQuestion.asked.length = 0;
+  agentSetups.length = 0;
 });
 
 afterEach(() => {
@@ -444,12 +533,7 @@ describe('assigning an agent through task and project properties', () => {
     async ({ selfFilter }) => {
       const onSave = setup(selfFilter);
       expect(screen.getByText('Alice')).toBeTruthy();
-      expect(screen.getByText('Agent')).toBeTruthy();
-      expect(
-        screen.queryByText(
-          'Agents assigned to this project automatically take on tasks created in or moved into it. Use a shared team agent for tasks added by teammates.'
-        ) !== null
-      ).toBe(selfFilter?.entityType === 'INITIATIVE');
+      expect(screen.getByText('Agents')).toBeTruthy();
       fireEvent.input(screen.getByRole('textbox'), {
         target: { value: 'research' },
       });
@@ -507,11 +591,152 @@ describe('assigning an agent through task and project properties', () => {
     );
     expect(screen.getByText('Alice')).toBeTruthy();
     expect(screen.queryByText('Research assistant')).toBeNull();
+    expect(screen.queryByText('Agents')).toBeNull();
+  });
+});
+
+/** The assignee ids the first save wrote. */
+function savedIds(onSave: ReturnType<typeof setup>) {
+  const value = onSave.mock.calls[0]?.[1];
+  return value?.valueType === 'ENTITY'
+    ? value.refs?.map((ref) => ref.entity_id)
+    : undefined;
+}
+
+describe('the Agents section', () => {
+  const withAgent = (...agents: string[]): EntityProperty => ({
+    ...property,
+    value: [
+      { entity_id: userId, entity_type: 'USER' },
+      ...agents.map((id) => ({ entity_id: id, entity_type: 'USER' as const })),
+    ],
+  });
+  const task = { entityType: 'TASK' as const, blockId: 'task-id' };
+  const project = { entityType: 'INITIATIVE' as const, blockId: 'project-id' };
+
+  it('says what assigning an agent does, and what each agent would do', () => {
+    setup(task, withAgent(agentId));
     expect(
-      screen.queryByText(
-        'Agents assigned to this project automatically take on tasks created in or moved into it. Use a shared team agent for tasks added by teammates.'
+      screen.getByText(
+        'Agents start working as soon as you assign them, using your AI allowance.'
       )
-    ).toBeNull();
+    ).toBeTruthy();
+    expect(screen.getByText('Works automatically')).toBeTruthy();
+    expect(screen.getByText('Replaces Research assistant')).toBeTruthy();
+  });
+
+  it('replaces the assigned agent in one write that keeps the people', async () => {
+    const assigned = withAgent(agentId);
+    const onSave = setup(task, assigned);
+    fireEvent.click(screen.getByText('Bid assistant'));
+    expect(screen.getByText('Replaces Bid assistant')).toBeTruthy();
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    expect(onSave.mock.calls[0]?.[1]).toEqual({
+      valueType: 'ENTITY',
+      refs: [
+        { entity_id: userId, entity_type: 'USER' },
+        { entity_id: otherAgentId, entity_type: 'USER' },
+      ],
+    });
+  });
+
+  it('keeps a legacy pair of agents until another agent is picked', async () => {
+    const legacy = withAgent(agentId, otherAgentId);
+    const people = setup(task, legacy);
+    fireEvent.click(screen.getByText('Teammate'));
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() => expect(people).toHaveBeenCalledOnce());
+    expect(savedIds(people)).toEqual([
+      userId,
+      agentId,
+      otherAgentId,
+      'macro|teammate@example.com',
+    ]);
+    cleanup();
+
+    const onSave = setup(task, legacy);
+    fireEvent.click(screen.getByText('Research assistant'));
+    fireEvent.click(screen.getByText('Research assistant'));
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    expect(savedIds(onSave)).toEqual([userId, agentId]);
+  });
+
+  it('starts at the first agent when opened from the agent pill', async () => {
+    const onSave = setup(task, property, EntityEditor, { section: 'agents' });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    expect(savedIds(onSave)).toEqual([userId, agentId]);
+  });
+
+  it('lists agents alone when opened from Assign to agent', async () => {
+    const onSave = setup(task, property, EntityEditor, {
+      section: 'agents-only',
+    });
+    expect(screen.queryByText('People')).toBeNull();
+    expect(screen.queryByText('Alice')).toBeNull();
+    expect(screen.getByText('Research assistant')).toBeTruthy();
+    // A search finds agents, never people.
+    fireEvent.input(screen.getByRole('textbox'), {
+      target: { value: 'alice' },
+    });
+    await waitFor(() =>
+      expect(screen.getByText('No agents found')).toBeTruthy()
+    );
+    fireEvent.input(screen.getByRole('textbox'), {
+      target: { value: 'bid' },
+    });
+    await waitFor(() =>
+      expect(screen.queryByText('Research assistant')).toBeNull()
+    );
+    fireEvent.click(screen.getByText('Bid assistant'));
+    fireEvent.click(screen.getByText('Dismiss'));
+    // The people already assigned stay.
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    expect(savedIds(onSave)).toEqual([userId, otherAgentId]);
+  });
+
+  it('offers to create an agent only to someone with none of their own', () => {
+    setup(task);
+    expect(screen.queryByText('Create an agent')).toBeNull();
+    cleanup();
+
+    ownAgents.list = [];
+    setup(task);
+    fireEvent.click(screen.getByText('Create an agent'));
+    expect(agentSetups).toEqual([
+      { page: 'agents', params: { createAgentKind: 'agent' } },
+    ]);
+  });
+
+  it('asks before a project gets a new agent, and saves nothing when declined', async () => {
+    projectQuestion.answer = false;
+    const declined = setup(project);
+    fireEvent.click(screen.getByText('Research assistant'));
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() =>
+      expect(projectQuestion.asked).toEqual([
+        { projectId: 'project-id', after: [userId, agentId] },
+      ])
+    );
+    expect(declined).not.toHaveBeenCalled();
+    cleanup();
+
+    projectQuestion.answer = true;
+    const accepted = setup(project);
+    fireEvent.click(screen.getByText('Research assistant'));
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() => expect(accepted).toHaveBeenCalledOnce());
+  });
+
+  it('never asks about a task', async () => {
+    const onSave = setup(task);
+    fireEvent.click(screen.getByText('Research assistant'));
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    expect(projectQuestion.asked).toEqual([]);
   });
 });
 
@@ -543,7 +768,7 @@ describe('team-first assignees', () => {
   );
 
   it.each([EntityEditor, EntitySheetEditor])(
-    'keeps agents past a full page of team members, and ahead of people they match better',
+    'keeps agents past a full page of team members, in their own section',
     async (Editor) => {
       team.members = [
         ...TEAM,
@@ -555,17 +780,14 @@ describe('team-first assignees', () => {
       setup(undefined, { ...property, value: null }, Editor);
       expect(screen.getByText('Research assistant')).toBeTruthy();
 
-      // Every person's address holds "res"; only the agent's name starts with it.
+      // Every person's address holds "res"; the agent still has its section.
       fireEvent.input(screen.getByRole('textbox'), {
         target: { value: 'res' },
       });
       await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());
       expect(
-        screen
-          .getByText('Research assistant')
-          .closest('[data-entity-index]')
-          ?.getAttribute('data-entity-index')
-      ).toBe('0');
+        screen.getByText('Research assistant').closest('[data-agent-section]')
+      ).not.toBeNull();
     }
   );
 
@@ -923,6 +1145,196 @@ describe('assigning by a whole address', () => {
       expect(invites).toEqual([]);
     }
   );
+});
+
+describe('people outside your team', () => {
+  const contractorId = 'macro|contractor@example.com';
+  const contractor = 'contractor@example.com';
+  const dismiss = (Editor: typeof EntityEditor) =>
+    fireEvent.click(
+      screen.getByText(Editor === EntitySheetEditor ? 'Done' : 'Dismiss')
+    );
+  const row = (name: string) =>
+    Number(
+      screen
+        .getByText(name)
+        .closest('[data-entity-index]')
+        ?.getAttribute('data-entity-index')
+    );
+  const headedRow = () =>
+    screen.getByText('Outside your team').nextElementSibling;
+
+  it.each([EntityEditor, EntitySheetEditor])(
+    'lists people who can open the task under their own heading, between the team and agents',
+    async (Editor) => {
+      outsideTeam.set('task-id', [contractorId]);
+      setup(
+        { entityType: 'TASK', blockId: 'task-id' },
+        { ...property, value: null },
+        Editor
+      );
+      expect(row('Teammate')).toBeLessThan(row(contractor));
+      expect(row(contractor)).toBeLessThan(row('Research assistant'));
+      expect(headedRow()?.textContent).toContain(contractor);
+
+      fireEvent.input(screen.getByRole('textbox'), {
+        target: { value: 'contr' },
+      });
+      await waitFor(() => expect(screen.queryByText('Teammate')).toBeNull());
+      expect(screen.getByText(contractor)).toBeTruthy();
+      expect(screen.queryByText('Outside your team')).toBeNull();
+    }
+  );
+
+  it.each([EntityEditor, EntitySheetEditor])(
+    'offers someone outside the team they assigned on the next task',
+    async (Editor) => {
+      outsideTeam.set('task-id', [contractorId]);
+      const onSave = setup(
+        { entityType: 'TASK', blockId: 'task-id' },
+        property,
+        Editor
+      );
+      fireEvent.click(screen.getByText(contractor));
+      dismiss(Editor);
+      await waitFor(() =>
+        expect(onSave).toHaveBeenCalledWith(
+          property,
+          {
+            valueType: 'ENTITY',
+            refs: [
+              { entity_id: userId, entity_type: 'USER' },
+              { entity_id: contractorId, entity_type: 'USER' },
+            ],
+          },
+          new Map([[contractorId, contractor]])
+        )
+      );
+
+      cleanup();
+      setup(
+        { entityType: 'TASK', blockId: 'other-task-id' },
+        { ...property, value: null },
+        Editor
+      );
+      expect(headedRow()?.textContent).toContain(contractor);
+    }
+  );
+
+  it.each([
+    { Editor: EntityEditor, withPanel: true, where: 'popover' },
+    { Editor: EntitySheetEditor, withPanel: true, where: 'sheet' },
+    { Editor: EntityEditor, withPanel: false, where: 'editor without a panel' },
+  ])(
+    'lists someone just assigned by address under the heading, checked, to untick there, past a full page of teammates ($where)',
+    async ({ Editor, withPanel }) => {
+      const freelancerId = 'macro|freelancer@example.com';
+      accounts.set(freelancerId, 'Free Lancer');
+      team.members = [
+        ...TEAM,
+        ...Array.from(
+          { length: 60 },
+          (_, index) => `macro|person${index}@example.com`
+        ),
+      ];
+      const onSave = setup(
+        { entityType: 'TASK', blockId: 'task-id' },
+        property,
+        Editor,
+        { withPanel }
+      );
+      const input = screen.getByRole('textbox');
+      fireEvent.input(input, { target: { value: 'freelancer@example.com' } });
+      await screen.findByText('Free Lancer');
+      fireEvent.keyDown(input, { key: 'Enter' });
+
+      await screen.findByText('Teammate');
+      expect(headedRow()?.textContent).toContain('Free Lancer');
+      const checkbox = () =>
+        screen
+          .getByText('Free Lancer')
+          .closest('[data-entity-index]')
+          ?.querySelector('input');
+      expect(checkbox()).toHaveProperty('checked', true);
+
+      fireEvent.click(screen.getByText('Free Lancer'));
+      expect(checkbox()).toHaveProperty('checked', false);
+      dismiss(Editor);
+      expect(onSave).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([EntityEditor, EntitySheetEditor])(
+    'holds the list still while open once who can open the task is current, after showing an older answer until it is',
+    async (Editor) => {
+      const freelancerId = 'macro|freelancer@example.com';
+      const freelancer = 'freelancer@example.com';
+      const [access, setAccess] = createSignal<{
+        ids: string[] | undefined;
+        current: boolean;
+      }>({ ids: undefined, current: false });
+      outsideTeamAnswers.set('task-id', access);
+      setup(
+        { entityType: 'TASK', blockId: 'task-id' },
+        { ...property, value: null },
+        Editor
+      );
+      expect(screen.queryByText('Outside your team')).toBeNull();
+
+      setAccess({ ids: [contractorId], current: false });
+      expect(headedRow()?.textContent).toContain(contractor);
+
+      setAccess({ ids: [freelancerId], current: true });
+      expect(headedRow()?.textContent).toContain(freelancer);
+      expect(screen.queryByText(contractor)).toBeNull();
+
+      setAccess({ ids: [contractorId, freelancerId], current: true });
+      expect(headedRow()?.textContent).toContain(freelancer);
+      expect(screen.queryByText(contractor)).toBeNull();
+    }
+  );
+
+  it('remembers no teammate or agent it assigned', async () => {
+    const onSave = setup({ entityType: 'TASK', blockId: 'task-id' });
+    fireEvent.click(screen.getByText('Teammate'));
+    fireEvent.click(screen.getByText('Research assistant'));
+    fireEvent.click(screen.getByText('Dismiss'));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+
+    cleanup();
+    team.members = [userId];
+    setup(
+      { entityType: 'TASK', blockId: 'other-task-id' },
+      { ...property, value: null }
+    );
+    expect(screen.queryByText('Outside your team')).toBeNull();
+    expect(screen.queryByText('Teammate')).toBeNull();
+  });
+
+  it('lists people who can open a project, without a heading for a viewer with no team', () => {
+    outsideTeam.set('project-id', [contractorId]);
+    team.members = null;
+    setup(
+      { entityType: 'INITIATIVE', blockId: 'project-id' },
+      { ...property, value: null }
+    );
+    expect(screen.getByText(contractor)).toBeTruthy();
+    expect(screen.queryByText('Outside your team')).toBeNull();
+  });
+
+  it('asks about no one outside the team in a custom people field', () => {
+    outsideTeam.set('task-id', [contractorId]);
+    setup(
+      { entityType: 'TASK', blockId: 'task-id' },
+      {
+        ...property,
+        propertyDefinitionId: 'custom-people',
+        displayName: 'Participants',
+        value: null,
+      }
+    );
+    expect(screen.queryByText('Outside your team')).toBeNull();
+  });
 });
 
 describe('assigning yourself', () => {

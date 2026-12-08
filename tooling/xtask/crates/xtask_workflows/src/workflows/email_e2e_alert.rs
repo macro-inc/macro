@@ -4,8 +4,8 @@
 //! workflow (`connectors_e2e.rs`) and of `main_tests.rs`: after every other
 //! job of a push to `main`
 //! or of the daily sweep, it tells a Macro channel (Macro Alerts, or the
-//! [`Channel`] the workflow names) when the workflow turns red, and when it
-//! turns green again. Not on a run by hand. `scripts/email_e2e_alert.ts` decides whether a run posts,
+//! [`Channel`] the workflow names) when the workflow turns red, and, unless the
+//! channel is told only of failures (Macro Alerts), when it turns green again. Not on a run by hand. `scripts/email_e2e_alert.ts` decides whether a run posts,
 //! and what it says; the job's last step records what the channel then shows,
 //! which the next run's job reads.
 
@@ -36,6 +36,9 @@ pub(crate) struct Channel {
     pub webhook: Var,
     /// The bot token the webhook takes.
     pub token: Secret,
+    /// Whether a run that turns green posts; otherwise its recovery goes to the
+    /// job summary and the failure post links the workflow's runs.
+    pub posts_recoveries: bool,
 }
 
 /// The Macro Alerts channel, which the email and channels suites tell.
@@ -45,6 +48,9 @@ pub(crate) const MACRO_ALERTS: Channel = Channel {
     label: "Macro Alerts",
     webhook: vars::MACRO_BUILD_ALERT_WEBHOOK_URL,
     token: vars::MACRO_BUILD_ALERT_BOT_TOKEN,
+    // One message per failure: a standalone "passes again" was most of the
+    // channel's e2e traffic, and the channel webhook cannot edit or thread.
+    posts_recoveries: false,
 };
 
 /// The runs that can post: a push to `main` and the sweep, unless cancelled.
@@ -202,6 +208,10 @@ fn decide(channel: &Channel) -> Step<Run> {
         .add_env(("EMAIL_E2E_ALERT_POST_STEP", channel.post))
         .add_env(("EMAIL_E2E_ALERT_FAILING_STEP", SHOWS_FAILING))
         .add_env(("EMAIL_E2E_ALERT_PASSING_STEP", SHOWS_PASSING))
+        .add_env((
+            "EMAIL_E2E_ALERT_POSTS_RECOVERY",
+            channel.posts_recoveries.to_string(),
+        ))
 }
 
 /// When the post step runs.

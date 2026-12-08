@@ -151,12 +151,12 @@ async fn setup(
         Arc::new(stripe::Client::from_url(url.as_str(), "sk_test_fixture")),
         Arc::new(()),
         SeatPrices {
-            premium: teams::domain::model::PlanPrices {
+            premium: teams_outbound::sdk::PlanPrices {
                 monthly: Some(stripe::PriceId::from_str("price_pro").unwrap()),
                 ..Default::default()
             },
             business: Default::default(),
-            max: teams::domain::model::PlanPrices {
+            max: teams_outbound::sdk::PlanPrices {
                 monthly: Some(stripe::PriceId::from_str("price_max").unwrap()),
                 ..Default::default()
             },

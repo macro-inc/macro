@@ -1092,6 +1092,64 @@
         }
       }
     },
+    "/scheduled-actions/usage": {
+      "post": {
+        "tags": ["scheduled actions"],
+        "operationId": "list_scheduled_actions_usage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutinesUsageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Routines the caller doesn't own are left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutinesUsage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/scheduled-actions/{id}": {
       "get": {
         "tags": ["scheduled actions"],
@@ -1748,6 +1806,88 @@
         }
       }
     },
+    "/scheduled-actions/{id}/runs/usage": {
+      "post": {
+        "tags": ["scheduled actions"],
+        "operationId": "get_scheduled_action_run_usage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the routine",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunUsageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Each distinct run asked for, in the order first asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunUsage"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or not the routine's owner",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such routine",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/scheduled-actions/{id}/stop": {
       "post": {
         "tags": ["scheduled actions"],
@@ -2127,6 +2267,104 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scheduled-actions/{id}/usage": {
+      "get": {
+        "tags": ["scheduled actions"],
+        "operationId": "get_scheduled_action_usage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the routine",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Start of the window; the routine's creation when absent.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "End of the window, exclusive; now when absent.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "description": "IANA time zone the days are counted in; UTC when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineUsageSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or not the routine's owner",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such routine",
             "content": {
               "text/plain": {
                 "schema": {
@@ -4138,6 +4376,32 @@
           }
         }
       },
+      "DayUsage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          {
+            "type": "object",
+            "required": ["day", "direct", "source"],
+            "properties": {
+              "day": {
+                "type": "string",
+                "format": "date",
+                "description": "The day in the summary's time zone."
+              },
+              "direct": {
+                "type": "boolean",
+                "description": "False for the routines it created."
+              },
+              "source": {
+                "$ref": "#/components/schemas/UsageSource"
+              }
+            }
+          }
+        ],
+        "description": "One day's spend of one source, by the routine or the routines it created."
+      },
       "Draft": {
         "oneOf": [
           {
@@ -5142,6 +5406,48 @@
             "description": "The name as the words use it."
           }
         }
+      },
+      "ListedRoutineUsage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          {
+            "type": "object",
+            "required": ["routineId", "partial"],
+            "properties": {
+              "partial": {
+                "type": "boolean",
+                "description": "Whether the routine spent more, or has more sub-routines, than one\nlist read covers: the totals are a lower bound."
+              },
+              "routineId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "description": "One routine's spend in the routines list, the routines it created\nincluded."
+      },
+      "ModelUsage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          {
+            "type": "object",
+            "required": ["model", "feature"],
+            "properties": {
+              "feature": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "Spend on one model through one feature."
       },
       "NameTopic": {
         "type": "object",
@@ -6318,6 +6624,137 @@
         },
         "description": "Bounded schedules and one combined set of event filters."
       },
+      "RoutineUsageSummary": {
+        "type": "object",
+        "description": "A routine's spend over a window, the routines it created included.",
+        "required": [
+          "from",
+          "to",
+          "total",
+          "routines",
+          "steps",
+          "models",
+          "days",
+          "runs",
+          "runsTruncated",
+          "shortened",
+          "partial"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayUsage"
+            }
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The window read, after clamping to the routine's life and, when\n`shortened`, to the part read in full."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            }
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "Whether the routine has more sub-routines than one read covers, so\nsome of their Ask AI turns may be missing: the totals are a lower\nbound."
+          },
+          "routines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutineUsageTotal"
+            },
+            "description": "The routine and each routine it created that spent in the window,\ndeleted ones included."
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunTotal"
+            },
+            "description": "The routine's own runs, heaviest first, at most [`MAX_SUMMARY_RUNS`]."
+          },
+          "runsTruncated": {
+            "type": "boolean",
+            "description": "Whether lighter runs past [`MAX_SUMMARY_RUNS`] were left out."
+          },
+          "shortened": {
+            "type": "boolean",
+            "description": "Whether the routine spent more in the window asked for than one read\ncovers, so `from` starts later: at the local midnight from which\nevery call was read."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StepUsage"
+            }
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "total": {
+            "$ref": "#/components/schemas/UsageTotals",
+            "description": "Everything, the routines it created included."
+          }
+        }
+      },
+      "RoutineUsageTotal": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          {
+            "type": "object",
+            "required": ["routineId"],
+            "properties": {
+              "routineId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "description": "One routine's spend: the routine itself or one of the routines it created."
+      },
+      "RoutinesUsage": {
+        "type": "object",
+        "description": "What each of an owner's routines spent since a time, the routines each\ncreated included.",
+        "required": ["since", "routines"],
+        "properties": {
+          "routines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListedRoutineUsage"
+            },
+            "description": "Each asked-for routine the caller owns that spent; others are left out."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time asked for, no earlier than [`LIST_WINDOW`] ago."
+          }
+        }
+      },
+      "RoutinesUsageRequest": {
+        "type": "object",
+        "description": "The routines to read, at most 50 distinct ids, and since when: no\nearlier than 31 days ago.",
+        "required": ["routines", "since"],
+        "properties": {
+          "routines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
       "RunInfo": {
         "type": "object",
         "description": "What the run page says about a run: what started it, when it counts as\nhappening, and since when.",
@@ -6442,6 +6879,98 @@
           "failed",
           "cancelled"
         ]
+      },
+      "RunTotal": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          {
+            "type": "object",
+            "required": ["runId"],
+            "properties": {
+              "runId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "description": "One of the routine's own runs in the window."
+      },
+      "RunUsage": {
+        "type": "object",
+        "description": "What one run spent.",
+        "required": ["runId", "total", "parts", "followUp", "partial"],
+        "properties": {
+          "followUp": {
+            "$ref": "#/components/schemas/UsageTotals",
+            "description": "Chat in the run's conversation after it ended; not in `total`. A\nsession is read in time order, so when it holds more than one read\ncovers, this is what is cut: a lower bound."
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "Whether the run made more calls on one path than one read covers:\nits totals are then a lower bound."
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunUsagePart"
+            },
+            "description": "`total` by source, feature, model and step, dearest first."
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "total": {
+            "$ref": "#/components/schemas/UsageTotals",
+            "description": "The run's own calls."
+          }
+        }
+      },
+      "RunUsagePart": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          {
+            "type": "object",
+            "required": ["source", "feature", "model"],
+            "properties": {
+              "feature": {
+                "type": "string",
+                "description": "The `ai_usage` feature the calls were recorded under."
+              },
+              "model": {
+                "type": "string"
+              },
+              "source": {
+                "$ref": "#/components/schemas/UsageSource"
+              },
+              "step": {
+                "type": ["integer", "null"],
+                "format": "int32",
+                "description": "The program step's index, for code calls.",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "One run's calls of one source, feature, model and step."
+      },
+      "RunUsageRequest": {
+        "type": "object",
+        "description": "The runs to read, at most 100 distinct ids; a repeated id is read once.",
+        "required": ["runs"],
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "RunVisibility": {
         "type": "string",
@@ -6792,6 +7321,38 @@
             "description": "Its title; empty when it has none."
           }
         }
+      },
+      "StepUsage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          {
+            "type": "object",
+            "required": ["routineId", "source", "runs"],
+            "properties": {
+              "routineId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "runs": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Runs with at least one such call."
+              },
+              "source": {
+                "$ref": "#/components/schemas/UsageSource"
+              },
+              "step": {
+                "type": ["integer", "null"],
+                "format": "int32",
+                "description": "The program step's index, for code calls.",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "A routine's spend of one source at one step."
       },
       "SubRoutine": {
         "type": "object",
@@ -7655,6 +8216,68 @@
         "type": "string",
         "description": "How an upgrade went.",
         "enum": ["running", "checked", "rewritten", "needs_update"]
+      },
+      "UsageSource": {
+        "type": "string",
+        "description": "Where a call's spend came from.",
+        "enum": ["ask_ai", "code", "condition", "sdk_upgrade"]
+      },
+      "UsageTotals": {
+        "type": "object",
+        "description": "Spend and tokens summed over some calls.",
+        "required": [
+          "calls",
+          "costMicros",
+          "countedCostMicros",
+          "ownKeyCostMicros",
+          "unpricedCalls",
+          "inputTokens",
+          "outputTokens",
+          "cacheReadTokens",
+          "cacheWriteTokens"
+        ],
+        "properties": {
+          "cacheReadTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cacheWriteTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "calls": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "costMicros": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Provider cost of every call, in micro-dollars."
+          },
+          "countedCostMicros": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part that counts toward the plan's allowance."
+          },
+          "inputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ownKeyCostMicros": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part paid through an agent's own API key."
+          },
+          "unpricedCalls": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Calls recorded before their model had a price, priced at billing's\nfallback rate."
+          }
+        }
       },
       "VariableFill": {
         "type": "string",

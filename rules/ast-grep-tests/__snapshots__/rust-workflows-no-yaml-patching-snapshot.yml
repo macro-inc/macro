@@ -1,0 +1,16 @@
+id: rust-workflows-no-yaml-patching
+snapshots:
+  ? |
+    fn f(root: &mut serde_yaml::Value) { root.as_mapping_mut(); }
+  : labels:
+    - source: root.as_mapping_mut()
+      style: primary
+      start: 37
+      end: 58
+  ? |
+    fn f(root: &serde_yaml::Value) -> String { serde_yaml::to_string(root).unwrap() }
+  : labels:
+    - source: serde_yaml::to_string(root)
+      style: primary
+      start: 43
+      end: 70

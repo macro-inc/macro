@@ -5,6 +5,10 @@ import { Button, confirmDialog } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import { MachineSection } from '../../components/connected-runtimes-section';
 import { SettingsSelect } from '../../components/settings-select';
+import {
+  SettingsActionSkeleton,
+  SettingsSelectSkeleton,
+} from '../../components/settings-skeletons';
 import { HarnessIcon } from '../../integration-ui';
 import type { CodexConnectionDisplay, CodexLoginDisplay } from '../core/types';
 
@@ -74,9 +78,7 @@ export function CodexConnection(props: {
         </Show>
         <Show
           when={!props.loading}
-          fallback={
-            <p class="mt-4 text-xs text-ink-muted">Loading Codex connection…</p>
-          }
+          fallback={<SettingsActionSkeleton label="Loading Codex connection" />}
         >
           <Show
             when={connected()}
@@ -180,9 +182,7 @@ export function CodexConnection(props: {
                 always start from the main branch.
               </p>
               <Show when={props.environmentsLoading}>
-                <p role="status" class="text-xs text-ink-muted">
-                  Loading environments…
-                </p>
+                <SettingsSelectSkeleton label="Loading environments" />
               </Show>
               <Show when={props.environmentsError}>
                 <div class="flex items-center gap-2">

@@ -26,7 +26,6 @@ import {
 } from '../config';
 import { BotsNamespace } from '../entities/bots/namespace';
 import { User } from '../entities/users/user';
-import { MacroEvents } from '../events/receiver';
 import { type LocalPortmap, resolveLocalPortmap } from '../local-portmap';
 import { observeSdk } from './activity';
 import { withSearchLimit } from './concurrency';
@@ -132,7 +131,11 @@ export class MacroClient {
 
   readonly wsVerify?: string;
 
-  readonly events: MacroEvents;
+  /**
+   * Secret that verifies persisted webhook deliveries
+   * (`opts.webhookSecret` or `MACRO_WEBHOOK_SECRET`).
+   */
+  readonly webhookSecret?: string;
 
   /** Resolved authentication config (distinct from `auth`, the auth-service SDK). */
   readonly authConfig: MacroAuth;
@@ -261,13 +264,23 @@ export class MacroClient {
       typeof process !== 'undefined'
         ? process.env.MACRO_WEBHOOK_SECRET
         : undefined;
-    const webhookSecret = opts.webhookSecret ?? envWebhookSecret;
-    this.events = new MacroEvents(this, webhookSecret);
+    this.webhookSecret = opts.webhookSecret ?? envWebhookSecret;
   }
 
   /** Whether requests have a user identity accepted by acting-user endpoints. */
   hasActingUser(): boolean {
     return this.authConfig.type === 'user' || this.requestedAs !== undefined;
+  }
+
+  /**
+   * The person requests act for: the signed-in user (a hosted teammate is
+   * one), the user a bot acts for via `requestedAs`, or `undefined` for a
+   * bot acting for its team. Never the bot itself.
+   */
+  async actingUser(): Promise<User | undefined> {
+    if (this.authConfig.type === 'bot')
+      return this.requestedAs ? User.byId(this, this.requestedAs) : undefined;
+    return User.me(this);
   }
 
   /**

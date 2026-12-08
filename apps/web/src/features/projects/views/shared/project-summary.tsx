@@ -126,6 +126,7 @@ export function ProjectSummary(
               prefix={datePrefix(property())}
               editor={editorFor(property())}
               canEdit={canEditProject(props.project)}
+              agentHost="INITIATIVE"
               onSave={(property, value) =>
                 props.commands.saveProperty(props.project.id, property, value)
               }

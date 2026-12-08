@@ -175,7 +175,10 @@ single host's `infra/stacks/observability/nixos/backend-config.nix`, so the
 two stay the same while both run; CI re-checks the render when it changes.
 
 - **Loki** runs the chart's monolithic mode: every replica runs every
-  component.
+  component, so queries take memory from the pods that ingest. Each replica
+  runs two subqueries at a time, one query at most four, and a subquery
+  takes about ten chunks from S3 per batch; a long search over prod queues
+  and runs slower instead of running the replicas out of memory.
 - **Tempo** uses tempo-distributed 2.26.2 (Tempo 2.10), the last chart with
   the classic ingesters; later charts run Tempo 3, whose write path needs
   Kafka. Reads go through a hand-written memcached (`tempo-memcached`, its
@@ -485,6 +488,9 @@ Datadog's monitors run beside Datadog as shadow rules (folder
 `Datadog shadow`, label `shadow=datadog`, the host stack's
 `grafana-provisioning/datadog/MAPPING.md`): they route to GoAlert notify and
 never page, even critical ones, until the paging moves over group by group.
+A shadow whose Datadog monitor is shown to post the same alerts carries
+`duplicate_delivery=datadog` and is muted until Datadog's notification is
+retired.
 SLO burn-rate rules (folder `SLOs`, label `shadow=slo`, the host stack's
 `grafana-provisioning/slo/SLO.md`) are in shadow the same way; they are nearly half a
 megabyte, so they live in their own ConfigMap (`grafana-alerting-slo`),

@@ -127,6 +127,19 @@ afterEach(() => {
 });
 
 describe('open event outside press', () => {
+  it('handles a mouse press when the environment has no PointerEvent constructor', () => {
+    mountGrid();
+    const press = new MouseEvent('mousedown', { button: 0 });
+    Object.defineProperty(press, 'target', { value: element('slot') });
+    vi.stubGlobal('PointerEvent', undefined);
+    try {
+      expect(classifyOpenEventOutsidePress(press)).toBe('close');
+      expect(consumeSuppressedCalendarDateSelection()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('closes event details on an empty grid press without starting a new event', () => {
     mountGrid();
     const slot = document.getElementById('slot');
@@ -205,6 +218,16 @@ describe('open event outside press', () => {
     document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
     vi.runAllTimers();
 
+    expect(consumeSuppressedCalendarDateSelection()).toBe(false);
+  });
+
+  it('lets the next press select before the dismissal timer runs', () => {
+    mountGrid();
+    const slot = element('slot');
+    menuPress(slot);
+    slot.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+
+    slot.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     expect(consumeSuppressedCalendarDateSelection()).toBe(false);
   });
 });

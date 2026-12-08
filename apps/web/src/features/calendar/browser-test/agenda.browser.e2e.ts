@@ -5,7 +5,7 @@ const WORDINGS = [
   {
     locale: 'en-US',
     allDay: 'All day',
-    untitled: '(Untitled)',
+    untitled: '(No title)',
     untitledTask: 'Untitled task',
     noEvents: 'No events',
     dayEvents: 'Day events',

@@ -17,6 +17,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { enableDriveRedesign } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { createOpenTracker } from '@core/internal/open-tracker';
+import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type KnownFolder,
@@ -54,6 +55,7 @@ import {
 import { createDriveHostActions } from './drive-host-actions';
 import { DriveRedesignEntry } from './drive-redesign-entry';
 import { createDriveRedesignHost } from './drive-redesign-host';
+import { DriveViewSkeleton } from './drive-view-skeleton';
 import { createDriveActiveSelection } from './primitives/drive-browse-state';
 import { createDriveInlineEdit } from './primitives/drive-inline-edit';
 import {
@@ -78,7 +80,7 @@ import {
 import { createDriveSidebarSource } from './queries/drive-sidebar-source';
 import { createDriveTrashSource } from './queries/drive-trash';
 import { documentsTour } from './tour';
-import { DriveLoading, DriveWorkspace } from './views/drive-workspace';
+import { DriveWorkspace } from './views/drive-workspace';
 import { SignedOutDriveWorkspace } from './views/signed-out-drive-workspace';
 
 export type DriveViewProps = { initialFacets?: FacetSelection };
@@ -394,6 +396,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
           trash,
           host,
           agents,
+          userName: (userId) => getDisplayName(tryMacroId(userId)),
           shareProvenance,
           today,
           createFolderContents,
@@ -433,7 +436,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
             !redesignFlag().loading ||
             !isDedicatedRedesignTab(view.value().location)
           }
-          fallback={<DriveLoading />}
+          fallback={<DriveViewSkeleton />}
         >
           <Show
             when={isRedesignEnabled()}
@@ -464,7 +467,7 @@ export function DriveView(props: DriveViewProps) {
   return (
     <DriveDetailNavigationProvider location={route.location}>
       <ListEntityMetadataQueryProvider>
-        <Suspense fallback={<DriveLoading />}>
+        <Suspense fallback={<DriveViewSkeleton />}>
           <DriveComposition route={route} />
         </Suspense>
       </ListEntityMetadataQueryProvider>

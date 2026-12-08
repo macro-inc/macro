@@ -1,0 +1,218 @@
+import {
+  createMemoryHistory,
+  createMemoryPaneStore,
+  createSplitRouter,
+  type Entry,
+  type PaneId,
+  type SplitRoutes,
+} from '@app/lib/split-router';
+import { createTestPolicy } from '@app/lib/split-router/tests/fixtures';
+import { paneRoute } from '@app/routes/app-route';
+import {
+  appRoute,
+  driveFolderDocumentRoute,
+  driveFolderRoute,
+  driveRootDocumentRoute,
+  driveSplitRoute,
+  driveTabDocumentRoute,
+  driveTabRoute,
+  homeSplitRoute,
+  legacyContentRoute,
+  notFoundRoute,
+  taskDetailRoute,
+  tasksSplitRoute,
+} from '@app/routes/routes';
+import { createRoot } from 'solid-js';
+import { afterEach, describe, expect, it } from 'vitest';
+import { leaveDeletedEntry, showsDocument } from '../leave-deleted-entry';
+
+const routes: SplitRoutes = {
+  definitions: [
+    {
+      ...appRoute,
+      children: [
+        homeSplitRoute,
+        {
+          ...driveSplitRoute,
+          children: [
+            { ...driveFolderRoute, children: [driveFolderDocumentRoute] },
+            { ...driveTabRoute, children: [driveTabDocumentRoute] },
+            driveRootDocumentRoute,
+          ],
+        },
+        { ...tasksSplitRoute, children: [taskDetailRoute] },
+        legacyContentRoute,
+        notFoundRoute,
+      ],
+    },
+  ],
+  defaultRoute: () => paneRoute({ id: 'view-home', params: {} }),
+};
+
+const deleted = '01992d2f-8444-7000-8000-0000000000d1';
+const other = '01992d2f-8444-7000-8000-0000000000d2';
+
+let disposeRouter: (() => void) | undefined;
+
+afterEach(() => {
+  disposeRouter?.();
+  disposeRouter = undefined;
+});
+
+function describeEntry(entry: Entry) {
+  const leaf = entry.location.route.matches.at(-1)!;
+  const id = leaf.params.documentId ?? leaf.params.taskId ?? leaf.params.id;
+  return typeof id === 'string' ? `${leaf.id}:${id}` : leaf.id;
+}
+
+/** A split router at `url`, with the list each test's item belongs to. */
+function openApp(url: string, list: string) {
+  const browser = createMemoryHistory(url);
+  const router = createRoot((dispose) => {
+    disposeRouter = dispose;
+    return createSplitRouter({
+      routes,
+      history: browser,
+      paneStore: createMemoryPaneStore<Entry>(),
+      policy: createTestPolicy().policy,
+    });
+  });
+  const pane = router.panes()[0]!;
+  const history = (of: PaneId = pane) => {
+    const snapshot = router.history(of)!;
+    return snapshot.entries.map(describeEntry);
+  };
+  const shown = () =>
+    router.panes().map((of) => describeEntry(router.entry(of)!));
+  return {
+    router,
+    pane,
+    history,
+    shown,
+    open: (path: string) => router.navigatePane(pane, path),
+    /** Opens `path` in a new split beside the first, as a Shift-click does. */
+    openBeside: async (path: string) => {
+      await router.open(path, { newPane: true, source: pane });
+      return router.panes()[1]!;
+    },
+    /** Deletes a document from the page a pane shows. */
+    leave: (id: string, from: PaneId = pane) =>
+      leaveDeletedEntry(router, showsDocument(router.routes, id), {
+        pane: from,
+        openList: () => router.navigatePane(from, list, { replace: true }),
+      }),
+    /** Browser Back or Forward, then whatever every pane shows. */
+    traverse: async (direction: 'back' | 'forward') => {
+      browser[direction]();
+      await router.settled();
+      return shown();
+    },
+  };
+}
+
+describe('leaving a deleted document', () => {
+  it('closes the split of a document nothing came before, leaving My Files beside it', async () => {
+    const app = openApp('/drive', '/drive');
+    const beside = await app.openBeside(`/drive/md/${deleted}`);
+
+    await app.leave(deleted, beside);
+
+    expect(app.shown()).toEqual(['drive']);
+    expect(await app.traverse('back')).toEqual(['drive']);
+    expect(await app.traverse('forward')).toEqual(['drive']);
+  });
+
+  it('returns to My Files for a document opened from it, out of reach of Back and Forward', async () => {
+    const app = openApp('/drive', '/drive');
+    await app.open(`/drive/md/${deleted}`);
+
+    await app.leave(deleted);
+
+    expect(app.history()).toEqual(['drive']);
+    expect(await app.traverse('forward')).toEqual(['drive']);
+  });
+
+  it('opens My Files in a lone split nothing came before', async () => {
+    const app = openApp(`/drive/md/${deleted}`, '/drive');
+
+    await app.leave(deleted);
+
+    expect(app.history()).toEqual(['drive']);
+  });
+
+  it('returns to the page before it, as Back does, when that is not a list', async () => {
+    const app = openApp('/home', '/drive');
+    await app.open(`/drive/md/${deleted}`);
+
+    await app.leave(deleted);
+
+    expect(app.history()).toEqual(['view-home']);
+  });
+
+  it('returns to the document before it and keeps that one', async () => {
+    const app = openApp('/drive', '/drive');
+    await app.open(`/drive/md/${other}`);
+    await app.open(`/drive/md/${deleted}`);
+
+    await app.leave(deleted);
+
+    expect(app.history()).toEqual(['drive', `drive-document:${other}`]);
+  });
+
+  it('skips the same document opened by its link before', async () => {
+    const app = openApp('/drive', '/drive');
+    await app.open(`/md/${deleted}`);
+    await app.open(`/drive/md/${deleted}`);
+
+    await app.leave(deleted);
+
+    expect(app.history()).toEqual(['drive']);
+  });
+
+  it('drops the document from the other splits too', async () => {
+    const app = openApp(`/drive/md/${deleted}`, '/drive');
+    await app.open('/drive');
+    const beside = await app.openBeside(`/drive/md/${other}`);
+    await app.router.navigatePane(beside, `/drive/md/${deleted}`);
+
+    await app.leave(deleted, beside);
+
+    expect(app.history()).toEqual(['drive']);
+    expect(app.history(beside)).toEqual([`drive-document:${other}`]);
+  });
+});
+
+describe('leaving a deleted task', () => {
+  it('returns to the Tasks list it was opened from, out of reach of Back and Forward', async () => {
+    const app = openApp('/tasks', '/tasks');
+    await app.open(`/tasks/${deleted}`);
+
+    await app.leave(deleted);
+
+    expect(app.history()).toEqual(['view-tasks']);
+    expect(await app.traverse('back')).toEqual(['view-tasks']);
+    expect(await app.traverse('forward')).toEqual(['view-tasks']);
+  });
+
+  it.each(['/drive/task', '/tasks'])(
+    'closes a task split opened at %s, leaving the Tasks list beside it',
+    async (path) => {
+      const app = openApp('/tasks', '/tasks');
+      const beside = await app.openBeside(`${path}/${deleted}`);
+
+      await app.leave(deleted, beside);
+
+      expect(app.shown()).toEqual(['view-tasks']);
+      expect(await app.traverse('back')).toEqual(['view-tasks']);
+      expect(await app.traverse('forward')).toEqual(['view-tasks']);
+    }
+  );
+
+  it('opens the Tasks list in a lone split nothing came before', async () => {
+    const app = openApp(`/task/${deleted}`, '/tasks');
+
+    await app.leave(deleted);
+
+    expect(app.history()).toEqual(['view-tasks']);
+  });
+});

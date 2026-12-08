@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH found AS (\n                SELECT id, computer_id, generation, last_used_at\n                FROM hosted_runtime_guest_credential\n                WHERE token_hash = $1 AND revoked_at IS NULL\n            ), touched AS (\n                UPDATE hosted_runtime_guest_credential AS credential SET last_used_at = now()\n                FROM found\n                WHERE credential.id = found.id\n                    AND (found.last_used_at IS NULL OR found.last_used_at < now() - interval '1 minute')\n            )\n            SELECT id AS \"id!\", computer_id AS \"computer_id!\", generation AS \"generation!\" FROM found\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "computer_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "generation!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "b5d7f385acf5f32d08d2dda4c5c6de0f73f02fb208aaa8a3ae9f2724e69538d1"
+}

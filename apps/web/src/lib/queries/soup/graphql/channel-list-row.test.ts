@@ -8,7 +8,7 @@ import {
 } from '@queries/soup/normalized-cache/own-touch';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import corpus from '../../../../../../../crates/soup_filter_cache_adapter/src/channel_list_row/corpus.json';
+import corpus from '../../../../../../../crates/local_cache/soup_filter_cache_adapter/src/channel_list_row/corpus.json';
 import {
   type ChannelListRow,
   channelListRow,
@@ -268,7 +268,7 @@ function generated(count: number, seed: number): Array<[string, Json]> {
 
 const CORPUS_PATH = join(
   dirname(fileURLToPath(import.meta.url)),
-  '../../../../../../../crates/soup_filter_cache_adapter/src/channel_list_row/corpus.json'
+  '../../../../../../../crates/local_cache/soup_filter_cache_adapter/src/channel_list_row/corpus.json'
 );
 
 afterEach(() => {

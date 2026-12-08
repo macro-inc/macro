@@ -19,6 +19,12 @@ export class NavigatedAway extends Error {}
 const goneMidCall =
   /Cannot find context|Execution context was destroyed|No frame for given id|Could not create isolated world|Inspected target navigated|Target closed|frame.*(detached|navigat)/i;
 
+/** A page that navigated mid-call throws; that is the page moving on, not a failure. */
+export const navigatedAway = (error: unknown): boolean =>
+  error instanceof NavigatedAway ||
+  (error instanceof Error &&
+    /context was destroyed|navigat/i.test(error.message));
+
 /** What a reading is for, on its span. */
 export type ReadOf = 'find' | 'before' | 'fields' | 'after';
 

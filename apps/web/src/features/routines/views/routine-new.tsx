@@ -1,3 +1,4 @@
+import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, ConfirmDialog, ToggleSwitch } from '@ui';
@@ -159,6 +160,8 @@ export function RoutineNewView(props: {
   };
   return (
     <>
+      {/* The draft footer owns Create, so keep the floating New out of its way. */}
+      <FloatRegion region="accessory" />
       {/* A box for the page alone, to find a missing value's field in. */}
       <div ref={page} class="contents">
         <RoutineEditor

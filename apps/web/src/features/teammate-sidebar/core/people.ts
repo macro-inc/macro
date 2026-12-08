@@ -5,9 +5,9 @@
  * It follows the teammate's `people` capability
  * (`packages/teammate/behavior/capabilities/people`): one record per person,
  * dated acts that fade, and a feeling worked out from them on every read and
- * never stored. The relationship status, the feeling over time and the
- * per-interaction log are this pane's own; the capability has no source for
- * them yet.
+ * never stored. The teammate's computer works it out and the harness passes
+ * it on (`queries/harness-people-source.ts`); the relationship status is this
+ * pane's own reading of it.
  */
 
 export const PEOPLE_DIMENSIONS = ['like', 'trust', 'respect'] as const;
@@ -19,87 +19,42 @@ export type Stance = 'warm' | 'neutral' | 'cold';
 /** Where something was said: a chat message, a call, or mail. */
 export type PeopleChannel = 'chat' | 'call' | 'mail';
 
-export type Importance = 1 | 2 | 3;
-
-type Act = Readonly<Record<PeopleDimension, number>> & {
-  /** Days until its weight halves; 0 for an act that moves nothing. */
-  readonly halfLife: number;
-};
-
 /**
- * The capability's act table (`rules.ts`), copied: what each act moves, and
- * how fast it fades. Change both together.
+ * The acts the teammate's `people` capability records (`rules.ts`), the
+ * ones this build has words for. The wire sends an act as a string, and one
+ * this build doesn't know reads as `other`; what an act moved comes with it,
+ * so nothing here copies the capability's act table.
  */
-const ACTS = {
-  helped: { like: 10, trust: 6, respect: 6, halfLife: 60 },
-  kept_word: { like: 1, trust: 10, respect: 3, halfLife: 90 },
-  good_work: { like: 2, trust: 0, respect: 10, halfLife: 60 },
-  straight_talk: { like: 0, trust: 6, respect: 5, halfLife: 60 },
-  kind: { like: 10, trust: 2, respect: 0, halfLife: 30 },
-  broke_word: { like: -3, trust: -18, respect: -6, halfLife: 180 },
-  false_claim: { like: -4, trust: -20, respect: -8, halfLife: 180 },
-  undermined: { like: -10, trust: -15, respect: -5, halfLife: 180 },
-  pushed_past_no: { like: -4, trust: 0, respect: -4, halfLife: 30 },
-  contempt: { like: -15, trust: 0, respect: -8, halfLife: 90 },
-  flattery: { like: 0, trust: 0, respect: 0, halfLife: 0 },
-  told_how_to_feel: { like: 0, trust: 0, respect: 0, halfLife: 0 },
-  gossip: { like: 0, trust: 0, respect: 0, halfLife: 0 },
-  bluster: { like: 0, trust: 0, respect: 0, halfLife: 0 },
-} as const satisfies Record<string, Act>;
+const KNOWN_ACTS = [
+  'helped',
+  'kept_word',
+  'good_work',
+  'straight_talk',
+  'kind',
+  'broke_word',
+  'false_claim',
+  'undermined',
+  'pushed_past_no',
+  'contempt',
+  'flattery',
+  'told_how_to_feel',
+  'gossip',
+  'bluster',
+] as const;
 
-export type ActName = keyof typeof ACTS;
+export type PeopleAct = (typeof KNOWN_ACTS)[number] | 'other';
 
-/** One dated thing a person did, as the agent saw it. */
-export type Impression = {
-  readonly at: string;
-  readonly act: ActName;
-  readonly importance: Importance;
-};
-
-const DAY_MS = 86_400_000;
-/** Importance 3 counts more, and fades four times slower. */
-const STRENGTH: Readonly<Record<Importance, number>> = { 1: 0.5, 2: 1, 3: 1.5 };
-const LASTING: Readonly<Record<Importance, number>> = { 1: 1, 2: 1, 3: 4 };
-/** The same act again inside this many days counts 1/2, 1/3, ... */
-const STACK_DAYS = 30;
-
-function daysBetween(from: string, to: Date): number {
-  return (to.getTime() - Date.parse(from)) / DAY_MS;
+export function parseAct(act: string): PeopleAct {
+  return KNOWN_ACTS.find((known) => known === act) ?? 'other';
 }
 
-/**
- * How the agent feels about someone at `now`, -100..100 per dimension, from
- * the impressions made by then. Later impressions don't count yet, so the
- * same function draws the feeling over time.
- */
-export function feel(impressions: readonly Impression[], now: Date): Feeling {
-  const sorted = impressions
-    .filter((impression) => daysBetween(impression.at, now) >= 0)
-    .toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  const seen = new Map<ActName, number[]>();
-  const sums = { like: 0, trust: 0, respect: 0 };
-  for (const impression of sorted) {
-    const act = ACTS[impression.act];
-    const at = Date.parse(impression.at);
-    const before = (seen.get(impression.act) ?? []).filter(
-      (earlier) => (at - earlier) / DAY_MS < STACK_DAYS
-    );
-    seen.set(impression.act, [...before, at]);
-    if (act.halfLife === 0) continue;
-    const halfLife = act.halfLife * LASTING[impression.importance];
-    const left = 0.5 ** (daysBetween(impression.at, now) / halfLife);
-    const weight =
-      (STRENGTH[impression.importance] * left) / (before.length + 1);
-    for (const dimension of PEOPLE_DIMENSIONS)
-      sums[dimension] += act[dimension] * weight;
-  }
-  // A soft ceiling at ±100; `+ 0` so nothing is ever minus zero.
-  const squash = (sum: number) => Math.round(100 * Math.tanh(sum / 60)) + 0;
-  return {
-    like: squash(sums.like),
-    trust: squash(sums.trust),
-    respect: squash(sums.respect),
-  };
+const CHANNELS: readonly PeopleChannel[] = ['chat', 'call', 'mail'];
+
+/** Undefined for an event recorded before channels were, or a new channel. */
+export function parseChannel(
+  channel: string | null | undefined
+): PeopleChannel | undefined {
+  return CHANNELS.find((known) => known === channel);
 }
 
 /** How strongly one dimension reads in words; undefined says nothing. */
@@ -165,20 +120,6 @@ function closenessOf(feeling: Feeling): number {
 /** The feeling at one moment. */
 export type FeelingPoint = Feeling & { readonly at: string };
 
-/** The feeling each day over the last `days`, oldest first, ending at `now`. */
-export function feelingSeries(
-  impressions: readonly Impression[],
-  now: Date,
-  days = 90
-): FeelingPoint[] {
-  const points: FeelingPoint[] = [];
-  for (let back = days; back >= 0; back -= 1) {
-    const at = new Date(now.getTime() - back * DAY_MS);
-    points.push({ at: at.toISOString(), ...feel(impressions, at) });
-  }
-  return points;
-}
-
 /** Which way an act moved one dimension, and whether by a lot. */
 export type Nudge = {
   readonly dimension: PeopleDimension;
@@ -186,9 +127,8 @@ export type Nudge = {
   readonly strong: boolean;
 };
 
-/** What an act moves, biggest first; empty for one that moves nothing. */
-export function nudgesOf(act: ActName): Nudge[] {
-  const values = ACTS[act];
+/** What an act moved, biggest first; empty for one that moved nothing. */
+export function nudgesOf(values: Feeling): Nudge[] {
   return PEOPLE_DIMENSIONS.filter((dimension) => values[dimension] !== 0)
     .map((dimension) => ({
       dimension,
@@ -207,6 +147,8 @@ export type PersonSummary = {
   /** Their address in Macro. */
   readonly handle: string;
   readonly feeling: Feeling;
+  /** Whether anything they did moved the feeling. */
+  readonly known: boolean;
   readonly status: PeopleStatus;
   readonly lastContact?: string;
   readonly forgotten: boolean;

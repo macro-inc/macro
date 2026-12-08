@@ -1,0 +1,53 @@
+# DO NOT EDIT — regenerate with `cargo x workflows` (from the repository root).
+# Source: tooling/xtask/crates/xtask_workflows/src/workflows/test_macro_box_vm.rs
+name: Macro box VM tests
+on:
+  workflow_call: {}
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  vm-tests:
+    name: macro box VM tests
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=nix-checks
+    timeout-minutes: 240
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          clean: 'false'
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Mount /nix cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          cache: nix
+        continue-on-error: true
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+      - name: Boot the guest's checks
+        run: |
+          # Build every check in $CHECKS with KVM (the NixOS tests' VMs need it; without
+          # it QEMU would emulate and time out), and name the ones that failed.
+          set -uo pipefail
+          [ -e /dev/kvm ] || { echo "::error::this runner has no /dev/kvm"; exit 1; }
+          features="$(nix config show system-features) kvm"
+          failed=()
+          for check in $CHECKS; do
+            start=$SECONDS
+            if nix build --no-link --print-build-logs --option system-features "$features" "$check"; then
+              echo "passed: $check ($((SECONDS - start))s)"
+            else
+              echo "::error::$check failed ($((SECONDS - start))s)"
+              failed+=("$check")
+            fi
+          done
+          [ ${#failed[@]} -eq 0 ] || { echo "failed: ${failed[*]}"; exit 1; }
+        shell: bash
+        env:
+          CHECKS: .#checks.x86_64-linux.macro-box .#checks.x86_64-linux.macro-box-guest .#checks.x86_64-linux.macro-box-home .#checks.x86_64-linux.macro-box-desktop .#checks.x86_64-linux.macro-box-firecracker-restore .#checks.x86_64-linux.macro-box-boot .#checks.x86_64-linux.macro-box-agent-mode .#checks.x86_64-linux.macro-box-agent-xgate .#checks.x86_64-linux.macro-box-agent-cdpgate .#checks.x86_64-linux.macro-box-claude-wrapper .#checks.x86_64-linux.macro-box-claude-agent-acp
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix

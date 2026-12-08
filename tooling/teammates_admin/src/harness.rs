@@ -2,16 +2,18 @@
 //! caller: `INTERNAL_API_KEY` at `AgentHarnessServiceUrl`. Areas whose
 //! service holds the database, AWS grants or keys (`proxies`, `computers`,
 //! `channels`, `runtime`) go through here, so the operator holds only that key.
+//! The control plane's one endpoint is [`crate::control_plane`]'s.
 
 use std::time::Duration;
 
-use macro_authorization::INTERNAL_API_KEY_HEADER;
+use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use macro_env_var::env_vars;
-use macro_service_urls::AgentHarnessServiceUrl;
 use reqwest::Method;
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use service_urls::AgentHarnessServiceUrl;
+use service_urls::macro_env::Environment;
 
 env_vars! {
     struct InternalApiKey;
@@ -26,14 +28,14 @@ pub struct Harness {
 
 impl Harness {
     /// A client whose calls each take at most `timeout`.
-    pub fn new(timeout: Duration) -> Result<Self, rootcause::Report> {
+    pub fn new(timeout: Duration, env: Environment) -> Result<Self, rootcause::Report> {
         let key = InternalApiKey::new()?;
         let mut key = HeaderValue::from_str(key.as_ref())
             .map_err(|_| rootcause::report!("INTERNAL_API_KEY is not a header value"))?;
         key.set_sensitive(true);
         Ok(Self {
             client: reqwest::Client::builder().timeout(timeout).build()?,
-            base: AgentHarnessServiceUrl::new()?
+            base: AgentHarnessServiceUrl::new_for_environment(env)?
                 .to_string()
                 .trim_end_matches('/')
                 .to_owned(),
@@ -67,19 +69,22 @@ impl Harness {
         self.call(Method::PUT, path, Some(body)).await
     }
 
+    fn request(&self, method: Method, path: &str) -> reqwest::RequestBuilder {
+        let mut headers = HeaderMap::new();
+        macro_tower_layers::inject_trace_headers(&mut headers);
+        headers.insert(INTERNAL_API_KEY_HEADER, self.key.clone());
+        self.client
+            .request(method, format!("{}{path}", self.base))
+            .headers(headers)
+    }
+
     async fn call<Body: Serialize, Answer: DeserializeOwned>(
         &self,
         method: Method,
         path: &str,
         body: Option<&Body>,
     ) -> Result<Answer, rootcause::Report> {
-        let mut headers = HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut headers);
-        headers.insert(INTERNAL_API_KEY_HEADER, self.key.clone());
-        let request = self
-            .client
-            .request(method, format!("{}{path}", self.base))
-            .headers(headers);
+        let request = self.request(method, path);
         let request = match body {
             Some(body) => request.json(body),
             None => request,

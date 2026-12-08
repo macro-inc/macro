@@ -15,6 +15,7 @@ import { ApiKeys } from './ApiKeys';
 import { Appearance } from './Appearance';
 import { Billing } from './Billing';
 import { Bots } from './Bots';
+import { SettingsPageSkeleton } from './components/settings-skeletons';
 import { Downloads } from './Downloads';
 import { EmailSettings } from './email-settings';
 import { IntegrationsPage } from './IntegrationsPage';
@@ -22,6 +23,7 @@ import { NativeApp } from './NativeApp';
 import { Notifications } from './Notifications';
 import { Shortcuts } from './Shortcuts';
 import { Tags } from './Tags';
+import { TasksSettings } from './TasksSettings';
 import { TeamPage } from './Team';
 import { TeamGeneral } from './TeamGeneral';
 import { TeamMembers } from './TeamMembers';
@@ -43,13 +45,7 @@ export function SettingsTabContent(props: {
   const isCurrentTab = (tab: SettingsTab) =>
     props.tab === tab && isAvailable(tab);
   return (
-    <Suspense
-      fallback={
-        <div role="status" class="p-8 text-center text-sm text-ink-muted">
-          Loading settings…
-        </div>
-      }
-    >
+    <Suspense fallback={<SettingsPageSkeleton />}>
       <Show when={isCurrentTab('Account')}>
         <Account />
       </Show>
@@ -61,6 +57,9 @@ export function SettingsTabContent(props: {
       </Show>
       <Show when={isCurrentTab('Calls')}>
         <CallSettings />
+      </Show>
+      <Show when={isCurrentTab('Tasks')}>
+        <TasksSettings />
       </Show>
       <Show when={isCurrentTab('API Keys')}>
         <ApiKeys />

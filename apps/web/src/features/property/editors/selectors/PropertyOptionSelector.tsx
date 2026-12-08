@@ -5,11 +5,12 @@ import { useKeyPressed } from '@core/util/useKeyPressed';
 import CircleDashedEmpty from '@icon/system/regular/circle-dashed.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { useSearchInputFocus } from '@property/utils';
 import { ERROR_MESSAGES } from '@property/utils/errorHandling';
-import { Hotkey } from '@ui';
+import { Hotkey, Tooltip } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import { cn } from '@ui/utils/classname';
 import type { JSX, ParentComponent } from 'solid-js';
 import {
@@ -23,12 +24,18 @@ import {
   onMount,
   Show,
   Switch,
+  splitProps,
 } from 'solid-js';
 import { OptionCheckBox } from './OptionCheckBox';
+import {
+  type OptionHeaderAction,
+  OptionHeaderActionContext,
+} from './option-header-action';
 import type { OptionSelectorConfig, SelectableOption } from './types';
 
 export type UseDropdownSearchOptions = {
   itemCount: Accessor<number>;
+  numericItemCount?: Accessor<number>;
   onSelect: (index: number, event?: KeyboardEvent) => void;
   onClose: () => void;
   enableNumericHotkeys?: boolean;
@@ -51,7 +58,7 @@ export const useDropdownSearch = (options: UseDropdownSearchOptions) => {
   const shouldShowHotkeys = () =>
     (options.enableNumericHotkeys ?? true) &&
     !searchQuery().trim() &&
-    options.itemCount() <= 9;
+    (options.numericItemCount?.() ?? options.itemCount()) <= 9;
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -69,7 +76,9 @@ export const useDropdownSearch = (options: UseDropdownSearchOptions) => {
       const keyNum = parseInt(e.key);
       // 0 selects index 0 (the clear option when present)
       // 1-9 select indices 1-9 (the actual options)
-      if (keyNum < count) options.onSelect(keyNum, e);
+      if (keyNum < (options.numericItemCount?.() ?? count)) {
+        options.onSelect(keyNum, e);
+      }
       return;
     }
 
@@ -122,7 +131,7 @@ export const DropdownSearchInput = (props: DropdownSearchInputProps) => {
   );
 };
 
-export type DropdownSelectableRowProps = {
+export type DropdownSelectableRowProps = JSX.HTMLAttributes<HTMLDivElement> & {
   isSelected: boolean;
   showHotkey?: boolean;
   hotkeyShortcut?: string;
@@ -134,21 +143,29 @@ export type DropdownSelectableRowProps = {
 export const DropdownSelectableRow: ParentComponent<
   DropdownSelectableRowProps
 > = (props) => {
+  const [local, rest] = splitProps(props, [
+    'isSelected',
+    'showHotkey',
+    'hotkeyShortcut',
+    'rightContent',
+    'children',
+    'class',
+  ]);
   return (
     <div
-      class="group rounded-lg w-full flex items-center justify-between gap-1.5 p-1.5 px-2 text-left text-ink font-normal cursor-default"
-      classList={{
-        'bg-hover': props.isSelected,
-      }}
-      onClick={props.onClick}
-      onMouseEnter={props.onMouseEnter}
+      {...rest}
+      class={cn(
+        'group rounded-lg w-full flex items-center justify-between gap-1.5 p-1.5 px-2 text-left text-ink font-normal cursor-default',
+        local.class
+      )}
+      classList={{ 'bg-hover': local.isSelected }}
     >
-      <div class="flex items-center gap-2 flex-1 min-w-0">{props.children}</div>
+      <div class="flex items-center gap-2 flex-1 min-w-0">{local.children}</div>
       <div class="flex items-center gap-2 shrink-0">
-        <Show when={props.showHotkey && props.hotkeyShortcut}>
-          <Hotkey shortcut={props.hotkeyShortcut!} theme="subtle" />
+        <Show when={local.showHotkey && local.hotkeyShortcut}>
+          <Hotkey shortcut={local.hotkeyShortcut!} theme="subtle" />
         </Show>
-        {props.rightContent}
+        {local.rightContent}
       </div>
     </div>
   );
@@ -158,6 +175,7 @@ type SelectOptionsProps = {
   config: OptionSelectorConfig;
   options: SelectableOption[];
   optionIconClass?: string;
+  header?: JSX.Element;
   isLoading: boolean;
   error: string | null;
   selectedOptions: () => Set<string>;
@@ -171,10 +189,12 @@ type SelectOptionsProps = {
 type SelectableItem =
   | { type: 'option'; option: SelectableOption }
   | { type: 'add' }
-  | { type: 'clear' };
+  | { type: 'clear' }
+  | { type: 'header-action'; action: OptionHeaderAction };
 
 export const PropertyOptionSelector = (props: SelectOptionsProps) => {
   const [isAddingOption, setIsAddingOption] = createSignal(false);
+  const [headerAction, setHeaderAction] = createSignal<OptionHeaderAction>();
 
   let searchInputRef!: HTMLInputElement;
 
@@ -208,14 +228,16 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
 
   const handleSelectableItem = (idx: number, event?: KeyboardEvent) => {
     const item = selectableItems()[idx];
-    if (item?.type === 'add') {
+    if (item?.type === 'header-action') {
+      item.action.select();
+    } else if (item?.type === 'add') {
       fireAndForget(handleAddOption(event), 'property-editor');
     } else if (item?.type === 'clear') {
       props.clearOption?.onClear();
       if (shouldCloseAfterSelect(event) && props.onClose) {
         props.onClose();
       }
-    } else if (item?.type === 'option') {
+    } else if (item?.type === 'option' && !item.option.disabled) {
       props.onToggleOption(item.option.id);
       if (shouldCloseAfterSelect(event) && props.onClose) {
         props.onClose();
@@ -225,6 +247,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
 
   const dropdown = useDropdownSearch({
     itemCount: () => selectableItems().length,
+    numericItemCount: () => selectableItems().length - (headerAction() ? 1 : 0),
     onSelect: handleSelectableItem,
     onClose: () => {
       if (props.onClose) props.onClose();
@@ -306,6 +329,11 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
       items.push({ type: 'add' });
     }
 
+    // Keep option indices stable for numeric shortcuts; arrows wrap from the
+    // first option to the header row displayed above it.
+    const action = headerAction();
+    if (action) items.push({ type: 'header-action', action });
+
     return items;
   });
 
@@ -345,11 +373,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
         <div class="size-3 shrink-0">
           <Show
             when={!isAddingOption()}
-            fallback={
-              <div class="size-3 animate-spin">
-                <LoadingSpinner />
-              </div>
-            }
+            fallback={<Spinner size="sm" decorative class="size-3" />}
           >
             <PlusIcon class="size-3" />
           </Show>
@@ -360,163 +384,216 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
   );
 
   return (
-    <Show
-      when={!props.isLoading}
-      fallback={
-        <div class="flex items-center justify-center py-8">
-          <div class="w-5 h-5 animate-spin">
-            <LoadingSpinner />
-          </div>
-          <span class="ml-2 text-ink-muted">Loading options...</span>
-        </div>
-      }
+    <OptionHeaderActionContext.Provider
+      value={{
+        register: (action) => {
+          setHeaderAction(action);
+          return () =>
+            setHeaderAction((current) =>
+              current === action ? undefined : current
+            );
+        },
+        isSelected: () =>
+          !!headerAction() &&
+          dropdown.selectedIndex() === selectableItems().length - 1,
+        onMouseEnter: () => {
+          if (!dropdown.keyboardMode()) {
+            dropdown.setSelectedIndex(selectableItems().length - 1);
+          }
+        },
+      }}
     >
-      <Show when={!props.error}>
-        <div>
-          <Show when={showSearchInput()}>
-            <div class="relative">
-              <DropdownSearchInput
-                value={dropdown.searchQuery()}
-                inputRef={(element) => {
-                  searchInputRef = element;
-                }}
-                inputType={props.config.inputType ?? 'text'}
-                onInput={dropdown.setSearchQuery}
-                placeholder={props.config.placeholder}
-              />
-            </div>
-          </Show>
-
-          <Show
-            when={props.options.length > 0}
-            fallback={
-              <div class="space-y-3">
-                <Show
-                  when={isValidNewOption() && props.onAddOption}
-                  fallback={
-                    <div class="text-center py-6 text-ink-muted">
-                      No options available
-                    </div>
-                  }
-                >
-                  <div class="p-1">
-                    <AddOptionButton
-                      isSelected={
-                        dropdown.selectedIndex() === filteredOptions().length
-                      }
-                    />
-                  </div>
-                </Show>
+      <Show when={!props.isLoading} fallback={<PropertyOptionRowsSkeleton />}>
+        <Show when={!props.error}>
+          <div>
+            <Show when={showSearchInput()}>
+              <div class="relative">
+                <DropdownSearchInput
+                  value={dropdown.searchQuery()}
+                  inputRef={(element) => {
+                    searchInputRef = element;
+                  }}
+                  inputType={props.config.inputType ?? 'text'}
+                  onInput={dropdown.setSearchQuery}
+                  placeholder={props.config.placeholder}
+                />
               </div>
-            }
-          >
-            <div class="p-1.5">
-              <div class="max-h-50 overflow-y-auto overflow-x-hidden scrollbar-hidden">
-                <Show
-                  when={selectableItems().length > 0}
-                  fallback={
-                    <div class="text-center py-4 text-ink-muted">
-                      No options match your search
-                    </div>
-                  }
-                >
-                  <For each={selectableItems()}>
-                    {(item, index) => {
-                      const isSelected = () =>
-                        index() === dropdown.selectedIndex();
-                      const onMouseEnter = () => {
-                        if (!dropdown.keyboardMode()) {
-                          dropdown.setSelectedIndex(index());
+            </Show>
+            {props.header}
+            <Show
+              when={props.options.length > 0}
+              fallback={
+                <div class="space-y-3">
+                  <Show
+                    when={isValidNewOption() && props.onAddOption}
+                    fallback={
+                      <div class="text-center py-6 text-ink-muted">
+                        No options available
+                      </div>
+                    }
+                  >
+                    <div class="p-1">
+                      <AddOptionButton
+                        isSelected={
+                          dropdown.selectedIndex() === filteredOptions().length
                         }
-                      };
-                      return (
-                        <Switch>
-                          <Match when={item.type === 'option' ? item : false}>
-                            {(optionItem) => (
-                              <DropdownSelectableRow
-                                isSelected={isSelected()}
-                                onClick={(event) => {
-                                  props.onToggleOption(optionItem().option.id);
-                                  if (
-                                    shouldCloseAfterSelect(event) &&
-                                    props.onClose
-                                  ) {
-                                    props.onClose();
-                                  }
-                                }}
-                                onMouseEnter={onMouseEnter}
-                                showHotkey={
-                                  dropdown.shouldShowHotkeys() && index() <= 9
-                                }
-                                hotkeyShortcut={`${index()}`}
-                                rightContent={
-                                  <Show when={props.config.isMultiSelect}>
-                                    <OptionCheckBox
-                                      checked={isOptionSelected(
+                      />
+                    </div>
+                  </Show>
+                </div>
+              }
+            >
+              <div class="p-1.5">
+                <div class="max-h-50 overflow-y-auto overflow-x-hidden scrollbar-hidden">
+                  <Show
+                    when={selectableItems().length > 0}
+                    fallback={
+                      <div class="text-center py-4 text-ink-muted">
+                        No options match your search
+                      </div>
+                    }
+                  >
+                    <For each={selectableItems()}>
+                      {(item, index) => {
+                        const isSelected = () =>
+                          index() === dropdown.selectedIndex();
+                        const onMouseEnter = () => {
+                          if (!dropdown.keyboardMode()) {
+                            dropdown.setSelectedIndex(index());
+                          }
+                        };
+                        return (
+                          <Switch>
+                            <Match when={item.type === 'option' ? item : false}>
+                              {(optionItem) => (
+                                <Tooltip.Root
+                                  disabled={!optionItem().option.disabledReason}
+                                >
+                                  <Tooltip.Trigger
+                                    as={DropdownSelectableRow}
+                                    tabIndex={-1}
+                                    aria-disabled={
+                                      optionItem().option.disabled || undefined
+                                    }
+                                    class={
+                                      optionItem().option.disabled
+                                        ? 'text-ink-disabled [&_svg]:text-ink-disabled'
+                                        : undefined
+                                    }
+                                    isSelected={isSelected()}
+                                    onClick={(event) => {
+                                      if (optionItem().option.disabled) return;
+                                      props.onToggleOption(
                                         optionItem().option.id
-                                      )}
-                                      multiselect={props.config.isMultiSelect}
+                                      );
+                                      if (
+                                        shouldCloseAfterSelect(event) &&
+                                        props.onClose
+                                      ) {
+                                        props.onClose();
+                                      }
+                                    }}
+                                    onMouseEnter={onMouseEnter}
+                                    showHotkey={
+                                      dropdown.shouldShowHotkeys() &&
+                                      index() <= 9
+                                    }
+                                    hotkeyShortcut={`${index()}`}
+                                    rightContent={
+                                      <Show when={props.config.isMultiSelect}>
+                                        <OptionCheckBox
+                                          checked={isOptionSelected(
+                                            optionItem().option.id
+                                          )}
+                                          multiselect={
+                                            props.config.isMultiSelect
+                                          }
+                                        />
+                                      </Show>
+                                    }
+                                  >
+                                    <PropertyValueIcon
+                                      optionId={optionItem().option.id}
+                                      class={props.optionIconClass}
                                     />
-                                  </Show>
-                                }
-                              >
-                                <PropertyValueIcon
-                                  optionId={optionItem().option.id}
-                                  class={props.optionIconClass}
-                                />
-                                <div class="flex-1 min-w-0 text-left">
-                                  <p class="truncate">
-                                    {optionItem().option.label}
-                                  </p>
-                                </div>
-                              </DropdownSelectableRow>
-                            )}
-                          </Match>
-                          <Match
-                            when={item.type === 'clear' && props.clearOption}
-                          >
-                            {(clear) => (
-                              <DropdownSelectableRow
-                                isSelected={isSelected()}
-                                onClick={(event) => {
-                                  clear().onClear();
-                                  if (
-                                    shouldCloseAfterSelect(event) &&
-                                    props.onClose
-                                  ) {
-                                    props.onClose();
-                                  }
-                                }}
-                                onMouseEnter={onMouseEnter}
-                                showHotkey={dropdown.shouldShowHotkeys()}
-                                hotkeyShortcut="0"
-                              >
-                                {clear().icon ?? (
-                                  <CircleDashedEmpty class="size-3 shrink-0 text-ink-extra-muted" />
-                                )}
-                                <div class="flex-1 min-w-0 text-left">
-                                  <p class="text-ink-muted truncate">
-                                    {clear().label}
-                                  </p>
-                                </div>
-                              </DropdownSelectableRow>
-                            )}
-                          </Match>
-                          <Match when={item.type === 'add'}>
-                            <div onMouseEnter={onMouseEnter}>
-                              <AddOptionButton isSelected={isSelected()} />
-                            </div>
-                          </Match>
-                        </Switch>
-                      );
-                    }}
-                  </For>
-                </Show>
+                                    <div class="flex-1 min-w-0 text-left">
+                                      <p class="truncate">
+                                        {optionItem().option.label}
+                                      </p>
+                                    </div>
+                                  </Tooltip.Trigger>
+                                  <Tooltip.Portal>
+                                    <Tooltip.Content>
+                                      {optionItem().option.disabledReason}
+                                    </Tooltip.Content>
+                                  </Tooltip.Portal>
+                                </Tooltip.Root>
+                              )}
+                            </Match>
+                            <Match
+                              when={item.type === 'clear' && props.clearOption}
+                            >
+                              {(clear) => (
+                                <DropdownSelectableRow
+                                  isSelected={isSelected()}
+                                  onClick={(event) => {
+                                    clear().onClear();
+                                    if (
+                                      shouldCloseAfterSelect(event) &&
+                                      props.onClose
+                                    ) {
+                                      props.onClose();
+                                    }
+                                  }}
+                                  onMouseEnter={onMouseEnter}
+                                  showHotkey={dropdown.shouldShowHotkeys()}
+                                  hotkeyShortcut="0"
+                                >
+                                  {clear().icon ?? (
+                                    <CircleDashedEmpty class="size-3 shrink-0 text-ink-extra-muted" />
+                                  )}
+                                  <div class="flex-1 min-w-0 text-left">
+                                    <p class="text-ink-muted truncate">
+                                      {clear().label}
+                                    </p>
+                                  </div>
+                                </DropdownSelectableRow>
+                              )}
+                            </Match>
+                            <Match when={item.type === 'add'}>
+                              <div onMouseEnter={onMouseEnter}>
+                                <AddOptionButton isSelected={isSelected()} />
+                              </div>
+                            </Match>
+                          </Switch>
+                        );
+                      }}
+                    </For>
+                  </Show>
+                </div>
               </div>
-            </div>
-          </Show>
-        </div>
+            </Show>
+          </div>
+        </Show>
       </Show>
-    </Show>
+    </OptionHeaderActionContext.Provider>
   );
 };
+
+const OPTION_ROW_WIDTHS = [96, 72, 120, 84, 104] as const;
+
+/** A select popover's option rows while its options load. */
+export function PropertyOptionRowsSkeleton() {
+  return (
+    <Skeleton.Root label="Loading options" class="flex flex-col p-1">
+      <For each={OPTION_ROW_WIDTHS}>
+        {(width) => (
+          <span class="flex h-8 items-center gap-2 px-2">
+            <Skeleton.Box radius="sm" class="size-3" />
+            <Skeleton.Line size="sm" width={width} />
+          </span>
+        )}
+      </For>
+    </Skeleton.Root>
+  );
+}
