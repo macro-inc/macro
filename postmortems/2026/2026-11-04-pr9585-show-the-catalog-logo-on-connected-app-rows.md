@@ -9,16 +9,15 @@ paths:
   - "apps/web/src/features/agents-view/views/ComposerAddMenu.test.tsx"
   - "apps/web/src/features/agents-view/views/ComposerAddMenu.tsx"
   - "apps/web/src/features/settings/Agents.test.tsx"
-  - "apps/web/src/features/settings/PipedreamAppPicker.tsx"
   - "apps/web/src/features/settings/connections/leftover-row.tsx"
-  - "apps/web/src/lib/core/pipedream/ConnectedAppIcon.test.tsx"
-  - "apps/web/src/lib/core/pipedream/ConnectedAppIcon.tsx"
-  - "apps/web/src/lib/queries/pipedream-connectors.ts"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
 # fix(settings): show the catalog logo on connected app rows
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#9585](https://github.com/macro-inc/macro/pull/9585), merged 2026-11-04.
 

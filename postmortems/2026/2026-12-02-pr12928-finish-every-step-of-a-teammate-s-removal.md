@@ -20,8 +20,6 @@ paths:
   - "crates/connectors/src/inbound/test_support.rs"
   - "crates/connectors/src/outbound/hosted_connections.rs"
   - "crates/connectors/src/outbound/macro_connect/source.rs"
-  - "crates/connectors/src/outbound/pipedream/source.rs"
-  - "crates/connectors/src/outbound/pipedream/source/test.rs"
   - "crates/team_agents/AGENTS.md"
   - "crates/team_agents/src/domain/ports.rs"
   - "crates/team_agents/src/domain/service.rs"
@@ -43,10 +41,13 @@ paths:
   - "services/authentication_service/src/outbound/internal_cleanup.rs"
   - "services/authentication_service/src/server.rs"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
 # fix(team-agents): finish every step of a teammate's removal
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#12928](https://github.com/macro-inc/macro/pull/12928), merged 2026-12-02.
 

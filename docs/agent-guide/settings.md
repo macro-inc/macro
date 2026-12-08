@@ -953,21 +953,21 @@ editable by the role set as `edit_stages_role`; its edits change no existing pip
 `Agents` unifies agent definitions and runtime configuration in one page, also used by the Agents workspace. Its `Agents` section lists team and private agents. `New agent` / `Edit <name>` open full-page forms grouped
 Profile, Behavior, Runtime, Connections, Channels, Share. Connections is a radio pair:
 `Use my connected apps` (default; the agent gets whatever the person running it has
-connected) or `Specific apps`, which reveals a `Search connectors` box over the whole
-Pipedream catalog (results are `option` rows; picking one adds it) and a row per picked app
-with a connected / not-connected dot for the *current viewer* plus an inline `Connect`
-that opens the Pipedream Connect flow inside the web page. Native apps open
-consent in the system browser, which returns to the waiting app on its own after
-authorization (**Return to Macro** is the fallback link). Unconnected picks never block
-saving; each teammate connects their own account. An agent session that calls a picked
-but unconnected app gets a tool result saying so, and the agent's reply renders a
-`Connect <app>` chip that opens Agents → Connections for that app. The same page
-is also available as Settings → Integrations.
+connected) or `Specific apps`, which reveals a `Search connectors` box over the
+available app catalog (results are `option` rows; picking one adds it) and a row
+per picked app with a connected / not-connected dot for the *current viewer*
+plus an inline `Connect`. Consent opens in a browser tab on web or the system
+browser in native apps. Unconnected picks never block saving; each teammate
+connects their own account. An agent session that calls a picked but unconnected
+app gets a tool result saying so, and the agent's reply renders a `Connect <app>`
+chip that opens Agents → Connections for that app. The same page is also
+available as Settings → Integrations.
 
-Reference captures from an isolated browser fixture: [native waiting dialog](media/pipedream/native-waiting.png)
-and [browser return page](media/pipedream/browser-return.png). The fixture uses
-the real UI and iframe messaging with simulated provider consent and native IPC;
-it does not exercise a real provider account or the operating system's app launch.
+The `macro-connect` flag (`MacroConnectEnabledFlag`) adds the connector service's
+apps to the native integrations. With the flag off, only native integrations
+are available. An app the connector does not offer is unavailable; there is no
+fallback provider. The GitHub account link, native MCP overlays, and MCP
+servers added by URL remain available.
 
 To change an agent's picture, open `Edit <name>`, choose an image with `Upload`,
 wait for `Uploading…` to finish, then click `Save changes`. Images up to 16 MB
@@ -991,19 +991,6 @@ width, so the name keeps room in a split: below an 860px list Category hides;
 below 640px Status hides too and its dot moves beside the name. A name's badges
 wrap under it whenever the name would otherwise show less than 6rem, or less
 than its whole width when it is shorter.
-
-While the PostHog flag `pipedream-outage-banner` is on (off by default
-everywhere; `VITE_PIPEDREAM_OUTAGE_BANNER=true` forces it locally), the page
-opens with a warning notice above the search, `role="status"`, that cannot be
-dismissed: "We're experiencing an outage with our third party integrations".
-The same notice tops the Agents workspace's main pane (new conversation, agent
-roster, routines), every agent session (in Agents, a split, or a Home preview)
-and Home's new-chat pane, each with a **Dismiss** button; dismissing any of them
-hides all of them, in every open tab. The dismissal is kept in
-localStorage (`macro:integrations-outage:dismissed`) under the outage id: the
-flag's payload when it is a non-empty string, else the flag key. It is cleared
-once the flag loads off or with another id, so the next outage shows again.
-Turning the flag off in PostHog removes both without a deploy.
 
 - **Gmail** and **Outlook**: one row each; connected accounts appear as the
   description. **Connect** (or **Add account** with multi-inbox) starts that
@@ -1075,8 +1062,7 @@ existing document. For Linear/Jira/Asana/ClickUp workspace imports, verify plann
 Macro tasks before approval, source-specific reviews show task/project totals,
 and an approved import preserves task fields, comments, labels and relationships. These calls must not report that import tracking
 is unavailable.
-On hosts without Pipedream credentials, saved Pipedream accounts must not hide
-native Notion, Linear, or Slack connections when selecting import tools.
+Native connections remain available when the connector flag is off.
 
 Provider and custom-server More menus contain Disable, Reconnect, and Disconnect;
 custom servers also offer Rename. Disabled grants show Enable. Unauthenticated

@@ -3,50 +3,31 @@
 ## Purpose and evidence status
 
 This contract supports importing the names and matched participants of selected
-public Slack channels through the existing Pipedream connection. Messages, files,
-ongoing sync, private channels, DMs, and the separate ZIP-archive importer are out
-of scope. The selected read mechanism is Pipedream remote MCP, not Connect Proxy.
+public Slack channels through a connected app with import support. Messages,
+files, ongoing sync, private channels, DMs, and the ZIP-archive importer are out
+of scope. The adapter reads the connection's remote MCP tools.
 
-**Dev access unavailable.** The local Doppler CLI could not retrieve
-`PIPEDREAM_CLIENT_ID`, `PIPEDREAM_CLIENT_SECRET`, and `PIPEDREAM_PROJECT_ID` from
-project `document-cognition`, config `dev` (exit status 1; access-token diagnostic).
-No credentials were loaded or persisted. No Pipedream token was minted, no live
-Slack tool was called, and no dev database was queried. A dev external user and
-their connected Slack workspace could not be established. Raw CLI output was
-withheld to avoid exposing credentials.
+With `macro-connect` on, the catalog includes the connector service's apps and
+native integrations; with it off, only native integrations are available.
+If no available Slack connection supports import, use the separate archive
+import flow. There is no fallback hosted provider.
 
-The files below are **synthetic fallback fixtures, not recordings**. They let
-adapter tests start without dev access; passing those tests does not establish
-Pipedream compatibility. Live verification remains a release prerequisite.
+The fixtures below are **synthetic, not recordings**. They let adapter tests
+exercise parsing without a live account; passing those tests does not establish
+compatibility with the connector's live Slack tools. Live verification remains
+a release prerequisite.
 
 ## Slug decision
 
-New-connection slug: `slack_v2`, the OAuth app slug published in
-[Pipedream's Slack connector metadata](https://pipedream.com/apps/slack-v2).
-Existing connections retain the selection order `slack`, then `slack_v2`.
-On 2026-10-12 the authenticated production
-`/cognition/pipedream/mcp/catalog?search=Slack` endpoint returned `slack_v2`
-(display name Slack), and the production Connect token opened its hosted flow.
-This verifies catalog/Connect availability, not authorization or successful
-Slack tool execution; those still require the live checks below.
-
-| Evidence | `slack` | `slack_v2` |
-| --- | --- | --- |
-| `GET /v1/connect/apps/{slug}` existence | Not checked | Not checked |
-| Catalog `auth_type` | Unknown | Unknown |
-| Hosted Connect UI account slug | Unknown | Unknown |
-| Dev `pipedream_mcp_connections.app_slug` rows | Not queried | Not queried |
-
-Do not migrate existing rows based on synthetic tool names. Both slugs remain
-recognized Slack connection aliases. The new-connection slug comes from
-Pipedream's published app metadata, not action-name prefixes. The authenticated
-API and hosted Connect observations in the table remain unverified.
+The stored app slugs `slack` and `slack_v2` remain recognized aliases. Select
+new connections from the available catalog and resolve tools from the connected
+session. Do not migrate existing rows or infer tool names from a slug.
 
 ## Tool contract: provisional, not observed
 
 `tools_list.json` contains a synthetic MCP `ListToolsResult` with the three
 candidate action names from the implementation plan. Its `inputSchema` objects
-model Slack Web API arguments; they are **not exact Pipedream schemas**.
+model Slack Web API arguments; they are **not verified live tool schemas**.
 
 | Candidate tool | Synthetic arguments | Still requires verification |
 | --- | --- | --- |
@@ -69,7 +50,7 @@ the outer JSON-RPC `id`/`result` wrapper. Each has `isError: false` and one
   claim about the defaults of the live action.
 - Members: `{ "ok": true, "members": ["U..."], "response_metadata": { "next_cursor": "synthetic-next-page" } }`.
   The nonempty cursor deliberately represents an incomplete page; it is not a
-  usable upstream token or evidence that Pipedream returns cursors.
+  usable upstream token or evidence that the connected app returns cursors.
 - Users: `{ "ok": true, "members": [...], "response_metadata": { "next_cursor": "" } }`.
   Includes an active human with `profile.email`, a bot without an email, and a
   deleted human. IDs are consistent across these fixtures; all emails use
@@ -80,7 +61,7 @@ Live text versus `structuredContent`, wrappers such as `ret`, bare arrays,
 The synthetic empty cursors do not prove complete live results. No real
 `list-users` call was possible, so output truncation and maximum workspace size
 are untested. `profile.email`, `is_bot`, and `deleted` are plausible Slack Web API
-fields, not confirmed Pipedream output. In particular, email availability depends
+fields, not confirmed connector output. In particular, email availability depends
 on the connected account's permissions (including `users:read.email`).
 
 | Measurement | Result |
@@ -121,39 +102,22 @@ that production handling is implemented by this documentation-only task.
 
 ## Read-only live verification procedure
 
-1. Authenticate Doppler outside repository files. Load only the three named
-   Pipedream credentials from DCS `document-cognition` / `dev` into the probe's
-   process environment. Disable shell tracing; never print or persist secrets,
-   authorization headers, account credentials, or raw user data.
-2. Match `PipedreamClient::access_token` in
-   `crates/integrations/connectors/outbound/src/pipedream/api.rs`: POST form-encoded
-   `grant_type=client_credentials`, `client_id`, and `client_secret` to
-   `https://api.pipedream.com/v1/oauth/token`. Keep the bearer only in memory.
-3. GET `/v1/connect/apps/slack` and `/v1/connect/apps/slack_v2` with that bearer;
-   record HTTP status, `name_slug`, and `auth_type`, not the whole response.
-4. For an authorized dev user with an existing Slack connection, GET
-   `/v1/connect/{project_id}/accounts?external_user_id=<dev user>` with
-   `x-pd-environment: development`. Record only app slugs and whether the account
-   is known to originate in hosted Connect. Existing accounts alone do not prove
-   what the current UI creates. Do not create accounts during this read-only
-   investigation. If reachable, use a read-only dev DB transaction to select
-   distinct `app_slug` values from `pipedream_mcp_connections`, limited to
-   `slack` and `slack_v2`; do not export user/account IDs.
-5. Speak Streamable HTTP MCP to `https://remote.mcp.pipedream.net`. Match
-   `McpUpstream::upstream` with `Authorization: Bearer <token>`,
-   `x-pd-project-id`, `x-pd-environment: development`, `x-pd-external-user-id`,
-   `x-pd-app-slug` (the verified connected slug), and `x-pd-tool-mode: tools-only`.
-   Use `Content-Type: application/json` and accept both `application/json` and
-   `text/event-stream`. Send `initialize`, retain any returned session ID and
-   negotiated protocol version for subsequent requests, then send
-   `notifications/initialized` and `tools/list`. Follow tool-list pagination.
-6. Capture exact schemas for the three read-only listing actions. Call only
+1. Use an explicitly authorized development account with an existing Slack
+   connection and import support. Verify availability in the app catalog and
+   record the app slug without exporting account or user identifiers.
+2. Resolve that connection through the connectors service, using the same
+   connection selection and MCP transport as the importer. Do not mint provider
+   credentials or configure a second transport in a probe.
+3. List the session's tools and follow tool-list pagination. Record the exact
+   read-only channel, member, and directory tool schemas. Never print or persist
+   credentials, authorization headers, or raw user data.
+4. Capture exact schemas for the three read-only listing actions. Call only
    those tools with schema-supported arguments, using a channel returned by the
    channel listing. Record per-call elapsed time and actual envelope keys. Test
    small page sizes/cursors if supported and run `list-users` on a real workspace
    to check complete JSON, output caps, and email/bot/deleted fields. Do not
    deliberately provoke rate limits; record any naturally encountered errors.
-7. Replace the synthetic fixtures with redacted live results under 50 KB each.
+5. Replace the synthetic fixtures with redacted live results under 50 KB each.
    Replace all names, emails, workspace/user/channel IDs, cursors, URLs, purpose
    text, and other user content with synthetic values while preserving structure
    and cross-fixture identity relationships. If arrays must be sampled to meet
@@ -164,7 +128,7 @@ that production handling is implemented by this documentation-only task.
 
 ### Automated integration verification (2026-10-05)
 
-These results validate the integrated code, **not the live Pipedream contract**.
+These results validate the integrated code, **not the live connector contract**.
 Tests used synthetic MCP fixtures, fake domain ports, and the existing local
 Postgres database, which already included the manual-initiator migration. No
 hosted database was queried or reset. Rust commands used the installed toolchain
@@ -174,7 +138,7 @@ from `tooling/just/database.just` via `DATABASE_URL`.
 
 | Check | Result |
 | --- | --- |
-| `cargo test -p import_core -p import_inbound -p import_outbound -p mcp_select -p onboarding_core -p onboarding_inbound -p onboarding_outbound -p agent_tools -p channels_core -p channels_inbound -p channels_outbound -p pipedream_mcp` | Passed: 455 tests (114 import, 5 mcp_select, 6 onboarding, 47 agent_tools, 267 channels, 16 pipedream_mcp). Initial attempt lacked `DATABASE_URL`; rerun against local Postgres passed. |
+| Import, onboarding, agent tool, channel, and retired connector package tests | Passed: 455 tests (114 import, 5 mcp_select, 6 onboarding, 47 agent_tools, 267 channels, 16 retired connector tests). Initial attempt lacked `DATABASE_URL`; rerun against local Postgres passed. |
 | `cargo test -p slack_integration_core -p slack_integration_inbound -p slack_integration_outbound --features ledger` | Passed: 100 tests, including the archive adapter's new fail-closed error-mapping regression. |
 | `just rust-check` | Passed after fixing the archive ledger's exhaustive match for the new `UnsupportedDiscovery` error. Archive import policy is unchanged. |
 | `just check full` / `just check` | Wrapper cannot discover changes in this non-colocated jj workspace: its Git commands fail and it exits 0 having checked nothing. Not counted as a pass. Component checks below were run directly. |
@@ -190,7 +154,7 @@ selection, manual discovery including archived candidates, bounded pagination,
 100-channel enrichment, roster matching, retry/fallback behavior, manual-run
 concurrency, canonical target reuse, import-time member refresh, endpoint
 validation, both Slack slug aliases, picker selection, and progress rendering.
-It does not prove that a real Pipedream action has the fixture's schema or returns
+It does not prove that a real connector action has the fixture's schema or returns
 complete data.
 
 The inherited ancestry contains exactly one nonempty commit for each task
@@ -207,7 +171,7 @@ No authenticated dev Slack workspace or full local app stack was available for
 this verification. Browser E2E was **not performed**. The following remain release
 gates, not successful observations:
 
-1. Connect Slack through Pipedream development; verify the live slug, tool
+1. Connect Slack through an available development connector; verify the live slug, tool
    schemas, email availability, and pagination using the procedure above.
 2. Settings → Connections → Slack → Import channels → Find channels: compare
    displayed match counts with the team roster, select two channels, import,
@@ -248,7 +212,7 @@ gates, not successful observations:
   Any connected team member may import; the importer owns the new channel.
 - This is channel shape only: no messages, files, ongoing membership sync, or
   invitation flow. The ZIP-archive feature's authorization and behavior remain
-  separate. New connections use the slug in Pipedream's published metadata;
+  separate. New connections use an app slug from the available catalog;
   live MCP compatibility remains provisional until the checks above succeed.
 
 ## Fixture checks

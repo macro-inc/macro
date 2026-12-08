@@ -1,20 +1,19 @@
 ---
 pr: 9747
-title: "fix(pipedream_mcp): turn an app on when it is connected again"
+title: "fix(connectors): turn an app on when it is connected again"
 date: 2026-11-05
-area: "pipedream_mcp"
+area: "connectors"
 crates:
-  - "pipedream_mcp"
   - "src"
-paths:
-  - "crates/pipedream_mcp/AGENTS.md"
-  - "crates/pipedream_mcp/src/domain/service/connect.rs"
-  - "crates/pipedream_mcp/src/domain/service/connect/test.rs"
+paths: []
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
-# fix(pipedream_mcp): turn an app on when it is connected again
+# fix(connectors): turn an app on when it is connected again
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#9747](https://github.com/macro-inc/macro/pull/9747), merged 2026-11-05.
 
@@ -24,11 +23,11 @@ Reconnecting a disabled integration could finish OAuth and still show a failure 
 
 ## Root cause
 
-The connection completion methods in `pipedream_mcp/src/domain/service/connect.rs` reused the disabled flag. A disabled result was then interpreted as unsuccessful by the app.
+The connection completion methods in the retired connector’s `connect.rs` reused the disabled flag. A disabled result was then interpreted as unsuccessful by the app.
 
 ## Fix
 
-`complete_pipedream_connection` and `complete_connect_connection` write `enabled: true` after a completed connection. The recovery path uses the same enabled completion.
+The retired provider’s connection completion method and `complete_connect_connection` write `enabled: true` after a completed connection. The recovery path uses the same enabled completion.
 
 ## How it was found
 
@@ -36,7 +35,7 @@ _not recorded_
 
 ## Prevention
 
-`crates/pipedream_mcp/src/domain/service/connect/test.rs` now expects reconnecting to enable the app.
+The retired connector’s `test.rs` now expects reconnecting to enable the app.
 
 ## Prior art
 

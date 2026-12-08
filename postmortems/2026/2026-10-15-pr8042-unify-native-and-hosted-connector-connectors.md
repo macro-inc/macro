@@ -1,6 +1,6 @@
 ---
 pr: 8042
-title: "fix(onboarding): unify native and Pipedream connectors"
+title: "fix(onboarding): unify native and hosted connectors"
 date: 2026-10-15
 area: "onboarding"
 crates:
@@ -61,12 +61,9 @@ paths:
   - "apps/web/src/features/tours/ViewTour.test.tsx"
   - "apps/web/src/features/tours/core/connected-tools.ts"
   - "apps/web/src/lib/core/component/AI/constant/mcpServers.ts"
-  - "apps/web/src/lib/core/pipedream/ConnectorIcon.test.tsx"
-  - "apps/web/src/lib/core/pipedream/ConnectorIcon.tsx"
   - "apps/web/src/lib/queries/auth/github-link.test.ts"
   - "apps/web/src/lib/queries/auth/github-link.ts"
   - "apps/web/src/lib/queries/mcp-servers.ts"
-  - "apps/web/src/lib/queries/pipedream-connectors.ts"
   - "crates/agent_harness/Cargo.toml"
   - "crates/agent_harness/src/outbound/egress.rs"
   - "crates/agent_harness/src/outbound/egress/test.rs"
@@ -80,10 +77,13 @@ paths:
   - "docs/agent-guide/login.md"
   - "docs/runbooks/slack-live-channel-import.md"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
-# fix(onboarding): unify native and Pipedream connectors
+# fix(onboarding): unify native and hosted connectors
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#8042](https://github.com/macro-inc/macro/pull/8042), merged 2026-10-15.
 

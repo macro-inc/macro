@@ -23,15 +23,17 @@ paths:
   - "crates/connectors/src/outbound/hosted_connections.rs"
   - "crates/connectors/src/outbound/macro_connect/source.rs"
   - "crates/connectors/src/outbound/native/source.rs"
-  - "crates/connectors/src/outbound/pipedream/source.rs"
   - "crates/team_agents/AGENTS.md"
   - "crates/team_agents/src/domain/service/removal.rs"
   - "services/agent_harness_service/AGENTS.md"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
 # fix(connectors): close only an agent teammate's account, and announce what went
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#13027](https://github.com/macro-inc/macro/pull/13027), merged 2026-12-02.
 

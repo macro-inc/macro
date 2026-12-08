@@ -9,7 +9,6 @@ crates:
   - "web"
 paths:
   - "apps/web/inbox-link-return.html"
-  - "apps/web/pipedream-connect.html"
   - "apps/web/src/features/auth/EmailAuth.test.tsx"
   - "apps/web/src/features/auth/EmailAuth.tsx"
   - "crates/macro_db_client/src/in_progress_user_link.rs"
@@ -24,10 +23,13 @@ paths:
   - "services/authentication_service/src/api/oauth2/test.rs"
   - "services/authentication_service/src/outbound/microsoft.rs"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
 # fix(email): return failed inbox connects to the app
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#12723](https://github.com/macro-inc/macro/pull/12723), merged 2026-12-01.
 

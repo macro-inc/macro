@@ -14,14 +14,15 @@ paths:
   - "apps/web/src/features/onboarding/views/team-step.tsx"
   - "apps/web/src/lib/core/context/user.ts"
   - "apps/web/src/lib/core/email-link/index.ts"
-  - "apps/web/src/lib/core/pipedream/catalog.ts"
-  - "apps/web/src/lib/queries/pipedream-connectors.ts"
   - "docs/AGENT_GUIDE/login.md"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
 # fix(onboarding): preserve team inputs across query updates
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#7592](https://github.com/macro-inc/macro/pull/7592), merged 2026-10-06.
 

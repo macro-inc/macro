@@ -1,11 +1,10 @@
 ---
 pr: 9500
-title: "fix(pipedream_mcp): overlays hide Pipedream grants, not Connect's"
+title: "fix(connectors): overlays hide hosted connector grants, not Connect's"
 date: 2026-11-04
-area: "pipedream_mcp"
+area: "connectors"
 crates:
   - "agent_harness"
-  - "pipedream_mcp"
   - "src"
 paths:
   - ".sqlx/query-2586dbc8ee1e6271c0479e672c84e69c394e70d7d8318f369a4803c0d3da20d5.json"
@@ -13,16 +12,14 @@ paths:
   - ".sqlx/query-d2f47c99f95dafb57b6796e2c08e586db8eee0f899581fb930d52a2479121681.json"
   - "crates/agent_harness/src/outbound/connected_apps.rs"
   - "crates/agent_harness/src/outbound/connected_apps/test.rs"
-  - "crates/pipedream_mcp/AGENTS.md"
-  - "crates/pipedream_mcp/src/domain/service/discovery.rs"
-  - "crates/pipedream_mcp/src/domain/service/discovery/test.rs"
-  - "crates/pipedream_mcp/src/outbound/pg_connection_repo.rs"
-  - "crates/pipedream_mcp/src/outbound/pg_connection_repo/test.rs"
 severity: user-facing
-source: enriched
+source: "written"
 ---
 
-# fix(pipedream_mcp): overlays hide Pipedream grants, not Connect's
+# fix(connectors): overlays hide hosted connector grants, not Connect's
+
+Historical record: the hosted connector provider discussed here has since been
+removed. The linked PR preserves the original source paths and implementation.
 
 [#9500](https://github.com/macro-inc/macro/pull/9500), merged 2026-11-04.
 
@@ -36,7 +33,7 @@ Completing a Connect authorization could leave an overlaid app absent from the c
 
 ## Fix
 
-The connection repository preserves rows with provider `connect` for overlaid apps. `ConnectorDiscovery::connected` and `PipedreamConnectedApps` honor a Connect row before resolving the overlay's native connection.
+The connection repository preserves rows with provider `connect` for overlaid apps. `ConnectorDiscovery::connected` and the retired connector adapter honor a Connect row before resolving the overlay's native connection.
 
 ## How it was found
 
@@ -44,7 +41,7 @@ Development authorization returned success, but the app was absent from `/connec
 
 ## Prevention
 
-`crates/pipedream_mcp/src/outbound/pg_connection_repo/test.rs`, `src/domain/service/discovery/test.rs`, and `crates/agent_harness/src/outbound/connected_apps/test.rs` cover provider precedence and visibility.
+The retired connector’s `test.rs`, `src/domain/service/discovery/test.rs`, and `crates/agent_harness/src/outbound/connected_apps/test.rs` cover provider precedence and visibility.
 
 ## Prior art
 
