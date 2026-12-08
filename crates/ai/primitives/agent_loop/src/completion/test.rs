@@ -1,10 +1,130 @@
 //! The one-shot paths trace their single model call like the agent loop does.
+use super::finished::{Finished, TrackFinish};
 use super::*;
 use genai_telemetry::{ContentPolicy, attr};
 use opentelemetry::trace::{Status, TracerProvider as _};
 use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider, SpanData};
 use rig_core::test_utils::{MockCompletionModel, MockTurn};
 use tracing_subscriber::layer::SubscriberExt as _;
+
+impl Finished for rig_core::test_utils::MockResponse {
+    fn finished(&self) -> bool {
+        false
+    }
+}
+
+#[tokio::test]
+async fn incomplete_text_is_rejected_without_exposing_it_and_legacy_calls_are_unchanged() {
+    #[derive(Default)]
+    struct Recorder(std::sync::Mutex<Vec<ai_usage_core::UsageEvent>>);
+    impl UsageRecorder for Recorder {
+        fn record(&self, event: ai_usage_core::UsageEvent) {
+            self.0.lock().unwrap().push(event);
+        }
+    }
+    for required in [false, true] {
+        let recorder = Recorder::default();
+        let result = genai_telemetry::withhold_content(async {
+            let telemetry =
+                GenAiContext::new(None, "reply".to_owned(), ContentPolicy::current(), true);
+            let finished = Arc::new(AtomicBool::new(false));
+            let model = TracedModel::new(
+                TrackFinish::new(
+                    MockCompletionModel::new([MockTurn::text("private partial reply")]),
+                    finished.clone(),
+                ),
+                telemetry.clone(),
+            );
+            let response =
+                prompt_once(model, "private system", "private prompt", telemetry).await?;
+            record_and_finish(
+                &recorder,
+                UsageContext::system(ai_usage_core::AiFeature::DynamicCompletionsApi),
+                "model".to_owned(),
+                WireProtocol::ChatCompletions,
+                response,
+                required.then(|| finished.load(Ordering::Relaxed)),
+            )
+        })
+        .await;
+        assert_eq!(
+            recorder.0.lock().unwrap().len(),
+            1,
+            "record usage even for rejected answers"
+        );
+        if required {
+            let error = result
+                .err()
+                .expect("partial output must not replace a draft");
+            assert!(!error.to_string().contains("private"));
+        } else {
+            assert_eq!(result.unwrap(), "private partial reply");
+        }
+    }
+}
+
+#[test]
+fn anthropic_requires_a_natural_end_turn() {
+    for (reason, expected) in [
+        (Some("end_turn"), true),
+        (Some("max_tokens"), false),
+        (None, false),
+    ] {
+        let response: rig_core::providers::anthropic::completion::CompletionResponse =
+            serde_json::from_value(serde_json::json!({
+                "id":"response", "model":"model", "role":"assistant",
+                "content":[{"type":"text","text":"Partial reply"}],
+                "stop_reason":reason, "usage":{"input_tokens":1,"output_tokens":2}
+            }))
+            .unwrap();
+        assert_eq!(response.finished(), expected);
+    }
+}
+
+#[test]
+fn chat_completions_reject_token_limits_and_content_filter_stops() {
+    for (reason, expected) in [("stop", true), ("length", false), ("content_filter", false)] {
+        let response: rig_core::providers::openai::completion::CompletionResponse =
+            serde_json::from_value(serde_json::json!({
+                "id":"response", "model":"model", "choices":[{"index":0,"finish_reason":reason,
+                "message":{"role":"assistant","content":"Partial reply"}}]
+            }))
+            .unwrap();
+        assert_eq!(response.finished(), expected);
+    }
+}
+
+#[test]
+fn responses_requires_completed_status() {
+    for (status, expected) in [
+        ("completed", true),
+        ("incomplete", false),
+        ("failed", false),
+        ("in_progress", false),
+    ] {
+        let response: rig_core::providers::openai::responses_api::CompletionResponse = serde_json::from_value(serde_json::json!({
+            "id":"response", "object":"response", "created_at":0, "model":"model", "status":status,
+            "output":[{"id":"message","type":"message","role":"assistant","status":"completed",
+            "content":[{"type":"output_text","text":"Partial reply","annotations":[]}]}]
+        })).unwrap();
+        assert_eq!(response.finished(), expected);
+    }
+}
+
+#[test]
+fn gemini_rejects_partial_candidates_even_with_answer_text() {
+    for (reason, expected) in [
+        (Some("STOP"), true),
+        (Some("MAX_TOKENS"), false),
+        (Some("SAFETY"), false),
+        (None, false),
+    ] {
+        let response: rig_core::providers::gemini::completion::gemini_api_types::GenerateContentResponse = serde_json::from_value(serde_json::json!({
+            "candidates":[{"finishReason":reason,"content":{"role":"model","parts":[{"text":"Partial reply"}]}}]
+        })).unwrap();
+        assert_eq!(response.finished(), expected);
+    }
+}
 
 fn otel_test_pipeline() -> (
     InMemorySpanExporter,
