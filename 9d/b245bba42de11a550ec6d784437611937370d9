@@ -1,0 +1,37 @@
+tooling/xtask/crates/xtask_workflows/src/workflows/vars.rs
+  s_37f29b9ddab5ce::t_350041c9b416ae 54-55
+tooling/xtask/crates/xtask_local/src/local/local_env/test.rs
+  s_37f29b9ddab5ce::t_350041c9b416ae 564
+tooling/scripts/crate_moves/hex_splits/notification.patch
+  s_37f29b9ddab5ce::t_731357fe4384cb 450
+tooling/xtask/crates/xtask_local/src/local/local_env.rs
+  s_37f29b9ddab5ce::t_731357fe4384cb 53
+tooling/xtask/crates/xtask_workflows/src/workflows/connectors_e2e.rs
+  s_37f29b9ddab5ce::t_731357fe4384cb 3
+infra/stacks/monitoring/monitors/oauth.ts
+  s_37f29b9ddab5ce::t_731357fe4384cb 2,23,26
+deny.toml
+  s_37f29b9ddab5ce::t_731357fe4384cb 237
+tooling/just/rust.just
+  s_37f29b9ddab5ce::t_731357fe4384cb 57
+infra/stacks/monitoring/README.md
+  s_37f29b9ddab5ce::t_731357fe4384cb 268,271
+infra/stacks/observability/nixos/grafana-provisioning/datadog/MAPPING.md
+  s_37f29b9ddab5ce::t_e9d06b229c62df 591
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9db245bba42de11a550ec6d784437611937370d9",
+  "prompts": {},
+  "sessions": {
+    "s_37f29b9ddab5ce": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255ff-31a3-78d1-af80-f53fb835e059",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
