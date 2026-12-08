@@ -120,11 +120,11 @@ pub enum AgentMcpScopeSummary {
     Selected,
 }
 
-/// One Pipedream app an agent lists under the `selected` MCP scope.
+/// One connected app an agent lists under the `selected` MCP scope.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentMcpServerSummary {
-    /// Pipedream app slug, e.g. `linear`.
+    /// App slug, e.g. `linear`.
     pub app_slug: String,
     /// Display name, e.g. `Linear`.
     pub server_name: String,

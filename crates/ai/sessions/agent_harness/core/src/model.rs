@@ -413,7 +413,7 @@ pub struct AgentRuntimeConfig {
     /// Configured agent instructions, snapshotted onto each new session's row
     /// so a mention opens with the same system prompt the create menu does.
     pub instructions: String,
-    /// Which Pipedream MCP servers the agent's sessions are handed.
+    /// Which connected MCP servers the agent's sessions are handed.
     pub mcp_servers: AgentMcpServers,
 }
 

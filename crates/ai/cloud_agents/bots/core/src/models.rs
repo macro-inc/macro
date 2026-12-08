@@ -247,7 +247,7 @@ impl AgentChannelScope {
     }
 }
 
-/// Which Pipedream MCP servers an agent's sessions are handed.
+/// Which connected MCP servers an agent's sessions are handed.
 ///
 /// One value for the whole choice, so a selection can never travel without
 /// its scope or a scope without its selection. Serialized with a `scope` tag,
@@ -292,13 +292,13 @@ impl AgentMcpServers {
     }
 }
 
-/// One Pipedream app an agent lists under [`AgentMcpServers::Selected`].
+/// One connected app an agent lists under [`AgentMcpServers::Selected`].
 ///
 /// Only the catalog identity is stored. Whether a given person has connected
 /// the app is theirs, resolved at call time by the egress proxy, never here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct AgentMcpServer {
-    /// Pipedream app slug, e.g. `linear`.
+    /// App slug, e.g. `linear`.
     pub app_slug: String,
     /// Display name, e.g. `Linear`.
     pub server_name: String,

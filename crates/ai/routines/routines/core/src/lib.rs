@@ -203,11 +203,11 @@ pub struct RoutineConfiguration {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dangerously_operate_as_user: Option<bool>,
 }
-/// A Pipedream app a routine requires.
+/// A connected app a routine requires.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RoutineApp {
-    /// Pipedream app slug, e.g. `linear`.
+    /// App slug, e.g. `linear`.
     pub app_slug: String,
     /// Display name, e.g. `Linear`.
     pub name: String,
