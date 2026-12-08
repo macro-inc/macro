@@ -64,14 +64,18 @@ export function useTauriNavigationEffect() {
       }
     };
 
-    const unlisten = listen<NavigateEvent>('navigate', (ev) =>
-      handleNavigate(ev.payload)
-    );
+    let receivedLive = false;
+    let disposed = false;
+    const unlisten = listen<NavigateEvent>('navigate', (ev) => {
+      receivedLive = true;
+      handleNavigate(ev.payload);
+    });
     const deliverMissedLinks = async () => {
       // A page that held boot while hidden kept the links opened meanwhile;
-      // native sent them straight away, before this listener existed.
+      // native sent them straight away, before this listener existed. A link
+      // this listener already received is newer, or the same one.
       const held = await releaseHeldNavigation();
-      if (held) handleNavigate(held);
+      if (held && !receivedLive && !disposed) handleNavigate(held);
       // On a cold open, the deep-link handler emits `navigate` during
       // startup, before this listener exists, and the event is lost — pull
       // the launch deep link now that we can receive it.
@@ -85,6 +89,7 @@ export function useTauriNavigationEffect() {
     );
 
     return onCleanup(() => {
+      disposed = true;
       unregisterInterceptor();
       // A failed listen() was already reported above.
       fireAndForget(
