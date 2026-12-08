@@ -100,7 +100,8 @@ export function PipelineDialog(props: {
               }
             }}
           >
-            <EntityComposer.Root>
+            {/* In the dialog's depth-0 Panel: menus open from a split's depth. */}
+            <EntityComposer.Root depth={1}>
               <EntityComposer.Header>
                 <Dialog.Title class="sr-only">New pipeline</Dialog.Title>
                 <EntityComposer.Title class="mb-0 min-w-0 flex-1 self-center">
@@ -129,8 +130,7 @@ export function PipelineDialog(props: {
                 </Button>
               </EntityComposer.Header>
               <EntityComposer.Main class="gap-4">
-                {/* In the dialog's depth-0 Panel: pin a split's depth. */}
-                <EntityComposer.Properties depth={1} class="px-2">
+                <EntityComposer.Properties class="px-2">
                   <Dropdown placement="bottom-start">
                     <Dropdown.Trigger
                       aria-label={t('crm.pipelineTrackChoice', {

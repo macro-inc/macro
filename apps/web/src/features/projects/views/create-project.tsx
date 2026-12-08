@@ -202,7 +202,8 @@ export function CreateProject(props: {
         }
       }}
     >
-      <EntityComposer.Root>
+      {/* Often opened from a pill menu: menus open from a split's depth. */}
+      <EntityComposer.Root depth={1}>
         <EntityComposer.Header>
           <div class="min-w-0 flex-1 flex items-center gap-2">
             <Show
@@ -314,8 +315,7 @@ export function CreateProject(props: {
             />
           </EntityComposer.Body>
           <div>
-            {/* Often opened from a pill menu: pin a split's depth for its own. */}
-            <EntityComposer.Properties depth={1}>
+            <EntityComposer.Properties>
               <Show when={!props.templateEditor}>
                 <ProjectLocationField
                   parentFolderId={composer.parentFolderId()}

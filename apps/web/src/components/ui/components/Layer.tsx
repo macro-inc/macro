@@ -29,6 +29,19 @@ export function Layer(props: LayerProps) {
   );
 }
 
+/**
+ * Sets the depth that menus opened inside measure from, without marking the
+ * subtree: nothing inside changes colour. For a host whose Layer depth doesn't
+ * match what it paints, as the calendar composer pins its own Layer.
+ */
+export function MenuBase(props: { children?: JSX.Element; depth: LayerDepth }) {
+  return (
+    <LayerContext.Provider value={() => props.depth}>
+      {props.children}
+    </LayerContext.Provider>
+  );
+}
+
 /** Float above the logical opener, retaining the normal menu fallback without a Layer. */
 export function MenuLayer(props: Pick<LayerProps, 'children' | 'depth'>) {
   const parentDepth = useContext(LayerContext);

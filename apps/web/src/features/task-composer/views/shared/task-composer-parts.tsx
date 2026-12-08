@@ -93,7 +93,13 @@ function Root(props: {
   return (
     <TaskComposerPartsContext.Provider value={props.composer}>
       <TaskComposerPickersContext.Provider value={pickers}>
-        <EntityComposer.Root tabIndex={-1} ref={props.composer.setContainerRef}>
+        {/* Hosted in a split, the popover split's depth-0 Panel, or the
+            template editor dialog: menus open from a split's depth. */}
+        <EntityComposer.Root
+          depth={1}
+          tabIndex={-1}
+          ref={props.composer.setContainerRef}
+        >
           {props.children}
         </EntityComposer.Root>
       </TaskComposerPickersContext.Provider>
@@ -369,10 +375,7 @@ function Properties(props: { class?: string }) {
         onPropertyDeleted={() => {}}
         saveHandler={composer.saveHandler}
       >
-        {/* Hosted in a split, the popover split's depth-0 Panel, or the
-            template editor dialog: pin a split's depth for its pill menus. */}
         <EntityComposer.Properties
-          depth={1}
           class={props.class}
           on:keydown={(e) => {
             // Shift+Tab or ArrowUp on the first property returns to the description.

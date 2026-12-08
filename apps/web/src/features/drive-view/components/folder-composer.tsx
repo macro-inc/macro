@@ -56,7 +56,8 @@ export function FolderComposer(props: {
         }
       }}
     >
-      <EntityComposer.Root>
+      {/* Also in the popover split's depth-0 Panel: menus open from a split's depth. */}
+      <EntityComposer.Root depth={1}>
         <EntityComposer.Header>
           <div class="flex-1 flex items-center">
             <Show when={props.onExpand}>
@@ -117,10 +118,7 @@ export function FolderComposer(props: {
             disabled={props.busy || props.created}
             class="px-2 disabled:pointer-events-none disabled:opacity-60"
           >
-            {/* In the popover split's depth-0 Panel: pin a split's depth. */}
-            <EntityComposer.Properties depth={1}>
-              {props.tags}
-            </EntityComposer.Properties>
+            <EntityComposer.Properties>{props.tags}</EntityComposer.Properties>
           </fieldset>
           <Show when={props.showUploads !== false}>
             <div

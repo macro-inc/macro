@@ -1,16 +1,23 @@
 import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
 import XIcon from '@icon/system/regular/x.svg';
-import { type ComponentProps, type JSX, Show, splitProps } from 'solid-js';
+import { type ComponentProps, type JSX, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
 import { Button, type ButtonProps } from './Button';
-import { Layer } from './Layer';
+import { MenuBase } from './Layer';
 
 type SlotProps = JSX.HTMLAttributes<HTMLDivElement>;
-type LayerDepth = ComponentProps<typeof Layer>['depth'];
+type MenuDepth = ComponentProps<typeof MenuBase>['depth'];
 
-/** Task and project composer layout; the split/popover host supplies the surface. */
-function Root(props: SlotProps) {
-  const [local, rest] = splitProps(props, ['class']);
+/**
+ * Task and project composer layout; the split/popover host supplies the
+ * surface. Menus open one Layer above their opener, so a host whose depth
+ * doesn't match what it paints (a popover split's depth-0 Panel, a dialog
+ * opened from a menu) passes `depth={1}`, a split panel's depth: every menu
+ * in the composer is then the standard depth 2. It sets only the menus' base
+ * (`MenuBase`), so nothing in the composer changes colour. Omit it to inherit.
+ */
+function Root(props: SlotProps & { depth?: MenuDepth }) {
+  const [local, rest] = splitProps(props, ['class', 'children', 'depth']);
   return (
     <div
       {...rest}
@@ -18,7 +25,13 @@ function Root(props: SlotProps) {
         'portal-scope flex flex-col relative h-full max-h-full min-h-0 p-4 gap-4',
         local.class
       )}
-    />
+    >
+      {local.depth === undefined ? (
+        local.children
+      ) : (
+        <MenuBase depth={local.depth}>{local.children}</MenuBase>
+      )}
+    </div>
   );
 }
 
@@ -97,15 +110,8 @@ function Body(props: SlotProps) {
   );
 }
 
-/**
- * The property pill row. Its pills open menus one Layer above it, so a host
- * whose own depth doesn't match what it paints (a popover split's depth-0
- * Panel, a dialog opened from a menu) passes `depth={1}`, a split panel's
- * depth, to give its pill menus the standard depth 2, as the calendar
- * composer pins its own Layer. Omit it to inherit the host's depth.
- */
-function Properties(props: SlotProps & { depth?: LayerDepth }) {
-  const [local, rest] = splitProps(props, ['class', 'children', 'depth']);
+function Properties(props: SlotProps) {
+  const [local, rest] = splitProps(props, ['class']);
   return (
     <div
       {...rest}
@@ -113,11 +119,7 @@ function Properties(props: SlotProps & { depth?: LayerDepth }) {
         'flex min-h-7 flex-row flex-wrap items-center gap-2 text-sm m-px',
         local.class
       )}
-    >
-      <Show when={local.depth !== undefined} fallback={local.children}>
-        <Layer depth={local.depth}>{local.children}</Layer>
-      </Show>
-    </div>
+    />
   );
 }
 

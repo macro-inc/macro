@@ -162,7 +162,8 @@ export function CreateContactModal(props: {
               }
             }}
           >
-            <EntityComposer.Root>
+            {/* In the dialog's depth-0 Panel: menus open from a split's depth. */}
+            <EntityComposer.Root depth={1}>
               <EntityComposer.Header>
                 <Dialog.Title class="sr-only">New contact</Dialog.Title>
                 <EntityComposer.Title class="mb-0 min-w-0 flex-1 self-center">
@@ -222,8 +223,7 @@ export function CreateContactModal(props: {
                   </span>
                 </label>
                 <Show when={!props.target?.company}>
-                  {/* In the dialog's depth-0 Panel: pin a split's depth. */}
-                  <EntityComposer.Properties depth={1} class="px-2">
+                  <EntityComposer.Properties class="px-2">
                     <ContactCompanySelect
                       mount={dialog()}
                       disabled={createContactMutation.isPending}
