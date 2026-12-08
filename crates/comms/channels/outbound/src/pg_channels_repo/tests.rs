@@ -3424,7 +3424,7 @@ async fn home_unread_thread_feed_matches_unseen_participant_threads(
 }
 
 /// Frecency is not requested by the walk below.
-struct NoFrecency;
+pub(super) struct NoFrecency;
 
 impl frecency_core::ports::AggregateFrecencyStorage for NoFrecency {
     type Err = anyhow::Error;

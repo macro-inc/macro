@@ -521,6 +521,13 @@ impl ChannelListService for ReferencingComms {
         Ok(Vec::new())
     }
 
+    async fn get_channels_by_name(
+        &self,
+        _req: channels_core::models::GetChannelsByNameRequest,
+    ) -> Result<Vec<channels_core::models::ChannelWithLatest>, Report> {
+        Ok(Vec::new())
+    }
+
     async fn get_activities(
         &self,
         _user: MacroUserIdStr<'_>,

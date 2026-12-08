@@ -486,7 +486,11 @@ pub enum GraphqlSimpleSortMethod {
     Property,
     /// Sort by the item's own name, case-insensitively in ICU root collation
     /// order, unnamed last, then newest update and ID. Database rows have no
-    /// name here and sort last. Omits the same sources `PROPERTY` does.
+    /// name here and sort last. Omits the same sources `PROPERTY` does, except
+    /// that a request with documents, chats and projects pinned to the nil id
+    /// and no initiatives or database rows reads CRM companies, CRM contacts
+    /// or the viewer's channels alone: channels by the name the viewer knows
+    /// each by (a DM by the other person).
     Name,
 }
 

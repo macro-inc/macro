@@ -45,6 +45,7 @@ use super::*;
 
 mod agent_metadata;
 mod attention;
+mod channel_name_sort;
 mod crm_association;
 mod crm_scope;
 mod exclusions;
@@ -97,6 +98,13 @@ impl ChannelListService for NoopCommsService {
         req: GetChannelsRequest,
     ) -> Result<Vec<channels_core::models::ChannelWithLatest>, Report> {
         assert!(!req.include_frecency);
+        Ok(Vec::new())
+    }
+
+    async fn get_channels_by_name(
+        &self,
+        _req: channels_core::models::GetChannelsByNameRequest,
+    ) -> Result<Vec<channels_core::models::ChannelWithLatest>, Report> {
         Ok(Vec::new())
     }
 
@@ -171,6 +179,13 @@ impl ChannelListService for RecordingCommsService {
             .lock()
             .unwrap()
             .push(serde_json::to_string(req.query.filter()).unwrap());
+        Ok(Vec::new())
+    }
+
+    async fn get_channels_by_name(
+        &self,
+        _req: channels_core::models::GetChannelsByNameRequest,
+    ) -> Result<Vec<channels_core::models::ChannelWithLatest>, Report> {
         Ok(Vec::new())
     }
 

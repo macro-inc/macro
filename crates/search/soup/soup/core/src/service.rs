@@ -15,7 +15,7 @@ use crate::{
 };
 use call_core::{models::GetCallRecordsRequest, ports::CallRecordQueryService};
 use channels_core::{
-    models::{GetChannelsRequest, GetThreadReplyRowsRequest},
+    models::{GetChannelsByNameRequest, GetChannelsRequest, GetThreadReplyRowsRequest},
     ports::ChannelListService,
 };
 use cowlike::CowLike;
@@ -1419,6 +1419,22 @@ where
         ))
     }
 
+    /// A page of the viewer's channels in name order, for a name sort that
+    /// reads channels alone ([`SoupRequest::build_comms_name_request`]).
+    #[tracing::instrument(err, skip_all, fields(limit = req.limit, continued = req.after.is_some()))]
+    async fn handle_comms_name_request(
+        &self,
+        req: GetChannelsByNameRequest,
+    ) -> Result<impl Iterator<Item = SoupCandidate>, SoupErr> {
+        Ok(self
+            .comms_service
+            .get_channels_by_name(req)
+            .await
+            .map_err(|_| SoupErr::CommsErr)?
+            .into_iter()
+            .map(|channel| SoupCandidate::plain(SoupItem::Channel(SoupChannel::from(channel)))))
+    }
+
     #[tracing::instrument(err, skip(self, req))]
     async fn handle_comms_thread_request(
         &self,
@@ -1951,6 +1967,7 @@ where
         let foreign_entity_query = req.build_foreign_entity_query();
         let github_pull_request_filter = req.build_github_pull_request_filter();
         let comms_request = req.build_comms_request();
+        let comms_name_request = req.build_comms_name_request();
         let comms_thread_request = req.build_comms_thread_request();
         let call_request = req.build_call_request();
         if let Some(entities) = &favorite_entities {
@@ -1977,22 +1994,28 @@ where
         let output: Result<SoupOutput<R, SoupCandidate>, SoupErr> = match req.cursor {
             SoupQuery::Property(cursor) => {
                 let sort = *cursor.sort_method();
-                // A CRM tab's name sort reads its one CRM listing, which pages in
-                // the same name order the dynamic query keeps. Any other
-                // property or name sort leaves CRM records out.
+                // A CRM tab's name sort reads its one CRM listing, and a channel
+                // list's its channel listing, each paging in the same name
+                // order the dynamic query keeps; a CRM listing wins, as before
+                // channels could page alone. Any other property or name sort
+                // leaves CRM records and channels out.
                 let items: Vec<SoupCandidate> = match (
                     name_sort_reads_crm,
                     crm_company_request,
                     crm_contact_request,
+                    comms_name_request,
                 ) {
-                    (true, Some(companies), None) => self
+                    (true, Some(companies), None, _) => self
                         .handle_crm_company_request(Some(companies))
                         .await?
                         .collect(),
-                    (true, None, Some(contacts)) => self
+                    (true, None, Some(contacts), _) => self
                         .handle_crm_contact_request(Some(contacts))
                         .await?
                         .collect(),
+                    (_, None, None, Some(channels)) => {
+                        self.handle_comms_name_request(channels).await?.collect()
+                    }
                     _ => self
                         .soup_storage
                         .expanded_generic_cursor_soup_with_projection(SimpleSortRequest {

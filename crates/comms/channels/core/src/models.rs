@@ -1045,6 +1045,48 @@ impl GetChannelsRequest {
     }
 }
 
+/// Which way a name-ordered channel list runs. Either way, channels with the
+/// same name follow newest update first, then id.
+#[cfg(feature = "list")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChannelNameOrder {
+    /// A to Z.
+    Ascending,
+    /// Z to A.
+    Descending,
+}
+
+/// The last channel a name-ordered page returned: the next page starts after
+/// it.
+#[cfg(feature = "list")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelNamePosition {
+    /// The name the page listed the channel under, in any case.
+    pub name: String,
+    /// The channel's update time, which orders channels with the same name.
+    pub updated_at: DateTime<Utc>,
+    /// The channel's id, which orders channels with the same name and time.
+    pub id: Uuid,
+}
+
+/// A page of the channels a user is in, in the order of the names they know
+/// them by: case-insensitively in ICU root collation, as Soup's name sort
+/// orders other items.
+#[cfg(feature = "list")]
+#[derive(Debug, Clone)]
+pub struct GetChannelsByNameRequest {
+    /// Requesting user id.
+    pub macro_id: MacroUserIdStr<'static>,
+    /// Page size.
+    pub limit: u32,
+    /// Ascending or descending names.
+    pub order: ChannelNameOrder,
+    /// Where the previous page ended; `None` for the first page.
+    pub after: Option<ChannelNamePosition>,
+    /// Channel-level filter.
+    pub filter: LiteralTree<ChannelLiteral>,
+}
+
 /// Channel list repository parameters.
 #[cfg(feature = "list")]
 #[derive(Debug)]

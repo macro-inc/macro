@@ -12,9 +12,9 @@ use crate::models::{
 };
 #[cfg(feature = "list")]
 use crate::models::{
-    ChannelMessage, ChannelWithLatest, ChannelWithParticipants, GetChannelsParams,
-    GetChannelsRequest, GetThreadReplyRowsParams, GetThreadReplyRowsRequest, LatestMessage,
-    ReferenceSource, ReferenceTarget, UserName,
+    ChannelMessage, ChannelWithLatest, ChannelWithParticipants, GetChannelsByNameRequest,
+    GetChannelsParams, GetChannelsRequest, GetThreadReplyRowsParams, GetThreadReplyRowsRequest,
+    LatestMessage, ReferenceSource, ReferenceTarget, UserName,
 };
 use crate::side_effects::{
     ChannelDocumentMention, ChannelNotificationEffect, ChannelRealtimeEffect,
@@ -46,6 +46,14 @@ pub trait ChannelListRepo: Send + Sync + 'static {
     fn get_user_channels_with_participants(
         &self,
         req: GetChannelsParams,
+    ) -> impl Future<Output = Result<Vec<ChannelWithParticipants>, rootcause::Report>> + Send;
+
+    /// Fetch a page of the channels a user is in, ordered by the name the
+    /// user knows each by. Each channel's `name` is that name, already
+    /// resolved for the user.
+    fn get_user_channels_by_name(
+        &self,
+        req: &GetChannelsByNameRequest,
     ) -> impl Future<Output = Result<Vec<ChannelWithParticipants>, rootcause::Report>> + Send;
 
     /// Batch-fetch latest messages for channels.
@@ -100,6 +108,13 @@ pub trait ChannelListService: Send + Sync + 'static {
     fn get_channels(
         &self,
         req: GetChannelsRequest,
+    ) -> impl Future<Output = Result<Vec<ChannelWithLatest>, rootcause::Report>> + Send;
+
+    /// Fetch a page of the channels a user is in, in the order of the names
+    /// they know them by, enriched for list display like [`Self::get_channels`].
+    fn get_channels_by_name(
+        &self,
+        req: GetChannelsByNameRequest,
     ) -> impl Future<Output = Result<Vec<ChannelWithLatest>, rootcause::Report>> + Send;
 
     /// Fetch recent activity for a user.

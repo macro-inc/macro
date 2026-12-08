@@ -7,6 +7,7 @@ mod tests;
 
 mod access_requests;
 mod agent_dm;
+mod by_name;
 mod channel_agents;
 mod one_to_one_dms;
 
@@ -1862,6 +1863,13 @@ impl ChannelListRepo for PgChannelsRepo {
         targets: &[channels_core::models::ReferenceTarget],
     ) -> Result<Vec<channels_core::models::ReferenceSource>, rootcause::Report> {
         self.query_reference_sources(targets).await
+    }
+
+    async fn get_user_channels_by_name(
+        &self,
+        req: &channels_core::models::GetChannelsByNameRequest,
+    ) -> Result<Vec<ChannelWithParticipants>, rootcause::Report> {
+        by_name::channels_by_name(&self.pool, req).await
     }
 
     async fn get_user_channels_with_participants(

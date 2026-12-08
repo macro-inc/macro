@@ -1,6 +1,9 @@
 //! Service implementation for legacy channel list APIs.
 
-use std::{collections::HashMap, str::FromStr};
+use std::{
+    collections::{HashMap, HashSet},
+    str::FromStr,
+};
 
 use entity_kind::EntityType;
 use frecency_core::{models::AggregateFrecency, ports::AggregateFrecencyStorage};
@@ -27,9 +30,9 @@ async fn get_channel_frecency<'a, Frec: AggregateFrecencyStorage>(
 
 use crate::{
     models::{
-        Activity, ChannelMessage, ChannelType, ChannelWithLatest, GetChannelsRequest,
-        GetThreadReplyRowsRequest, NameLookup, ReferenceSource, ReferenceTarget, UserName,
-        fallback_user_name,
+        Activity, ChannelMessage, ChannelType, ChannelWithLatest, ChannelWithParticipants,
+        GetChannelsByNameRequest, GetChannelsRequest, GetThreadReplyRowsRequest, NameLookup,
+        ReferenceSource, ReferenceTarget, UserName, fallback_user_name,
     },
     ports::{ChannelListRepo, ChannelListService, ChannelListUserRepo},
 };
@@ -68,26 +71,32 @@ where
     }
 }
 
-impl<Channels, Users, Frec> ChannelListService for ChannelListServiceImpl<Channels, Users, Frec>
+/// Whether a page's channel names still need resolving for the viewer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Naming {
+    /// Names are stored names: resolve each for the viewer.
+    Resolve,
+    /// The repository already named each channel for the viewer, and a
+    /// name-ordered page's next cursor is built from those names, so they are
+    /// kept as read.
+    Resolved,
+}
+
+impl<Channels, Users, Frec> ChannelListServiceImpl<Channels, Users, Frec>
 where
     Channels: ChannelListRepo,
     Users: ChannelListUserRepo,
     Frec: AggregateFrecencyStorage,
 {
-    #[tracing::instrument(err, skip_all, fields(limit = ?req.limit, include_frecency = req.include_frecency))]
-    async fn get_channels(
+    /// Add each channel's latest messages, the viewer's activity, persona and
+    /// optional frecency, and resolve its name per `naming`.
+    async fn enrich(
         &self,
-        req: GetChannelsRequest,
+        user: MacroUserIdStr<'static>,
+        channels: Vec<ChannelWithParticipants>,
+        include_frecency: bool,
+        naming: Naming,
     ) -> Result<Vec<ChannelWithLatest>, rootcause::Report> {
-        let include_frecency = req.include_frecency;
-        let params = req.into_params();
-        let user = params.user().clone();
-
-        let channels = self
-            .channels
-            .get_user_channels_with_participants(params)
-            .await?;
-
         let channel_entities: Vec<_> = channels
             .iter()
             .map(|chan| EntityType::Channel.with_entity_string(chan.channel.id.to_string()))
@@ -103,15 +112,26 @@ where
             None => HashMap::new(),
         };
 
-        let participant_ids = channels
-            .iter()
-            .flat_map(|chan| chan.participants.iter().map(|p| p.user_id.as_str()))
-            .filter_map(|id| {
-                MacroUserIdStr::parse_from_str(id)
-                    .ok()
-                    .map(|id| id.into_owned())
-            })
-            .collect();
+        // Only stored names are resolved, from the other members' names.
+        let participant_ids: HashSet<_> = match naming {
+            Naming::Resolve => channels
+                .iter()
+                .flat_map(|chan| chan.participants.iter().map(|p| p.user_id.as_str()))
+                .filter_map(|id| {
+                    MacroUserIdStr::parse_from_str(id)
+                        .ok()
+                        .map(|id| id.into_owned())
+                })
+                .collect(),
+            Naming::Resolved => HashSet::new(),
+        };
+        let names = async {
+            if participant_ids.is_empty() {
+                Ok(Vec::new())
+            } else {
+                self.users.get_names_for_ids(participant_ids).await
+            }
+        };
 
         let frecency = get_channel_frecency(
             &self.frecency,
@@ -123,7 +143,7 @@ where
         // Each listed channel's own activity: the page was sorted and filtered
         // on it in SQL, and the cursor built from these rows must match.
         let (names, latest_messages, activities, frecency) = tokio::join!(
-            self.users.get_names_for_ids(participant_ids),
+            names,
             self.channels
                 .get_latest_channel_messages_batch(&channel_ids),
             self.channels
@@ -165,20 +185,22 @@ where
             .into_iter()
             .map(|mut channel| {
                 let agent_dm = agent_profiles.remove(&channel.channel.id);
-                let resolved_name = resolve_channel_name(
-                    channel.channel.channel_type,
-                    channel.channel.name.as_deref(),
-                    channel.channel.id,
-                    user.as_ref(),
-                    &channel.participants,
-                    &name_lookup,
-                );
-                channel.channel.name = Some(
-                    agent_dm
-                        .as_ref()
-                        .map(|profile| profile.name.clone())
-                        .unwrap_or(resolved_name),
-                );
+                if naming == Naming::Resolve {
+                    let resolved_name = resolve_channel_name(
+                        channel.channel.channel_type,
+                        channel.channel.name.as_deref(),
+                        channel.channel.id,
+                        user.as_ref(),
+                        &channel.participants,
+                        &name_lookup,
+                    );
+                    channel.channel.name = Some(
+                        agent_dm
+                            .as_ref()
+                            .map(|profile| profile.name.clone())
+                            .unwrap_or(resolved_name),
+                    );
+                }
                 let activity = activity_lookup.remove(&channel.channel.id);
                 let viewed_at = activity.as_ref().and_then(|a| a.viewed_at);
                 let interacted_at = activity.as_ref().and_then(|a| a.interacted_at);
@@ -193,6 +215,41 @@ where
                 }
             })
             .collect())
+    }
+}
+
+impl<Channels, Users, Frec> ChannelListService for ChannelListServiceImpl<Channels, Users, Frec>
+where
+    Channels: ChannelListRepo,
+    Users: ChannelListUserRepo,
+    Frec: AggregateFrecencyStorage,
+{
+    #[tracing::instrument(err, skip_all, fields(limit = ?req.limit, include_frecency = req.include_frecency))]
+    async fn get_channels(
+        &self,
+        req: GetChannelsRequest,
+    ) -> Result<Vec<ChannelWithLatest>, rootcause::Report> {
+        let include_frecency = req.include_frecency;
+        let params = req.into_params();
+        let user = params.user().clone();
+
+        let channels = self
+            .channels
+            .get_user_channels_with_participants(params)
+            .await?;
+
+        self.enrich(user, channels, include_frecency, Naming::Resolve)
+            .await
+    }
+
+    #[tracing::instrument(err, skip_all, fields(limit = req.limit, order = ?req.order, continued = req.after.is_some()))]
+    async fn get_channels_by_name(
+        &self,
+        req: GetChannelsByNameRequest,
+    ) -> Result<Vec<ChannelWithLatest>, rootcause::Report> {
+        let channels = self.channels.get_user_channels_by_name(&req).await?;
+        self.enrich(req.macro_id, channels, false, Naming::Resolved)
+            .await
     }
 
     fn get_activities(

@@ -37,7 +37,10 @@ use uuid::Uuid;
 // Only the service's sub-request builders below use these.
 use {
     call_core::models::GetCallRecordsRequest,
-    channels_core::models::{GetChannelsRequest, GetThreadReplyRowsRequest},
+    channels_core::models::{
+        ChannelNameOrder, ChannelNamePosition, GetChannelsByNameRequest, GetChannelsRequest,
+        GetThreadReplyRowsRequest,
+    },
     email_core::models::GetEmailsRequest,
     entity_access_core::models::EntityAccessReceipt,
     filter_ast::Expr,
@@ -832,6 +835,52 @@ impl SoupRequest<Option<EntityFilterAst>> {
                         .and_then(|f| f.channel_filter.clone()),
                 )),
             }?,
+        })
+    }
+
+    /// The channel listing a name-sorted page reads when channels are the
+    /// only items it can hold: every arm of the dynamic query left out, as
+    /// the web's channel lists do. Names keep ICU's order only within one
+    /// SQL statement, so channels page alone, like a CRM tab's listing
+    /// ([`Self::name_sort_reads_crm`]); a name sort over other items leaves
+    /// channels out. Each page starts after the previous page's last name,
+    /// update time and id.
+    pub(crate) fn build_comms_name_request(&self) -> Option<GetChannelsByNameRequest> {
+        let SoupQuery::Property(query) = &self.cursor else {
+            return None;
+        };
+        let order = match query.sort_method().name_direction()? {
+            SoupSortDirection::Asc => ChannelNameOrder::Ascending,
+            SoupSortDirection::Desc => ChannelNameOrder::Descending,
+        };
+        let ast = self.entity_ast();
+        if !exclusions::dynamic_query(ast)
+            || exclusions::channel(ast)
+            || self.properties_filter_blocks_propertyless()
+        {
+            return None;
+        }
+        let after = match query {
+            Query::Sort(..) => None,
+            Query::Cursor(CursorWithValAndFilter { id, val, .. }) => {
+                let DynamicSortValue::Name { key, timestamp, .. } = &val.last_val else {
+                    return None;
+                };
+                // Every channel has a name; a page that ended on an unnamed
+                // item ended past every channel.
+                Some(ChannelNamePosition {
+                    name: key.clone()?,
+                    updated_at: *timestamp,
+                    id: *id,
+                })
+            }
+        };
+        Some(GetChannelsByNameRequest {
+            macro_id: self.user.clone(),
+            limit: u32::from(self.limit).saturating_add(1),
+            order,
+            after,
+            filter: ast.and_then(|ast| ast.channel_filter.clone()),
         })
     }
 

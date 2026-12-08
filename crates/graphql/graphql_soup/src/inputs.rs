@@ -39,7 +39,8 @@ pub struct SoupInitialInput {
     expand: Option<bool>,
     /// Timestamp or selected numeric property sort. Defaults to VIEWED_AT.
     /// Frecency is not supported by this GraphQL adapter.
-    /// Flat PROPERTY reads omit calendar events, email, channels, calls, companies, and agent sessions.
+    /// Flat PROPERTY reads omit calendar events, email, channels, calls, companies, and agent sessions;
+    /// NAME reads channels only when they are the only items a request can return.
     sort_method: Option<GraphqlSimpleSortMethod>,
     /// Property definition selected for numeric property sorting.
     sort_property_definition_id: Option<ID>,

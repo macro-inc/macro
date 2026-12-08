@@ -10098,7 +10098,11 @@ enum GraphqlSimpleSortMethod {
 	"""
 	Sort by the item's own name, case-insensitively in ICU root collation
 	order, unnamed last, then newest update and ID. Database rows have no
-	name here and sort last. Omits the same sources `PROPERTY` does.
+	name here and sort last. Omits the same sources `PROPERTY` does, except
+	that a request with documents, chats and projects pinned to the nil id
+	and no initiatives or database rows reads CRM companies, CRM contacts
+	or the viewer's channels alone: channels by the name the viewer knows
+	each by (a DM by the other person).
 	"""
 	NAME
 }
@@ -16251,7 +16255,8 @@ input SoupInitialInput {
 	"""
 	Timestamp or selected numeric property sort. Defaults to VIEWED_AT.
 	Frecency is not supported by this GraphQL adapter.
-	Flat PROPERTY reads omit calendar events, email, channels, calls, companies, and agent sessions.
+	Flat PROPERTY reads omit calendar events, email, channels, calls, companies, and agent sessions;
+	NAME reads channels only when they are the only items a request can return.
 	"""
 	sortMethod: GraphqlSimpleSortMethod
 	"""

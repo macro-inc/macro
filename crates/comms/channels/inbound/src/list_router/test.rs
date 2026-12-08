@@ -84,6 +84,13 @@ impl ChannelListService for FakeChannelListService {
         Ok(self.channels.iter().take(limit).cloned().collect())
     }
 
+    async fn get_channels_by_name(
+        &self,
+        _request: channels_core::models::GetChannelsByNameRequest,
+    ) -> Result<Vec<ChannelWithLatest>, Report> {
+        unimplemented!("the REST channel list never sorts by name")
+    }
+
     async fn get_activities(&self, user_id: MacroUserIdStr<'_>) -> Result<Vec<Activity>, Report> {
         self.tracker
             .record(ServiceCall::GetActivities(user_id.to_string()));
