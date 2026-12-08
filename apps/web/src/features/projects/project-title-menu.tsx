@@ -177,7 +177,11 @@ export function ProjectTitleMenu(props: ProjectTitleMenuProps) {
     const id = props.project.id;
     setCapturingTemplate(true);
     try {
-      const contents = await templates.capture(id);
+      // Capture reads every open task, so it can take a moment: say so at
+      // once instead of leaving the closed menu as the only response.
+      const contents = await toast.promise(templates.capture(id), {
+        loading: t('create.projectTemplateCapturing'),
+      });
       if (
         !alive ||
         !templates.enabled() ||
