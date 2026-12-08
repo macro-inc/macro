@@ -1,0 +1,34 @@
+crates/integrations/connectors/core/proptest-regressions/resolve/test/properties.txt
+  s_85650436f7b340::t_35fa7bb68c7c94 1-9
+crates/integrations/connectors/outbound/src/connector/apps/test.rs
+  s_85650436f7b340::t_4bd643d219e079 110-127
+crates/integrations/connectors/core/src/resolve/test.rs
+  s_85650436f7b340::t_a6d06f373bf940 172,177,182,188-189,275,278,407,413,422,426,440-444,536,544-548,569,580
+crates/integrations/connectors/core/src/resolve.rs
+  s_85650436f7b340::t_35fa7bb68c7c94 6-7,182-183,188-191
+crates/integrations/connectors/core/src/resolve/test/properties.rs
+  s_85650436f7b340::t_025f19433e5307 104,111,262-264
+  s_85650436f7b340::t_4bd643d219e079 108-110
+crates/integrations/connectors/outbound/src/connector/apps.rs
+  s_85650436f7b340::t_35fa7bb68c7c94 51-62,119-121
+crates/integrations/connectors/inbound/src/axum_router/test.rs
+  s_85650436f7b340::t_4bd643d219e079 205-206,208,215-224
+docs/agent-guide/login.md
+  s_85650436f7b340::t_e3eae5d4ede923 389-390
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c259a51dce69976347a255e3d3bd3a6593538460",
+  "prompts": {},
+  "sessions": {
+    "s_85650436f7b340": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "921c0435-1cb8-45b1-bec5-0691908a42db",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
