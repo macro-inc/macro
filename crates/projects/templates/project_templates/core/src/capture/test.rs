@@ -35,9 +35,10 @@ fn a_captured_whole_day_names_the_day_it_is_read_as() {
 }
 
 /// A project of three tasks, the middle one completed, that records which
-/// task bodies capture asks for.
+/// task bodies capture asks for and can leave one body out.
 struct ThreeTasks {
     body_requests: std::sync::Mutex<Vec<Vec<String>>>,
+    missing_body: Option<&'static str>,
 }
 
 impl Source for ThreeTasks {
@@ -85,10 +86,9 @@ impl Source for ThreeTasks {
         ids: &[String],
     ) -> Result<HashMap<String, CapturedTask>, Error> {
         self.body_requests.lock().unwrap().push(ids.to_vec());
-        // Answer in reverse, as concurrent reads may finish.
         Ok(ids
             .iter()
-            .rev()
+            .filter(|id| Some(id.as_str()) != self.missing_body)
             .map(|id| {
                 let task = CapturedTask {
                     title: format!("Task {id}"),
@@ -100,12 +100,8 @@ impl Source for ThreeTasks {
     }
 }
 
-#[tokio::test]
-async fn capture_reads_open_task_bodies_in_one_batch_and_keeps_project_order() {
-    let source = ThreeTasks {
-        body_requests: std::sync::Mutex::new(Vec::new()),
-    };
-    let receipt = EntityAccessReceipt::try_new_authenticated_user(
+fn viewer() -> EntityAccessReceipt<ViewAccessLevel> {
+    EntityAccessReceipt::try_new_authenticated_user(
         macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|user@example.com").unwrap(),
         entity_access_core::models::Entity {
             entity_id: Uuid::nil().to_string(),
@@ -115,10 +111,17 @@ async fn capture_reads_open_task_bodies_in_one_batch_and_keeps_project_order() {
             access_level: entity_access_core::models::AccessLevel::View,
         },
     )
-    .unwrap();
-    let service = Service(source);
+    .unwrap()
+}
 
-    let configuration = service.capture(receipt, "UTC").await.unwrap();
+#[tokio::test]
+async fn capture_reads_open_task_bodies_in_one_batch_and_keeps_project_order() {
+    let service = Service(ThreeTasks {
+        body_requests: std::sync::Mutex::new(Vec::new()),
+        missing_body: None,
+    });
+
+    let configuration = service.capture(viewer(), "UTC").await.unwrap();
 
     let titles: Vec<_> = configuration
         .starter_tasks
@@ -130,4 +133,16 @@ async fn capture_reads_open_task_bodies_in_one_batch_and_keeps_project_order() {
         *service.0.body_requests.lock().unwrap(),
         [vec!["first".to_owned(), "last".to_owned()]]
     );
+}
+
+#[tokio::test]
+async fn capture_refuses_a_project_when_an_open_task_body_is_missing() {
+    let service = Service(ThreeTasks {
+        body_requests: std::sync::Mutex::new(Vec::new()),
+        missing_body: Some("last"),
+    });
+
+    let result = service.capture(viewer(), "UTC").await;
+
+    assert!(matches!(result, Err(Error::Invalid)));
 }

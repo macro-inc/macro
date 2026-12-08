@@ -346,22 +346,11 @@ impl project_templates_core::capture::Source for CaptureSource<'_> {
         std::collections::HashMap<String, Vec<project_templates_core::capture::CapturedProperty>>,
         project_templates_core::Error,
     > {
-        use entity_access_core::ports::EntityAccessService;
         use properties_core::PropertiesService;
-        let user = match receipt.auth() {
-            entity_access_core::models::EntityAccessAuth::Authenticated(user) => user,
-            _ => return Err(project_templates_core::Error::Forbidden),
-        };
-        // One access query for every task; a task the viewer can no longer
-        // see is left out, and capture refuses a project with a missing task.
-        let receipts = self
-            .access
-            .generate_document_view_access_receipts(user, ids)
-            .await
-            .map_err(capture_error)?;
-        let receipts: Vec<_> = ids
-            .iter()
-            .filter_map(|id| receipts.get(id).cloned())
+        let receipts: Vec<_> = self
+            .task_receipts(receipt, ids)
+            .await?
+            .into_values()
             .collect();
         let mut result = std::collections::HashMap::new();
         for chunk in receipts.chunks(100) {
@@ -393,17 +382,8 @@ impl project_templates_core::capture::Source for CaptureSource<'_> {
         std::collections::HashMap<String, project_templates_core::capture::CapturedTask>,
         project_templates_core::Error,
     > {
-        use entity_access_core::ports::EntityAccessService;
         use futures::{StreamExt, TryStreamExt};
-        let user = match receipt.auth() {
-            entity_access_core::models::EntityAccessAuth::Authenticated(user) => user,
-            _ => return Err(project_templates_core::Error::Forbidden),
-        };
-        let receipts = self
-            .access
-            .generate_document_view_access_receipts(user, ids)
-            .await
-            .map_err(capture_error)?;
+        let receipts = self.task_receipts(receipt, ids).await?;
 
         // Each body is a separate editing-worker request: read several at
         // once rather than paying every round trip in turn.
@@ -419,6 +399,45 @@ impl project_templates_core::capture::Source for CaptureSource<'_> {
 const CAPTURE_READ_CONCURRENCY: usize = 8;
 
 impl CaptureSource<'_> {
+    /// View receipts for every task, from one access query. The project only
+    /// lists tasks its viewer can see, so a refused task means access changed
+    /// during capture: refuse the capture rather than drop the task.
+    async fn task_receipts(
+        &self,
+        receipt: &entity_access_core::models::EntityAccessReceipt<
+            entity_access_core::models::ViewAccessLevel,
+        >,
+        ids: &[String],
+    ) -> Result<
+        std::collections::HashMap<
+            String,
+            entity_access_core::models::EntityAccessReceipt<
+                entity_access_core::models::ViewAccessLevel,
+            >,
+        >,
+        project_templates_core::Error,
+    > {
+        use entity_access_core::ports::EntityAccessService;
+        let user = match receipt.auth() {
+            entity_access_core::models::EntityAccessAuth::Authenticated(user) => user,
+            _ => return Err(project_templates_core::Error::Forbidden),
+        };
+        let receipts = self
+            .access
+            .generate_document_view_access_receipts(user, ids)
+            .await
+            .map_err(capture_error)?;
+        let hidden_task_count = ids.iter().filter(|id| !receipts.contains_key(*id)).count();
+        if hidden_task_count > 0 {
+            tracing::warn!(
+                hidden_task_count,
+                "capture lists tasks the viewer cannot see"
+            );
+            return Err(project_templates_core::Error::Forbidden);
+        }
+        Ok(receipts)
+    }
+
     /// Read one visible task's title and Markdown.
     async fn task(
         &self,
