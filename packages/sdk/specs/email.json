@@ -4965,6 +4965,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DraftReplyInput"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -7538,6 +7554,20 @@
           }
         }
       },
+      "DraftReplyInput": {
+        "type": "object",
+        "description": "Optional guidance supplied by the person in the inline composer.",
+        "properties": {
+          "current_draft": {
+            "type": ["string", "null"],
+            "description": "The current composer text to rewrite, including unsaved edits. When\npresent, generation returns text for the composer without saving a draft."
+          },
+          "instruction": {
+            "type": ["string", "null"],
+            "description": "What the reply should say; empty lets the model decide."
+          }
+        }
+      },
       "DraftReplyOrigin": {
         "type": "object",
         "description": "A reply draft Macro wrote, as the thread shows it.",
@@ -7584,13 +7614,17 @@
           "reason": {
             "type": ["string", "null"],
             "description": "Why nothing was written ahead of time."
+          },
+          "text": {
+            "type": ["string", "null"],
+            "description": "Replacement body for an inline rewrite; absent for older servers."
           }
         }
       },
       "DraftReplyResult": {
         "type": "string",
         "description": "What a draft request did.",
-        "enum": ["created", "existing", "skipped"]
+        "enum": ["created", "rewritten", "existing", "skipped"]
       },
       "DraftReplySettings": {
         "type": "object",

@@ -32,10 +32,11 @@ import {
   tasksTimeTaskRoute,
 } from '@app/routes/routes';
 import { leaveDeletedMarkdownBlock } from '@block-md/leave-deleted-markdown-block';
-import { createRoot } from 'solid-js';
+import { createComputed, createRoot } from 'solid-js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fileDeleteRequest } from '../components/file-delete-request';
 import { leaveDeletedEntry, showsDocument } from '../leave-deleted-entry';
+import { leaveDeletedProject } from '../project-back-navigation';
 
 const routes: SplitRoutes = {
   definitions: [
@@ -498,4 +499,171 @@ describe('agent deletion after adopting a session id', () => {
       ).toBe(false);
     }
   );
+});
+
+describe('deleted entries in parked tabs', () => {
+  it.each([
+    ['project', `/tasks/projects/${deleted}/overview`],
+    ['document', `/drive/md/${deleted}`],
+    ['task', `/tasks/${deleted}`],
+  ])(
+    'removes a %s from a parked pane before it resumes',
+    async (kind, path) => {
+      const app = openApp('/home', '/drive');
+      await app.open(path);
+      await app.open('/drive');
+      const parked = app.pane;
+      await app.router.openLayout(app.router.layoutFromHref(path));
+      const active = app.router.panes()[0]!;
+      const openList = () =>
+        app.router.navigatePane(active, '/drive', { replace: true });
+      if (kind === 'project') {
+        await leaveDeletedProject(app.router, deleted, {
+          pane: active,
+          openProjects: openList,
+        });
+      } else {
+        await leaveDeletedEntry(
+          app.router,
+          showsDocument(app.router.routes, deleted),
+          {
+            pane: active,
+            openList,
+          }
+        );
+      }
+
+      expect(app.router.panes()).toEqual([active]);
+      expect(app.history(parked)).toEqual(['view-home', 'drive']);
+      await app.router.showLayout([parked]);
+      await app.router.navigatePane(parked, -1);
+      expect(app.shown()).toEqual(['view-home']);
+      await app.router.navigatePane(parked, 1);
+      expect(app.shown()).toEqual(['drive']);
+      expect(
+        (await app.traverse('back')).some((entry) => entry.includes(deleted))
+      ).toBe(false);
+      expect(
+        (await app.traverse('forward')).some((entry) => entry.includes(deleted))
+      ).toBe(false);
+    }
+  );
+});
+
+describe('deleted documents currently shown in parked tabs', () => {
+  it.each([
+    ['/md', 'view-home'],
+    ['/drive/md', 'drive'],
+  ])(
+    'leaves the sole parked %s document on its list without activating another tab',
+    async (prefix, expected) => {
+      const app = openApp(`${prefix}/${deleted}`, '/drive');
+      await app.router.openLayout(app.router.layoutFromHref('/home'));
+      const active = app.router.panes()[0]!;
+
+      await leaveDeletedMarkdownBlock(app.router, deleted, (options) =>
+        app.router.navigatePane(active, '/home', options)
+      );
+
+      expect(app.router.panes()).toEqual([active]);
+      expect(app.router.retainedPanes()).toContain(app.pane);
+      expect(app.history()).toEqual([expected]);
+      await app.router.showLayout([app.pane]);
+      expect(app.shown()).toEqual([expected]);
+      expect(app.router.canGo(app.pane, -1)).toBe(false);
+      expect(app.router.canGo(app.pane, 1)).toBe(false);
+    }
+  );
+});
+
+describe('deleted tasks currently shown in parked tabs', () => {
+  it.each([
+    ['/tasks', 'view-tasks'],
+    ['/tasks/time/week/task', 'tasks-time'],
+    [`/tasks/projects/${other}/tasks/task`, 'tasks-project'],
+    ['/task', 'view-home'],
+  ])(
+    'leaves the parked %s task on its parent list',
+    async (prefix, expected) => {
+      const app = openApp(`${prefix}/${deleted}`, '/tasks');
+      const parent = prefix.includes('/projects/')
+        ? `/tasks/projects/${other}/tasks`
+        : '/home';
+      await app.router.openLayout(app.router.layoutFromHref(parent));
+      const active = app.router.panes()[0]!;
+
+      await leaveDeletedTasks(app.router, [deleted]);
+
+      expect(app.router.panes()).toEqual([active]);
+      expect(app.router.retainedPanes()).toContain(app.pane);
+      expect(app.history()).toEqual([expected]);
+      expect(
+        app.router.entry(app.pane)?.location.route.matches.at(-1)?.params
+          .projectId
+      ).toBe(prefix.includes('/projects/') ? other : undefined);
+      await app.router.showLayout([app.pane]);
+      expect(app.shown()).toEqual([expected]);
+      expect(app.router.canGo(app.pane, -1)).toBe(false);
+      expect(app.router.canGo(app.pane, 1)).toBe(false);
+    }
+  );
+});
+
+it('lets a newer parked-pane navigation finish while another deleted page is leaving', async () => {
+  const app = openApp('/drive', '/drive');
+  await app.open(`/drive/md/${deleted}`);
+  const parked = app.pane;
+  await app.router.openLayout(app.router.layoutFromHref('/home'));
+  const active = app.router.panes()[0]!;
+  await app.router.navigatePane(active, `/drive/md/${deleted}`);
+  const leaving = Promise.withResolvers<boolean>();
+  const leaveStarted = Promise.withResolvers<void>();
+  app.router.registerGuard(active, 1, () => {
+    leaveStarted.resolve();
+    return leaving.promise;
+  });
+  const cleanup = leaveDeletedEntry(
+    app.router,
+    showsDocument(app.router.routes, deleted),
+    [
+      {
+        pane: active,
+        openList: () =>
+          app.router.navigatePane(active, '/home', { replace: true }),
+      },
+      {
+        pane: parked,
+        openList: () =>
+          app.router.navigatePane(parked, '/drive', { replace: true }),
+      },
+    ]
+  );
+  await leaveStarted.promise;
+  const navigation = Promise.withResolvers<boolean>();
+  const navigationStarted = Promise.withResolvers<void>();
+  app.router.registerGuard(parked, 1, () => {
+    navigationStarted.resolve();
+    return navigation.promise;
+  });
+  const newer = app.router.navigatePane(parked, '/home');
+  await navigationStarted.promise;
+  const arrived = Promise.withResolvers<void>();
+  const stop = createRoot((dispose) => {
+    createComputed(() => {
+      if (describeEntry(app.router.entry(active)!) === 'view-home')
+        arrived.resolve();
+    });
+    return dispose;
+  });
+  leaving.resolve(true);
+  try {
+    await arrived.promise;
+  } finally {
+    stop();
+  }
+  navigation.resolve(true);
+  expect(await newer).toMatchObject({ status: 'committed' });
+  await cleanup;
+  expect(app.history(parked)).toEqual(['drive', 'view-home']);
+  expect(describeEntry(app.router.entry(parked)!)).toBe('view-home');
 });

@@ -43,6 +43,7 @@ export default defineConfig(async (environment) => {
       sourcemap: false,
       rolldownOptions: {
         input: {
+          emailDraftReply: resolve(directory, 'email-draft-reply/index.html'),
           pipelineViewSettings: resolve(
             directory,
             'pipeline-view-settings/index.html'
