@@ -66,10 +66,12 @@ function RoutineByline(props: {
                 />
               )}
             </Show>
+            {/* On a narrow card what starts it gives way first, then the
+                sub-routine count; the last run and its usage stay whole. */}
             <span class="flex min-w-0 items-center gap-1.5">
               <Tooltip
                 label={props.row.whenDetails ?? props.row.when}
-                class="min-w-0"
+                class="min-w-0 shrink-[100]"
               >
                 <span class="block min-w-0 truncate">{props.row.when}</span>
               </Tooltip>
@@ -83,7 +85,7 @@ function RoutineByline(props: {
               </span>
               {/* What its runs created opens from its own page. */}
               <Show when={props.row.children.length > 0}>
-                <span class="shrink-0">
+                <span class="min-w-0 truncate">
                   {t('subRoutines.count', { count: props.row.children.length })}
                 </span>
               </Show>
