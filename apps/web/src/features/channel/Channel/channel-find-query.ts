@@ -9,6 +9,19 @@ import {
 } from '@app/features/next-soup/core/search-operators';
 import { startsWordsOf } from '@core/util/name-match-score';
 
+export async function loadNextChannelFindPage(query: {
+  readonly data: { pageCount: number } | undefined;
+  readonly hasNextPage: boolean;
+  fetchNextPage: (options: { cancelRefetch: false }) => Promise<unknown>;
+}) {
+  const pageCount = query.data?.pageCount ?? 0;
+  await query.fetchNextPage({ cancelRefetch: false });
+  // A background refresh can satisfy the first call without loading a page.
+  if (query.hasNextPage && (query.data?.pageCount ?? 0) === pageCount) {
+    await query.fetchNextPage({ cancelRefetch: false });
+  }
+}
+
 /**
  * Find in a channel searches its messages, and of the Search view's operators
  * applies `from:`: its people are the messages' senders. Every other operator
