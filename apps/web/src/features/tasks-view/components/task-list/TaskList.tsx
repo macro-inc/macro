@@ -62,7 +62,10 @@ import {
   type TasksListStateSnapshot,
 } from '../../persistence';
 import type { TasksDataSourceItem } from '../../queries/use-tasks-query';
-import { openSubtaskComposer } from '../../subtask-composer';
+import {
+  openSubtaskComposer,
+  subtaskComposerContext,
+} from '../../subtask-composer';
 import {
   type TasksListActivationMetadata,
   useTasksView,
@@ -116,6 +119,7 @@ export function TaskList(props: TaskListProps) {
   const panel = useSplitPanelOrThrow();
   const layout = useSplitLayout();
   const notificationSource = useGlobalNotificationSource();
+  const tasksView = useTasksView();
   const {
     state,
     calendar,
@@ -130,7 +134,7 @@ export function TaskList(props: TaskListProps) {
     filterByTag,
     filterByAssignee,
     filterByProject,
-  } = useTasksView();
+  } = tasksView;
   const forceEmptyState = useDebugSetting(
     DEBUG_SETTING_KEYS.FORCE_EMPTY_STATES
   );
@@ -151,11 +155,22 @@ export function TaskList(props: TaskListProps) {
       expanded ? removeValue(taskId) : addUnique(taskId)
     );
   /**
+   * An embedded host creates its own tasks, so they stay in its scope (a
+   * project's tasks join the project). One that offers no creation gets no
+   * subtasks either, as on the board.
+   */
+  const canAddSubtask = () =>
+    state.layout === 'tree' && (!!tasksView.createTask || !scopeKey);
+  /**
    * Opens the composer for a new subtask of a task. The task is expanded
    * first, so the subtask shows under it once saved.
    */
   const addSubtask = (taskId: string) => {
     setTaskExpanded(taskId, true);
+    if (tasksView.createTask) {
+      tasksView.createTask({ composerContext: subtaskComposerContext(taskId) });
+      return;
+    }
     openSubtaskComposer(layout, taskId);
   };
   /** A task row's place in the tree layout; none in the other layouts. */
@@ -715,7 +730,7 @@ export function TaskList(props: TaskListProps) {
                               selectedEntities={selectedTasks}
                               viewContext={entityActionViewContext()}
                               extraItems={
-                                <Show when={state.layout === 'tree'}>
+                                <Show when={canAddSubtask()}>
                                   <MenuItem
                                     icon={SubtaskIcon}
                                     text={t('create.addSubtask')}

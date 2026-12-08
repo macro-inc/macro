@@ -50,10 +50,11 @@ import type {
 import {
   type TasksViewContext,
   TasksViewProvider,
+  type TasksViewProviderProps,
   useTasksView,
 } from '../../tasks-view-context';
 import { boardEntity, boardProperty } from '../../tests/task-board-fixture';
-import type { TasksViewState } from '../../types';
+import type { TaskCreateOptions, TasksViewState } from '../../types';
 import { TaskList } from './TaskList';
 
 // The flag reads its override when its module loads.
@@ -223,7 +224,9 @@ afterEach(() => {
 /** The real task list over `tasks`, in a pane that owns the keyboard. */
 async function mountTaskList(
   tasks: TaskEntityWithProperties[],
-  layout: TasksViewState['layout']
+  layout: TasksViewState['layout'],
+  /** What a page that embeds the list, such as a project, passes the view. */
+  host: Pick<TasksViewProviderProps, 'scopeKey' | 'onCreateTask'> = {}
 ) {
   const { router, dispose } = createRoot((dispose) => ({
     router: createSplitRouter({
@@ -317,6 +320,7 @@ async function mountTaskList(
                             <MutationUndoProvider>
                               <TagSetsProvider tagSets={() => []}>
                                 <TasksViewProvider
+                                  {...host}
                                   initialState={{ layout, groupBy: 'status' }}
                                   sourceFactory={(_state, options) =>
                                     groupSource(tasks, options)
@@ -560,6 +564,43 @@ it("opens the composer for a subtask of the right-clicked task, and shows that t
       ]),
     }),
   ]);
+});
+
+it("hands a subtask to the host's own task creation, with the right-clicked task as its parent", async () => {
+  const hostCreations: TaskCreateOptions[] = [];
+  const list = await mountTaskList(FAMILY, 'tree', {
+    scopeKey: 'initiative:project:tasks',
+    onCreateTask: (options) => hostCreations.push(options ?? {}),
+  });
+
+  await list.click(list.caret('child')!);
+  expect(list.rowIds()).not.toContain(rowOf('grandchild'));
+
+  await list.openRowMenu('child');
+  await list.pick(list.menuItem('Add subtask')!);
+
+  expect(list.rowIds()).toEqual(FAMILY_ROWS);
+  // The host opens its composer, which keeps the task in the host's scope.
+  expect(list.popovers()).toEqual([]);
+  expect(hostCreations).toHaveLength(1);
+  expect(
+    hostCreations[0]?.composerContext?.initialPropertyValues?.[
+      SYSTEM_PROPERTY_IDS.PARENT_TASK
+    ]
+  ).toEqual({
+    valueType: 'ENTITY',
+    refs: [{ entity_id: 'child', entity_type: 'TASK' }],
+  });
+});
+
+it('offers no Add subtask in a host that creates no tasks', async () => {
+  const list = await mountTaskList(FAMILY, 'tree', {
+    scopeKey: 'initiative:project:tasks',
+  });
+
+  await list.openRowMenu('child');
+  expect(list.menuItem('Add subtask')).toBeNull();
+  expect(list.menuEndsWithDivider()).toBe(false);
 });
 
 it('offers no Add subtask in the list layout', async () => {
