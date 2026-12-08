@@ -41,6 +41,7 @@ import './monitors/outlook-sync';
 import './monitors/queues';
 import './monitors/redis';
 import './monitors/regressions';
+import './monitors/rpc-certificates';
 import './monitors/routine-suggestions';
 import './monitors/soup-sync-stream';
 import './monitors/storage-pool';

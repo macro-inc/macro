@@ -1,4 +1,5 @@
 #![deny(missing_docs)]
-//! Composition for fenced Slack archive persistence.
+//! Configuration and composition for the Slack archive import worker.
 
 pub mod composition;
+pub mod config;
