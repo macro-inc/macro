@@ -1393,6 +1393,7 @@ dependencies = [
  "roles_and_permissions_outbound",
  "rootcause",
  "routine_program",
+ "routines_core",
  "scheduled_action_core",
  "scheduled_action_inbound",
  "scheduled_action_outbound",

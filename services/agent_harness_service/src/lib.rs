@@ -726,7 +726,7 @@ pub async fn run() -> anyhow::Result<()> {
     // Notion imports started from sessions, public MCP, and the cognition
     // routes share these jobs and hand their runs over on shutdown.
     let import_jobs = agent_tools::ImportJobs::new();
-    let tool_context = agent_tools::build_tool_service_context_from_env(
+    let mut tool_context = agent_tools::build_tool_service_context_from_env(
         pool.clone(),
         event_broker_tracker.clone(),
         import_jobs.clone(),
@@ -745,12 +745,17 @@ pub async fn run() -> anyhow::Result<()> {
     )
     .await
     .context("failed to build the in-memory agent tool context")?;
+    // Harness tools, public MCP, and cognition routes call this process's
+    // scheduled-action service in-process instead of looping back through HTTP.
+    let late_bound_routines = scheduling::in_process::LateBoundRoutineToolContext::new();
+    tool_context.schedule_tool_context = late_bound_routines.tool_context();
     let cognition_runtime = agent_harness_service::cognition::build(
         cognition_config,
         pool.clone(),
         event_broker_tracker.clone(),
         import_jobs.clone(),
         &connectors,
+        late_bound_routines.tool_context(),
     )
     .await
     .context("failed to compose cognition APIs")?;
@@ -2472,6 +2477,9 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::clone(&routine_sessions),
     )
     .await?;
+    late_bound_routines
+        .bind(Arc::clone(&scheduling_runtime.routine_service))
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
     let scheduling_router = scheduling_runtime.router.clone();
     let coding_agents = coding_agents::router(
         coding_agents::AvailableCodingAgents::new(

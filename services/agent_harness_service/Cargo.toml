@@ -303,6 +303,7 @@ rate_limit_core = {workspace = true, default-features = false}
 rate_limit_outbound = {workspace = true, default-features = false}
 roles_and_permissions_core = {workspace = true,  default-features = false}
 roles_and_permissions_outbound = {workspace = true,  default-features = false}
+routines_core = {workspace = true, default-features = false}
 scheduled_action_core = {workspace = true, default-features = false}
 scheduled_action_inbound = {workspace = true, default-features = false}
 scheduled_action_outbound = {workspace = true, default-features = false}
