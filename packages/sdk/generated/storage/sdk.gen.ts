@@ -1974,14 +1974,14 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Read only the acting member's audit history.
+     * Read only the acting member's (or targeted shared inbox's) audit history.
      */
     public listCrmEmailPolicyHistory<ThrowOnError extends boolean = false>(options?: Options<ListCrmEmailPolicyHistoryData, ThrowOnError>): RequestResult<ListCrmEmailPolicyHistoryResponses, unknown, ThrowOnError> {
         return (options?.client ?? this.client).get<ListCrmEmailPolicyHistoryResponses, unknown, ThrowOnError>({ url: '/crm/email-privacy/policy/history', ...options });
     }
 
     /**
-     * Inspect the owner's current count preview; no email content is returned.
+     * Inspect the current count preview; no email content is returned.
      */
     public getCrmEmailRulePreview<ThrowOnError extends boolean = false>(options?: Options<GetCrmEmailRulePreviewData, ThrowOnError>): RequestResult<GetCrmEmailRulePreviewResponses, unknown, ThrowOnError> {
         return (options?.client ?? this.client).get<GetCrmEmailRulePreviewResponses, unknown, ThrowOnError>({ url: '/crm/email-privacy/policy/preview', ...options });
@@ -2002,7 +2002,7 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Cancel the owner's current named preview, including while rollout is off.
+     * Cancel the current named preview, including while rollout is off.
      */
     public cancelCrmEmailRulePreview<ThrowOnError extends boolean = false>(options: Options<CancelCrmEmailRulePreviewData, ThrowOnError>): RequestResult<CancelCrmEmailRulePreviewResponses, unknown, ThrowOnError> {
         return (options.client ?? this.client).delete<CancelCrmEmailRulePreviewResponses, unknown, ThrowOnError>({ url: '/crm/email-privacy/policy/preview/{preview_id}', ...options });
