@@ -69,7 +69,6 @@ function toKind(suggestion: WireSuggestion): SuggestionKind | undefined {
               }
             : {}),
           ...(entity.from ? { from: entity.from } : {}),
-          ...(entity.waitingSince ? { waitingSince: entity.waitingSince } : {}),
         })
       )
       .with({ kind: 'routine' }, (routine) => ({

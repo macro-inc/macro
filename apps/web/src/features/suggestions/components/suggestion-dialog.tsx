@@ -335,11 +335,7 @@ export function SuggestionDialog(props: {
               </Show>
               <span class="flex-1" />
               <Show when={menu().length > 0}>
-                <SuggestionMenu
-                  title={suggestion().title}
-                  groups={menu()}
-                  size="icon-sm"
-                />
+                <SuggestionMenu title={suggestion().title} groups={menu()} />
               </Show>
               <Button
                 variant="primary"

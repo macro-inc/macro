@@ -3,7 +3,7 @@ import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import { cn, Dropdown } from '@ui';
 import { Index, Show } from 'solid-js';
 
-/** Something the person can do with a suggestion, from its row's menu or its dialog. */
+/** Something the person can do with a suggestion, from its row or its dialog. */
 export type RowAction = {
   label: string;
   run(): void;
@@ -24,7 +24,6 @@ export type RowAction = {
 export function SuggestionMenu(props: {
   title: string;
   groups: RowAction[][];
-  size: 'icon-xs' | 'icon-sm';
   class?: string;
 }) {
   let chosen: RowAction | undefined;
@@ -38,7 +37,7 @@ export function SuggestionMenu(props: {
     <Dropdown placement="bottom-end">
       <Dropdown.Trigger
         variant="ghost"
-        size={props.size}
+        size="icon-sm"
         aria-label={t('suggestions.moreFor', { title: props.title })}
         tooltip={t('suggestions.moreActions')}
         class={props.class}

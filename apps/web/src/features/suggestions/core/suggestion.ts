@@ -53,8 +53,6 @@ export type SuggestionKind =
       draft?: SuggestionTarget & { preview?: string };
       /** A reply suggestion's: who wrote the message still unanswered. */
       from?: string;
-      /** A reply suggestion's: when that message came. */
-      waitingSince?: string;
     }
   | {
       kind: 'routine';

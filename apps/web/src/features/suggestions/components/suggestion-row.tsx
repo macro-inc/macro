@@ -50,7 +50,7 @@ export type SuggestionRowProps = {
   /** Open what a settled one left. */
   onOpen(): void;
   /** Take it up without opening anything: the person has dealt with it. */
-  /** Mark the version its menu or dialog showed done. */
+  /** Mark the version its dialog showed done. */
   onMarkDone(suggestion: Suggestion): void;
   onUndoDone(): void;
   /** Stop its run and keep it. */
@@ -403,6 +403,7 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
     handoff?.take(element, () => !props.entry.busy);
   const suggestion = () => props.entry.suggestion;
   const routineId = () => savedRoutineId(suggestion());
+
   return (
     <Switch>
       <Match when={props.entry.state === 'done'}>
@@ -517,6 +518,7 @@ function WaitingBody(props: SuggestionRowProps) {
       ? shown.sends
       : undefined;
   };
+
   return (
     <div class="flex min-w-0 flex-col gap-1.5" data-suggestion-body>
       <p
@@ -641,7 +643,7 @@ export function SuggestionRow(props: SuggestionRowProps) {
   const press = (): (() => void) | undefined =>
     opensDialog() ? () => setDialogOpen(true) : settledPress(props);
   // The row presses as its title does. Its own controls, its pills and the
-  // line they scroll in, and anything portaled from it (its menu, its dialog)
+  // line they scroll in, and anything portaled from it (its dialog)
   // keep their clicks.
   const pressRow = (event: MouseEvent) => {
     const target = event.target;
@@ -746,7 +748,7 @@ export function SuggestionRow(props: SuggestionRowProps) {
                 aria-label={cross()?.label}
                 tooltip={cross()?.label}
                 disabled={cross()?.disabled}
-                class="absolute top-0 left-0 size-4 origin-top-left scale-[1.15] rounded-none rounded-tl-md rounded-br-md border-0 border-r border-b border-edge p-0 text-ink-muted hover:text-ink"
+                class="absolute top-0 left-0 size-4 origin-top-left scale-[1.15] rounded-none rounded-tl-md rounded-br-md border-0 border-r border-b border-edge p-0"
                 onClick={() => cross()?.run()}
                 data-suggestion-dismiss
               >

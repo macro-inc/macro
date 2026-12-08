@@ -87,7 +87,6 @@ export const replySuggestion: Suggestion = {
   summary: 'They asked for approval before Friday; nobody has replied.',
   about: [{ entityType: 'email_thread', entityId: 'thread-1' }],
   from: 'Priya Shah',
-  waitingSince: '2026-11-07T09:00:00Z',
 };
 
 export const draftedReplySuggestion: Suggestion = {

@@ -21,8 +21,8 @@ The desktop-only For you page (`/app/for-you`) over the suggestion feed
   and the dialog card show whole, so truncation never hides it.
 - A waiting row has one action and, unless it runs, a dismiss cross;
   pressing it opens its dialog, which holds the rest. Today bands `importance`.
-- Never derive `status`, order, `isNew`, `result`, `waitingSince`, or routine
-  wording client-side. Leaving calls `POST /suggestions/viewed` (`keepalive`).
+- Never derive `status`, order, `isNew`, `result`, or routine wording
+  client-side. Leaving calls `POST /suggestions/viewed` (`keepalive`).
 - Accept and Mark done send the snapshot shown when pressed (its `updatedAt`),
   not the live row: a 409 returns fresh text. Check the signed-in account
   before applying accept or regenerate answers.

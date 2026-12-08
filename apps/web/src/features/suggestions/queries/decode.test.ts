@@ -78,7 +78,6 @@ it('keeps a reply suggestion’s draft with its preview, who wrote and since whe
     kind: 'entity',
     action: 'reply',
     from: 'Priya Shah',
-    waitingSince: '2026-11-07T09:00:00Z',
     draft: {
       entityType: 'email_thread',
       entityId: 'thread-1',
@@ -91,7 +90,6 @@ it('keeps a reply suggestion’s draft with its preview, who wrote and since whe
     kind: 'entity',
     action: 'reply',
     from: 'Priya Shah',
-    waitingSince: '2026-11-07T09:00:00Z',
     draft: {
       entityType: 'email_thread',
       entityId: 'thread-1',
