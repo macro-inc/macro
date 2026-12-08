@@ -5,6 +5,9 @@
 #[cfg(test)]
 mod test;
 
+use std::io::Write;
+
+use macro_user_id::user_id::MacroUserIdStr;
 use serde::Serialize;
 use service_urls::macro_env::Environment;
 use teammates_control_core::AdminError;
@@ -46,15 +49,21 @@ impl Context {
         value: &Value,
         human: impl FnOnce(&Value) -> String,
     ) -> Result<(), Failure> {
-        if self.json {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(value).map_err(Failure::failed)?
-            );
+        self.write_result(std::io::stdout().lock(), value, human)
+    }
+
+    fn write_result<Value: Serialize>(
+        &self,
+        mut output: impl Write,
+        value: &Value,
+        human: impl FnOnce(&Value) -> String,
+    ) -> Outcome {
+        let text = if self.json {
+            serde_json::to_string_pretty(value).map_err(Failure::failed)?
         } else {
-            println!("{}", human(value));
-        }
-        Ok(())
+            human(value)
+        };
+        writeln!(output, "{text}").map_err(Failure::failed)
     }
 }
 
@@ -142,7 +151,7 @@ impl Failure {
     pub fn not_confirmed() -> Self {
         Self::new(
             Exit::NotConfirmed,
-            rootcause::report!("not confirmed: nothing changed"),
+            rootcause::report!("not confirmed: operation was not submitted"),
         )
     }
 }
@@ -155,3 +164,9 @@ impl From<rootcause::Report> for Failure {
 
 /// The result of one subcommand.
 pub type Outcome = Result<(), Failure>;
+
+/// Parse the Macro user ID shared by the operator commands.
+pub(crate) fn parse_user_id(value: &str) -> Result<MacroUserIdStr<'static>, &'static str> {
+    MacroUserIdStr::try_from(value.to_owned())
+        .map_err(|_| "expected a Macro user ID (macro|<email>)")
+}

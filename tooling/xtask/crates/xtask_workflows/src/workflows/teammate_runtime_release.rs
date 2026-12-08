@@ -4,9 +4,9 @@
 //! On a push to `main` that touches the runtime's inputs ([`PATHS`]), or a
 //! dispatch from `main` to retry one: build `teammates_admin`, evaluate
 //! `.#macro-agent-runtime`'s derivation and plan its release
-//! (`teammates_admin runtime publish`); when the newest release of its
+//! (`teammates_admin --env prod runtime publish`); when the newest release of its
 //! `major.minor` has that derivation, stop without a build. Otherwise build
-//! the bundle and hand it to `teammates_admin runtime publish`, which
+//! the bundle and hand it to `teammates_admin --env prod runtime publish`, which
 //! releases it at the next patch unless the newest release has the same
 //! archive. The versioning, `main`'s-history and template contract checks
 //! and every write are `hosted_runtimes_core::runtime_publish`, straight
