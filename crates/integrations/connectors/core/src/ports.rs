@@ -1,4 +1,5 @@
-//! What the domain needs from each source and from the overlay table. Only the `connectors_*` crates implement or name these.
+//! What the domain needs from each source, from the ConnectV2 flag and from
+//! the overlay table. Only the `connectors_*` crates implement or name these.
 //!
 //! `Source`, `McpConnection` and `ApiConnection` use `#[async_trait]`
 //! because they must be object-safe: one user's answer holds connections
@@ -7,8 +8,8 @@
 
 use crate::catalog::Overlays;
 use crate::models::{
-    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey,
-    ServerUrl, Surfaces, Upstream,
+    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectRedirect, ConnectStep, ConnectorId,
+    ConnectorKey, ServerUrl, Surfaces, Upstream, VendorRevocation,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
@@ -22,6 +23,9 @@ pub enum SourceKind {
     GithubLink,
     /// Pipedream Connect (`pipedream_mcp_connections`, provider `pipedream`).
     Pipedream,
+    /// The connector service (ConnectV2), with Macro as its OAuth client
+    /// (`connector_connections`, `connector_grants`).
+    ConnectV2,
 }
 
 impl SourceKind {
@@ -31,7 +35,7 @@ impl SourceKind {
     pub(crate) fn signed_in_account_only(self) -> bool {
         match self {
             Self::GithubLink => true,
-            Self::Native | Self::Pipedream => false,
+            Self::Native | Self::Pipedream | Self::ConnectV2 => false,
         }
     }
 }
@@ -127,6 +131,13 @@ pub enum SourceRefusal {
     /// A server's display name is empty.
     #[error("the name is empty")]
     EmptyName,
+    /// A connect redirect names no flow this source started for the user.
+    #[error("no such connect flow")]
+    UnknownConnect,
+    /// The authorization server refused the connect, or its redirect does
+    /// not check out.
+    #[error("the connect was refused: {0}")]
+    RefusedConnect(String),
 }
 
 /// One place a user's connections live.
@@ -173,6 +184,29 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
         key: &ConnectorKey,
     ) -> Result<ConnectStep, rootcause::Report>;
 
+    /// The account a connect flow this source started is for, read from
+    /// the `state` its redirect brings back; `None` for a flow it did not
+    /// start. Nothing is consumed.
+    async fn redirect_account(
+        &self,
+        _state: &str,
+    ) -> Result<Option<MacroUserIdStr<'static>>, rootcause::Report> {
+        Ok(None)
+    }
+
+    /// Finish the connect flow `redirect` ends, for `user` (the account
+    /// [`redirect_account`](Self::redirect_account) named): redeem the code
+    /// and record the connection. Answers the app it connected. Refuses
+    /// with [`SourceRefusal::UnknownConnect`] a flow it did not start for
+    /// `user`.
+    async fn finish_redirect(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        _redirect: &ConnectRedirect,
+    ) -> Result<ConnectorId, rootcause::Report> {
+        Err(rootcause::Report::new(SourceRefusal::UnknownConnect).into_dynamic())
+    }
+
     /// Record the connection the user just finished making to `app`.
     async fn complete_connect(
         &self,
@@ -203,6 +237,16 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), rootcause::Report>;
+
+    /// [`remove`](Self::remove), answering what happened at the vendor where
+    /// this source can tell (`None` where it can't).
+    async fn remove_reporting(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<Option<VendorRevocation>, rootcause::Report> {
+        self.remove(user, key).await.map(|()| None)
+    }
 
     /// Remove the connection as [`remove`](Self::remove) does, for closing
     /// the account: where this source revokes with a provider, a revocation
@@ -290,6 +334,16 @@ pub trait ApiConnection: Send + Sync {
             "this connection cannot download file contents"
         ))
     }
+}
+
+/// The ConnectV2 rollout flag (`connect-v2`) for a user. Read in one place
+/// only, through one cache; the resolver counts a failed read as off.
+pub trait ConnectV2FlagReader: Send + Sync + 'static {
+    /// Whether the flag is on for `user`.
+    fn read(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 }
 
 /// The `mcp_overlays` table: catalog apps served by the vendor's own MCP

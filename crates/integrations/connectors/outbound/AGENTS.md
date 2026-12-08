@@ -4,7 +4,10 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Map
 
-- `app_directory`: The catalog's directories: the native catalog (overlaid apps and GitHub; metadata in `native_apps.json`), the hosted app directory, and the two merged.
+- `app_directory`: The catalog's directories: the native catalog (overlaid apps and GitHub; metadata in `native_apps.json`), the hosted app directory, the two merged, and (`connector`) the ConnectV2 catalog with the per-user pick by flag.
+- `connect_v2_flag`: The `connect-v2` rollout flag, read through a per-user cache.
+- `connector`: The connector service (ConnectV2) as a source: connect flow in Redis, grants, signing key (KMS or local PEM), pushed grant events.
+- `connector_connections`: The connector source's connection rows.
 - `composition`: Builds the services from configuration: the only constructor of the adapters.
 - `fake`: A fake of the services over in-memory sources, for tests (feature `test-fakes`).
 - `github_link`: GitHub, connected by the user's Macro account link.
@@ -14,3 +17,4 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `native`: MCP servers users connect to directly by URL.
 - `overlays`: The overlay table, for the domain's catalog.
 - `pipedream`: Pipedream as a source of connections.
+- `signed_mcp`: MCP over the connector's proxy, each request signed as it is sent.

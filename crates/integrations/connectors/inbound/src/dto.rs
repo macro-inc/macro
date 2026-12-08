@@ -408,3 +408,78 @@ pub struct CatalogPageResponse {
     /// The cursor for the next page; absent on the last.
     pub next_cursor: Option<String>,
 }
+
+/// What removing a connection did at the vendor. Removing Macro's
+/// connection never revokes access by itself; this says whether the vendor
+/// did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = VendorRevoke)]
+pub enum VendorRevokeResponse {
+    /// The vendor ended the grant.
+    Revoked,
+    /// Nothing could be sent: the vendor may still list access.
+    NotRevocable,
+    /// The vendor refused or couldn't be reached: it may still list access.
+    Failed,
+}
+
+impl From<connectors_core::models::VendorRevocation> for VendorRevokeResponse {
+    fn from(revocation: connectors_core::models::VendorRevocation) -> Self {
+        use connectors_core::models::VendorRevocation;
+        match revocation {
+            VendorRevocation::Revoked => Self::Revoked,
+            VendorRevocation::NotRevocable => Self::NotRevocable,
+            VendorRevocation::Failed => Self::Failed,
+        }
+    }
+}
+
+/// A removed connection.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = RemovedConnector)]
+pub struct RemovedResponse {
+    /// What happened at the vendor, where its source can tell.
+    pub vendor_revoke: Option<VendorRevokeResponse>,
+}
+
+/// Where the connector sent the browser back after a connect, as the web
+/// app's callback page received it (RFC 6749 §4.1.2, RFC 9207).
+#[derive(Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = FinishConnectRequest)]
+pub struct FinishConnectRequest {
+    /// The flow's `state`.
+    pub state: String,
+    /// The authorization code, on success.
+    #[serde(default)]
+    pub code: Option<String>,
+    /// The issuer that answered (`iss`).
+    #[serde(default)]
+    pub iss: Option<String>,
+    /// The error code, on failure.
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+impl std::fmt::Debug for FinishConnectRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("FinishConnectRequest")
+            .field("iss", &self.iss)
+            .field("error", &self.error)
+            .finish_non_exhaustive()
+    }
+}
+
+impl From<FinishConnectRequest> for connectors_core::models::ConnectRedirect {
+    fn from(request: FinishConnectRequest) -> Self {
+        Self {
+            state: request.state,
+            code: request.code,
+            iss: request.iss,
+            error: request.error,
+        }
+    }
+}

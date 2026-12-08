@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE connector_connections\n            SET server_name = $3, updated_at = NOW()\n            WHERE user_id = $1 AND app_slug = ANY($2)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e0775b01751cda391be1d86e34791479fc7847eda490c06514bf412f3cd9dc27"
+}

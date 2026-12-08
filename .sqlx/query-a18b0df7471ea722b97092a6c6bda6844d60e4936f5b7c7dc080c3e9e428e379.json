@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO connector_connections (user_id, app_slug, server_name, grant_id) VALUES ($1, $2, $2, 'g-rest')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a18b0df7471ea722b97092a6c6bda6844d60e4936f5b7c7dc080c3e9e428e379"
+}

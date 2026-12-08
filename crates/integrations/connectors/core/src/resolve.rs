@@ -1,20 +1,30 @@
 //! The rules: which connection counts for each app, and what it may be used
 //! for. This is the only code that applies them; everything else asks it.
 //!
-//! | App | Source that counts |
-//! |---|---|
-//! | GitHub | the account link |
-//! | An overlaid app | native |
-//! | Any other catalog app | Pipedream |
-//! | A server added by URL | its own row |
+//! | App | `connect-v2` off | `connect-v2` on |
+//! |---|---|---|
+//! | GitHub | the account link | the account link |
+//! | An app the connector serves (Slack included) | native if overlaid, else Pipedream | the connector |
+//! | An overlaid app the connector does not serve | native | nothing |
+//! | Any other catalog app | Pipedream | nothing |
+//! | A server added by URL | its own row | its own row |
+//!
+//! Flag off is the table without the connector: Pipedream's catalog, the
+//! native MCP overlays (`mcp_overlays`), the GitHub link and servers added by
+//! URL. Flag on, the only app sources are the connector service and Macro's
+//! own OAuth apps (in this crate, the GitHub link; Gmail, Google Calendar and
+//! Outlook are synced outside it), plus the user's own servers by URL.
+//! Pipedream is not read with the flag on, and the connector is not read
+//! with it off ([`reads`]), so each side's connections stay where they are
+//! and turning the flag back gives them back.
 //!
 //! A connection through any other source is ignored (rule 1), a disabled one
 //! is not connected (2), an app gets at most one answer (3), `slack_v2` is
 //! `slack` (4), a native row is an app only at that app's overlay URL (5),
-//! and API access comes from the counted connection when its source provides
-//! an API for the app (6).
+//! API access comes from the counted connection when its source provides an
+//! API for the app (6), and a failed flag read is off (9).
 
-use crate::catalog::Overlays;
+use crate::catalog::{ConnectorSupport, Overlays};
 use crate::models::{
     ApiHandle, ConnectorId, ConnectorKey, McpConnections, McpHandle, Resolved, Sought, Status,
     Surfaces,
@@ -26,6 +36,28 @@ use std::collections::BTreeMap;
 #[cfg(test)]
 mod test;
 
+/// The ConnectV2 rollout flag (`connect-v2`), as the rules see it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ConnectV2Flag {
+    On,
+    Off,
+}
+
+impl ConnectV2Flag {
+    /// The flag from a read of it. A failed read is off (rule 9): nobody is
+    /// moved onto the connector, or off Pipedream, by an outage.
+    pub(crate) fn from_read(read: Result<bool, rootcause::Report>) -> Self {
+        match read {
+            Ok(true) => Self::On,
+            Ok(false) => Self::Off,
+            Err(error) => {
+                tracing::warn!(error = ?error, "could not read the ConnectV2 rollout flag; counting it as off");
+                Self::Off
+            }
+        }
+    }
+}
+
 /// One user's answer: their MCP connections, and API access where their
 /// counted connection provides it.
 pub(crate) struct Resolution<Server> {
@@ -34,9 +66,14 @@ pub(crate) struct Resolution<Server> {
 }
 
 /// Apply the rules to every connection `user` holds in every source.
+///
+/// `connector` must cover every app among `connections`: an app missing from
+/// it is one the connector does not serve.
 pub(crate) fn resolve<Server>(
     user: &MacroUserIdStr<'static>,
+    flag: ConnectV2Flag,
     overlays: &Overlays,
+    connector: &ConnectorSupport,
     connections: Vec<SourceConnection<Server>>,
 ) -> Resolution<Server> {
     // Keep each key's best connection from the source that counts for it.
@@ -45,7 +82,9 @@ pub(crate) fn resolve<Server>(
     for connection in connections {
         for key in identify(&connection, overlays) {
             let counts = match &key {
-                ConnectorKey::App(app) => connection.source == counted_source(app, overlays),
+                ConnectorKey::App(app) => {
+                    Some(connection.source) == counted_source(app, flag, overlays, connector)
+                }
                 ConnectorKey::Server(_) => connection.source == SourceKind::Native,
             };
             if !counts {
@@ -66,8 +105,8 @@ pub(crate) fn resolve<Server>(
     let mut api = Vec::new();
     for (key, (status, connection)) in counted {
         let provides_api = match &key {
-            ConnectorKey::App(_) => {
-                connection.api.is_some() && source_provides_api(connection.source)
+            ConnectorKey::App(app) => {
+                connection.api.is_some() && source_provides_api(connection.source, app, connector)
             }
             ConnectorKey::Server(_) => false,
         };
@@ -142,25 +181,52 @@ pub fn identify<Server>(
     }
 }
 
-/// The one source whose connection counts for `app` (the table above).
-pub(crate) fn counted_source(app: &ConnectorId, overlays: &Overlays) -> SourceKind {
+/// The one source whose connection counts for `app` (the table above), or
+/// `None` when nothing serves it for this user.
+pub(crate) fn counted_source(
+    app: &ConnectorId,
+    flag: ConnectV2Flag,
+    overlays: &Overlays,
+    connector: &ConnectorSupport,
+) -> Option<SourceKind> {
     if *app == ConnectorId::github() {
-        SourceKind::GithubLink
-    } else if overlays.is_overlaid(app) {
-        SourceKind::Native
-    } else {
-        SourceKind::Pipedream
+        return Some(SourceKind::GithubLink);
+    }
+
+    match flag {
+        ConnectV2Flag::Off if overlays.is_overlaid(app) => Some(SourceKind::Native),
+        ConnectV2Flag::Off => Some(SourceKind::Pipedream),
+        ConnectV2Flag::On => connector
+            .surfaces(app)
+            .is_some()
+            .then_some(SourceKind::ConnectV2),
+    }
+}
+
+/// Whether `source` is read at all for a user under `flag`: with it off the
+/// connector's connections are not, with it on Pipedream's are not. Neither
+/// is deleted, so turning the flag back gives them back.
+pub(crate) fn reads(source: SourceKind, flag: ConnectV2Flag) -> bool {
+    match (source, flag) {
+        (SourceKind::ConnectV2, ConnectV2Flag::Off)
+        | (SourceKind::Pipedream, ConnectV2Flag::On) => false,
+        (SourceKind::Native | SourceKind::GithubLink, _)
+        | (SourceKind::Pipedream, ConnectV2Flag::Off)
+        | (SourceKind::ConnectV2, ConnectV2Flag::On) => true,
     }
 }
 
 /// Whether a connection held by `source` can count for `sought`, whatever the
-/// overlay table says: the table above, read by column.
+/// flag and the overlay table say: the table above, read by column.
 pub(crate) fn can_count(source: SourceKind, sought: Sought<'_>) -> bool {
     match (source, sought) {
         (SourceKind::Native, _) => true,
         (SourceKind::GithubLink, Sought::App(app)) => *app == ConnectorId::github(),
-        (SourceKind::Pipedream, Sought::App(_)) => true,
-        (SourceKind::GithubLink | SourceKind::Pipedream, Sought::Servers) => false,
+        (SourceKind::Pipedream | SourceKind::ConnectV2, Sought::App(_)) => true,
+        (
+            SourceKind::GithubLink | SourceKind::Pipedream | SourceKind::ConnectV2,
+            Sought::Servers,
+        ) => false,
     }
 }
 
@@ -190,11 +256,19 @@ fn rank(status: Status) -> u8 {
     }
 }
 
-/// Whether `source` provides an API for the apps it connects (rule 6):
-/// Pipedream for every app, native servers and the GitHub link never.
-fn source_provides_api(source: SourceKind) -> bool {
+/// Whether `source` provides an API for `app` (rule 6): Pipedream for every
+/// app, the connector where its catalog lists API access, native servers
+/// and the GitHub link never.
+fn source_provides_api(
+    source: SourceKind,
+    app: &ConnectorId,
+    connector: &ConnectorSupport,
+) -> bool {
     match source {
         SourceKind::Pipedream => true,
+        SourceKind::ConnectV2 => connector
+            .surfaces(app)
+            .is_some_and(|surfaces| surfaces.api()),
         SourceKind::Native | SourceKind::GithubLink => false,
     }
 }
