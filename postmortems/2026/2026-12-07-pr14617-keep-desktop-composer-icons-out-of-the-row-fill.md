@@ -6,7 +6,6 @@ area: "calendar"
 crates:
   - "web"
 paths:
-  - "apps/web/src/features/calendar/browser-test/composer.browser.e2e.ts"
   - "apps/web/src/features/calendar/components/EventDetails.tsx"
   - "apps/web/src/features/calendar/components/call/CalendarCallPresentation.tsx"
   - "apps/web/src/features/calendar/components/call/CallEditor.tsx"
@@ -70,10 +69,11 @@ Review of the desktop composer against its layout spec.
 
 ## Prevention
 
-Browser tests in `composer.browser.e2e.ts` for a guest's copy with one and
-two guests on desktop and phone, for a row's icon staying on the first
-line after its summary opens, and for the calendar settings spanning their
-value column with no fill until hovered; unit tests for `shownComposerGuests`.
+Unit tests for `shownComposerGuests` cover the viewer joining the listed
+guests with one and two guests, and adding no one when the viewer is chosen
+or organizes. Browser tests for the layout were written but went with the
+calendar browser suite, which main removed; the layout has no automated
+check now.
 
 ## Prior art
 
