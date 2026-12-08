@@ -572,7 +572,8 @@ export type ConfirmedNotionWrites = {
 };
 
 /**
- * What the user must do next to connect. It never says whose flow it is.
+ * What the user must do next to connect. It names the dialog the web opens,
+ * never which source counts.
  */
 export type ConnectStep = {
     type: 'openUrl';
@@ -594,6 +595,20 @@ export type ConnectStep = {
      */
     token: string;
     type: 'embeddedDialog';
+} | {
+    /**
+     * RFC 3339 expiry of the token.
+     */
+    expiresAt: string;
+    /**
+     * Nango's hosted page that opens the same flow in a browser tab.
+     */
+    link: string;
+    /**
+     * The connect-session token the Connect UI opens with.
+     */
+    token: string;
+    type: 'nangoConnect';
 };
 
 /**
