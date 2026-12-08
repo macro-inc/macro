@@ -3677,3 +3677,54 @@ mod tools {
         assert_eq!(left, 0);
     }
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_people_merge_unions_phone_numbers_and_binds_them_to_the_review(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world
+        .contact(None, Some("Person"), &["person@example.com"], 1)
+        .await;
+    let merged = world
+        .contact(None, Some("Person"), &["person2@example.com"], 1)
+        .await;
+    sqlx::query!("INSERT INTO crm_contact_phones (contact_id, phone, source) VALUES ($1, '+12025550143', 'manual'), ($2, '+12025550143', 'csv'), ($2, '+12025550144', 'csv')", stays, merged).execute(&pool).await.unwrap();
+    let targets = contact_targets(stays, &[merged]);
+    let command = reviewed_command(&world, &targets).await;
+    sqlx::query!("INSERT INTO crm_contact_phones (contact_id, phone, source) VALUES ($1, '+12025550145', 'manual')", merged).execute(&pool).await.unwrap();
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &command).await,
+        Err(MergeError::PreviewStale)
+    ));
+    world
+        .merge(&targets, SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+    let phones = sqlx::query!(
+        "SELECT phone, source FROM crm_contact_phones WHERE contact_id = $1 ORDER BY phone",
+        stays
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        phones
+            .iter()
+            .map(|row| (row.phone.as_str(), row.source.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("+12025550143", "manual"),
+            ("+12025550144", "csv"),
+            ("+12025550145", "manual")
+        ]
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT COUNT(*) FROM crm_contact_phones WHERE contact_id = $1",
+            merged
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        Some(0)
+    );
+}

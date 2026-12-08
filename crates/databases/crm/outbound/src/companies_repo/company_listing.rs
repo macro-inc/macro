@@ -23,6 +23,7 @@ pub(super) struct CompanySoupRow {
     pub(super) domain_created_at: Option<DateTime<Utc>>,
     pub(super) display_name: Option<String>,
     pub(super) dir_description: Option<String>,
+    pub(super) dir_icon_url: Option<String>,
     pub(super) viewed_at: Option<DateTime<Utc>>,
 }
 
@@ -45,6 +46,7 @@ pub(super) fn fold_company_soup_rows(rows: Vec<CompanySoupRow>) -> Vec<CrmCompan
                 },
                 name: row.display_name,
                 description: row.dir_description,
+                icon_url: row.dir_icon_url,
                 viewed_at: row.viewed_at,
             });
         }

@@ -353,7 +353,7 @@ cream background, black headings, muted warm text, and brighter ivory inputs and
 integration tiles. Dark mode retains its black palette. Verify both modes at
 desktop and mobile widths, including the below-fold security and pricing details.
 For a safe local walkthrough with simulated connections and billing, use the real
-view fixture documented in `apps/web/src/features/onboarding/browser-test/README.md`;
+view fixture documented in `apps/web/tests/ui/onboarding/README.md`;
 `/?view=flow&theme=cream` forces its cream preview without changing account settings.
 
 The steps are workspace color (titled **Welcome to &lt;team name&gt;** for someone

@@ -109,6 +109,7 @@ fragment ItemPreviewFields on GraphqlSoupEntity {
 	}
 	... on GraphqlSoupCrmCompany {
 		companyName: name
+		iconUrl
 		domains
 	}
     ... on GraphqlSoupInitiative { appearance }

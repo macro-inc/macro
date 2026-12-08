@@ -23,6 +23,7 @@ macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true, features = ["schema"] }
 messages_core = {workspace = true, default-features = true, features = ["schema"]}
 mockall = { workspace = true, optional = true }
+properties_core = { workspace = true }
 rand = { workspace = true }
 rootcause = {workspace = true}
 serde = { workspace = true }
@@ -33,6 +34,7 @@ utoipa = {workspace = true}
 uuid = { workspace = true }
 
 [dev-dependencies]
+mockall = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

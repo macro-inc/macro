@@ -431,6 +431,54 @@ describe('Task.create', () => {
     ]);
   });
 
+  test.each([
+    {
+      as: 'macro|person@example.test',
+      references: [
+        { entity_id: 'macro|person@example.test', entity_type: 'USER' },
+      ],
+    },
+    { as: undefined, references: undefined },
+  ])('an agent creating without assignees assigns the person it acts for, never itself ($as)', async ({
+    as,
+    references,
+  }) => {
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      return Response.json({
+        documentId: '0198a4cc-e138-7670-a308-a6b766602723',
+      });
+    }) as typeof fetch;
+    const bot = new Macro({
+      auth: { type: 'bot', token: 'mbot_agent-token' },
+      hosts: {
+        auth: 'https://auth.example.test',
+        storage: 'https://storage.example.test',
+      },
+    });
+    const macro = as ? bot.requestedAs(bot.users.byId(as)) : bot;
+
+    await macro.tasks.create({
+      name: 'Follow up',
+      initiative: macro.initiatives.byId(
+        '01a17930-ca75-7cd0-97e5-233140b4e491',
+      ),
+    });
+
+    // The agent's own identity is never looked up or assigned.
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+      '/documents/create_task',
+    ]);
+    const assignees = (await requests[0].json()).propertyValues.find(
+      (value: { propertyId: string }) =>
+        value.propertyId === '00000001-0000-0000-0000-000000000001',
+    );
+    expect(assignees?.value.references).toEqual(references);
+  });
+
   test('keeps the service defaults when no properties are given', async () => {
     const requests: Request[] = [];
     globalThis.fetch = (async (input, init) => {

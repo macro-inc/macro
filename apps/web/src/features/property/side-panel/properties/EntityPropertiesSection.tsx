@@ -58,7 +58,16 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
+import { AgentPill, AssignToAgentPill } from '../../agent-assignee/AgentPill';
+import {
+  agentAssigneeHost,
+  assignedAgentId,
+  isAssigneesProperty,
+  withPeopleOnly,
+} from '../../agent-assignee/agent-assignee';
+import { useAssigneeEditor } from '../../agent-assignee/assignee-editor-context';
 import { EntityDisplayName } from '../../component/EntityDisplayName';
 import {
   type CollectionSaveOutcome,
@@ -621,6 +630,7 @@ function SidePanelPropertyRow(props: {
   ) => Promise<unknown>;
 }) {
   const ctx = usePropertiesContext();
+  const assigneeEditor = useAssigneeEditor();
   if (
     ctx.entityType === 'TASK' &&
     (props.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DEPENDS_ON ||
@@ -739,7 +749,12 @@ function SidePanelPropertyRow(props: {
                         <TaskSidePanelStatusEditor taskId={props.entityId} />
                       </Match>
                       <Match when={true}>
-                        <PropertyNS.PopoverEditor
+                        <Dynamic
+                          component={
+                            (isAssigneesProperty(props.property)
+                              ? assigneeEditor()
+                              : undefined) ?? PropertyNS.PopoverEditor
+                          }
                           entitySelfFilter={{
                             entityType: ctx.entityType,
                             blockId: props.entityId,
@@ -935,12 +950,22 @@ function UserStackPill(props: {
   property: Property;
   getEmptyLabel?: (property: Property) => JSX.Element | undefined;
 }) {
-  const empty = () => !hasValue(props.property);
+  const ctx = usePropertiesContext();
+  // A task's or project's Assignees show the people here and the agent in
+  // its own pill after them.
+  const host = () =>
+    isAssigneesProperty(props.property)
+      ? agentAssigneeHost(ctx.entityType)
+      : undefined;
+  const shown = createMemo(() =>
+    host() ? withPeopleOnly(props.property) : props.property
+  );
+  const empty = () => !hasValue(shown());
 
-  return (
-    <PropertyNS.Tooltip property={props.property}>
+  const peoplePill = () => (
+    <PropertyNS.Tooltip property={shown()}>
       <Layer depth={2}>
-        <PropertyNS.Pill class="w-fit">
+        <PropertyNS.Pill class="w-fit" empty={host() ? empty() : undefined}>
           <Show
             when={!empty()}
             fallback={
@@ -950,15 +975,40 @@ function UserStackPill(props: {
               />
             }
           >
-            <PropertyNS.UserStack property={props.property} maxUsers={3} />
+            <PropertyNS.UserStack property={shown()} maxUsers={3} />
             <span class="min-w-0 truncate">
-              <PropertyNS.Text property={props.property} />
+              <PropertyNS.Text property={shown()} />
             </span>
           </Show>
           <PropertyNS.Caret />
         </PropertyNS.Pill>
       </Layer>
     </PropertyNS.Tooltip>
+  );
+
+  return (
+    <Show when={host()} fallback={peoplePill()}>
+      {(agentHost) => (
+        <div class="flex min-w-0 flex-wrap items-center gap-1">
+          {peoplePill()}
+          <Layer depth={2}>
+            <Show
+              when={assignedAgentId(props.property)}
+              fallback={<AssignToAgentPill iconClass="touch:size-4" />}
+            >
+              {(agentId) => (
+                <AgentPill
+                  agentId={agentId()}
+                  host={agentHost()}
+                  nameOnly
+                  class="min-w-0"
+                />
+              )}
+            </Show>
+          </Layer>
+        </div>
+      )}
+    </Show>
   );
 }
 

@@ -16,6 +16,10 @@ pub struct ProjectDetails {
     pub name: String,
     /// Project owner.
     pub owner_id: String,
+    /// Backing Drive folder id storing documents and subfolders for this project, when provisioned.
+    pub folder_id: Option<Uuid>,
+    /// Parent Drive folder id when this project is nested inside a Drive folder.
+    pub parent_folder_id: Option<Uuid>,
     /// Collaboration members, distinct from property assignees.
     pub member_ids: Vec<String>,
     /// Up to 200 associated tasks the caller can view.
@@ -54,6 +58,8 @@ impl From<InitiativeDetail> for ProjectDetails {
             initiative_id: value.id.as_uuid(),
             name: value.name,
             owner_id: value.owner_id.to_string(),
+            folder_id: value.folder_id,
+            parent_folder_id: value.parent_folder_id,
             member_ids: value
                 .member_ids
                 .into_iter()

@@ -944,6 +944,13 @@ not raise the native floor or require a Play release; use `skip-android-update`.
 Register the Soup task replay adapter when constructing the shared native cache
 engine. Offline dependency deltas and cancellation use the browser host's policy.
 
+The optional `emailTrashRestore` field on the cache enqueue result is additive.
+Older native hosts omit it, so newer web bundles keep the existing pre-Trash
+read and server-confirmation fallback. Older web bundles ignore the extra field
+from newer native hosts. The mutation request and durable queue format are
+unchanged. This does not raise the native floor or require a Play release;
+use `skip-android-update` for this compatible change.
+
 Android ConnectivityManager reports the validated default network and takes a
 fresh snapshot on resume. Captive/unvalidated networks count as offline. Older
 native binaries lacking the command retain browser connectivity. Neither signal

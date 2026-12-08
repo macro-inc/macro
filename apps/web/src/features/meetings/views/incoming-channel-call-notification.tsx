@@ -12,6 +12,7 @@ import { createRingCountdown } from '../primitives/invitation-countdown';
 export function IncomingChannelCallNotification(props: {
   call: IncomingChannelCall;
   concealed?: boolean;
+  onOpen: () => void;
   onJoin: () => void;
   onDecline: () => void;
 }) {
@@ -21,6 +22,15 @@ export function IncomingChannelCallNotification(props: {
       .with({ kind: 'direct' }, () => t('calls.callingYou'))
       .with({ kind: 'channel' }, ({ name }) =>
         t('calls.callingInChannel', { channel: name })
+      )
+      .exhaustive();
+  const openLabel = () =>
+    match(props.call.place)
+      .with({ kind: 'direct' }, () =>
+        t('calls.openConversationWithoutAnswering')
+      )
+      .with({ kind: 'channel' }, ({ name }) =>
+        t('calls.openChannelWithoutAnswering', { channel: name })
       )
       .exhaustive();
   const remainingMs = createRingCountdown(
@@ -55,6 +65,12 @@ export function IncomingChannelCallNotification(props: {
       remainingMs={remainingMs()}
       ringDurationMs={MAX_RING_DURATION_MS}
       concealed={props.concealed}
+      open={{
+        get label() {
+          return openLabel();
+        },
+        onOpen: () => props.onOpen(),
+      }}
       onJoin={props.onJoin}
       onDecline={props.onDecline}
     />

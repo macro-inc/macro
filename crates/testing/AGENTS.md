@@ -11,6 +11,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 | Crate | What it is |
 | --- | --- |
+| [`agent_git_integration_tests`](agent_git_integration_tests/AGENTS.md) | Composes the agent Git HTTP and storage adapters for integration tests. |
 | [`backend_integration_tests`](backend_integration_tests/AGENTS.md) | Composes real backend adapters across feature families for in-process tests. |
 | [`connectors_e2e`](connectors_e2e/AGENTS.md) | The connector end-to-end harness and scenarios against the public APIs. |
 | [`capsolver_emulator`](capsolver_emulator/AGENTS.md) | Scripted CapSolver API stand-in for agent harness tests. |

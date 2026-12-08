@@ -5798,6 +5798,20 @@ export type ContactEmailRequest = {
 };
 
 /**
+ * A canonical dial target with its human-readable label.
+ */
+export type ContactPhoneResponse = {
+    /**
+     * Number formatted for reading.
+     */
+    formatted: string;
+    /**
+     * E.164 number used in a tel: link.
+     */
+    phone: string;
+};
+
+/**
  * Source Slack conversation ID (C, G or D prefix); unique only within a source.
  */
 export type ConversationId = string;
@@ -7354,6 +7368,10 @@ export type CrmCompanyResponse = {
      */
     domains: Array<CrmDomainResponse>;
     /**
+     * Whether a team domain exclusion or legacy company veto blocks its mail.
+     */
+    emailBlocked?: boolean;
+    /**
      * Whether email sync is enabled for this company.
      */
     emailSync: boolean;
@@ -7510,6 +7528,10 @@ export type CrmContactResponse = {
      * Older servers omit this classification; clients must then keep it read-only.
      */
     personalEmail?: boolean;
+    /**
+     * Phone numbers; omitted by servers that predate phone editing.
+     */
+    phones?: Array<ContactPhoneResponse>;
     /**
      * When the contact record was last updated.
      */
@@ -17247,6 +17269,11 @@ export type MessageAttachmentCreatedMetadata = {
      * Root identifier for a reply; absent for a root.
      */
     thread_id?: string | null;
+    /**
+     * User whose invocation produced a bot's attachments: the message's
+     * `triggered_by` when its own bot sender added them.
+     */
+    triggered_by?: string | null;
 };
 
 /**
@@ -17508,6 +17535,11 @@ export type MessageMentionedMetadata = {
      * Root identifier for a reply; absent for a root.
      */
     thread_id?: string | null;
+    /**
+     * User whose invocation produced a bot's post; absent for a person's
+     * post, an autonomous bot's, and facts published before it was added.
+     */
+    triggered_by?: string | null;
 };
 
 /**
@@ -17660,6 +17692,12 @@ export type MessagePostedMetadata = {
      * Author, including bot principals.
      */
     sender: ChannelSender;
+    /**
+     * Posted without notifying anyone (`PostMessageNotificationPolicy::Silent`).
+     * An agent's silent post is not news yet: a placeholder or a step on the
+     * way, whose finished reply arrives later as `completed_reply`.
+     */
+    silent?: boolean;
     /**
      * Root identifier for a reply; absent for a new root.
      */
@@ -20994,7 +21032,8 @@ export type PostMessage = {
     /**
      * Who hears about this post. `Silent` still delivers and shows the
      * message, but sends no notification of any kind, mentions included.
-     * Channel messages only; other parents accept only `Default`.
+     * A mention in a silent comment on a link-shared document still grants
+     * the mentioned person that link access, as any comment's mention does.
      */
     notification_policy?: PostMessageNotificationPolicy;
     /**
@@ -21005,7 +21044,7 @@ export type PostMessage = {
 
 /**
  * Who hears about a posted message. A caller may choose it for its own
- * channel message, since every choice only narrows who is notified.
+ * message or comment, since every choice only narrows who is notified.
  */
 export type PostMessageNotificationPolicy = 'Default' | 'MentionsOnly' | 'Silent';
 
@@ -23885,6 +23924,20 @@ export type SetContactNameRequest = {
 };
 
 /**
+ * Set a contact's phone numbers.
+ */
+export type SetContactPhonesRequest = {
+    /**
+     * Add CSV-imported numbers without replacing existing values. Defaults to false.
+     */
+    append?: boolean;
+    /**
+     * Numbers with country codes. An empty list clears numbers only when append is false or omitted.
+     */
+    phones: Array<string>;
+};
+
+/**
  * Direct-grant change. A null level removes only that direct grant.
  */
 export type SetDirectAccess = {
@@ -25041,6 +25094,10 @@ export type SoupCrmCompanySoupPropertiesField = {
      */
     hidden: boolean;
     /**
+     * Logo URL resolved from the primary domain directory entry.
+     */
+    iconUrl?: string | null;
+    /**
      * The id of the company.
      */
     id: string;
@@ -25579,6 +25636,10 @@ export type SoupInitiativeSoupPropertiesField = {
      */
     createdAt: string;
     /**
+     * Backing Drive folder id (`"Project".id`), when provisioned.
+     */
+    folderId?: string | null;
+    /**
      * Initiative identifier.
      */
     id: string;
@@ -25590,6 +25651,10 @@ export type SoupInitiativeSoupPropertiesField = {
      * Initiative owner.
      */
     ownerId: string;
+    /**
+     * Immediate parent Drive folder id (`"Project".parentId`), when nested.
+     */
+    parentFolderId?: string | null;
     /**
      * Last modification timestamp.
      */
@@ -25840,6 +25905,7 @@ export type SoupProjectSoupPropertiesField = {
      */
     properties: Array<SoupProperty>;
 } & {
+    appearance?: null | EntityAppearance;
     /**
      * The time the project was created
      */
@@ -25852,6 +25918,10 @@ export type SoupProjectSoupPropertiesField = {
      * The id of the project
      */
     id: string;
+    /**
+     * Linked initiative (user-facing Project) id when this folder backs a Project.
+     */
+    initiativeId?: string | null;
     /**
      * The name of the project
      */
@@ -35167,6 +35237,61 @@ export type SetCrmContactNameResponses = {
 
 export type SetCrmContactNameResponse = SetCrmContactNameResponses[keyof SetCrmContactNameResponses];
 
+export type GetCrmContactPhonesData = {
+    body?: never;
+    path: {
+        /**
+         * The contact to read
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/phones';
+};
+
+export type GetCrmContactPhonesErrors = {
+    404: ErrorResponse;
+};
+
+export type GetCrmContactPhonesError = GetCrmContactPhonesErrors[keyof GetCrmContactPhonesErrors];
+
+export type GetCrmContactPhonesResponses = {
+    200: CrmContactResponse;
+};
+
+export type GetCrmContactPhonesResponse = GetCrmContactPhonesResponses[keyof GetCrmContactPhonesResponses];
+
+export type SetCrmContactPhonesData = {
+    body: SetContactPhonesRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/phones';
+};
+
+export type SetCrmContactPhonesErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    /**
+     * Phone writes are not enabled
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmContactPhonesError = SetCrmContactPhonesErrors[keyof SetCrmContactPhonesErrors];
+
+export type SetCrmContactPhonesResponses = {
+    200: CrmContactResponse;
+};
+
+export type SetCrmContactPhonesResponse = SetCrmContactPhonesResponses[keyof SetCrmContactPhonesResponses];
+
 export type GetCrmEmailPrivacyData = {
     body?: never;
     path?: never;
@@ -40712,6 +40837,41 @@ export type GetGithubPullRequestChangesPatchResponses = {
 };
 
 export type GetGithubPullRequestChangesPatchResponse = GetGithubPullRequestChangesPatchResponses[keyof GetGithubPullRequestChangesPatchResponses];
+
+export type GetGithubPullRequestImageData = {
+    body?: never;
+    path: {
+        /**
+         * The caller's foreign entity record for the pull request
+         */
+        id: string;
+    };
+    query: {
+        /**
+         * The attachment URL as the pull request's Markdown writes it
+         */
+        url: string;
+    };
+    url: '/github_pull_requests/{id}/image';
+};
+
+export type GetGithubPullRequestImageErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    415: ErrorResponse;
+    500: ErrorResponse;
+    502: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type GetGithubPullRequestImageError = GetGithubPullRequestImageErrors[keyof GetGithubPullRequestImageErrors];
+
+export type GetGithubPullRequestImageResponses = {
+    /**
+     * The image
+     */
+    200: unknown;
+};
 
 export type CreateHarnessPairingData = {
     body: CreatePairingRequest;

@@ -27,3 +27,5 @@ nix/macro-box/kernel/firecracker-x86_64.config linguist-generated=true
 
 # Unified patches retain empty context lines, including at the end of hunks.
 tooling/scripts/crate_moves/hex_splits/*.patch whitespace=-blank-at-eol,-blank-at-eof
+
+*.qual merge=union

@@ -41,6 +41,7 @@ fn row(n: u16) -> Value {
         "ownerId": VIEWER, "linkId": id(1000), "isRead": n.is_multiple_of(4),
         "inboxVisible": n.is_multiple_of(2), "isSignal": n.is_multiple_of(3), "isFavorited": false,
         "cacheProjection": capsule, "latestInboundMessageTs": TIMESTAMP, "reminderReturnedAt": null, "updatedAt": TIMESTAMP, "properties": [],
+        "latestNonSpamMessageTs": TIMESTAMP, "latestOutboundMessageTs": null,
         "mailAllPreview": preview(n, 1000),
         "mailDraftPreview": n.is_multiple_of(3).then(|| preview(n, 2000)),
         "mailSentPreview": n.is_multiple_of(4).then(|| preview(n, 3000)),
@@ -275,15 +276,7 @@ fn native_live_query_resume_finishes_interrupted_retirement() {
     assert_eq!(first["kind"], "live-query", "{first}");
     assert_eq!(first["upserts"].as_array().unwrap().len(), 1);
     let registration = serde_json::from_value(first["registrationId"].clone()).unwrap();
-    block_on(async {
-        let mut state = handle.inner.lock().await;
-        let current = state.engine.current_authority("profile").await.unwrap();
-        state
-            .engine
-            .begin_authority_transition("profile", current.generation, "team:denied".into(), true)
-            .await
-            .unwrap();
-    });
+    block_on(leave_closed_marker(&handle, "team:denied"));
     // Do not read authority first: this retained-view entry point must recover
     // the durable marker itself before returning any old content.
     assert!(
@@ -291,11 +284,16 @@ fn native_live_query_resume_finishes_interrupted_retirement() {
             .unwrap()
             .is_none()
     );
+    block_on(async {
+        let state = handle.inner.lock().await;
+        assert_eq!(state.engine.unfinished_retirement().await.unwrap(), None);
+    });
     let current = block_on(handle.current_authority("profile")).unwrap();
     assert!(current.ready);
     assert_eq!(current.policy.as_deref(), Some("team:denied"));
     block_on(async {
         use cache_core::store::Storage;
+        // The cleanup empties the cache, as an account change does.
         assert!(
             handle
                 .inner
@@ -306,7 +304,7 @@ fn native_live_query_resume_finishes_interrupted_retirement() {
                 .get_batch(&[EntityKey(project_key.into())])
                 .await
                 .unwrap()[0]
-                .is_some()
+                .is_none()
         );
         assert!(
             handle
@@ -469,6 +467,72 @@ fn enqueue_archive(handle: &EngineHandle, n: u16) -> (String, String) {
         panic!("claim expected")
     };
     (result.transaction_id, mutation.lease_generation)
+}
+
+#[test]
+fn native_trash_snapshot_requires_current_generation_and_a_new_queue_uuid() {
+    let handle = spawn_handle();
+    hydrate(&handle);
+    let generation = block_on(handle.current_authority("profile"))
+        .unwrap()
+        .generation;
+    let query = "mutation SetEmailThreadFolderStates($input: SetEmailThreadFolderStatesInput!) { setEmailThreadFolderStates(input: $input) { threadId error effect { __typename id } } }";
+    let enqueue = |generation, uuid: &str| {
+        block_on(handle.clone().with_generation(generation).enqueue_optimistic_mutation(
+            None, uuid.into(), query.into(), Some("SetEmailThreadFolderStates".into()),
+            json!({"input":{"field":"TRASHED","value":true,"threadIds":[id(4)]}}).as_object().unwrap().clone(),
+            json!({"setEmailThreadFolderStates":[{"threadId":id(4),"error":null,"effect":{"__typename":"GraphqlSoupEmailThread","id":id(4)}}]}),
+            vec![], vec![], vec![], 0, "native-runner".into(), 10, 1000, None, vec![], None,
+        )).unwrap()
+    };
+    // Omitted generations are accepted for older bundles, but cannot supply
+    // an authority-qualified preimage to a newer caller.
+    assert!(enqueue(None, &id(901)).email_trash_restore.is_none());
+    assert!(
+        enqueue(Some(uuid::Uuid::from_u128(902)), &id(902))
+            .email_trash_restore
+            .is_none()
+    );
+    let first = enqueue(Some(generation), &id(903));
+    let snapshot = first.email_trash_restore.unwrap();
+    assert_eq!(snapshot.generation, generation);
+    assert_eq!(snapshot.records.len(), 1);
+    assert_eq!(snapshot.records[0].record["inboxVisible"], true);
+    assert_eq!(snapshot.records[0].record_key.to_string(), key(4));
+    let duplicate = enqueue(Some(generation), &id(903));
+    assert!(matches!(
+        duplicate.upsert_kind,
+        MutationUpsertKindWire::ReplacedPending { .. }
+    ));
+    assert!(duplicate.email_trash_restore.is_none());
+}
+
+#[test]
+fn native_trash_snapshot_precedes_the_membership_overlay() {
+    let handle = spawn_handle();
+    hydrate(&handle);
+    let generation = block_on(handle.current_authority("profile"))
+        .unwrap()
+        .generation;
+    let query = "mutation SetEmailThreadFolderStates($input: SetEmailThreadFolderStatesInput!) { setEmailThreadFolderStates(input: $input) { threadId error effect { __typename id inboxVisible mailAllPreview { id } mailDraftPreview { id } mailSentPreview { id } } } }";
+    let result = block_on(handle.clone().with_generation(Some(generation)).enqueue_optimistic_mutation(
+        None, id(904), query.into(), Some("SetEmailThreadFolderStates".into()),
+        json!({"input":{"field":"TRASHED","value":true,"threadIds":[id(4)]}}).as_object().unwrap().clone(),
+        json!({"setEmailThreadFolderStates":[{"threadId":id(4),"error":null,"effect":{"__typename":"GraphqlSoupEmailThread","id":id(4),"inboxVisible":false,"mailAllPreview":null,"mailDraftPreview":null,"mailSentPreview":null}}]}),
+        vec![], vec![], vec![], 0, "native-runner".into(), 10, 1000, None, vec![], None,
+    )).unwrap();
+    let snapshot = result.email_trash_restore.unwrap();
+    assert_eq!(snapshot.records[0].record["inboxVisible"], true);
+    assert_eq!(snapshot.records[0].record["mailAllPreview"]["id"], id(1004));
+    let selection = "fragment AfterTrash on GraphqlSoupEmailThread { id inboxVisible mailAllPreview { id } mailDraftPreview { id } mailSentPreview { id } }";
+    let after =
+        block_on(handle.read_records_by_keys(selection.into(), "AfterTrash".into(), vec![key(4)]))
+            .unwrap();
+    assert_eq!(after.records.len(), 1);
+    assert_eq!(after.records[0].record["inboxVisible"], false);
+    for field in ["mailAllPreview", "mailDraftPreview", "mailSentPreview"] {
+        assert!(after.records[0].record[field].is_null());
+    }
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! `teammates_admin`: the one operator CLI for agent teammates:
-//! `teammates_admin --env <local|dev|prod> <area> <verb>`. Every area but
-//! `channels` is a thin client of the control plane's one endpoint. Output
+//! `teammates_admin --env <local|dev|prod> <area> <verb>`. Most areas call
+//! the harness control plane. Output
 //! is a table, or JSON with `--json`; the exit code says how a run ended
 //! ([`cli::Exit`]). See `AGENTS.md` for the rules every subcommand keeps.
 
@@ -8,6 +8,8 @@
 
 #[cfg(feature = "operator")]
 mod agents;
+#[cfg(feature = "operator")]
+mod brain_migrations;
 #[cfg(feature = "operator")]
 mod channels;
 #[cfg(feature = "operator")]
@@ -77,6 +79,9 @@ enum OperatorCommand {
     /// Agent teammates: list, show, remove on the owner's behalf, restart.
     #[command(subcommand)]
     Agents(agents::AgentCommandLine),
+    /// Read teammates' brain migration answers.
+    #[command(subcommand)]
+    BrainMigrations(brain_migrations::BrainMigrationCommand),
     /// Firecracker hosts: list, show, register, edit.
     #[command(subcommand)]
     Hosts(hosts::HostCommandLine),
@@ -136,6 +141,7 @@ async fn operate(env: Option<Env>, json: bool, command: OperatorCommand) -> Exit
     let outcome = match command {
         OperatorCommand::Status => status::run(context).await,
         OperatorCommand::Agents(command) => agents::run(command, context).await,
+        OperatorCommand::BrainMigrations(command) => brain_migrations::run(command, context).await,
         OperatorCommand::Hosts(command) => hosts::run(command, context).await,
         OperatorCommand::Computers(command) => computers::run(command, context).await,
         OperatorCommand::Proxies(command) => proxies::run(command, context).await,

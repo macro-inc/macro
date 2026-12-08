@@ -20,10 +20,6 @@ data:
             record: "macro:error_tracking_issue:first_seen_timestamp_seconds"
           - expr: "((last_over_time(macro:error_tracking_issue:first_seen_timestamp_seconds{deployment_environment!=\"prod\"}[1h]) and (max_over_time(macro:error_tracking_issue:last_seen_timestamp_seconds{deployment_environment!=\"prod\"}[1h] offset 1m) > time() - 30 * 86400)) or min without (instance, job) (timestamp(macro_error_tracking_events{deployment_environment!=\"prod\"}))) and on (deployment_environment, issue) ((max without (instance, job) (timestamp(macro_error_tracking_events{deployment_environment!=\"prod\"})) and on (deployment_environment, issue) (max_over_time(macro:error_tracking_issue:last_seen_timestamp_seconds{deployment_environment!=\"prod\"}[1h]) > time() - 30 * 86400)) or (max_over_time(macro:error_tracking_issue:last_seen_timestamp_seconds{deployment_environment!=\"prod\"}[1h]) > time() - 30 * 86400) or topk(scalar(1000 - (count((max_over_time(macro:error_tracking_issue:last_seen_timestamp_seconds{deployment_environment!=\"prod\"}[1h]) > time() - 30 * 86400)) or vector(0))), max without (instance, job) (timestamp(macro_error_tracking_events{deployment_environment!=\"prod\"})) unless on (deployment_environment, issue) (max_over_time(macro:error_tracking_issue:last_seen_timestamp_seconds{deployment_environment!=\"prod\"}[1h]) > time() - 30 * 86400)))"
             record: "macro:error_tracking_issue:first_seen_timestamp_seconds"
-          - expr: "min_over_time(macro:error_tracking:started_timestamp_seconds[1h]) or vector(time())"
-            record: "macro:error_tracking:started_timestamp_seconds"
-          - expr: "(last_over_time(macro:error_tracking_service:started_timestamp_seconds[10m]) and on (deployment_environment, service) max by (deployment_environment, service) (present_over_time(traces_spanmetrics_calls_total{service!=\"\"}[1h]))) or (max by (deployment_environment, service) (present_over_time(traces_spanmetrics_calls_total{service!=\"\"}[1h])) * 0 + time())"
-            record: "macro:error_tracking_service:started_timestamp_seconds"
 kind: ConfigMap
 metadata:
   name: mimir-rules

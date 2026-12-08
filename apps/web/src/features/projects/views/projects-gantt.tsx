@@ -3,10 +3,10 @@ import { Gantt } from '@app/components/gantt/gantt';
 import { deriveGanttRange } from '@app/components/gantt/gantt-date';
 import { STATUS_GROUP_HEADER_TINTS } from '@app/features/tasks-view/components/task-list/TaskGroupHeader';
 import { GanttSkeleton } from '@app/features/tasks-view/tasks-skeleton';
-import { UserIcon } from '@core/component/UserIcon';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
+import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { Button, cn, Layer } from '@ui';
@@ -261,7 +261,7 @@ export function ProjectsGantt(props: {
                                   <Match
                                     when={collection.groupBy() === 'assignee'}
                                   >
-                                    <UserIcon
+                                    <AssigneeAvatar
                                       id={group().groupId}
                                       size="sm"
                                       suppressClick

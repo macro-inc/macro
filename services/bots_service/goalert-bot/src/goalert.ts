@@ -77,11 +77,6 @@ export type AlertStatusPayload = z.infer<typeof alertStatusSchema>;
 export type AlertBundlePayload = z.infer<typeof alertBundleSchema>;
 export type GoAlertPayload = z.infer<typeof goAlertPayloadSchema>;
 
-/** Parse a bundle handed to a service's summary Durable Object. */
-export function parseAlertBundle(body: unknown): AlertBundlePayload {
-  return alertBundleSchema.parse(body);
-}
-
 /** Parse a webhook body, or `undefined` for anything this bot does not know. */
 export function parseGoAlertPayload(body: unknown): GoAlertPayload | undefined {
   const result = goAlertPayloadSchema.safeParse(body);

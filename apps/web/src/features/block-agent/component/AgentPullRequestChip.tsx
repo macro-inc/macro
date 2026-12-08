@@ -1,21 +1,21 @@
 /**
  * Compact header chip for the session's linked pull request: `#N` plus
- * status, opening the PR on GitHub. Once GitHub has synced the PR the chip
- * follows its status and previews it on hover. Cloud runtimes can report the
- * URL before the webhook entity exists; until then this is a GitHub link with
- * the same face.
+ * status. Once GitHub has synced the PR the chip follows its status,
+ * previews it on hover, and opens it in its PR view beside the session.
+ * Cloud runtimes can report the URL before the webhook entity exists; until
+ * then this is a GitHub link with the same face.
  */
 
 import { GithubPullRequestStatusIcon } from '@app/features/block-pr/side-panel/github-pull-request';
-import { pullRequestGithubUrl } from '@app/features/block-pr/util/pr-github-url';
 import {
   parseGithubPrUrl,
   toGithubKey,
 } from '@app/features/block-pr/util/prKey';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import { HoverCard } from '@core/component/HoverCard';
 import { PullRequestPreviewCard } from '@core/component/LexicalMarkdown/component/decorator/PullRequestMention';
-import { openExternalUrl } from '@core/util/url';
+import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import { usePullRequestByGithubKeyQuery } from '@queries/storage/pr-mention';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
@@ -108,15 +108,19 @@ function GithubFallback(props: { url: string; number?: number }): JSX.Element {
 
 function EntityChip(props: {
   entity: ForeignEntity;
-  url: string;
   number?: number;
 }): JSX.Element {
   const status = () => pullRequestStatus(props.entity);
   const title = () => pullRequestTitle(props.entity);
-  // PRs open on GitHub for now, not in the PR split.
+  const { openWithSplit } = useSplitLayout()!;
+  // A synced PR opens in its PR view beside the session; its hover card
+  // keeps Open on GitHub one click away.
   const navHandlers = useSplitNavigationHandler<HTMLButtonElement>((event) => {
     event.stopPropagation();
-    openExternalUrl(pullRequestGithubUrl(props.entity) ?? props.url);
+    openWithSplit(
+      { type: 'pr', id: props.entity.id },
+      { preferNewSplit: openInNewSplitForMention(event.shiftKey, true) }
+    );
   });
 
   return (
@@ -168,11 +172,7 @@ export function AgentPullRequestChip(props: { url: string }): JSX.Element {
         }
       >
         {(synced) => (
-          <EntityChip
-            entity={synced()}
-            url={props.url}
-            number={reference()?.number}
-          />
+          <EntityChip entity={synced()} number={reference()?.number} />
         )}
       </Show>
     </HeaderActionGroup>

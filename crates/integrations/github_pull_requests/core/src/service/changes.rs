@@ -206,7 +206,8 @@ where
     ) -> Result<GithubPullRequestChangeset, GithubPullRequestChangesError> {
         let user = authenticated_user(&receipt)?;
         let stored = self.pull_requests.get_pull_request(receipt).await?;
-        let pull_request = pull_request_ref(&stored)?;
+        let pull_request =
+            stored_pull_request_ref(&stored).ok_or(GithubPullRequestChangesError::NotFound)?;
 
         // Webhooks keep the row's base and head current, so a stored range answers without
         // asking GitHub.
@@ -272,14 +273,12 @@ fn authenticated_user(
         .map_err(|_| GithubPullRequestChangesError::Unauthorized)
 }
 
-fn pull_request_ref(
-    stored: &StoredGithubPullRequest,
-) -> Result<PullRequestRef, GithubPullRequestChangesError> {
+/// The GitHub pull request `stored` was last synced as; `None` when its stored identity is not a
+/// valid one.
+pub(super) fn stored_pull_request_ref(stored: &StoredGithubPullRequest) -> Option<PullRequestRef> {
     let number = u64::try_from(stored.number)
         .ok()
-        .and_then(NonZeroU64::new)
-        .ok_or(GithubPullRequestChangesError::NotFound)?;
-    let repository = RepositorySlug::parse(&format!("{}/{}", stored.owner, stored.repo))
-        .ok_or(GithubPullRequestChangesError::NotFound)?;
-    Ok(PullRequestRef { repository, number })
+        .and_then(NonZeroU64::new)?;
+    let repository = RepositorySlug::parse(&format!("{}/{}", stored.owner, stored.repo))?;
+    Some(PullRequestRef { repository, number })
 }

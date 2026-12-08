@@ -67,7 +67,8 @@ export function IncomingCallStack(props: {
 
   const expandFromClick = (event: MouseEvent) => {
     if (!stacked()) return;
-    // Join and Decline answer the newest call; only the rest of it opens the stack.
+    // The newest call's own buttons (open, Join, Decline) act on it; only the
+    // rest of the card opens the stack.
     if ((event.target as Element | null)?.closest('button')) return;
     props.onExpand();
   };

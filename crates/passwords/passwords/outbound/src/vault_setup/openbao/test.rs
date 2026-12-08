@@ -1,4 +1,5 @@
 use super::*;
+use crate::openbao::signer::LocalJwtSigner;
 use axum::{
     Router,
     body::Bytes,
@@ -7,6 +8,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::any,
 };
+use p256::pkcs8::EncodePublicKey;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -15,14 +17,9 @@ use std::{
 
 const ISSUER: &str = "macro-local-passwords";
 
-/// A throwaway RS256 key in the PKCS#8 form `openssl genpkey` writes.
-fn signing_key() -> String {
-    use rsa::pkcs8::{EncodePrivateKey, LineEnding};
-    rsa::RsaPrivateKey::new(&mut rsa::rand_core::OsRng, 2048)
-        .expect("synthetic key")
-        .to_pkcs8_pem(LineEnding::LF)
-        .expect("synthetic key PEM")
-        .to_string()
+/// A fixed P-256 key standing in for the KMS key.
+fn signing_key() -> p256::ecdsa::SigningKey {
+    p256::ecdsa::SigningKey::from_bytes(&[7u8; 32].into()).expect("fixed P-256 scalar")
 }
 
 /// An in-memory OpenBao for the paths setup reads and writes. Like OpenBao
@@ -227,7 +224,7 @@ async fn fake_openbao(
 ) -> (
     OpenBaoVaultSetup,
     Arc<Mutex<Vault>>,
-    String,
+    p256::ecdsa::SigningKey,
     tokio::task::JoinHandle<()>,
 ) {
     let vault = Arc::new(Mutex::new(vault));
@@ -245,8 +242,11 @@ async fn fake_openbao(
         .expect("server")
     });
     let key = signing_key();
-    let setup =
-        OpenBaoVaultSetup::new(format!("http://{address}"), ISSUER.into(), &key).expect("setup");
+    let signer = Arc::new(LoginSigner::new(
+        ISSUER.into(),
+        Arc::new(LocalJwtSigner::new(key.clone())),
+    ));
+    let setup = OpenBaoVaultSetup::new(format!("http://{address}"), signer).expect("setup");
     (setup, vault, key, server)
 }
 
@@ -303,7 +303,11 @@ async fn fresh_team_creates_every_piece_lifecycle_role_first() {
             ),
         ]
     );
-    let public_key = public_key_pem(&key).expect("public key");
+    let public_key = key
+        .verifying_key()
+        .to_public_key_pem(p256::pkcs8::LineEnding::LF)
+        .expect("public key PEM");
+    let public_key = public_key.trim();
     assert!(public_key.starts_with("-----BEGIN PUBLIC KEY-----\n"));
     assert_eq!(
         vault.store[&(namespace.clone(), "auth/macro/config".to_owned())]["jwt_validation_pubkeys"],
@@ -325,13 +329,17 @@ async fn fresh_team_creates_every_piece_lifecycle_role_first() {
     );
 
     // The login JWT verifies against the public key the team's config pins.
-    let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::RS256);
+    assert_eq!(
+        vault.store[&(namespace.clone(), "auth/macro/config".to_owned())]["jwt_supported_algs"],
+        json!(["ES256"])
+    );
+    let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::ES256);
     validation.set_audience(&["macro-openbao-provisioner"]);
     validation.set_issuer(&[ISSUER]);
     validation.leeway = 0;
     let claims = jsonwebtoken::decode::<Value>(
         &vault.logins[0],
-        &jsonwebtoken::DecodingKey::from_rsa_pem(public_key.as_bytes()).expect("decoding key"),
+        &jsonwebtoken::DecodingKey::from_ec_pem(public_key.as_bytes()).expect("decoding key"),
         &validation,
     )
     .expect("provisioner JWT")
@@ -643,16 +651,25 @@ async fn real_vault_provisioner_sets_up_a_team_the_provider_can_use() {
             &public_key_path,
             "--jwt-issuer",
             ISSUER,
+            "--jwt-alg",
+            "ES256",
             "--provisioner-public-key",
             &public_key_path,
             "--provisioner-issuer",
             ISSUER,
+            "--provisioner-alg",
+            "ES256",
         ])
         .status()
         .expect("local bootstrap executable");
     assert!(status.success(), "bootstrap root and provisioner identity");
-    let setup = OpenBaoVaultSetup::new(address.clone(), ISSUER.into(), &key).expect("provisioner");
-    let provider = OpenBaoProvider::new(address, ISSUER.into(), &key).expect("provider");
+    // One signer for both, as the document storage service composes them.
+    let signer = Arc::new(LoginSigner::new(
+        ISSUER.into(),
+        Arc::new(LocalJwtSigner::from_pkcs8_pem(&key).expect("P-256 PKCS#8 signing key")),
+    ));
+    let setup = OpenBaoVaultSetup::new(address.clone(), signer.clone()).expect("provisioner");
+    let provider = OpenBaoProvider::new(address, signer).expect("provider");
     let team = TeamId(uuid::Uuid::now_v7());
 
     assert_eq!(setup.namespace_exists(team).await, Ok(false));

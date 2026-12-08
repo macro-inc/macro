@@ -6,7 +6,7 @@ config:
   openbao:deployRoleArn: arn:aws:iam::169344408001:role/openbao-deploy/openbao-deploy-prod
   # The account vault (vault.ts, topology.ts); the same code as dev.
   openbao:hostname: openbao.macro-internal.com
-  openbao:instanceType: m7i.large
+  openbao:instanceType: t3.small
   # One node per zone; Raft keeps serving with one down.
   openbao:nodeCount: 3
   # Never dev's 10.89.0.0/16.

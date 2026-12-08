@@ -54,6 +54,16 @@ export type DriveRedesignHostActions = {
   canMutateEntity: (entity: EntityData) => boolean;
   /** Opens a folder in a new split when available. */
   openFolderInNewSplit: (folder: ProjectEntity) => void;
+  /** Opens the native Project composer pre-placed inside `parentFolderId` (null = Drive root). */
+  openCreateProject?: (parentFolderId: string | null) => void;
+  /** Opens a project-backed folder in the full Projects workspace. */
+  openInProjects?: (
+    initiativeId: string,
+    section?: 'overview' | 'tasks' | 'files' | 'time',
+    newSplit?: boolean
+  ) => void;
+  /** Confirms and deletes a native project (moving contained files up to its parent folder). */
+  deleteProject?: (initiativeId: string, name: string) => Promise<boolean>;
   /** Opens an agent session contextualized to the active folder, Drive area, or selection. */
   askAi: (context?: {
     selected?: readonly EntityData[];

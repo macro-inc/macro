@@ -1894,7 +1894,7 @@ To exercise the editor without a backend, run the browser fixture from
 `apps/web`:
 
 ```sh
-bunx vite --config src/features/block-pptx/browser-test/vite.config.ts
+bunx vite --config tests/engines/pptx/vite.config.ts
 # http://127.0.0.1:3018/?deck=generated/kitchen-sink-financial.pptx
 ```
 
@@ -1908,7 +1908,7 @@ fixture is one collaborator on the real sync service
 build it once with `\cd services/sync_service && just worker-build`), and
 `window.pptxFixture.collab` exposes the connection status, peers, and shared
 entries. Its Playwright suites run with
-`bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts`
+`bunx playwright test --config tests/engines/pptx/playwright.config.ts`
 (set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` when the bundled browser is not
 installed); `collaboration.browser.e2e.ts` opens several people on one deck. The editor sections above were verified on this fixture; the
 `/app/pptx` route itself needs a backend with an uploaded deck.
@@ -2806,8 +2806,9 @@ and agent chat links also convert to their respective entity mentions.
 Pasting a bare GitHub pull request URL (`github.com/<owner>/<repo>/pull/<n>`,
 including subpages such as `/files`) inserts a link that becomes a PR mention
 once Macro finds the synced PR, usually within a moment. Hovering the mention
-shows its status, diff size, comments, and checks; clicking opens the PR on
-GitHub (a new tab, or the system browser in the desktop app). A PR mention
+shows its status, diff size, comments, and checks, with Copy GitHub link and
+Open on GitHub; clicking opens the PR in Macro (a new split on desktop, the
+PR page in place on a phone). A PR mention
 always stays on one line: a long title truncates with an
 ellipsis before the `#N`, so read the full title from the hover card. In a sent
 message, a mention an agent wrote by URL alone shows `owner/repo#N` until its

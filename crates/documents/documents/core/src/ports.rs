@@ -435,6 +435,26 @@ pub trait TaskPropertiesPort: Send + Sync + 'static {
         value: Option<properties_types::api::requests::SetPropertyValue>,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
 
+    /// Refuse Assignees a task's creator couldn't set once the task exists:
+    /// more than one agent, or an agent the creator can't use. A refusal is a
+    /// [`DocumentError::BadRequest`] carrying the reason.
+    fn check_new_task_assignees(
+        &self,
+        principal: &CreationPrincipal,
+        value: &properties_types::api::requests::SetPropertyValue,
+    ) -> impl Future<Output = Result<(), DocumentError>> + Send;
+
+    /// Attach a property without a value, as the principal that created the
+    /// entity, only where the entity lacks it: a value already stored (one
+    /// another writer set first, such as an agent inherited from the task's
+    /// project) is kept, and nothing is published.
+    fn attach_entity_property(
+        &self,
+        principal: &CreationPrincipal,
+        entity_id: &str,
+        property_definition_id: uuid::Uuid,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
     /// Copy all task property values from one task to another.
     fn copy_task_properties(
         &self,

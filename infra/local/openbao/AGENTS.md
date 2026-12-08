@@ -32,7 +32,8 @@ Startup and provider checks: [README.md](README.md).
 - `bootstrap.py` runs `bootstrap_root` first: the `macro-lifecycle` JWT mount
   with the templated `passwords-lifecycle` policy (read/delete on
   `team-<team_id claim>` only), plus the provisioner identity given
-  `--provisioner-public-key`. Each `team-<team-id>` role binds that exact team
+  `--provisioner-public-key` and `--provisioner-alg` (repeatable; `ES256` for
+  DSS's KMS key). Each `team-<team-id>` role binds that exact team
   claim, no default policy, and a 60-second maximum token TTL.
 - Retry only a newly mounted KV backend's temporary configuration failure, within
   a bound; other backend and authorization failures stay visible.

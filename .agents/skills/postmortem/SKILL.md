@@ -24,7 +24,8 @@ today's date and fix the number and name once it is opened.
 
 - Frontmatter: `area` is the PR title's scope, `paths` the files changed
   (`git diff --name-only origin/main`), `source: written`. Replace every
-  placeholder, including the `merged YYYY-MM-DD` line.
+  placeholder, including the `#0` link. Keep today's `date` at merge; no merge
+  date goes in the file.
 - Root cause: the actual cause, not the symptom restated.
 - Prevention: the test or check that now fails on this bug. If none, say why.
 - Prior art: the subagent's lines, or `None found.`

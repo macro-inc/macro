@@ -312,7 +312,7 @@ export function OwnerSettingsSection(props: {
                       action(async () => {
                         if (p().eventTypes.some((e) => e.scheduleId === s.id))
                           throw new Error(
-                            'Move event types to another schedule first.'
+                            'Move booking links to another schedule first.'
                           );
                         const schedules = p().schedules.filter(
                           (x) => x.id !== s.id

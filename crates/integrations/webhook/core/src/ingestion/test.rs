@@ -845,6 +845,7 @@ fn message_event_cases() -> Vec<EventCase> {
     let channel = MessageParent::Channel(channel_id);
     let document = MessageParent::parse("document", DOCUMENT_ID).unwrap();
     let posted = |parent: MessageParent| MessagePostedMetadata {
+        silent: false,
         parent,
         message_id,
         thread_id: None,
@@ -919,6 +920,7 @@ fn message_event_cases() -> Vec<EventCase> {
         EventCase::new(
             TestBrokerEvent::Message(Event::with_schema_version(
                 MessageTopicEvent::AttachmentCreated(MessageAttachmentCreatedMetadata {
+                    triggered_by: None,
                     parent: channel.clone(),
                     message_id,
                     thread_id: None,
@@ -997,6 +999,7 @@ fn message_event_cases() -> Vec<EventCase> {
                     thread_id: None,
                     root_id: message_id,
                     sender: sender(member),
+                    triggered_by: None,
                     content: "hello bot".to_string(),
                     mentioned: SimpleMention {
                         entity_type: "bot".to_string(),
@@ -1654,6 +1657,7 @@ fn agent_trigger_document_event() -> Event<agent_trigger_core::broker_events::Ag
         NewAgentSessionEvent::Mentioned(AgentMentionedEvent {
             bot_id: bot_id::BotId::new_from_uuid(uuid::Uuid::from_u128(0xB07)),
             message: messages_core::events::MessagePostedMetadata {
+                silent: false,
                 parent: messages_core::models::MessageParent::parse("document", "doc-1").unwrap(),
                 message_id: uuid::Uuid::from_u128(2),
                 thread_id: None,
@@ -3024,6 +3028,7 @@ mod team_workspaces {
         let message_id = Uuid::parse_str("55555555-5555-5555-5555-555555555555").unwrap();
         TestBrokerEvent::Message(Event::with_schema_version(
             MessageTopicEvent::Posted(MessagePostedMetadata {
+                silent: false,
                 parent: MessageParent::parse("crm_company", &company.to_string()).unwrap(),
                 message_id,
                 thread_id: None,

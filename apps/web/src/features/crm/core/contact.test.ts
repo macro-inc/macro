@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  contactCardDestinations,
   contactCompanyName,
   contactCompanySummary,
+  contactEmails,
+  orderPrimaryFirst,
   teamEmailRecipients,
 } from './contact';
 
@@ -64,5 +67,56 @@ describe('teamEmailRecipients', () => {
         { email: 'theo@northwind.example' },
       ])
     ).toEqual(['imani@northwind.example', 'theo@northwind.example']);
+  });
+});
+
+describe('contactCardDestinations', () => {
+  const contact = {
+    id: 'person',
+    linkedinUrl: 'https://www.linkedin.com/in/example-person',
+    phones: [{ phone: '+12025550143', formatted: '+1 202-555-0143' }],
+  };
+  it('hides every destination when CRM access is revoked despite loaded contact data', () => {
+    expect(contactCardDestinations(contact, true)).toEqual([
+      { kind: 'contact', id: 'person' },
+      { kind: 'linkedin', url: contact.linkedinUrl },
+      { kind: 'phone', url: 'tel:+12025550143', formatted: '+1 202-555-0143' },
+    ]);
+    expect(contactCardDestinations(contact, false)).toEqual([]);
+    expect(contactCardDestinations(undefined, true)).toEqual([]);
+  });
+  it('supports an older server with no phone field', () => {
+    expect(contactCardDestinations({ id: 'person' }, true)).toEqual([
+      { kind: 'contact', id: 'person' },
+    ]);
+  });
+});
+
+describe('orderPrimaryFirst', () => {
+  it('moves the primary value to the front while preserving the rest', () => {
+    expect(
+      orderPrimaryFirst(
+        ['second@example.com', 'first@example.com', 'third@example.com'],
+        'first@example.com'
+      )
+    ).toEqual(['first@example.com', 'second@example.com', 'third@example.com']);
+  });
+
+  it('returns the same array when primary is already first or absent', () => {
+    const ordered = ['first@example.com', 'second@example.com'];
+    expect(orderPrimaryFirst(ordered, 'first@example.com')).toBe(ordered);
+    expect(orderPrimaryFirst(ordered, null)).toBe(ordered);
+    expect(orderPrimaryFirst(ordered, 'missing@example.com')).toBe(ordered);
+  });
+});
+
+describe('contactEmails', () => {
+  it('lists the primary address first even when emails arrive in another order', () => {
+    expect(
+      contactEmails({
+        email: 'primary@example.com',
+        emails: ['other@example.com', 'primary@example.com'],
+      })
+    ).toEqual(['primary@example.com', 'other@example.com']);
   });
 });

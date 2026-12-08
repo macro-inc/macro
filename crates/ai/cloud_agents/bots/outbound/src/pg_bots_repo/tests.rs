@@ -109,7 +109,7 @@ fn update_agent_req(handle: &str, channel_scope: AgentChannelScope) -> UpdateAge
         instructions: "Diagnose first, then make the smallest tested fix.".to_string(),
         harness: "in-memory".to_string(),
         harness_id: None,
-        default_model: "claude-sonnet-4-5".to_string(),
+        default_model: "claude-sonnet-5-5".to_string(),
         channel_scope,
         channel_ids: Vec::new(),
         mcp: AgentMcpServers::OwnerConnections,
@@ -756,7 +756,7 @@ async fn updated_agent_replaces_every_field_and_selected_channel(
         "Diagnose first, then make the smallest tested fix."
     );
     assert_eq!(updated.harness, "in-memory");
-    assert_eq!(updated.default_model, "claude-sonnet-4-5");
+    assert_eq!(updated.default_model, "claude-sonnet-5-5");
     assert_eq!(updated.channel_ids, vec![second]);
     assert_eq!(updated.auto_accept_permissions, Some(false));
     assert_eq!(

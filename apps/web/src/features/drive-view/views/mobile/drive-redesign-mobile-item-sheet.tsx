@@ -189,6 +189,12 @@ export function DriveRedesignMobileItemSheet(props: {
               const starred = () => host.isStarred(entity());
               const canMutate = () => host.canMutateEntity(entity());
               const isFolder = () => entity().type === 'project';
+              const initiativeId = () => {
+                const current = entity();
+                return current.type === 'project'
+                  ? (current.initiativeId ?? undefined)
+                  : undefined;
+              };
 
               return (
                 <>
@@ -236,6 +242,29 @@ export function DriveRedesignMobileItemSheet(props: {
                                   : t('drive.openFullView')}
                               </span>
                             </MobileDrawer.Item>
+
+                            <Show
+                              when={
+                                initiativeId() && host.openInProjects
+                                  ? initiativeId()
+                                  : undefined
+                              }
+                            >
+                              {(initId) => (
+                                <MobileDrawer.Item
+                                  onClick={() => {
+                                    props.onClose();
+                                    host.openInProjects?.(initId());
+                                  }}
+                                >
+                                  <ArrowUpRightIcon
+                                    class="size-5 shrink-0 text-ink-muted"
+                                    aria-hidden="true"
+                                  />
+                                  <span>{t('drive.openInProjects')}</span>
+                                </MobileDrawer.Item>
+                              )}
+                            </Show>
 
                             <Show when={canMutate()}>
                               <MobileDrawer.Item onClick={startRename}>
@@ -348,7 +377,15 @@ export function DriveRedesignMobileItemSheet(props: {
                                 class="text-failure-ink"
                                 onClick={() => {
                                   const target = entity();
+                                  const initId = initiativeId();
                                   props.onClose();
+                                  if (initId && host.deleteProject) {
+                                    fireAndForget(
+                                      host.deleteProject(initId, target.name),
+                                      'drive-mobile-delete-project'
+                                    );
+                                    return;
+                                  }
                                   fireAndForget(
                                     host.trashEntitiesWithUndo([target]),
                                     'drive-mobile-trash'
@@ -359,7 +396,11 @@ export function DriveRedesignMobileItemSheet(props: {
                                   class="size-5 shrink-0"
                                   aria-hidden="true"
                                 />
-                                <span>{t('drive.moveToTrash')}</span>
+                                <span>
+                                  {initiativeId()
+                                    ? t('drive.deleteProject')
+                                    : t('drive.moveToTrash')}
+                                </span>
                               </MobileDrawer.Item>
                             </MobileDrawer.Section>
                           </Show>

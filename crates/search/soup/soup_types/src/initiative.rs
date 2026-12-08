@@ -18,6 +18,12 @@ pub struct SoupInitiative<T = ()> {
     /// Initiative owner.
     #[cfg_attr(feature = "schema", schema(value_type = String))]
     pub owner_id: Owner,
+    /// Backing Drive folder id (`"Project".id`), when provisioned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder_id: Option<Uuid>,
+    /// Immediate parent Drive folder id (`"Project".parentId`), when nested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_folder_id: Option<Uuid>,
     /// Creation timestamp.
     pub created_at: DateTime<Utc>,
     /// Last modification timestamp.

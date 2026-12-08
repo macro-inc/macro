@@ -114,6 +114,19 @@ export function useBotProfile(
 }
 
 /**
+ * Bare team-bot UUID for live profile lookup, or empty string when the sender
+ * keeps its own identity (non-bot, first-party bot, or non-blank MCP client).
+ */
+export function liveTeamBotId(sender: MessageSender): string {
+  const isTeamBot =
+    sender.type === 'bot' &&
+    !sender.triggered_via?.trim() &&
+    !firstPartyBotName(sender.id) &&
+    isHexHyphenatedId(sender.id);
+  return isTeamBot ? sender.id : '';
+}
+
+/**
  * `sender` with a team bot's name and picture as they are now. The copy the
  * message arrived with seeds the bot's profile; after that every message by
  * the bot shows the cached profile, which a rename or new picture replaces.
@@ -122,20 +135,13 @@ export function useBotProfile(
 export function useLiveBotSender(
   sender: () => MessageSender
 ): () => MessageSender {
-  const botId = () => {
-    const current = sender();
-    const isTeamBot =
-      current.type === 'bot' &&
-      !current.triggered_via &&
-      !firstPartyBotName(current.id) &&
-      isHexHyphenatedId(current.id);
-    return isTeamBot ? current.id : '';
-  };
+  const botId = () => liveTeamBotId(sender());
   const seed = (): BotProfile | undefined => {
     const current = sender();
-    if (!current.name) return undefined;
+    const name = current.name?.trim();
+    if (!name) return undefined;
     return {
-      name: current.name,
+      name,
       avatarUrl: current.avatar_url ?? undefined,
       deleted: false,
     };
@@ -151,4 +157,18 @@ export function useLiveBotSender(
       avatar_url: profile.data.avatarUrl ?? null,
     };
   };
+}
+
+/**
+ * An agent's name for a principal (`bot|<uuid>`), read once outside a
+ * component, such as for a question asked after a drag; "Agent" when it
+ * can't be read.
+ */
+export async function agentDisplayName(principalId: string): Promise<string> {
+  const firstParty = firstPartyBotName(principalId);
+  if (firstParty) return firstParty;
+  const profile = await botProfileLoader
+    .load(principalId.replace(/^bot\|/, ''))
+    .catch(() => null);
+  return profile?.name ?? 'Agent';
 }

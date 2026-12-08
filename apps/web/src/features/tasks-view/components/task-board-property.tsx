@@ -2,10 +2,10 @@ import {
   resolveTaskStatusId,
   TaskStatusIcon,
 } from '@core/component/TaskStatusIcon';
-import { UserIcon } from '@core/component/UserIcon';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import { Property } from '@property';
+import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { EntityFilterActions } from '@property/component/EntityFilterActions';
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
 import type { PropertySaveFn } from '@property/core/context';
@@ -71,7 +71,7 @@ export function TaskBoardColumnIcon(props: {
           props.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES
         }
       >
-        <UserIcon
+        <AssigneeAvatar
           id={props.id}
           size="sm"
           class="size-4"

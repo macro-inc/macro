@@ -395,8 +395,9 @@ export const sdkChat = ({
       return Promise.all(found.reverse().map(line));
     },
     email,
+    // Each way it tries is a span of its own, under the script's.
     attachment: async (attachment) =>
-      fetchAttachment(await connect(), attachment, email),
+      fetchAttachment(await connect(), attachment, email, undefined, trace),
     typing: async (channelId, action, root) => {
       const macro = await connect();
       const channel = macro.channels.byId(channelId);

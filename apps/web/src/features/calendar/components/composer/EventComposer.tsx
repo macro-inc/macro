@@ -124,7 +124,7 @@ function Guests(props: PartProps) {
       queueMicrotask(() => summary?.focus({ preventScroll: true }));
   };
   const { guestDetail } = useComposerSummaryText();
-  const count = () => model.guests.selected.length;
+  const count = () => model.guests.shown.length;
   return (
     <ComposerRow icon={<UsersIcon class="size-4.5" />}>
       <Show

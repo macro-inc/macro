@@ -157,6 +157,30 @@ the periodic poll.
 
 ### Settings → Email
 
+Removing an owned inbox keeps its row visible as **Removing…** until background
+deletion finishes. Its actions disappear, Mail lists it as disabled, and sender
+and other inbox pickers exclude it. Only the tab that successfully started the
+removal shows the completion toast, once; other tabs update their lists silently.
+While an owned inbox is removing, the open links query also checks every 30
+seconds so a missed completion event does not leave the row stuck. Recovery
+checks stop when no owned removal remains; shared removals do not start them.
+When a read confirms completion, it drains any older account-catalog request
+and then reads Mail's catalog afresh, so an earlier response cannot keep the row.
+Reloading that tab or changing sign-in drops the pending notice. Removing a
+delegated inbox still drops its row and shows its immediate confirmation.
+In the initiating session, a successful owned removal stays disabled even if
+an older server or cached catalog does not yet report its removal state. If
+the sender disappears while Send is saving the draft, the composer preserves
+the text, stops that send and asks the person to reconnect it to send the draft;
+it never substitutes another connected inbox.
+The original sender stays selected even when it was chosen implicitly. A saved
+draft whose inbox is unavailable keeps the existing sender-switch restriction:
+reconnect its original inbox before changing its sender. Its text remains intact.
+Edits made after Send is refused still save locally under that original inbox,
+even when another connected inbox has become primary. This also applies before
+the first Send: the first autosave retains the inbox and sender address together;
+a disconnected sender never takes its address from another usable inbox.
+
 Each inbox row shows import progress and **Reconnect** when sign-in is needed;
 a delegate of an IMAP inbox sees **Ask the inbox owner to reconnect.** instead,
 because the password is the owner's. When **Force sync** meets provider pacing
@@ -189,10 +213,8 @@ Channel and connected-inbox metadata belongs to the signed-in viewer. During a
 replacement login the shell may retain its previous identity, but these source
 lists wait for fresh authentication. A delayed list response, signature save, or
 inbox-removal rollback must not populate the replacement account. Check this on
-desktop and phone; the backend-free settings signature suite includes controlled
-old channel/link responses in `account-sources.browser.e2e.ts`. That fixture also
-runs the real context publisher over a stand-in cache: published DM labels and
-inbox exclusions must stay with the new account after old responses arrive.
+desktop and phone. Published DM labels and inbox exclusions must stay with the
+new account after old responses arrive.
 
 ## Email — `/app/component/mail`
 
@@ -490,10 +512,8 @@ text ends in a comma or semicolon, so `a@example.com, b@example.com,` adds both.
 A person already in the field still appears among the suggestions, dimmed with
 a check, and picking that row does nothing; the highlight starts on the first
 row that can be picked, so Enter and Tab never remove anyone.
-`recipient-already-added.app.e2e.ts` in the app browser configuration checks
-this in To, Cc and Bcc, and To on a phone. Remove a recipient with its chip's
-X or Backspace; the X is a "Remove <name>" button that Tab reaches and Enter or
-Space presses (`recipient-remove.app.e2e.ts`, desktop and phone).
+Remove a recipient with its chip's X or Backspace. Tab reaches the
+"Remove <name>" button, and Enter or Space activates it.
 Enter or a click picks the highlighted suggestion; on a complete typed address,
 Enter or Tab adds that address unless an arrow key picked another row. Type,
 paste, or Tab straight after picking one and check that both recipients stay
@@ -713,6 +733,14 @@ On touch devices, swiping a row left marks it done and swiping right opens
 that start within 40px of the left edge are left to swipe-back navigation.
 Search results use the same reserved column, with actions aligned to the first
 line; snippets, highlighted matches, and expanded hits remain unobstructed.
+
+When the open thread's row is trashed, the desktop reading pane follows the
+list cursor to the next surviving thread, including when the row disappears
+optimistically before the cursor moves. Trashing a different row leaves the
+open thread in place. With no surviving row, Trash clears the reader as header
+Delete does. Undo restores, focuses, and reveals the row without reopening it in the pane,
+also matching header Delete. Check row-menu, selected-row, and keyboard Trash
+with the reading pane enabled, then Undo.
 
 The list holds still while mail changes under it. Scrolled down, new mail or a
 thread marked done elsewhere above the viewport leaves the rows on screen where
@@ -1395,15 +1423,24 @@ reply draft to the latest message of a thread in one of the viewer's own
 inboxes (where Forward shows). Desktop: the ghost button at the right of the
 collapsed **Reply…** bar, and the title menu after Ask Macro. Touch: the same
 button where the draft's card would be, at the end of the last message, and the
-title menu; the floating reply row has none. While it writes, the button reads
-**Writing a reply…** with a spinner; the draft then shows through the ordinary
+title menu; the floating reply row has none. Pressing it opens an inline,
+auto-growing instruction field. Enter submits (including an empty instruction),
+Shift+Enter adds a line, and Escape cancels and returns focus to the button.
+While it writes, the row reads **Writing a reply…** with a spinner and the
+instruction in muted quotes; the draft then shows through the ordinary
 draft handling (inline on desktop, the draft's card on touch) with the
-**Drafted by Macro** footer and Rewrite. It is hidden while the latest message
+**Drafted by Macro** footer and Rewrite. Rewrite opens the same instruction row
+under the composer, uses its current text including unsaved edits, and locks
+editing and sending until the whole replacement arrives. It saves through the
+same composer, retaining recipients and attachments. On touch, Rewrite from
+the draft preview opens that draft's composer with its instruction row. Errors
+keep the original text and instruction for Try again. No chat or split opens.
+The Draft reply button is hidden while the latest message
 has any reply draft or a reply is open, and disabled offline. A draft saved
 meanwhile wins: the toast **This thread already has a draft** and that draft
 shows. Failures
 show **Failed to draft a reply** with Try again; an AI usage limit (a chosen
-paid model) shows the usage-limit dialog instead. With **Draft replies to
+paid model) also shows the usage-limit dialog. With **Draft replies to
 Focus emails ahead of time** on (see [Settings](settings.md#email-draft-reply)),
 Focus threads that need a reply get a draft written in the background, shown
 like any other saved reply.
@@ -1431,10 +1468,6 @@ field, so typing goes there instead of to app shortcuts. Tab runs To, Cc and
 Bcc when shown, Subject (new emails only), then the body, and Shift+Tab goes
 back; the new email's Cc and Bcc buttons are left out of it. In the body,
 Shift+Tab outdents while there is something to outdent and otherwise leaves.
-`bunx playwright test
---config src/features/email-compose/browser-test/playwright.app.config.ts` (from
-`apps/web`) checks both shortcuts and both buttons in all four composers, and
-the Tab order (`tab-order.app.e2e.ts`).
 While an editable field is focused, Escape is handled by that field before the
 close-reply shortcut.
 An edited reply remains a draft when navigating away and returning. Standalone
@@ -1660,7 +1693,10 @@ deletion. The composer must explain that it kept the newer text, and the thread
 must have one replacement draft after reopening. If the saved file was only
 available on the deleted draft, its chip disappears and the composer asks for
 the file again. If the original composer still has the bytes, the replacement
-uploads them again.
+uploads them again. Repeat with a draft present in the thread snapshot but
+missing from the separate draft lookup: the reply still opens from the snapshot,
+and a replacement save must show the same notices and reconcile its files.
+An explicitly queued draft's first server save must not show a replacement notice.
 
 A completed discard must not resurrect on reload. Nor may one cut short:
 discard while a slow save is still on its way, close the tab at once and
@@ -1762,9 +1798,7 @@ closes), its box can't be typed in, so on desktop Send moves the keyboard to the
 card of the message it answers, and back to the box if the send is refused. A
 reply shortcut or a Reply, Reply all or Forward pressed on that message then
 answers the reply being sent: once the send is accepted, a box of that kind
-opens under the sent reply and takes the keyboard. The block-email browser
-suite's `sent-reply.browser.e2e.ts` presses R during the send, sent by the
-button and from the keyboard.
+opens under the sent reply and takes the keyboard.
 Sending a new email opens its thread with the message already shown as sent; it
 must not show the draft or the composer's loading skeleton first. The thread opens by the
 server's id: a new email sent before its draft's first save is confirmed (paste
@@ -2347,6 +2381,16 @@ mousedown, so the selection changes before the click completes; a normal click
 still works. Tags are available in the filter controls, not the sidebar.
 Rows have trailing selection checkmarks; Close filters dismisses the sheet
 without resetting its selections.
+
+## Checklist email bodies
+
+Send a body containing both checked and unchecked items, including a checklist
+after an introductory paragraph and a nested checklist. Recipients should see
+☑ and ☐ in the HTML and plain-text parts. Check both a confirmed agent send and
+an email review card. Reopen a saved draft and reload a review card: the editor
+should keep the original checked states and text, and sending it again should
+produce one marker per item. Copying a checklist from the editor keeps the
+ordinary clipboard export.
 
 ## Email reminders
 

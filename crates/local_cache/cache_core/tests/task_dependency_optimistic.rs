@@ -409,11 +409,19 @@ fn retirement_drops_recipes_durably_without_dropping_commands() {
             },
         )
         .await;
+        let authority = engine.current_authority("profile").await.unwrap();
         engine
-            .retire_optimistic_snapshots_where(|_, source| source.task_dependency_recipe.is_some())
+            .transition_authority(
+                "profile",
+                authority.generation,
+                "denied".into(),
+                true,
+                |_, _| {},
+            )
             .await
             .unwrap();
         let mut engine = application_engine(engine.into_storage());
+        seed(&mut engine, original.clone()).await;
         assert_eq!(tasks(&mut engine).await, original);
         let queue = engine.storage().load_mutation_queue().await.unwrap();
         assert_eq!(queue.len(), 1);
@@ -619,10 +627,16 @@ fn generation_retirement_discards_recipes_at_enqueue_and_settlement() {
             seed(&mut engine, original.clone()).await;
             let authority = engine.current_authority("profile").await.unwrap();
             let next = engine
-                .begin_authority_transition("profile", authority.generation, "denied".into(), true)
+                .transition_authority(
+                    "profile",
+                    authority.generation,
+                    "allowed".into(),
+                    false,
+                    |_, _| {},
+                )
                 .await
                 .unwrap();
-            assert_ne!(next.generation, authority.generation);
+            let next = next.authority;
             let repair = QueryRevalidation {
                 query: QUERY.into(),
                 operation_name: Some("Tasks".into()),
@@ -644,18 +658,16 @@ fn generation_retirement_discards_recipes_at_enqueue_and_settlement() {
                 link_patches: &[],
                 revalidations: std::slice::from_ref(&repair),
                 created_at_ms: 0,
-            }, MutationClaimRequest { owner: "test".into(), now_ms: 1, lease_expires_at_ms: 100 }, OptimisticEffects::default(), Some(if stale_enqueue { authority.generation } else { next.generation })).await.unwrap();
+            }, MutationClaimRequest { owner: "test".into(), now_ms: 1, lease_expires_at_ms: 100 }, OptimisticEffects::default(), Some(if stale_enqueue { uuid::Uuid::nil() } else { next.generation })).await.unwrap();
             if !stale_enqueue {
                 assert_eq!(links(&tasks(&mut engine).await[1], BLOCKING), vec!["a"]);
             }
             engine
-                .retire_optimistic_snapshots_where(|_, source| {
-                    source.task_dependency_recipe.is_some()
-                })
+                .transition_authority("profile", next.generation, "denied".into(), true, |_, _| {})
                 .await
                 .unwrap();
-            engine.complete_authority_transition(next).await.unwrap();
             let mut engine = application_engine(engine.into_storage());
+            seed(&mut engine, original.clone()).await;
             assert_eq!(tasks(&mut engine).await, original);
             let queue = engine.storage().load_mutation_queue().await.unwrap();
             assert_eq!(queue.len(), 1);

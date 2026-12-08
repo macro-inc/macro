@@ -38,12 +38,15 @@ pub async fn visible_entities(
                    FROM crm_companies c JOIN team_user tu ON tu.team_id = c.team_id AND tu.user_id = $1
                    WHERE c.id = ANY($2) AND (tu.crm_access OR tu.team_role <> 'member')
                      AND (NOT c.hidden OR tu.team_role <> 'member')
+                     AND (c.visibility = 'team' OR c.user_id = $1)
                    UNION ALL
                    SELECT ct.id, 'crm_contact'
                    FROM crm_contacts ct LEFT JOIN crm_companies c ON c.id = ct.company_id
                    JOIN team_user tu ON tu.team_id = ct.team_id AND tu.user_id = $1
                    WHERE ct.id = ANY($3) AND (tu.crm_access OR tu.team_role <> 'member')
-                     AND (tu.team_role <> 'member' OR (NOT ct.hidden AND c.hidden IS NOT TRUE))"#,
+                     AND (tu.team_role <> 'member' OR (NOT ct.hidden AND c.hidden IS NOT TRUE))
+                     AND (ct.visibility = 'team' OR ct.user_id = $1)
+                     AND (c.id IS NULL OR c.visibility = 'team' OR c.user_id = $1)"#,
                 viewer, &companies, &contacts,
             ).fetch_all(pool).await?;
             for row in rows {

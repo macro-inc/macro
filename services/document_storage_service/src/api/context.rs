@@ -126,11 +126,14 @@ use github_outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtim
 use github_outbound::github_sync_client::GithubSyncClientImpl;
 use github_outbound::pg_github_sync_repo::PgGithubSyncRepo;
 use github_outbound::pull_request_diff::GithubPullRequestDiffClient;
+use github_outbound::pull_request_images::GithubPullRequestImageClient;
 use github_pull_requests_core::service::GithubPullRequestChangesServiceImpl;
 use github_pull_requests_core::service::GithubPullRequestChangesetStore;
+use github_pull_requests_core::service::GithubPullRequestImagesServiceImpl;
 use github_pull_requests_core::service::GithubPullRequestServiceImpl;
 use github_pull_requests_inbound::axum_router::GithubPullRequestRouterState;
 use github_pull_requests_inbound::changes_router::GithubPullRequestChangesRouterState;
+use github_pull_requests_inbound::images_router::GithubPullRequestImagesRouterState;
 use github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo;
 use github_pull_requests_outbound::s3_patch_store::S3GithubPullRequestPatchStore;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
@@ -465,6 +468,44 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
             .set_entity_property(&entity_access_receipt, property_definition_id, value)
             .await
             .map(|_| ())
+            .map_err(Into::into)
+    }
+
+    async fn check_new_task_assignees(
+        &self,
+        principal: &model_owner::CreationPrincipal,
+        value: &properties_types::api::requests::SetPropertyValue,
+    ) -> Result<(), documents_core::models::DocumentError> {
+        use documents_core::models::DocumentError;
+        use properties_core::PropertiesService as _;
+
+        match self
+            .properties
+            .check_new_entity_assignees(principal.user(), properties_types::EntityType::Task, value)
+            .await
+        {
+            Ok(()) => Ok(()),
+            Err(properties_core::PropertiesErr::Validation(reason)) => {
+                Err(DocumentError::BadRequest(reason))
+            }
+            Err(error) => Err(DocumentError::Internal(error.into())),
+        }
+    }
+
+    async fn attach_entity_property(
+        &self,
+        principal: &model_owner::CreationPrincipal,
+        entity_id: &str,
+        property_definition_id: uuid::Uuid,
+    ) -> anyhow::Result<()> {
+        use properties_core::PropertiesService as _;
+
+        let entity_access_receipt =
+            task_property_edit_receipt(self.entity_access_service.as_ref(), principal, entity_id)
+                .await?;
+        self.properties
+            .attach_entity_property(&entity_access_receipt, property_definition_id)
+            .await
             .map_err(Into::into)
     }
 
@@ -984,6 +1025,16 @@ pub(crate) type DssGithubPullRequestChangesState = GithubPullRequestChangesRoute
     AuthorizationService,
 >;
 
+/// Type alias for the GitHub pull request image router state.
+pub(crate) type DssGithubPullRequestImagesState = GithubPullRequestImagesRouterState<
+    GithubPullRequestImagesServiceImpl<
+        GithubPullRequestServiceType,
+        GithubPullRequestImageClient<PgGithubSyncRepo, GithubSyncClientImpl>,
+    >,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 /// Type alias for the github sync service.
 pub(crate) type GithubSyncServiceType = GithubSyncServiceImpl<
     DocumentService,
@@ -1098,6 +1149,7 @@ pub(crate) struct ApiContext {
     pub github_pull_request_index_state: DssGithubPullRequestIndexState,
     pub github_pull_request_state: DssGithubPullRequestState,
     pub github_pull_request_changes_state: DssGithubPullRequestChangesState,
+    pub github_pull_request_images_state: DssGithubPullRequestImagesState,
     pub dynamodb_client: Arc<DynamodbClient>,
     pub dynamo_db: aws_sdk_dynamodb::Client,
     pub soup_router_state: DssSoupState,

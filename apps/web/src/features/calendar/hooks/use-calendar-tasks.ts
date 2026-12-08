@@ -10,6 +10,7 @@ import { usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type EntityData, isTaskEntity } from '@entity';
+import { buildGraphqlEntitiesSoupInput } from '@queries/soup/graphql/entity-input';
 import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { addDays } from 'date-fns';
@@ -19,6 +20,7 @@ import {
   dueWindowState,
   taskDueWindows,
 } from '../core/calendar-task';
+import type { SidebarTaskQuery } from '../primitives/create-sidebar-tasks';
 import { createTasksDueInRange } from '../primitives/create-tasks-due-in-range';
 import {
   type CalendarTaskItem,
@@ -69,8 +71,15 @@ function viewContext(
 }
 
 /** The list's own membership, for rows the cache inserts into it. */
-function calendarTaskFilter(context: TaskViewContext): SoupEntityFilter {
-  return (entity) => isTaskEntity(entity) && taskMatchesView(entity, context);
+function calendarTaskFilter(
+  context: TaskViewContext,
+  ids?: readonly string[]
+): SoupEntityFilter {
+  const included = ids ? new Set(ids) : undefined;
+  return (entity) =>
+    isTaskEntity(entity) &&
+    taskMatchesView(entity, context) &&
+    (!included || included.has(entity.id));
 }
 
 function soupInput(context: TaskViewContext, limit?: number): SoupInitialInput {
@@ -100,26 +109,76 @@ function calendarTasksOf(
  * My open tasks for the calendar's side panel, soonest due first, then the
  * ones with no due date.
  */
-export function useCalendarOpenTasks() {
+export function useCalendarOpenTasks(
+  options: Accessor<SidebarTaskQuery> = () => ({})
+) {
   const enabled = useCalendarTasksFlag();
   const userId = useUserId();
   const context = createMemo(() => {
     const id = userId();
-    return enabled() && id
-      ? viewContext(id, DEFAULT_TASK_FACET_SELECTION)
+    const requested = options();
+    return enabled() &&
+      id &&
+      requested.enabled !== false &&
+      requested.ids?.length !== 0
+      ? {
+          ...viewContext(id, DEFAULT_TASK_FACET_SELECTION),
+          tab: requested.ids ? ('team-tasks' as const) : ('my-tasks' as const),
+          dueDate: requested.dueDate,
+        }
       : undefined;
+  });
+  const filter = createMemo(() => {
+    const current = context();
+    return current ? calendarTaskFilter(current, options().ids) : undefined;
   });
   const query = useSoupItemsQuery(
     () => {
       const current = context();
-      return current ? soupInput(current, SIDE_PANEL_PAGE) : undefined;
+      if (!current) return undefined;
+      const { ids } = options();
+      // Undated tasks all have a null due-sort key; updated-at is its existing
+      // tiebreaker and avoids joining a property that cannot have a value here.
+      const undated =
+        current.dueDate &&
+        'hasDate' in current.dueDate &&
+        !current.dueDate.hasDate;
+      const input = buildFlatTaskSoupInput({
+        ...current,
+        groupBy: 'none',
+        sort: undated ? [{ id: 'updated_at' }] : OPEN_TASK_SORT,
+      });
+      const lookup =
+        ids &&
+        buildGraphqlEntitiesSoupInput(
+          ids.map((entityId) => ({ entityType: 'TASK', entityId }))
+        );
+      const documentFilter =
+        lookup && 'initial' in lookup
+          ? lookup.initial?.filters?.documentFilter
+          : undefined;
+      return {
+        ...input,
+        limit: options().pageSize ?? SIDE_PANEL_PAGE,
+        filters: documentFilter
+          ? {
+              ...input.filters,
+              documentFilter: {
+                and: {
+                  left: input.filters!.documentFilter!,
+                  right: documentFilter,
+                },
+              },
+            }
+          : input.filters,
+      };
     },
     () => {
       const current = context();
       return {
         enabled: current !== undefined,
         ignoresNotifications: true,
-        meta: current ? { itemFilter: calendarTaskFilter(current) } : undefined,
+        meta: current ? { itemFilter: filter() } : undefined,
       };
     }
   );
@@ -140,7 +199,10 @@ export function useCalendarOpenTasks() {
       }
       return {
         userId: id,
-        tasks: calendarTasksOf(query.data?.entities ?? [], current),
+        tasks: calendarTasksOf(
+          (query.data?.entities ?? []).filter(filter() ?? (() => false)),
+          current
+        ),
       };
     },
     { tasks: [] }
@@ -148,12 +210,14 @@ export function useCalendarOpenTasks() {
   const tasks = () => owned().tasks;
   return {
     tasks,
-    loading: () => query.isPending && tasks().length === 0,
-    error: () => (query.isFetchNextPageError ? null : query.error),
-    hasMore: () => query.hasNextPage,
-    loadingMore: () => query.isFetchingNextPage,
-    loadMore: () => query.fetchNextPage(),
-    refetch: () => query.refetch(),
+    loading: () =>
+      context() !== undefined && query.isPending && tasks().length === 0,
+    error: () =>
+      !context() || query.isFetchNextPageError ? null : query.error,
+    hasMore: () => context() !== undefined && query.hasNextPage,
+    loadingMore: () => context() !== undefined && query.isFetchingNextPage,
+    loadMore: () => (context() ? query.fetchNextPage() : Promise.resolve()),
+    refetch: () => (context() ? query.refetch() : Promise.resolve()),
   };
 }
 

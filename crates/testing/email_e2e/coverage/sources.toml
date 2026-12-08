@@ -85,6 +85,12 @@ type = "crates/types/models/email_types/src/email/service/crm_cleanup.rs::CrmCle
 envelope = "crates/types/models/email_types/src/email/service/crm_cleanup.rs::CrmCleanupPubsubMessage"
 
 [[queue]]
+name = "crm-population.fifo"
+consumes = ["EmailCrmPopulationQueue"]
+type = "crates/types/models/email_types/src/email/service/crm_population.rs::CrmPopulationMessage"
+at = ""
+
+[[queue]]
 name = "link-manager"
 aliases = ["link-maintenance"]
 consumes = ["LinkManagerQueue", "LinkMaintenanceQueue"]

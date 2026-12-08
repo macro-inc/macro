@@ -20,6 +20,9 @@ export function MobileProjectDescription(
   const [empty, setEmpty] = createSignal(true);
   const clamp = createDescriptionClamp();
   const measure = () => {
+    // Read first so the measuring effect follows the room left even while the
+    // description is loading or empty, and re-measures once it has text.
+    const availableHeight = props.availableHeight;
     const current = content();
     if (!current) return;
     // The collaborative editor renders this placeholder only when Lexical is empty.
@@ -36,9 +39,7 @@ export function MobileProjectDescription(
     clamp.measure(
       Math.max(current.scrollHeight, editor.scrollHeight),
       lineHeight,
-      props.availableHeight === undefined
-        ? undefined
-        : props.availableHeight - 24
+      availableHeight === undefined ? undefined : availableHeight - 24
     );
   };
   // Collaboration can change text without resizing a clamped viewport.

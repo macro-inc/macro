@@ -6,6 +6,7 @@
  */
 
 /**
- * Plain text body.
+ * Plain text body, stored and sent verbatim: Markdown in it goes out as
+typed.
  */
 export type ApiDraftInputBodyText = string | null;

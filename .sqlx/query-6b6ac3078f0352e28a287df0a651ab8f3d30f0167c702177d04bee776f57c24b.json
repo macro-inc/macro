@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH page_rows AS MATERIALIZED (\n             SELECT id, macro_id, disconnect_requested_at, is_sync_active\n             FROM email_links WHERE id=ANY($1)\n            ), eligible AS MATERIALIZED (\n             SELECT p.id, p.macro_id, p.disconnect_requested_at, p.is_sync_active FROM page_rows p\n             WHERE p.disconnect_requested_at IS NOT NULL AND NOT p.is_sync_active\n             AND p.disconnect_requested_at < now()-make_interval(secs=>$2)\n             AND NOT EXISTS(\n              SELECT 1 FROM email_mailbox_lifecycle_outbox o WHERE o.link_id=p.id\n              AND (o.payload->>'kind' IN ('cleanup_microsoft_watches','revoke_microsoft_grant','disconnect_imap','delete_mailbox')\n                OR o.payload->>'kind' IS NULL OR NOT o.payload->>'kind'=ANY($3::text[]))\n             )\n            )\n            SELECT l.id,l.disconnect_requested_at AS \"requested_at!\",\n             NOT EXISTS(SELECT 1 FROM \"User\" u WHERE u.id=l.macro_id) AS \"owner_gone!\"\n            FROM eligible e JOIN email_links l ON l.id=e.id\n            WHERE (l.is_sync_active,l.disconnect_requested_at,l.macro_id)\n             IS NOT DISTINCT FROM (e.is_sync_active,e.disconnect_requested_at,e.macro_id)\n            ORDER BY e.disconnect_requested_at,e.id LIMIT $4\n            FOR KEY SHARE OF l SKIP LOCKED\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "requested_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_gone!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Float8",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "6b6ac3078f0352e28a287df0a651ab8f3d30f0167c702177d04bee776f57c24b"
+}

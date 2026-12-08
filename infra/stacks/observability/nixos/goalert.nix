@@ -25,6 +25,11 @@ let
   # start. `@name@` strings are replaced with the credential of that name.
   goalertConfig = {
     General.ApplicationName = "Macro On-Call";
+    # Without this, two notifications pending for one service go out as a
+    # bundle ("N alerts on Notify") counting every open alert of the service,
+    # instead of one post per alert that its acknowledgement and close thread
+    # under.
+    General.DisableMessageBundles = true;
     # Google login, with Grafana's OAuth client. GoAlert cannot restrict OIDC
     # logins to a domain; the client's Internal audience keeps them to Workspace
     # accounts. Basic auth stays on for the break-glass `admin` login, created

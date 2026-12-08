@@ -43,6 +43,7 @@ fn snapshot() -> SendSnapshot {
             body_text: Some("Approved body".into()),
             body_html: None,
             body_macro: None,
+            body_markdown: None,
             headers_json: None,
             send_time: None,
             include_signature: None,

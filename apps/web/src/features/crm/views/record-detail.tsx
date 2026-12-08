@@ -1,6 +1,6 @@
 import { ViewBreadcrumbs } from '@app/components/view-shell';
 import { SidePanel } from '@components/app/side-panel';
-import { EntityIcon } from '@core/component/EntityIcon';
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import {
   createParamsState,
   ParamsProvider,
@@ -168,7 +168,8 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                     onClick={item.onSelect}
                     class="gap-1.5"
                   >
-                    <EntityIcon
+                    <CrmRecordIcon
+                      recordId={record.id}
                       targetType={
                         record.type === 'company' ? 'crm_company' : 'contact'
                       }

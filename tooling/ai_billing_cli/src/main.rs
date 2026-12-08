@@ -85,12 +85,12 @@ async fn run(cli: Cli) -> Result<(), rootcause::Report> {
     };
 
     let target = service.target(&user).await?;
-    let balance = service.balance_cents(&target.payer).await?;
+    let balance = service.balance_cents(target.payer()).await?;
     println!("user:     {}", user.as_ref());
     println!(
         "payer:    {} ({:?} plan)",
-        target.payer.as_ref(),
-        target.tier
+        target.payer().as_ref(),
+        target.tier()
     );
     println!("balance:  {balance} cents");
     println!("grant:    {amount_cents} cents, id {}", grant.id);
@@ -103,8 +103,8 @@ async fn run(cli: Cli) -> Result<(), rootcause::Report> {
         return Ok(());
     }
 
-    let (_, inserted) = service.grant(&user, &grant).await?;
-    let balance = service.balance_cents(&target.payer).await?;
+    let inserted = service.grant(&target, &grant).await?;
+    let balance = service.balance_cents(target.payer()).await?;
     if inserted {
         println!("booked. balance now {balance} cents");
     } else {

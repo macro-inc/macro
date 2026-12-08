@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                WITH previous AS MATERIALIZED (\n                    SELECT id, hidden, email_sync, archive_preserves_email FROM (\n                        SELECT id, team_id, hidden, email_sync, archive_preserves_email FROM crm_companies\n                        WHERE id = $1 OFFSET 0 FOR UPDATE\n                    ) scoped WHERE team_id = $2\n                )\n                UPDATE crm_companies co\n                SET hidden = FALSE, archive_preserves_email = FALSE,\n                    email_sync = CASE WHEN NOT previous.hidden OR previous.archive_preserves_email\n                        THEN previous.email_sync ELSE NOT EXISTS (\n                    SELECT 1 FROM crm_domains d\n                    CROSS JOIN LATERAL (\n                        SELECT lower(d.domain) AS domain\n                        UNION\n                        SELECT lower(substr(d.domain, i + 1))\n                        FROM generate_series(1, length(d.domain)) i\n                        WHERE substr(d.domain, i, 1) = '.'\n                    ) suffix\n                    WHERE d.company_id = $1\n                      AND EXISTS (\n                          SELECT 1 FROM crm_blocked_domains b\n                          WHERE b.team_id = $2 AND b.domain = suffix.domain\n                      )\n                ) END\n                FROM previous WHERE co.id = previous.id\n                RETURNING previous.hidden IS DISTINCT FROM FALSE AS \"matching_changed!\",\n                          co.email_sync,\n                          previous.hidden OR NOT previous.email_sync AS \"restore_history!\"\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "matching_changed!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "email_sync",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "restore_history!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "408df7f06e23baff8354795c34a4db945d9b5e12a6c0cc3c0af00bc9a83b50d0"
+}

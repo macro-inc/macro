@@ -50,6 +50,11 @@ Keep fake HTML roots and E2E specs out of `apps/web/src/`. Test Vite configs
 use the shared app setup and explicit dependencies. Avoid `resolve.alias` and
 `resolveId` module substitutions.
 
+The presentation engine suite lives in `tests/engines/pptx/`. The onboarding,
+auth, database, and i18n suites live in `tests/ui/`. From `apps/web`, run the
+corresponding `just test-*-browser` recipe or pass the suite's
+`playwright.config.ts` to `bunx playwright test --config`.
+
 - `just test-functional` builds a production-like bundle of its fixtures and runs Playwright against it, not a dev server (fixtures that depend on dev-only behavior fail there). CI sets `FUNCTIONAL_TEST_WORKERS` and retries once; local runs default to one worker and no retries.
 - On Linux hosts whose network interfaces flap (`net::ERR_NETWORK_CHANGED`), run Vite + Playwright through `tests/view-parity/isolated-network.sh ""` (pass `""` for fixture-only suites or explicit ports for stack suites), or `bwrap --dev-bind / / --unshare-net`.
 - Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` when using a Nix-provided Chromium binary, and `PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH` (or `bunx playwright install webkit`) for WebKit projects.
