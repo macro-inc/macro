@@ -312,10 +312,7 @@ fn ledger_usage_error_response(error: UsageError) -> Response {
     ),
     tag = "ai_usage"
 )]
-#[tracing::instrument(
-    skip(service, user),
-    fields(actor = %user.acting_entity())
-)]
+#[tracing::instrument(skip_all)]
 pub async fn list_usage_ledger_handler<T: UsageService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<T>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
@@ -331,6 +328,7 @@ pub async fn list_usage_ledger_handler<T: UsageService, Auth: MacroAuthorization
     let cursor = match query
         .cursor
         .as_deref()
+        .filter(|s| !s.is_empty())
         .map(decode_ledger_cursor)
         .transpose()
     {

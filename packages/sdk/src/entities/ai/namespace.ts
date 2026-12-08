@@ -38,11 +38,12 @@ export type {
  * @routing Use when running structured generation, yes/no classification, or reading AI usage; not generating images (`macro.images`) or answering yourself.
  *
  * @agent Use `macro.ai.ledger()` to inspect the caller's own AI usage rows and
- * current metered analytics cost (`costUsd` / `price`, subject to model
- * repricing and distinct from settled billing charges; check `counted` for
- * quota-counted calls). It streams invocations newest first, auto-paginating
- * with typed handles to sessions, routines, documents, chats, email threads,
- * and agent teammates. `macro.ai.usage()` is admin-only (`@macro.com`).
+ * stored metered analytics cost (`costUsd` / `price`, which can change if the
+ * usage row is repriced and is distinct from settled billing charges; check
+ * `counted` for quota-counted calls). It streams invocations newest first,
+ * auto-paginating with typed handles to sessions, routines, documents, chats,
+ * email threads, and agent teammates. `macro.ai.usage()` is admin-only
+ * (`@macro.com`).
  */
 export class AiNamespace {
   constructor(private readonly client: MacroClient) {}
@@ -50,9 +51,9 @@ export class AiNamespace {
   /**
    * Stream the authenticated user's own AI usage ledger newest first,
    * auto-paginating with typed entity and attribution handles. `costUsd` and
-   * `price` report current metered analytics cost from `ai_usage` (subject to
-   * model repricing and distinct from settled billing charges); check `counted`
-   * to distinguish quota-counted calls.
+   * `price` report stored metered analytics cost from `ai_usage` (can change
+   * if the usage row is repriced; distinct from settled billing charges);
+   * check `counted` to distinguish quota-counted calls.
    *
    * @readonly
    */

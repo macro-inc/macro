@@ -774,6 +774,25 @@ async fn list_usage_ledger_returns_json_error_response_on_query_cursor_and_auth_
     assert_eq!(ok_resp.status(), StatusCode::OK);
     assert_eq!(service.seen.lock().unwrap().len(), 1);
 
+    // An empty cursor query parameter (?cursor=) behaves as omitted and returns the first page.
+    service.seen.lock().unwrap().clear();
+    let empty_cursor_resp = app
+        .clone()
+        .oneshot(
+            Request::get("/ai-usage/ledger?cursor=")
+                .header("authorization", "Bearer macro|alice@example.com")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(empty_cursor_resp.status(), StatusCode::OK);
+    {
+        let seen = service.seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].1.cursor, None);
+    }
+
     // Service validation error also returns JSON ErrorResponse { message }.
     *service.error.lock().unwrap() = Some("limit must be between 1 and 500");
     let bad_limit_resp = app

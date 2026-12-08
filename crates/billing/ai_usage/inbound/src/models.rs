@@ -194,8 +194,8 @@ pub struct UsageLedgerEntry {
     pub audio_seconds: Option<f64>,
     /// Vendor credits consumed, absent for token and audio billing.
     pub provider_credits: Option<u64>,
-    /// Applied current metered analytics pricing, if known (subject to model
-    /// repricing; distinct from settled billing charges).
+    /// Stored metered analytics pricing, if known (can change if the usage row
+    /// is repriced; distinct from settled billing charges).
     pub price: Option<Price>,
     /// Whether this invocation counted toward quota.
     pub count_usage: bool,

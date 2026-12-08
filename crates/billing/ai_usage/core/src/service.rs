@@ -176,7 +176,16 @@ where
         self.repo.set_pricing(&model, pricing).await
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(
+        skip_all,
+        fields(
+            limit = params.limit,
+            counted_only = params.counted_only,
+            has_session_filter = params.agent_session_id.is_some(),
+            has_cursor = params.cursor.is_some(),
+        ),
+        err
+    )]
     async fn list_user_ledger(
         &self,
         actor: macro_user_id::user_id::MacroUserIdStr<'static>,

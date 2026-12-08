@@ -9292,7 +9292,7 @@
               },
               {
                 "$ref": "#/components/schemas/Price",
-                "description": "Applied current metered analytics pricing, if known (subject to model\nrepricing; distinct from settled billing charges)."
+                "description": "Stored metered analytics pricing, if known (can change if the usage row\nis repriced; distinct from settled billing charges)."
               }
             ]
           },

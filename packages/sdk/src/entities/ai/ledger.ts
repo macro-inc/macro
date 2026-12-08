@@ -37,9 +37,9 @@ export interface AiUsageLedgerOptions extends IterationOptions {
 }
 
 /**
- * Current metered analytics pricing rates and resolved total cost (USD) for
- * one invocation from `ai_usage`. Rates can change if a model is repriced and
- * are distinct from settled billing charges.
+ * Stored metered analytics pricing rates and resolved total cost (USD) for one
+ * invocation from `ai_usage`. Can change if the usage row is repriced and is
+ * distinct from settled billing charges.
  */
 export interface AiUsagePrice {
   /** Price per million input tokens (USD); zero for audio and credit billing. */
@@ -54,7 +54,7 @@ export interface AiUsagePrice {
   pricePerAudioMinute?: number;
   /** Price per vendor credit (USD), for credit billing. */
   pricePerProviderCredit?: number;
-  /** Current metered analytics cost (USD), subject to model repricing. */
+  /** Stored metered analytics cost (USD), can change if the usage row is repriced. */
   total: number;
 }
 
@@ -81,15 +81,16 @@ export interface AiUsageLedgerEntry {
   /** Vendor credits consumed, for credit billing. */
   providerCredits?: number;
   /**
-   * Current metered analytics cost in USD from `ai_usage` (subject to model
-   * repricing and distinct from settled billing charges), or undefined when
-   * unpriced. Check `counted` to distinguish quota-counted calls.
+   * Stored metered analytics cost in USD from `ai_usage` (can change if the
+   * usage row is repriced; distinct from settled billing charges), or
+   * undefined when unpriced. Check `counted` to distinguish quota-counted
+   * calls.
    */
   costUsd?: number;
   /**
-   * Current metered analytics pricing rates and total cost (subject to model
-   * repricing and distinct from settled billing charges), or undefined when
-   * unpriced.
+   * Stored metered analytics pricing rates and total cost (can change if the
+   * usage row is repriced; distinct from settled billing charges), or
+   * undefined when unpriced.
    */
   price?: AiUsagePrice;
   /** Whether this invocation counted toward quota. */
@@ -124,24 +125,147 @@ export interface NormalizedLedgerQuery {
   limit?: number;
 }
 
-/** Convert a Date or RFC 3339 string option into a query timestamp string. */
-export function toIsoTimestamp(
+const RFC3339_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:[Zz]|([+-])(\d{2}):(\d{2}))$/;
+const LEDGER_MIN_UTC_MICROS = 0n;
+const LEDGER_MAX_UTC_MICROS = 253_402_300_799_999_999n;
+
+interface ParsedLedgerTimestamp {
+  wire: string;
+  utcMicros: bigint;
+}
+
+function daysInMonth(year: number, month: number): number {
+  switch (month) {
+    case 2: {
+      const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+      return isLeap ? 29 : 28;
+    }
+    case 4:
+    case 6:
+    case 9:
+    case 11:
+      return 30;
+    default:
+      return 31;
+  }
+}
+
+function isValidCalendarTime(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
+): boolean {
+  return (
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= daysInMonth(year, month) &&
+    hour <= 23 &&
+    minute <= 59 &&
+    second <= 59
+  );
+}
+
+function assertInLedgerRange(utcMicros: bigint, field: 'from' | 'until'): void {
+  if (utcMicros < LEDGER_MIN_UTC_MICROS || utcMicros > LEDGER_MAX_UTC_MICROS) {
+    throw new MacroError(
+      `ai.ledger: \`${field}\` must be between 1970-01-01T00:00:00Z and 9999-12-31T23:59:59.999999Z.`,
+    );
+  }
+}
+
+function parseFractionalMicros(
+  frac: string | undefined,
+  field: 'from' | 'until',
+): bigint {
+  if (frac === undefined) return 0n;
+  if (frac.length > 6 && /[^0]/.test(frac.slice(6))) {
+    throw new MacroError(
+      `ai.ledger: \`${field}\` must be microsecond-aligned (at most 6 non-zero fractional digits).`,
+    );
+  }
+  return BigInt(frac.slice(0, 6).padEnd(6, '0'));
+}
+
+function parseRfc3339Timestamp(
+  value: string,
+  field: 'from' | 'until',
+): ParsedLedgerTimestamp {
+  const match = RFC3339_RE.exec(value);
+  if (!match) {
+    throw new MacroError(
+      `ai.ledger: \`${field}\` must be a valid RFC 3339 timestamp.`,
+    );
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const offSign = match[8];
+  const offHour = offSign ? Number(match[9]) : 0;
+  const offMin = offSign ? Number(match[10]) : 0;
+
+  if (
+    !isValidCalendarTime(year, month, day, hour, minute, second) ||
+    offHour > 23 ||
+    offMin > 59
+  ) {
+    throw new MacroError(
+      `ai.ledger: \`${field}\` must be a valid RFC 3339 timestamp without leap seconds.`,
+    );
+  }
+
+  const micros = parseFractionalMicros(match[7], field);
+  const baseDate = new Date(0);
+  baseDate.setUTCFullYear(year, month - 1, day);
+  baseDate.setUTCHours(hour, minute, second, 0);
+  const offsetMicros =
+    offSign === undefined
+      ? 0n
+      : BigInt((offHour * 60 + offMin) * 60) *
+        1_000_000n *
+        (offSign === '+' ? 1n : -1n);
+  const utcMicros = BigInt(baseDate.getTime()) * 1_000n - offsetMicros + micros;
+
+  assertInLedgerRange(utcMicros, field);
+  return { wire: value, utcMicros };
+}
+
+function parseLedgerTimestamp(
   value: Date | string | undefined,
-  field: 'from' | 'until' = 'from',
-): string | undefined {
+  field: 'from' | 'until',
+): ParsedLedgerTimestamp | undefined {
   if (value === undefined) return undefined;
   if (value instanceof Date) {
-    if (Number.isNaN(value.getTime())) {
+    const ms = value.getTime();
+    if (Number.isNaN(ms)) {
       throw new MacroError(`ai.ledger: \`${field}\` must be a valid Date.`);
     }
-    return value.toISOString();
+    const utcMicros = BigInt(ms) * 1_000n;
+    assertInLedgerRange(utcMicros, field);
+    return { wire: value.toISOString(), utcMicros };
   }
   if (typeof value !== 'string') {
     throw new MacroError(
       `ai.ledger: \`${field}\` must be a Date or RFC 3339 string.`,
     );
   }
-  return value;
+  return parseRfc3339Timestamp(value, field);
+}
+
+/** Validate and convert a Date or RFC 3339 string option into a query timestamp string. */
+export function toIsoTimestamp(
+  value: Date | string | undefined,
+  field: 'from' | 'until' = 'from',
+): string | undefined {
+  return parseLedgerTimestamp(value, field)?.wire;
 }
 
 /**
@@ -152,8 +276,12 @@ export function validateLedgerOptions(
 ): NormalizedLedgerQuery {
   if (!options) return {};
 
-  const from = toIsoTimestamp(options.from, 'from');
-  const until = toIsoTimestamp(options.until, 'until');
+  const from = parseLedgerTimestamp(options.from, 'from');
+  const until = parseLedgerTimestamp(options.until, 'until');
+
+  if (from && until && from.utcMicros >= until.utcMicros) {
+    throw new MacroError('ai.ledger: `from` must be before `until`.');
+  }
 
   if (
     options.pageSize !== undefined &&
@@ -176,8 +304,8 @@ export function validateLedgerOptions(
   }
 
   return {
-    from,
-    until,
+    from: from?.wire,
+    until: until?.wire,
     agentSessionId: options.agentSession?.id,
     countedOnly: options.countedOnly,
     limit: options.pageSize,

@@ -528,3 +528,113 @@ test('ai.ledger validates invalid Date, pageSize, and agentSession before fetchi
 
   expect(called).toBe(false);
 });
+
+test('ai.ledger preserves valid microsecond RFC 3339 strings and trailing zeros verbatim', async () => {
+  const seenUrls: URL[] = [];
+  globalThis.fetch = (async (input) => {
+    seenUrls.push(
+      new URL(typeof input === 'string' ? input : (input as Request).url),
+    );
+    return Response.json({ entries: [], next_cursor: null });
+  }) as typeof fetch;
+
+  const client = macro();
+
+  const fromMicros = '2024-02-29T12:34:56.123456Z';
+  const untilTrailingZeros = '2024-02-29T14:34:56.1234570000+02:00';
+  await Array.fromAsync(
+    client.ai.ledger({ from: fromMicros, until: untilTrailingZeros }),
+  );
+
+  expect(seenUrls).toHaveLength(1);
+  expect(seenUrls[0].searchParams.get('from')).toBe(fromMicros);
+  expect(seenUrls[0].searchParams.get('until')).toBe(untilTrailingZeros);
+
+  // Offset-adjusted boundary instants inside 1970..=9999 UTC are accepted verbatim.
+  const minBoundary = '1969-12-31T23:00:00.000000-01:00';
+  const maxBoundary = '9999-12-31T23:59:59.999999Z';
+  await Array.fromAsync(
+    client.ai.ledger({ from: minBoundary, until: maxBoundary }),
+  );
+  expect(seenUrls[1].searchParams.get('from')).toBe(minBoundary);
+  expect(seenUrls[1].searchParams.get('until')).toBe(maxBoundary);
+});
+
+test('ai.ledger rejects invalid RFC 3339 strings, calendar dates, leap seconds, and sub-microsecond precision synchronously', () => {
+  let called = false;
+  globalThis.fetch = (async (_input) => {
+    called = true;
+    return Response.json({ entries: [], next_cursor: null });
+  }) as typeof fetch;
+
+  const client = macro();
+
+  const invalidTimestamps = [
+    '',
+    'not-a-timestamp',
+    '2026-01-01',
+    '2026-01-01T00:00:00',
+    '2026-01-01 00:00:00Z',
+    '2026-01-01T00:00:00.Z',
+    '2026-01-01T00:00:00+0200',
+    '2026-01-01T24:00:00Z',
+    '2026-01-01T00:60:00Z',
+    '2026-01-01T00:00:00+24:00',
+    '2026-01-01T00:00:00+00:60',
+    // Real calendar rejections
+    '2026-02-30T00:00:00Z',
+    '2026-02-29T00:00:00Z',
+    '1900-02-29T00:00:00Z',
+    '2026-04-31T00:00:00Z',
+    '2026-13-01T00:00:00Z',
+    '2026-00-01T00:00:00Z',
+    '2026-01-00T00:00:00Z',
+    // Leap seconds
+    '2026-12-31T23:59:60Z',
+    '2016-12-31T23:59:60.000000Z',
+    // Non-zero sub-microsecond digits
+    '2026-01-01T00:00:00.1234567Z',
+    '2026-01-01T00:00:00.1234560001Z',
+    '2026-01-01T00:00:00.0000001+02:00',
+    // Out of 1970..=9999 UTC range
+    '1969-12-31T23:59:59.999999Z',
+    '1970-01-01T00:00:00+01:00',
+    '9999-12-31T23:59:59.999999-01:00',
+  ];
+
+  for (const ts of invalidTimestamps) {
+    expect(() => client.ai.ledger({ from: ts })).toThrow(MacroError);
+    expect(() => client.ai.ledger({ until: ts })).toThrow(MacroError);
+  }
+
+  expect(() =>
+    client.ai.ledger({ from: new Date('1969-12-31T23:59:59.999Z') }),
+  ).toThrow(MacroError);
+
+  expect(called).toBe(false);
+});
+
+test('ai.ledger rejects from >= until synchronously across microsecond and offset bounds', () => {
+  let called = false;
+  globalThis.fetch = (async (_input) => {
+    called = true;
+    return Response.json({ entries: [], next_cursor: null });
+  }) as typeof fetch;
+
+  const client = macro();
+
+  const reversedPairs: Array<[Date | string, Date | string]> = [
+    ['2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'],
+    ['2026-01-01T02:00:00+02:00', '2026-01-01T00:00:00Z'],
+    ['2026-01-01T00:00:00.000002Z', '2026-01-01T00:00:00.000001Z'],
+    ['2026-01-01T00:00:00.000001Z', '2026-01-01T00:00:00.000001000Z'],
+    [new Date('2026-01-02T00:00:00Z'), new Date('2026-01-01T00:00:00Z')],
+    [new Date('2026-01-01T00:00:00.000Z'), '2026-01-01T00:00:00.000000Z'],
+  ];
+
+  for (const [from, until] of reversedPairs) {
+    expect(() => client.ai.ledger({ from, until })).toThrow(MacroError);
+  }
+
+  expect(called).toBe(false);
+});
