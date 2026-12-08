@@ -65,7 +65,11 @@ export function PrLargePreview(props: {
               >
                 <div class="w-full max-w-[680px]">
                   <PrDescription page={page()} />
-                  <PrTimeline page={page()} onFile={openFile} />
+                  <PrTimeline
+                    page={page()}
+                    onFile={openFile}
+                    scroller={scroller()}
+                  />
                 </div>
               </main>
             </PrPageContent>
