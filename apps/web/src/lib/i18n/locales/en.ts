@@ -1,4 +1,5 @@
 import accountManager from './en/account-manager';
+import agentAssignee from './en/agent-assignee';
 import agentAutoArchive from './en/agent-auto-archive';
 import agentCards from './en/agent-cards';
 import agentControls from './en/agent-controls';
@@ -90,6 +91,7 @@ import viewMenus from './en/view-menus';
  */
 export default {
   agentCreator,
+  agentAssignee,
   agentAutoArchive,
   agentNotificationSettings,
   agentCards,

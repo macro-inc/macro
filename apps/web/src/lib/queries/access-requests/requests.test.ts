@@ -1,6 +1,7 @@
 import { type Client, createClient } from '@urql/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { registerActivityRevalidator } from '../activity/push-registry';
+import { agentSessionKeys } from '../agent-session/keys';
 import { harnessKeys } from '../harnesses/keys';
 import { registerActiveGraphqlPreviewQuery } from '../preview/active-queries';
 import { registerActiveGraphqlSoupQuery } from '../soup/graphql/active-queries';
@@ -230,6 +231,16 @@ it('cancels a state read from before the push, then reads the state again', asyn
     queryKey: accessRequestKeys.entity('document', 'document').queryKey,
   });
   expect(order.slice(0, 3)).toEqual(['cancel', 'invalidate', 'read']);
+});
+
+it('reads a session again after a grant on it', async () => {
+  refreshGrantedAccess({ entityType: 'agent_session', entityId: 'session' });
+  await vi.waitFor(() =>
+    expect(mocks.invalidate).toHaveBeenCalledWith({
+      queryKey: agentSessionKeys.detail('session').queryKey,
+      exact: true,
+    })
+  );
 });
 
 it('a reviewer reads nothing but the request state for any push', async () => {

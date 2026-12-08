@@ -143,8 +143,13 @@ export function createLiveNotificationQuery<QueryData>(
         if (changesEdge(patch)) background.request();
       })
     );
-    // Deliveries missed while the socket was down.
-    onCleanup(subscribeGraphqlSoupReconnected(background.request));
+    // Deliveries missed while the socket was down: with a cache host, the
+    // cache's own catch-up reads every mounted query again.
+    onCleanup(
+      subscribeGraphqlSoupReconnected(() => {
+        if (!hasGraphqlCacheHost()) background.request();
+      })
+    );
   });
   onCleanup(() => {
     disposed = true;

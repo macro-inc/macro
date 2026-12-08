@@ -1,5 +1,6 @@
 import { openBulkEditModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
 import { t } from '@app/lib/i18n';
+import { isRecord } from '@app/lib/split-router';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { globalRemoveFromSplitHistory } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
@@ -9,6 +10,7 @@ import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.
 import { raceTimeout, until } from '@solid-primitives/promise';
 import { createSignal } from 'solid-js';
 import type { SoupRow } from '../create-soup-state';
+import { removeTrashedEmailsFromHistory } from '../email-trash-history';
 import { restoreSoupFocus, trashEmails, undoTrashWithNotice } from '../utils';
 import type { EntityActionListState } from './entity-action-context';
 
@@ -29,13 +31,8 @@ function trashEmailThreads(emails: EmailEntity[]): TrashedEmailThreads {
   const handle = trashEmails(
     emails.map((email) => ({ id: email.id, linkId: email.linkId }))
   );
-
-  const splitManager = globalSplitManager();
-  if (!splitManager) return { handle, releaseHistory: () => {} };
-
-  const entityIdSet = new Set(emails.map(({ id }) => id));
-  const releaseHistory = globalRemoveFromSplitHistory(splitManager, (entry) =>
-    entityIdSet.has(entry.id)
+  const releaseHistory = removeTrashedEmailsFromHistory(
+    emails.map(({ id }) => id)
   );
 
   return { handle, releaseHistory };
@@ -117,7 +114,8 @@ async function refocusAfterUndo(
   // the keyboard; a soup view takes it from restoreSoupFocus.
   const restoreFocus = soup.restoreFocus ?? restoreSoupFocus;
   const current = soup.focus.id();
-  if (current !== undefined) soup.focus.set(current);
+  const focusRow = soup.restoreRowFocus ?? soup.focus.set;
+  if (current !== undefined) focusRow(current);
   await restoreFocus(
     current === undefined ? undefined : soup.items.get(current)?.original.id
   );
@@ -151,7 +149,7 @@ async function refocusAfterUndo(
   const now = document.activeElement;
   if (keyboard && !keyboard.isConnected) return true;
   if (now !== keyboard && now !== document.body) return true;
-  soup.focus.set(restoreRowId);
+  focusRow(restoreRowId);
   await restoreFocus(listed.original.id);
   return true;
 }
@@ -232,9 +230,31 @@ function createDeletionCleanup() {
       const splitManager = globalSplitManager();
       if (splitManager) {
         const ids = new Set(newlyDeleted.map((entity) => entity.id));
-        globalRemoveFromSplitHistory(splitManager, (entry) =>
-          ids.has(entry.id)
-        );
+        const removeAfterNavigation = async () => {
+          // Let the caller leave the deleted item before pruning cancels navigation.
+          await Promise.resolve();
+          await splitManager.settled();
+          if (globalSplitManager() !== splitManager) return;
+          globalRemoveFromSplitHistory(splitManager, (entry) => {
+            if (ids.has(entry.id)) return true;
+            const location = entry.entryMetadata;
+            if (!isRecord(location) || !isRecord(location.route)) return false;
+            const matches = location.route.matches;
+            if (!Array.isArray(matches)) return false;
+            const leaf: unknown = matches.at(-1);
+            if (
+              !isRecord(leaf) ||
+              (leaf.id !== 'tasks-task' && leaf.id !== 'tasks-project-task') ||
+              !isRecord(leaf.params)
+            )
+              return false;
+            return (
+              typeof leaf.params.taskId === 'string' &&
+              ids.has(leaf.params.taskId)
+            );
+          });
+        };
+        fireAndForget(removeAfterNavigation(), 'entity.delete.history');
       }
       return newlyDeleted;
     },
@@ -263,6 +283,9 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
           (options.isAdminOfTeammate?.(entity.ownerId) ?? false)
         );
       }
+      return false;
+    }
+    if (entity.type === 'project' && entity.initiativeId) {
       return false;
     }
     // The types the delete mutation supports; it skips any other.
@@ -404,6 +427,7 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       if (next || hadPartialDeletion) {
         soup.focus.set(next?.id);
       }
+      soup.onEmailTrash?.(trashedIds, next?.original);
       const leftOnRowId = soup.focus.id();
       const isCurrentList = listFocusGuard(soup);
 

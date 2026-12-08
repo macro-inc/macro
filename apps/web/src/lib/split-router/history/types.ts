@@ -43,4 +43,10 @@ export interface HistoryAdapter {
    * holds that show what it removed.
    */
   skip?(test: (location: ExternalLocation) => boolean): () => void;
+  /**
+   * Host locations this tab has shown, from before reloads too, oldest first:
+   * a removal forgets the entries among them that show what it removed, so
+   * Back and Forward keep passing over them after the next reload.
+   */
+  shown?(): readonly ExternalLocation[];
 }

@@ -44,7 +44,5 @@ model selector. Transcripts and runtime live in `features/block-agent`.
 From `apps/web`:
 
 - `bun run test --project app src/features/agents-view`
-- `bunx playwright test --config src/features/agents-view/browser-test/playwright.config.ts`
-- `bunx playwright test --config src/features/agents-view/browser-test/teammate-agents/playwright.config.ts`
 
 Docs: [AI chat walkthrough](../../../../../docs/agent-guide/ai-chat.md).
