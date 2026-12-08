@@ -81,7 +81,7 @@ config (`topology.ts`), and nothing branches on the stack name.
 | `openbao:vpcCidr` | A `10.x.0.0/16`, one `/24` per zone; never shared between environments | `10.89.0.0/16` | `10.90.0.0/16` |
 | `openbao:replicaRegion` | The disaster-recovery region: the seal and snapshot keys are multi-Region keys with a replica there, and snapshots replicate to a bucket there. Fixed at the first deploy | `us-west-2` | `us-west-2` |
 | `openbao:snapshotRetentionDays` | How long Object Lock keeps each Raft snapshot, 1 to 365 | 7 | 30 |
-| `openbao:legacyVault` | Whether the main-account legacy vault still runs and keeps `hostname`'s record; when `false`, the account vault points `hostname` at its PrivateLink endpoint | `true` | `false` |
+| `openbao:legacyVault` | Whether the main-account legacy vault still runs (without the hostname, which the account vault always serves) | `true` | `false` |
 
 | Piece | Choice |
 | --- | --- |
@@ -98,7 +98,7 @@ config (`topology.ts`), and nothing branches on the stack name.
 | Egress | Nodes reach only their peers (8200, 8201), those endpoints, the S3 prefix list and their own NLB; no `0.0.0.0/0` |
 | Access | AWS Systems Manager Session Manager; no SSH key, no port 22 |
 | Backup | Hourly Raft snapshots to S3, the primary backup ("Raft snapshots"). AWS Backup vault `openbao-<stack>` (`protect` + `retainOnDelete`): daily EBS snapshots of every node's volume at 05:00 UTC, kept 14 days |
-| DNS | With `legacyVault: false`, an alias record for `hostname` in the main account's `macro-internal.com` zone, pointing at the PrivateLink endpoint |
+| DNS | An alias record for `hostname` in the main account's `macro-internal.com` zone, pointing at the PrivateLink endpoint |
 | Logs | Docker's `awslogs` driver writes server and audit logs (one stream per node) to the log group `openbao-<stack>` (30 days), which subscribes to a CloudWatch Logs destination in the main account that writes into the same Datadog Firehose. Datadog names it `service:openbao-<stack>` |
 | Alarms | Fewer healthy NLB targets than `nodeCount` for 5 minutes, and any node group without an instance in service. EventBridge adds: `CreateGrant`, `PutKeyPolicy`, `ScheduleKeyDeletion`, `DisableKey` or `DisableKeyRotation` on the seal key (CloudTrail management events), and backup jobs that fail, abort or expire. All go to the SNS topic `openbao-alarms-<stack>` in this account. CloudWatch can't notify a topic in another account, and nothing subscribes to this one yet. Before init every node is unhealthy, so the first alarm is expected |
 
@@ -320,10 +320,6 @@ TOTP enrollments are lost at the switch. Every step needs explicit permission.
    `legacy-vault.ts` and the setting. Its
    seal key, EFS volume and backup vault are `protect` + `retainOnDelete`:
    unprotect them in state first, and delete them by hand only when asked.
-   With it `false`, the account vault creates `hostname`'s record itself.
-   Pulumi creates it before deleting the legacy record of the same name, which
-   Route 53 refuses: give the new record an `aliases` entry for the legacy
-   one so Pulumi updates it in place, or remove the legacy record first.
 
 ## First deploy and init (once)
 
