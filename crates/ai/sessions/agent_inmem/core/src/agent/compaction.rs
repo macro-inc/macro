@@ -143,7 +143,7 @@ fn tokens(entries: &[HistoryEntry]) -> u64 {
                 bytes_to_tokens(serde_json::to_string(parts).map_or(0, |json| json.len()))
             }
             HistoryEntry::Summary(text) => bytes_to_tokens(SUMMARY_PREAMBLE.len() + text.len()),
-            HistoryEntry::GeminiReplay(_) => 0,
+            HistoryEntry::GeminiReplay(_) | HistoryEntry::Rounds(_) => 0,
         })
         .sum()
 }
@@ -180,9 +180,10 @@ fn covered_until(history: &[HistoryEntry], retain: u64) -> usize {
 fn last_prompt(entries: &[HistoryEntry]) -> Option<RequestId> {
     entries.iter().rev().find_map(|entry| match entry {
         HistoryEntry::User { request_id, .. } => Some(request_id.clone()),
-        HistoryEntry::Assistant(_) | HistoryEntry::Summary(_) | HistoryEntry::GeminiReplay(_) => {
-            None
-        }
+        HistoryEntry::Assistant(_)
+        | HistoryEntry::Summary(_)
+        | HistoryEntry::GeminiReplay(_)
+        | HistoryEntry::Rounds(_) => None,
     })
 }
 
@@ -601,7 +602,7 @@ fn transcript(covered: &[HistoryEntry], descriptions: &HashMap<String, String>) 
                     &serde_json::to_string(&visible).expect("conversation parts serialize"),
                 );
             }
-            HistoryEntry::GeminiReplay(_) => {}
+            HistoryEntry::GeminiReplay(_) | HistoryEntry::Rounds(_) => {}
         }
     }
     result
@@ -645,6 +646,7 @@ async fn complete(
     let _stop = call.clone().drop_guard();
     let mut parts = state.engine.run_turn(TurnRequest {
         gemini: None,
+        rounds: Vec::new(),
         purpose: TurnPurpose::Summary,
         delivery: state.delivery,
         session_id: state.session_id,

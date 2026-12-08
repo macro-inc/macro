@@ -135,8 +135,9 @@ impl GeminiTurn {
                     turn.recent = Some(ReplayFallback::Compacted);
                     turn.latest_model = None;
                 }
-                // State without the assistant turn before it is never used.
-                HistoryEntry::GeminiReplay(_) => {}
+                // State without the assistant turn before it is never used,
+                // and other models' rounds are not Gemini's to replay.
+                HistoryEntry::GeminiReplay(_) | HistoryEntry::Rounds(_) => {}
             }
         }
         turn.messages.push(prompt.to_chat_message());

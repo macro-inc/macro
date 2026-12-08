@@ -39,6 +39,10 @@ pub struct TurnRequest {
     /// one. The engine uses it in place of `messages` once it has chosen a
     /// Gemini model.
     pub gemini: Option<crate::gemini_replay::GeminiTurn>,
+    /// Earlier turns' model rounds, by the index of their message in
+    /// `messages`, for the engine to replay to the model that wrote them
+    /// (see [`agent_loop::to_rig_messages_replaying`]).
+    pub rounds: Vec<(usize, agent_loop::AssistantRounds)>,
     /// Whether the turn answers the user or condenses their conversation.
     pub purpose: TurnPurpose,
     /// How the session's reader receives the reply.

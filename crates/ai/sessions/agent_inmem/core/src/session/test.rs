@@ -248,6 +248,7 @@ fn a_summary_replaces_its_entries_and_the_earlier_summary_among_them() {
                 HistoryEntry::Summary(summary) => format!("[{summary}]"),
                 HistoryEntry::Assistant(_) => "assistant".to_owned(),
                 HistoryEntry::GeminiReplay(_) => "replay".to_owned(),
+                HistoryEntry::Rounds(_) => "rounds".to_owned(),
             })
             .collect()
     };
@@ -275,4 +276,46 @@ fn a_turn_ends_where_the_next_prompt_starts() {
     assert_eq!(end("two"), Some(4), "a turn without a reply is its prompt");
     assert_eq!(end("three"), Some(6), "the last turn ends the history");
     assert_eq!(end("four"), None, "no such prompt");
+}
+
+fn rounds(model: &str) -> agent_loop::AssistantRounds {
+    let mut accumulator = agent_loop::StreamAccumulator::new();
+    accumulator.push(agent_loop::StreamPart::ModelRound(agent_loop::ModelRound {
+        model: model.to_owned(),
+        reasoning: Vec::new(),
+    }));
+    accumulator.rounds().expect("a round was reported")
+}
+
+/// Rounds name the message their turn becomes, whatever comes before it.
+#[test]
+fn rounds_point_at_their_turns_message() {
+    let history = vec![
+        HistoryEntry::Summary("earlier".to_owned()),
+        user("first"),
+        reply("one"),
+        HistoryEntry::Rounds(rounds("openai/gpt-6.2-sol")),
+        user("second"),
+        reply("two"),
+        user("third"),
+        reply("three"),
+        HistoryEntry::Rounds(rounds("anthropic/claude-sonnet-5-5")),
+    ];
+    let messages = messages_for_turn(&history, &UserPrompt::text("fourth"));
+
+    let found: Vec<(usize, String)> = rounds_for_turn(&history)
+        .into_iter()
+        .map(|(at, rounds)| (at, rounds.model().to_owned()))
+        .collect();
+
+    assert_eq!(
+        found,
+        vec![
+            (3, "openai/gpt-6.2-sol".to_owned()),
+            (7, "anthropic/claude-sonnet-5-5".to_owned()),
+        ]
+    );
+    for (at, _) in &found {
+        assert_eq!(messages[*at].role, Role::Assistant);
+    }
 }

@@ -492,6 +492,7 @@ impl AgentLoop {
                 stream_tool_calls: self.stream_tool_calls,
                 result_limit: self.result_limit.clone(),
                 gemini_replay: self.gemini_replay.clone(),
+                round_model: (!crate::is_gemini_model(&self.model)).then(|| self.model.clone()),
             },
             recorder: self.recorder.clone(),
             usage_ctx,

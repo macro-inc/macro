@@ -43,6 +43,10 @@ pub enum StreamPart {
     ToolResponse(ToolResponse),
     /// Token usage for one completion round-trip.
     Usage(Usage),
+    /// A model round the turn accepted, with the reasoning a later turn
+    /// replays to the same model. Arrives after the round's text and before
+    /// its tool calls; never shown.
+    ModelRound(crate::ModelRound),
 }
 
 /// Metadata identifying an MCP (external) tool.

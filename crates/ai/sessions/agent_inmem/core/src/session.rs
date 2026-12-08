@@ -210,6 +210,12 @@ pub enum HistoryEntry {
     /// Private Gemini replay state for the immediately preceding assistant
     /// turn.
     GeminiReplay(agent_loop::GeminiReplay),
+    /// The model rounds of the immediately preceding assistant turn, and
+    /// the reasoning each carried, so later turns replay it to the same
+    /// model as it was first sent. Kept in memory only: a session rebuilt
+    /// from its log replays its turns without them, which costs only a
+    /// prompt-cache write.
+    Rounds(agent_loop::AssistantRounds),
     /// What a summary says of the conversation before it, which it stands
     /// in for. The model reads it as history it has already acted on.
     Summary(String),
@@ -351,7 +357,7 @@ pub fn messages_for_turn(history: &[HistoryEntry], prompt: &UserPrompt) -> Vec<C
         .flat_map(|entry| match entry {
             HistoryEntry::User { prompt, .. } => vec![prompt.to_chat_message()],
             HistoryEntry::Assistant(parts) => vec![assistant_message(parts.clone())],
-            HistoryEntry::GeminiReplay(_) => Vec::new(),
+            HistoryEntry::GeminiReplay(_) | HistoryEntry::Rounds(_) => Vec::new(),
             HistoryEntry::Summary(summary) => vec![
                 UserPrompt::text(SUMMARY_PREAMBLE).to_chat_message(),
                 assistant_message(vec![AssistantMessagePart::Text {
@@ -361,6 +367,30 @@ pub fn messages_for_turn(history: &[HistoryEntry], prompt: &UserPrompt) -> Vec<C
         })
         .chain(std::iter::once(prompt.to_chat_message()))
         .collect()
+}
+
+/// Each recorded assistant turn's rounds, by the index of its message in
+/// what [`messages_for_turn`] builds from `history`.
+#[must_use]
+pub fn rounds_for_turn(history: &[HistoryEntry]) -> Vec<(usize, agent_loop::AssistantRounds)> {
+    let mut rounds = Vec::new();
+    let mut messages: usize = 0;
+    let mut previous: Option<&HistoryEntry> = None;
+    for entry in history {
+        match entry {
+            HistoryEntry::User { .. } | HistoryEntry::Assistant(_) => messages += 1,
+            HistoryEntry::Summary(_) => messages += 2,
+            HistoryEntry::GeminiReplay(_) => {}
+            // Rounds belong to the assistant turn right before them.
+            HistoryEntry::Rounds(turn) => {
+                if matches!(previous, Some(HistoryEntry::Assistant(_))) {
+                    rounds.extend(messages.checked_sub(1).map(|at| (at, turn.clone())));
+                }
+            }
+        }
+        previous = Some(entry);
+    }
+    rounds
 }
 
 pub(crate) fn assistant_message(parts: Vec<AssistantMessagePart>) -> ChatMessage {

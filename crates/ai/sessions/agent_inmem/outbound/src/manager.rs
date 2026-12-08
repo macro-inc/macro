@@ -381,7 +381,9 @@ fn model_history(history: &[HistoryEntry]) -> Vec<HistoryEntry> {
             }
             // Replay state builds no model message, and state pruned since
             // the turn ran only makes it replay unsigned.
-            HistoryEntry::GeminiReplay(_) => None,
+            // Rounds are kept in memory only: a rebuilt turn replays without
+            // them, which changes no word the model reads.
+            HistoryEntry::GeminiReplay(_) | HistoryEntry::Rounds(_) => None,
             other => Some(other.clone()),
         })
         .collect()

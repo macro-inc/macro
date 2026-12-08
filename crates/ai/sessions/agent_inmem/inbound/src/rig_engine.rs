@@ -463,6 +463,9 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
                         request.messages = gemini.take_messages(resolved);
                     }
                     request.gemini = Some(gemini);
+                    // Gemini replays through its own state, and its messages
+                    // no longer line up with recorded rounds.
+                    request.rounds = Vec::new();
                 } else {
                     request.gemini = None;
                 }
@@ -623,6 +626,7 @@ async fn drive_turn(
 ) -> Result<(), AgentError> {
     let TurnRequest {
         gemini,
+        rounds,
         purpose,
         delivery,
         session_id,
@@ -993,7 +997,10 @@ async fn drive_turn(
     let mut messages = messages;
     agent_inmem_core::turn_docs::inject(&mut messages, &received_docs);
     agent_inmem_core::skill_routing::inject(&mut messages, &loaded_skills);
-    let rig_messages = agent_loop::to_rig_messages_limited(&messages, &tool_results);
+    // Earlier turns read as their requests did, reasoning included, when
+    // the model that wrote them serves this one too.
+    let rig_messages =
+        agent_loop::to_rig_messages_replaying(&messages, &tool_results, &model, &rounds);
     let result = async {
         let mut stream = session.send_message(rig_messages).await?;
         let mut turn_spoke = false;

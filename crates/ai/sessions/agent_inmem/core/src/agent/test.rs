@@ -3743,3 +3743,42 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
     assert_eq!(asked.len(), 3);
     assert!(asked.iter().all(|servers| servers == &["linear", "notion"]));
 }
+
+#[tokio::test]
+async fn model_rounds_stay_out_of_updates_and_reach_the_next_turn() {
+    let engine = Arc::new(ScriptedEngine::new(vec![
+        StreamPart::ModelRound(agent_loop::ModelRound {
+            model: "openai/gpt-6.2-sol".to_owned(),
+            reasoning: Vec::new(),
+        }),
+        StreamPart::Content("done".into()),
+    ]));
+
+    let (notifications, _config_options, next_rounds) = with_admission(
+        Arc::clone(&engine),
+        Arc::new(DisabledAiAdmissionService),
+        async |connection, session, state| {
+            let response = connection
+                .send_request(text_prompt(&session, "first"))
+                .block_task()
+                .await
+                .expect("the prompt should complete");
+            assert_eq!(response.stop_reason, StopReason::EndTurn);
+            state.turn_input(&UserPrompt::text("second")).rounds
+        },
+    )
+    .await;
+
+    let kinds: Vec<&'static str> = notifications
+        .iter()
+        .map(|notification| match &notification.update {
+            SessionUpdate::AgentMessageChunk(_) => "message",
+            SessionUpdate::AvailableCommandsUpdate(_) => "commands",
+            _ => "other",
+        })
+        .collect();
+    assert_eq!(kinds, vec!["commands", "message"]);
+    assert_eq!(next_rounds.len(), 1);
+    assert_eq!(next_rounds[0].0, 1);
+    assert_eq!(next_rounds[0].1.model(), "openai/gpt-6.2-sol");
+}

@@ -1,3 +1,4 @@
+use crate::assistant_rounds::{AssistantRounds, Round};
 use crate::tool_result_limit::ToolResultLimit;
 /// Conversions between agent message types and `rig` message types.
 use crate::types::{AssistantMessagePart, ChatMessage, ChatMessageContent, Role};
@@ -83,7 +84,7 @@ impl ToUserContent for ImageData {
 pub fn to_rig_messages(messages: &[ChatMessage]) -> Vec<Message> {
     messages
         .iter()
-        .flat_map(|msg| convert_one(msg, None))
+        .flat_map(|msg| convert_one(msg, None, None))
         .collect()
 }
 
@@ -92,15 +93,43 @@ pub fn to_rig_messages(messages: &[ChatMessage]) -> Vec<Message> {
 pub fn to_rig_messages_limited(messages: &[ChatMessage], limit: &ToolResultLimit) -> Vec<Message> {
     messages
         .iter()
-        .flat_map(|msg| convert_one(msg, Some(limit)))
+        .flat_map(|msg| convert_one(msg, Some(limit), None))
         .collect()
 }
 
-fn convert_one(msg: &ChatMessage, limit: Option<&ToolResultLimit>) -> Vec<Message> {
+/// [`to_rig_messages_limited`], with each assistant message that has its
+/// [`AssistantRounds`] (by its index in `messages`) split into the rounds the
+/// provider wrote and given back their reasoning, when `model` wrote them.
+/// The turn then reads as the requests that cached it did.
+pub fn to_rig_messages_replaying(
+    messages: &[ChatMessage],
+    limit: &ToolResultLimit,
+    model: &str,
+    rounds: &[(usize, AssistantRounds)],
+) -> Vec<Message> {
+    messages
+        .iter()
+        .enumerate()
+        .flat_map(|(index, msg)| {
+            let rounds = rounds
+                .iter()
+                .find(|(at, _)| *at == index)
+                .map(|(_, rounds)| rounds)
+                .filter(|rounds| rounds.is_for_model(model));
+            convert_one(msg, Some(limit), rounds)
+        })
+        .collect()
+}
+
+fn convert_one(
+    msg: &ChatMessage,
+    limit: Option<&ToolResultLimit>,
+    rounds: Option<&AssistantRounds>,
+) -> Vec<Message> {
     match msg.role {
         Role::System => vec![],
         Role::User => convert_user(msg),
-        Role::Assistant => convert_assistant(msg, limit),
+        Role::Assistant => convert_assistant(msg, limit, rounds),
     }
 }
 
@@ -133,7 +162,11 @@ fn convert_user(msg: &ChatMessage) -> Vec<Message> {
     }
 }
 
-fn convert_assistant(msg: &ChatMessage, limit: Option<&ToolResultLimit>) -> Vec<Message> {
+fn convert_assistant(
+    msg: &ChatMessage,
+    limit: Option<&ToolResultLimit>,
+    rounds: Option<&AssistantRounds>,
+) -> Vec<Message> {
     let parts = match &msg.content {
         ChatMessageContent::Text(text) => {
             return vec![Message::assistant(text)];
@@ -145,6 +178,7 @@ fn convert_assistant(msg: &ChatMessage, limit: Option<&ToolResultLimit>) -> Vec<
     let mut assistant_parts: Vec<AssistantContent> = Vec::new();
     let mut tool_results: Vec<UserContent> = Vec::new();
     let mut saw_tool_call = false;
+    let mut rounds = RoundCursor::new(rounds);
 
     for part in parts {
         match part {
@@ -160,6 +194,7 @@ fn convert_assistant(msg: &ChatMessage, limit: Option<&ToolResultLimit>) -> Vec<
                 }
             }
             AssistantMessagePart::ToolCall { name, json, id } => {
+                rounds.call(&mut out, &mut assistant_parts, &mut tool_results);
                 saw_tool_call = true;
                 assistant_parts.push(replayed_call(name.clone(), json, id));
             }
@@ -170,6 +205,7 @@ fn convert_assistant(msg: &ChatMessage, limit: Option<&ToolResultLimit>) -> Vec<
                 id,
                 ..
             } => {
+                rounds.call(&mut out, &mut assistant_parts, &mut tool_results);
                 saw_tool_call = true;
                 // Under the name the turn declares, never the bare tool name.
                 let name = crate::types::mcp_tool_name(service, name);
@@ -185,7 +221,12 @@ fn convert_assistant(msg: &ChatMessage, limit: Option<&ToolResultLimit>) -> Vec<
                             ))
                         })
                 } else {
-                    let text = serde_json::to_string(json).unwrap_or_default();
+                    // A string result reads as the string itself, as the
+                    // live call sent it, not as a JSON-quoted copy of it.
+                    let text = match json.as_str() {
+                        Some(text) => text.to_owned(),
+                        None => serde_json::to_string(json).unwrap_or_default(),
+                    };
                     let mut content =
                         OneOrMany::one(ToolResultContent::text(model_view(limit, id, text)));
                     if ai_toolset::transient_media::showed_transient_images(json) {
@@ -216,8 +257,95 @@ fn convert_assistant(msg: &ChatMessage, limit: Option<&ToolResultLimit>) -> Vec<
         }
     }
 
+    if !saw_tool_call {
+        rounds.finish(&mut assistant_parts);
+    }
     flush(&mut out, &mut assistant_parts, &mut tool_results);
     out
+}
+
+/// Walks a turn's recorded rounds alongside its parts. Rounds are known by
+/// the tool calls before each, since parts don't say where one round ended:
+/// tool-only rounds, and a round's parallel calls, both read as
+/// `call, result, call, result`.
+struct RoundCursor<'a> {
+    rounds: &'a [Round],
+    /// The next round not yet started.
+    next: usize,
+    /// Tool calls seen so far.
+    calls: usize,
+}
+
+impl<'a> RoundCursor<'a> {
+    fn new(rounds: Option<&'a AssistantRounds>) -> Self {
+        Self {
+            rounds: rounds.map_or(&[], AssistantRounds::rounds),
+            next: 0,
+            calls: 0,
+        }
+    }
+
+    /// Before a tool call: when it is its round's first, end the previous
+    /// round's message and open this round's with its reasoning, ahead of
+    /// any text the round wrote first.
+    fn call(
+        &mut self,
+        out: &mut Vec<Message>,
+        assistant_parts: &mut Vec<AssistantContent>,
+        tool_results: &mut Vec<UserContent>,
+    ) {
+        let calls = self.calls;
+        self.calls += 1;
+        let Some(round) = self.due(calls) else {
+            return;
+        };
+        if assistant_parts
+            .iter()
+            .any(|part| matches!(part, AssistantContent::ToolCall(_)))
+            || !tool_results.is_empty()
+        {
+            flush(out, assistant_parts, tool_results);
+        }
+        open_round(assistant_parts, round);
+    }
+
+    /// After the last part: the closing round, which called nothing, gets
+    /// its reasoning ahead of its text.
+    fn finish(&mut self, assistant_parts: &mut Vec<AssistantContent>) {
+        if assistant_parts.is_empty() {
+            return;
+        }
+        if let Some(round) = self.due(self.calls) {
+            open_round(assistant_parts, round);
+        }
+    }
+
+    /// The next round, when it starts at the `calls`th tool call. A round
+    /// recorded before an earlier one's calls ran out was never replayed
+    /// in step, so it and any others like it are passed over.
+    fn due(&mut self, calls: usize) -> Option<&'a Round> {
+        while let Some(round) = self.rounds.get(self.next) {
+            if round.first_call > calls {
+                return None;
+            }
+            self.next += 1;
+            if round.first_call == calls {
+                return Some(round);
+            }
+        }
+        None
+    }
+}
+
+fn open_round(assistant_parts: &mut Vec<AssistantContent>, round: &Round) {
+    assistant_parts.splice(
+        0..0,
+        round
+            .reasoning
+            .iter()
+            .cloned()
+            .map(AssistantContent::Reasoning),
+    );
 }
 
 /// A persisted tool call as the provider reads it again.

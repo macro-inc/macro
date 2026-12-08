@@ -218,3 +218,32 @@ fn parts_does_not_consume_and_matches_into_parts() {
         }]
     );
 }
+
+#[test]
+fn rounds_are_recorded_by_the_tool_calls_before_them() {
+    let round = |reasoning: Vec<rig_core::message::Reasoning>| {
+        StreamPart::ModelRound(crate::ModelRound {
+            model: "openai/gpt-6.2-sol".to_owned(),
+            reasoning,
+        })
+    };
+    let mut acc = StreamAccumulator::new();
+    assert!(acc.rounds().is_none());
+    acc.push(content("looking"));
+    assert!(acc.push(round(Vec::new())).is_none());
+    acc.push(tool_call("a", "Search"));
+    acc.push(round(vec![rig_core::message::Reasoning::new("r")]));
+    acc.push(tool_call("b", "Search"));
+    acc.push(round(Vec::new()));
+
+    let rounds = acc.rounds().expect("rounds were reported");
+    assert!(rounds.is_for_model("openai/gpt-6.2-sol"));
+    assert!(!rounds.is_for_model("anthropic/claude-sonnet-5-5"));
+    let starts: Vec<usize> = rounds
+        .rounds()
+        .iter()
+        .map(|round| round.first_call)
+        .collect();
+    assert_eq!(starts, vec![0, 1, 2]);
+    assert_eq!(acc.into_parts().len(), 3);
+}
