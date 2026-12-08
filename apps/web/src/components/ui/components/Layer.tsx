@@ -33,7 +33,8 @@ export function Layer(props: LayerProps) {
  * Sets the Layer depth that nested layers (menus, popovers, hover cards,
  * nested Layers) measure from, without adding the data-depth marker, so
  * nothing inside changes colour. For a host whose Layer depth doesn't match
- * what it paints, as the calendar composer pins its own Layer.
+ * what it paints; a host that should also repaint (the calendar composer)
+ * pins a `Layer` instead.
  */
 export function LayerScope(props: {
   children?: JSX.Element;

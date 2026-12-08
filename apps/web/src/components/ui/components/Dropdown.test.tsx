@@ -255,7 +255,7 @@ it('keeps portaled menus one layer above a changing opener and honors overrides'
 
 it('measures nested layers from a LayerScope without marking its subtree', async () => {
   render(() => (
-    <LayerScope depth={1}>
+    <LayerScope depth={2}>
       <span data-scope-probe />
       <Layer offset={1}>
         <span data-nested-probe />
@@ -274,14 +274,14 @@ it('measures nested layers from a LayerScope without marking its subtree', async
         .getByRole('menu', { name: 'Scoped', hidden: true })
         .closest('[data-layer]')
         ?.getAttribute('data-depth')
-    ).toBe('2')
+    ).toBe('3')
   );
   expect(
     document
       .querySelector('[data-nested-probe]')
       ?.closest('[data-layer]')
       ?.getAttribute('data-depth')
-  ).toBe('2');
+  ).toBe('3');
   expect(
     document.querySelector('[data-scope-probe]')?.closest('[data-layer]')
   ).toBeNull();
