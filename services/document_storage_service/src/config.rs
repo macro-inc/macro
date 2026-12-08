@@ -256,6 +256,30 @@ pub struct Config {
     pub meta_test_event_code: MetaTestEventCode,
 }
 
+pub(crate) fn should_serve_internal_rpc(
+    environment: Environment,
+    local_enabled: bool,
+    mut read_credential: impl FnMut(&'static str) -> Result<Option<String>, std::env::VarError>,
+) -> anyhow::Result<bool> {
+    if !matches!(environment, Environment::Local) || local_enabled {
+        return Ok(true);
+    }
+
+    for key in [
+        "INTERNAL_RPC_CERTIFICATE",
+        "INTERNAL_RPC_PRIVATE_KEY",
+        "INTERNAL_RPC_CA_BUNDLE",
+    ] {
+        if !matches!(read_credential(key), Ok(None)) {
+            anyhow::bail!(
+                "{key} is set while local DSS RPC is disabled. Set LOCAL_INTERNAL_RPC_ENABLED=true with all RPC credentials, or remove the RPC credentials."
+            );
+        }
+    }
+
+    Ok(false)
+}
+
 impl Config {
     /// The AI pricing every billing component is composed with. Every value
     /// is validated when the configuration loads.

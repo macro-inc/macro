@@ -248,8 +248,13 @@ async fn run_server() -> anyhow::Result<()> {
     );
 
     // Parse our configuration from the environment, then resolve any secret-manager backed values.
-    let config = Config::from_env()
-        .context("expected to be able to generate config")?
+    let config = Config::from_env().context("expected to be able to generate config")?;
+    let serve_internal_rpc = config::should_serve_internal_rpc(
+        config.environment,
+        config.local_internal_rpc_enabled,
+        macro_env_var::optional_read_env_var,
+    )?;
+    let config = config
         .resolve_remote_secrets(env, &secretsmanager_client)
         .await
         .context("expected to be able to resolve config secrets")?;
@@ -3627,13 +3632,11 @@ async fn run_server() -> anyhow::Result<()> {
     }
 
     let rpc_stop = CancellationToken::new();
-    let drain_rpc = if matches!(api_context.config.environment, Environment::Local)
-        && !api_context.config.local_internal_rpc_enabled
-    {
+    let drain_rpc = if serve_internal_rpc {
+        Some(crate::rpc::serve(api_context.clone(), rpc_stop.clone()).await?)
+    } else {
         tracing::info!("DSS RPC listener off; set LOCAL_INTERNAL_RPC_ENABLED=true to serve it");
         None
-    } else {
-        Some(crate::rpc::serve(api_context.clone(), rpc_stop.clone()).await?)
     };
     let server_result = api::setup_and_serve(api_context, rpc_stop).await;
     if let Some(drain_rpc) = drain_rpc {
