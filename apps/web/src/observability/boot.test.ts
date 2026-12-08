@@ -129,3 +129,20 @@ it('starts at navigation time, lets the first view close its window, and aggrega
   expect(JSON.stringify(phase.setAttr.mock.calls)).not.toContain('secret');
   expect(JSON.stringify(root.setAttr.mock.calls)).not.toContain('private');
 });
+
+it('starts a boot that waited for a hidden page when the page was shown, and records the wait', async () => {
+  const root = { ...NOOP_SPAN, setAttr: vi.fn() };
+  vi.stubGlobal('performance', {
+    timeOrigin: 1700000000000,
+    now: () => 9000,
+    getEntriesByType: () => [],
+  });
+  const { beginInteraction } = await import('./flow');
+  const { startBootTrace } = await import('./boot');
+  startBootTrace({ wake: 'shown', startedAt: 40, wokeAt: 8040.4 });
+  const [, options] = vi.mocked(beginInteraction).mock.calls.at(-1)!;
+  expect(options).toMatchObject({ startTime: 8040.4 });
+  options?.onFinish?.(root, 'success', 9000);
+  expect(root.setAttr).toHaveBeenCalledWith('boot.hidden_start.wake', 'shown');
+  expect(root.setAttr).toHaveBeenCalledWith('boot.hidden_start.wait_ms', 8000);
+});

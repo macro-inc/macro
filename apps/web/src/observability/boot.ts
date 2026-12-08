@@ -1,3 +1,4 @@
+import type { HiddenStart } from '@macro/tauri/hidden-start';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { beginInteraction } from './flow';
 import type { UiOperationOutcome } from './ui-operation';
@@ -8,15 +9,26 @@ let started = false;
  * Trace boot as an interaction that starts at navigation start; the first
  * view joins it, and it finishes at that view's paint opportunity. Call after
  * the provider and UI operation telemetry are registered, before rendering.
+ * A boot that waited for a hidden page to be shown starts when it was shown,
+ * so the wait stays out of boot time and is recorded beside it.
  */
-export function startBootTrace(): void {
+export function startBootTrace(hiddenStart?: HiddenStart): void {
   if (started || typeof performance === 'undefined') return;
   started = true;
   beginInteraction('app.boot', {
     kind: 'boot',
-    startTime: 0,
+    startTime: hiddenStart?.wokeAt ?? 0,
     closeOnJoin: true,
-    onFinish: reconstructBoot,
+    onFinish: (boot, outcome, end) => {
+      if (hiddenStart) {
+        boot.setAttr('boot.hidden_start.wake', hiddenStart.wake);
+        boot.setAttr(
+          'boot.hidden_start.wait_ms',
+          Math.round(hiddenStart.wokeAt - hiddenStart.startedAt)
+        );
+      }
+      reconstructBoot(boot, outcome, end);
+    },
   });
 }
 
