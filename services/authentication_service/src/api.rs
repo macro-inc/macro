@@ -31,6 +31,7 @@ mod internal;
 mod jwt;
 mod jwt_session;
 mod login;
+mod login_code_email;
 mod logout;
 mod oauth;
 mod oauth2;
