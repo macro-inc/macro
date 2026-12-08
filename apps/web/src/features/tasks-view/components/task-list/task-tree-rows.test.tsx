@@ -37,7 +37,7 @@ import type { ItemPreviewsQuery } from '@service-storage/graphql/generated/graph
 import { fireEvent, render } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createMemo, createRoot } from 'solid-js';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import { buildTaskTree, visibleTaskTree } from '../../core/task-tree';
 import type {
   TasksDataSource,
@@ -185,6 +185,11 @@ function groupSource(
     sortsSearchResults: false,
   };
 }
+
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 let unmount = () => {};
 afterEach(() => {
