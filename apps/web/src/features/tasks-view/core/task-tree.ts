@@ -1,5 +1,5 @@
 import type { TaskEntityWithProperties } from '@entity/types/entity';
-import { getTaskReferencedEntityIds } from '@entity/utils/task-properties';
+import { getTaskReferencedEntityIds } from '@entity/utils/task-entity-references';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 
 /** One row of the tree layout: a task and where it sits under its parents. */
