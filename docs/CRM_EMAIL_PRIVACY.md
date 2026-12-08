@@ -494,10 +494,14 @@ privacy, and previously unseen addresses at a private company domain or its
 subdomains. It applies to both contribution modes and every team role, including
 the private owner. Ordinary mailbox access and stored mail remain unchanged.
 Population uses the same veto before writing records or contribution sources; a
-private company keeps its unique domain reservation. A snapshot-scoped, indexed
-presence check skips the veto for teams with no private records; it never trusts
-the client flag. Population writes hold the privacy lock through their gated
-scan and commit. High-volume histories with private co-participants still need
+private company keeps its unique domain reservation. A snapshot-scoped, ordered
+partial-index presence probe (`crm_email_team_has_private_records`) skips the
+veto for teams with no private records; it never trusts the client flag. Keep
+the pure-read private-mail SQL helpers `PARALLEL SAFE` so PostgreSQL preserves
+parallel scans on the no-private path, hold population's privacy lock through
+its gated scan and commit, and keep scoped alias probes using runtime addresses,
+equal range bounds, and explicit ordering so plans stay index-backed under stale
+statistics. High-volume histories with private co-participants still need
 bounded eligibility work before private authoring can be enabled; the population
 statement timeout remains 15 seconds. If a single-thread CRM access check hits
 its 15-second statement timeout, only the CRM grant is denied; share-link,
