@@ -23,10 +23,8 @@ indexing fence, rollout, backfills): read it before changing this.
 - Each lane (`email`, `live`) is its own group member; a topic added to
   `DeclaredMacroEvent` joins one lane's `declare_topics!`. A full worker channel
   stalls its lane: never shard thread events by mailbox.
-- `coalescible_reread_key` takes only kinds whose handler rereads the whole
-  entity; `changes_search_index` drops no-op events before any reread claim.
-- Skip disabled calendar events before worker handoff, close their ledger entries,
-  and preserve `ignored` outcomes; SQS replays still need the processing guard.
+- Skip no-ops and disabled calendar events before handoff; close their ledger entries.
+- Coalesce only full-entity rereads; skipped events must not claim a reread.
 - Freshness metric names and closed tag sets (never ids) are the Search
   dashboard's contract; the scaling metric is the infra stack's.
 - A Word document with a live copy (DSS `live-word-blocks`, owner flag
