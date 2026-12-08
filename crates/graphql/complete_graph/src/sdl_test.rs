@@ -1205,6 +1205,7 @@ fn saved_view_contract_is_composed_under_authenticated_user_and_mutations() {
     );
 }
 
+mod task_dependencies;
 #[test]
 fn tag_sets_hang_off_the_authenticated_user() {
     let sdl = crate::build_schema().sdl();

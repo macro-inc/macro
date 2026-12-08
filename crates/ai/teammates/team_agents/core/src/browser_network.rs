@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-pub mod key;
 #[cfg(test)]
 mod test;
 
@@ -329,10 +328,7 @@ impl<'de> Deserialize<'de> for ProxySecret {
 }
 
 /// Why an agent's browser runs directly from its computer.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, utoipa::ToSchema,
-)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display)]
 #[strum(serialize_all = "snake_case")]
 pub enum DirectReason {
     /// The pool has no healthy proxy free; the agent waits for one, oldest
@@ -340,16 +336,18 @@ pub enum DirectReason {
     NoResidentialIp,
 }
 
-/// What an agent's computer starts its browser with.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(tag = "mode", rename_all = "camelCase")]
+/// What an agent's computer starts its browser with: what the harness
+/// pushes to its guest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "built once per lease push and matched at once; boxing would only move the lease"
+)]
 pub enum AgentBrowserNetwork {
     /// Through the forwarder to the proxy the agent leases.
-    #[serde(rename_all = "camelCase")]
     Residential {
-        /// The leased proxy, which the computer names when it renews or
-        /// reports it failing.
-        #[schema(value_type = String)]
+        /// The leased proxy, which the computer names when it reports how
+        /// its browser runs on it.
         proxy_id: Uuid,
         /// The lease's generation, which the computer names with the proxy:
         /// a new lease or a new sign-in changes it.
@@ -357,7 +355,6 @@ pub enum AgentBrowserNetwork {
         /// Where the exit is: the proxy's country.
         country: ProxyCountry,
         /// The browser's IANA time zone, the country's.
-        #[schema(value_type = String)]
         time_zone: Tz,
         /// The browser's locale, the country's.
         locale: String,
@@ -366,10 +363,12 @@ pub enum AgentBrowserNetwork {
         /// Hosts the browser reaches directly: Macro's own, as the computer
         /// addresses them.
         bypass: Vec<String>,
+        /// Macro's gateway, as the computer addresses it: the computer checks
+        /// the route by tunnelling to it through the proxy.
+        gateway: String,
         /// Seconds the proxy may still be used, by its provider's expiry at
-        /// Macro's clock; absent when the provider gave none. The computer
+        /// Macro's clock; `None` when the provider gave none. The computer
         /// stops using it then, whatever the network does.
-        #[serde(skip_serializing_if = "Option::is_none")]
         valid_for_seconds: Option<u32>,
     },
     /// No proxy: the computer's own address, time zone and `en-US`.
@@ -379,75 +378,10 @@ pub enum AgentBrowserNetwork {
     },
 }
 
-/// What a computer's lease renewal found.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, utoipa::ToSchema,
-)]
-#[serde(rename_all = "camelCase")]
-#[strum(serialize_all = "snake_case")]
-pub enum LeaseRenewal {
-    /// The agent still leases the proxy and generation it named; renewed.
-    Kept,
-    /// The agent now leases another proxy, or the same one at another
-    /// generation (its own went bad, it moved to its country, one freed up
-    /// while it browsed directly, or the sign-in was replaced): read the
-    /// network again and restart the browser on it.
-    Changed,
-    /// The agent leases no proxy: direct until one frees up.
-    None,
-}
-
-/// The computer's renewal: the proxy and generation it runs on, or none
-/// while direct.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct RenewLease {
-    /// The proxy the browser runs on, or none.
-    #[schema(value_type = Option<String>)]
-    pub proxy_id: Option<Uuid>,
-    /// The lease generation the browser runs on, or none.
-    pub generation: Option<i64>,
-    /// The fallback the browser is in, if it runs directly though
-    /// residential was wanted: its lease (if any) is still named above and
-    /// kept.
-    #[serde(default)]
-    pub fallback: Option<FallbackReport>,
-}
-
-/// A fallback to direct, as the computer reports it while it lasts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct FallbackReport {
-    /// Why.
-    pub reason: FallbackReason,
-    /// Its id, made by the computer when it fell back: recorded once.
-    #[schema(value_type = String)]
-    pub id: Uuid,
-    /// The proxy it fell back from, if it held one.
-    #[schema(value_type = Option<String>)]
-    pub proxy_id: Option<Uuid>,
-    /// That lease's generation.
-    pub generation: Option<i64>,
-}
-
-/// The renewal's answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LeaseRenewed {
-    /// What the renewal found.
-    pub lease: LeaseRenewal,
-    /// For a kept lease, the seconds the proxy may still be used by its
-    /// provider's expiry at Macro's clock, if it gave one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub valid_for_seconds: Option<u32>,
-}
-
 /// The computer's report that its proxy stopped working.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProxyFailed {
     /// The proxy the browser ran on.
-    #[schema(value_type = String)]
     pub proxy_id: Uuid,
     /// The lease generation it ran on; a report for an older one is
     /// ignored.
@@ -455,24 +389,11 @@ pub struct ProxyFailed {
     /// How it failed; the browser runs directly meanwhile.
     pub reason: FailureReason,
     /// The id of the fallback it applied for it: recorded once.
-    #[schema(value_type = String)]
     pub fallback_id: Uuid,
 }
 
 /// How a proxy failed on the computer.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    strum::Display,
-    strum::EnumString,
-    utoipa::ToSchema,
-)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::EnumString)]
 #[strum(serialize_all = "snake_case")]
 pub enum FailureReason {
     /// Its probe through the proxy failed.
@@ -491,7 +412,7 @@ impl From<FailureReason> for FallbackReason {
 }
 
 /// Why a computer runs its agent's browser directly though residential was
-/// wanted, as it tells Macro.
+/// wanted, as its guest tells the harness.
 #[derive(
     Debug,
     Clone,
@@ -507,8 +428,7 @@ impl From<FailureReason> for FallbackReason {
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "snake_case")]
 pub enum FallbackReason {
-    /// It couldn't reach Macro for its network, or its setting was
-    /// unreadable.
+    /// Its lease ran out before the harness renewed it.
     Unreachable,
     /// Its probe through the proxy failed.
     ProbeFailed,

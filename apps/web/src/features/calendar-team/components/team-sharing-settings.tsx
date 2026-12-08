@@ -45,6 +45,7 @@ export function TeamSharingSettings(props: {
   return (
     <SettingsSection
       title={t('calendar.teamSharing')}
+      target="Team sharing"
       description={t('calendar.teamSharingDescription')}
     >
       <SettingsCard>

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   openBulkEditModal: vi.fn(),
   splitManager: undefined as object | undefined,
   removeHistory: vi.fn(),
+  releaseHistory: vi.fn(),
   success: vi.fn(),
   restoreFocus: vi.fn(),
   trashEmails: vi.fn(),
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
       _handle: unknown,
       notice: {
         restored?: () => void;
+        failed?: () => void;
         onQueuedRestore?: (settled: Promise<boolean>) => void;
       }
     ) => notice.restored?.()
@@ -59,6 +61,7 @@ vi.mock('./make-mark-done-action', () => ({
 
 import { createListController } from '@app/components/list/create-list-controller';
 import { createSoupState, type SoupRow } from '../create-soup-state';
+import { removeTrashedEmailsFromHistory } from '../email-trash-history';
 import {
   type EntityActionListState,
   toEntityActionListState,
@@ -77,6 +80,8 @@ const { canExecute, execute } = makeDeleteAction({ userId: () => ME });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.removeHistory.mockReset();
+  mocks.removeHistory.mockReturnValue(mocks.releaseHistory);
   mocks.splitManager = undefined;
 });
 
@@ -146,16 +151,227 @@ describe('makeDeleteAction.execute', () => {
       expect(onDeleted).toHaveBeenCalledWith([email]);
     });
 
-    it('drops trashed threads from split history', async () => {
-      mocks.splitManager = {};
+    it('lets Back reach the threads again once Undo restores them, not when it fails', async () => {
+      mocks.splitManager = {
+        settled: async () => {},
+        splits: () => [],
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+      const releaseHistory = mocks.releaseHistory;
+      const pressUndo = async (outcome: 'restored' | 'failed') => {
+        mocks.undoTrashWithNotice.mockImplementationOnce(
+          async (_handle, notice) => notice[outcome]?.()
+        );
+        await execute([email]);
+        (
+          mocks.success.mock.calls.at(-1)![1] as {
+            actions: { onClick: () => void }[];
+          }
+        ).actions[0].onClick();
+        await Promise.resolve();
+      };
+
+      await pressUndo('failed');
+      expect(releaseHistory).not.toHaveBeenCalled();
+      await pressUndo('restored');
+      expect(releaseHistory).toHaveBeenCalledOnce();
+    });
+
+    it('lets Back reach the threads again when the Trash fails', async () => {
+      mocks.splitManager = {
+        settled: async () => {},
+        splits: () => [],
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+      const releaseHistory = mocks.releaseHistory;
+      let refuse!: (error: Error) => void;
+      mocks.trashEmails.mockReturnValueOnce({
+        done: new Promise<void>((_, reject) => {
+          refuse = reject;
+        }),
+        undo: vi.fn(),
+      });
 
       await execute([email]);
+      expect(releaseHistory).not.toHaveBeenCalled();
+      refuse(new Error('refused'));
+      await vi.waitFor(() => expect(releaseHistory).toHaveBeenCalledOnce());
+    });
+
+    it('drops trashed threads from split history', async () => {
+      mocks.splitManager = {
+        settled: async () => {},
+        splits: () => [],
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+
+      await execute([email]);
+      await Promise.resolve();
 
       const predicate = mocks.removeHistory.mock.calls[0][1] as (entry: {
         id: string;
       }) => boolean;
       expect(predicate({ id: email.id })).toBe(true);
       expect(predicate({ id: 'other' })).toBe(false);
+    });
+
+    it("drops a trashed thread open beside Mail's list from split history", async () => {
+      mocks.splitManager = {
+        settled: async () => {},
+        splits: () => [],
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+
+      await execute([email]);
+      await Promise.resolve();
+
+      const predicate = mocks.removeHistory.mock.calls[0][1] as (entry: {
+        id: string;
+        entryMetadata?: unknown;
+      }) => boolean;
+      const mail = (threadId?: string) => ({
+        id: 'mail',
+        entryMetadata: {
+          route: {
+            matches: [
+              { id: 'view-mail', params: {} },
+              ...(threadId
+                ? [{ id: 'mail-thread', params: { threadId } }]
+                : []),
+            ],
+          },
+        },
+      });
+      expect(predicate(mail(email.id))).toBe(true);
+      expect(predicate(mail('other'))).toBe(false);
+      expect(predicate(mail())).toBe(false);
+    });
+
+    it('waits for navigation and row-follow, then removes older entries for the trashed thread', async () => {
+      let finishNavigation!: () => void;
+      const navigation = new Promise<void>((resolve) => {
+        finishNavigation = resolve;
+      });
+      const shown = {
+        type: 'component',
+        id: 'mail',
+        entryMetadata: {
+          route: {
+            matches: [{ id: 'mail-thread', params: { threadId: email.id } }],
+          },
+        },
+      };
+      const left = {
+        ...shown,
+        entryMetadata: {
+          route: {
+            matches: [
+              { id: 'mail-thread', params: { threadId: 'left-thread' } },
+            ],
+          },
+        },
+      };
+      const standalone = { type: 'email', id: email.id };
+      const [shownContent, setShownContent] = createSignal(shown);
+      let history = [shown, left, standalone];
+      let finishRemoval!: () => void;
+      const removed = new Promise<void>((resolve) => {
+        finishRemoval = resolve;
+      });
+      mocks.removeHistory.mockImplementationOnce((_manager, predicate) => {
+        history = history.filter((entry) => !predicate(entry));
+        finishRemoval();
+        return mocks.releaseHistory;
+      });
+      mocks.splitManager = {
+        settled: () => navigation,
+        splits: () => [{ content: shownContent() }],
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+
+      removeTrashedEmailsFromHistory([email.id, 'left-thread']);
+      await Promise.resolve();
+      expect(history).toEqual([shown, left, standalone]);
+      finishNavigation();
+      await navigation;
+      expect(history).toEqual([shown, left, standalone]);
+      setShownContent({ ...shown, entryMetadata: { route: { matches: [] } } });
+      await removed;
+      expect(history).toEqual([]);
+    });
+
+    it('stops watching when the last row cannot move the reading pane', async () => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const [shownId, setShownId] = createSignal(email.id);
+      let reads = 0;
+      const splits = () => {
+        reads++;
+        return [
+          {
+            content: {
+              type: 'component',
+              id: 'mail',
+              entryMetadata: {
+                route: {
+                  matches: [
+                    { id: 'mail-thread', params: { threadId: shownId() } },
+                  ],
+                },
+              },
+            },
+          },
+        ];
+      };
+      const shown = splits()[0].content;
+      const other = { ...shown, id: 'other-trashed' };
+      let history = [shown, other];
+      mocks.removeHistory.mockImplementationOnce((_manager, predicate) => {
+        history = history.filter((entry) => !predicate(entry));
+        return mocks.releaseHistory;
+      });
+      mocks.splitManager = {
+        settled: async () => {},
+        splits,
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+
+      removeTrashedEmailsFromHistory([email.id, other.id]);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(history).toEqual([shown, other]);
+      await vi.runAllTimersAsync();
+      expect(history).toEqual([shown]);
+      const readsAfterTimeout = reads;
+      setShownId('another-thread');
+      expect(reads).toBe(readsAfterTimeout);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('keeps restored history when Undo wins the race with navigation', async () => {
+      let finishNavigation!: () => void;
+      const navigation = new Promise<void>((resolve) => {
+        finishNavigation = resolve;
+      });
+      let history = [{ type: 'email', id: email.id }];
+      mocks.removeHistory.mockImplementationOnce((_manager, predicate) => {
+        history = history.filter((entry) => !predicate(entry));
+        return mocks.releaseHistory;
+      });
+      mocks.splitManager = {
+        settled: () => navigation,
+        splits: () => [],
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+
+      const release = removeTrashedEmailsFromHistory([email.id]);
+      await Promise.resolve();
+      release();
+      finishNavigation();
+      await navigation;
+      expect(history).toEqual([{ type: 'email', id: email.id }]);
     });
 
     it('still confirms the rest of a mixed selection', async () => {

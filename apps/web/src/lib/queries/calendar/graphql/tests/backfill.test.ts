@@ -71,7 +71,7 @@ describe('runCalendarBackfill', () => {
 
     await runCalendarBackfill(host, {
       signal: new AbortController().signal,
-      now,
+      now: () => now,
       fetchPage,
       delayMs: 0,
     });
@@ -122,7 +122,7 @@ describe('runCalendarBackfill', () => {
 
     await runCalendarBackfill(host, {
       signal: new AbortController().signal,
-      now,
+      now: () => now,
       fetchPage,
       delayMs: 0,
     });
@@ -168,13 +168,101 @@ describe('runCalendarBackfill', () => {
 
     await runCalendarBackfill(host, {
       signal: new AbortController().signal,
-      now,
+      now: () => now,
       fetchPage,
       delayMs: 0,
     });
     warn.mockRestore();
 
     expect(host.calendarCommit).toHaveBeenCalledTimes(months.length - 1);
+  });
+
+  describe('a lane that runs past local midnight', () => {
+    const DAY_MS = 86_400_000;
+    const planned = new Date(2026, 11, 4, 23, 40);
+    const afterMidnight = new Date(2026, 11, 5, 0, 0, 21);
+
+    // The server's rule (`OccurrenceRange::is_materialized_at`): no earlier
+    // than 365 days before its own clock, by instant and by UTC date.
+    const servedAt = (input: CalendarRangeInput, now: Date) => {
+      const earliest = new Date(now.getTime() - 365 * DAY_MS);
+      return (
+        Date.parse(input.start) >= earliest.getTime() &&
+        (input.startDate ?? '') >= earliest.toISOString().slice(0, 10)
+      );
+    };
+
+    const lane = (advanceOnRead: number) => {
+      let clock = planned;
+      let reads = 0;
+      const sent: { input: CalendarRangeInput; at: Date }[] = [];
+      const host = {
+        calendarRange: vi.fn(
+          async (args: { startMs: number; endMs: number }) => {
+            reads += 1;
+            if (reads === advanceOnRead) clock = afterMidnight;
+            return {
+              ...covered,
+              gaps: [
+                {
+                  kind: 'timed' as const,
+                  start: args.startMs,
+                  end: args.endMs,
+                },
+              ],
+            };
+          }
+        ),
+        calendarCommit: vi.fn(async () => ({
+          kind: 'committed' as const,
+          revision: '2' as never,
+          changed: [],
+        })),
+      };
+      const fetchPage = vi.fn(async (input: CalendarRangeInput) => {
+        sent.push({ input, at: clock });
+        return {
+          nodes: [],
+          hasNextPage: false,
+          endCursor: null,
+          syncStatus: 'READY' as const,
+          watermark: [{ linkId: 'link-1', seq: '3' }],
+        };
+      });
+      const run = () =>
+        runCalendarBackfill(host, {
+          signal: new AbortController().signal,
+          now: () => clock,
+          fetchPage,
+          delayMs: 0,
+        });
+      return { host, sent, run };
+    };
+
+    it('fetches only the part of the oldest month the server still serves', async () => {
+      const months = calendarBackfillMonths(planned);
+      // Midnight passes while the month before the oldest is read.
+      const { host, sent, run } = lane(months.length - 1);
+
+      await run();
+
+      expect(sent).toHaveLength(months.length);
+      expect(sent.filter(({ input, at }) => !servedAt(input, at))).toEqual([]);
+      expect(sent.at(-1)?.input.startDate).toBe('2025-12-06');
+      expect(host.calendarCommit).toHaveBeenCalledTimes(months.length);
+    });
+
+    it('leaves a window to the next lane when midnight passes before its fetch', async () => {
+      const months = calendarBackfillMonths(planned);
+      // Midnight passes between reading the oldest month and fetching it.
+      const { host, sent, run } = lane(months.length);
+
+      await run();
+
+      expect(sent).toHaveLength(months.length - 1);
+      expect(sent.filter(({ input, at }) => !servedAt(input, at))).toEqual([]);
+      expect(host.calendarCommit).toHaveBeenCalledTimes(months.length - 1);
+    });
   });
 
   it('stops when aborted or when the host cannot serve ranges', async () => {

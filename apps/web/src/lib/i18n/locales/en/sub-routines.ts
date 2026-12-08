@@ -25,7 +25,6 @@ export default {
     one: 'The {{count}} routine it created will be deleted too.',
     other: 'The {{count}} routines it created will be deleted too.',
   },
-  runCreated: 'Created or spawned again',
   definitionLabel: 'Sub-routine {{name}}',
   nameLabel: 'Sub-routine name',
   namePlaceholder: 'Sub-routine name',

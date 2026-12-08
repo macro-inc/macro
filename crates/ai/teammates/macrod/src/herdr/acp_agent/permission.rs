@@ -4,6 +4,7 @@
 
 use super::super::controls::{self, NativeAlways};
 use super::*;
+use agent_client_protocol::schema::v1::{RequestPermissionOutcome, RequestPermissionResponse};
 
 const ALLOW: &str = "allow";
 const ALWAYS: &str = "always";
@@ -118,7 +119,7 @@ impl Adapter {
             self.notify_update(&session.id, json!({"sessionUpdate":"agent_message_chunk", "content":{"type":"text", "text":"The native agent needs input in Herdr."}}));
             return;
         };
-        if before.status != "blocked" {
+        if before.status != AgentStatus::Blocked {
             return;
         }
         let always = Always::for_dialog(kind, tool.as_ref(), &screen);
@@ -146,10 +147,16 @@ impl Adapter {
                 }),
             )
             .await
-            .as_ref()
-            .and_then(|answer| answer.pointer("/result/outcome/optionId"))
-            .and_then(Value::as_str)
-            .map(str::to_owned)
+            .and_then(Result::ok)
+            .and_then(|answer| {
+                acp_line::result::<RequestPermissionResponse>("session/request_permission", &answer)
+            })
+            .and_then(|answer| match answer.outcome {
+                RequestPermissionOutcome::Selected(selected) => {
+                    Some(selected.option_id.0.to_string())
+                }
+                _ => None,
+            })
         };
         if blocked.load(Ordering::SeqCst) != generation {
             return;
@@ -165,7 +172,7 @@ impl Adapter {
             &current_screen,
             before.state_change_seq,
             after.state_change_seq,
-            &after.status,
+            after.status,
         ) {
             return;
         }

@@ -88,7 +88,6 @@ Pipeline board positions load through the pipeline-authorized endpoint and are
 cached by pipeline and view. Move results update the originating view's cache,
 even if the viewer switches boards while saving. The adapter supplies the selected
 view ID so switching boards also retires unfinished visual moves and sort prompts.
-`browser-test/board.tsx` exercises shared cards, lane composition, and saved ordering with synthetic data.
 Refresh current pipeline queries after a committed create, rename, trash, or
 sharing change even when retirement prevents applying the old response locally.
 
@@ -106,8 +105,6 @@ the batched GraphQL preview; a missing label never loads full email threads.
 The same pages render inside the desktop settings shell and phone sheet,
 including policy loading and error states. Exclusion loading never appears as
 an empty blocklist; failed refreshes retain cached lists with a retry action.
-Browser regression coverage
-is in `browser-test/privacy/selective.browser.e2e.ts`.
 
 Mailbox removal follows the feature layers: `core/mailbox-removal.ts` (types
 and counts), `queries/mailbox-removal.ts` (REST reads, the GraphQL remove and
@@ -117,8 +114,7 @@ mailbox's options, `views/shared/`), entered from
 `mailbox-removal-settings.tsx`. A prompt keeps one request key per counted
 preview: an unanswered removal retries with it, and stale counts ask again
 under a new one. The mutations' tombstones and restored rows update the
-normalized cache, so lists are not refetched. Coverage is in
-`browser-test/privacy/removal.browser.e2e.ts`.
+normalized cache, so lists are not refetched.
 
 Successful domain block and unblock mutations refresh CRM and Soup email
 readers without archiving or restoring records. Failed mutations leave cached
@@ -314,12 +310,7 @@ Session identity is captured before dispatch so a late response cannot populate 
 replacement session. Ordinary Cmd-K continues to exclude archived companies and
 people through its existing feeds and normalized projections; it has no recovery UI.
 
-`browser-test/archive` uses production record headers, toolbar actions, tabs,
-SidePanel, Team filtering and confirmations with synthetic storage and isolated
-shell services/entity-row metadata. It does not verify authenticated persistence.
-`browser-test/people` additionally exercises the production AST compiler and live
-GraphQL page source. Exchange tests cover the normalized-cache race boundary.
-Run the fixture's `playwright.config.ts` from `apps/web`.
+Exchange tests cover the normalized-cache race boundary.
 Both hidden mutations emit `crm.visibility_change` through request and cache
 refresh completion, with the opaque record ID, record type, requested hidden
 state, and outcome. `crm.visibility_change.refresh` times cache invalidation and
@@ -413,13 +404,20 @@ denies an open CRM record, including one opened from a shared pipeline; keep
 independently accessible pipeline items' detail headers unchanged. Copy-link islands
 are square on touch, with a 24px glyph and the standard 40px icon control.
 On touch, record list search has space below the header and fills the row beside
-any filter button. Email filters use the shared filter drawer. Each section's
-creation action replaces the default floating action above the navigation dock
-through `FloatRegion`; keyboard focus, higher-priority composers, and inactive
-panes suppress it. Preserve record context, disabled states, and feature gates.
-Keep the disabled New email action mounted when company email sync is off so
-the unrelated app-wide action does not replace it.
-Desktop creation controls remain in the toolbar.
+any filter button. Email filters use the shared filter drawer. Each workspace
+tab, pipeline, and record section replaces the default app-wide floating action
+above the navigation dock through `FloatRegion` (`+ Company` on Companies,
+lists, and company pipelines; `+ Contact` on People and contact pipelines;
+`+ Entry` on editable generic pipelines; `+ Task`, `+ Email`, `+ Note`, and
+`+ Call` on Sales activity tabs; empty suppression on read-only generic
+pipelines, loading/unavailable pipelines, and Settings; no override for members
+without CRM access), without duplicating those creation actions in touch
+headers. Workspace list and sub-view pills sit below record sections (`-0.75` /
+`-0.65` vs `-0.5`) so an open record section wins on wide touch. Keyboard focus,
+higher-priority composers, and inactive panes suppress it. Preserve record
+context, disabled states, and feature gates. Keep the disabled New email action
+mounted when company email sync is off so the unrelated app-wide action does
+not replace it. Desktop creation controls remain in the toolbar.
 
 Activity rows render stored Companies and Contacts reference properties as inline
 pills through the shared Soup row. Pills use the shared property preview and open
@@ -502,8 +500,7 @@ stable option/column IDs. Keep drafts on a refused save. The server is authorita
 for table, board, timeline, agent and import writes. Board and timeline creation
 use the host composer so stage and date-range defaults reach Add deal. CSV writes split refused batches,
 commit valid entries, and show record-specific failures; option labels enter the
-local cache only after their batch commits. The backend-free regression is
-`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts stage-requirements.browser.e2e.ts`.
+local cache only after their batch commits.
 
 A record page's **Add to pipeline** menu (`add-to-pipeline.tsx`, the device
 entry; `views/add-to-pipeline.tsx` and `views/mobile/add-to-pipeline.tsx`)
@@ -519,9 +516,7 @@ applies; `core/add-to-pipeline.ts` decides which pipelines a record can join and
 whether a stage needs the Add deal form. `ADD_TO_PIPELINE_FLOW` switches between
 choosing a stage and always opening the form; `ADDS_AGAIN` says which record
 types may join a pipeline twice (companies, as separate deals). An add whose
-answer was lost refetches the rows and warns instead of retrying. The
-backend-free desktop/phone regression is
-`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts add-to-pipeline.browser.e2e.ts`.
+answer was lost refetches the rows and warns instead of retrying.
 
 A record's Discussion (`views/contact-discussion-section.tsx`,
 `company-discussion-section.tsx`) holds a linked message's scroll
