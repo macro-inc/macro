@@ -11,8 +11,12 @@ use super::grants::{GrantStatus, StoredGrant};
 use crate::hosted_connections::{
     Grant, HostedRepo, HostedRow, Provider, Revocation, RevokeGrant, revoke_replaced,
 };
-use connector_client::wire::{ConnectionDetail, Provider as ConnectorProvider};
-use connector_client::{AuthorizationRequest, GrantId, Pkce, Secret, random_state};
+use connector_client::wire::{
+    ConnectionDetail, GrantAction, OAuthErrorCode, Provider as ConnectorProvider,
+};
+use connector_client::{
+    AuthorizationRequest, Error as ClientError, GrantId, Pkce, Secret, random_state,
+};
 use connectors_core::catalog;
 use connectors_core::models::{
     ConnectRedirect, ConnectStep, ConnectorId, ConnectorKey, Surfaces, VendorRevocation,
@@ -118,6 +122,47 @@ impl ConnectorSource {
         })
     }
 
+    /// The grant the user holds for `app` through `provider`, if any.
+    async fn held_grant(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        app: &ConnectorId,
+        provider: &str,
+    ) -> Result<Option<GrantId>, Report> {
+        let slugs = catalog::slugs_of(app);
+        let ids: Vec<String> = self
+            .repo
+            .list(user)
+            .await?
+            .into_iter()
+            .filter(|row| slugs.contains(&row.app_slug.as_str()))
+            .map(|row| row.account_id)
+            .collect();
+        if ids.is_empty() {
+            return Ok(None);
+        }
+        Ok(self
+            .access
+            .grants()
+            .of_user(user, &ids)
+            .await?
+            .into_iter()
+            .find(|grant| grant.provider_id == provider)
+            .map(|grant| grant.grant_id))
+    }
+
+    /// Delete a grant a reconnect gave up on, best effort: an abandoned
+    /// grant left behind only costs the connector a row.
+    async fn abandon(&self, grant_id: &GrantId) {
+        let _ = self
+            .access
+            .delete_grant(grant_id.as_str())
+            .await
+            .inspect_err(
+                |error| tracing::warn!(error = ?error, "could not delete an abandoned grant"),
+            );
+    }
+
     async fn remove_revoking(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -201,7 +246,7 @@ impl Source<McpServer> for ConnectorSource {
 
     /// Push the authorization request (PAR, PKCE), keep the flow under its
     /// `state`, and send the browser to the connector's authorize page.
-    #[tracing::instrument(name = "connector.start_connect", skip(self, user), fields(key = %key, provider = tracing::field::Empty), err)]
+    #[tracing::instrument(name = "connector.start_connect", skip(self, user), fields(key = %key, provider = tracing::field::Empty, reconnect = tracing::field::Empty), err)]
     async fn start_connect(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -216,6 +261,68 @@ impl Source<McpServer> for ConnectorSource {
         let client = self.access.client().await?;
         let state = random_state();
         let pkce = Pkce::generate();
+        // A reconnect replaces the grant the user already holds for the app
+        // through this provider, so the connector keeps its id.
+        let held = self.held_grant(user, app, &provider.id).await?;
+        let details = [ConnectionDetail::provider(provider.id.clone())];
+        fn request<'a>(
+            redirect_uri: &'a url::Url,
+            state: &'a Secret,
+            challenge: &'a str,
+            details: &'a [ConnectionDetail],
+            grant: Option<(&'a GrantId, GrantAction)>,
+        ) -> AuthorizationRequest<'a> {
+            AuthorizationRequest {
+                redirect_uri,
+                state,
+                code_challenge: challenge,
+                authorization_details: details,
+                grant,
+            }
+        }
+        let redirect_uri = &self.access.config().redirect_uri;
+        let mut replacing = None;
+        let mut pushed = None;
+        if let Some(grant_id) = &held {
+            match client
+                .push_authorization_request(&request(
+                    redirect_uri,
+                    &state,
+                    &pkce.challenge,
+                    &details,
+                    Some((grant_id, GrantAction::Replace)),
+                ))
+                .await
+            {
+                Ok(answer) => {
+                    pushed = Some(answer);
+                    replacing = Some(grant_id.clone());
+                }
+                // The connector no longer takes the grant: a fresh one, and
+                // the abandoned one goes.
+                Err(ClientError::OAuth(OAuthErrorCode::InvalidGrantId)) => {
+                    tracing::info!(
+                        "the connector no longer takes the held grant; asking for a new one"
+                    );
+                    self.abandon(grant_id).await;
+                }
+                Err(error) => return Err(Report::new(error).into_dynamic()),
+            }
+        }
+        let pushed = match pushed {
+            Some(pushed) => pushed,
+            None => client
+                .push_authorization_request(&request(
+                    redirect_uri,
+                    &state,
+                    &pkce.challenge,
+                    &details,
+                    None,
+                ))
+                .await
+                .map_err(|error| Report::new(error).into_dynamic())?,
+        };
+        tracing::Span::current().record("reconnect", replacing.is_some());
         self.flows
             .save(
                 &state,
@@ -224,20 +331,10 @@ impl Source<McpServer> for ConnectorSource {
                     app: app.as_str().to_owned(),
                     provider: provider.id.clone(),
                     verifier: pkce.verifier.expose().to_owned(),
+                    replacing: replacing.map(|grant| grant.as_str().to_owned()),
                 },
             )
             .await?;
-        let details = [ConnectionDetail::provider(provider.id.clone())];
-        let pushed = client
-            .push_authorization_request(&AuthorizationRequest {
-                redirect_uri: &self.access.config().redirect_uri,
-                state: &state,
-                code_challenge: &pkce.challenge,
-                authorization_details: &details,
-                grant: None,
-            })
-            .await
-            .map_err(|error| Report::new(error).into_dynamic())?;
         let mut url = client.authorize_url(&pushed.request_uri);
         if let Some(origin) = &self.access.config().authorize_origin {
             url = origin
@@ -295,8 +392,27 @@ impl Source<McpServer> for ConnectorSource {
                 &Secret::new(flow.verifier.as_str()),
                 &self.access.config().redirect_uri,
             )
-            .await
-            .map_err(|error| Report::new(error).into_dynamic())?;
+            .await;
+        let answer = match answer {
+            Ok(answer) => answer,
+            // The user consented as another vendor account than the grant a
+            // reconnect replaces: that grant is abandoned, and connecting
+            // again asks for a fresh one.
+            Err(ClientError::OAuth(OAuthErrorCode::InvalidGrantId)) => {
+                if let Some(abandoned) = flow
+                    .replacing
+                    .as_deref()
+                    .and_then(|id| GrantId::parse(id.to_owned()).ok())
+                {
+                    self.abandon(&abandoned).await;
+                }
+                return Err(refusal(SourceRefusal::RefusedConnect(
+                    "that is a different account than the one connected before; connect again to use it"
+                        .into(),
+                )));
+            }
+            Err(error) => return Err(Report::new(error).into_dynamic()),
+        };
         let grant_id = answer
             .grant_id
             .clone()

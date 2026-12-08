@@ -21,6 +21,9 @@ pub(crate) struct Flow {
     pub(crate) app: String,
     pub(crate) provider: String,
     pub(crate) verifier: String,
+    /// The grant a reconnect asked the connector to replace, if any.
+    #[serde(default)]
+    pub(crate) replacing: Option<String>,
 }
 
 impl Flow {
