@@ -457,9 +457,12 @@ sanitization/color helpers delegate to the package through `@core/email`.
    the next target. Flushing an old editor must never retarget its body.
    A draft save pushes nothing to open threads, so a reply editor nobody has
    edited reads its thread again when the person comes back to it (tab shown
-   or split activated, at most once per return) and when an agent session
-   started from the draft's Rewrite finishes a turn
-   (`primitives/draft-refresh.ts`); a newer version remounts it. A working
+   or split activated, at most once per return; `primitives/draft-refresh.ts`);
+   a newer version remounts it. Inline Rewrite instead sends the mounted
+   editor's current words and instruction through Draft reply, locks edits and
+   delivery during generation, and replaces only its written text. The same
+   composer saves it, preserving draft identity, recipients, attachments, and
+   quoted history. A late response after disposal is ignored. A working
    copy with unsent edits stays the thread's draft through those reads.
 6. Undo recovery survives navigation but is keyed by draft and reply identity.
    One composer cannot overwrite another's snapshot or restoration callback, and
@@ -845,3 +848,28 @@ document thread, on the user's quoted approval:
   (`PUT /email/drafts/scheduled/{id}`), which admits a program only with a
   non-blank `user_confirmation`. `send` schedules a few seconds ahead, so the
   scheduled sender delivers the saved draft within about a minute.
+  A draft written as Markdown (`createDraft({ bodyMarkdown })`, the routes'
+  `body_markdown`) is rendered when it is saved, through the same lexical
+  service call as `SendConfirmedEmail`, so it goes out as the confirmed send
+  of that Markdown would; `bodyText` is stored and sent verbatim.
+  `prepare_message` renders it before the HTML is sanitized, through the
+  `MarkdownBodyRenderer` port, which only `email_service` wires; other hosts
+  refuse a Markdown body. The adapter gives the request and response body a
+  shared 30-second deadline; a failed or timed-out render answers 502.
+
+### Checklist export
+
+The composer and lexical service apply `packages/lexical-core/email-checklists.ts`
+to email HTML after Lexical export. Each check item carries a visible ☑ or ☐
+inside a `span[data-email-checkbox]`; check lists suppress their ordinary bullets.
+The authored sanitizer preserves this marker and the lowercased checklist-type attribute, and `setEditorStateFromHtml`
+restores `aria-checked` from it and removes the span before node import.
+Editable quoted replies apply the same restoration before importing their body. This
+keeps draft reopen and review-card reload idempotent without changing clipboard
+or editor rendering.
+
+Both paths include the same glyphs in their plain-text output. The web composer
+includes every top-level body block: checklists after introductory or empty
+paragraphs, and paragraph runs after headings, are no longer omitted. The lexical
+service adds glyphs to its disposable editor only after HTML export, then reads
+its text content.

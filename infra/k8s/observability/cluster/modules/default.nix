@@ -14,5 +14,9 @@
     ./cloudwatch-metrics
     ./sampler
     ./edge.nix
+    # Its own application in the `forgejo` namespace.
+    ./forgejo.nix
+    # Forgejo Actions runners: KEDA, the cluster autoscaler and the runners.
+    ./forgejo-runners
   ];
 }

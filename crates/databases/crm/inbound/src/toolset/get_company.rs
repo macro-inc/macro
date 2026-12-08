@@ -35,6 +35,8 @@ pub struct CompanyContactItem {
     pub name: Option<String>,
     /// The contact's LinkedIn profile link, when one was set.
     pub linkedin_url: Option<String>,
+    /// The contact's phone numbers in E.164.
+    pub phones: Vec<String>,
     /// Most recent known interaction with this contact.
     pub last_interaction: DateTime<Utc>,
 }
@@ -46,6 +48,7 @@ impl From<CrmContact> for CompanyContactItem {
             email: contact.email,
             name: contact.name,
             linkedin_url: contact.linkedin_url,
+            phones: contact.phones,
             last_interaction: contact.last_interaction,
         }
     }
@@ -92,6 +95,10 @@ pub struct GetCompanyResponse {
     pub name: Option<String>,
     /// Short company description, when resolved.
     pub description: Option<String>,
+    /// Effective company logo URL.
+    pub icon_url: Option<String>,
+    /// Custom static image id, absent for an automatic logo.
+    pub custom_logo_file_id: Option<Uuid>,
     /// The company's email domains, primary domain first.
     pub domains: Vec<String>,
     /// Whether the company is hidden from the team's CRM listings.
@@ -189,6 +196,8 @@ where
             id: record.company.id,
             name,
             description: record.description,
+            icon_url: record.icon_url,
+            custom_logo_file_id: record.custom_logo_file_id,
             domains: record
                 .company
                 .domains

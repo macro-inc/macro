@@ -742,6 +742,10 @@ type CompleteMutationRoot {
 	"""
 	renameCrmCompany(input: RenameCrmCompanyInput!): CrmCompanyEditPayload!
 	"""
+	Set or reset a CRM company's custom logo.
+	"""
+	setCrmCompanyLogo(input: SetCrmCompanyLogoInput!): CrmCompanyEditPayload!
+	"""
 	Add or remove a website domain from a CRM company.
 	"""
 	editCrmCompanyDomain(input: EditCrmCompanyDomainInput!): CrmCompanyEditPayload!
@@ -6486,6 +6490,11 @@ enum GraphqlEmailSyncStatus {
 	Synchronization is disabled.
 	"""
 	INACTIVE
+	"""
+	The inbox was disconnected and its data is being deleted in the
+	background; it leaves the list once that finishes.
+	"""
+	REMOVING
 }
 
 """
@@ -8418,7 +8427,7 @@ type GraphqlNewNotification {
 """
 Typed GraphQL union containing every supported notification event payload.
 """
-union GraphqlNotifEvent = GraphqlExternalChatMessageMetadata | GraphqlEntityAccessGrantedMetadata | GraphqlEntityAccessRequestedMetadata | GraphqlChannelMentionMetadata | GraphqlDocumentMentionMetadata | GraphqlMentionedInDocumentCommentMetadata | GraphqlRepliedToDocumentCommentThreadMetadata | GraphqlCommentedOnDocumentMetadata | GraphqlInitiativeDiscussionMetadata | GraphqlCrmDiscussionMetadata | GraphqlChannelInviteMetadata | GraphqlChannelMessageSendMetadata | GraphqlChannelMessageReactionMetadata | GraphqlChannelReplyMetadata | GraphqlCallStartedMetadata | GraphqlNewEmailMetadata | GraphqlInboxReauthRequiredMetadata | GraphqlCrmEmailSharingChangedMetadata | GraphqlInviteToTeamMetadata | GraphqlTaskAssignedMetadata | GraphqlReminderMetadata | GraphqlCalendarEventReminderMetadata | GraphqlAiResponseMetadata | GraphqlGithubPrStatusChangedMetadata | GraphqlGithubPrCheckRunMetadata | GraphqlGithubReviewRequestedMetadata | GraphqlGithubPrCommentMetadata | GraphqlGithubPrMentionMetadata | GraphqlGithubPrReviewMetadata | GraphqlAgentSessionSettledMetadata | GraphqlAgentSessionWaitingForInputMetadata | GraphqlAgentSessionMentionedMetadata | GraphqlCalendarEventJoinRequestMetadata | GraphqlPasswordAccessRequestedMetadata | GraphqlChannelAccessRequestedMetadata | GraphqlRoutineRunFinishedMetadata | GraphqlAgentSignInExpiryMetadata | GraphqlComputerSetupMetadata | GraphqlPingMetadata | GraphqlWhatsappGroupMessageMetadata | GraphqlRuntimeAccessRemovedMetadata
+union GraphqlNotifEvent = GraphqlExternalChatMessageMetadata | GraphqlEntityAccessGrantedMetadata | GraphqlEntityAccessRequestedMetadata | GraphqlChannelMentionMetadata | GraphqlDocumentMentionMetadata | GraphqlMentionedInDocumentCommentMetadata | GraphqlRepliedToDocumentCommentThreadMetadata | GraphqlCommentedOnDocumentMetadata | GraphqlInitiativeDiscussionMetadata | GraphqlCrmDiscussionMetadata | GraphqlChannelInviteMetadata | GraphqlChannelMessageSendMetadata | GraphqlChannelMessageReactionMetadata | GraphqlChannelReplyMetadata | GraphqlCallStartedMetadata | GraphqlNewEmailMetadata | GraphqlInboxReauthRequiredMetadata | GraphqlCrmEmailSharingChangedMetadata | GraphqlInviteToTeamMetadata | GraphqlTaskAssignedMetadata | GraphqlReminderMetadata | GraphqlCalendarEventReminderMetadata | GraphqlAiResponseMetadata | GraphqlGithubPrStatusChangedMetadata | GraphqlGithubPrCheckRunMetadata | GraphqlGithubReviewRequestedMetadata | GraphqlGithubPrCommentMetadata | GraphqlGithubPrMentionMetadata | GraphqlGithubPrReviewMetadata | GraphqlAgentSessionSettledMetadata | GraphqlAgentSessionWaitingForInputMetadata | GraphqlAgentSessionMentionedMetadata | GraphqlCalendarEventJoinRequestMetadata | GraphqlPasswordAccessRequestedMetadata | GraphqlChannelAccessRequestedMetadata | GraphqlRoutineRunFinishedMetadata | GraphqlAgentSignInExpiryMetadata | GraphqlComputerSetupMetadata | GraphqlPingMetadata | GraphqlWhatsappGroupMessageMetadata | GraphqlRuntimeAccessRemovedMetadata | GraphqlTeamMemberJoinedMetadata
 
 """
 A notification associated with a shared entity, including entities outside Soup.
@@ -11075,6 +11084,14 @@ type GraphqlSoupCrmCompany implements GraphqlSoupEntity {
 	"""
 	description: String
 	"""
+	Effective logo URL: the custom static image, or the primary domain's resolved logo.
+	"""
+	iconUrl: String
+	"""
+	Custom static image id; absent when using the automatic domain logo.
+	"""
+	customLogoFileId: ID
+	"""
 	Whether email sync is enabled for this company.
 	"""
 	emailSync: Boolean!
@@ -11478,6 +11495,11 @@ type GraphqlSoupDocument implements GraphqlSoupEntity {
 	One hop of authorized dependent states; ordinary documents return no states.
 	"""
 	dependentTasks: [GraphqlTaskDependencyState!]!
+	"""
+	States of the prerequisites in `taskDependencies.visibleBlockerIds`,
+	each authorized as its own state; ordinary documents return no states.
+	"""
+	blockerTasks: [GraphqlTaskDependencyState!]!
 	"""
 	User-visible display name.
 	"""
@@ -13253,6 +13275,32 @@ type GraphqlTaskSubType {
 }
 
 """
+Metadata for a new member joining the recipient's team.
+"""
+type GraphqlTeamMemberJoinedMetadata {
+	"""
+	The team the member joined.
+	"""
+	teamId: ID!
+	"""
+	The team's display name.
+	"""
+	teamName: String!
+	"""
+	The new member's Macro user identifier.
+	"""
+	memberId: ID!
+	"""
+	The new member's display name, when available.
+	"""
+	memberName: String
+	"""
+	How the member joined.
+	"""
+	joinMethod: TeamMemberJoinMethod!
+}
+
+"""
 Team role resolved for the current viewer.
 """
 enum GraphqlTeamRole {
@@ -14846,6 +14894,10 @@ enum NotificationInboxRowType {
 	action, such as a merge of companies they named.
 	"""
 	CRM_EMAIL_SHARING_CHANGED
+	"""
+	A new member joined the viewer's team.
+	"""
+	TEAM_MEMBER_JOINED
 }
 
 """
@@ -15989,6 +16041,20 @@ input SetCalendarColorInput {
 }
 
 """
+Set a custom image, or reset to automatic when fileId is null.
+"""
+input SetCrmCompanyLogoInput {
+	"""
+	The company whose logo changes.
+	"""
+	companyId: ID!
+	"""
+	A completed caller-owned static image upload, or null for automatic.
+	"""
+	fileId: ID
+}
+
+"""
 Input for archive-based Done and its inverse. No client label lookup is needed.
 """
 input SetEmailThreadArchivedInput {
@@ -16739,6 +16805,28 @@ enum TeamAgentMailboxSetupState {
 	The last attempt failed; it is tried again at `retryAt`.
 	"""
 	FAILED
+}
+
+"""
+How a new member joined a team.
+"""
+enum TeamMemberJoinMethod {
+	"""
+	The member accepted a direct invitation.
+	"""
+	INVITE_ACCEPTED
+	"""
+	The member joined through a matching email domain.
+	"""
+	DOMAIN_AUTO_JOIN
+	"""
+	The member used an invite link.
+	"""
+	INVITE_LINK
+	"""
+	A team agent joined.
+	"""
+	TEAM_AGENT
 }
 
 """

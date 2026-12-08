@@ -130,6 +130,10 @@ struct PdfiumLib;
 #[cfg(feature = "processing")]
 const CONSUMER_RESTART_DELAY: Duration = Duration::from_secs(5);
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+/// Upper bound on Tokio runtime teardown after workers, consumers, publishes,
+/// and telemetry have already drained, so an abandoned blocking parse
+/// (PDF/design) cannot delay process exit past ECS's `stopTimeout`.
+pub(crate) const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[cfg(feature = "processing")]
 async fn supervise_event_consumer<L: Lane>(
@@ -197,8 +201,17 @@ async fn supervise_event_consumer<L: Lane>(
     );
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .context("building tokio runtime")?;
+    let result = runtime.block_on(run());
+    runtime.shutdown_timeout(RUNTIME_SHUTDOWN_TIMEOUT);
+    result
+}
+
+async fn run() -> anyhow::Result<()> {
     let telemetry = MacroEntrypoint::default().init();
 
     // Parse our configuration from the environment.
@@ -236,8 +249,9 @@ async fn main() -> anyhow::Result<()> {
 
     let aws_config = macro_aws_config::get_macro_aws_config().await;
     let search_event_queue = macro_queues::SearchEventQueue::new();
-    let sqs_client = sqs_client::SQS::new(aws_sdk_sqs::Client::new(&aws_config))
-        .search_event_queue(&search_event_queue);
+    let raw_sqs_client = aws_sdk_sqs::Client::new(&aws_config);
+    let sqs_client =
+        sqs_client::SQS::new(raw_sqs_client.clone()).search_event_queue(&search_event_queue);
 
     let s3_client = Arc::new(s3_client::S3::new(macro_aws_config::s3_client().await));
 
@@ -387,9 +401,10 @@ async fn main() -> anyhow::Result<()> {
             config.internal_api_key.to_string(),
         )?);
 
+        let search_event_queue_url = search_event_queue.to_string();
         let worker = sqs_worker::SQSWorker::new(
-            aws_sdk_sqs::Client::new(&aws_config),
-            search_event_queue.to_string(),
+            raw_sqs_client.clone(),
+            search_event_queue_url.clone(),
             config.queue_max_messages,
             config.queue_wait_time_seconds,
         );
@@ -417,6 +432,8 @@ async fn main() -> anyhow::Result<()> {
             db: db.clone(),
             email_indexer: email_indexer.clone(),
             worker: Arc::new(worker.clone()),
+            sqs_client: raw_sqs_client,
+            search_event_queue_url,
             document_storage_bucket: config.document_storage_bucket.to_string(),
             s3_client: s3_client.clone(),
             opensearch_client: opensearch_client.clone(),

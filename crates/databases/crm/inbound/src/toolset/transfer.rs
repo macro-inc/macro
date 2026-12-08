@@ -153,6 +153,8 @@ pub struct ToolPipelineImport {
     pub invalid: Vec<ToolSkippedRecord>,
     /// Rows without a domain or email.
     pub skipped_rows: usize,
+    /// Phone cells containing a refused number; their rows were retained.
+    pub invalid_cells: usize,
     /// Pipeline fields the CSV filled.
     pub filled_fields: Vec<String>,
     /// CSV columns that match no field the import can fill.
@@ -174,6 +176,7 @@ impl From<&PipelineImportOutcome> for ToolPipelineImport {
             invalid_count: outcome.invalid.len(),
             invalid: listed(&outcome.invalid),
             skipped_rows: outcome.skipped_rows,
+            invalid_cells: outcome.invalid_cells,
             filled_fields: outcome.filled_fields.clone(),
             ignored_columns: outcome.ignored_columns.clone(),
             added_options: outcome
@@ -194,6 +197,12 @@ fn pipeline_summary(outcome: &PipelineImportOutcome) -> String {
         "Added {} entries to \"{}\".",
         outcome.added, outcome.pipeline_name
     )];
+    if outcome.invalid_cells > 0 {
+        parts.push(format!(
+            "{} phone cells contained invalid numbers; those numbers were left out.",
+            outcome.invalid_cells
+        ));
+    }
     if outcome.already_present > 0 {
         parts.push(format!(
             "{} rows were already in the pipeline, so not added again.",

@@ -10,7 +10,7 @@ import { propertyPillClasses } from '@property/extractors/property-pill-classes'
 import { badgeTriggerClasses, cn, Dialog, Dropdown, HoverCard } from '@ui';
 import { type Component, createSignal, For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import type { ContactEmailChange } from '../core/contact';
+import { type ContactEmailChange, orderPrimaryFirst } from '../core/contact';
 import {
   type ChangeContactEmail,
   ContactEmailEditor,
@@ -40,6 +40,12 @@ export function ValueEditor(props: {
   title: string;
   /** The desktop popover's width, when its content needs a fixed one. */
   popoverClass?: string;
+  /** A portaled child surface (e.g. a nested picker) that belongs to this editor. */
+  additionalContentRef?: () => HTMLElement | undefined;
+  /** Return `true` when a nested popup handled Escape and the editor should stay open. */
+  onEscape?: () => boolean;
+  /** Optional `tabIndex` override for the desktop menu wrapper element. */
+  contentTabIndex?: number;
   anchor(): DOMRect | undefined;
   trigger: JSX.Element;
   children: JSX.Element;
@@ -59,6 +65,9 @@ export function ValueEditor(props: {
           <Show when={props.open}>
             <EditorPopover
               class={props.popoverClass}
+              additionalContentRef={props.additionalContentRef}
+              onEscape={props.onEscape}
+              contentTabIndex={props.contentTabIndex}
               onClose={() => props.onOpenChange(false)}
             >
               {props.children}
@@ -72,9 +81,10 @@ export function ValueEditor(props: {
         <Dialog
           open
           onOpenChange={props.onOpenChange}
+          additionalContentRef={props.additionalContentRef}
           onEscapeKeyDown={(event) => {
             event.preventDefault();
-            props.onOpenChange(false);
+            if (!props.onEscape?.()) props.onOpenChange(false);
           }}
         >
           <Dialog.Title class="px-3 pt-3 text-base font-semibold">
@@ -88,14 +98,12 @@ export function ValueEditor(props: {
 }
 
 /**
- * Every value, the primary marked, for the header pill's hover card: a
+ * Every value, primary first, for the header pill's hover card: a
  * contact's addresses or a company's domains.
  */
 function RecordValueHoverList(props: {
   title: string;
   values: string[];
-  primary: string;
-  primaryLabel: string;
   private?: boolean;
 }) {
   return (
@@ -103,17 +111,10 @@ function RecordValueHoverList(props: {
       <span class="text-xs text-ink-muted">{props.title}</span>
       <For each={props.values}>
         {(value) => (
-          <span class="flex min-w-0 items-center gap-2">
-            <span
-              class={cn('min-w-0 truncate', props.private && 'ph-no-capture')}
-            >
-              {value}
-            </span>
-            <Show when={value === props.primary}>
-              <span class="shrink-0 text-xs text-ink-muted">
-                {props.primaryLabel}
-              </span>
-            </Show>
+          <span
+            class={cn('min-w-0 truncate', props.private && 'ph-no-capture')}
+          >
+            {value}
           </span>
         )}
       </For>
@@ -139,7 +140,6 @@ export function RecordValuePill<Kind extends string>(props: {
   /** The property's name on the empty pill, and over the hover list. */
   emptyLabel: string;
   listTitle: string;
-  primaryLabel: string;
   /** The pill's accessible name, given the primary and how many others. */
   label(primary: string, others: number): string;
   editorTitle: string;
@@ -150,9 +150,10 @@ export function RecordValuePill<Kind extends string>(props: {
   const [open, setOpen] = createSignal(false);
   const editing = createValueChange(props.change, props.errorMessage);
   let trigger: HTMLButtonElement | undefined;
-  const primary = () => props.primary ?? props.values[0] ?? '';
-  const others = () => Math.max(props.values.length - 1, 0);
-  const blank = () => props.values.length === 0;
+  const ordered = () => orderPrimaryFirst(props.values, props.primary);
+  const primary = () => props.primary ?? ordered()[0] ?? '';
+  const others = () => Math.max(ordered().length - 1, 0);
+  const blank = () => ordered().length === 0;
   const editable = () => props.editable || blank();
   const capture = () => (props.private ? 'ph-no-capture' : undefined);
   // A change still saving keeps the editor open, so its outcome shows.
@@ -176,9 +177,7 @@ export function RecordValuePill<Kind extends string>(props: {
   const hoverList = () => (
     <RecordValueHoverList
       title={props.listTitle}
-      values={props.values}
-      primary={primary()}
-      primaryLabel={props.primaryLabel}
+      values={ordered()}
       private={props.private}
     />
   );
@@ -411,7 +410,6 @@ export function ContactEmailPill(props: ContactEmailProps) {
       private
       emptyLabel={t('crm.email')}
       listTitle={t('crm.email')}
-      primaryLabel={t('crm.primaryEmail')}
       label={(primary, others) => {
         if (props.emails.length === 0) return t('crm.addEmail');
         if (others === 0) return t('crm.contactEmailLabel', { email: primary });
@@ -431,10 +429,11 @@ export function ContactEmailPill(props: ContactEmailProps) {
  * focus on the address; Remove moves it to Add email.
  */
 export function ContactEmailList(props: ContactEmailProps) {
+  const emails = () => orderPrimaryFirst(props.emails, props.primary);
   return (
     <RecordValueList
-      values={props.emails}
-      canAdd={props.manageable || props.emails.length === 0}
+      values={emails()}
+      canAdd={props.manageable || emails().length === 0}
       label={t('crm.email')}
       addLabel={t('crm.addEmail')}
       editorTitle={t('crm.email')}

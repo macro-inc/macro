@@ -193,7 +193,11 @@ export function PrPageView(props: PrPageViewProps) {
                   {(current) => (
                     <>
                       <PrDescription page={current()} />
-                      <PrTimeline page={current()} onFile={openFile} />
+                      <PrTimeline
+                        page={current()}
+                        onFile={openFile}
+                        scroller={scroller()}
+                      />
                       <PrCommentForm />
                       <PrMergeBox page={current()} />
                     </>

@@ -21,6 +21,9 @@ async fn crm_edit_mutations_require_an_authenticated_actor() {
     let source = "71825bff-4ec8-4334-84a6-0bdf9fbc6b34";
     for field in [
         format!(
+            r#"setCrmCompanyLogo(input: {{companyId: "{company}", fileId: null}}) {{ companyId }}"#
+        ),
+        format!(
             r#"renameCrmCompany(input: {{companyId: "{company}", name: "New"}}) {{ companyId }}"#
         ),
         format!(
@@ -151,7 +154,7 @@ impl PipelineService for RecordingPipelines {
     ) -> Result<StorageRows, PipelineError> {
         unimplemented!()
     }
-    async fn read_import_rows(
+    async fn read_stored_rows(
         &self,
         _: EntityAccessReceipt<ViewAccessLevel>,
         _: &[RowId],
@@ -244,6 +247,8 @@ fn soup_crm_company(id: Uuid) -> SoupItem<()> {
         team_id: Uuid::from_u128(7),
         name: Some("Acme".to_string()),
         description: Some("Builds anvils.".to_string()),
+        icon_url: Some("https://example.com/logo.png".to_string()),
+        custom_logo_file_id: None,
         email_sync: true,
         hidden: false,
         created_at: Default::default(),
@@ -271,7 +276,7 @@ async fn a_soup_crm_company_resolves_its_pipeline_entries() {
                     &format!(
                         r#"{{ user {{ soup(input: {{ initial: {{ filters: {{ crmCompanyFilter: {{ literal: {{ id: "{id}" }} }} }} }} }}) {{
                             items {{ ... on GraphqlSoupCrmCompany {{
-                                __typename id name description
+                                __typename id name description iconUrl
                                 pipelineEntries {{ id cells {{ column {{ name }} }} }}
                             }} }}
                         }} }} }}"#
@@ -290,6 +295,7 @@ async fn a_soup_crm_company_resolves_its_pipeline_entries() {
     assert_eq!(company["__typename"], "GraphqlSoupCrmCompany");
     assert_eq!(company["id"], id.to_string());
     assert_eq!(company["description"], "Builds anvils.");
+    assert_eq!(company["iconUrl"], "https://example.com/logo.png");
     assert_eq!(company["pipelineEntries"], serde_json::json!([]));
     assert_eq!(
         *pipelines.asked.lock().unwrap(),

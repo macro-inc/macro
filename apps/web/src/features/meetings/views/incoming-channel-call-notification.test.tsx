@@ -26,12 +26,13 @@ it('names the caller and the channel they are calling in', () => {
   render(() => (
     <IncomingChannelCallNotification
       call={ringingCall({ kind: 'channel', name: 'design' })}
+      onOpen={vi.fn()}
       onJoin={vi.fn()}
       onDecline={vi.fn()}
     />
   ));
 
-  expect(screen.getByRole('heading', { name: 'Ada Lovelace' })).toBeTruthy();
+  expect(screen.getByText('Ada Lovelace')).toBeTruthy();
   expect(screen.getByText('Calling you in #design')).toBeTruthy();
 });
 
@@ -39,6 +40,7 @@ it('says a direct message call is calling you', () => {
   render(() => (
     <IncomingChannelCallNotification
       call={ringingCall({ kind: 'direct' })}
+      onOpen={vi.fn()}
       onJoin={vi.fn()}
       onDecline={vi.fn()}
     />
@@ -53,6 +55,7 @@ it('joins or declines only the action pressed', async () => {
   render(() => (
     <IncomingChannelCallNotification
       call={ringingCall({ kind: 'direct' })}
+      onOpen={vi.fn()}
       onJoin={onJoin}
       onDecline={onDecline}
     />
@@ -69,4 +72,25 @@ it('joins or declines only the action pressed', async () => {
   );
   expect(onDecline).toHaveBeenCalledOnce();
   expect(onJoin).toHaveBeenCalledOnce();
+});
+
+it('opens the channel without answering the call', async () => {
+  const onOpen = vi.fn();
+  const onJoin = vi.fn();
+  const onDecline = vi.fn();
+  render(() => (
+    <IncomingChannelCallNotification
+      call={ringingCall({ kind: 'channel', name: 'design' })}
+      onOpen={onOpen}
+      onJoin={onJoin}
+      onDecline={onDecline}
+    />
+  ));
+
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Open #design without answering' })
+  );
+  expect(onOpen).toHaveBeenCalledOnce();
+  expect(onJoin).not.toHaveBeenCalled();
+  expect(onDecline).not.toHaveBeenCalled();
 });

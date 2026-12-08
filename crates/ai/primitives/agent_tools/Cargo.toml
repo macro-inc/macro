@@ -141,7 +141,7 @@ contacts_core = {workspace = true}
 contacts_outbound = {workspace = true}
 crm_core = {workspace = true, features = ["call_link"], default-features = true}
 crm_inbound = {workspace = true, features = ["ai_tools", "call_link", "merge"], default-features = true}
-crm_outbound = {workspace = true, features = ["ai_tools", "call_link", "lookup", "merge"], default-features = true}
+crm_outbound = {workspace = true, features = ["logo_images", "ai_tools", "call_link", "lookup", "merge"], default-features = true}
 database_sql_runner_core = {workspace = true, features = ["ai_tools"], default-features = false}
 database_sql_runner_inbound = {workspace = true, features = ["ai_tools"], default-features = false}
 email_core = {workspace = true, features = ["ai_schema", "ai_tools"], default-features = false}
@@ -203,6 +203,8 @@ documents_inbound = {workspace = true, features = ["ai_tools", "attachment", "sc
 documents_outbound = {workspace = true, features = ["ai_tools", "attachment", "schema", "document_create", "document_create_adapters", "markdown_init", "purge", "service"], default-features = true}
 
 [dev-dependencies]
+connectors_outbound = { workspace = true, features = ["test-fakes"] }
+harnesses_core = { workspace = true, features = ["test-utils"] }
 wiremock = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 macro_db_migrator = { workspace = true }

@@ -362,6 +362,11 @@ Deleting a task from its own page leaves it the way Back does: to the list it
 replaced, or whatever its split showed before it. When nothing came before it,
 its split closes if others are open, and a lone split shows the task list.
 Neither the app's nor the browser's Back and Forward reopen it in any split.
+Standalone task pages on phones keep their existing return destination: the most
+recent list, or Home when none precedes the task, with the same history cleanup.
+Phone links from Tasks, My week, and Team replace their redirect entry, so Back
+leaves the task without redirecting to it again. Deleting its row from another
+split closes an otherwise empty task pane; history and reload do not reopen it.
 
 Status and Priority values use 12px icons beneath the opened task's title on
 desktop, 16px on touch, and 16px in the Properties side panel.
@@ -1923,8 +1928,12 @@ confirmation closes when the whole batch succeeds. After a partial failure it
 reports how many items were deleted and keeps only failed items in the dialog for
 retry; successful items must not be submitted again. Confirmed deletions are
 removed from split histories once pending navigation settles, even if the dialog
-is then canceled. App Back and browser Back/Forward skip deleted tasks, including
-tasks opened beside the Tasks list or inside a project; this survives reload.
+is then canceled. When a directly opened task in Tasks, My week, Team, or a project has no
+earlier entry, deleting it from its header or a row in another split closes its
+split if another is open, otherwise replaces it with its owning list.
+App Back and browser Back/Forward skip deleted tasks, including
+tasks opened beside the Tasks list, inside a project, or from My week or Team;
+this survives reload.
 Cancel clears stale selection and focuses a surviving failed item or a live
 neighbor; it does not undo successful deletions or run deferred email deletions.
 After a partial deletion is retried successfully, focus uses a surviving neighbor

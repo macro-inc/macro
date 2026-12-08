@@ -455,3 +455,103 @@ it('rejects a late transition reply after a newer owner event', async () => {
   await rejected;
   expect(host.authority!.snapshot()).toEqual(state);
 });
+
+it('announces a pushed denial as a storage reset while preserving queued writes', async () => {
+  await host.authority!.current();
+  await host.authority!.transition(state.generation, 'team:allowed');
+  const changed = vi.fn();
+  host.onCacheGenerationChanged(changed);
+
+  state = {
+    ...state,
+    generation: crypto.randomUUID(),
+    policy: 'team:denied',
+  };
+  const push = listeners.get('graphql-cache://authority-changed')!;
+  push({ payload: state });
+  // The native plugin also publishes a revision, without an account reset.
+  listeners.get('graphql-cache://cache-changed')!({
+    payload: { revision: '1', reset: false },
+  });
+  await host.authority!.current();
+  expect(changed).toHaveBeenCalledExactlyOnceWith({
+    storage: 'reset',
+    queue: 'preserved',
+  });
+
+  push({ payload: state });
+  await host.authority!.current();
+  state = {
+    ...state,
+    generation: crypto.randomUUID(),
+    policy: 'team:allowed',
+  };
+  push({ payload: state });
+  await host.authority!.current();
+  expect(changed).toHaveBeenCalledTimes(1);
+
+  listeners.get('graphql-cache://cache-changed')!({
+    payload: { revision: '2', reset: true },
+  });
+  expect(changed.mock.calls).toEqual([
+    [{ storage: 'reset', queue: 'preserved' }],
+    [{ storage: 'reset', queue: 'reset' }],
+  ]);
+});
+
+it('announces a denial once when its push arrives before the transition reply', async () => {
+  await host.authority!.current();
+  await host.authority!.transition(state.generation, 'team:allowed');
+  const changed = vi.fn();
+  host.onCacheGenerationChanged(changed);
+  const invokeCurrent = invoke.getMockImplementation()!;
+  const completed = Promise.withResolvers<AuthorityTransition>();
+  const release = Promise.withResolvers<void>();
+  invoke.mockImplementation(async (command, args) => {
+    const result = await invokeCurrent(command, args);
+    if (command === 'graphql_cache_transition_authority') {
+      completed.resolve(result);
+      await release.promise;
+    }
+    return result;
+  });
+
+  const pending = host.authority!.transition(state.generation, 'team:denied');
+  const result = await completed.promise;
+  listeners.get('graphql-cache://authority-changed')!({
+    payload: result.authority,
+  });
+  // Capture the notification before the reply can provide a fallback.
+  const beforeReply = [...changed.mock.calls];
+  release.resolve();
+  await expect(pending).resolves.toEqual(result);
+  expect(beforeReply).toEqual([[{ storage: 'reset', queue: 'preserved' }]]);
+  expect(changed).toHaveBeenCalledExactlyOnceWith({
+    storage: 'reset',
+    queue: 'preserved',
+  });
+});
+
+it('does not infer an additional clear from a denial without a prior snapshot', async () => {
+  await host.authority!.current();
+  await host.authority!.transition(state.generation, 'team:allowed');
+  const changed = vi.fn();
+  host.onCacheGenerationChanged(changed);
+  listeners.get('graphql-cache://cache-changed')!({
+    payload: { revision: '1', reset: true },
+  });
+  expect(host.authority!.snapshot()).toBeUndefined();
+
+  state = {
+    ...state,
+    generation: crypto.randomUUID(),
+    policy: 'team:denied',
+  };
+  listeners.get('graphql-cache://authority-changed')!({ payload: state });
+  await host.authority!.current();
+  expect(host.authority!.snapshot()).toEqual(state);
+  expect(changed).toHaveBeenCalledExactlyOnceWith({
+    storage: 'reset',
+    queue: 'reset',
+  });
+});

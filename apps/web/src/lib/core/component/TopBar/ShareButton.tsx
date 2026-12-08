@@ -106,7 +106,6 @@ import {
   Button,
   ButtonGroup,
   CopyButton,
-  cn,
   Dropdown,
   type ManagedDialogProps,
   Panel,
@@ -158,6 +157,7 @@ import {
 } from './linkShare';
 import { ShareDialogFrame, ShareDialogTitle } from './ShareDialogFrame';
 import { getShareDrawerRecipientInput } from './ShareDrawer';
+import { ShareStatusBadge } from './ShareStatusBadge';
 
 false && clickOutside;
 
@@ -552,20 +552,11 @@ function LinkSharingControls(props: LinkSharingControlsProps) {
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2">
               <span class="font-medium">{scopeCopy().title}</span>
-              <Tooltip label={shareStatus().tooltip}>
-                <div
-                  class={cn(
-                    'flex items-center justify-center rounded-xl border px-2 py-0.5',
-                    shareStatus().label === 'Just me'
-                      ? 'border-edge-muted bg-edge-muted text-ink-extra-muted'
-                      : 'border-accent/30 bg-accent/10 text-accent'
-                  )}
-                >
-                  <span class="text-xs font-medium whitespace-nowrap">
-                    {shareStatus().label}
-                  </span>
-                </div>
-              </Tooltip>
+              <ShareStatusBadge
+                label={shareStatus().label}
+                tooltip={shareStatus().tooltip}
+                private={shareStatus().label === 'Just me'}
+              />
             </div>
             <Tabs
               touch="segmented"

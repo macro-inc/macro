@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import {
   inputCanIncludeCrm,
   inputCanIncludeCrmContacts,
-  inputReadsCompanyEmail,
   inputReadsContributionEmail,
   inputReadsCrmEmail,
 } from './list-refresh';
@@ -24,11 +23,8 @@ const recorded: { readers: Record<string, number[]> } = readJson(
   'input-readers.goldens.json'
 );
 
-const DOMAINS = ['example.com', 'Example.org'];
-
 /** The CRM readers writes use to pick which mounted lists to read again. */
 const READERS: Record<string, (input: unknown) => boolean> = {
-  companyEmail: (input) => inputReadsCompanyEmail(input, DOMAINS),
   contributionEmail: inputReadsContributionEmail,
   crm: inputCanIncludeCrm,
   crmContacts: inputCanIncludeCrmContacts,

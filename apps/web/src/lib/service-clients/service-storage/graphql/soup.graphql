@@ -111,6 +111,7 @@ query MailAccounts {
 		id
 		emailLinks {
 			...MailAccountFields
+			syncStatus
 			sendAs { emailAddress displayName }
 		}
 	}
@@ -431,6 +432,8 @@ fragment SoupItemPatchFields on GraphqlSoupEntity {
 	... on GraphqlSoupCrmCompany {
 		crmTeamId: teamId
 		crmCompanyName: name
+		iconUrl
+		customLogoFileId
 		description
 		emailSync
 		hidden
@@ -775,6 +778,13 @@ fragment SoupNotificationNavigationMetadataFields on GraphqlNotifEvent {
 	}
 	... on GraphqlInboxReauthRequiredMetadata {
 		inboxReauthRequiredEmailAddress: emailAddress
+	}
+	... on GraphqlTeamMemberJoinedMetadata {
+		teamMemberJoinedTeamId: teamId
+		teamMemberJoinedTeamName: teamName
+		teamMemberJoinedMemberId: memberId
+		teamMemberJoinedMemberName: memberName
+		teamMemberJoinedJoinMethod: joinMethod
 	}
 	... on GraphqlCrmEmailSharingChangedMetadata {
 		crmEmailSharingChangedTeamId: teamId

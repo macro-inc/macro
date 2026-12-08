@@ -61,11 +61,13 @@ fn a_message_is_handled_once_it_is_deleted() {
     })
     .to_string();
     recorder.queue_call("ReceiveMessage", receive.as_bytes(), received.as_bytes());
+    assert_eq!(recorder.handled_queue_messages(queue), 0);
     let delete = json!({ "QueueUrl": queue, "ReceiptHandle": "first" }).to_string();
     recorder.queue_call("DeleteMessage", delete.as_bytes(), b"{}");
     // A second delete of the same receipt is not a second message.
     recorder.queue_call("DeleteMessage", delete.as_bytes(), b"{}");
 
+    assert_eq!(recorder.handled_queue_messages(queue), 1);
     let seen = recorder.seen();
     let shape = json!({ "operation": "archive" }).to_string();
     assert_eq!(

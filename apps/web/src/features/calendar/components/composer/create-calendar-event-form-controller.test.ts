@@ -2,7 +2,10 @@ import { TZDateMini } from '@date-fns/tz';
 import { format } from 'date-fns';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
-import { organizerKeptGuests } from '../../core/composer-guests';
+import {
+  organizerKeptGuests,
+  shownComposerGuests,
+} from '../../core/composer-guests';
 import { createComposerOptionalFields } from '../../primitives/create-composer-optional-fields';
 import {
   type CreateCalendarEventFormControllerOptions,
@@ -1012,5 +1015,92 @@ describe('composer guest picker selection', () => {
     expect(picker.pickable).toEqual([attendee]);
     picker.change([]);
     expect(saved).toEqual([organizer]);
+  });
+});
+
+describe('the guests the composer lists', () => {
+  const attendee = (
+    email: string,
+    flags: { isOrganizer?: boolean; isSelf?: boolean } = {}
+  ) => ({
+    email,
+    isOptional: false,
+    isOrganizer: flags.isOrganizer ?? false,
+    isSelf: flags.isSelf ?? false,
+    responseStatus: 'accepted' as const,
+  });
+  const emails = (guests: SelectedEventEditorGuest[]) =>
+    guests.map((item) => item.data.email);
+
+  it('lists the viewer invited by someone else, as the only guest', () => {
+    const attendees = [
+      attendee('host@example.com', { isOrganizer: true }),
+      attendee('me@example.com', { isSelf: true }),
+    ];
+    // The editable list leaves out the viewer: only the organizer is chosen.
+    const chosen = [guest('host@example.com')];
+    const shown = shownComposerGuests(chosen, chosen, attendees, []);
+    expect(emails(shown)).toEqual(['host@example.com', 'me@example.com']);
+  });
+
+  it('lists the viewer beside another guest', () => {
+    const attendees = [
+      attendee('host@example.com', { isOrganizer: true }),
+      attendee('me@example.com', { isSelf: true }),
+      attendee('person@example.com'),
+    ];
+    const chosen = [guest('host@example.com'), guest('person@example.com')];
+    const shown = shownComposerGuests(chosen, chosen, attendees, []);
+    expect(emails(shown)).toEqual([
+      'host@example.com',
+      'person@example.com',
+      'me@example.com',
+    ]);
+  });
+
+  it('adds no one when the viewer is already chosen or organizes', () => {
+    const chosen = [guest('host@example.com'), guest('ME@example.com')];
+    expect(
+      shownComposerGuests(
+        chosen,
+        chosen,
+        [
+          attendee('host@example.com', { isOrganizer: true }),
+          attendee('me@example.com', { isSelf: true }),
+        ],
+        []
+      )
+    ).toBe(chosen);
+    const organized = [guest('me@example.com'), guest('person@example.com')];
+    expect(
+      shownComposerGuests(
+        organized,
+        organized,
+        [
+          attendee('me@example.com', { isOrganizer: true, isSelf: true }),
+          attendee('person@example.com'),
+        ],
+        []
+      )
+    ).toBe(organized);
+  });
+
+  it('keeps a viewer removed from the guests they started among', () => {
+    // A meeting their writable secondary calendar organizes lists the viewer
+    // as a guest they may remove.
+    const attendees = [
+      attendee('team@group.example.com', { isOrganizer: true }),
+      attendee('me@example.com', { isSelf: true }),
+      attendee('person@example.com'),
+    ];
+    const started = [
+      guest('team@group.example.com'),
+      guest('me@example.com'),
+      guest('person@example.com'),
+    ];
+    const removed = [started[0], started[2]];
+    expect(
+      emails(shownComposerGuests(removed, started, attendees, []))
+    ).toEqual(['team@group.example.com', 'person@example.com']);
   });
 });

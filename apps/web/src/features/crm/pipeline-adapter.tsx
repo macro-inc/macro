@@ -1,4 +1,3 @@
-import { usePreference } from '@app/preferences/use-preference';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { getPermissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
@@ -43,14 +42,10 @@ import type { DatabaseEntityType } from '../database/core/column-inference';
 import type { DatabaseCellValue } from '../database/core/database-view';
 import { newViewNeedsColumn } from '../database/core/view-creation';
 import type { ViewChange } from '../database/core/view-state';
+import { boardLayout, timelineLayout } from '../database/core/views';
 import {
-  allRecordsView,
-  boardLayout,
-  timelineLayout,
-} from '../database/core/views';
-import {
+  createViewFailureNotifier,
   type DatabaseOpFailure,
-  databaseOpMessage,
 } from '../database/core/write-failure';
 import type { BoardPositions } from '../database/views/database-board-view';
 import { DatabaseRecords } from '../database/views/database-records';
@@ -60,6 +55,7 @@ import { StageRequirementsDialog } from './components/stage-requirements-dialog'
 import { isTrackedPipeline, type Pipeline } from './core/pipeline';
 import { PipelineAddEntry } from './pipeline-add-entry';
 import { PipelineRecordMentionValue } from './pipeline-record-mention';
+import { usePipelineViewState } from './pipeline-view-state';
 import { createPipelineApi } from './queries/pipeline-data';
 import {
   createPipelineViews,
@@ -124,9 +120,6 @@ export function PipelineDatabaseEditor(props: {
   );
 }
 
-const viewFailure = (failure: DatabaseOpFailure) =>
-  toast.failure(databaseOpMessage(failure, 'this view'));
-
 function PipelineRecords(props: {
   pipeline: Pipeline;
   actions?: JSX.Element;
@@ -139,29 +132,26 @@ function PipelineRecords(props: {
   const openProjectMention = createDatabaseProjectNavigation();
   const tableQuery = usePipelineTableQuery(deps, props.pipeline);
   const views = createPipelineViews(deps, props.pipeline);
+  const reportViewFailure = createViewFailureNotifier((message, options) =>
+    toast.failure(message, options)
+  );
   const storedViews = () =>
     queryReadyGate(tableQuery) ? tableQuery.data.views : [];
-  const [selectedViewId, setSelectedViewId] = usePreference<string | undefined>(
-    `macro:pref:crm:pipeline-view:${props.pipeline.id}`,
-    {
-      default: undefined,
-    }
-  );
-  const selectedView = () =>
-    storedViews().find((view) => view.id === selectedViewId());
-  // All records is this viewer's own, like a database's.
-  const [allRecords, setAllRecords] = createSignal<DatabaseView>(
-    allRecordsView({
-      id: props.pipeline.tableId,
-      database_id: props.pipeline.databaseId,
-    })
-  );
-  const view = () => selectedView() ?? allRecords();
-  const changeView = (change: ViewChange) => {
-    const stored = selectedView();
-    if (stored) void views.update(stored, change).mapErr(viewFailure);
-    else setAllRecords((current) => ({ ...current, ...change }));
-  };
+  const { setSelectedViewId, selectedView, view, changeView } =
+    usePipelineViewState(
+      props.pipeline,
+      storedViews,
+      () =>
+        queryReadyGate(tableQuery)
+          ? tableQuery.data.columns.map((column) => column.column.id)
+          : undefined,
+      (stored, change) => {
+        fireAndForget(
+          views.update(stored, change).mapErr(reportViewFailure),
+          'crm'
+        );
+      }
+    );
   const positions = usePipelinePositionsQuery(deps, props.pipeline.id, () => {
     const stored = selectedView();
     return stored?.layout.kind === 'board' ? stored.id : undefined;
@@ -208,7 +198,7 @@ function PipelineRecords(props: {
     else if (entityType === 'CONTACT')
       props.onOpenRecord?.({ type: 'contact', id }, event);
   };
-  const api = createPipelineApi(storageServiceClient, props.pipeline);
+  const api = createPipelineApi(deps, props.pipeline);
   const [composing, setComposing] =
     createSignal<Record<string, DatabaseCellValue>>();
   return (
@@ -274,6 +264,7 @@ function PipelineRecords(props: {
                 onCompose={setComposing}
                 onSelectView={setSelectedViewId}
                 onChangeView={changeView}
+                onViewFailure={reportViewFailure}
                 actions={actions}
                 pipelineActions={props.actions}
               />
@@ -300,6 +291,7 @@ function PipelineToolbar(props: {
   onCompose: (values: Record<string, DatabaseCellValue> | undefined) => void;
   onSelectView: (id: string | undefined) => void;
   onChangeView: (change: ViewChange) => void;
+  onViewFailure: (failure: DatabaseOpFailure) => void;
   actions: DatabaseRecordsActions;
   pipelineActions?: JSX.Element;
 }) {
@@ -325,6 +317,8 @@ function PipelineToolbar(props: {
       canEdit={props.canEdit}
       onSelectView={props.onSelectView}
       onChangeView={props.onChangeView}
+      onViewFailure={props.onViewFailure}
+      restoreSelectionOnDeleteFailure
       onCreateView={(created) =>
         props.views.create(props.view, created, columns()).map((view) => {
           props.onSelectView(view.id);
@@ -367,10 +361,7 @@ function PipelineToolbar(props: {
           )
           .exhaustive()
       }
-      onDeleteView={(target) => {
-        if (props.selectedViewId === target.id) props.onSelectView(undefined);
-        return props.views.remove(target);
-      }}
+      onDeleteView={(target) => props.views.remove(target)}
       actions={
         <>
           <Show when={!tracked()}>

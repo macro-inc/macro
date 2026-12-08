@@ -11,12 +11,16 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = { workspace = true }
+base64 = { workspace = true }
+rand = { workspace = true }
+toml_edit = { workspace = true }
 serde_json = { workspace = true }
 # Local/dev orchestration. These deps reuse the workspace-pinned versions so
 # the orchestrator builds against the same crate graph as the services it
 # launches.
 aws-sdk-dynamodb = { workspace = true }
 aws-sdk-kms = { workspace = true }
+p256 = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 clap = { workspace = true }
@@ -57,12 +61,12 @@ xtask_ports = { workspace = true }
 # Local build telemetry, on by default (`local/telemetry.rs`); container health times.
 chrono = { workspace = true }
 xtask_local_telemetry = { workspace = true }
+tempfile = { workspace = true }
 
 [dev-dependencies]
 jsonwebtoken = { workspace = true }
 lazy-regex = { workspace = true }
 regex = { workspace = true }
-tempfile = { workspace = true }
 
 [features]
 # Local Kafka topic provisioning (`run-local` / `kafka-provision`). Off by

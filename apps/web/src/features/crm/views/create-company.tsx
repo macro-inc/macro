@@ -101,7 +101,8 @@ export function CreateCompanyModal(props: {
               }
             }}
           >
-            <EntityComposer.Root>
+            {/* In the dialog's depth-0 Panel: nested layers measure from a split's depth. */}
+            <EntityComposer.Root depth={1}>
               <EntityComposer.Header>
                 <Dialog.Title class="sr-only">New company</Dialog.Title>
                 <EntityComposer.Title class="mb-0 min-w-0 flex-1 self-center">

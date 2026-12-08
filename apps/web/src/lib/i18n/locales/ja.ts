@@ -417,12 +417,6 @@ export default {
     guideProject: '共通の目標に向けて関連するタスクをまとめます。',
     guideTag:
       '作業にタグを付けて、プロジェクトをまたいで整理・絞り込みできます。',
-    guideConversation: '既存のエージェントとの会話を始めます。',
-    guideWorkAgent:
-      '指示とMacroワークスペースへのアクセス権を持つアシスタントを作成します。',
-    guideCodingAgent:
-      '連携したコーディング環境で動作するエージェントを作成します。',
-    guideRoutine: '定期的なスケジュールで実行するエージェントを設定します。',
     guideCompany: '組織とそのメンバー、組織との関係を管理します。',
     guideContact: '個人の詳細とアクティビティを会社に紐づけて管理します。',
     guidePipeline:
@@ -906,7 +900,6 @@ export default {
     findATime: '都合のよい時間を探す',
     chooseMeeting: '会議を選択',
     noEvents: '現在予約できる予定はありません。',
-    minutes: { other: '{{count}}分' },
     macroCall: 'Macro通話',
     videoMeeting: 'ビデオ会議',
     meeting: '会議',

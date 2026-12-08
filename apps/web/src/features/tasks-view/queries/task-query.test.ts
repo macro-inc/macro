@@ -469,6 +469,19 @@ it('sorts titles A to Z by default and Z to A when reversed', () => {
 });
 
 describe('saved task presentation', () => {
+  it('reads and captures a tree layout as tree', () => {
+    const captured = captureTaskSavedView({
+      tab: 'team-tasks',
+      facets: {},
+      layout: 'tree',
+      context: { tagPropertyDefinitionByOptionId: new Map() },
+    })._unsafeUnwrap();
+    const { config, issues } = readTaskSavedView(captured);
+    expect(issues).toEqual([]);
+    expect(config.layout).toBe('tree');
+    expect(materializeTaskSavedView(config).layout).toBe('tree');
+  });
+
   it('round-trips layout, grouping, and ordered sorts through capture, read, and materialization', () => {
     const captured = captureTaskSavedView({
       tab: 'team-tasks',

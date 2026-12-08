@@ -1,14 +1,13 @@
 use super::*;
-use crate::app_directory::native::{ConnectCatalog, ConnectCatalogApp, ShippedMetadata};
-use crate::fake::{FakeMacroConnectEnabledFlag, FakeOverlays};
+use crate::app_directory::native::ShippedMetadata;
+use crate::fake::FakeOverlays;
 use connectors_core::catalog::Overlays;
 use connectors_core::models::ServerUrl;
 use macro_user_id::cowlike::CowLike as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const ON: &str = "macro|on@example.com";
-const OFF: &str = "macro|off@example.com";
+const USER: &str = "macro|user@example.com";
 
 fn user(id: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(id).unwrap().into_owned()
@@ -85,46 +84,19 @@ impl AppDirectory for FakeHosted {
     }
 }
 
-/// Connect serves `acme`, which the hosted directory does not list.
-struct FakeConnect;
+type Merged = MergedAppDirectory<FakeOverlays, FakeHosted>;
 
-#[async_trait::async_trait]
-impl ConnectCatalog for FakeConnect {
-    async fn apps(&self) -> Result<Vec<ConnectCatalogApp>, Report> {
-        Ok(vec![ConnectCatalogApp {
-            ids: vec![app("acme")],
-            replaces_hosted: false,
-            name: "Acme".to_owned(),
-            description: None,
-            icon_url: None,
-        }])
-    }
-}
-
-type Merged = MergedAppDirectory<FakeOverlays, FakeMacroConnectEnabledFlag, FakeHosted>;
-
-/// `sentry` is overlaid; the native catalog is GitHub, Sentry, and Acme for
-/// a user on the Connect rollout.
+/// `sentry` is overlaid; the native catalog is GitHub and Sentry.
 fn merged() -> (Merged, Arc<AtomicBool>) {
     let overlays = FakeOverlays(Overlays::new([(
         app("sentry"),
         ServerUrl::parse("https://mcp.sentry.dev/mcp").unwrap(),
     )]));
-    let flags = FakeMacroConnectEnabledFlag(
-        [(user(ON), Ok(true)), (user(OFF), Ok(false))]
-            .into_iter()
-            .collect(),
-    );
     let shipped = ShippedMetadata::parse(
         r#"{"sentry": {"name": "Sentry", "description": "Error monitoring.", "icon_url": null, "categories": ["Developer Tools"]}}"#,
     )
     .unwrap();
-    let native = NativeAppDirectory::new(
-        overlays,
-        flags,
-        Some(Arc::new(FakeConnect) as Arc<dyn ConnectCatalog>),
-        Arc::new(shipped),
-    );
+    let native = NativeAppDirectory::new(overlays, Arc::new(shipped));
     let hosted = FakeHosted::default();
     let down = hosted.down.clone();
 
@@ -136,16 +108,12 @@ fn ids(page: &CatalogPage) -> Vec<&str> {
 }
 
 #[tokio::test]
-async fn hosted_order_with_native_entries_then_apps_only_native_sources_serve() {
+async fn hosted_order_with_native_entries_in_place() {
     let (merged, _) = merged();
 
-    let first = merged.search(&user(ON), None, None, 20).await.unwrap();
+    let first = merged.search(&user(USER), None, None, 20).await.unwrap();
     let second = merged
-        .search(&user(ON), None, first.next_cursor.as_deref(), 20)
-        .await
-        .unwrap();
-    let beyond = merged
-        .search(&user(ON), None, second.next_cursor.as_deref(), 20)
+        .search(&user(USER), None, first.next_cursor.as_deref(), 20)
         .await
         .unwrap();
 
@@ -155,20 +123,7 @@ async fn hosted_order_with_native_entries_then_apps_only_native_sources_serve() 
     assert_eq!(first.apps[1].categories, vec!["Developer Tools".to_owned()]);
     assert_eq!(first.apps[0].name, "gmail (hosted)");
     assert_eq!(ids(&second), vec!["slack"]);
-    assert_eq!(ids(&beyond), vec!["acme"]);
-    assert_eq!(beyond.next_cursor, None);
-}
-
-#[tokio::test]
-async fn a_user_off_the_rollout_gets_no_page_past_the_hosted_directory() {
-    let (merged, _) = merged();
-
-    let second = merged
-        .search(&user(OFF), None, Some("hosted:page-2"), 20)
-        .await
-        .unwrap();
-
-    assert_eq!(ids(&second), vec!["slack"]);
+    // Every native app is one the hosted directory lists: no page past it.
     assert_eq!(second.next_cursor, None);
 }
 
@@ -177,26 +132,26 @@ async fn with_the_hosted_directory_down_the_native_catalog_answers() {
     let (merged, down) = merged();
     down.store(true, Ordering::SeqCst);
 
-    let first = merged.search(&user(ON), None, None, 2).await.unwrap();
+    let first = merged.search(&user(USER), None, None, 1).await.unwrap();
     let second = merged
-        .search(&user(ON), None, first.next_cursor.as_deref(), 2)
+        .search(&user(USER), None, first.next_cursor.as_deref(), 1)
         .await
         .unwrap();
-    let sentry = merged.retrieve(&user(ON), &app("sentry")).await.unwrap();
+    let sentry = merged.retrieve(&user(USER), &app("sentry")).await.unwrap();
 
-    assert_eq!(ids(&first), vec!["acme", "github"]);
+    assert_eq!(ids(&first), vec!["github"]);
     assert_eq!(ids(&second), vec!["sentry"]);
     assert_eq!(sentry.map(|sentry| sentry.name), Some("Sentry".to_owned()));
     // Further into the hosted directory's pages, its failure is an error.
     assert!(
         merged
-            .search(&user(ON), None, Some("hosted:page-2"), 2)
+            .search(&user(USER), None, Some("hosted:page-2"), 2)
             .await
             .is_err()
     );
     assert!(
         merged
-            .search(&user(ON), None, Some("page-2"), 2)
+            .search(&user(USER), None, Some("page-2"), 2)
             .await
             .is_err()
     );
@@ -207,17 +162,17 @@ async fn lookups_go_to_the_native_catalog_first() {
     let (merged, _) = merged();
 
     let sentry = merged
-        .retrieve(&user(ON), &app("sentry"))
+        .retrieve(&user(USER), &app("sentry"))
         .await
         .unwrap()
         .unwrap();
     let gmail = merged
-        .retrieve(&user(ON), &app("gmail"))
+        .retrieve(&user(USER), &app("gmail"))
         .await
         .unwrap()
         .unwrap();
-    let sentry_tools = merged.tools(&user(ON), &app("sentry")).await.unwrap();
-    let gmail_tools = merged.tools(&user(ON), &app("gmail")).await.unwrap();
+    let sentry_tools = merged.tools(&user(USER), &app("sentry")).await.unwrap();
+    let gmail_tools = merged.tools(&user(USER), &app("gmail")).await.unwrap();
 
     assert_eq!(sentry.name, "Sentry");
     assert_eq!(gmail.name, "gmail (hosted)");

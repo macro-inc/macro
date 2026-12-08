@@ -420,11 +420,6 @@ export default {
     guideProject: 'Gruppér relaterede opgaver om et fælles mål.',
     guideTag:
       'Mærk arbejde med tags, så du kan organisere og filtrere det på tværs af projekter.',
-    guideConversation: 'Start en samtale med en eksisterende agent.',
-    guideWorkAgent:
-      'Opret en assistent med instruktioner og adgang til dit Macro-arbejdsområde.',
-    guideCodingAgent: 'Opret en agent, der arbejder i et tilknyttet kodemiljø.',
-    guideRoutine: 'Lad en agent køre efter en tilbagevendende tidsplan.',
     guideCompany:
       'Følg en organisation, dens personer og din relation til den.',
     guideContact:
@@ -929,7 +924,6 @@ export default {
     findATime: 'Find et tidspunkt at mødes',
     chooseMeeting: 'Vælg et møde',
     noEvents: 'Der er ingen begivenheder, der kan bookes lige nu.',
-    minutes: { one: '{{count}} minut', other: '{{count}} minutter' },
     macroCall: 'Macro-opkald',
     videoMeeting: 'Videomøde',
     meeting: 'Møde',

@@ -3,7 +3,13 @@ import { beginInteraction } from '@app/observability/flow';
 import { sheetRowButtonClasses } from '@components/app/mobile/SheetRow';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { Button, Dropdown } from '@ui';
-import { createEffect, createSignal, For, Show } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  For,
+  type ParentProps,
+  Show,
+} from 'solid-js';
 import {
   availableCalendarCalls,
   type CalendarCall,
@@ -15,6 +21,7 @@ import {
   ComposerMenuCheck,
   ComposerMenuContent,
 } from '../composer/parts/ComposerMenu';
+import { ComposerRow } from '../composer/rows/ComposerRow';
 import {
   CalendarCallSummary,
   CallChoiceLines,
@@ -85,6 +92,17 @@ function createCallChoices(props: CallEditorProps) {
   return { available, choices, call, open, changeOpen, choose, direct };
 }
 
+/** The composer's call row: the call's mark in the row's icon column. */
+function CallRow(props: ParentProps<{ kind: CalendarCallChoice }>) {
+  return (
+    <ComposerRow
+      icon={<CallMark kind={props.kind === 'none' ? undefined : props.kind} />}
+    >
+      {props.children}
+    </ComposerRow>
+  );
+}
+
 export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
   const editor = createCallChoices(props);
   let trigger: HTMLButtonElement | undefined;
@@ -109,13 +127,15 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
       when={!props.readOnly}
       fallback={
         <Show when={props.value !== 'none'}>
-          <CalendarCallSummary
-            choice={props.value}
-            call={editor.call()}
-            start={props.join?.start}
-            end={props.join?.end}
-            accountEmail={props.join?.accountEmail}
-          />
+          <CallRow kind={props.value}>
+            <CalendarCallSummary
+              choice={props.value}
+              call={editor.call()}
+              start={props.join?.start}
+              end={props.join?.end}
+              accountEmail={props.join?.accountEmail}
+            />
+          </CallRow>
         </Show>
       }
     >
@@ -130,30 +150,32 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
               modal={!props.defaultOpen}
               placement="bottom-start"
             >
-              <CalendarCallSummary
-                choice={props.value}
-                call={editor.call()}
-                available={editor.available()}
-                editable
-                disabled={props.disabled}
-                trigger={(content, label) => (
-                  <Dropdown.Trigger
-                    ref={(element: HTMLButtonElement) => {
-                      trigger = element;
-                    }}
-                    variant="row"
-                    size="md"
-                    class={composerSelectTriggerClasses(
-                      '-ml-3 h-auto min-h-9 w-[calc(100%+--spacing(3))] flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none'
-                    )}
-                    fullWidth
-                    aria-label={label()}
-                    disabled={props.disabled}
-                  >
-                    {content}
-                  </Dropdown.Trigger>
-                )}
-              />
+              <CallRow kind={props.value}>
+                <CalendarCallSummary
+                  choice={props.value}
+                  call={editor.call()}
+                  available={editor.available()}
+                  editable
+                  disabled={props.disabled}
+                  trigger={(content, label) => (
+                    <Dropdown.Trigger
+                      ref={(element: HTMLButtonElement) => {
+                        trigger = element;
+                      }}
+                      variant="row"
+                      size="md"
+                      class={composerSelectTriggerClasses(
+                        'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none'
+                      )}
+                      fullWidth
+                      aria-label={label()}
+                      disabled={props.disabled}
+                    >
+                      {content}
+                    </Dropdown.Trigger>
+                  )}
+                />
+              </CallRow>
               <ComposerMenuContent>
                 <Dropdown.RadioGroup
                   value={props.hasChoice === false ? undefined : props.value}
@@ -182,20 +204,22 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
         >
           {(kind) => (
             // The calendar's only call: the row adds it, with no menu to open.
-            <CalendarCallSummary
-              choice="none"
-              available={editor.available()}
-              editable
-              disabled={props.disabled}
-              triggerRef={(element) => {
-                directRow = element;
-              }}
-              onOpen={() => {
-                editor.choose(kind());
-                // The added call's row is the menu trigger now: keep focus there.
-                trigger?.focus({ preventScroll: true });
-              }}
-            />
+            <CallRow kind="none">
+              <CalendarCallSummary
+                choice="none"
+                available={editor.available()}
+                editable
+                disabled={props.disabled}
+                triggerRef={(element) => {
+                  directRow = element;
+                }}
+                onOpen={() => {
+                  editor.choose(kind());
+                  // The added call's row is the menu trigger now: keep focus there.
+                  trigger?.focus({ preventScroll: true });
+                }}
+              />
+            </CallRow>
           )}
         </Show>
       </Show>
@@ -221,7 +245,6 @@ export function MobileCallEditor(props: CallEditorProps) {
             start={props.join?.start}
             end={props.join?.end}
             accountEmail={props.join?.accountEmail}
-            showMark={false}
             trigger={(content, label) => (
               <Button
                 variant="row"
@@ -259,7 +282,6 @@ export function MobileCallEditor(props: CallEditorProps) {
             call={editor.call()}
             available={editor.available()}
             editable
-            showMark={false}
             disabled={props.disabled}
             // The sheet's row: 44px, the mark in its icon column, so the press spans it.
             trigger={(content, label) => (

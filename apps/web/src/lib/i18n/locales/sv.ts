@@ -418,11 +418,6 @@ export default {
     guideSubtask: 'Välj en överordnad uppgift och bryt ut ett mindre steg.',
     guideProject: 'Gruppera relaterade uppgifter kring ett gemensamt mål.',
     guideTag: 'Tagga arbete så att du kan ordna och filtrera det över projekt.',
-    guideConversation: 'Starta en konversation med en befintlig agent.',
-    guideWorkAgent:
-      'Skapa en assistent med instruktioner och åtkomst till din Macro-arbetsyta.',
-    guideCodingAgent: 'Skapa en agent som arbetar i en ansluten kodmiljö.',
-    guideRoutine: 'Låt en agent köras enligt ett återkommande schema.',
     guideCompany:
       'Följ en organisation, dess personer och din relation till den.',
     guideContact:
@@ -929,7 +924,6 @@ export default {
     findATime: 'Hitta en tid att träffas',
     chooseMeeting: 'Välj ett möte',
     noEvents: 'Det finns inga bokningsbara händelser just nu.',
-    minutes: { one: '{{count}} minut', other: '{{count}} minuter' },
     macroCall: 'Macro-samtal',
     videoMeeting: 'Videomöte',
     meeting: 'Möte',

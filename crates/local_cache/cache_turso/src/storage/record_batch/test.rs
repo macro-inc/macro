@@ -86,6 +86,234 @@ fn batch_uses_indexed_point_lookups_in_a_large_population() {
 }
 
 #[test]
+fn mail_restore_roots_and_cold_previews_use_bounded_indexed_batches() {
+    use cache_core::{engine::Engine, record_selection::RecordSelection, value::CacheValue};
+    use std::time::Instant;
+
+    block_on(async {
+        let selection = RecordSelection::parse(
+            cache_core::meta::bundled_schema_ref(),
+            "fragment EmailTrashRestoreFields on GraphqlSoupEmailThread { __typename id cacheProjection inboxVisible isSignal latestInboundMessageTs latestNonSpamMessageTs latestOutboundMessageTs mailAllPreview { __typename id } mailDraftPreview { __typename id } mailSentPreview { __typename id } }",
+            "EmailTrashRestoreFields",
+        ).unwrap();
+        for population in [100, 200] {
+            let mut storage = TursoStorage::open_in_memory("mail-restore-record-cost").unwrap();
+            let mut entries = Vec::new();
+            for n in 1..=population {
+                let id = format!("00000000-0000-0000-0000-{n:012}");
+                let mut fields = [
+                    (
+                        "__typename".into(),
+                        CacheValue::String("GraphqlSoupEmailThread".into()),
+                    ),
+                    ("id".into(), CacheValue::String(id.clone())),
+                    ("cacheProjection".into(), CacheValue::Null),
+                    ("inboxVisible".into(), CacheValue::Bool(true)),
+                    ("isSignal".into(), CacheValue::Bool(false)),
+                    (
+                        "latestInboundMessageTs".into(),
+                        CacheValue::String("2025-01-02T00:00:00Z".into()),
+                    ),
+                    (
+                        "latestNonSpamMessageTs".into(),
+                        CacheValue::String("2025-01-03T00:00:00Z".into()),
+                    ),
+                    ("latestOutboundMessageTs".into(), CacheValue::Null),
+                ]
+                .into_iter()
+                .collect::<std::collections::BTreeMap<_, _>>();
+                for (field, offset) in [
+                    ("mailAllPreview", 10000),
+                    ("mailDraftPreview", 20000),
+                    ("mailSentPreview", 30000),
+                ] {
+                    let preview_id = format!("00000000-0000-0000-0000-{:012}", n + offset);
+                    let preview_key = key(&format!("GraphqlMailPreviewMessage:{preview_id}"));
+                    fields.insert(field.into(), CacheValue::Ref(preview_key.clone()));
+                    entries.push((
+                        preview_key,
+                        Record {
+                            fields: [
+                                (
+                                    "__typename".into(),
+                                    CacheValue::String("GraphqlMailPreviewMessage".into()),
+                                ),
+                                ("id".into(), CacheValue::String(preview_id)),
+                            ]
+                            .into(),
+                        },
+                    ));
+                }
+                entries.push((
+                    key(&format!("GraphqlSoupEmailThread:{id}")),
+                    Record { fields },
+                ));
+            }
+            storage.put_batch(entries).await.unwrap();
+            let root_ids = (8..40)
+                .map(|n| format!("00000000-0000-0000-0000-{n:012}"))
+                .collect::<Vec<_>>();
+            let preview_ids = (8..40)
+                .flat_map(|n| {
+                    [10000, 20000, 30000]
+                        .map(|offset| format!("00000000-0000-0000-0000-{:012}", n + offset))
+                })
+                .collect::<Vec<_>>();
+            let connection = storage.connection();
+            let mut total_steps = 0;
+            for (typename, ids) in [
+                ("GraphqlSoupEmailThread", &root_ids),
+                ("GraphqlMailPreviewMessage", &preview_ids),
+            ] {
+                let query = sql(padded(ids.len()));
+                let parameters = ids
+                    .iter()
+                    .flat_map(|id| [text(typename), text(id)])
+                    .collect::<Vec<_>>();
+                let plan = driver::query(
+                    &connection,
+                    &format!("EXPLAIN QUERY PLAN {}", query.as_str()),
+                    parameters.clone(),
+                )
+                .unwrap();
+                let details = plan
+                    .iter()
+                    .map(|row| required_text(row, 3).unwrap())
+                    .collect::<Vec<_>>();
+                let lookup = details
+                    .iter()
+                    .find(|detail| detail.contains("SEARCH r "))
+                    .expect("records must use indexed seeks");
+                assert!(lookup.contains("sqlite_autoindex_records_1"), "{lookup}");
+                assert!(
+                    lookup.contains("__typename=?") && lookup.contains("id=?"),
+                    "{lookup}"
+                );
+                assert!(
+                    !details
+                        .iter()
+                        .any(|detail| detail.contains("SCAN r ") || detail == &"SCAN r"),
+                    "{details:?}"
+                );
+                let mut statement = driver::prepare(&connection, &query).unwrap();
+                let rows = driver::query_prepared(&mut statement, parameters).unwrap();
+                assert_eq!(rows.len(), ids.len());
+                assert!(rows.iter().all(|row| matches!(&row[1], Value::Blob(_))));
+                let steps = statement.metrics().vm_steps;
+                assert!(
+                    steps < u64::try_from(ids.len()).unwrap() * 100,
+                    "{steps} VM steps for {} keys",
+                    ids.len()
+                );
+                total_steps += steps;
+                eprintln!(
+                    "mail restore SQL cost: threads={population} stored_records={} type={typename} keys={} returned={} vm_steps={steps} plan={details:?}",
+                    population * 4,
+                    ids.len(),
+                    rows.len()
+                );
+            }
+            // The SQL probes do not warm the engine's normalized-record cache.
+            // Read the full fragment with three cold preview references per root.
+            let mut engine = Engine::new(storage);
+            let keys = root_ids
+                .iter()
+                .map(|id| key(&format!("GraphqlSoupEmailThread:{id}")))
+                .collect::<Vec<_>>();
+            let started = Instant::now();
+            let selected = engine
+                .read_records_by_keys(&selection, &keys)
+                .await
+                .unwrap();
+            let elapsed_us = started.elapsed().as_micros();
+            assert_eq!(selected.value.len(), 32);
+            for row in &selected.value {
+                for field in ["mailAllPreview", "mailDraftPreview", "mailSentPreview"] {
+                    assert!(row.record[field]["id"].is_string());
+                }
+            }
+            eprintln!(
+                "mail restore cold selection: threads={population} roots=32 preview_refs=96 returned={} two_batch_vm_steps={total_steps} elapsed_us={elapsed_us}",
+                selected.value.len()
+            );
+        }
+    });
+}
+
+#[test]
+fn visible_company_preview_batch_cost_stays_constant_as_cache_grows() {
+    block_on(async {
+        let mut previous_steps = None;
+        for count in [1_000, 2_000] {
+            let mut storage = TursoStorage::open_in_memory("company-preview-cost").unwrap();
+            storage
+                .put_batch(
+                    (0..count)
+                        .map(|index| {
+                            (
+                                key(&format!("GraphqlSoupCrmCompany:{index}")),
+                                Record {
+                                    fields: [
+                                        (
+                                            "iconUrl".into(),
+                                            cache_core::value::CacheValue::String(
+                                                "https://static.example/file/logo-1".into(),
+                                            ),
+                                        ),
+                                        (
+                                            "customLogoFileId".into(),
+                                            cache_core::value::CacheValue::String("logo-1".into()),
+                                        ),
+                                    ]
+                                    .into(),
+                                },
+                            )
+                        })
+                        .collect(),
+                )
+                .await
+                .unwrap();
+            // The preview reader mounts 50 records; storage pads to 64 slots.
+            let connection = storage.connection();
+            let mut statement = driver::prepare(&connection, &sql(64)).unwrap();
+            let parameters = (0..64)
+                .flat_map(|index| {
+                    [
+                        text("GraphqlSoupCrmCompany"),
+                        text(&if index < 50 {
+                            index.to_string()
+                        } else {
+                            "absent".to_owned()
+                        }),
+                    ]
+                })
+                .collect();
+            let started = std::time::Instant::now();
+            let rows = driver::query_prepared(&mut statement, parameters).unwrap();
+            let elapsed = started.elapsed();
+            assert_eq!(
+                rows.iter()
+                    .filter(|row| matches!(&row[1], Value::Blob(_)))
+                    .count(),
+                50
+            );
+            let steps = statement.metrics().vm_steps;
+            assert!(steps < 6_400, "{steps} VM steps: expected indexed lookups");
+            if let Some(previous) = previous_steps {
+                assert_eq!(
+                    steps, previous,
+                    "unseen records must not increase read work"
+                );
+            }
+            previous_steps = Some(steps);
+            println!(
+                "company previews: population={count} returned=50 vm_steps={steps} elapsed={elapsed:?}"
+            );
+        }
+    });
+}
+
+#[test]
 fn corrupt_batch_payload_latches_storage_health() {
     block_on(async {
         let storage = TursoStorage::open_in_memory("record-batch-corruption").unwrap();

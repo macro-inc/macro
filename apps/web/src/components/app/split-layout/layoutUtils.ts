@@ -181,7 +181,10 @@ export function globalRemoveFromSplitHistory(
  * `mergeHistory` drops the split's current entry so the deleted entity does
  * not linger as a back target.
  */
-export function returnSplitToRecentListView(handle: SplitHandle) {
+export function returnSplitToRecentListView(
+  handle: SplitHandle,
+  options?: { replace?: boolean }
+) {
   const target = handle
     .history()
     .slice(0, -1)
@@ -190,7 +193,7 @@ export function returnSplitToRecentListView(handle: SplitHandle) {
   if (target) {
     handle.replace({ next: target, mergeHistory: true });
   } else {
-    handle.reset();
+    handle.reset(options);
   }
 }
 

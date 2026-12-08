@@ -15,6 +15,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import {
   type AuthorityTransition,
+  authorityClearedStorage,
   cacheAuthorityError,
   createAuthorityObserver,
   StaleCacheAuthorityError,
@@ -247,6 +248,12 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   const generationChangeSubscribers = new Set<
     (change: CacheGenerationChange) => void
   >();
+  // A denial empties the owner's storage but keeps its queue: reads refill
+  // the cache as after a reset, and queued writes keep their attempts.
+  authorityObserver.onStorageCleared(() => {
+    for (const cb of [...generationChangeSubscribers])
+      cb({ storage: 'reset', queue: 'preserved' });
+  });
   const settlementSubscribers = new Set<
     (settlement: MutationSettlement) => void
   >();
@@ -467,12 +474,16 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     (event) => {
       const parsed = CacheAuthoritySchema.safeParse(event.payload);
       if (!parsed.success || parsed.data.identity !== options.scope) return;
+      const previous = authorityObserver.snapshot();
       authorityObserver.reset();
       // Publish the owner-issued generation before any async refresh so retained
       // query callbacks are fenced by the application's retirement epoch too.
       authorityObserver.observe(parsed.data);
       pendingReads.clear();
       liveQueries.clear();
+      if (authorityClearedStorage(previous, parsed.data))
+        for (const cb of [...generationChangeSubscribers])
+          cb({ storage: 'reset', queue: 'preserved' });
       fireAndForget(currentAuthority(), 'graphql_cache.authority');
     }
   );
@@ -730,26 +741,37 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       },
       snapshot: authorityObserver.snapshot,
       onChanged: authorityObserver.onChanged,
-      async transition(expected, policy) {
-        const context = Telemetry.captureContext();
-        await ready;
-        const version = authorityObserver.version();
-        const result = await context.run(() =>
-          request<AuthorityTransition>('graphql_cache_transition_authority', {
-            identity: options.scope,
-            expected,
-            policy,
-          })
-        );
-        const previousGeneration = authorityObserver.snapshot()?.generation;
-        context.run(() =>
-          authorityObserver.observe(result.authority, version, 'transition')
-        );
-        if (previousGeneration !== result.authority.generation) {
-          pendingReads.clear();
-          liveQueries.clear();
-        }
-        return result;
+      transition(expected, policy) {
+        return Telemetry.span('crm.access.owner.request', async (span) => {
+          await ready;
+          const version = authorityObserver.version();
+          // The owner's event can update the observer before this reply lands.
+          const previous = authorityObserver.snapshot();
+          const result = await span.run(() =>
+            request<AuthorityTransition>('graphql_cache_transition_authority', {
+              identity: options.scope,
+              expected,
+              policy,
+            })
+          );
+          const previousGeneration = authorityObserver.snapshot()?.generation;
+          span.run(() =>
+            authorityObserver.observe(result.authority, version, 'transition')
+          );
+          if (previousGeneration !== result.authority.generation) {
+            pendingReads.clear();
+            liveQueries.clear();
+          }
+          span.setAttr('crm.access.changed', result.changed);
+          span.setAttr(
+            'crm.access.cleared',
+            authorityClearedStorage(previous, result.authority)
+          );
+          // The owner's event, which starts the pages' retirement, carries no
+          // trace context: the generation joins the two traces.
+          span.setAttr('crm.access.generation', result.authority.generation);
+          return result;
+        });
       },
     },
     liveQueries: true,

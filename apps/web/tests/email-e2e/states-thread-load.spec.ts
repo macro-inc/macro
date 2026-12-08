@@ -4,6 +4,8 @@
 
 import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
+import { catchUpFinished } from './harness/list';
+import { sidebarTab } from './harness/states-list';
 import {
   headerCaret,
   holdOperation,
@@ -11,7 +13,10 @@ import {
 } from './harness/states-thread';
 import { deliverThread, messageCard, threadMessages } from './harness/thread';
 import { allRead, openFromList, row } from './harness/ways-thread';
-import { threadReadsInFlight } from './harness/ways-thread-more';
+import {
+  failThreadUntilRetry,
+  threadReadsInFlight,
+} from './harness/ways-thread-more';
 import { saw } from './ledger/record';
 
 // The thread is read from Macro's own store and drawn by the same view,
@@ -29,6 +34,13 @@ test.describe('an open thread loading', () => {
     page,
     mailbox,
   }) => {
+    // Finish startup before delivery and keep live recovery out of this
+    // manual-Retry check. The list request brings the fresh thread in.
+    await page.routeWebSocket(/\/dss\/items\/soup\/graphql\/ws/, () => {});
+    await mailbox.open();
+    await expect
+      .poll(() => catchUpFinished(page), { timeout: 60_000 })
+      .toBe(true);
     await mailbox.deliver({
       from: 'Grace <grace@example.com>',
       to: `${mailbox.inbox.email}, Ada <ada@example.com>`,
@@ -37,19 +49,10 @@ test.describe('an open thread loading', () => {
       text: 'About Agenda.',
     });
     const { id } = await mailbox.synced('Agenda');
-    // The thread's own request fails until the test lets it through: over
-    // GraphQL the request names the thread in its variables, over REST in
-    // its path.
-    let failing = true;
-    await page.route(/\/graphql(\?|$)|\/email\/threads\//, (route) => {
-      const request = route.request();
-      const names =
-        request.url().includes(id) || (request.postData() ?? '').includes(id);
-      if (!failing || !names) return route.fallback();
-      return route.fulfill({ status: 500, body: 'unavailable' });
-    });
+    const retryLoad = await failThreadUntilRetry(page, id);
 
-    await mailbox.open(`/app/mail/${id}`);
+    await sidebarTab(page, 'All mail');
+    await row(page, id).click();
     await expect(page.getByText('Unable to load this email')).toBeVisible({
       timeout: 60_000,
     });
@@ -60,8 +63,7 @@ test.describe('an open thread loading', () => {
     await expect(retry).toBeVisible();
     saw('STL-067');
     await expect(page.getByText('About Agenda.')).toHaveCount(0);
-    failing = false;
-    await retry.click();
+    await retryLoad();
     await expect(page.getByText('About Agenda.').first()).toBeVisible();
 
     const card = messageCard(page, 'About Agenda.');

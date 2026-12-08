@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            m.id AS macro_user_id,\n            m.email AS account_email,\n            m.stripe_customer_id AS account_stripe_customer_id,\n            m.signup_confirmed,\n            (\n                EXISTS(SELECT 1 FROM account_merge_request amr WHERE amr.macro_user_id = m.id)\n                OR EXISTS(SELECT 1 FROM account_merge_request amr WHERE amr.to_merge_macro_user_id = m.id)\n            ) AS \"has_merge_request!\",\n            (\n                SELECT COUNT(*) FROM \"User\" sibling WHERE sibling.macro_user_id = m.id\n            ) AS \"profile_count!\"\n        FROM macro_user m\n        WHERE m.email = $1\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "macro_user_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "account_email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "account_stripe_customer_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "signup_confirmed",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "has_merge_request!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "profile_count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "88c13a2519d86fca609e76628d24cc79723d1ed5d9bdc6b085f8c969dc1f3896"
+}

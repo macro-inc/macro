@@ -11,7 +11,7 @@ pub(crate) mod exclusions;
 mod test;
 
 use crm_core::auth::CrmTeamReceipt;
-use crm_core::companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor};
+use crm_core::companies_repo::{CrmCompanyHiddenFilter, CrmCompanyListSort, CrmCompanySoupCursor};
 use email_core::models::PreviewView;
 use entity_access_core::models::MemberTeamRole;
 use entity_kind::{Entity, EntityType};
@@ -760,7 +760,8 @@ impl SoupRequest<Option<EntityFilterAst>> {
         let filter_ast = self.entity_ast();
 
         let mut extract = CrmCompanyFilterExtract::default();
-        if let Some(tree) = filter_ast.and_then(|a| a.crm_company_filter.as_ref())
+        let company_filter = filter_ast.and_then(|a| a.crm_company_filter.as_deref());
+        if let Some(tree) = company_filter
             && !extract_crm_company_filter(tree, &mut extract)
         {
             // Fail closed: unsupported AST shape would widen the result
@@ -779,11 +780,36 @@ impl SoupRequest<Option<EntityFilterAst>> {
             return None;
         }
 
+        // Exact-ID company lookups (single-company panels such as Properties,
+        // Activity, and Pipelines, plus primary by-id hydration) follow the
+        // single-company REST rule: admins/owners see archived companies while
+        // plain members see only active ones. Browse lists, searches, saved
+        // lists (`hidden: false`), favorites, associations, property filters,
+        // and cursor continuations keep archived companies excluded.
+        let exact_id_lookup = company_filter.is_some_and(company_ids_only)
+            && !extract.ids.is_empty()
+            && extract.ids.len() <= crm_core::companies_repo::MAX_EXACT_ID_INCLUDE_HIDDEN
+            && matches!(
+                &self.cursor,
+                SoupQuery::Simple(SimpleQueryInner(Query::Sort(_, _)))
+            )
+            && filter_ast.is_some_and(|ast| {
+                ast.favorites_only != Some(true)
+                    && ast.crm_association.is_none()
+                    && ast.properties_filter.is_none()
+            });
+        let hidden = match extract.hidden {
+            Some(true) => CrmCompanyHiddenFilter::HiddenOnly,
+            Some(false) => CrmCompanyHiddenFilter::VisibleOnly,
+            None if exact_id_lookup => CrmCompanyHiddenFilter::IncludeHidden,
+            None => CrmCompanyHiddenFilter::VisibleOnly,
+        };
+
         Some(GetCrmCompaniesRequest {
             access,
             user_id: self.user.clone(),
             company_ids: extract.ids,
-            hidden: extract.hidden,
+            hidden,
             search: extract.search,
             sort,
             cursor,
@@ -1277,11 +1303,11 @@ pub struct GetCrmCompaniesRequest {
     /// Filter to specific company ids. Empty = all of the team's
     /// companies matching `hidden` (subject to the killswitch).
     pub company_ids: Vec<Uuid>,
-    /// Optional `crm_companies.hidden` filter. `None` = visible only
-    /// (default); `Some(false)` = visible only (explicit); `Some(true)`
-    /// = hidden only. The admin/owner role check is enforced by the CRM
-    /// service from `access` when this request is executed.
-    pub hidden: Option<bool>,
+    /// `crm_companies.hidden` visibility mode. Lists and search pass
+    /// `VisibleOnly` (or `HiddenOnly` for the archived tab); exact-ID lookups
+    /// pass `IncludeHidden`, which the CRM service admits only for admin/owner
+    /// callers and narrows to `VisibleOnly` for plain members.
+    pub hidden: CrmCompanyHiddenFilter,
     /// Text the company's name or a domain must contain, applied by the
     /// CRM listing in its own sort and paging.
     pub search: Option<String>,
@@ -1357,6 +1383,17 @@ fn extract_crm_company_filter(
         // extract can't represent.
         Expr::Or(a, b) => or_is_ids_only(a, out) && or_is_ids_only(b, out),
         Expr::Not(_) => false,
+    }
+}
+
+/// Exact-ID hydration names company IDs alone (`Id` or `Or` of `Id`s), with
+/// no `Hidden`, `Search`, `And`, or `Not` predicate — matching
+/// `crm_core::contact_listing::contact_ids_only`.
+fn company_ids_only(expr: &Expr<CrmCompanyLiteral>) -> bool {
+    match expr {
+        Expr::Literal(CrmCompanyLiteral::Id(_)) => true,
+        Expr::Or(a, b) => company_ids_only(a) && company_ids_only(b),
+        _ => false,
     }
 }
 

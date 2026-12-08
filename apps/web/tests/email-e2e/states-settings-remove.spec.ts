@@ -76,7 +76,9 @@ for (const provider of PROVIDERS) {
       removing.release();
       await remove.click();
       await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
-      await expect(notice(page, 'Inbox removed')).toBeVisible();
+      // The accepted request starts background deletion; only its completion
+      // announces that this inbox is gone in the tab that requested it.
+      await expect(notice(page, `${own} removed`)).toBeVisible();
       saw('STX-010');
       await expect(remove).toHaveCount(0);
       await expect

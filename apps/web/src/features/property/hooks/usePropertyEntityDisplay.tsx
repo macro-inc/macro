@@ -230,6 +230,22 @@ export function usePropertyEntityDisplay(
       .with('COMPANY', () => (
         <CoreEntityIcon
           targetType="crm_company"
+          iconUrl={(() => {
+            const item = preview();
+            return item &&
+              isAccessiblePreviewItem(item) &&
+              item.type === 'crm_company'
+              ? item.iconUrl
+              : undefined;
+          })()}
+          customLogoFileId={(() => {
+            const item = preview();
+            return item &&
+              isAccessiblePreviewItem(item) &&
+              item.type === 'crm_company'
+              ? item.customLogoFileId
+              : undefined;
+          })()}
           size={options?.iconSize ?? 'xs'}
         />
       ))

@@ -10,8 +10,30 @@ Unchanged patch invalidations keep parsed entries and Pierre instances intact,
 including when a host switches between split and full-width layouts.
 `Stack` keeps lightweight file headers and defers expanded diff bodies until their
 cards approach the scroll viewport. The render queue yields between file bodies;
-selecting a file also schedules its body, even outside the viewport. Once a body
-loads, it stays mounted until collapsed or the stack closes.
+selecting a file also schedules its body, even outside the viewport, and a
+queued body whose card scrolls past before its turn is dropped. In a stack of
+more than 50 files, a body that scrolls about two viewports away is released and
+leaves a spacer at its measured height, so the page keeps its length; it shows a
+skeleton at that height as it approaches and mounts again. Only vertical
+distance releases: a hidden tab or a phone pager's side page keeps its bodies.
+A body the person has pressed or focused (a selection, a reply being written)
+and the file being jumped to stay mounted.
+Diffs over 500 rows (`needsLineWindowing`) render through Pierre's
+`Virtualizer` against the scroll owner, drawing only rows near the viewport;
+shorter diffs stay plain, since the virtualizer re-measures every connected
+file on each resize. A line reveal into a row not drawn yet scrolls to Pierre's
+estimated offset (`PierreFileDiff`'s `ref` handle) and centres the row once it
+renders. Long diffs highlight in a worker (`pierre/diff-workers.ts`), in the
+stack and in `DiffExcerpt`, which windows a long hunk inside its own scroll box:
+the rows paint as plain text, then repaint with the same tokens the main thread
+would produce. The stack holds the pool while it has a long diff, and a long body
+shows its skeleton until the pool is ready; a line jump into it waits for the
+body. If the pool fails, or a worker cannot load and it does not start within
+10 s, long diffs highlight on the main thread. The pool caches a few results by
+diff object, so a released long body that returns paints highlighted at once.
+Each excerpt hunk is cropped once per parsed file (`captured-diff-excerpt.ts`),
+so comments on one hunk share a single highlight. Highlighting only the visible
+lines would be wrong, since a grammar's state carries from one line to the next.
 Selecting a file keeps its header aligned while queued diffs or asynchronous
 highlighting change earlier card heights. Wheel, pointer, and keyboard interaction
 release the anchor so manual scrolling and review-note editing remain unrestricted.
@@ -19,12 +41,16 @@ Refreshing files or patch text does not reselect an unchanged active file after
 that release; an initial pending selection still waits for its file card.
 
 `Root` keeps patch parsing separate from the stack's body-reveal queue.
-`create-diff-reveal.ts` owns viewport observation and file-card registration;
-scroll anchoring stays in `Stack` and also reacts to later highlighting.
+`create-diff-reveal.ts` owns viewport observation, body release and
+file-card registration; scroll anchoring stays in `Stack` and also reacts to
+later highlighting. `Stack` times a jump to a file or line as the `diff.jump`
+UI operation, and a windowed or worker-highlighted diff's render as
+`diff.render`, with the worker's highlight as its `diff.highlight` child.
 Both queues are scoped to their respective Solid owners. A host that animates
 an exit retains those owners until the visual exit completes.
 Annotation roots inherit the mounting Solid owner so deferred Pierre callbacks
-retain provider context and clean up with the file.
+retain provider context and clean up with the file. Each annotation key keeps
+one root across Pierre re-renders, so a reply being written survives them.
 
 Each file is an outlined `@ui` `Card` with a 40px sticky header: a ghost
 disclosure button, the status letter and `text-xs` path (directory in

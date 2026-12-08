@@ -1,4 +1,8 @@
-import { SearchBar, ViewSidebar } from '@app/components/view-shell';
+import {
+  SearchBar,
+  useViewShell,
+  ViewSidebar,
+} from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
 import type { SettingsTab } from '@core/constant/SettingsState';
 import type { SettingsTabGroup } from '@core/constant/settingsTabsConfig';
@@ -27,8 +31,30 @@ export function SettingsSidebar(props: {
   onSelect: (tab: SettingsTab) => void;
   action?: JSX.Element;
 }) {
-  const action = children(() => props.action);
+  const shell = useViewShell();
   let root: HTMLDivElement | undefined;
+  const closeOverlay = () => {
+    if (!shell.aside.isOverlay()) return;
+    const overlay = root?.closest<HTMLElement>('[data-view-shell-aside]');
+    const panel = root?.closest<HTMLElement>('[data-settings-panel]');
+    shell.aside.collapse();
+    // Unmounting or making the overlay inert drops focus to document.body
+    // (immediately under reduced motion, or after the exit animation); move
+    // focus to the panel unless selection focused a target outside the overlay.
+    queueMicrotask(() => {
+      if (!panel?.isConnected) return;
+      const active = document.activeElement;
+      if (
+        !active ||
+        active === document.body ||
+        !panel.contains(active) ||
+        overlay?.contains(active)
+      ) {
+        panel.focus({ preventScroll: true });
+      }
+    });
+  };
+  const action = children(() => props.action);
   return (
     <ViewSidebar.Root
       reorderId="settings"
@@ -85,7 +111,10 @@ export function SettingsSidebar(props: {
             <SettingsSearchResults
               results={props.results}
               selectedId={props.selectedResultId}
-              onSelect={props.onSelectResult}
+              onSelect={(result) => {
+                closeOverlay();
+                props.onSelectResult(result);
+              }}
             />
           }
         >
@@ -111,21 +140,32 @@ export function SettingsSidebar(props: {
                   </ViewSidebar.SectionHeader>
                   <ViewSidebar.Nav aria-label={group.label}>
                     <For each={group.items}>
-                      {(item) => (
-                        <ViewSidebar.Item
-                          active={props.isItemActive(item.tab)}
-                          class="text-ink"
-                          {...pressHandlers(() => props.onSelect(item.tab))}
-                        >
-                          <ViewSidebar.Icon>
-                            <Dynamic component={item.icon} class="size-4" />
-                          </ViewSidebar.Icon>
-                          <span class="truncate">{item.label}</span>
-                          <Show when={item.tab === 'Harness'}>
-                            <MachinesRequestBadge />
-                          </Show>
-                        </ViewSidebar.Item>
-                      )}
+                      {(item) => {
+                        const press = pressHandlers(() =>
+                          props.onSelect(item.tab)
+                        );
+                        return (
+                          <ViewSidebar.Item
+                            active={props.isItemActive(item.tab)}
+                            class="text-ink"
+                            onMouseDown={press.onMouseDown}
+                            onClick={(event) => {
+                              press.onClick(event);
+                              // Close after release so mousedown does not
+                              // unmount the overlay and let click land behind it.
+                              closeOverlay();
+                            }}
+                          >
+                            <ViewSidebar.Icon>
+                              <Dynamic component={item.icon} class="size-4" />
+                            </ViewSidebar.Icon>
+                            <span class="truncate">{item.label}</span>
+                            <Show when={item.tab === 'Harness'}>
+                              <MachinesRequestBadge />
+                            </Show>
+                          </ViewSidebar.Item>
+                        );
+                      }}
                     </For>
                   </ViewSidebar.Nav>
                 </ViewSidebar.Section>

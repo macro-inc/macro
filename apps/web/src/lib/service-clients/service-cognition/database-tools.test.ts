@@ -124,3 +124,59 @@ describe('native database display hints', () => {
     ).toBe(true);
   });
 });
+
+it('parses saved CRM results from before phone fields existed', () => {
+  const pipeline = {
+    pipelineId: databaseId,
+    pipelineName: 'Deals',
+    added: 1,
+    alreadyPresent: 0,
+    createdRecords: 0,
+    unresolvedCount: 0,
+    unresolved: [],
+    invalidCount: 0,
+    invalid: [],
+    skippedRows: 0,
+    filledFields: [],
+    ignoredColumns: [],
+    addedOptions: [],
+  };
+  const historical: { name: ToolName; json: unknown }[] = [
+    {
+      name: 'GetCompany',
+      json: {
+        id: databaseId,
+        domains: [],
+        hidden: false,
+        emailSync: true,
+        firstInteraction: '2026-10-02T00:00:00Z',
+        lastInteraction: '2026-10-02T00:00:00Z',
+        contacts: [{ id: tableId, lastInteraction: '2026-10-02T00:00:00Z' }],
+        properties: [],
+        summary: 'One contact.',
+      },
+    },
+    {
+      name: 'ImportPipelineCsv',
+      json: { ...pipeline, summary: 'Added one entry.' },
+    },
+    {
+      name: 'ImportCompaniesCsv',
+      json: {
+        created: 1,
+        existing: 0,
+        skippedRows: 0,
+        failedCount: 0,
+        failed: [],
+        pipeline,
+        summary: 'Added one entry.',
+      },
+    },
+  ];
+  for (const { name, json } of historical) {
+    expect(
+      deserializeToolResponse({ id: 'old-result', name, json }).isOk(),
+      name
+    ).toBe(true);
+  }
+});

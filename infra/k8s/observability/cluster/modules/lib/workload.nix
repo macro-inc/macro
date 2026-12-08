@@ -86,6 +86,9 @@ rec {
   # An ExternalSecret (as YAML for `applications.<app>.yamls`) that copies
   # keys of a Secrets Manager secret into the Secret `name`:
   # - `properties`: keys of the JSON secret `cluster.secretsManagerSecret`;
+  # - `remote`: Secret key -> another secret's whole value (`{ key; }`) or
+  #   one key of it (`{ key; property; }`), for secrets other than
+  #   `cluster.secretsManagerSecret` (Forgejo's `forgejo/*`);
   # - `extract`: every key of another JSON secret (name or ARN);
   # - `template`: Secret data built from those keys (Go templates).
   # A key missing from the secret fails the whole ExternalSecret, so keys
@@ -95,6 +98,7 @@ rec {
     {
       name,
       properties ? [ ],
+      remote ? { },
       extract ? null,
       template ? null,
       refreshInterval ? "1h",
@@ -124,14 +128,16 @@ rec {
           };
         };
       }
-      // lib.optionalAttrs (properties != [ ]) {
-        data = map (property: {
-          secretKey = property;
-          remoteRef = {
-            key = cluster.secretsManagerSecret;
-            inherit property;
-          };
-        }) properties;
+      // lib.optionalAttrs (properties != [ ] || remote != { }) {
+        data =
+          map (property: {
+            secretKey = property;
+            remoteRef = {
+              key = cluster.secretsManagerSecret;
+              inherit property;
+            };
+          }) properties
+          ++ lib.mapAttrsToList (secretKey: remoteRef: { inherit secretKey remoteRef; }) remote;
       }
       // lib.optionalAttrs (extract != null) {
         dataFrom = [ { extract.key = extract; } ];

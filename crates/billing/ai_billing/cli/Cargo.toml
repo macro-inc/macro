@@ -1,0 +1,29 @@
+[package]
+edition = "2024"
+name = "ai_billing_cli"
+publish = false
+version = "0.1.0"
+
+[[bin]]
+name = "ai-billing"
+path = "src/bin/ai_billing/main.rs"
+
+[dependencies]
+ai_billing_core = { workspace = true, default-features = false }
+ai_billing_outbound = { workspace = true, features = ["pg-admission"], default-features = false }
+aws-sdk-secretsmanager = { workspace = true }
+clap = { workspace = true }
+macro_aws_config = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+rootcause = { workspace = true }
+secretsmanager_client = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+teams_outbound = { workspace = true, features = ["ai_billing"], default-features = false }
+tokio = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+url = { workspace = true }
+urlencoding = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

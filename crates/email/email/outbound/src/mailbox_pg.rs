@@ -82,17 +82,20 @@ impl PgMailboxSync {
 
     /// Polls have no provider IO and must release their connection promptly
     /// even when many due rows are temporarily ineligible.
-    async fn begin_claim(&self) -> Result<sqlx::Transaction<'_, sqlx::Postgres>, MailboxError> {
-        let mut tx = self.begin().await.map_err(db_error)?;
+    async fn begin_claim_tx(&self) -> Result<sqlx::Transaction<'_, sqlx::Postgres>, sqlx::Error> {
+        let mut tx = self.begin().await?;
         sqlx::query!(
             r#"
             SET LOCAL statement_timeout = '15s'
             "#,
         )
         .execute(&mut *tx)
-        .await
-        .map_err(db_error)?;
+        .await?;
         Ok(tx)
+    }
+
+    async fn begin_claim(&self) -> Result<sqlx::Transaction<'_, sqlx::Postgres>, MailboxError> {
+        self.begin_claim_tx().await.map_err(db_error)
     }
 
     // Serialize only the brief lease-acquisition transactions. Draft and

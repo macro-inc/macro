@@ -745,6 +745,16 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
                     Some(format!("linkedin:{}:{url}", contact.id))
                 }),
         )
+        .chain(
+            std::iter::once(&state.survivor)
+                .chain(&state.sources)
+                .flat_map(|contact| {
+                    contact
+                        .phones
+                        .iter()
+                        .map(move |phone| format!("phone:{}:{phone}", contact.id))
+                }),
+        )
         .collect();
     preview.revision = plan::revision(&preview, &unshown);
     Review {

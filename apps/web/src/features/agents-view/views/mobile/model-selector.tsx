@@ -27,7 +27,8 @@ export function MobileModelSelector() {
       state.onOpenChange?.(open);
     },
     () => trigger,
-    () => state.model
+    () => state.model,
+    () => state.openOnList
   );
   let disposed = false;
   const releaseFocusScope = () =>

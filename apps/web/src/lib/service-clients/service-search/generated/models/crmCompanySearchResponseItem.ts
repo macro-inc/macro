@@ -6,7 +6,9 @@
  */
 
 import type { CrmCompanySearchDomain } from './crmCompanySearchDomain';
+import type { CrmCompanySearchResponseItemCustomLogoFileId } from './crmCompanySearchResponseItemCustomLogoFileId';
 import type { CrmCompanySearchResponseItemDescription } from './crmCompanySearchResponseItemDescription';
+import type { CrmCompanySearchResponseItemIconUrl } from './crmCompanySearchResponseItemIconUrl';
 import type { CrmCompanySearchResponseItemName } from './crmCompanySearchResponseItemName';
 import type { CrmCompanySearchResponseItemNameHighlighted } from './crmCompanySearchResponseItemNameHighlighted';
 
@@ -17,12 +19,16 @@ metadata resolved from the primary domain plus the highlighted name.
 export interface CrmCompanySearchResponseItem {
   /** When the company was created. */
   createdAt: string;
+  /** Custom static image id, absent for an automatic logo. */
+  customLogoFileId?: CrmCompanySearchResponseItemCustomLogoFileId;
   /** Display description from the primary domain's directory entry. */
   description?: CrmCompanySearchResponseItemDescription;
   /** Domains associated with this company, primary first. */
   domains: CrmCompanySearchDomain[];
   /** Whether the company is hidden from CRM listings. */
   hidden: boolean;
+  /** Effective logo URL: custom static image, otherwise the primary domain logo. */
+  iconUrl?: CrmCompanySearchResponseItemIconUrl;
   /** The id of the company. */
   id: string;
   /** Display name from the primary domain's directory entry. */

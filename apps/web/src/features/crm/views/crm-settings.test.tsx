@@ -29,8 +29,6 @@ const state = vi.hoisted(() => ({
   replace: vi.fn(),
   reset: vi.fn(),
   updateConfig: vi.fn(),
-  setBlocked: vi.fn(),
-  blocked: [] as string[],
 }));
 
 const emptyQuery = () => ({
@@ -107,19 +105,6 @@ vi.mock('./use-crm', () => {
         update: { mutate: state.updateConfig, isPending: false },
       };
     },
-    useBlockedDomains: () => {
-      trackSource('blocked domains');
-      return {
-        domains: () => state.blocked,
-        isPending: () => false,
-        isError: () => false,
-        setBlocked: { mutate: state.setBlocked, isPending: false },
-      };
-    },
-    useQuickAccessCrmCompaniesQuery: () => ({
-      companies: () => [],
-      query: { isLoading: false },
-    }),
     useDefaultStages: () => {
       trackSource('stages');
       return {
@@ -159,8 +144,6 @@ beforeEach(() => {
   state.replace.mockReset();
   state.reset.mockReset();
   state.updateConfig.mockReset();
-  state.setBlocked.mockReset();
-  state.blocked = [];
 });
 
 afterEach(cleanup);
@@ -194,7 +177,7 @@ it.each(['pending', 'error'] as const)(
     render(() => <Crm />);
 
     expect(state.sourceMounted.mock.calls.map(([name]) => name)).toEqual(
-      expect.arrayContaining(['stages', 'team settings', 'blocked domains'])
+      expect.arrayContaining(['stages', 'team settings'])
     );
     expect(screen.getByText('Demo')).toBeTruthy();
   }
@@ -235,9 +218,7 @@ it('disposes protected settings sources on revocation and keeps contribution mou
   render(() => <Crm />);
   const contribution = screen.getByText('Email contribution settings');
   const mounted = state.sourceMounted.mock.calls.map(([name]) => name);
-  expect(mounted).toEqual(
-    expect.arrayContaining(['stages', 'team settings', 'blocked domains'])
-  );
+  expect(mounted).toEqual(expect.arrayContaining(['stages', 'team settings']));
   expect(state.sourceDisposed).not.toHaveBeenCalled();
 
   setAllowed(false);
@@ -332,8 +313,7 @@ it('renames and deletes customized stages', async () => {
   );
 });
 
-it('lets an admin let personal emails in and block a domain', () => {
-  state.blocked = ['spam.com'];
+it('lets an admin let personal emails in', () => {
   render(() => <Crm />);
 
   fireEvent.click(
@@ -342,31 +322,15 @@ it('lets an admin let personal emails in and block a domain', () => {
   expect(state.updateConfig).toHaveBeenCalledWith({
     excludePersonalEmails: false,
   });
-
-  const input = screen.getByRole('textbox', { name: 'Domain to block' });
-  fireEvent.input(input, { target: { value: ' Acme.com ' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Block' }));
-  expect(state.setBlocked).toHaveBeenCalledWith(
-    { domain: 'acme.com', blocked: true },
-    expect.anything()
-  );
-
-  fireEvent.click(screen.getByRole('button', { name: 'Unblock spam.com' }));
-  expect(state.setBlocked).toHaveBeenCalledWith(
-    { domain: 'spam.com', blocked: false },
-    expect.anything()
-  );
 });
 
 it('shows members the email sync settings without letting them change them', () => {
   state.role = 'member';
-  state.blocked = ['spam.com'];
   render(() => <Crm />);
 
   expect(
     screen.getByRole('switch', { name: 'Keep personal emails out' })
   ).toHaveProperty('disabled', true);
-  screen.getByText('spam.com');
   expect(screen.queryByRole('textbox', { name: 'Domain to block' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Unblock spam.com' })).toBeNull();
 });

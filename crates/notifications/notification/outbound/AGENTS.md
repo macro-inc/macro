@@ -1,6 +1,6 @@
 # notification_outbound
 
-Part of Notifications: every adapter behind the `notification_core` ports, one file per channel or concern: `fanout_realtime.rs` + `kafka_realtime.rs` (live WebSocket fan-out), `mobile.rs` + `sns_endpoint.rs` (push), `email.rs` + `digest_batcher.rs` (digest emails; `email.rs`'s `SignedUnsubscribeLinks` signs the domain's `models/signing.rs` unsubscribe placeholders per recipient), `repository.rs` (owned Postgres queries), `withdrawal.rs` (durable suppression), `item_preferences.rs` (owner-scoped single and atomic bulk snooze/mute, and a channel's mentions-only level), `retention.rs` (bounded 30-day cleanup). Family guide: [`notification`](../AGENTS.md).
+Part of Notifications: adapters behind the `notification_core` ports, one file per channel or concern: `fanout_realtime.rs` + `kafka_realtime.rs` (live WebSocket fan-out), `mobile.rs` + `sns_endpoint.rs` (push), `email.rs` + `digest_batcher.rs` (digest emails; `email.rs`'s `SignedUnsubscribeLinks` signs the domain's `models/signing.rs` unsubscribe placeholders per recipient), `repository.rs` (owned Postgres queries), `withdrawal.rs` (durable suppression), `item_preferences.rs` (owner-scoped single and atomic bulk snooze/mute, and a channel's mentions-only level), `retention.rs` (bounded 30-day cleanup). Family guide: [`notification`](../AGENTS.md).
 
 ## Map
 
@@ -16,9 +16,10 @@ Part of Notifications: every adapter behind the `notification_core` ports, one f
 - `item_preferences`: Postgres persistence for user-owned item notification preferences.
 - `kafka_notification_realtime`: Kafka-backed notification status update publication.
 - `kafka_realtime`: Kafka-backed realtime notification delivery.
+- `websocket`: Uses `connection_gateway_client`.
 - `last_online_checker`: Implementation of [LastOnlineChecker] that delegates to [LastOnlineService].
 - `merge`: Notifications follow a merged entity to the one that stays.
-- also: `message_receipt_repository`, `mobile`, `notification_events`, `push_notification_checker`, `push_notification_event_queue`, `queue`, `rate_limit`, `repository`, `retention`, `section_settings`, `sns_endpoint`, `user_existence_checker`, `websocket`, `withdrawal`
+- also: `message_receipt_repository`, `mobile`, `notification_events`, `push_notification_checker`, `push_notification_event_queue`, `queue`, `rate_limit`, `repository`, `retention`, `section_settings`, `sns_endpoint`, `user_existence_checker`, `withdrawal`
 
 ## Start here
 

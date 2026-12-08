@@ -7784,7 +7784,7 @@ export const postChannelBotWebhookBody = zod
       .enum(['Default', 'MentionsOnly', 'Silent'])
       .optional()
       .describe(
-        'Who hears about a posted message. A caller may choose it for its own\nchannel message, since every choice only narrows who is notified.'
+        'Who hears about a posted message. A caller may choose it for its own\nmessage or comment, since every choice only narrows who is notified.'
       ),
   })
   .describe('Request to post a channel webhook message.');
@@ -8264,6 +8264,25 @@ export const createCrmCompanyResponse = zod
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
               ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -8278,6 +8297,10 @@ export const createCrmCompanyResponse = zod
     createdAt: zod.iso
       .datetime({})
       .describe('Earliest known interaction with this company.'),
+    customLogoFileId: zod
+      .uuid()
+      .nullish()
+      .describe('Custom static image id, absent for an automatic logo.'),
     description: zod
       .string()
       .nullish()
@@ -8302,6 +8325,12 @@ export const createCrmCompanyResponse = zod
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
       ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
+      ),
     emailSync: zod
       .boolean()
       .describe('Whether email sync is enabled for this company.'),
@@ -8310,6 +8339,7 @@ export const createCrmCompanyResponse = zod
       .describe(
         'Whether the company is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint 404s for them); admin\/owner callers see\nhidden companies so they can render the right toggle state.'
       ),
+    iconUrl: zod.string().nullish().describe('Effective company logo URL.'),
     id: zod.uuid().describe('The id of the company.'),
     name: zod
       .string()
@@ -8421,6 +8451,25 @@ export const getCompanyByDomainResponse = zod
                       .describe(
                         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
                       ),
+                    phones: zod
+                      .array(
+                        zod
+                          .object({
+                            formatted: zod
+                              .string()
+                              .describe('Number formatted for reading.'),
+                            phone: zod
+                              .string()
+                              .describe('E.164 number used in a tel: link.'),
+                          })
+                          .describe(
+                            'A canonical dial target with its human-readable label.'
+                          )
+                      )
+                      .optional()
+                      .describe(
+                        'Phone numbers; omitted by servers that predate phone editing.'
+                      ),
                     updatedAt: zod.iso
                       .datetime({})
                       .describe('When the contact record was last updated.'),
@@ -8435,6 +8484,12 @@ export const getCompanyByDomainResponse = zod
             createdAt: zod.iso
               .datetime({})
               .describe('Earliest known interaction with this company.'),
+            customLogoFileId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                'Custom static image id, absent for an automatic logo.'
+              ),
             description: zod
               .string()
               .nullish()
@@ -8461,6 +8516,12 @@ export const getCompanyByDomainResponse = zod
               .describe(
                 'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
               ),
+            emailBlocked: zod
+              .boolean()
+              .optional()
+              .describe(
+                'Whether a team domain exclusion or legacy company veto blocks its mail.'
+              ),
             emailSync: zod
               .boolean()
               .describe('Whether email sync is enabled for this company.'),
@@ -8469,6 +8530,10 @@ export const getCompanyByDomainResponse = zod
               .describe(
                 'Whether the company is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint 404s for them); admin\/owner callers see\nhidden companies so they can render the right toggle state.'
               ),
+            iconUrl: zod
+              .string()
+              .nullish()
+              .describe('Effective company logo URL.'),
             id: zod.uuid().describe('The id of the company.'),
             name: zod
               .string()
@@ -8731,6 +8796,25 @@ export const getCompanyResponse = zod
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
               ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -8745,6 +8829,10 @@ export const getCompanyResponse = zod
     createdAt: zod.iso
       .datetime({})
       .describe('Earliest known interaction with this company.'),
+    customLogoFileId: zod
+      .uuid()
+      .nullish()
+      .describe('Custom static image id, absent for an automatic logo.'),
     description: zod
       .string()
       .nullish()
@@ -8769,6 +8857,12 @@ export const getCompanyResponse = zod
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
       ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
+      ),
     emailSync: zod
       .boolean()
       .describe('Whether email sync is enabled for this company.'),
@@ -8777,6 +8871,7 @@ export const getCompanyResponse = zod
       .describe(
         'Whether the company is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint 404s for them); admin\/owner callers see\nhidden companies so they can render the right toggle state.'
       ),
+    iconUrl: zod.string().nullish().describe('Effective company logo URL.'),
     id: zod.uuid().describe('The id of the company.'),
     name: zod
       .string()
@@ -8868,6 +8963,19 @@ export const listCompanyContactsResponseItem = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -8968,6 +9076,19 @@ export const createCrmContactResponse = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -9084,6 +9205,25 @@ export const listCompanyContactsPageResponse = zod
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
               ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -9194,6 +9334,25 @@ export const addCrmCompanyDomainResponse = zod
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
               ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -9208,6 +9367,10 @@ export const addCrmCompanyDomainResponse = zod
     createdAt: zod.iso
       .datetime({})
       .describe('Earliest known interaction with this company.'),
+    customLogoFileId: zod
+      .uuid()
+      .nullish()
+      .describe('Custom static image id, absent for an automatic logo.'),
     description: zod
       .string()
       .nullish()
@@ -9232,6 +9395,12 @@ export const addCrmCompanyDomainResponse = zod
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
       ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
+      ),
     emailSync: zod
       .boolean()
       .describe('Whether email sync is enabled for this company.'),
@@ -9240,6 +9409,7 @@ export const addCrmCompanyDomainResponse = zod
       .describe(
         'Whether the company is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint 404s for them); admin\/owner callers see\nhidden companies so they can render the right toggle state.'
       ),
+    iconUrl: zod.string().nullish().describe('Effective company logo URL.'),
     id: zod.uuid().describe('The id of the company.'),
     name: zod
       .string()
@@ -9349,6 +9519,25 @@ export const removeCrmCompanyDomainResponse = zod
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
               ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -9363,6 +9552,10 @@ export const removeCrmCompanyDomainResponse = zod
     createdAt: zod.iso
       .datetime({})
       .describe('Earliest known interaction with this company.'),
+    customLogoFileId: zod
+      .uuid()
+      .nullish()
+      .describe('Custom static image id, absent for an automatic logo.'),
     description: zod
       .string()
       .nullish()
@@ -9387,6 +9580,12 @@ export const removeCrmCompanyDomainResponse = zod
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
       ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
+      ),
     emailSync: zod
       .boolean()
       .describe('Whether email sync is enabled for this company.'),
@@ -9395,6 +9594,7 @@ export const removeCrmCompanyDomainResponse = zod
       .describe(
         'Whether the company is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint 404s for them); admin\/owner callers see\nhidden companies so they can render the right toggle state.'
       ),
+    iconUrl: zod.string().nullish().describe('Effective company logo URL.'),
     id: zod.uuid().describe('The id of the company.'),
     name: zod
       .string()
@@ -9453,6 +9653,31 @@ export const setCompanyHiddenBody = zod
       ),
   })
   .describe('Request body for `PUT \/companies\/{company_id}\/hidden`.');
+
+/**
+ * @summary Set or reset a company logo using the same checked access as company rename.
+ */
+export const setCrmCompanyLogoParams = zod.object({
+  company_id: zod.uuid().describe('The CRM company whose logo changes'),
+});
+
+export const setCrmCompanyLogoBody = zod.union([
+  zod.object({
+    fileId: zod.uuid(),
+    source: zod.enum(['file']),
+  }),
+  zod.object({
+    source: zod.enum(['public_url']),
+    url: zod
+      .string()
+      .describe(
+        'Public HTTP(S) PNG, JPEG, GIF or WebP image, at most 2 MiB. Copied into static storage.'
+      ),
+  }),
+  zod.object({
+    source: zod.enum(['automatic']),
+  }),
+]);
 
 /**
  * @summary Rename a CRM company. Access is enforced by
@@ -9563,6 +9788,25 @@ export const searchContactsResponse = zod
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
               ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -9661,6 +9905,19 @@ export const createCrmTeamContactResponse = zod
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
       ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -9750,6 +10007,25 @@ export const getContactByEmailResponse = zod
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
               ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -9835,6 +10111,19 @@ export const getContactResponse = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -9958,6 +10247,19 @@ export const setCrmContactCompanyResponse = zod
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
       ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -10036,6 +10338,19 @@ export const unlinkCrmContactCompanyResponse = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -10124,6 +10439,19 @@ export const setCrmContactEmailResponse = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -10215,6 +10543,19 @@ export const addCrmContactEmailResponse = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -10308,6 +10649,19 @@ export const removeCrmContactEmailResponse = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -10416,6 +10770,19 @@ export const setCrmContactLinkedinResponse = zod
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
       ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -10494,6 +10861,19 @@ export const removeCrmContactLinkedinResponse = zod
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
       ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -10522,6 +10902,205 @@ export const setCrmContactNameBody = zod
       ),
   })
   .describe('Request body for `PUT \/contacts\/{contact_id}\/name`.');
+
+/**
+ * @summary Read a person's phone numbers, subject to the contact's visibility.
+ */
+export const getCrmContactPhonesParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to read'),
+});
+
+export const getCrmContactPhonesResponse = zod
+  .object({
+    companyDomain: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the contact has an address on one of its company's domains.\nSuch a contact cannot be unlinked from the company or moved to another.\nOlder servers omit this classification; clients must then keep it read-only."
+      ),
+    companyDomainEmails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The addresses on one of the company's domains. The last one cannot be\nremoved while the contact is linked to the company."
+      ),
+    companyId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The id of the company the contact belongs to; absent for a\ncontact without a company.'
+      ),
+    createdAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was created.'),
+    email: zod
+      .string()
+      .nullish()
+      .describe(
+        "The contact's primary email address; absent for contacts added by\nname alone."
+      ),
+    emails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        'Every address the contact is known by: the primary first, then the\nrest oldest first. Older servers omit it; clients then show `email`.'
+      ),
+    firstInteraction: zod.iso
+      .datetime({})
+      .describe('Earliest known interaction with this contact.'),
+    hidden: zod
+      .boolean()
+      .describe(
+        'Whether the contact is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint filters them out); admin\/owner callers see\nhidden contacts so they can render the right toggle state.'
+      ),
+    id: zod.uuid().describe('The id of the contact record.'),
+    lastInteraction: zod.iso
+      .datetime({})
+      .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
+    name: zod
+      .string()
+      .nullish()
+      .describe('Display name observed for the contact, if any.'),
+    personalEmail: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    updatedAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was last updated.'),
+  })
+  .describe(
+    'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
+  );
+
+/**
+ * @summary Set a contact's phone numbers, for anyone who may rename the contact.
+Replaces existing numbers, or adds to them when append is true. Idempotent.
+ */
+export const setCrmContactPhonesParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to update'),
+});
+
+export const setCrmContactPhonesBody = zod
+  .object({
+    append: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Add CSV-imported numbers without replacing existing values. Defaults to false.'
+      ),
+    phones: zod
+      .array(zod.string())
+      .describe(
+        'Numbers with country codes. An empty list clears numbers only when append is false or omitted.'
+      ),
+  })
+  .describe("Set a contact's phone numbers.");
+
+export const setCrmContactPhonesResponse = zod
+  .object({
+    companyDomain: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the contact has an address on one of its company's domains.\nSuch a contact cannot be unlinked from the company or moved to another.\nOlder servers omit this classification; clients must then keep it read-only."
+      ),
+    companyDomainEmails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The addresses on one of the company's domains. The last one cannot be\nremoved while the contact is linked to the company."
+      ),
+    companyId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The id of the company the contact belongs to; absent for a\ncontact without a company.'
+      ),
+    createdAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was created.'),
+    email: zod
+      .string()
+      .nullish()
+      .describe(
+        "The contact's primary email address; absent for contacts added by\nname alone."
+      ),
+    emails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        'Every address the contact is known by: the primary first, then the\nrest oldest first. Older servers omit it; clients then show `email`.'
+      ),
+    firstInteraction: zod.iso
+      .datetime({})
+      .describe('Earliest known interaction with this contact.'),
+    hidden: zod
+      .boolean()
+      .describe(
+        'Whether the contact is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint filters them out); admin\/owner callers see\nhidden contacts so they can render the right toggle state.'
+      ),
+    id: zod.uuid().describe('The id of the contact record.'),
+    lastInteraction: zod.iso
+      .datetime({})
+      .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
+    name: zod
+      .string()
+      .nullish()
+      .describe('Display name observed for the contact, if any.'),
+    personalEmail: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    updatedAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was last updated.'),
+  })
+  .describe(
+    'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
+  );
 
 /**
  * @summary Read the caller's mailbox consent and both exclusion lists.
@@ -13145,6 +13724,44 @@ export const createCrmPipelineWithFieldsResponse = zod
           "Its fields in column order; a tracked pipeline's first names its record."
         ),
       version: zod.number().describe("Its table's version when read."),
+      views: zod
+        .array(
+          zod
+            .object({
+              id: zod
+                .uuid()
+                .describe("Pass as viewId when changing this view's sort."),
+              name: zod.string().describe('Its name.'),
+              sort: zod
+                .array(
+                  zod
+                    .object({
+                      direction: zod
+                        .enum(['ascending', 'descending'])
+                        .describe(
+                          'A sort direction. Empty cells sort last either way.'
+                        ),
+                      field: zod
+                        .string()
+                        .describe(
+                          "An existing field name from the pipeline's fields, ignoring case."
+                        ),
+                    })
+                    .describe(
+                      "One field in a saved view's sort, first key first."
+                    )
+                )
+                .describe(
+                  "Its current sort keys, first key first; empty uses the table's order."
+                ),
+            })
+            .describe(
+              "A named view the pipeline's editors can sort for everyone using it."
+            )
+        )
+        .describe(
+          'Named views and their current sort; All records is browser-local.'
+        ),
     })
   )
   .describe('A pipeline with its fields.');
@@ -13288,6 +13905,44 @@ export const listCrmPipelineDetailsResponseItem = zod
           "Its fields in column order; a tracked pipeline's first names its record."
         ),
       version: zod.number().describe("Its table's version when read."),
+      views: zod
+        .array(
+          zod
+            .object({
+              id: zod
+                .uuid()
+                .describe("Pass as viewId when changing this view's sort."),
+              name: zod.string().describe('Its name.'),
+              sort: zod
+                .array(
+                  zod
+                    .object({
+                      direction: zod
+                        .enum(['ascending', 'descending'])
+                        .describe(
+                          'A sort direction. Empty cells sort last either way.'
+                        ),
+                      field: zod
+                        .string()
+                        .describe(
+                          "An existing field name from the pipeline's fields, ignoring case."
+                        ),
+                    })
+                    .describe(
+                      "One field in a saved view's sort, first key first."
+                    )
+                )
+                .describe(
+                  "Its current sort keys, first key first; empty uses the table's order."
+                ),
+            })
+            .describe(
+              "A named view the pipeline's editors can sort for everyone using it."
+            )
+        )
+        .describe(
+          'Named views and their current sort; All records is browser-local.'
+        ),
     })
   )
   .describe('A pipeline with its fields.');
@@ -13933,9 +14588,48 @@ export const editCrmPipelineBody = zod
           ),
       ])
       .optional(),
+    viewSort: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            sort: zod
+              .array(
+                zod
+                  .object({
+                    direction: zod
+                      .enum(['ascending', 'descending'])
+                      .describe(
+                        'A sort direction. Empty cells sort last either way.'
+                      ),
+                    field: zod
+                      .string()
+                      .describe(
+                        "An existing field name from the pipeline's fields, ignoring case."
+                      ),
+                  })
+                  .describe(
+                    "One field in a saved view's sort, first key first."
+                  )
+              )
+              .describe(
+                'The complete sort, first key first. An empty list clears it.'
+              ),
+            viewId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                "A saved view id from the pipeline's views. Null means All records,\nwhich is browser-local and is refused with instructions to choose a named view."
+              ),
+          })
+          .describe(
+            "Replace a saved view's sort; filters and layout stay as they are."
+          ),
+      ])
+      .optional(),
   })
   .describe(
-    "Changes to a pipeline's name, sharing, fields and options, applied\ntogether."
+    "Changes to a pipeline's name, sharing, fields, options and saved-view sort, applied\ntogether."
   );
 
 export const editCrmPipelineResponse = zod
@@ -14072,6 +14766,44 @@ export const editCrmPipelineResponse = zod
           "Its fields in column order; a tracked pipeline's first names its record."
         ),
       version: zod.number().describe("Its table's version when read."),
+      views: zod
+        .array(
+          zod
+            .object({
+              id: zod
+                .uuid()
+                .describe("Pass as viewId when changing this view's sort."),
+              name: zod.string().describe('Its name.'),
+              sort: zod
+                .array(
+                  zod
+                    .object({
+                      direction: zod
+                        .enum(['ascending', 'descending'])
+                        .describe(
+                          'A sort direction. Empty cells sort last either way.'
+                        ),
+                      field: zod
+                        .string()
+                        .describe(
+                          "An existing field name from the pipeline's fields, ignoring case."
+                        ),
+                    })
+                    .describe(
+                      "One field in a saved view's sort, first key first."
+                    )
+                )
+                .describe(
+                  "Its current sort keys, first key first; empty uses the table's order."
+                ),
+            })
+            .describe(
+              "A named view the pipeline's editors can sort for everyone using it."
+            )
+        )
+        .describe(
+          'Named views and their current sort; All records is browser-local.'
+        ),
     })
   )
   .describe('A pipeline with its fields.');
@@ -14982,6 +15714,44 @@ export const findCrmPipelineEntriesResponse = zod
               "Its fields in column order; a tracked pipeline's first names its record."
             ),
           version: zod.number().describe("Its table's version when read."),
+          views: zod
+            .array(
+              zod
+                .object({
+                  id: zod
+                    .uuid()
+                    .describe("Pass as viewId when changing this view's sort."),
+                  name: zod.string().describe('Its name.'),
+                  sort: zod
+                    .array(
+                      zod
+                        .object({
+                          direction: zod
+                            .enum(['ascending', 'descending'])
+                            .describe(
+                              'A sort direction. Empty cells sort last either way.'
+                            ),
+                          field: zod
+                            .string()
+                            .describe(
+                              "An existing field name from the pipeline's fields, ignoring case."
+                            ),
+                        })
+                        .describe(
+                          "One field in a saved view's sort, first key first."
+                        )
+                    )
+                    .describe(
+                      "Its current sort keys, first key first; empty uses the table's order."
+                    ),
+                })
+                .describe(
+                  "A named view the pipeline's editors can sort for everyone using it."
+                )
+            )
+            .describe(
+              'Named views and their current sort; All records is browser-local.'
+            ),
         })
       )
       .describe('A pipeline with its fields.'),
@@ -52835,6 +53605,22 @@ export const getGithubPullRequestChangesPatchResponse = zod
   );
 
 /**
+ * @summary Get an attachment image of the pull request behind a foreign entity record the caller can
+view.
+ */
+export const getGithubPullRequestImageParams = zod.object({
+  id: zod
+    .uuid()
+    .describe("The caller's foreign entity record for the pull request"),
+});
+
+export const getGithubPullRequestImageQueryParams = zod.object({
+  url: zod
+    .string()
+    .describe("The attachment URL as the pull request's Markdown writes it"),
+});
+
+/**
  * Unauthenticated by design: the daemon has no credential yet - obtaining one
 is the point. The pairing releases nothing until a signed-in user approves
 it, and creation is throttled in the domain service.
@@ -58271,6 +59057,12 @@ export const getItemsSoupResponse = zod
                     createdAt: zod.iso
                       .datetime({})
                       .describe('When the company was created.'),
+                    customLogoFileId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Custom static image id, absent for an automatic logo.'
+                      ),
                     description: zod
                       .string()
                       .nullish()
@@ -58314,6 +59106,12 @@ export const getItemsSoupResponse = zod
                       .boolean()
                       .describe(
                         'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
+                      ),
+                    iconUrl: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Effective logo URL: custom static image, otherwise the primary domain logo.'
                       ),
                     id: zod.uuid().describe('The id of the company.'),
                     name: zod
@@ -64512,6 +65310,12 @@ export const postItemsSoupResponse = zod
                     createdAt: zod.iso
                       .datetime({})
                       .describe('When the company was created.'),
+                    customLogoFileId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Custom static image id, absent for an automatic logo.'
+                      ),
                     description: zod
                       .string()
                       .nullish()
@@ -64555,6 +65359,12 @@ export const postItemsSoupResponse = zod
                       .boolean()
                       .describe(
                         'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
+                      ),
+                    iconUrl: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Effective logo URL: custom static image, otherwise the primary domain logo.'
                       ),
                     id: zod.uuid().describe('The id of the company.'),
                     name: zod
@@ -70081,6 +70891,12 @@ export const postItemsSoupAstResponse = zod
                     createdAt: zod.iso
                       .datetime({})
                       .describe('When the company was created.'),
+                    customLogoFileId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        'Custom static image id, absent for an automatic logo.'
+                      ),
                     description: zod
                       .string()
                       .nullish()
@@ -70124,6 +70940,12 @@ export const postItemsSoupAstResponse = zod
                       .boolean()
                       .describe(
                         'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
+                      ),
+                    iconUrl: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Effective logo URL: custom static image, otherwise the primary domain logo.'
                       ),
                     id: zod.uuid().describe('The id of the company.'),
                     name: zod
@@ -76214,6 +77036,12 @@ export const postItemsSoupAstGroupedResponse = zod
                           createdAt: zod.iso
                             .datetime({})
                             .describe('When the company was created.'),
+                          customLogoFileId: zod
+                            .uuid()
+                            .nullish()
+                            .describe(
+                              'Custom static image id, absent for an automatic logo.'
+                            ),
                           description: zod
                             .string()
                             .nullish()
@@ -76259,6 +77087,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .boolean()
                             .describe(
                               'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
+                            ),
+                          iconUrl: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'Effective logo URL: custom static image, otherwise the primary domain logo.'
                             ),
                           id: zod.uuid().describe('The id of the company.'),
                           name: zod
@@ -81769,6 +82603,12 @@ export const postItemsSoupAstGroupedResponse = zod
                           createdAt: zod.iso
                             .datetime({})
                             .describe('When the company was created.'),
+                          customLogoFileId: zod
+                            .uuid()
+                            .nullish()
+                            .describe(
+                              'Custom static image id, absent for an automatic logo.'
+                            ),
                           description: zod
                             .string()
                             .nullish()
@@ -81814,6 +82654,12 @@ export const postItemsSoupAstGroupedResponse = zod
                             .boolean()
                             .describe(
                               'Whether the company is hidden from CRM listings. Soup filters\nthese out by default.'
+                            ),
+                          iconUrl: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'Effective logo URL: custom static image, otherwise the primary domain logo.'
                             ),
                           id: zod.uuid().describe('The id of the company.'),
                           name: zod
@@ -84666,7 +85512,7 @@ export const entityMessageCreateBody = zod
       .enum(['Default', 'MentionsOnly', 'Silent'])
       .optional()
       .describe(
-        'Who hears about a posted message. A caller may choose it for its own\nchannel message, since every choice only narrows who is notified.'
+        'Who hears about a posted message. A caller may choose it for its own\nmessage or comment, since every choice only narrows who is notified.'
       ),
     thread_id: zod
       .uuid()

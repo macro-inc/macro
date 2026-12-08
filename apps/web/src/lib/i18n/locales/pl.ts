@@ -419,13 +419,6 @@ export default {
     guideProject: 'Grupuj powiązane zadania wokół wspólnego celu.',
     guideTag:
       'Oznaczaj pracę, aby porządkować i filtrować ją we wszystkich projektach.',
-    guideConversation: 'Rozpocznij rozmowę z istniejącym agentem.',
-    guideWorkAgent:
-      'Utwórz asystenta z instrukcjami i dostępem do Twojego obszaru roboczego Macro.',
-    guideCodingAgent:
-      'Utwórz agenta działającego w połączonym środowisku programistycznym.',
-    guideRoutine:
-      'Skonfiguruj agenta, który będzie działał według cyklicznego harmonogramu.',
     guideCompany: 'Śledź organizację, jej ludzi i Twoje relacje z nią.',
     guideContact: 'Przechowuj dane i aktywność osoby powiązane z jej firmą.',
     guidePipeline:
@@ -968,12 +961,6 @@ export default {
     findATime: 'Znajdź czas na spotkanie',
     chooseMeeting: 'Wybierz spotkanie',
     noEvents: 'Obecnie nie ma wydarzeń do zarezerwowania.',
-    minutes: {
-      one: '{{count}} minuta',
-      few: '{{count}} minuty',
-      many: '{{count}} minut',
-      other: '{{count}} minuty',
-    },
     macroCall: 'Rozmowa w Macro',
     videoMeeting: 'Spotkanie wideo',
     meeting: 'Spotkanie',

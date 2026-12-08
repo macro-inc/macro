@@ -77,11 +77,6 @@ type AccountVaultArgs = {
   sharedVpcId: string;
   /** The main account's `macro-internal.com` zone. */
   zoneId: pulumi.Input<string>;
-  /**
-   * Point `hostname` at the PrivateLink endpoint. Off while another vault
-   * (the legacy one) still owns the record.
-   */
-  publishHostname: boolean;
 };
 
 /**
@@ -99,13 +94,7 @@ export class AccountVault extends pulumi.ComponentResource {
 }
 
 function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
-  const {
-    region,
-    documentStorageSecurityGroupId,
-    sharedVpcId,
-    zoneId,
-    publishHostname,
-  } = args;
+  const { region, documentStorageSecurityGroupId, sharedVpcId, zoneId } = args;
   const topology = readTopology();
   const name = `${BASE_NAME}-account`;
   /** Every node's `openbao-cluster` tag, and so what `auto_join` looks for. */
@@ -530,24 +519,27 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     },
     inAccount
   );
-  if (publishHostname) {
-    new aws.route53.Record(
-      `${name}-dns`,
-      {
-        zoneId,
-        name: topology.hostname,
-        type: 'A',
-        aliases: [
-          {
-            name: consumerEndpoint.dnsEntries[0].dnsName,
-            zoneId: consumerEndpoint.dnsEntries[0].hostedZoneId,
-            evaluateTargetHealth: false,
-          },
-        ],
-      },
-      inMain
-    );
-  }
+  new aws.route53.Record(
+    `${name}-dns`,
+    {
+      zoneId,
+      name: topology.hostname,
+      type: 'A',
+      aliases: [
+        {
+          name: consumerEndpoint.dnsEntries[0].dnsName,
+          zoneId: consumerEndpoint.dnsEntries[0].hostedZoneId,
+          evaluateTargetHealth: false,
+        },
+      ],
+    },
+    {
+      ...inMain,
+      // Dev's legacy vault owned this record (`openbao-dns`, at the stack root)
+      // until the switch: the alias makes the switch an in-place update.
+      aliases: [{ name: `${BASE_NAME}-dns`, parent: pulumi.rootStackResource }],
+    }
+  );
 
   // --- Image and logs -----------------------------------------------------------
 

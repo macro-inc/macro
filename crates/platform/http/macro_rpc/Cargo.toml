@@ -1,0 +1,49 @@
+[package]
+edition = "2024"
+name = "macro_rpc"
+publish = false
+version = "0.1.0"
+description = "What every Macro RPC service shares, whatever its transport: one error model, deadlines, conversion helpers, and a gRPC server and client with mTLS, health, reflection, limits and tracing."
+
+[features]
+test-support = ["dep:rcgen"]
+
+[dependencies]
+bytes = { workspace = true }
+chrono = { workspace = true }
+futures = { workspace = true }
+http = { workspace = true }
+http-body = { workspace = true }
+hyper = { workspace = true, features = ["http2", "server"] }
+hyper-util = { workspace = true, features = ["service", "tokio"] }
+macro_config = { workspace = true }
+macro_tower_layers = { workspace = true }
+nom = { workspace = true }
+opentelemetry = { workspace = true, features = ["metrics"] }
+pinned_tls = { workspace = true }
+prost-types = { workspace = true }
+rcgen = { workspace = true, optional = true, features = ["aws_lc_rs", "pem"] }
+rustls = { workspace = true, features = ["std"] }
+sync_wrapper = { workspace = true, features = ["futures"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "time"] }
+tokio-rustls = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
+tonic = { workspace = true, features = ["channel", "codegen", "gzip", "router", "server", "zstd"] }
+tonic-health = { workspace = true }
+tonic-reflection = { workspace = true, features = ["server"] }
+tonic-types = { workspace = true }
+tower = { workspace = true, features = ["util"] }
+tower-http = { workspace = true, features = ["trace"] }
+tracing = { workspace = true }
+x509-parser = { workspace = true }
+zeroize = { workspace = true, features = ["serde"] }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+opentelemetry_sdk = { workspace = true, features = ["metrics", "testing"] }
+pretty_assertions = { workspace = true }
+rcgen = { workspace = true, features = ["aws_lc_rs", "pem"] }
+serde_json = { workspace = true }
+strum = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

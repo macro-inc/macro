@@ -246,25 +246,25 @@ test-watch:
 # The Linux dev shell points LD_LIBRARY_PATH at Nix libraries, which Playwright's
 # system-glibc Chromium can't load; Nix binaries find theirs through RPATH.
 test-signup-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/onboarding/browser-test/playwright.config.ts {{ARGS}}
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/auth/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH bunx playwright test --config tests/ui/onboarding/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH bunx playwright test --config tests/ui/auth/playwright.config.ts {{ARGS}}
 
 # Menus in every interface language, failing on clipped labels. Same
 # LD_LIBRARY_PATH caveat as the sign-up browser tests above.
 test-i18n-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/lib/i18n/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH bunx playwright test --config tests/ui/i18n/playwright.config.ts {{ARGS}}
 
 # Database grid layout under remote presence, in Chromium. Same
 # LD_LIBRARY_PATH caveat as the sign-up browser tests above.
 test-database-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/database/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH bunx playwright test --config tests/ui/database/playwright.config.ts {{ARGS}}
 
 # The presentation editor over the real pptx engine wasm and corpus decks, and
 # its collaboration over the sync Worker in Miniflare, in Chromium. Builds the
 # engine and the Worker first when their sources changed. Same LD_LIBRARY_PATH
 # caveat as the sign-up browser tests above.
 test-pptx-browser *ARGS: ensure-pptx-engine-wasm ensure-sync-worker
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH bunx playwright test --config tests/engines/pptx/playwright.config.ts {{ARGS}}
 
 # Optimistic mutations through the real worker/WASM cache in Chromium. Same
 # LD_LIBRARY_PATH caveat as the sign-up browser tests above.
@@ -289,7 +289,7 @@ test-channels-e2e instance *ARGS:
 # Suggestions are off: they are on in a development build only, and replace
 # the suggested actions of Home that the suite covers.
 build-email-e2e: build-wasm
-    MODE=development NODE_ENV=production VITE_LOCAL_SERVERS=ALL VITE_LOCAL_BACKEND_ORIGIN=same-origin VITE_LOCAL_ONLY=true VITE_ENABLE_GRAPHQL_SOUP=true VITE_ENABLE_INBOX_RESYNC=true VITE_ENABLE_SUGGESTIONS=false VITE_ENABLE_BROWSER_OTEL=false NODE_OPTIONS="{{node_heap}}" bun run --bun build
+    MODE=development NODE_ENV=production VITE_LOCAL_SERVERS=ALL VITE_LOCAL_BACKEND_ORIGIN=same-origin VITE_LOCAL_ONLY=true VITE_ENABLE_GRAPHQL_SOUP=true VITE_ENABLE_INBOX_RESYNC=true VITE_ENABLE_CRM_PHONE_NUMBERS=true VITE_ENABLE_SUGGESTIONS=false VITE_ENABLE_BROWSER_OTEL=false NODE_OPTIONS="{{node_heap}}" bun run --bun build
 
 # The built app in Chromium against the email stack; the root
 # `just email-e2e-browser` builds what this needs. Same LD_LIBRARY_PATH caveat

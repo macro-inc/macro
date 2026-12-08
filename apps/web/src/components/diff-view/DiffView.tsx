@@ -7,10 +7,19 @@
  */
 
 import { createRenderQueue } from '@app/lib/utils/create-render-queue';
+import {
+  startUiOperation,
+  type UiOperation,
+} from '@app/observability/ui-operation';
 import ArrowsInIcon from '@icon/system/regular/arrows-in.svg';
 import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import { DIFFS_TAG_NAME, type FileDiffOptions } from '@pierre/diffs';
+import {
+  DIFFS_TAG_NAME,
+  type FileDiffMetadata,
+  type FileDiffOptions,
+  Virtualizer,
+} from '@pierre/diffs';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { debounce } from '@solid-primitives/scheduled';
 import { Button, Card, cn, Tabs } from '@ui';
@@ -25,6 +34,7 @@ import {
   type JSX,
   on,
   onCleanup,
+  onMount,
   type ParentProps,
   Show,
   useContext,
@@ -36,7 +46,12 @@ import { DiffCounts } from './DiffCounts';
 import { type DiffFile, type DiffStyle, splitPath } from './model/diff-file';
 import type { LineAnnotation, LineRange } from './model/lines';
 import { type DiffEntry, matchFilesToDiffs, parsePatch } from './model/patch';
-import { PierreFileDiff } from './pierre/PierreFileDiff';
+import { useDiffViewWorkers } from './pierre/diff-workers';
+import {
+  needsLineWindowing,
+  PierreFileDiff,
+  type PierreFileDiffHandle,
+} from './pierre/PierreFileDiff';
 import { createThemeType, type ThemeType } from './pierre/theme';
 import { StatusLetter } from './StatusLetter';
 
@@ -163,6 +178,10 @@ type DiffListProps = {
 };
 
 const FLASH_MS = 900;
+/** Stacks with more files than this release bodies far from the viewport. */
+const RELEASE_FILE_COUNT = 50;
+/** Tries to find a windowed line's row after scrolling to its estimate. */
+const LINE_RETRIES = 10;
 
 function DefaultHeader() {
   return (
@@ -181,6 +200,22 @@ function DiffNote(props: { children: JSX.Element }) {
   );
 }
 
+/** A file body that has not rendered yet. */
+function BodySkeleton(props: { path: string }) {
+  return (
+    <Skeleton.Root
+      label={`Loading diff for ${props.path}`}
+      class="h-40 px-4 py-3"
+    >
+      <Skeleton.Text
+        lines={6}
+        size="xs"
+        widths={['3/4', '1/2', '2/3', '4/5', '2/5', '3/5']}
+      />
+    </Skeleton.Root>
+  );
+}
+
 /** Every file as its own card, each rendered by its own Pierre instance. */
 function Stack(props: DiffListProps) {
   const view = useDiffView();
@@ -188,7 +223,50 @@ function Stack(props: DiffListProps) {
   const [flashing, setFlashing] = createSignal<string>();
   let stack!: HTMLDivElement;
   const scroller = () => props.scrollElement ?? stack;
-  const diffReveal = createDiffReveal(scroller);
+  const diffReveal = createDiffReveal(scroller, {
+    keep: (path) => path === anchoredPath || path === pendingSelection,
+    release: () => view.entries().length > RELEASE_FILE_COUNT,
+  });
+  // Pierre windows a long diff's lines against the scroll owner: it renders
+  // the rows near the viewport and estimates, then measures, the rest. Only
+  // long diffs connect, since every connected file is re-measured whenever
+  // the page resizes. Webviews without IntersectionObserver render every line.
+  const virtualizer =
+    typeof IntersectionObserver === 'undefined' ? undefined : new Virtualizer();
+  let column!: HTMLDivElement;
+  onMount(() => virtualizer?.setup(scroller(), column));
+  onCleanup(() => virtualizer?.cleanUp());
+  // A long diff takes seconds to highlight, so a worker does it: the stack
+  // holds the shared pool while it has one, and a long body waits for the
+  // pool to start, then highlights in it, or on the main thread if it failed.
+  // Once held, the pool stays for the stack's life: a new patch empties the
+  // entries until it is parsed, which must not restart the workers.
+  const hasLongDiff = createMemo<boolean>(
+    (held) =>
+      held ||
+      view
+        .entries()
+        .some(
+          (entry) => entry.diff !== undefined && needsLineWindowing(entry.diff)
+        ),
+    false
+  );
+  const diffWorkers = createMemo(() =>
+    hasLongDiff() ? useDiffViewWorkers() : undefined
+  );
+  const workersStarting = () => diffWorkers()?.().kind === 'loading';
+  const workerPool = () => {
+    const state = diffWorkers()?.();
+    return state?.kind === 'ready' ? state.pool : undefined;
+  };
+  const diffWaitsForWorkers = (diff: FileDiffMetadata) =>
+    workersStarting() && needsLineWindowing(diff);
+  const waitsForWorkers = (path: string) => {
+    if (!workersStarting()) return false;
+    const diff = view.entries().find((entry) => entry.file.path === path)?.diff;
+    return diff !== undefined && diffWaitsForWorkers(diff);
+  };
+  const diffHandles = new Map<string, PierreFileDiffHandle>();
   let anchoredPath: string | undefined;
   let pendingSelection = activePath();
   let scrollingToAnchor = false;
@@ -196,6 +274,27 @@ function Stack(props: DiffListProps) {
   // The line a code link revealed, held centred while files above it still
   // render, until the user takes over scrolling.
   let revealed: Element | undefined;
+  // A line Pierre has not rendered yet, scrolled to from its estimated offset.
+  let linePending: LineRange | undefined;
+  let lineRetries = 0;
+  // A jump to a file, or to a line in it, is timed until the target has
+  // rendered in place: a released or queued body mounts first, and a line in
+  // a windowed diff renders only after the scroll to its estimated offset.
+  let jump: UiOperation | undefined;
+  const endJump = (outcome?: 'cancelled') => {
+    if (outcome) jump?.finish(outcome);
+    else jump?.afterPaint();
+    jump = undefined;
+  };
+  // A file jump ends once its body shows; a line jump ends in revealLine.
+  const checkJump = () => {
+    if (!jump || !anchoredPath || !diffReveal.visible(anchoredPath)) return;
+    if (props.reveal?.()?.path === anchoredPath) return;
+    // A long body's skeleton is not the file yet; its render resizes the card.
+    if (waitsForWorkers(anchoredPath)) return;
+    endJump();
+  };
+  onCleanup(() => endJump('cancelled'));
   const keepRevealed = () => {
     if (!revealed?.isConnected) return;
     const box = revealed.getBoundingClientRect();
@@ -206,6 +305,7 @@ function Stack(props: DiffListProps) {
     }
   };
   const alignAnchor = () => {
+    if (linePending) return;
     const card = anchoredPath ? diffReveal.card(anchoredPath) : undefined;
     if (!card?.isConnected) return;
     const margin =
@@ -227,9 +327,10 @@ function Stack(props: DiffListProps) {
   const revealLine = () => {
     const range = props.reveal?.();
     if (!anchoredPath || range?.path !== anchoredPath) return;
-    const root = diffReveal
+    const diffElement = diffReveal
       .card(anchoredPath)
-      ?.querySelector(DIFFS_TAG_NAME)?.shadowRoot;
+      ?.querySelector(DIFFS_TAG_NAME);
+    const root = diffElement?.shadowRoot;
     // Split view numbers each column's rows by its own side; unified view
     // has one column, where the other side's changed rows share numbers.
     const otherSide =
@@ -238,10 +339,61 @@ function Stack(props: DiffListProps) {
     const line =
       root?.querySelector(`[data-${range.side}] ${row}`) ??
       root?.querySelector(row);
-    if (!line) return;
+    if (!line) {
+      // A line outside the diff's hunks has no row: the file is the target.
+      // A body waiting for the worker pool has no diff yet; it renders
+      // later and its resize looks again.
+      if (
+        !scrollToUnrenderedLine(range, diffElement) &&
+        diffReveal.visible(anchoredPath) &&
+        !waitsForWorkers(anchoredPath)
+      )
+        endJump();
+      return;
+    }
+    endJump();
     releaseAnchor();
     revealed = line;
     line.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+  // A windowed diff renders rows only near the viewport, so a line deep in a
+  // long file has none yet. Jump to where Pierre places it; the row renders
+  // there, and the next settle or resize finds it and centres it smoothly.
+  // The estimate moves while the body first renders, so each try re-aims.
+  const scrollToUnrenderedLine = (
+    range: LineRange,
+    diffElement: Element | null | undefined
+  ): boolean => {
+    if (!diffElement) return false;
+    const top = diffHandles
+      .get(range.path)
+      ?.lineTop(range.lineNumber, range.side);
+    if (top === undefined) return false;
+    linePending = range;
+    jump?.span.setAttr('diff.line_windowed', true);
+    const element = scroller();
+    const wanted =
+      element.scrollTop +
+      diffElement.getBoundingClientRect().top -
+      element.getBoundingClientRect().top +
+      top -
+      element.clientHeight / 2;
+    const target = Math.min(
+      Math.max(0, wanted),
+      element.scrollHeight - element.clientHeight
+    );
+    // Already there, but the row has not rendered yet: look again shortly.
+    if (Math.abs(target - element.scrollTop) < 2) {
+      if (lineRetries < LINE_RETRIES) {
+        lineRetries += 1;
+        settleAnchor();
+      } else endJump();
+      return true;
+    }
+    scrollingToAnchor = true;
+    element.scrollTo({ top: target, behavior: 'instant' });
+    settleAnchor();
+    return true;
   };
   // Wait for a quiet scroll interval so resize corrections do not interrupt
   // the initial smooth jump. Scroll events extend the interval on every frame.
@@ -252,10 +404,17 @@ function Stack(props: DiffListProps) {
       alignAnchor();
     }
     revealLine();
+    checkJump();
   }, 120);
   const releaseAnchor = () => {
+    endJump('cancelled');
+    // The held body may now be far away; let the reveal decide again.
+    const held = anchoredPath;
     revealed = undefined;
+    linePending = undefined;
+    lineRetries = 0;
     anchoredPath = undefined;
+    if (held) diffReveal.recheck(held);
     pendingSelection = undefined;
     scrollingToAnchor = false;
     resizePending = false;
@@ -281,6 +440,7 @@ function Stack(props: DiffListProps) {
         alignAnchor();
         revealLine();
         keepRevealed();
+        checkJump();
       }
     );
   }
@@ -304,6 +464,16 @@ function Stack(props: DiffListProps) {
         if (!card) return;
         pendingSelection = undefined;
         anchoredPath = path;
+        jump = startUiOperation('diff.jump', {
+          attributes: {
+            'diff.file_count': view.entries().length,
+            'diff.body_mounted': diffReveal.visible(path),
+            'diff.body_released':
+              !diffReveal.visible(path) &&
+              diffReveal.height(path) !== undefined,
+            'diff.line': props.reveal?.()?.path === path,
+          },
+        });
         scrollingToAnchor = true;
         card.scrollIntoView({ block: 'start', behavior: 'smooth' });
         settleAnchor();
@@ -356,6 +526,7 @@ function Stack(props: DiffListProps) {
         </Skeleton.Root>
       </Show>
       <div
+        ref={column}
         class={cn('flex min-w-0 flex-col gap-3 p-3 pb-24', props.contentClass)}
       >
         <For each={view.entries()}>
@@ -429,45 +600,96 @@ function Stack(props: DiffListProps) {
                     <Show
                       when={diffReveal.visible(path())}
                       fallback={
-                        <Skeleton.Root
-                          label={`Loading diff for ${path()}`}
-                          class="h-40 px-4 py-3"
+                        <Show
+                          when={diffReveal.height(path())}
+                          fallback={<BodySkeleton path={path()} />}
                         >
-                          <Skeleton.Text
-                            lines={6}
-                            size="xs"
-                            widths={['3/4', '1/2', '2/3', '4/5', '2/5', '3/5']}
-                          />
-                        </Skeleton.Root>
-                      }
-                    >
-                      <Show
-                        when={!entry.note}
-                        fallback={
-                          props.renderNote?.(entry) ?? (
-                            <DiffNote>{entry.note}</DiffNote>
-                          )
-                        }
-                      >
-                        <Show when={entry.diff}>
-                          {(diff) => (
-                            <PierreFileDiff
-                              path={path()}
-                              diff={diff()}
-                              diffStyle={view.diffStyle()}
-                              themeType={view.themeType()}
-                              annotations={props.annotations?.(entry) ?? []}
-                              renderAnnotation={(key) =>
-                                props.renderAnnotation?.(entry, key)
-                              }
-                              selection={selection()}
-                              onSelectLines={props.onSelectLines}
-                              unsafeCSS={props.unsafeCSS}
-                              hunkSeparators={props.hunkSeparators}
-                            />
+                          {/* A released body keeps its measured height; as it
+                              comes back into view it shows a skeleton there. */}
+                          {(height) => (
+                            <div style={{ height: `${height()}px` }}>
+                              <Show when={diffReveal.near(path())}>
+                                <Skeleton.Root
+                                  label={`Loading diff for ${path()}`}
+                                  class="h-full overflow-hidden px-4 py-3"
+                                >
+                                  <Skeleton.Text
+                                    lines={6}
+                                    size="xs"
+                                    widths={[
+                                      '3/4',
+                                      '1/2',
+                                      '2/3',
+                                      '4/5',
+                                      '2/5',
+                                      '3/5',
+                                    ]}
+                                  />
+                                </Skeleton.Root>
+                              </Show>
+                            </div>
                           )}
                         </Show>
-                      </Show>
+                      }
+                    >
+                      <div
+                        ref={(element) =>
+                          diffReveal.registerBody(path(), element)
+                        }
+                        onPointerDown={() => diffReveal.pin(path())}
+                        onFocusIn={() => diffReveal.pin(path())}
+                      >
+                        <Show
+                          when={!entry.note}
+                          fallback={
+                            props.renderNote?.(entry) ?? (
+                              <DiffNote>{entry.note}</DiffNote>
+                            )
+                          }
+                        >
+                          <Show when={entry.diff}>
+                            {(diff) => (
+                              <Show
+                                when={!diffWaitsForWorkers(diff())}
+                                fallback={<BodySkeleton path={path()} />}
+                              >
+                                <PierreFileDiff
+                                  path={path()}
+                                  diff={diff()}
+                                  diffStyle={view.diffStyle()}
+                                  themeType={view.themeType()}
+                                  annotations={props.annotations?.(entry) ?? []}
+                                  renderAnnotation={(key) =>
+                                    props.renderAnnotation?.(entry, key)
+                                  }
+                                  selection={selection()}
+                                  onSelectLines={props.onSelectLines}
+                                  unsafeCSS={props.unsafeCSS}
+                                  hunkSeparators={props.hunkSeparators}
+                                  virtualizer={
+                                    needsLineWindowing(diff())
+                                      ? virtualizer
+                                      : undefined
+                                  }
+                                  workers={
+                                    needsLineWindowing(diff())
+                                      ? workerPool()
+                                      : undefined
+                                  }
+                                  ref={(handle) => {
+                                    const key = path();
+                                    diffHandles.set(key, handle);
+                                    onCleanup(() => {
+                                      if (diffHandles.get(key) === handle)
+                                        diffHandles.delete(key);
+                                    });
+                                  }}
+                                />
+                              </Show>
+                            )}
+                          </Show>
+                        </Show>
+                      </div>
                     </Show>
                     {props.footer?.(entry)}
                   </Show>

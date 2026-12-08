@@ -380,6 +380,9 @@ another page such as Home. When nothing came before it, its split closes if
 others are open, so a file Shift-clicked beside My Files leaves one My Files
 list, and a lone split shows the list it was opened in. Neither the app's nor
 the browser's Back and Forward reopen it in any split (`leaveDeletedEntry`).
+Standalone markdown pages on phones keep their existing return destination: the
+most recent list, or Home when none precedes the document. Their deletion also
+removes the document's route aliases from app and browser history.
 Enter and Shift+Enter open the focused row unless a button or link outside the
 file rows has focus (the list controller's `element` option): Enter on a tab, a folder, **Filter**,
 **Sort**, **New**, **Search Drive**, a tutorial (the row above the files
