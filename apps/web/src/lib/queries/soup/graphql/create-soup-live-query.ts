@@ -79,7 +79,10 @@ import { soupCacheTelemetry } from './cache-activity-telemetry';
 import { CHANNEL_LIST_LIVE_ROW, type ChannelListRow } from './channel-list-row';
 import { createByIdRead } from './create-by-id-read';
 import { createPredicateQuery } from './create-predicate-query';
-import { withRestoredEmailRows } from './email-restore-rows';
+import {
+  emailRestoreEvidence,
+  withRestoredEmailRows,
+} from './email-restore-rows';
 import type { SoupEntityRef } from './entity-input';
 import { soupExternalWriteTypes } from './external-write-scope';
 import { isCachedMailView } from './mail-view';
@@ -190,6 +193,8 @@ export type SoupFetchedFirstPage = {
 export type SoupLiveQueryHooks = {
   /** The server answered the list's first page. */
   onFirstPageFetched?: (page: SoupFetchedFirstPage) => void;
+  /** The background server pagination chain settled, including after reset. */
+  onServerPageCatchUpSettled?: () => void;
 };
 
 /** Whether a list may take its cached first page, for one input and client. */
@@ -434,6 +439,9 @@ export function createSoupLiveQuery(
     withoutEmail: boolean;
     records: SoupLiveRecord[];
     mail?: {
+      /** The immutable evidence used by this evaluation and its continuations. */
+      definition: NonNullable<ReturnType<typeof localSource>>;
+      restoreKeys: ReadonlySet<string>;
       nextCursor: string | null;
       revision: CacheRevision;
       optimistic: boolean;
@@ -977,8 +985,6 @@ export function createSoupLiveQuery(
     { equals: arrayEquals }
   );
 
-  // A displayed Mail cursor can page while a server write is pending. Keep
-  // its query definition available; the evaluation effect still waits for persistence.
   const localSource = createMemo(() => {
     const input = firstPageInput();
     const queryOptions = options();
@@ -988,10 +994,7 @@ export function createSoupLiveQuery(
       !input ||
       !('initial' in input) ||
       !input.initial ||
-      (!cacheFirstEntities() &&
-        hasUnpersistedPages(input) &&
-        (queryOptions.localReconciliation === 'without-email' ||
-          !isCachedMailView(input.initial?.emailView)))
+      (!cacheFirstEntities() && hasUnpersistedPages(input))
     )
       return;
     const initial = input.initial;
@@ -1088,8 +1091,9 @@ export function createSoupLiveQuery(
   // (unsupported filters, a cold cache) still read the server after writes.
   const cacheMaintained = (): boolean => {
     if (!hasGraphqlCacheHost()) return false;
-    if (localSource()?.mailView)
+    if (displayLocalProjection()?.mail)
       return (
+        !hasUnpersistedPages(firstPageInput()) &&
         localMailCurrent() &&
         displayLocalProjection()?.mail?.complete === true &&
         !mailWithServerRestores() &&
@@ -1231,7 +1235,6 @@ export function createSoupLiveQuery(
       !definition ||
       !host ||
       revision === undefined ||
-      (Boolean(definition.mailView) && hasUnpersistedPages(input)) ||
       // A direct read's pages show alone until the cache answers, and a host
       // without live queries never does: its rows would mix the two sources.
       (cacheFirstEntities() && readChain()?.direct) ||
@@ -1269,6 +1272,17 @@ export function createSoupLiveQuery(
       setInitialLocalEvaluation(true);
     }
     localEvaluationPending = false;
+    const shown = untrack(localProjection);
+    const before = shown && (untrack(() => keptForRestore(shown)) ?? shown);
+    const restoreKeys = new Set(
+      mailView
+        ? [
+            ...untrack(restoredEmailKeys),
+            ...(before?.decidedRestoreKeys ?? []),
+            ...(before?.retainedRestoreKeys ?? []),
+          ]
+        : []
+    );
 
     fireAndForget(
       (async () => {
@@ -1363,28 +1377,8 @@ export function createSoupLiveQuery(
               setCurrentCacheRevision(selected.revision);
               continue;
             }
-            // Legacy hosts cannot classify carried baseline rows. Keep only
-            // their held restore evidence, without treating it as cache data.
-            const shown = untrack(localProjection);
-            const before =
-              shown && (untrack(() => keptForRestore(shown)) ?? shown);
-            const restoreKeys = untrack(restoredEmailKeys);
             const legacyMail =
               result.kind === 'mail-page' && result.retainedKeys === undefined;
-            const retainedRestoreKeys = new Set(
-              result.kind === 'mail-page'
-                ? (result.retainedKeys?.filter(
-                    (key) =>
-                      restoreKeys.has(key) ||
-                      before?.retainedRestoreKeys?.has(key) ||
-                      (definition.baselineKeys.has(key) &&
-                        !definition.serverBaselineKeys.has(key))
-                  ) ??
-                    records
-                      .map(soupItemKey)
-                      .filter((key) => !definition.serverBaselineKeys.has(key)))
-                : []
-            );
             const reconciledRecords = legacyMail
               ? withRestoredEmailRows(
                   selected.records,
@@ -1399,15 +1393,11 @@ export function createSoupLiveQuery(
                 generation: requestGeneration,
                 baselineKeys: definition.baselineKeys,
                 serverBaselineKeys: definition.serverBaselineKeys,
-                retainedRestoreKeys,
-                decidedRestoreKeys: new Set(
-                  [
-                    ...(before?.decidedRestoreKeys ?? []),
-                    ...untrack(restoredEmailKeys),
-                  ].filter(
-                    (key) =>
-                      displayedKeys.has(key) && !retainedRestoreKeys.has(key)
-                  )
+                ...emailRestoreEvidence(
+                  restoreKeys,
+                  reconciledRecords,
+                  result.keys,
+                  result.retainedKeys
                 ),
                 displayedKeys,
                 heldOver:
@@ -1424,6 +1414,8 @@ export function createSoupLiveQuery(
                 ...(result.kind === 'mail-page'
                   ? {
                       mail: {
+                        definition,
+                        restoreKeys,
                         nextCursor: result.nextCursor,
                         revision: result.revision,
                         optimistic: result.optimistic,
@@ -1741,6 +1733,7 @@ export function createSoupLiveQuery(
           }
         } finally {
           if (serverCatchUp === catchUp) serverCatchUp = undefined;
+          hooks.onServerPageCatchUpSettled?.();
         }
       })(),
       'soup-live-query'
@@ -1894,9 +1887,10 @@ export function createSoupLiveQuery(
         await fetchServerNextPage();
         return;
       }
-      if (!local.mail.nextCursor || fetchingMailPage()) return;
+      const mail = local.mail;
+      if (!mail.nextCursor || fetchingMailPage()) return;
       const generation = pagingGeneration;
-      const definition = localSource();
+      const definition = mail.definition;
       const initial =
         'initial' in local.input ? local.input.initial : undefined;
       const host = getGraphqlSoupCacheHost();
@@ -1911,7 +1905,7 @@ export function createSoupLiveQuery(
           sortMethod: source.sortMethod,
           sortDirection: source.sortDirection,
           limit: source.limit,
-          mail: { view: mailView, cursor: local.mail.nextCursor },
+          mail: { view: mailView, cursor: mail.nextCursor },
         });
         if (displayLocalProjection() !== local) return;
         if (result.kind === 'stale-cursor') {
@@ -1920,11 +1914,10 @@ export function createSoupLiveQuery(
           return;
         }
         if (result.kind !== 'mail-page') return;
-        const definition = localSource();
         const reconcile =
           result.retainedKeys !== undefined &&
           result.endCursor &&
-          definition?.source.baseline?.length;
+          definition.source.baseline?.length;
         if (reconcile) {
           // A retained row may sit below the indexed cursor. Re-read the whole
           // window through the next page before publishing; append cannot keep
@@ -1947,16 +1940,23 @@ export function createSoupLiveQuery(
           page: result,
           select: mailItemSelection,
           // A Mail view reads selected records; only channel lists shape rows.
-          baseline: reconcile
-            ? definition.records
-            : (local.records as GraphqlSoupItem[]),
+          // Retained keys missing from the saved rows may borrow server rows
+          // for display, without expanding the evaluated membership baseline.
+          baseline: [
+            ...serverRecords().filter((row) =>
+              result.retainedKeys?.includes(soupItemKey(row))
+            ),
+            ...(reconcile
+              ? definition.records
+              : (local.records as GraphqlSoupItem[])),
+          ],
           keys,
           mailView,
         });
         if (generation !== pagingGeneration) return;
         if (
           displayLocalProjection() !== local ||
-          result.revision !== local.mail.revision ||
+          result.revision !== mail.revision ||
           selected.kind === 'stale'
         ) {
           // A cache write raced the page: read the list again through the
@@ -1975,48 +1975,23 @@ export function createSoupLiveQuery(
           setLocalMailCurrent(result.retainedKeys?.length === 0);
           setLocalProjection({
             ...local,
-            baselineKeys: reconcile
-              ? definition.baselineKeys
-              : local.baselineKeys,
-            serverBaselineKeys: reconcile
-              ? definition.serverBaselineKeys
-              : local.serverBaselineKeys,
-            retainedRestoreKeys: reconcile
-              ? new Set(
-                  result.retainedKeys?.filter(
-                    (key) =>
-                      untrack(restoredEmailKeys).has(key) ||
-                      local.retainedRestoreKeys?.has(key) ||
-                      (definition.baselineKeys.has(key) &&
-                        !definition.serverBaselineKeys.has(key))
-                  )
-                )
-              : new Set([
-                  ...(local.retainedRestoreKeys ?? []),
-                  ...(result.retainedKeys ?? []),
-                ]),
-            decidedRestoreKeys: new Set(
-              [
-                ...(local.decidedRestoreKeys ?? []),
-                ...untrack(restoredEmailKeys),
-              ].filter(
-                (key) =>
-                  keys.includes(key) &&
-                  !(
-                    result.retainedKeys?.includes(key) ||
-                    (!reconcile && local.retainedRestoreKeys?.has(key))
-                  )
-              )
+            ...emailRestoreEvidence(
+              mail.restoreKeys,
+              records,
+              reconcile
+                ? result.keys
+                : [...(local.decidedRestoreKeys ?? []), ...result.keys],
+              result.retainedKeys
             ),
             displayedKeys: new Set(keys),
             mail: {
+              ...mail,
               nextCursor: result.nextCursor,
               revision: result.revision,
               // Pending writes shown on earlier pages are still pending.
-              optimistic:
-                (local.mail?.optimistic ?? false) || result.optimistic,
+              optimistic: mail.optimistic || result.optimistic,
               complete:
-                (Boolean(reconcile) || local.mail?.complete === true) &&
+                (Boolean(reconcile) || mail.complete) &&
                 result.retainedKeys?.length === 0,
               edge,
             },

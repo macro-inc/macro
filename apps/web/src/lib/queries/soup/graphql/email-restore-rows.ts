@@ -36,3 +36,23 @@ export function withRestoredEmailRows<
     ...pending,
   ];
 }
+
+/** Classify a captured restore cohort by the host's answer, not today's holds
+ * or server page. Legacy hosts return positive members without retainedKeys;
+ * rows supplied only by a display overlay remain temporary evidence. */
+export function emailRestoreEvidence(
+  restored: ReadonlySet<string>,
+  records: readonly { __typename: string; id: string }[],
+  returned: readonly string[],
+  retained: readonly string[] = []
+) {
+  const positive = new Set(returned.filter((key) => !retained.includes(key)));
+  const retainedRestoreKeys = new Set<string>();
+  const decidedRestoreKeys = new Set<string>();
+  for (const record of records) {
+    const key = soupItemKey(record);
+    if (!restored.has(key)) continue;
+    (positive.has(key) ? decidedRestoreKeys : retainedRestoreKeys).add(key);
+  }
+  return { retainedRestoreKeys, decidedRestoreKeys };
+}
