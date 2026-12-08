@@ -153,6 +153,7 @@ pub(super) fn provisioned_field(
 pub(super) fn sort_view(
     overview: &PipelineOverview,
     change: &PipelineViewSort,
+    removed_fields: &HashSet<ColumnId>,
 ) -> Result<DatabaseOp, WorkflowError> {
     let id = change.view_id.ok_or_else(|| WorkflowError::Invalid(
         "All records is a personal setting in the browser and cannot be changed here. Choose a saved pipeline view, or create a named view in the app first. Nothing was changed.".into(),
@@ -164,6 +165,12 @@ pub(super) fn sort_view(
     let mut sort = Vec::with_capacity(change.sort.len());
     for (name, direction) in &change.sort {
         let field = overview.field(name)?;
+        if removed_fields.contains(&field.id) {
+            return Err(WorkflowError::Invalid(format!(
+                "Cannot sort by \"{}\" because that field is being deleted in the same edit.",
+                field.name
+            )));
+        }
         if !seen.insert(field.id) {
             return Err(WorkflowError::Invalid(format!(
                 "\"{}\" is sorted twice.",

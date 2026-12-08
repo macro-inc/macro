@@ -1633,11 +1633,16 @@ where
         let view = receipt.clone().try_into_requirement::<ViewAccessLevel>()?;
         let overview = self.overview(&view).await?;
         let table = overview.pipeline.pipeline.table_id;
+        let removed_fields = edit
+            .remove_fields
+            .iter()
+            .map(|name| overview.field(name).map(|field| field.id))
+            .collect::<Result<HashSet<_>, _>>()?;
         let mut ops = Vec::new();
         // Apply the copied query before schema edits clean deleted field and
         // option references, so this update cannot restore those references.
         if let Some(sort) = &edit.view_sort {
-            ops.push(ops::sort_view(&overview, sort)?);
+            ops.push(ops::sort_view(&overview, sort, &removed_fields)?);
         }
         for (from, to) in &edit.rename_fields {
             let field = overview.field(from)?;

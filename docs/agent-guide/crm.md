@@ -875,8 +875,10 @@ the property and direction stay selected. Another pipeline keeps its own setting
 Named table and board views retain their shared settings through the same walk.
 Ask Macro's `ListPipelines` includes saved view IDs, names and current sort keys.
 `EditPipeline.viewSort` replaces one named view's sort using existing field names;
-`sort: []` clears it. Filters, layout and board grouping stay unchanged. Only a
-pipeline editor can make this shared change. A concurrent table change is refused
+`sort: []` clears it. A sort-only edit preserves filters, layout and board grouping.
+Deleting fields or options in the same edit still cleans their references; sorting
+by a field being deleted is refused before any changes. Only a pipeline editor
+can make this shared change. A concurrent table change is refused
 so an older filter cannot overwrite a newer one; reread before retrying.
 All records has no server-side saved-view ID. A null `viewId` is refused with a
 message to choose or create a named view in the app; the agent must explain that

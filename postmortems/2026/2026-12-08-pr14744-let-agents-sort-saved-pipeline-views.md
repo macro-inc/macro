@@ -70,7 +70,7 @@ The first sort implementation appended the copied saved query after schema edits
 
 ## Fix
 
-Expose saved views and current sorts, resolve sort fields by name, and update the saved query through the existing authorized operation path. Preserve filters and layout under the table's read version. Apply the sort operation before schema edits so normal deletion cleanup removes stale references. Refuse browser-local All records explicitly. Expose the saved-view operation through SDK handles and invalidate both participating table caches after success.
+Expose saved views and current sorts, resolve sort fields by name, and update the saved query through the existing authorized operation path. Preserve filters and layout under the table's read version. Apply the sort operation before schema edits so normal deletion cleanup removes stale references. Refuse a sort on a field deleted in the same edit, since cleanup would silently discard the requested sort. Refuse browser-local All records explicitly. Expose the saved-view operation through SDK handles and invalidate both participating table caches after success.
 
 ## How it was found
 
@@ -78,7 +78,7 @@ A customer report prompted inspection of pipeline tools, workflow requests, SDK 
 
 ## Prevention
 
-HTTP coverage saves and clears a sort without changing the filter or board layout; invalid fields, duplicate keys, cross-pipeline views and All records are refused before mutation. Existing access tests cover a view-only member's sort refusal. SDK coverage includes distinct handles for the same pipeline, and generated tool/code-mode contracts keep the capability discoverable. A combined field-deletion and sort regression verifies cleaned filters and board fields, plus the persisted new sort; it fails with HTTP 400 before the ordering fix. The operation test covers stale-version refusal; it does not inject a concurrent edit between the workflow's read and write.
+HTTP coverage saves and clears a sort without changing the filter or board layout; invalid fields, duplicate keys, cross-pipeline views and All records are refused before mutation. Existing access tests cover a view-only member's sort refusal. SDK coverage includes distinct handles for the same pipeline, and generated tool/code-mode contracts keep the capability discoverable. A combined field-deletion and sort regression verifies cleaned filters and board fields, plus the persisted new sort; it fails with HTTP 400 before the ordering fix. A second case verifies that deleting the requested sort field is refused without changing columns or views; before the refusal it returned success with the sort erased. The operation test covers stale-version refusal; it does not inject a concurrent edit between the workflow's read and write.
 
 ## Prior art
 

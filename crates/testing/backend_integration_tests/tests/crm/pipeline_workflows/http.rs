@@ -586,6 +586,28 @@ async fn http_routes_add_find_update_remove_edit_and_move_csv_by_name(pool: PgPo
     );
     assert_eq!(unchanged_view["layout"], layout);
 
+    let (status, refused) = call(
+        &app,
+        "POST",
+        &format!("/crm/pipelines/{id}/edit"),
+        Some(json!({
+            "removeFields": [" Priority "],
+            "viewSort": {"viewId": saved_view, "sort": [{"field": "priority", "direction": "descending"}]}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{refused}");
+    assert!(
+        refused["message"]
+            .as_str()
+            .unwrap()
+            .contains("being deleted in the same edit")
+    );
+    let (status, unchanged) = call(&app, "GET", &format!("/crm/pipelines/{id}/table"), None).await;
+    assert_eq!(status, StatusCode::OK, "{unchanged}");
+    assert_eq!(unchanged["columns"], after_stale["columns"]);
+    assert_eq!(unchanged["views"], after_stale["views"]);
+
     // Deleting a filtered field must clean the saved query after the sort edit.
     let (status, edited) = call(
         &app,
