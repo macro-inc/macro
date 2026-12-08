@@ -1316,7 +1316,10 @@ async fn detaching_last_team_delegate_revokes_shared_crm_consent_only_for_orphan
     .await
     .unwrap();
     assert!(!team_a_enabled, "orphaned Team A consent must be revoked");
-    assert!(team_b_enabled, "Team B still has a delegate and must stay enabled");
+    assert!(
+        team_b_enabled,
+        "Team B still has a delegate and must stay enabled"
+    );
 
     assert_eq!(
         sqlx::query_scalar!(

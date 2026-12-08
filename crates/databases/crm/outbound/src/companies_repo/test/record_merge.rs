@@ -3852,12 +3852,7 @@ async fn merging_companies_rewrites_selective_rules_on_secondary_and_promoted_sh
         .await
         .unwrap();
         let rev = CompaniesRepositoryImpl::insert_rule_revision(
-            &mut tx,
-            world.team,
-            owner_id,
-            owner_kind,
-            link,
-            &rules,
+            &mut tx, world.team, owner_id, owner_kind, link, &rules,
         )
         .await
         .unwrap();
@@ -3906,7 +3901,10 @@ async fn merging_companies_rewrites_selective_rules_on_secondary_and_promoted_sh
         .fetch_all(&pool)
         .await
         .unwrap();
-        assert!(company_refs.is_empty(), "link {link} must drop merged company ref");
+        assert!(
+            company_refs.is_empty(),
+            "link {link} must drop merged company ref"
+        );
         let domain_refs = sqlx::query_scalar!(
             r#"SELECT rd.domain
                FROM crm_email_consent c

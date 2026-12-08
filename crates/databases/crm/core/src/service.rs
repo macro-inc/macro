@@ -964,15 +964,14 @@ where
         // `may_contribute_contact` and the write-time authority recheck.
         if email.eq_ignore_ascii_case(user_email.trim())
             || (!is_personal_email_domain(domain)
-                && user_email
-                    .trim()
-                    .split_once('@')
-                    .is_some_and(|(user_local_part, user_domain)| {
+                && user_email.trim().split_once('@').is_some_and(
+                    |(user_local_part, user_domain)| {
                         !user_local_part.is_empty()
                             && !user_domain.is_empty()
                             && !user_domain.contains('@')
                             && user_domain.eq_ignore_ascii_case(domain)
-                    }))
+                    },
+                ))
         {
             tracing::debug!(
                 domain,

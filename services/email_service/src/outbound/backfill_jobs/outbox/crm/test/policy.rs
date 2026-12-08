@@ -301,9 +301,21 @@ async fn publishes_secondary_and_promoted_shared_inbox_policy_work_and_discards_
     let queue = TestQueue::start().await?;
     drain(&pool, &queue.sqs).await?;
     let pages = queue.history_pages();
-    assert_eq!(pages.len(), 2, "both secondary and shared policy work must publish");
-    assert!(pages.iter().any(|p| p.link_id == secondary_link && p.work_id == sec_work));
-    assert!(pages.iter().any(|p| p.link_id == shared_link && p.work_id == shared_work));
+    assert_eq!(
+        pages.len(),
+        2,
+        "both secondary and shared policy work must publish"
+    );
+    assert!(
+        pages
+            .iter()
+            .any(|p| p.link_id == secondary_link && p.work_id == sec_work)
+    );
+    assert!(
+        pages
+            .iter()
+            .any(|p| p.link_id == shared_link && p.work_id == shared_work)
+    );
 
     // 3. Once the shared inbox loses its last team delegate, its due outbox row is discarded.
     sqlx::query!(

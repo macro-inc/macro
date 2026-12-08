@@ -41,7 +41,8 @@ impl PreviewRow {
         })
     }
     fn job(self) -> Result<EmailPreviewJob, CrmError> {
-        let owner_kind = crm_core::email_privacy::EmailConsentOwnerKind::from_db_str(&self.owner_kind)?;
+        let owner_kind =
+            crm_core::email_privacy::EmailConsentOwnerKind::from_db_str(&self.owner_kind)?;
         Ok(EmailPreviewJob {
             view: self.view()?,
             team_id: self.team_id,
@@ -393,7 +394,8 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
             owner_kind: job.owner_kind,
             link_id: Some(job.link_id),
             actor_user_id: job.user_id.clone(),
-            actor_is_admin: job.owner_kind == crm_core::email_privacy::EmailConsentOwnerKind::Shared,
+            actor_is_admin: job.owner_kind
+                == crm_core::email_privacy::EmailConsentOwnerKind::Shared,
         };
         let observed = match super::authoring::observe(&mut tx, job.team_id, &scope).await {
             Ok(observed) => observed,

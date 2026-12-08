@@ -636,9 +636,7 @@ impl CrmError {
             CrmError::AccessDenied
             | CrmError::AdminRoleRequired
             | CrmError::SharedInboxAccessRequired
-            | CrmError::CompanyHidden => {
-                "forbidden"
-            }
+            | CrmError::CompanyHidden => "forbidden",
             CrmError::CrmDisabledForTeam => "crm_disabled",
             CrmError::Contended => "contended",
             CrmError::CompanyNotFoundForTeam | CrmError::ContactNotFoundForTeam => "not_found",

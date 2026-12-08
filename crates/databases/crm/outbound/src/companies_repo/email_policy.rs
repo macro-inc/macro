@@ -232,7 +232,11 @@ impl EmailPolicyRepository for CompaniesRepositoryImpl {
                       after_link_id, traceparent
                FROM crm_email_policy_source_events ORDER BY event_id
                FOR UPDATE SKIP LOCKED LIMIT 1"#
-        ).fetch_optional(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))? else {
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?
+        else {
             return Ok(None);
         };
         let source_kind = serde_json::from_value(serde_json::Value::String(row.source_kind))
@@ -244,13 +248,14 @@ impl EmailPolicyRepository for CompaniesRepositoryImpl {
                 team_id: row.team_id,
                 source_kind,
                 source_id: row.source_id,
-                after: row.after_user_id.zip(row.after_revision).map(
-                    |(user_id, revision)| EmailPolicySourceReference {
+                after: row
+                    .after_user_id
+                    .zip(row.after_revision)
+                    .map(|(user_id, revision)| EmailPolicySourceReference {
                         user_id,
                         revision,
                         link_id: row.after_link_id,
-                    },
-                ),
+                    }),
                 traceparent: row.traceparent,
             },
         }))

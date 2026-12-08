@@ -549,11 +549,9 @@ impl CompaniesRepositoryImpl {
         // statement snapshot, including the queued worker's exact generation.
         let (check_authority, incarnation, version) = match authority {
             Some(crm_core::email_policy_work::EmailHistoryAuthority::Legacy) => (true, None, None),
-            Some(crm_core::email_policy_work::EmailHistoryAuthority::Policy(g)) => (
-                true,
-                Some(g.consent_incarnation),
-                Some(g.policy_version),
-            ),
+            Some(crm_core::email_policy_work::EmailHistoryAuthority::Policy(g)) => {
+                (true, Some(g.consent_incarnation), Some(g.policy_version))
+            }
             None => (false, None, None),
         };
         // Fold the retained grant and own-address/own-domain guard into the

@@ -948,9 +948,27 @@ async fn promoted_shared_inbox_appears_dedupes_preferring_own_copy_and_stops_whe
     let dup_own_thread = Uuid::now_v7();
     let shared_global_id = "<shared-dedupe-conversation@sharedonly.test>";
     for (tid, link, contact, gid, ts_offset) in [
-        (shared_only_thread, shared_link, shared_contact, "<shared-unique@sharedonly.test>", 30i64),
-        (dup_shared_thread, shared_link, shared_contact, shared_global_id, 20i64),
-        (dup_own_thread, caller_own, own_contact, shared_global_id, 10i64),
+        (
+            shared_only_thread,
+            shared_link,
+            shared_contact,
+            "<shared-unique@sharedonly.test>",
+            30i64,
+        ),
+        (
+            dup_shared_thread,
+            shared_link,
+            shared_contact,
+            shared_global_id,
+            20i64,
+        ),
+        (
+            dup_own_thread,
+            caller_own,
+            own_contact,
+            shared_global_id,
+            10i64,
+        ),
     ] {
         let ts = chrono::DateTime::from_timestamp(1_700_100_000 + ts_offset, 0).unwrap();
         sqlx::query!(

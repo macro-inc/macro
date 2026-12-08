@@ -405,7 +405,10 @@ pub trait EmailPolicyAuthoringRepository: Clone + Send + Sync + 'static {
         revision: i64,
     ) -> impl Future<Output = Result<Option<EmailPolicyRevision>, CrmError>> + Send {
         let scope = EmailMailboxScope::member_primary(user);
-        async move { self.email_rule_revision_scoped(team, &scope, revision).await }
+        async move {
+            self.email_rule_revision_scoped(team, &scope, revision)
+                .await
+        }
     }
     /// Read history without initializing consent identity.
     fn email_policy_audit_scoped(

@@ -388,7 +388,12 @@ async fn populate_merges_into_manual_contact(pool: PgPool) -> anyhow::Result<()>
     // must keep the manual contact (manually_created shields it from
     // the no-sources orphan cleanup).
     let outcome = repo
-        .depopulate_contact(&team_id, &link_id, "acme.example.com", "jane@acme.example.com")
+        .depopulate_contact(
+            &team_id,
+            &link_id,
+            "acme.example.com",
+            "jane@acme.example.com",
+        )
         .await?;
     // Only the source row goes; the manual contact and its company stay.
     assert!(outcome.source_deleted);

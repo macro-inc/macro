@@ -10,7 +10,9 @@ pub(super) async fn observe(
     scope: &EmailMailboxScope,
 ) -> Result<EmailPolicyObservation, CrmError> {
     match scope.owner_kind {
-        EmailConsentOwnerKind::Member => observe_member(conn, team, &scope.owner_id, scope.link_id).await,
+        EmailConsentOwnerKind::Member => {
+            observe_member(conn, team, &scope.owner_id, scope.link_id).await
+        }
         EmailConsentOwnerKind::Shared => {
             let link_id = scope.link_id.ok_or(CrmError::AccessDenied)?;
             observe_shared(conn, team, &scope.owner_id, link_id).await
@@ -446,8 +448,14 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
             if scope.owner_kind == EmailConsentOwnerKind::Shared {
                 Self::clear_stale_member_slot_before_shared_enrollment(&mut tx, team, link).await?;
             }
-            Self::initialize_policy_identity(&mut tx, team, &scope.owner_id, scope.owner_kind, link)
-                .await?;
+            Self::initialize_policy_identity(
+                &mut tx,
+                team,
+                &scope.owner_id,
+                scope.owner_kind,
+                link,
+            )
+            .await?;
         }
         let row = sqlx::query!(
             r#"SELECT link_id,owner_kind,consent_incarnation,policy_version,mode,enabled,selected_enabled,active_rule_revision

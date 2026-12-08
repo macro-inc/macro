@@ -40,7 +40,12 @@ where
         };
         let facts = self
             .companies_repository
-            .email_rule_targets_scoped(access.team_id(), &resolved.scope, link, &input.rules.include)
+            .email_rule_targets_scoped(
+                access.team_id(),
+                &resolved.scope,
+                link,
+                &input.rules.include,
+            )
             .await?;
         input.rules = validate_targets(input.rules, facts, &mailbox)?.rules;
         self.companies_repository

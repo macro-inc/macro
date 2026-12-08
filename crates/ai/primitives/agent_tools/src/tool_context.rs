@@ -662,9 +662,9 @@ pub fn build_crm_tool_context(
     );
     if let Some(flags) = flags {
         service = service
-            .with_phone_rollout(Arc::new(
-                crm_outbound::phone_rollout::FlaggedContactPhones(flags.clone()),
-            ))
+            .with_phone_rollout(Arc::new(crm_outbound::phone_rollout::FlaggedContactPhones(
+                flags.clone(),
+            )))
             .with_multi_inbox_email_gate(Arc::new(
                 crm_outbound::multi_inbox::FlaggedMultiInboxEmail(flags),
             ));

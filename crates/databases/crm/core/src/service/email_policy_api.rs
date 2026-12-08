@@ -209,12 +209,9 @@ where
         let resolved = self.resolve_policy_mailbox(access, link_id).await?;
         let selective_available = self.selective_email_available(user.clone()).await;
         let multi_inbox_available = self.multi_inbox_email_available(user.clone()).await;
-        let available = Self::authorize_policy_authoring(
-            &resolved,
-            selective_available,
-            multi_inbox_available,
-        )
-        .is_ok();
+        let available =
+            Self::authorize_policy_authoring(&resolved, selective_available, multi_inbox_available)
+                .is_ok();
         let observed = self
             .companies_repository
             .inspect_email_policy_scoped(access.team_id(), &resolved.scope)
@@ -292,11 +289,8 @@ where
         let resolved = self.resolve_policy_mailbox(access, command.link_id).await?;
         let selective_available = self.selective_email_available(user.clone()).await;
         let multi_inbox_available = self.multi_inbox_email_available(user.clone()).await;
-        let authoring_auth = Self::authorize_policy_authoring(
-            &resolved,
-            selective_available,
-            multi_inbox_available,
-        );
+        let authoring_auth =
+            Self::authorize_policy_authoring(&resolved, selective_available, multi_inbox_available);
         let available = authoring_auth.is_ok();
         let withdraw = matches!(command.change, EmailPolicyChange::Withdraw {});
         if let EmailPolicyChange::ReplaceRules { rules } = &mut command.change {

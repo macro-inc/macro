@@ -430,12 +430,9 @@ async fn secondary_mailbox_rollout_consent_policy_preview_domains_and_stop(
     )
     .await?;
     assert_eq!(
-        sqlx::query_scalar!(
-            "SELECT COUNT(*) FROM crm_contacts WHERE team_id = $1",
-            team
-        )
-        .fetch_one(&pool)
-        .await?,
+        sqlx::query_scalar!("SELECT COUNT(*) FROM crm_contacts WHERE team_id = $1", team)
+            .fetch_one(&pool)
+            .await?,
         Some(0),
         "owner's own mailboxes must never populate owner's secondary domain or own address"
     );
@@ -667,7 +664,10 @@ async fn promoted_shared_inbox_permissions_enrollment_policy_and_stop(
     // Flag ON: only connected admin/owner sees un-enrolled shared inbox & can enroll it.
     multi_inbox.store(true, Ordering::SeqCst);
     let (_, owner_settings) = send(&app, "owner", Method::GET, "/crm/email-privacy", None).await;
-    assert_eq!(owner_settings["shared_inboxes"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        owner_settings["shared_inboxes"].as_array().unwrap().len(),
+        1
+    );
     assert_eq!(
         owner_settings["shared_inboxes"][0]["link_id"],
         shared_link.to_string()

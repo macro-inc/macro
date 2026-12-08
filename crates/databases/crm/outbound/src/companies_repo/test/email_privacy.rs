@@ -1129,7 +1129,8 @@ async fn get_team_ids_for_link_and_revoke_orphaned_shared_inboxes_cover_active_h
 
     // Member link resolves its team_user team.
     assert_eq!(
-        repo.get_team_ids_for_link(&primary_link, OWNER, true).await?,
+        repo.get_team_ids_for_link(&primary_link, OWNER, true)
+            .await?,
         vec![team_a]
     );
 
