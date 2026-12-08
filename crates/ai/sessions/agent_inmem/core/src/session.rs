@@ -285,6 +285,10 @@ pub struct SessionState {
     /// The conversation the model reads, oldest first: a summary of what
     /// came before, if there was one, then everything since.
     pub history: Vec<HistoryEntry>,
+    /// Incremented whenever the conversation prefix resets (history clear or
+    /// compaction), so prompt-freezing state never inherits across a reset
+    /// even when the next prompt opens with the same text.
+    pub history_generation: u64,
     /// The summary being written in the background, if any, and what the
     /// last attempt left for the next.
     pub summarizing: Summarizing,
@@ -302,6 +306,7 @@ impl SessionState {
             identity: None,
             instructions: None,
             history: Vec::new(),
+            history_generation: 0,
             summarizing: Summarizing::default(),
         }
     }
@@ -310,6 +315,7 @@ impl SessionState {
     /// longer does, and any summary of it still being written or tried.
     pub fn clear_history(&mut self) {
         self.history.clear();
+        self.history_generation = self.history_generation.wrapping_add(1);
         if let Some(summary) = std::mem::take(&mut self.summarizing).pending {
             summary.cancel.cancel();
         }
@@ -322,6 +328,9 @@ impl SessionState {
 pub fn splice_summary(history: &mut Vec<HistoryEntry>, text: String, replaces: usize) {
     let replaces = replaces.min(history.len());
     history.drain(..replaces);
+    // Compaction rewrites the prompt prefix, so rounds on retained tail turns
+    // can no longer match a cached prefix and are dropped too.
+    history.retain(|entry| !matches!(entry, HistoryEntry::Rounds(_)));
     history.insert(0, HistoryEntry::Summary(text));
 }
 

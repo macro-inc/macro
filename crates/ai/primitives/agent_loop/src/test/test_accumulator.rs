@@ -247,3 +247,31 @@ fn rounds_are_recorded_by_the_tool_calls_before_them() {
     assert_eq!(starts, vec![0, 1, 2]);
     assert_eq!(acc.into_parts().len(), 3);
 }
+
+#[test]
+fn opaque_reasoning_bytes_excludes_visible_thinking_text() {
+    let mut openai = rig_core::message::Reasoning::new("");
+    openai.content = vec![
+        rig_core::message::ReasoningContent::Summary("visible summary".to_owned()),
+        rig_core::message::ReasoningContent::Encrypted("1234567890".to_owned()),
+    ];
+    let mut anthropic = rig_core::message::Reasoning::new("");
+    anthropic.content = vec![
+        rig_core::message::ReasoningContent::Text {
+            text: "visible thinking text".to_owned(),
+            signature: Some("sig123".to_owned()),
+        },
+        rig_core::message::ReasoningContent::Redacted {
+            data: "opaque!".to_owned(),
+        },
+    ];
+    let mut acc = StreamAccumulator::new();
+    acc.push(StreamPart::ModelRound(crate::ModelRound {
+        model: "openai/gpt-6.2-sol".to_owned(),
+        reasoning: vec![openai, anthropic],
+    }));
+
+    let rounds = acc.rounds().expect("rounds were reported");
+    // 10 (encrypted) + 6 (signature) + 7 (redacted); visible summary/text excluded.
+    assert_eq!(rounds.opaque_reasoning_bytes(), 23);
+}

@@ -507,6 +507,10 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
         ));
         receiver
     }
+
+    fn release_session(&self, session_id: agent_session_core::model::AgentSessionId) {
+        self.session_prompts.release(session_id);
+    }
 }
 
 // Closing the stream alone means success to the ACP consumer. A panic in
@@ -633,6 +637,7 @@ async fn drive_turn(
     let TurnRequest {
         gemini,
         rounds,
+        history_generation,
         purpose,
         delivery,
         session_id,
@@ -996,6 +1001,7 @@ async fn drive_turn(
         Some((user_messages, user_memory)) => {
             let frozen = routing.prompts.freeze(
                 session_id,
+                history_generation,
                 &user_messages,
                 agent_inmem_core::session_prompt::PromptFacts {
                     memory: user_memory,

@@ -58,6 +58,7 @@ async fn remote_named(
 fn request(mcp_tools: Option<RemoteMcpToolSet>) -> TurnRequest {
     TurnRequest {
         rounds: Vec::new(),
+        history_generation: 0,
         gemini: None,
         feature: ai_usage_core::AiFeature::AgentSession,
         delivery: agent_inmem_core::engine::ReplyDelivery::Streamed,

@@ -339,6 +339,7 @@ async fn measure_turns(model: &str, fixed: bool) {
         let (memory, updates) = if fixed {
             let frozen = session_prompts.freeze(
                 session_id,
+                0,
                 &requests,
                 agent_inmem_core::session_prompt::PromptFacts {
                     memory: Some(memories[index].to_owned()),

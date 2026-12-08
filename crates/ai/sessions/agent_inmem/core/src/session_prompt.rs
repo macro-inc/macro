@@ -52,6 +52,8 @@ pub struct SessionPrompts {
 
 struct Frozen {
     touched: Instant,
+    /// The conversation generation at which the facts were frozen.
+    generation: u64,
     /// The request the facts were frozen at, and a hash of its text.
     request: usize,
     text: u64,
@@ -70,19 +72,29 @@ struct Update {
 }
 
 impl SessionPrompts {
+    /// Drop the frozen prompt state for `session` (called on idle release or
+    /// session teardown so a same-process reattach freezes afresh).
+    pub fn release(&self, session: AgentSessionId) {
+        self.sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&session);
+    }
+
     /// Freeze `current` for the last of `requests` (the session's user
-    /// messages, in order), and return what the turn's system prompt says
-    /// and the updates its requests carry.
+    /// messages, in order) under `generation`, and return what the turn's
+    /// system prompt says and the updates its requests carry.
     ///
     /// A session's first turn freezes what it sees. Later turns keep it,
     /// and a change since the last one the model was told of becomes an
     /// update on the latest request. A request that runs again replaces its
-    /// update. When the request the facts were frozen at is no longer where
-    /// it was (a summary replaced it, or the conversation was cleared), the
+    /// update. When `generation` advances (history cleared or compacted), or
+    /// the request the facts were frozen at is no longer where it was, the
     /// turn freezes afresh. Forgets sessions idle for [`SESSION_IDLE`].
     pub fn freeze(
         &self,
         session: AgentSessionId,
+        generation: u64,
         requests: &[String],
         current: PromptFacts,
     ) -> FrozenPrompt {
@@ -101,11 +113,13 @@ impl SessionPrompts {
         let frozen = sessions
             .entry(session)
             .and_modify(|frozen| {
-                if !still_there(frozen.request, frozen.text) {
-                    *frozen = Frozen::new(now, request, request_text, current.clone());
+                if frozen.generation != generation || !still_there(frozen.request, frozen.text) {
+                    *frozen = Frozen::new(now, generation, request, request_text, current.clone());
                 }
             })
-            .or_insert_with(|| Frozen::new(now, request, request_text, current.clone()));
+            .or_insert_with(|| {
+                Frozen::new(now, generation, request, request_text, current.clone())
+            });
         frozen.touched = now;
         frozen
             .updates
@@ -134,9 +148,10 @@ impl SessionPrompts {
 }
 
 impl Frozen {
-    fn new(now: Instant, request: usize, text: &str, facts: PromptFacts) -> Self {
+    fn new(now: Instant, generation: u64, request: usize, text: &str, facts: PromptFacts) -> Self {
         Self {
             touched: now,
+            generation,
             request,
             text: hash(text),
             facts,

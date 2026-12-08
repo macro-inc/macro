@@ -146,6 +146,7 @@ fn message(uri: &str) -> ChatMessage {
 fn request(messages: Vec<ChatMessage>) -> TurnRequest {
     TurnRequest {
         rounds: Vec::new(),
+        history_generation: 0,
         gemini: None,
         feature: ai_usage_core::AiFeature::AgentSession,
         delivery: agent_inmem_core::engine::ReplyDelivery::Streamed,

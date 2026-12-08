@@ -143,7 +143,8 @@ fn tokens(entries: &[HistoryEntry]) -> u64 {
                 bytes_to_tokens(serde_json::to_string(parts).map_or(0, |json| json.len()))
             }
             HistoryEntry::Summary(text) => bytes_to_tokens(SUMMARY_PREAMBLE.len() + text.len()),
-            HistoryEntry::GeminiReplay(_) | HistoryEntry::Rounds(_) => 0,
+            HistoryEntry::GeminiReplay(_) => 0,
+            HistoryEntry::Rounds(rounds) => bytes_to_tokens(rounds.opaque_reasoning_bytes()),
         })
         .sum()
 }
@@ -422,6 +423,7 @@ async fn summarize(
     }
     let session = &mut *session;
     splice_summary(&mut session.history, summary, end);
+    session.history_generation = session.history_generation.wrapping_add(1);
     // What it covered is summarized, images and all, so nothing an attempt
     // before it left is wanted any more.
     session.summarizing.failed_at = None;
@@ -647,6 +649,7 @@ async fn complete(
     let mut parts = state.engine.run_turn(TurnRequest {
         gemini: None,
         rounds: Vec::new(),
+        history_generation: 0,
         purpose: TurnPurpose::Summary,
         delivery: state.delivery,
         session_id: state.session_id,

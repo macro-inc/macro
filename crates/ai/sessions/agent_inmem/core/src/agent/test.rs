@@ -3782,3 +3782,84 @@ async fn model_rounds_stay_out_of_updates_and_reach_the_next_turn() {
     assert_eq!(next_rounds[0].0, 1);
     assert_eq!(next_rounds[0].1.model(), "openai/gpt-6.2-sol");
 }
+
+#[tokio::test]
+async fn switching_models_drops_earlier_rounds_even_when_returning_to_the_first_model() {
+    let engine = Arc::new(ScriptedEngine::new(vec![
+        StreamPart::ModelRound(agent_loop::ModelRound {
+            model: "anthropic/claude-sonnet-5-5".to_owned(),
+            reasoning: Vec::new(),
+        }),
+        StreamPart::Content("done".into()),
+    ]));
+
+    let (_notifications, _config_options, (before_switch, after_return)) = with_admission(
+        Arc::clone(&engine),
+        Arc::new(DisabledAiAdmissionService),
+        async |connection, session, state| {
+            let response = connection
+                .send_request(text_prompt(&session, "first"))
+                .block_task()
+                .await
+                .expect("turn 1 should complete");
+            assert_eq!(response.stop_reason, StopReason::EndTurn);
+            let before_switch = state.turn_input(&UserPrompt::text("next")).rounds.len();
+
+            // Switching A -> B -> A must drop A's pre-switch rounds.
+            state.set_model("other-model".to_owned());
+            state.set_model("anthropic/claude-sonnet-5-5".to_owned());
+            let after_return = state.turn_input(&UserPrompt::text("next")).rounds.len();
+            (before_switch, after_return)
+        },
+    )
+    .await;
+
+    assert_eq!(before_switch, 1);
+    assert_eq!(after_return, 0);
+}
+
+#[tokio::test]
+async fn compaction_drops_tail_rounds_and_advances_history_generation() {
+    let mut engine = CondensingEngine::new();
+    engine.turns = ScriptedEngine::new(vec![
+        StreamPart::ModelRound(agent_loop::ModelRound {
+            model: "other-model".to_owned(),
+            reasoning: Vec::new(),
+        }),
+        StreamPart::Content("ok".into()),
+    ]);
+    let engine = Arc::new(engine);
+
+    let recorded = with_summaries(Arc::clone(&engine), async |connection, session, state| {
+        use_model(&state, "other-model");
+        let gen_before = state
+            .turn_input(&UserPrompt::text("start"))
+            .history_generation;
+        for _ in 0..7 {
+            prompt(&connection, &session, &big(36_000)).await;
+        }
+        summary_settled(&state).await;
+
+        let after_compaction = state.turn_input(&UserPrompt::text("next"));
+        let retained_has_rounds = !after_compaction.rounds.is_empty();
+        let gen_after_compaction = after_compaction.history_generation;
+
+        state.bind_acp_session(SessionId::new("fresh-acp-session"), false);
+        let gen_after_clear = state
+            .turn_input(&UserPrompt::text("next"))
+            .history_generation;
+
+        (
+            gen_before,
+            retained_has_rounds,
+            gen_after_compaction,
+            gen_after_clear,
+        )
+    })
+    .await;
+
+    let (gen_before, retained_has_rounds, gen_after_compaction, gen_after_clear) = recorded.out;
+    assert!(!retained_has_rounds);
+    assert_eq!(gen_after_compaction, gen_before + 1);
+    assert_eq!(gen_after_clear, gen_after_compaction + 1);
+}

@@ -143,6 +143,8 @@ struct TurnInput {
     gemini: Option<GeminiTurn>,
     /// Earlier turns' model rounds, by their message in `messages`.
     rounds: Vec<(usize, agent_loop::AssistantRounds)>,
+    /// Current conversation prefix generation (bumped on clear and compaction).
+    history_generation: u64,
 }
 
 /// Everything one agent task serves its session from.
@@ -304,6 +306,13 @@ impl AgentState {
 
     fn set_model(&self, model: String) {
         if let Some(mut state) = self.store.get_mut(&self.session_id) {
+            if state.model != model {
+                // Switching models invalidates prior-model reasoning replay so
+                // an A -> B -> A switch never replays pre-switch rounds.
+                state
+                    .history
+                    .retain(|entry| !matches!(entry, HistoryEntry::Rounds(_)));
+            }
             if !ReasoningEffort::supported(&model).contains(&state.reasoning_effort) {
                 state.reasoning_effort = ReasoningEffort::default();
             }
@@ -409,6 +418,7 @@ impl AgentState {
                 instructions: None,
                 gemini: None,
                 rounds: Vec::new(),
+                history_generation: 0,
             },
             |state| {
                 // Auto chooses its model per turn, possibly a Gemini one.
@@ -424,6 +434,7 @@ impl AgentState {
                     instructions: state.instructions.clone(),
                     gemini,
                     rounds: crate::session::rounds_for_turn(&state.history),
+                    history_generation: state.history_generation,
                 }
             },
         )
@@ -1132,6 +1143,7 @@ async fn run_turn(
         instructions,
         gemini,
         rounds,
+        history_generation,
     } = state.turn_input(&prompt);
     // The Gemini 4 plan check above was for the model the session had then.
     if agent_loop::requires_gemini_4_client(&model) && model != session_model {
@@ -1186,6 +1198,7 @@ async fn run_turn(
     let mut parts = state.engine.run_turn(TurnRequest {
         gemini,
         rounds,
+        history_generation,
         purpose: TurnPurpose::Conversation,
         delivery: state.delivery,
         session_id: state.session_id,

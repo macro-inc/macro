@@ -315,6 +315,7 @@ impl InMemAgentManager {
     pub fn teardown(&self, session: AgentSessionId) {
         self.live.remove(&session);
         self.store.remove(&session);
+        self.engine.release_session(session);
         if let Some((_, token)) = self.tokens.remove(&session) {
             self.mcp.release_dyn(&token);
         }
@@ -353,6 +354,7 @@ fn rebuilt_state(
         identity: facts.identity.clone(),
         instructions: facts.instructions.clone(),
         history: replay_history_with_gemini(frames, replays),
+        history_generation: 0,
         summarizing: Summarizing::default(),
     }
 }

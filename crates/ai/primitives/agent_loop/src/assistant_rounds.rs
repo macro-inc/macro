@@ -131,6 +131,28 @@ impl AssistantRounds {
         self.model == model.trim()
     }
 
+    /// Byte size of opaque provider reasoning payloads carried by these rounds
+    /// (encrypted blobs, redacted blocks, and thinking signatures), excluding
+    /// visible thinking and summary text already counted in assistant parts.
+    #[must_use]
+    pub fn opaque_reasoning_bytes(&self) -> usize {
+        self.rounds
+            .iter()
+            .flat_map(|round| round.reasoning.iter())
+            .flat_map(|reasoning| reasoning.content.iter())
+            .map(|content| match content {
+                ReasoningContent::Encrypted(data) | ReasoningContent::Redacted { data } => {
+                    data.len()
+                }
+                ReasoningContent::Text {
+                    signature: Some(signature),
+                    ..
+                } => signature.len(),
+                _ => 0,
+            })
+            .sum()
+    }
+
     pub(crate) fn rounds(&self) -> &[Round] {
         &self.rounds
     }

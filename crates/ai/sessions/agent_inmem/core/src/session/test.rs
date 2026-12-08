@@ -319,3 +319,38 @@ fn rounds_point_at_their_turns_message() {
         assert_eq!(messages[*at].role, Role::Assistant);
     }
 }
+
+#[test]
+fn splice_summary_drops_rounds_from_retained_tail_turns() {
+    let mut history = vec![
+        user("one"),
+        reply("1"),
+        HistoryEntry::Rounds(rounds("openai/gpt-6.2-sol")),
+        user("two"),
+        reply("2"),
+        HistoryEntry::Rounds(rounds("openai/gpt-6.2-sol")),
+    ];
+
+    splice_summary(&mut history, "Covered turn one.".to_owned(), 3);
+
+    assert!(rounds_for_turn(&history).is_empty());
+    assert!(
+        history
+            .iter()
+            .all(|entry| !matches!(entry, HistoryEntry::Rounds(_)))
+    );
+    assert_eq!(history.len(), 3);
+    assert!(matches!(history[0], HistoryEntry::Summary(_)));
+    assert!(matches!(history[1], HistoryEntry::User { .. }));
+    assert!(matches!(history[2], HistoryEntry::Assistant(_)));
+}
+
+#[test]
+fn clearing_history_advances_history_generation() {
+    let mut state = SessionState::new("openai/gpt-6.2-sol".to_owned());
+    assert_eq!(state.history_generation, 0);
+    state.history.push(user("hello"));
+    state.clear_history();
+    assert!(state.history.is_empty());
+    assert_eq!(state.history_generation, 1);
+}

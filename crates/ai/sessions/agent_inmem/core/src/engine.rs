@@ -43,6 +43,10 @@ pub struct TurnRequest {
     /// `messages`, for the engine to replay to the model that wrote them
     /// (see [`agent_loop::to_rig_messages_replaying`]).
     pub rounds: Vec<(usize, agent_loop::AssistantRounds)>,
+    /// Current conversation prefix generation (bumped on history clear and
+    /// compaction), so frozen prompt state resets across prefix resets even
+    /// when a restarted conversation opens with identical text.
+    pub history_generation: u64,
     /// Whether the turn answers the user or condenses their conversation.
     pub purpose: TurnPurpose,
     /// How the session's reader receives the reply.
@@ -170,4 +174,8 @@ pub trait TurnEngine: Send + Sync + 'static {
     /// Start the turn. Parts arrive on the returned receiver; the stream
     /// ending is the turn ending, and an `Err` item is a turn-fatal failure.
     fn run_turn(&self, request: TurnRequest) -> mpsc::Receiver<Result<StreamPart, AgentError>>;
+
+    /// Drop any in-memory per-session state held by the engine (such as frozen
+    /// prompt facts) when the session is torn down on idle release or delete.
+    fn release_session(&self, _session_id: agent_session_core::model::AgentSessionId) {}
 }
