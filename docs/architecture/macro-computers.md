@@ -244,9 +244,9 @@ attempt, so a busy database never fails a computer or abandons an effect.
   that wakes asks for the wake in that same transaction (`hosted_runtimes`'
   `AgentWakeRequests`). Mail emits `mail.received` where `agent_mailbox`
   records it, and the teammate catches its mailbox up for each one. DMs and
-  mentions still wake through the consumer above, and the internal
-  `POST /internal/computers/agents/{user_id}/wake` (`computer_wake_client`)
-  stays until they move. The computer pulls the log by cursor with `GET
+  mentions still wake through the consumer above. The harness also exposes
+  `POST /internal/computers/agents/{user_id}/wake` for explicit wakes with the
+  internal key. The computer pulls the log by cursor with `GET
   /computers/agents/me/events?after=<seq>&wait=<s>` (a long poll answered on
   the log's commit `LISTEN`) and acks it with `POST
   /computers/agents/me/events/ack`. A wake request keeps its first asker's
