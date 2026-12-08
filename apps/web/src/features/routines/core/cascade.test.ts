@@ -28,7 +28,6 @@ function run(
 ): ChainRun {
   return {
     id,
-    routineId,
     name: NAMES[routineId],
     routineId,
     runId: `run-${id}`,
