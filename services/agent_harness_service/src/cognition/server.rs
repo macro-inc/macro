@@ -33,6 +33,7 @@ use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use notification_outbound::queue::SqsQueue;
 use notification_outbound::repository::DbNotificationRepository;
 use readonly_pool::ReadOnlyPool;
+use rootcause::compat::anyhow1::IntoAnyhow as _;
 use search_service_client::SearchServiceClient;
 use service_urls::{
     AppServiceUrl, AuthServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl,
@@ -80,6 +81,9 @@ mod test;
 pub struct CognitionRuntime {
     /// Routes mounted on the harness's public listener.
     pub router: axum::Router,
+    /// In-process cognition operations shared by harness tools, code-mode
+    /// routing, and routine steps without loopback HTTP.
+    pub cognition: Arc<dyn cognition_core::Cognition>,
     workers: Vec<tokio_util::task::AbortOnDropHandle<()>>,
     cancellation: tokio_util::sync::CancellationToken,
 }
@@ -890,12 +894,24 @@ pub async fn build(
         },
     );
 
+    let cognition_service: Arc<dyn cognition_core::Cognition> = Arc::new(
+        super::in_process::InProcessCognition::new(
+            (*user_permissions_service).clone(),
+            admission.clone(),
+            tool_free_completions.clone(),
+            decisions.clone(),
+        )
+        .map_err(rootcause::Report::into_anyhow)?,
+    );
+
     let tool_service_context = agent_tools::ToolServiceContext {
         memory_tool_context: agent_tools::memory::build_memory_tool_context(
             db.clone(),
             recorder.clone(),
         ),
-        cognition_tool_context: agent_tools::build_cognition_tool_context()?,
+        cognition_tool_context: agent_tools::ToolCognitionToolContext {
+            service: Some(Arc::clone(&cognition_service)),
+        },
         connector_tool_context: agent_tools::build_connector_tool_context(Some(composed)),
         search_service_client: search_service_client.clone(),
         email_service_client: email_service_client_external.clone(),
@@ -1110,6 +1126,7 @@ pub async fn build(
         .collect();
     Ok(CognitionRuntime {
         router,
+        cognition: cognition_service,
         workers,
         cancellation,
     })

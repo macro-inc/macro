@@ -726,7 +726,7 @@ pub async fn run() -> anyhow::Result<()> {
     // Notion imports started from sessions, public MCP, and the cognition
     // routes share these jobs and hand their runs over on shutdown.
     let import_jobs = agent_tools::ImportJobs::new();
-    let tool_context = agent_tools::build_tool_service_context_from_env(
+    let mut tool_context = agent_tools::build_tool_service_context_from_env(
         pool.clone(),
         event_broker_tracker.clone(),
         import_jobs.clone(),
@@ -754,6 +754,11 @@ pub async fn run() -> anyhow::Result<()> {
     )
     .await
     .context("failed to compose cognition APIs")?;
+    // Harness tools, code-mode routing, and routine steps call this process's
+    // cognition services in-process instead of looping back through HTTP.
+    tool_context.cognition_tool_context = agent_tools::ToolCognitionToolContext {
+        service: Some(Arc::clone(&cognition_runtime.cognition)),
+    };
     let cognition_router = cognition_runtime.router.clone();
     let code_scratch = tempfile::tempdir()?;
     let code_runner = match &config.deno_binary {

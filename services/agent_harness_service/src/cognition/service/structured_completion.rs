@@ -85,19 +85,23 @@ impl ToolFreeCompletionService {
             .try_acquire_owned()
             .map_err(|_| ToolFreeCompletionError::Busy)?;
         let metering = MeteringContext::current();
+        let withheld = genai_telemetry::content_withheld();
         // The task survives HTTP/client cancellation so provider-returned usage
         // is still recorded, as the request's (its routine run's too).
         // Capacity remains reserved until finish or deadline. The completion is
         // boxed so the attribution wrapper moves a pointer, not the whole
         // future, on its way to the task.
         tokio::spawn(agent_attribution::context::capture(Box::pin(
-            MeteringContext::carry(metering, async move {
-                let _permit = permit;
-                tokio::time::timeout(COMPLETION_TIMEOUT, completion)
-                    .await
-                    .map_err(|_| ToolFreeCompletionError::Timeout)?
-                    .map_err(ToolFreeCompletionError::Failed)
-            })
+            genai_telemetry::withhold_content_if(
+                withheld,
+                MeteringContext::carry(metering, async move {
+                    let _permit = permit;
+                    tokio::time::timeout(COMPLETION_TIMEOUT, completion)
+                        .await
+                        .map_err(|_| ToolFreeCompletionError::Timeout)?
+                        .map_err(ToolFreeCompletionError::Failed)
+                }),
+            )
             .instrument(tracing::Span::current()),
         )))
         .await
