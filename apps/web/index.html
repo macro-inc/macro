@@ -10,6 +10,13 @@
     <meta name="theme-color" content="#FFFFFF" />
     <meta name="description" content="Macro AI Workspace" />
     <meta name="macro-bundle-build" content="__MACRO_BUNDLE_BUILD__" />
+    <script>
+      // Match the website dialog before the stylesheet and app bundle load.
+      const siteColorScheme = window.frameElement?.getAttribute("data-site-color-scheme");
+      if (siteColorScheme === "light" || siteColorScheme === "dark") {
+        document.documentElement.dataset.siteColorScheme = siteColorScheme;
+      }
+    </script>
     <link
       rel="shortcut icon"
       href="%ASSETS_PATH%/macro-favicon.svg"
@@ -122,9 +129,7 @@
         const nativeOs = window.__TAURI_OS_PLUGIN_INTERNALS__?.os_type;
         // Match RootFrame's native macOS overlay-titlebar clearance before JS loads.
         if (nativeOs === "macos") shell.style.paddingTop = "40px";
-        const siteColorScheme = window.frameElement?.getAttribute("data-site-color-scheme");
-        const inSiteDialog = siteColorScheme === "light" || siteColorScheme === "dark";
-        if (inSiteDialog) document.documentElement.dataset.siteColorScheme = siteColorScheme;
+        const inSiteDialog = Boolean(document.documentElement.dataset.siteColorScheme);
         let theme = null;
         try {
           if (!inSiteDialog) {
