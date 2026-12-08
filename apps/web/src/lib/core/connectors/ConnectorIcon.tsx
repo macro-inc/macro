@@ -1,11 +1,10 @@
-import { proxyImageUrl } from '@core/util/imageProxy';
 import PlugIcon from '@icon/system/regular/plug.svg?component-solid';
 import { createSignal, Show } from 'solid-js';
 import { bundledAppIcon } from './app-icons';
 
 /**
  * Prefer the directory's current app logo, then a bundled icon, then a plug.
- * Directory images use the image proxy to satisfy the app's COEP policy.
+ * Catalog logos are public URLs served with cross-origin resource headers.
  */
 export function ConnectorIcon(props: {
   appSlug: string;
@@ -33,7 +32,7 @@ export function ConnectorIcon(props: {
     >
       {(url) => (
         <img
-          src={proxyImageUrl(url)}
+          src={url}
           alt=""
           loading="lazy"
           onError={() => setFailedUrl(url)}
