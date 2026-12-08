@@ -24,6 +24,84 @@ pub(crate) fn approve_key(kind: TuiAgent, screen: &str) -> Option<&'static str> 
     }
 }
 
+/// One answer of a Claude Code select dialog that has no "Do you want to
+/// proceed?" question, such as its app access request ("Claude wants to use
+/// Device Hub"), and the keys that pick it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MenuChoice {
+    pub name: String,
+    pub keys: Vec<String>,
+}
+
+/// The allowing answers of a Claude Code select dialog ("Enter to confirm ·
+/// Esc to cancel"), with the keys that pick each. Its denying answers are
+/// left out: Esc cancels the dialog, which denies. Only a dialog whose answers
+/// sit one per line, aligned under the cursor, is read; anything else stays
+/// interactive in the native TUI.
+pub(crate) fn select_menu(kind: TuiAgent, screen: &str) -> Option<Vec<MenuChoice>> {
+    if kind != TuiAgent::Claude || exit_confirmation(kind, screen) {
+        return None;
+    }
+    let lines: Vec<&str> = screen.lines().collect();
+    let footer = lines.iter().rposition(|line| {
+        let line = line.trim();
+        line.starts_with("Enter to confirm") && line.contains("Esc to cancel")
+    })?;
+    let end = lines[..footer]
+        .iter()
+        .rposition(|line| !line.trim().is_empty())?
+        + 1;
+    let start = lines[..end]
+        .iter()
+        .rposition(|line| line.trim().is_empty())
+        .map_or(0, |blank| blank + 1);
+    let block = &lines[start..end];
+    let mut cursors = block
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.trim_start().starts_with('❯'));
+    let (cursor, cursor_line) = cursors.next()?;
+    if cursors.next().is_some() {
+        return None;
+    }
+    let (marker, label) = cursor_line.split_once('❯')?;
+    let indent =
+        marker.chars().count() + 1 + (label.chars().count() - label.trim_start().chars().count());
+    let mut choices = Vec::new();
+    for (index, line) in block.iter().enumerate() {
+        let name = if index == cursor {
+            label.trim()
+        } else {
+            let leading = line.chars().count() - line.trim_start().chars().count();
+            if leading != indent {
+                return None;
+            }
+            line.trim()
+        };
+        let (number, name) = match lazy_regex::regex_captures!(r"^(\d)\. (.+)$", name) {
+            Some((_, number, name)) => (Some(number), name),
+            None => (None, name),
+        };
+        if name.is_empty() || name.starts_with("Deny") || name.starts_with("No") {
+            continue;
+        }
+        let keys = match number {
+            Some(number) => vec![number.to_owned()],
+            None => {
+                let step = if index > cursor { "down" } else { "up" };
+                let mut keys = vec![step.to_owned(); index.abs_diff(cursor)];
+                keys.push("enter".to_owned());
+                keys
+            }
+        };
+        choices.push(MenuChoice {
+            name: name.to_owned(),
+            keys,
+        });
+    }
+    (!choices.is_empty()).then_some(choices)
+}
+
 /// Claude Code's exit confirmation, shown when Ctrl-C is pressed again while
 /// background work runs. Its Esc answer is "Stay", which keeps the session.
 pub(crate) fn exit_confirmation(kind: TuiAgent, screen: &str) -> bool {

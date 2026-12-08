@@ -98,3 +98,51 @@ fn only_claudes_exit_confirmation_is_dismissed_to_stay() {
         " Do you want to proceed?\n ❯ 1. Yes\n   2. No\n Esc to cancel\n"
     ));
 }
+
+#[test]
+fn claude_select_dialogs_offer_their_allowing_answers_with_the_keys_that_pick_them() {
+    let access = "  Claude wants to use Device Hub\n\n  This approval lasts up to 24 hours.\n\n  ❯ Deny, and tell Claude what to do differently\n    Allow for this session (1 app)\n\n  Enter to confirm · Esc to cancel\n";
+    assert_eq!(
+        select_menu(TuiAgent::Claude, access),
+        Some(vec![MenuChoice {
+            name: "Allow for this session (1 app)".to_owned(),
+            keys: vec!["down".to_owned(), "enter".to_owned()],
+        }])
+    );
+    let above = "    Allow once\n  ❯ Deny\n    Allow for this session\n  Enter to confirm · Esc to cancel\n";
+    assert_eq!(
+        select_menu(TuiAgent::Claude, above)
+            .unwrap()
+            .into_iter()
+            .map(|choice| (choice.name, choice.keys.join(" ")))
+            .collect::<Vec<_>>(),
+        vec![
+            ("Allow once".to_owned(), "up enter".to_owned()),
+            ("Allow for this session".to_owned(), "down enter".to_owned()),
+        ]
+    );
+    let numbered =
+        "  Use this MCP server?\n\n  ❯ 1. Yes\n    2. No\n\n  Enter to confirm · Esc to cancel\n";
+    assert_eq!(
+        select_menu(TuiAgent::Claude, numbered),
+        Some(vec![MenuChoice {
+            name: "Yes".to_owned(),
+            keys: vec!["1".to_owned()],
+        }])
+    );
+}
+
+#[test]
+fn unreadable_or_non_permission_select_dialogs_stay_in_the_tui() {
+    let exit = "  ❯ 1. Exit and stop tasks\n    2. Move to background and exit\n    3. Stay\n  Enter to confirm · Esc to cancel\n";
+    assert_eq!(select_menu(TuiAgent::Claude, exit), None);
+    let access = "  ❯ Deny\n    Allow for this session\n\n  Enter to confirm · Esc to cancel\n";
+    assert_eq!(select_menu(TuiAgent::Codex, access), None);
+    // A wrapped answer can't be told apart from the next one.
+    let wrapped = "  ❯ Deny\n    Allow for this session, and for every app\n      it opens later\n  Enter to confirm · Esc to cancel\n";
+    assert_eq!(select_menu(TuiAgent::Claude, wrapped), None);
+    let no_cursor = "    Deny\n    Allow\n  Enter to confirm · Esc to cancel\n";
+    assert_eq!(select_menu(TuiAgent::Claude, no_cursor), None);
+    let only_deny = "  ❯ Deny\n\n  Enter to confirm · Esc to cancel\n";
+    assert_eq!(select_menu(TuiAgent::Claude, only_deny), None);
+}

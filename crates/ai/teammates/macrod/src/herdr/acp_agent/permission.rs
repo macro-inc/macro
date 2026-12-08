@@ -1,14 +1,18 @@
 //! Native permission dialogs answered from Macro. "Always allow" presses the
 //! dialog's own "don't ask again" answer when it shows one; otherwise this
-//! session remembers the tool and answers its later dialogs itself.
+//! session remembers the tool and answers its later dialogs itself. Claude
+//! Code's other select dialogs, such as an app access request, offer their
+//! own allowing answers.
 
-use super::super::controls::{self, NativeAlways};
+use super::super::controls::{self, MenuChoice, NativeAlways};
 use super::*;
 use agent_client_protocol::schema::v1::{RequestPermissionOutcome, RequestPermissionResponse};
 
 const ALLOW: &str = "allow";
 const ALWAYS: &str = "always";
 const REJECT: &str = "reject";
+/// Prefix of the option id for a select dialog's own answer, by its index.
+const CHOICE: &str = "choice-";
 
 /// The tool call the agent's transcript shows running, which a permission
 /// dialog is about.
@@ -64,6 +68,37 @@ fn standing_tool(
     }
 }
 
+/// The options Macro offers for a select dialog: its allowing answers, then
+/// Reject, which cancels it.
+fn menu_options(choices: &[MenuChoice]) -> Value {
+    let mut options: Vec<Value> = choices
+        .iter()
+        .enumerate()
+        .map(|(index, choice)| {
+            let lower = choice.name.to_lowercase();
+            let kind = if ["session", "always", "don't ask again"]
+                .iter()
+                .any(|word| lower.contains(word))
+            {
+                "allow_always"
+            } else {
+                "allow_once"
+            };
+            json!({"optionId": format!("{CHOICE}{index}"), "name": choice.name, "kind": kind})
+        })
+        .collect();
+    options.push(json!({"optionId": REJECT, "name": "Reject", "kind": "reject_once"}));
+    Value::Array(options)
+}
+
+/// What Macro can answer for the dialog on the agent's screen.
+enum Dialog {
+    /// A known permission question with its affirmative key.
+    Permission { approve_key: &'static str },
+    /// A select dialog with its own allowing answers.
+    Menu(Vec<MenuChoice>),
+}
+
 /// The options Macro offers for one dialog.
 fn permission_options(always: Option<&Always>) -> Value {
     let mut options = vec![json!({"optionId": ALLOW, "name": "Allow once", "kind": "allow_once"})];
@@ -115,14 +150,23 @@ impl Adapter {
         let Ok(screen) = herdr.read_agent(name).await else {
             return;
         };
-        let Some(approve_key) = controls::approve_key(kind, &screen) else {
-            self.notify_update(&session.id, json!({"sessionUpdate":"agent_message_chunk", "content":{"type":"text", "text":"The native agent needs input in Herdr."}}));
-            return;
+        let dialog = match controls::approve_key(kind, &screen) {
+            Some(approve_key) => Dialog::Permission { approve_key },
+            None => match controls::select_menu(kind, &screen) {
+                Some(choices) => Dialog::Menu(choices),
+                None => {
+                    self.notify_update(&session.id, json!({"sessionUpdate":"agent_message_chunk", "content":{"type":"text", "text":"The native agent needs input in Herdr."}}));
+                    return;
+                }
+            },
         };
         if before.status != AgentStatus::Blocked {
             return;
         }
-        let always = Always::for_dialog(kind, tool.as_ref(), &screen);
+        let always = match dialog {
+            Dialog::Permission { .. } => Always::for_dialog(kind, tool.as_ref(), &screen),
+            Dialog::Menu(_) => None,
+        };
         let standing = match &always {
             Some(Always::Standing { tool, .. }) => lock(&session.always_allowed).contains(tool),
             _ => false,
@@ -143,7 +187,10 @@ impl Adapter {
                 json!({
                     "sessionId": session.id,
                     "toolCall": {"toolCallId": tool_id, "title": title, "status": "pending"},
-                    "options": permission_options(always.as_ref()),
+                    "options": match &dialog {
+                        Dialog::Permission { .. } => permission_options(always.as_ref()),
+                        Dialog::Menu(choices) => menu_options(choices),
+                    },
                 }),
             )
             .await
@@ -176,19 +223,36 @@ impl Adapter {
         ) {
             return;
         }
-        let (key, remember) = match (choice.as_deref(), always) {
-            (Some(ALLOW), _) => (approve_key.to_owned(), None),
-            (Some(ALWAYS), Some(Always::Native(native))) => (native.key, None),
-            (Some(ALWAYS), Some(Always::Standing { tool, .. })) => {
-                (approve_key.to_owned(), Some(tool))
+        let (keys, remember) = match (&dialog, choice.as_deref(), always) {
+            (_, Some(REJECT), _) => (vec!["esc".to_owned()], None),
+            (Dialog::Permission { approve_key }, Some(ALLOW), _) => {
+                (vec![(*approve_key).to_owned()], None)
             }
-            (Some(REJECT), _) => ("esc".to_owned(), None),
+            (Dialog::Permission { .. }, Some(ALWAYS), Some(Always::Native(native))) => {
+                (vec![native.key], None)
+            }
+            (
+                Dialog::Permission { approve_key },
+                Some(ALWAYS),
+                Some(Always::Standing { tool, .. }),
+            ) => (vec![(*approve_key).to_owned()], Some(tool)),
+            (Dialog::Menu(choices), Some(choice), _) => {
+                let Some(picked) = choice
+                    .strip_prefix(CHOICE)
+                    .and_then(|index| index.parse::<usize>().ok())
+                    .and_then(|index| choices.get(index))
+                else {
+                    return;
+                };
+                (picked.keys.clone(), None)
+            }
             _ => return,
         };
         if blocked.load(Ordering::SeqCst) != generation {
             return;
         }
-        if let Err(error) = herdr.send_keys(name, &[&key]).await {
+        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        if let Err(error) = herdr.send_keys(name, &keys).await {
             tracing::warn!(error = %error, "could not answer the agent's permission dialog");
             return;
         }
@@ -226,6 +290,13 @@ pub(super) fn permission_title(kind: TuiAgent, screen: &str) -> String {
         if let Some(reason) = rest.iter().find_map(|line| line.strip_prefix("Reason: ")) {
             return clip_title(reason);
         }
+    }
+    if kind == TuiAgent::Claude
+        && let Some(wants) = lines
+            .iter()
+            .find(|line| line.starts_with("Claude wants to "))
+    {
+        return clip_title(wants);
     }
     match kind {
         TuiAgent::Claude => "Claude Code is asking for permission".to_owned(),

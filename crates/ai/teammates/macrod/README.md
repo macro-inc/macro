@@ -120,8 +120,11 @@ such as `/resume`, `/new`, and `/fork` are not advertised because Macro tracks a
 specific native session. Automatic recovery still resumes that saved session.
 
 Remote permission answers require a recognized approval shortcut, the same
-visible dialog, and the same Herdr state generation. Sign-in prompts and other
-unknown dialogs require native interaction. Herdr does not offer an atomic
+visible dialog, and the same Herdr state generation. Claude Code's other select
+dialogs ("Enter to confirm · Esc to cancel"), such as an app access request,
+reach Macro with their own allowing answers, picked by number or arrow keys,
+plus **Reject**, which presses Esc; only menus with one aligned answer per line
+are read. Sign-in prompts and other unknown dialogs require native interaction. Herdr does not offer an atomic
 compare-and-send-key operation, so native interaction remains the authority.
 
 Macro offers **Always allow** next to **Allow once**. When the dialog shows its
