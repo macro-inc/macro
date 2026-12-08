@@ -2,16 +2,21 @@ use std::io::Write;
 
 use clap::Parser;
 use comms_db_client::model::SimpleMention;
+use macro_user_id::user_id::MacroUserIdStr;
 use tempfile::NamedTempFile;
 use uuid::Uuid;
 
-use crate::Cli;
 use crate::config::SeedCliContext;
+use crate::inbound::Cli;
 use crate::service::auth::Auth;
 use crate::service::db::Db;
 use crate::service::s3::S3;
 
 use super::*;
+
+fn test_user_id(value: &str) -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from(value.to_owned()).unwrap()
+}
 
 // ── Parsing tests (seed) ──────────────────────────────────
 
@@ -52,7 +57,7 @@ fn parse_channel_message_create_minimal() {
         crate::entity::EntityCommand::ChannelMessage(args) => match args.command {
             ChannelMessageCommand::Create(create) => {
                 assert_eq!(create.channel_id, Uuid::nil());
-                assert_eq!(create.sender_id, "macro|alice@example.com");
+                assert_eq!(create.sender_id.as_ref(), "macro|alice@example.com");
                 assert_eq!(create.content, "Hello, world!");
                 assert!(create.thread_id.is_none());
             }
@@ -85,7 +90,7 @@ fn parse_channel_message_create_with_thread_id() {
         crate::entity::EntityCommand::ChannelMessage(args) => match args.command {
             ChannelMessageCommand::Create(create) => {
                 assert_eq!(create.channel_id, Uuid::nil());
-                assert_eq!(create.sender_id, "macro|alice@example.com");
+                assert_eq!(create.sender_id.as_ref(), "macro|alice@example.com");
                 assert_eq!(create.content, "This is a reply");
                 assert_eq!(create.thread_id, Some(Uuid::from_u128(1)));
             }
@@ -163,6 +168,7 @@ fn mock_ctx(db: Db) -> SeedCliContext {
         fusionauth_client: Auth::default(),
         s3: S3::default(),
         doc_content: None,
+        proxy_port: crate::core::target::DEFAULT_PROXY_PORT,
     }
 }
 
@@ -194,7 +200,7 @@ async fn create_message_success() {
     let args = ChannelMessageArgs {
         command: ChannelMessageCommand::Create(CreateArgs {
             channel_id,
-            sender_id: "macro|alice@example.com".to_string(),
+            sender_id: test_user_id("macro|alice@example.com"),
             content: "Hello, world!".to_string(),
             thread_id: None,
         }),
@@ -224,7 +230,7 @@ async fn create_message_with_thread_id() {
     let args = ChannelMessageArgs {
         command: ChannelMessageCommand::Create(CreateArgs {
             channel_id,
-            sender_id: "macro|alice@example.com".to_string(),
+            sender_id: test_user_id("macro|alice@example.com"),
             content: "This is a reply".to_string(),
             thread_id: Some(thread_id),
         }),
@@ -245,7 +251,7 @@ async fn create_message_db_failure_propagates_error() {
     let args = ChannelMessageArgs {
         command: ChannelMessageCommand::Create(CreateArgs {
             channel_id: Uuid::nil(),
-            sender_id: "macro|alice@example.com".to_string(),
+            sender_id: test_user_id("macro|alice@example.com"),
             content: "Hello".to_string(),
             thread_id: None,
         }),

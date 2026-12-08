@@ -289,6 +289,7 @@ deny = [
     "rootcause-tracing",         # External rootcause integration requires tracing-subscriber
     "search_processing_service", # Kafka consumer span tests only (dev-dependency)
     "search_service_inbound",            # Search-term redaction span tests only (dev-dependency)
+    "seed_cli",                  # Local seed CLI routes tracing to stderr while keeping command output on stdout
     "soup_sync_stream",          # Stream wait and error-status span field tests only (dev-dependency)
     "source_items",              # Operator CLI filters dependency logs and writes diagnostics to stderr
     "sync_service_client",       # Refused-answer body redaction tests only (dev-dependency)
