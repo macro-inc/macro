@@ -171,7 +171,12 @@ impl BacklogSampler {
                     < STALE_AFTER.as_secs() * 1_000
         });
         let new_assignment_at_ms = fresh
-            .filter(|observed| observed.rebalance_count != self.rebalance_count)
+            .filter(|observed| {
+                observed
+                    .rebalance_count
+                    .zip(self.rebalance_count)
+                    .is_some_and(|(current, previous)| current != previous)
+            })
             .map(|observed| observed.sample.sampled_at * 1_000);
         if let Some(started_at_ms) = new_assignment_at_ms {
             for history in self.partitions.values_mut() {
@@ -186,7 +191,9 @@ impl BacklogSampler {
                     ..Default::default()
                 };
             }
-            self.rebalance_count = fresh.and_then(|observed| observed.rebalance_count);
+        }
+        if let Some(count) = fresh.and_then(|observed| observed.rebalance_count) {
+            self.rebalance_count = Some(count);
         }
         let assigned: HashSet<_> = readings
             .iter()
@@ -216,7 +223,7 @@ impl BacklogSampler {
                 .partitions
                 .entry((reading.topic, reading.partition))
                 .or_insert_with(|| WatermarkHistory {
-                    first_sample_at_ms: new_assignment_at_ms,
+                    first_sample_at_ms: fresh.map(|observed| observed.sample.sampled_at * 1_000),
                     ..Default::default()
                 })
                 .pending_age(

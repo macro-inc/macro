@@ -391,6 +391,31 @@ fn observe_fetch(
 }
 
 #[test]
+fn the_first_statistics_count_preserves_the_age_of_new_work() {
+    let mut sampler = BacklogSampler::new(PendingAges::default());
+    let mut ledger = OffsetLedger::default();
+    ledger.received(at(0, 1), Some(T0 - 3_600 * SECOND));
+    ledger.started(at(0, 1));
+    ledger.finished(at(0, 1));
+    assert_eq!(
+        sample(&mut sampler, T0, &[reading(0, Some(2), Some(2))], &ledger),
+        [(0, 0)]
+    );
+
+    observe_fetch(&sampler, T0 + 10 * SECOND, 1, 3, 3, 1);
+    let queued = [reading(0, Some(2), Some(3))];
+    assert_eq!(
+        sample(&mut sampler, T0 + 10 * SECOND, &queued, &ledger),
+        [(0, 0)],
+        "new work must not inherit the completed record's hour-old timestamp"
+    );
+    assert_eq!(
+        sample(&mut sampler, T0 + 20 * SECOND, &queued, &ledger),
+        [(0, 10_000)]
+    );
+}
+
+#[test]
 fn reassignment_at_the_committed_end_does_not_age_a_cached_watermark_change() {
     let mut sampler = BacklogSampler::new(PendingAges::default());
     let ledger = OffsetLedger::default();
@@ -517,6 +542,7 @@ fn statistics_from_before_the_position_reset_cannot_confirm_the_new_assignment()
 fn a_delayed_rebalance_count_cannot_erase_a_newer_position_reset() {
     let mut sampler = BacklogSampler::new(PendingAges::default());
     let ledger = OffsetLedger::default();
+    observe_fetch(&sampler, T0, 0, 1, 1, 0);
     sample(&mut sampler, T0, &[reading(0, Some(1), Some(1))], &ledger);
     sample(
         &mut sampler,

@@ -42,7 +42,7 @@ Read-only metrics and spans isolated linear ramps on quiet partitions during sca
 
 ## Prevention
 
-Regression tests cover a caught-up reassignment, queued records before first delivery, stale or previous-assignment statistics, and old workers still processing after reassignment. A mock-broker test verifies that an unset application position can coexist with caught-up fetch progress.
+Regression tests cover a caught-up reassignment, queued records before first delivery, stale or previous-assignment statistics, and old workers still processing after reassignment. The first statistics count establishes a baseline without erasing existing history or making new work inherit an old completed record's timestamp. A mock-broker test uses statistics generated strictly after reassignment to verify that an unset application position can coexist with caught-up fetch progress.
 
 ## Prior art
 

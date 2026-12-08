@@ -239,7 +239,7 @@ async fn statistics_identify_a_reassigned_partition_at_its_committed_end() {
     }
     let (sender, mut samples) = tokio::sync::mpsc::unbounded_channel();
     let observer: ConsumerStatistics = Arc::new(move |stats| {
-        let _ = sender.send(progress::assigned_partitions(stats));
+        let _ = sender.send((stats.time, progress::assigned_partitions(stats)));
     });
     let mut config = grouped_config::<TestConsumerGroup>(&cluster.bootstrap_servers());
     config.set("statistics.interval.ms", "100");
@@ -270,13 +270,22 @@ async fn statistics_identify_a_reassigned_partition_at_its_committed_end() {
         .set_partition_offset("reassignment", 0, Offset::Stored)
         .expect("stored offset");
     consumer.assign(&assignment).expect("reassign at end");
+    let reassigned_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("time after epoch")
+        .as_secs();
 
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             tokio::select! {
                 message = consumer.recv() => panic!("already committed records were delivered: {message:?}"),
                 sample = samples.recv() => {
-                    let sample = sample.expect("statistics sender");
+                    let (generated_at, sample) = sample.expect("statistics sender");
+                    // Statistics timestamps have second precision, so reject the
+                    // entire reassignment second as well as any queued older sample.
+                    if !u64::try_from(generated_at).is_ok_and(|time| time > reassigned_at) {
+                        continue;
+                    }
                     let position = consumer.position().expect("position");
                     if position.find_partition("reassignment", 0).map(|p| p.offset()) != Some(Offset::Invalid) {
                         continue;
