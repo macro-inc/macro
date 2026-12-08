@@ -81,8 +81,8 @@ export async function connectConnector(
 ): Promise<ConnectOutcome> {
   // The server may answer with a page to open, which Safari only allows from
   // a tab opened inside the click: reserve one now (none in the native apps),
-  // and close it again unless the answer needs it. An app's page (Connect's
-  // consent, the vendor it sends to, the app's own GitHub link page) keeps
+  // and close it again unless the answer needs it. An app's page (the
+  // vendor's consent, the app's own GitHub link page) keeps
   // the link to this tab, so `finishTab` can still retire it from another
   // origin; a server added by URL picks its own authorization page, which
   // must not be able to navigate Macro.

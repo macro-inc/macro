@@ -654,4 +654,9 @@ export default {
   // The foot of a contact chip's hover card, which only a pointer opens.
   mentionContactCardHint: 'Click to view contact details',
   mentionCompanyCardHint: 'Click to view company details',
+  // Uncopied legacy Stage, Owner, or Revenue rows still shown on a company.
+  legacyCompanyDealFieldsNote: {
+    one: 'Deals now live on pipeline entries. This value is read-only.',
+    other: 'Deals now live on pipeline entries. These values are read-only.',
+  },
 };
