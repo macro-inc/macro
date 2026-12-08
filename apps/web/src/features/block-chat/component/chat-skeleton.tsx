@@ -5,10 +5,10 @@ export function ChatSkeleton() {
   return (
     <Skeleton.Root
       label="Loading chat"
-      class="flex size-full min-h-0 flex-col justify-end overflow-hidden touch:pt-[calc(var(--mobile-content-inset-top,0)+0.5rem)] touch:pb-(--mobile-content-inset-bottom)"
+      class="flex size-full min-h-0 flex-col overflow-hidden touch:pt-[calc(var(--mobile-content-inset-top,0)+0.5rem)] touch:pb-(--mobile-content-inset-bottom)"
     >
-      <span class="px-2">
-        <span class="mx-auto flex w-full max-w-3xl flex-col gap-4 px-2 py-4">
+      <span class="min-h-0 flex-1 overflow-hidden px-2">
+        <span class="mx-auto flex w-full max-w-3xl flex-col gap-4 px-2 pt-2">
           <Skeleton.Box radius="xl" class="h-9 w-2/5 self-end" />
           <Skeleton.Text widths={['2/3', '2/5']} />
         </span>
