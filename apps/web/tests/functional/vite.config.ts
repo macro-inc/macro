@@ -43,6 +43,7 @@ export default defineConfig(async (environment) => {
       sourcemap: false,
       rolldownOptions: {
         input: {
+          buttonGroupFocus: resolve(directory, 'button-group-focus/index.html'),
           crmPhonePicker: resolve(directory, 'crm-phone-picker/index.html'),
           emailDraftReply: resolve(directory, 'email-draft-reply/index.html'),
           crmContactEmail: resolve(directory, 'crm-contact-email/index.html'),
