@@ -42,6 +42,18 @@ pub struct EditProjectArgs {
     pub team_share: Option<AuthorizedTeamShareCommand>,
 }
 
+/// A project's backing folder detached to the root when its containing regular
+/// folder was trashed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DetachedInitiativeFolder {
+    /// Backing folder identifier (`"Project".id`).
+    pub folder_id: String,
+    /// The trashed folder that previously held this backing folder.
+    pub previous_parent_id: String,
+    /// The user-facing project (`initiative.id`) backed by this folder.
+    pub initiative_id: uuid::Uuid,
+}
+
 /// Identifiers affected by a recursive soft deletion.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SoftDeleteResult {
@@ -51,6 +63,8 @@ pub struct SoftDeleteResult {
     pub document_ids: Vec<String>,
     /// Deleted chats.
     pub chat_ids: Vec<String>,
+    /// Project backing folders detached to the root instead of being trashed.
+    pub detached_initiative_folders: Vec<DetachedInitiativeFolder>,
 }
 
 /// Result of restoring a recursively deleted project tree.

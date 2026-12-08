@@ -18,17 +18,22 @@ function mergedNames(action: RecordMergedAction): string {
 /**
  * How a feed entry reads: the action its line carries (a property run
  * collapses to its net change) and, for runs, the count suffix that follows
- * the entity ("5 times", "3 changes"). Singles carry no suffix.
+ * the entity ("5 times", "3 changes") and its short form for a line too
+ * narrow for the words ("×5"). Singles carry no suffix.
  */
 export function describeRun(entry: FeedEntry): {
   action: ActivityAction;
   countLabel: string | undefined;
+  countShort: string | undefined;
 } {
   const action = entryAction(entry);
   const size = entrySize(entry);
-  if (size < 2) return { action, countLabel: undefined };
+  if (size < 2) {
+    return { action, countLabel: undefined, countShort: undefined };
+  }
   return {
     action,
+    countShort: `×${size}`,
     countLabel: match(action.kind)
       .with('property-changed', () => `${size} changes`)
       .with('time-logged', () => `${size} entries`)

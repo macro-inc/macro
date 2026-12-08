@@ -1,3 +1,5 @@
+use crate::AgentError;
+use crate::model::ModelChannel;
 use crate::model::anthropic_prompt_layout::AnthropicPromptLayout;
 use crate::model::router::*;
 use crate::model::types::Model;
@@ -63,6 +65,38 @@ fn unroutable_ids_fall_back_to_the_smart_model() {
             smart.name(),
             "`{id}` must fall back to the Smart model's bare api id, got `{wire_id}`"
         );
+    }
+}
+
+#[test]
+fn releases_their_provider_retired_are_refused_before_any_request() {
+    let router = test_router();
+
+    for (id, channel) in [
+        ("anthropic/claude-sonnet-4-5", ModelChannel::Sonnet),
+        ("anthropic/claude-sonnet-4-5-20250929", ModelChannel::Sonnet),
+        ("anthropic/claude-opus-4-1", ModelChannel::Opus),
+        ("anthropic/claude-3-5-haiku-latest", ModelChannel::Haiku),
+    ] {
+        let Err(err) = router.route(id) else {
+            panic!("`{id}` should be refused");
+        };
+        assert!(
+            matches!(&err, AgentError::RetiredModel { model, channel: c } if model == id && *c == channel),
+            "`{id}`: {err:?}"
+        );
+        assert!(err.to_string().contains(id), "{err}");
+    }
+
+    // Still served upstream, so routed: a release Macro's catalog dropped,
+    // and current ones.
+    for id in [
+        "anthropic/claude-haiku-4-5",
+        "anthropic/claude-opus-4-5",
+        "anthropic/claude-sonnet-5-5",
+        "openai/gpt-5-mini",
+    ] {
+        assert!(router.route(id).is_ok(), "`{id}` should route");
     }
 }
 

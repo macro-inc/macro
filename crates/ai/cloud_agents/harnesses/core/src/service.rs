@@ -16,7 +16,7 @@ use super::{
     account_logins::{AccountLoginChange, AgentProvider, HarnessAccountLogin},
     models::{
         ApprovePairingRequest, ClaimOutcome, ClaimPairingRequest, ClaimedPairing,
-        CreateHostedPairing, CreatePairingRequest, CreatedPairing, Harness, HarnessAccess,
+        CreateHostedHarness, CreatePairingRequest, CreatedPairing, Harness, HarnessAccess,
         HarnessAgent, HarnessOwner, HarnessPermission, HarnessResident, HarnessSession,
         HostedPairing, PairingDetails, PairingStatus, PatchHarnessRequest,
         SetHarnessTeamAccessRequest,
@@ -27,6 +27,24 @@ use super::{
     },
     tokens,
 };
+
+/// A computer's team harness: the buyer owns it and the team uses it.
+fn hosted_harness(name: String, req: CreateHostedHarness) -> NewHarness {
+    NewHarness {
+        // A bought computer is the team's own isolated VM, run for agents:
+        // it starts with "Don't ask before acting" on. Paired machines keep
+        // asking until their owner turns it on.
+        allow_permission_bypass: HOSTED_PERMISSION_BYPASS,
+        id: HarnessId::new_from_uuid(Uuid::now_v7()),
+        name,
+        owner: HarnessOwner::User {
+            user_id: req.created_by.as_ref().to_owned(),
+        },
+        team_grant: Some(req.team_id),
+        created_by: req.created_by,
+        computer_id: Some(req.computer_id),
+    }
+}
 
 /// How long a pairing stays claimable.
 const PAIRING_TTL_MINUTES: i64 = 15;
@@ -578,7 +596,7 @@ where
     )]
     async fn create_hosted_pairing(
         &self,
-        req: CreateHostedPairing,
+        req: CreateHostedHarness,
     ) -> Result<HostedPairing, HarnessError> {
         let name = validated_name(&req.name)?;
         let device_secret = super::models::DeviceSecret::new(tokens::generate_device_secret());
@@ -596,21 +614,7 @@ where
                     host: None,
                     expires_at: Utc::now() + Duration::minutes(PAIRING_TTL_MINUTES),
                 },
-                NewHarness {
-                    // A bought computer is the team's own isolated VM, run
-                    // for agents: it starts with "Don't ask before acting"
-                    // on. Paired machines keep asking until their owner
-                    // turns it on.
-                    allow_permission_bypass: HOSTED_PERMISSION_BYPASS,
-                    id: HarnessId::new_from_uuid(Uuid::now_v7()),
-                    name,
-                    owner: HarnessOwner::User {
-                        user_id: req.created_by.as_ref().to_owned(),
-                    },
-                    team_grant: Some(req.team_id),
-                    created_by: req.created_by,
-                    computer_id: Some(req.computer_id),
-                },
+                hosted_harness(name, req),
             )
             .await
             .map_err(Into::into)?;
@@ -623,6 +627,23 @@ where
             pairing_id,
             device_secret,
         })
+    }
+
+    #[tracing::instrument(
+        skip(self, req),
+        fields(team_id = %req.team_id, computer_id = %req.computer_id, created_by = %req.created_by),
+        err
+    )]
+    async fn create_hosted_harness(
+        &self,
+        req: CreateHostedHarness,
+    ) -> Result<HarnessId, HarnessError> {
+        let name = validated_name(&req.name)?;
+        Ok(self
+            .repo
+            .upsert_hosted_harness(hosted_harness(name, req))
+            .await
+            .map_err(Into::into)?)
     }
 
     #[tracing::instrument(skip(self), err)]

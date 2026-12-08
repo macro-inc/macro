@@ -9,7 +9,7 @@ import type {
   NotificationFilters,
 } from '@service-search/generated/models';
 import type { HomeTab, HomeTypeFilter } from '../types';
-import type { HomeQueryCapabilities, HomeViewContext } from './home-query';
+import type { HomeViewContext } from './home-query';
 
 const tabTypes: Record<HomeTab, ReadonlySet<HomeTypeFilter>> = {
   signal: new Set([
@@ -37,8 +37,7 @@ function readFilter(selection: FacetSelection): boolean | undefined {
 
 function resolveTypes(
   tab: HomeTab,
-  selection: FacetSelection,
-  capabilities: HomeQueryCapabilities
+  selection: FacetSelection
 ): ReadonlySet<HomeTypeFilter> {
   const selected = new Set(selection.type ?? []);
   const requested =
@@ -46,12 +45,7 @@ function resolveTypes(
       ? tabTypes[tab]
       : new Set([...tabTypes[tab]].filter((type) => selected.has(type)));
 
-  return new Set(
-    [...requested].filter((type) => {
-      if (type === 'github') return capabilities.foreignEntities;
-      return true;
-    })
-  );
+  return requested;
 }
 
 /** Mirrors Home tab/type/read semantics for service-backed search. */
@@ -59,7 +53,7 @@ export function buildHomeSearchRequest(
   context: HomeViewContext,
   search: SoupSearchRequest
 ): SearchSoupQueryArgs {
-  const types = resolveTypes(context.tab, context.facets, context.capabilities);
+  const types = resolveTypes(context.tab, context.facets);
   const notification = readFilter(context.facets);
 
   const filtersIncompleteEntities =

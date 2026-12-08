@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO email_focus_inboxes\n                (link_id, top_filled_at, filled_at, full_read_at, read_at)\n            VALUES ($1, $2, $2, $3, $2)\n            ON CONFLICT (link_id) DO UPDATE SET\n                top_filled_at = COALESCE(email_focus_inboxes.top_filled_at, EXCLUDED.top_filled_at),\n                filled_at = EXCLUDED.filled_at,\n                full_read_at = EXCLUDED.full_read_at,\n                read_at = EXCLUDED.read_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8c9e4bd2145eb1494cb93fde66d6d7c46c2f19083fee686a347bbfd137557540"
+}

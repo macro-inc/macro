@@ -14,7 +14,7 @@
 
 - `src/models/query.rs`: 512-byte normalized subsequence searches (including the local-part label fallback plus email), exact/first-name reference predicates applied before limiting and at most 500 raw lookup IDs, deduplicated without reordering; empty lookup never means all contacts.
 
-- `lookup_contact_ids` (through DSS's `FlaggedContactReads`, so it follows the subscriber's flag) also backs the webhook SSE contact audience (`document_storage_service` `stream_contacts` adapter): one exact lookup of the event's user in the subscriber's directory per subscriber per event.
+- `lookup_contact_ids` (through `FlaggedContactReads`, so it follows the subscriber's flag) also backs the live event stream's contact audience (`event_stream_service` `stream_contacts` adapter): one exact lookup of the event's user in the subscriber's directory per subscriber per event.
 
 - `src/models/list.rs`: the directed, list-aware directory (tables `contact_list_members` and `contact_inbox_members`, replacing `contacts_connections`). `ContactList` keys (`teammates` is computed at read time, never stored; `interacted`, `invited`, `gmail`, `outlook`) and `InboxSource` (owner, `email_links` id, provider).
 

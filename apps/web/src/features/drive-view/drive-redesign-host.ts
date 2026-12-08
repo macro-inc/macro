@@ -12,6 +12,7 @@ import {
   makeFavoriteAction,
   makeShareAction,
 } from '@app/features/next-soup/actions';
+import { refreshProjectQueries } from '@app/features/projects/queries/project-revalidation';
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { chatAttachmentMentionToMarkdown } from '@core/component/AI/util/chatAttachmentMention';
@@ -38,6 +39,8 @@ import { refreshActiveGraphqlFoldersQueries } from '@queries/storage/graphql-fol
 import { createProject } from '@queries/storage/projects';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import type { EntityRefInput } from '@service-storage/graphql/generated/graphql';
+import { initiativeClient } from '@service-storage/initiative';
+import { confirmDialog } from '@ui';
 import type { Accessor } from 'solid-js';
 import type { DriveHostActions } from './context/drive-context';
 import type { DriveRedesignHostActions } from './context/drive-redesign-context';
@@ -51,6 +54,7 @@ import type {
   UndoableEntityRef,
   UndoableEntityType,
 } from './core/drive-undo';
+import { isDescendantFolder } from './core/folder-tree';
 import { driveCreateDestinationLabel } from './core/location-label';
 import type { DriveOptimisticFoldersController } from './primitives/drive-optimistic-folders';
 import {
@@ -124,6 +128,14 @@ export function createDriveRedesignHost(options: {
   optimisticFolders?: DriveOptimisticFoldersController;
   onFolderCreated?: (folderId: string, parentId: string | null) => void;
   onTrashCompleted?: (ids: readonly string[]) => void;
+  onOpenCreateProject?: (parentFolderId: string | null) => void;
+  onOpenInProjects?: (
+    initiativeId: string,
+    section?: 'overview' | 'tasks' | 'files' | 'time',
+    newSplit?: boolean
+  ) => void;
+  onShareInitiative?: (initiativeId: string) => void;
+  onProjectDeleted?: (initiativeId: string) => void;
 }): { host: DriveRedesignHostActions; undo: DriveUndoManager } {
   const moveEntities = createMoveEntitiesToFolder('drive_redesign');
   const removeFromProject = createBulkRemoveFromProjectDssEntityMutation();
@@ -446,6 +458,31 @@ export function createDriveRedesignHost(options: {
     }
   };
 
+  const deleteProject = async (
+    initiativeId: string,
+    name: string
+  ): Promise<boolean> => {
+    const confirmed = await confirmDialog({
+      title: t('drive.deleteProjectConfirmTitle'),
+      body: `${name}: ${t('drive.deleteProjectConfirmDescription')}`,
+      confirmLabel: t('entityActions.delete'),
+      tone: 'danger',
+    });
+    if (!confirmed) return false;
+    const result = await initiativeClient.delete(initiativeId);
+    if (result.isErr()) {
+      toast.failure(t('drive.toastProjectDeleteFailed'));
+      return false;
+    }
+    toast.success(t('drive.toastProjectDeleted'));
+    options.onProjectDeleted?.(initiativeId);
+    await Promise.allSettled([
+      refreshProjectQueries([initiativeId]),
+      refreshDriveQueries(true),
+    ]);
+    return true;
+  };
+
   const moveEntitiesWithUndo = async (
     entities: readonly EntityData[],
     destinationFolderId: string | null,
@@ -455,9 +492,15 @@ export function createDriveRedesignHost(options: {
     if (entities.length === 0 || isOptimisticFolderId(destinationFolderId)) {
       return false;
     }
+    const allFolders = options.folders();
     const mutable = entities.filter(
       (entity) =>
-        !(entity.type === 'project' && isOptimisticFolderId(entity.id))
+        !(
+          entity.type === 'project' &&
+          (isOptimisticFolderId(entity.id) ||
+            (destinationFolderId !== null &&
+              isDescendantFolder(allFolders, entity.id, destinationFolderId)))
+        )
     );
     if (mutable.length === 0) return false;
     const folderIds = mutable
@@ -636,10 +679,31 @@ export function createDriveRedesignHost(options: {
     span?: Span
   ): Promise<boolean> => {
     if (entities.length === 0) return false;
+    const backingProject = (entity: EntityData) => {
+      if (entity.type !== 'project') return undefined;
+      if (entity.initiativeId) return entity.initiativeId;
+      return (
+        options.folders().find((f) => f.id === entity.id)?.initiativeId ??
+        undefined
+      );
+    };
+    if (entities.length === 1) {
+      const initId = backingProject(entities[0]);
+      if (initId) {
+        return deleteProject(initId, entities[0].name);
+      }
+    }
+    const nonBacking = entities.filter((entity) => !backingProject(entity));
+    if (nonBacking.length === 0) {
+      toast.alert(t('drive.deleteProjectConfirmTitle'), {
+        subtext: t('drive.deleteProjectConfirmDescription'),
+      });
+      return false;
+    }
     const softTrashable: { entity: EntityData; ref: EntityRefInput }[] = [];
     const fallback: EntityData[] = [];
 
-    for (const entity of entities) {
+    for (const entity of nonBacking) {
       const undoType = toUndoableType(entity.type);
       const ref = undoType
         ? toGraphqlTrashRef({ id: entity.id, type: undoType })
@@ -816,14 +880,28 @@ export function createDriveRedesignHost(options: {
           'drive.duplicate',
           { 'drive.item_count': entities.length },
           async (span) => {
-            await duplicateAction.execute([...entities]);
+            const duplicable = entities.filter(
+              (entity) => !(entity.type === 'project' && entity.initiativeId)
+            );
+            if (duplicable.length === 0) return;
+            await duplicateAction.execute(duplicable);
             await refreshDriveQueries(
-              entities.some((entity) => entity.type === 'project'),
+              duplicable.some((entity) => entity.type === 'project'),
               span
             );
           }
         ),
       shareEntities: (entities) => {
+        if (entities.length === 1 && entities[0].type === 'project') {
+          const initiativeId =
+            entities[0].initiativeId ??
+            options.folders().find((f) => f.id === entities[0].id)
+              ?.initiativeId;
+          if (initiativeId && options.onShareInitiative) {
+            options.onShareInitiative(initiativeId);
+            return;
+          }
+        }
         fireAndForget(shareAction.execute([...entities]), 'drive-redesign');
       },
       copyLink: async (entity) => {
@@ -833,6 +911,9 @@ export function createDriveRedesignHost(options: {
       undoLatestWithToast: () => runUndo(() => undo.undoLatest()),
       canMutateEntity,
       openFolderInNewSplit: options.baseActions.openFolderInNewSplit,
+      openCreateProject: options.onOpenCreateProject,
+      openInProjects: options.onOpenInProjects,
+      deleteProject,
       askAi: (context) =>
         driveOperation(
           'drive.ask_ai',

@@ -1,4 +1,7 @@
 //! Session-authorized history with current access for CRM record content.
+
+#[cfg(test)]
+mod test;
 use super::error::AgentSessionError;
 use activity_core::ports::AgentActivityReads;
 use chrono::{DateTime, Utc};
@@ -58,15 +61,20 @@ pub async fn read<R: AgentActivityReads, A: entity_access_core::ports::EntityAcc
         .collect::<std::collections::HashSet<_>>()
         .into_iter()
         .collect();
-    let visible = if let Some(viewer) = access.acting_user_id() {
-        Some(
-            permissions
-                .visible_crm_entities(viewer, &keys)
-                .await
-                .map_err(|error| AgentSessionError::Unknown(error.into()))?,
-        )
+    let (visible, merged) = if let Some(viewer) = access.acting_user_id() {
+        let visible = permissions
+            .visible_crm_history(viewer, &keys)
+            .await
+            .map_err(|error| AgentSessionError::Unknown(error.into()))?;
+        (Some(visible), Default::default())
+    } else if checks_crm_ids(access) {
+        let merged = permissions
+            .merged_crm_entity_ids(&keys)
+            .await
+            .map_err(|error| AgentSessionError::Unknown(error.into()))?;
+        (None, merged)
     } else {
-        None
+        (None, Default::default())
     };
     let mut checked = std::collections::HashMap::new();
     let mut activities = Vec::new();
@@ -79,9 +87,9 @@ pub async fn read<R: AgentActivityReads, A: entity_access_core::ports::EntityAcc
         } else if let Some(allowed) = checked.get(&key) {
             *allowed
         } else {
+            let current = merged.current(record.entity_type, &record.entity_id);
             let allowed =
-                crm_record_visible(permissions, access, record.entity_type, &record.entity_id)
-                    .await?;
+                crm_record_visible(permissions, access, record.entity_type, &current).await?;
             checked.insert(key, allowed);
             allowed
         };
@@ -128,6 +136,12 @@ fn is_crm(kind: activity_core::EntityType) -> bool {
             | activity_core::EntityType::CrmContact
             | activity_core::EntityType::CrmPipeline
     )
+}
+
+/// Whether `crm_record_visible` checks a credential without a user against the record's id.
+fn checks_crm_ids(receipt: &EntityAccessReceipt<ViewAccessLevel>) -> bool {
+    use entity_access_core::models::{BotReceiptScope, EntityAccessAuth};
+    matches!(receipt.auth(), EntityAccessAuth::Bot(bot) if matches!(bot.scope(), BotReceiptScope::Team { .. }))
 }
 
 async fn crm_record_visible<A: entity_access_core::ports::EntityAccessService>(

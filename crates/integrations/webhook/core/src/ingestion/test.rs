@@ -668,6 +668,7 @@ fn document_event_cases() -> Vec<EventCase> {
         EventCase::new(
             TestBrokerEvent::Document(Event::with_schema_version(
                 DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+                    is_task: None,
                     appearance_change: None,
                     document_id: DOCUMENT_ID.to_string(),
                     owner: Owner::User(user_id("macro|owner@example.com")),
@@ -845,6 +846,7 @@ fn message_event_cases() -> Vec<EventCase> {
     let channel = MessageParent::Channel(channel_id);
     let document = MessageParent::parse("document", DOCUMENT_ID).unwrap();
     let posted = |parent: MessageParent| MessagePostedMetadata {
+        silent: false,
         parent,
         message_id,
         thread_id: None,
@@ -919,6 +921,7 @@ fn message_event_cases() -> Vec<EventCase> {
         EventCase::new(
             TestBrokerEvent::Message(Event::with_schema_version(
                 MessageTopicEvent::AttachmentCreated(MessageAttachmentCreatedMetadata {
+                    triggered_by: None,
                     parent: channel.clone(),
                     message_id,
                     thread_id: None,
@@ -997,6 +1000,7 @@ fn message_event_cases() -> Vec<EventCase> {
                     thread_id: None,
                     root_id: message_id,
                     sender: sender(member),
+                    triggered_by: None,
                     content: "hello bot".to_string(),
                     mentioned: SimpleMention {
                         entity_type: "bot".to_string(),
@@ -1464,6 +1468,7 @@ async fn fans_out_exact_envelope_once_per_personal_and_team_webhook() {
 #[tokio::test]
 async fn an_unshared_document_update_does_not_tell_subscribers_who_was_left_out() {
     let event = Event::new(DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        is_task: None,
         appearance_change: None,
         document_id: DOCUMENT_ID.to_string(),
         owner: Owner::User(user_id("macro|owner@example.com")),
@@ -1653,6 +1658,7 @@ fn agent_trigger_document_event() -> Event<agent_trigger_core::broker_events::Ag
         NewAgentSessionEvent::Mentioned(AgentMentionedEvent {
             bot_id: bot_id::BotId::new_from_uuid(uuid::Uuid::from_u128(0xB07)),
             message: messages_core::events::MessagePostedMetadata {
+                silent: false,
                 parent: messages_core::models::MessageParent::parse("document", "doc-1").unwrap(),
                 message_id: uuid::Uuid::from_u128(2),
                 thread_id: None,
@@ -2842,6 +2848,7 @@ async fn a_revocation_just_before_an_event_excludes_the_user_from_matching() {
     let event = Event::new(DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
         appearance_change: None,
         document_id: DOCUMENT_ID.to_string(),
+        is_task: None,
         owner: Owner::User(user_id(kept)),
         actor_user_id: Some(user_id(kept)),
         actor: None,
@@ -2880,6 +2887,7 @@ async fn an_event_no_webhook_names_resolves_no_audience() {
     let event = Event::new(DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
         appearance_change: None,
         document_id: DOCUMENT_ID.to_string(),
+        is_task: None,
         owner: Owner::User(user_id("macro|reader@example.com")),
         actor_user_id: None,
         actor: None,
@@ -3055,6 +3063,7 @@ mod team_workspaces {
         let message_id = Uuid::parse_str("55555555-5555-5555-5555-555555555555").unwrap();
         TestBrokerEvent::Message(Event::with_schema_version(
             MessageTopicEvent::Posted(MessagePostedMetadata {
+                silent: false,
                 parent: MessageParent::parse("crm_company", &company.to_string()).unwrap(),
                 message_id,
                 thread_id: None,
@@ -3385,4 +3394,67 @@ async fn a_mail_change_hint_reaches_no_webhook() {
 
     assert!(lock(&repository.state).match_calls.is_empty());
     assert!(lock(&enqueuer.state).attempted_messages.is_empty());
+}
+
+/// Webhooks naming events, by exact name, for topic-level interest tests.
+struct Names(&'static [&'static str]);
+
+impl crate::ports::WebhookInterest for Names {
+    type Err = std::convert::Infallible;
+    async fn any_webhook_names(&self, event_name: &str) -> Result<bool, Self::Err> {
+        Ok(self.0.contains(&event_name))
+    }
+}
+
+/// A public topic nobody's webhooks name an event of is not wanted, so its
+/// records can be skipped before decoding; one named event makes it wanted.
+#[tokio::test]
+async fn a_public_topic_is_wanted_only_when_a_webhook_names_one_of_its_events() {
+    let unwanted = service(
+        MockAccessService::with_users(Vec::new()),
+        MockRepository::new(Vec::new()),
+        MockEnqueuer::default(),
+    )
+    .with_interest(Arc::new(Names(&["document.updated"])));
+    assert!(!unwanted.wants_public_topic("macro.email").await.unwrap());
+
+    let wanted = service(
+        MockAccessService::with_users(Vec::new()),
+        MockRepository::new(Vec::new()),
+        MockEnqueuer::default(),
+    )
+    .with_interest(Arc::new(Names(&["email.link_connected"])));
+    assert!(wanted.wants_public_topic("macro.email").await.unwrap());
+}
+
+/// A topic with no registered public events is always wanted: it can't be
+/// judged by name.
+#[tokio::test]
+async fn a_topic_without_registered_public_events_is_always_wanted() {
+    let service = service(
+        MockAccessService::with_users(Vec::new()),
+        MockRepository::new(Vec::new()),
+        MockEnqueuer::default(),
+    )
+    .with_interest(Arc::new(Names(&[])));
+    assert!(
+        service
+            .wants_public_topic("macro.not_a_topic")
+            .await
+            .unwrap()
+    );
+}
+
+/// A topic no webhook names an event of is still wanted while an MCP Events
+/// subscription may want one of its events, so its records are not skipped.
+#[tokio::test]
+async fn a_public_topic_an_mcp_subscription_may_want_is_wanted_without_a_webhook() {
+    let service = service(
+        MockAccessService::with_users(Vec::new()),
+        MockRepository::new(Vec::new()),
+        MockEnqueuer::default(),
+    )
+    .with_interest(Arc::new(Names(&[])))
+    .with_mcp_fanout(RecordingMcpFanout::default());
+    assert!(service.wants_public_topic("macro.email").await.unwrap());
 }

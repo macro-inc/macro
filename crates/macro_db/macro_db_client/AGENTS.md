@@ -1,13 +1,9 @@
 # macro_db_client
 
-The MacroDB (Postgres) client: every MacroDB migration, and the compile-time
-checked queries for the tables in `src/lib.rs`. Many tables migrate here but are
-queried only by their owner (`agent_*` → `crates/ai/sessions/agent_harness`, `password_*` →
-`crates/passwords`, `mcp_oauth_*` → `services/mcp_auth_proxy_service`, `import_*`
-→ `crates/importers/import`, `release_channel` → `crates/ai/teammates/hosted_runtimes`); check before
-adding a query here. Migration and query rules: [database
-guide](../../../docs/development/database.md), `migration-review` and
-`query-writing` skills, [MacroDB runbook](../../../docs/runbooks/macrodb.md).
+MacroDB migrations and compile-time checked queries for `src/lib.rs` tables.
+Many tables migrate here but their domain owns queries; check the owner first.
+Rules: [database guide](../../../docs/development/database.md), `migration-review`
+and `query-writing`. Operations: [MacroDB runbook](../../../docs/runbooks/macrodb.md).
 
 ## Checks
 
@@ -19,6 +15,8 @@ guide](../../../docs/development/database.md), `migration-review` and
 
 ## Gotchas
 
+- Dependency backfill, locking and retry rules: [properties](../../databases/properties/README.md).
+- Immutable task bindings and scope queries: [README](README.md#task-catalog-bindings).
 - `entity_access`, `"Document"`, `"Chat"`, `"Project"` and `document_sub_type`
   carry `source_items` triggers: DDL locking one stalls writers to all five, so
   set a short `lock_timeout`; batch mass updates, and writers stay READ
@@ -37,10 +35,11 @@ guide](../../../docs/development/database.md), `migration-review` and
   the id tiebreak in the partial indexes. Queries using a partial index repeat
   its predicate literally (Spam/Trash, `idx_ep_crm_record_references_gin`).
 - Password credentials and TOTP seeds live in OpenBao, never in `password_*`.
-- `crm_company_deal_copies` and its copy-pipeline pointer
-  (`crates/databases/crm/SALES_BACKFILL.md`) must not gain foreign keys or
-  `ON DELETE` actions to pipelines or rows. The retry procedure commits bounded batches:
-  call it outside a transaction; preserve uncopied archived values.
+- `crm_company_deal_copies` and its pipeline pointer must not gain pipeline/row
+  foreign keys or cascades. Retry and cleanup CALLs commit 100-company pages:
+  run outside transactions. Cleanup requires complete snapshot/label matches;
+  keep definitions/options and copy infrastructure for archived restores
+  ([backfill](../../databases/crm/SALES_BACKFILL.md)).
 - `agent_runtime_update` rows settled before migration `20261203194405` have an
   outcome but a NULL `finished_at`. `release_channel` rows are environment data
   written by operator routes (`teammates_admin channels`); no migration seeds

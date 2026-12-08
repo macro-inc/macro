@@ -264,7 +264,7 @@ document the request sent for its operation, its status and counts) and the
 lanes' saved state, read once when it begins (a row that does not decode is
 treated as absent). It applies frames only to the cache it began against (its
 `RunBasis`): `clear`, an account reset, `external_reset` or a permission
-transition that retires records renews the engine's reset epoch, any
+transition that clears records renews the engine's reset epoch, any
 permission transition the authority generation, and the run's next frame fails as `SyncStreamError::Superseded`, which hosts
 report as `aborted`. A sync page never switches the account: a page for
 another account than the bound one supersedes the run, and a page for an
@@ -295,8 +295,7 @@ host runs the pass again and fetches them whole; calendar lanes that complete
 commit their coverage with the lowest per-link watermark. Lane state and
 members live in `sync_lanes` / `sync_members` (storage schema 14). `clear`,
 `reset_with_records`, format migration, a schema change that drops any type's
-records, and a retiring permission transition (its marker is written with
-`put_batch_forgetting_sync`) drop them, so the next run fetches every lane
+records, and a clearing permission transition (`clear_keeping_queue`) drop them, so the next run fetches every lane
 whole; deleting records drops their member rows in the same transaction.
 
 Stream failures carry a class (`SyncStreamFailureClass`: `decode`,
@@ -857,8 +856,8 @@ COMMIT, which opens whole.
   layers, a schema adoption (it can retire queued layers), the queue reset
   and the salvage import. So do the records the engine
   trusts after a crash (`Storage::put_batch_durable`): the permission marker
-  and the storage generation, including the marker a retirement writes as it
-  forgets the sync lanes (`put_batch_forgetting_sync`). A failed flush leaves the write's outcome
+  and the storage generation, including the atomic authority clear (`clear_keeping_queue`), which
+  retires queued overlays and clears records and sync lanes together. A failed flush leaves the write's outcome
   unknown, and the cache needs a physical reset
   (`TransactionOutcomeUncertain`).
 - Cache writes hold data the server sends again. After a request that can
@@ -896,6 +895,12 @@ Datadog spans for `service:web-app resource_name:graphql_cache.slow_request`:
 - `cache.outcome`, `cache.error_code`: `success`/`none`, or the error class.
 - `cache.proof_ms`: on a write, how long proving its unchanged live views took.
 - `cache.proof_failed`: set when that proof failed, so every live view read again.
+- `cache.write.prepare_ms`, `cache.write.slices`, `cache.write.longest_slice_ms`,
+  `cache.write.commit_ms`, `cache.write.reads_between_ms`: on a hydrate or network
+  write run in slices, its prepare, the slices before its commit (projection
+  passes and the stage) and the longest of them, its commit, and the time spent
+  answering reads between them (part of `duration_ms`). A read between slices
+  waits for at most the longest slice.
 
 A stall shows as one request with a long `duration_ms` and the requests behind
 it with long `queue_wait_ms`.
@@ -934,3 +939,25 @@ updated atomically with fenced deferral; absent metadata starts at zero for
 existing queued writes. Commit, rollback, replacement, and clear remove it.
 The storage schema/database identity and the all-attempt backoff counter stay
 unchanged. Failed mutations are not retained in a DLQ.
+
+## CRM access denial
+
+A proven denial or change away from a known team clears all cached content in one
+`Durability::Durable` transaction with the new authority marker. It reuses the
+schema-reset clearing machinery: records, derived tables and sync lanes go;
+identity metadata and queued commands stay. Queued overlays retire without
+requiring their normalized payloads to decode. Readable identity and recovery
+fields survive malformed copied fields in the known source envelope. Unreadable
+source text becomes an empty overlay, so a corrupted copy cannot leave the cache
+half-closed.
+The request, retry state and authored recovery metadata remain dispatchable.
+
+The owner publishes the committed authority to every window. A window with a
+prior authority snapshot announces a storage reset that preserves the queue, restarting backfill and
+other reset listeners without interrupting claimed writes. Page-side session
+and response-generation fences remain. TanStack snapshots retire except for
+the owner's privacy controls; unknown query families retire. A same-team regrant
+keeps records fetched while denied. Switching or leaving a known team clears
+them; joining a team from `none` preserves them. Activity feeds also discard their pushed rows,
+whose payloads can contain CRM merge names outside the query cache. Older native binaries retain selective retirement
+until a store update; the OTA web bundle uses the same IPC contract.

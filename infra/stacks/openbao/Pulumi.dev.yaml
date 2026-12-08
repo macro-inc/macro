@@ -13,5 +13,5 @@ config:
   openbao:replicaRegion: us-west-2
   # Dev data is disposable: a week of snapshots.
   openbao:snapshotRetentionDays: 7
-  # The main-account vault still serves `hostname` (legacy-vault.ts).
+  # Keep the main-account vault and ALB for rollback. The account vault owns `hostname`'s record.
   openbao:legacyVault: true

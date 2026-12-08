@@ -123,6 +123,7 @@ pub async fn import_company_access(
         FROM (SELECT 1) AS one
         LEFT JOIN team_user tu ON tu.user_id = $1
         LEFT JOIN crm_companies c ON c.id = $2
+            AND (c.visibility = 'team' OR c.user_id = $1)
         "#,
         user_id,
         company_id,
@@ -159,6 +160,15 @@ pub async fn import_contact_access(
         FROM (SELECT 1) AS one
         LEFT JOIN team_user tu ON tu.user_id = $1
         LEFT JOIN crm_contacts ct ON ct.id = $2
+            AND (ct.visibility = 'team' OR ct.user_id = $1)
+            AND NOT EXISTS (
+                SELECT 1 FROM (
+                    SELECT visibility, user_id FROM crm_companies
+                    WHERE id = ct.company_id OFFSET 0
+                ) parent
+                WHERE parent.visibility = 'private'
+                  AND parent.user_id <> $1
+            )
         LEFT JOIN crm_companies c ON c.id = ct.company_id
         "#,
         user_id,

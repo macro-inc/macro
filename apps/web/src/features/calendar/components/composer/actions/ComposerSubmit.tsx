@@ -1,8 +1,10 @@
 import { t } from '@app/lib/i18n';
+import { sheetActionClasses } from '@components/app/mobile/SheetFooter';
 import type { CalendarUpdateScope } from '@service-email/client';
 import { Button, Dropdown, Spinner } from '@ui';
 import { Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
+import { composerFieldButtonClasses } from '../parts/ComposerFieldRow';
 
 export function ComposerScopeOptions(props: {
   onSelect: (scope: CalendarUpdateScope) => void;
@@ -44,11 +46,16 @@ function ComposerSubmitButton(props: { fullWidth?: boolean; f3?: boolean }) {
   const model = useCalendarComposer();
   const label = () =>
     model.isEdit() ? t('calendar.saveEvent') : t('calendar.createEvent');
-  const size = () =>
-    props.fullWidth ? 'sheet' : props.f3 ? 'field' : undefined;
+  const size = () => (props.fullWidth ? 'lg' : 'md');
+  const classes = () =>
+    props.fullWidth
+      ? sheetActionClasses()
+      : props.f3
+        ? composerFieldButtonClasses()
+        : undefined;
   const disabled = () =>
-    model.formIsDisabled() ||
-    !model.canSave() ||
+    model.options.disabled === true ||
+    (!model.options.pending && !model.canSave()) ||
     model.conferenceRemovalPending();
   const content = () => (
     <Show when={model.options.pending} fallback={label()}>
@@ -64,6 +71,7 @@ function ComposerSubmitButton(props: { fullWidth?: boolean; f3?: boolean }) {
           form={model.ids.form}
           variant="primary"
           size={size()}
+          class={classes()}
           fullWidth={props.fullWidth}
           aria-label={label()}
           disabled={disabled()}
@@ -82,6 +90,7 @@ function ComposerSubmitButton(props: { fullWidth?: boolean; f3?: boolean }) {
           form={model.ids.form}
           variant="primary"
           size={size()}
+          class={classes()}
           fullWidth={props.fullWidth}
           aria-label={label()}
           disabled={disabled()}

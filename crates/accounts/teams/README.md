@@ -122,13 +122,17 @@ after a successful or permanent result and retries transient failures. A missed
 publish can leave a team without DMs until `backfill_teammate_dms` runs.
 
 ```bash
-just crates/accounts/teams/backfill_teammate_dms_local
 just crates/accounts/teams/backfill_teammate_dms_dev
-just crates/accounts/teams/backfill_teammate_dms_prod
+just crates/accounts/teams/backfill_teammate_dms_prod --json
+just crates/accounts/teams/backfill_teammate_dms_prod --execute
 ```
 
-The CLI pages every team and ensures the full teammate DM clique. It is
-idempotent. Prod asks you to type `prod backfill` before it writes.
+The CLI previews every team's roster by default and counts the distinct
+teammate pairs it would check. `--execute` creates missing DMs idempotently
+after prompting on stderr with the resolved environment, database host, and
+database name. Type `yes` at the prompt, or pass `--execute --yes` for an
+approved unattended write. See the [backfill CLI guide](../../../tooling/teammate_dm_backfill/AGENTS.md)
+for credentials, output, and exit codes.
 
 Consumers must tolerate unknown `event_type` values and unknown metadata fields
 so new event variants and additive fields remain forward compatible. Consumers
@@ -141,3 +145,37 @@ authentication service (producer) and document storage service (teammate-DM
 consumer) in Doppler, then deploy those services. If the producer is deployed
 before the topic is available, team mutations still succeed, but events can be
 lost under the at-most-once contract.
+
+## Team join notifications
+
+Invite acceptance, invite links, domain auto-join (including after the first
+email-code proof), and provisioned agent teammates record an outbox entry
+during admission. Team creation installs its initial owner, and removal
+compensation restores the original membership. The Kafka lifecycle event and the
+one-time email to colleagues who share the auto-join domain have independent
+delivery paths.
+
+Membership insertion precedes billing, role, and channel work. After those
+steps succeed, admission stages a held notification before ending any personal
+Stripe plan. A staging or personal-plan failure uses the existing admission
+compensation. The final idempotent confirmation makes the notification
+eligible after all required admission steps succeed. A lost confirmation
+reply can mean the row already became ready, so the request retries the same
+UUID and keeps the admitted membership. The relay parks unconfirmed rows
+after a day for investigation. Later Stripe changes cannot release them.
+A crash before staging leaves the existing provisional membership gap.
+Each database transaction completes before a provider call.
+
+The agent notification marks successful team admission, the same boundary
+as `team.member_joined`. The separate computer purchase can subsequently
+take the agent off the team. The admission notification still reaches the
+administrators so they can see the brief grant of access.
+
+A ready admission remains queued after the joiner leaves. The relay resolves
+the team's current owners and admins, excludes the joiner, and passes the stable
+admission UUID to notification ingress, which applies the recipient's
+preferences and deduplicates the inbox item on retry. Transport is
+at-least-once, so a retry can enqueue the same UUID again. A rejoin gets a new
+UUID. The producer resolves current role eligibility and checks its lease
+before enqueueing to SQS.
+See the [authentication service rollout](../../../services/authentication_service/README.md#team-join-notification-rollout).

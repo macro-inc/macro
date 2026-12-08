@@ -56,6 +56,7 @@ function previewServer(name: string) {
             documentName: name,
             fileType: 'md',
             subType: null,
+            taskDependencies: null,
             properties: [],
             viewerPermission: {
               __typename: 'GraphqlAccessLevelPermission',

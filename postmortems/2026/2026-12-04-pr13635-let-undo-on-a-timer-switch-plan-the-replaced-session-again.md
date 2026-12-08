@@ -61,7 +61,7 @@ source: written
 
 # fix(time-tracking): let Undo on a timer switch plan the replaced session again
 
-[#13635](https://github.com/macro-inc/macro/pull/13635), merged YYYY-MM-DD.
+[#13635](https://github.com/macro-inc/macro/pull/13635), merged 2026-12-04.
 
 ## Symptom
 

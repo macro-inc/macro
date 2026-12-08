@@ -41,6 +41,5 @@ agent's DM, where setup shows (`features/settings/views/team-agent-dm-status.tsx
 From `apps/web`:
 
 - `bun run test src/features/agent-creator src/features/settings`
-- `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`
 
 Docs: `docs/agent-guide/settings.md` (Agent teammates).

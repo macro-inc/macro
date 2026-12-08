@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 /// The style slot an embedded font fills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum FontSlot {
     /// `p:regular`.
@@ -51,6 +52,7 @@ impl FontSlot {
 
 /// Whether an embedded font is drawn, and if not, why.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum EmbeddedFontStatus {
     /// Drawn; its license allows any use.
@@ -79,6 +81,7 @@ impl EmbeddedFontStatus {
 
 /// One font file the presentation embeds.
 #[derive(Clone, Debug, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct EmbeddedFont {
     /// The family the presentation names it by (`p:font@typeface`).
@@ -96,6 +99,7 @@ pub struct EmbeddedFont {
 
 /// How one requested family is drawn.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct FontResolution {
     /// The family asked about.

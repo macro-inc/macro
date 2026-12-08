@@ -75,6 +75,7 @@ impl JwtValidator for FakeJwtValidator {
                     agent_id: None,
                     agent_via: None,
                     routine_id: None,
+                    artifact_id: None,
                     user_id: USER_ID.to_string(),
                     fusion_user_id: "test-fusion-user".to_string(),
                     organization_id: None,
@@ -316,6 +317,32 @@ impl crm_core::email_privacy::EmailPrivacyService for FakeCrmService {
 }
 
 impl CrmService for FakeCrmService {
+    async fn phone_numbers_enabled(&self) -> bool {
+        false
+    }
+
+    async fn set_contact_phones(
+        &self,
+        _: &crm_core::auth::CrmContactReceipt<entity_access_core::models::ViewAccessLevel>,
+        _: &[String],
+    ) -> Result<crm_core::model::CrmContact, crm_core::model::CrmError> {
+        Err(crm_core::model::CrmError::CrmDisabledForTeam)
+    }
+    async fn append_contact_phones(
+        &self,
+        _: &crm_core::auth::CrmContactReceipt<entity_access_core::models::ViewAccessLevel>,
+        _: &[String],
+    ) -> Result<crm_core::model::CrmContact, crm_core::model::CrmError> {
+        Err(crm_core::model::CrmError::CrmDisabledForTeam)
+    }
+    async fn import_contact_phones(
+        &self,
+        _: &crm_core::auth::CrmTeamReceipt<entity_access_core::models::MemberTeamRole>,
+        _: &[(uuid::Uuid, phone_number::PhoneNumber)],
+    ) -> Result<u64, crm_core::model::CrmError> {
+        Err(crm_core::model::CrmError::CrmDisabledForTeam)
+    }
+
     async fn current_member_access(&self, _: &str) -> Result<Option<(uuid::Uuid, bool)>, CrmError> {
         Ok(None)
     }
@@ -536,7 +563,7 @@ impl CrmService for FakeCrmService {
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _user_id: &str,
         _company_ids: &[Uuid],
-        _hidden: Option<bool>,
+        _hidden: crm_core::companies_repo::CrmCompanyHiddenFilter,
         _search: Option<&str>,
         _sort: CrmCompanyListSort,
         _cursor: Option<CrmCompanySoupCursor>,

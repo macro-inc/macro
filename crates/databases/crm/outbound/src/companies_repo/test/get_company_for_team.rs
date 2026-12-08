@@ -6,6 +6,209 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn private_record_facts_preserve_provenance_and_parent_scope(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crate::record_visibility::PgRecordVisibility;
+    use crm_core::record_visibility::{PrivateRecordEligibility, RecordVisibilityRepository};
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let other = "macro|other@example.com";
+    seed_team(&pool, team, owner).await?;
+    seed_team(&pool, Uuid::now_v7(), other).await?;
+    sqlx::query!("INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member'), ($1, $3, 'admin')", team, owner, other).execute(&pool).await?;
+    let company = insert_company(&pool, team, true, &["fixture.example.com"]).await?;
+    let repo = PgRecordVisibility::new(pool.clone());
+
+    let legacy = repo
+        .company_visibility(team, company, owner)
+        .await?
+        .expect("visible legacy company");
+    assert!(!legacy.private);
+    assert_eq!(
+        legacy.eligibility(),
+        PrivateRecordEligibility::NoOwnershipEvidence
+    );
+    sqlx::query!(
+        "UPDATE crm_companies SET created_by = $2 WHERE id = $1",
+        company,
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        repo.company_visibility(team, company, owner)
+            .await?
+            .expect("creator")
+            .eligibility(),
+        PrivateRecordEligibility::Eligible
+    );
+
+    let own_link = insert_email_link(&pool, owner, "owner@example.com").await?;
+    let contact =
+        insert_contact_with_source(&pool, company, "person@example.com", own_link).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET created_by = NULL WHERE id = $1",
+        company
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        repo.company_visibility(team, company, owner)
+            .await?
+            .expect("sole contributor")
+            .eligibility(),
+        PrivateRecordEligibility::Eligible
+    );
+    assert_eq!(
+        repo.contact_visibility(team, contact, owner)
+            .await?
+            .expect("sole contact contributor")
+            .eligibility(),
+        PrivateRecordEligibility::Eligible
+    );
+
+    let other_link = insert_email_link(&pool, other, "other@example.com").await?;
+    sqlx::query!(
+        "INSERT INTO crm_contact_sources (contact_id, link_id) VALUES ($1, $2)",
+        contact,
+        other_link
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET created_by = $2 WHERE id = $1",
+        company,
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        repo.company_visibility(team, company, owner)
+            .await?
+            .expect("shared company")
+            .eligibility(),
+        PrivateRecordEligibility::SharedWithOthers
+    );
+    assert_eq!(
+        repo.contact_visibility(team, contact, owner)
+            .await?
+            .expect("shared person")
+            .eligibility(),
+        PrivateRecordEligibility::SharedWithOthers
+    );
+
+    // Leaving the team does not give the creator ownership of retained shared mail.
+    sqlx::query!(
+        "DELETE FROM team_user WHERE team_id = $1 AND user_id = $2",
+        team,
+        other
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        repo.company_visibility(team, company, owner)
+            .await?
+            .expect("company with retained shared history")
+            .eligibility(),
+        PrivateRecordEligibility::SharedWithOthers
+    );
+    assert_eq!(
+        repo.contact_visibility(team, contact, owner)
+            .await?
+            .expect("person with retained shared history")
+            .eligibility(),
+        PrivateRecordEligibility::SharedWithOthers
+    );
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'admin')",
+        team,
+        other
+    )
+    .execute(&pool)
+    .await?;
+
+    // Stored private state is enforced even without any rollout gate.
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+        company,
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        repo.company_visibility(team, company, other)
+            .await?
+            .is_none()
+    );
+    assert!(
+        repo.contact_visibility(team, contact, other)
+            .await?
+            .is_none()
+    );
+    assert_eq!(
+        repo.contact_visibility(team, contact, owner)
+            .await?
+            .expect("inherited private person")
+            .eligibility(),
+        PrivateRecordEligibility::Inherited
+    );
+    assert!(
+        repo.company_visibility(Uuid::now_v7(), company, owner)
+            .await?
+            .is_none()
+    );
+
+    // An independently private person remains restricted after parent restoration.
+    sqlx::query!(
+        "UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1",
+        contact,
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'team', user_id = NULL WHERE id = $1",
+        company
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        repo.company_visibility(team, company, other)
+            .await?
+            .is_some()
+    );
+    assert!(
+        repo.contact_visibility(team, contact, other)
+            .await?
+            .is_none()
+    );
+    assert!(
+        repo.company_visibility(team, company, other)
+            .await?
+            .expect("company")
+            .other_private_child
+    );
+    sqlx::query!(
+        "UPDATE team_user SET crm_access = false WHERE user_id = $1",
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        repo.company_visibility(team, company, owner)
+            .await?
+            .is_none()
+    );
+    assert!(
+        repo.contact_visibility(team, contact, owner)
+            .await?
+            .is_none()
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn get_company_returns_owned_visible_company_with_contacts(
     pool: PgPool,
 ) -> anyhow::Result<()> {
@@ -264,5 +467,45 @@ async fn get_company_without_contacts_skips_the_list(pool: PgPool) -> anyhow::Re
     assert_eq!(record.company.id, company_id);
     assert_eq!(record.company.domains.len(), 1);
     assert!(record.contacts.is_empty());
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn company_email_status_matches_team_parent_domains_without_lookalikes(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, "macro|user@example.com").await?;
+    let company = insert_company(&pool, team, true, &["mail.example.com", "other.test"]).await?;
+    let lookalike = insert_company(&pool, team, true, &["notexample.com"]).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.block_domain(&team, "example.com").await?;
+    assert!(
+        repo.get_company_for_team(&team, &company, true, false)
+            .await?
+            .unwrap()
+            .email_blocked
+    );
+    assert!(
+        !repo
+            .get_company_for_team(&team, &lookalike, true, false)
+            .await?
+            .unwrap()
+            .email_blocked
+    );
+    repo.unblock_domain(&team, "example.com").await?;
+    let legacy = insert_company(&pool, team, false, &["example.com"]).await?;
+    assert!(
+        repo.get_company_for_team(&team, &company, true, false)
+            .await?
+            .unwrap()
+            .email_blocked
+    );
+    assert!(
+        repo.get_company_for_team(&team, &legacy, true, false)
+            .await?
+            .unwrap()
+            .email_blocked
+    );
     Ok(())
 }

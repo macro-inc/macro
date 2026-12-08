@@ -5,9 +5,7 @@ import {
   createSoupRowStore,
 } from '@app/features/soup';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
-import { enableSupportedSoupForeignEntities } from '@core/constant/featureFlags';
 import type { EntityData, WithNotification } from '@entity';
 import { revalidateNotificationReaders } from '@queries/notification/revalidation';
 import {
@@ -65,13 +63,8 @@ export function useWorkFeedHomeDataSource(
   options: { enabled: Accessor<boolean> }
 ): WorkFeedHomeDataSource {
   const notificationSource = useGlobalNotificationSource();
-  const foreignEntities = useFeatureFlag(enableSupportedSoupForeignEntities);
 
-  const scope = createMemo(() =>
-    homeWorkFeedScope(state.facets.type, {
-      foreignEntities: foreignEntities().enabled,
-    })
-  );
+  const scope = createMemo(() => homeWorkFeedScope(state.facets.type));
   const hasScope = () => scope() !== undefined;
   const enabled = () => options.enabled() && hasScope();
 

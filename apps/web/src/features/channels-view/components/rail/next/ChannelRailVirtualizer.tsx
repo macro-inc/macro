@@ -9,6 +9,7 @@ import {
   type Range,
 } from '@tanstack/solid-virtual';
 import {
+  batch,
   createEffect,
   createMemo,
   createSignal,
@@ -181,6 +182,50 @@ function VirtualRows<K extends string>(
 
   onCleanup(() => props.ref?.(undefined));
 
+  let rows: HTMLDivElement | undefined;
+  // A row that resizes while a transition is pending is measured against the
+  // pending keys: its resize is dropped when its index is past their end, and
+  // later measurements without a resize reuse the cached size. Once the keys
+  // are committed, read every attached row that shows its own key again: all
+  // heights first, then every change in one batch.
+  const remeasureShownRows = () => {
+    if (!rows?.isConnected) return;
+
+    const shown: { element: HTMLDivElement; index: number; height: number }[] =
+      [];
+    for (const element of rows.children) {
+      if (!(element instanceof HTMLDivElement)) continue;
+
+      const index = Number(element.dataset.index);
+      if (element.dataset.key !== virtualizer.options.getItemKey(index)) {
+        continue;
+      }
+      shown.push({ element, index, height: element.offsetHeight });
+    }
+
+    batch(() => {
+      for (const { element, index, height } of shown) {
+        const key = virtualizer.options.getItemKey(index);
+        if (virtualizer.elementsCache.get(key) !== element) {
+          virtualizer.measureElement(element);
+        }
+        if (virtualizer.itemSizeCache.get(key) !== height) {
+          virtualizer.resizeItem(index, height);
+        }
+      }
+    });
+  };
+  createEffect(
+    on(
+      () => props.keys,
+      () => {
+        if (!rows) return;
+        onElementConnect(rows, () => queueMicrotask(remeasureShownRows));
+      },
+      { defer: true }
+    )
+  );
+
   createEffect(
     on(
       [
@@ -193,6 +238,7 @@ function VirtualRows<K extends string>(
 
   return (
     <div
+      ref={rows}
       class="relative w-full"
       style={{ height: `${virtualizer.getTotalSize()}px` }}
     >
@@ -209,7 +255,12 @@ function VirtualRows<K extends string>(
                 if (!element) return;
 
                 element.dataset.index = String(index);
-                virtualizer.measureElement(element);
+                // A transition that is redone leaves rows it built but never
+                // attached. Measuring one would size its key at zero and stop
+                // observing the attached row with that key, so measure a row
+                // once it is attached.
+                const row = element;
+                onElementConnect(row, () => virtualizer.measureElement(row));
               }
             )
           );
@@ -263,8 +314,18 @@ export function ChannelRailVirtualizer<K extends string>(
     )
   );
 
+  // Until there is a root to scroll, hold the height the rows will take, so a
+  // list that measures this one meanwhile places what follows where it stays.
   return (
-    <Show when={connectedRoot()} keyed>
+    <Show
+      when={connectedRoot()}
+      keyed
+      fallback={
+        <div
+          style={{ height: `${props.keys.length * props.estimateSize}px` }}
+        />
+      }
+    >
       {(root) => <VirtualRows {...props} scrollRoot={root} />}
     </Show>
   );

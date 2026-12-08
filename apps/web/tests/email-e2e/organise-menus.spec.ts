@@ -7,11 +7,31 @@ import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { deliverNoise, rowIds } from './harness/list';
 import type { Provider } from './harness/stack';
+import { commandAction } from './harness/ways-organise';
+import { inInboxAt } from './harness/ways-organise-more';
 import { did, saw } from './ledger/record';
 
 /** The row of a thread in the list. */
 function row(page: Page, threadId: string) {
   return page.locator(`[data-soup-entity] [data-entity-id="${threadId}"]`);
+}
+
+/** The command menu is open on the actions of threads. */
+async function threadActions(page: Page) {
+  const results = page.getByRole('listbox', { name: 'Search results' });
+  await expect(
+    page.getByRole('textbox', { name: 'Search actions...' })
+  ).toBeVisible();
+  await expect(
+    results.getByRole('option', { name: /^Mark done/ })
+  ).toBeVisible();
+  await expect(
+    results.getByRole('option', { name: /^Delete item/ })
+  ).toBeVisible();
+  // The commands of the app at large are not offered.
+  await expect(
+    results.getByRole('option', { name: 'Change theme' })
+  ).toHaveCount(0);
 }
 
 const PROVIDERS: Provider[] = ['GMAIL', 'OUTLOOK'];
@@ -86,20 +106,6 @@ for (const provider of PROVIDERS) {
       const agenda = await mailbox.synced('Agenda');
       const minutes = await mailbox.synced('Minutes');
       const search = page.getByRole('textbox', { name: 'Search actions...' });
-      const results = page.getByRole('listbox', { name: 'Search results' });
-      const actions = async () => {
-        await expect(search).toBeVisible();
-        await expect(
-          results.getByRole('option', { name: /^Mark done/ })
-        ).toBeVisible();
-        await expect(
-          results.getByRole('option', { name: /^Delete item/ })
-        ).toBeVisible();
-        // The commands of the app at large are not offered.
-        await expect(
-          results.getByRole('option', { name: 'Change theme' })
-        ).toHaveCount(0);
-      };
 
       await mailbox.open();
       await expect
@@ -110,7 +116,7 @@ for (const provider of PROVIDERS) {
         .getByRole('button', { name: 'Open command menu' })
         .click();
       did('AL-600');
-      await actions();
+      await threadActions(page);
       await expect(page.getByRole('dialog').getByText('Agenda')).toBeVisible();
       saw('STL-606');
       await page.keyboard.press('Escape');
@@ -125,8 +131,50 @@ for (const provider of PROVIDERS) {
       await expect(page.getByText('2 selected')).toBeVisible();
       await page.keyboard.press('ControlOrMeta+k');
       did('AL-076');
-      await actions();
+      await threadActions(page);
       saw('STL-606');
+    });
+
+    // When this fails, the lightning button of a row finds no results while
+    // another split has the keyboard, such as an open thread's, or the
+    // actions it lists run on that thread instead of on the row.
+    test('the command menu of a row acts on it while another thread is open in a split', async ({
+      page,
+      mailbox,
+    }) => {
+      for (const subject of ['Agenda', 'Minutes']) {
+        await mailbox.deliver({
+          from: 'Grace <grace@example.com>',
+          subject,
+          text: `About ${subject}.`,
+        });
+      }
+      const agenda = await mailbox.synced('Agenda');
+      const minutes = await mailbox.synced('Minutes');
+
+      await mailbox.open();
+      await expect
+        .poll(async () => (await rowIds(page)).sort())
+        .toEqual([agenda.id, minutes.id].sort());
+      await row(page, agenda.id).click({ modifiers: ['Shift'] });
+      did('AL-051');
+      await expect(page.getByRole('main')).toHaveCount(2);
+      await expect(page.locator('[data-split-id]:focus-within')).toContainText(
+        'About Agenda.'
+      );
+      await row(page, minutes.id).hover();
+      await row(page, minutes.id)
+        .getByRole('button', { name: 'Open command menu' })
+        .click();
+      did('AL-600');
+      await threadActions(page);
+      await expect(page.getByRole('dialog').getByText('Minutes')).toBeVisible();
+      saw('STL-606');
+      await commandAction(page, 'done', /^Mark done/);
+      did('AL-601');
+      await expect.poll(inInboxAt(mailbox, 'Minutes')).toBe(false);
+      await expect.poll(() => rowIds(page)).toEqual([agenda.id]);
+      expect(await inInboxAt(mailbox, 'Agenda')()).toBe(true);
     });
 
     // When this fails, the button after an open thread's subject opens no

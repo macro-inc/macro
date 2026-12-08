@@ -1,13 +1,9 @@
 use crate::api::settings::Settings;
-use crate::service::backfill::BackfillJobStatus;
 use chrono::{DateTime, Utc};
 use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
-
-#[cfg(test)]
-mod test;
 
 /// Coarse sync state for an inbox, used to render a one-line hint in the
 /// multi-inbox settings list. Derived from the link's `is_sync_active` flag, its
@@ -29,32 +25,6 @@ pub enum SyncStatus {
     MailboxUnavailable,
     /// Syncing has been turned off for this inbox.
     Inactive,
-}
-
-impl SyncStatus {
-    /// Derives the sync status from the link's active flag, its reauth health,
-    /// and the status of its most recent backfill job (if any). A dead grant
-    /// takes precedence over backfill state because no sync can proceed until
-    /// the user reconnects.
-    pub fn derive(
-        is_sync_active: bool,
-        needs_reauth: bool,
-        latest_job_status: Option<BackfillJobStatus>,
-    ) -> Self {
-        if !is_sync_active {
-            return SyncStatus::Inactive;
-        }
-
-        if needs_reauth {
-            return SyncStatus::NeedsReauth;
-        }
-
-        match latest_job_status {
-            Some(BackfillJobStatus::Init | BackfillJobStatus::InProgress) => SyncStatus::Syncing,
-            Some(BackfillJobStatus::Failed | BackfillJobStatus::Cancelled) => SyncStatus::Error,
-            Some(BackfillJobStatus::Complete) | None => SyncStatus::UpToDate,
-        }
-    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, ToSchema)]
@@ -105,7 +75,12 @@ pub struct Link {
     pub photo_url: Option<String>,
     pub provider: UserProvider,
     pub is_sync_active: bool,
+    /// Reports `INACTIVE` while the inbox is being removed: clients released
+    /// before `removing` existed only know these values.
     pub sync_status: SyncStatus,
+    /// Whether the inbox was disconnected and its data is still being deleted
+    /// in the background. It leaves the list once that finishes.
+    pub removing: bool,
     /// Sync issue independent of rejected credentials.
     #[serde(default)]
     pub mailbox_issue: Option<crate::service::link::MailboxIssue>,

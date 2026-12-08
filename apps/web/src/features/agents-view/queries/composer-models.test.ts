@@ -42,7 +42,7 @@ describe('composer model discovery', () => {
     });
   });
 
-  it('switches discovery targets with the selected agent and skips disconnected runtimes', () => {
+  it('switches discovery targets with the selected agent and skips disconnected runtimes without a remembered catalog', () => {
     createRoot((dispose) => {
       const [agent, setAgent] = createSignal<RosterAgent>({
         id: 'bot-one',
@@ -63,7 +63,14 @@ describe('composer model discovery', () => {
         harness: 'macrod',
         harnessId: 'paired-runtime',
       });
+      // A paired machine that is away still serves its last catalog.
       setAgent({ ...agent(), runtime: { label: 'Offline', connected: false } });
+      expect(discovery.enabled?.()).toBe(true);
+      expect(discovery.target?.()).toEqual({
+        harness: 'macrod',
+        harnessId: 'paired-runtime',
+      });
+      setAgent({ ...agent(), harness: 'cursor' });
       expect(discovery.enabled?.()).toBe(false);
       expect(discovery.target?.()).toEqual({
         harness: 'in-memory',
@@ -149,6 +156,104 @@ describe('composer model discovery', () => {
       expect(source.message()).toBe(
         'Reconnect Cursor with a personal API key.'
       );
+      dispose();
+    });
+  });
+
+  it("serves an offline machine's remembered catalog without retiring choices, and replaces it once the machine is back", () => {
+    const { dispose, refetch, setConnected } = createRoot((dispose) => {
+      const models = [
+        { id: 'opus[1m]', name: 'Opus (1M context)' },
+        { id: 'sonnet', name: 'Sonnet' },
+      ];
+      const refetch = vi.fn(async () => ({}));
+      discovery.query = {
+        isSuccess: true,
+        isPending: false,
+        isError: false,
+        refetch,
+        data: {
+          models,
+          currentModel: 'sonnet',
+          status: 'available',
+          cachedAt: '2026-11-30T12:00:00Z',
+        },
+      };
+      const [connected, setConnected] = createSignal(false);
+      const source = createComposerModels(() => ({
+        id: 'bot',
+        name: 'Agent',
+        handle: 'agent',
+        kind: 'coder',
+        share: 'private',
+        harness: 'macrod',
+        harnessId: 'paired-runtime',
+        runtime: { label: 'Laptop', connected: connected() },
+      }));
+      expect(source.models()).toEqual(models);
+      expect(source.cachedAt()).toBe('2026-11-30T12:00:00Z');
+      expect(source.available()).toBe(false);
+      return { dispose, refetch, setConnected };
+    });
+    expect(refetch).not.toHaveBeenCalled();
+    setConnected(true);
+    expect(refetch).toHaveBeenCalledTimes(1);
+    // Staying connected asks nothing more, even while the last catalog stands.
+    setConnected(true);
+    expect(refetch).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+
+  it('asks a machine that comes back after an error, but not one connected from the start', () => {
+    const { dispose, refetch, setConnected } = createRoot((dispose) => {
+      const refetch = vi.fn(async () => ({}));
+      discovery.query = {
+        isSuccess: false,
+        isPending: false,
+        isError: true,
+        error: new Error('the requested harness is disconnected'),
+        refetch,
+      };
+      const [connected, setConnected] = createSignal(true);
+      createComposerModels(() => ({
+        id: 'bot',
+        name: 'Agent',
+        handle: 'agent',
+        kind: 'coder',
+        share: 'private',
+        harness: 'macrod',
+        harnessId: 'paired-runtime',
+        runtime: { label: 'Laptop', connected: connected() },
+      }));
+      return { dispose, refetch, setConnected };
+    });
+    expect(refetch).not.toHaveBeenCalled();
+    setConnected(false);
+    setConnected(true);
+    expect(refetch).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+
+  it('asks to connect an offline machine that never reported a catalog', () => {
+    createRoot((dispose) => {
+      discovery.query = {
+        isSuccess: false,
+        isPending: false,
+        isError: true,
+        error: new Error('the requested harness is disconnected'),
+      };
+      const source = createComposerModels(() => ({
+        id: 'bot',
+        name: 'Agent',
+        handle: 'agent',
+        kind: 'coder',
+        share: 'private',
+        harness: 'macrod',
+        harnessId: 'paired-runtime',
+        runtime: { label: 'Laptop', connected: false },
+      }));
+      expect(source.models()).toEqual([]);
+      expect(source.message()).toBe('Connect the machine to load models.');
       dispose();
     });
   });

@@ -5,12 +5,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use teammate_guest_protocol::browser::{BrowserCommand, BrowserOutcome, FallbackReason};
 use teammate_guest_protocol::command::{
     AgentCommand, AgentOutcome, ClipboardCommand, ClipboardOutcome, Environment, GuestCommand,
     GuestOutcome, HandBack, HomeCommand, HomeOutcome, RuntimeCommand, RuntimeOutcome,
     ScreenCommand, ScreenDrive, ScreenOutcome,
 };
-use teammate_guest_protocol::frame::{Envelope, GuestFrame, Progress};
+use teammate_guest_protocol::frame::{Envelope, GuestEvent, GuestFrame, Progress};
 use teammate_guest_protocol::runtime::{
     GuestRuntimeOutcome, RuntimeBundle, RuntimeRefusal, RuntimeUpdateProgress,
 };
@@ -20,6 +21,7 @@ use uuid::Uuid;
 use super::Commands;
 use crate::guest::agent::test::{FakeUnit, agent_environment};
 use crate::guest::agent_home::test::{FakeHomeManager, agent_home};
+use crate::guest::browser::test::{Answer, Browser, browser, setting};
 use crate::guest::runtime::RuntimeTransaction;
 use crate::guest::state::StateDirectory;
 
@@ -129,6 +131,7 @@ struct Computer {
     frames: mpsc::UnboundedReceiver<GuestFrame>,
     runs: Arc<AtomicU32>,
     home_manager: FakeHomeManager,
+    browser: Browser,
 }
 
 impl Computer {
@@ -136,10 +139,13 @@ impl Computer {
         let directory = tempfile::tempdir().unwrap();
         let runs = transaction.runs.clone();
         let home_manager = FakeHomeManager::default();
+        let browser = browser(directory.path());
         let commands = Arc::new(Commands::new(
             transaction,
             agent_environment(directory.path(), FakeUnit::default()),
             agent_home(directory.path(), home_manager.clone()),
+            browser.network.clone(),
+            Arc::clone(&browser.events),
             StateDirectory::new(directory.path().join("state")),
         ));
         let (sender, frames) = mpsc::unbounded_channel();
@@ -150,6 +156,7 @@ impl Computer {
             frames,
             runs,
             home_manager,
+            browser,
         }
     }
 
@@ -387,6 +394,8 @@ async fn outcomes_are_replayed_after_each_hello_until_acked() {
         Scripted::new(Vec::new(), applied(None)),
         agent_environment(computer.directory.path(), FakeUnit::default()),
         agent_home(computer.directory.path(), FakeHomeManager::default()),
+        computer.browser.network.clone(),
+        Arc::clone(&computer.browser.events),
         StateDirectory::new(computer.path("state")),
     );
     let (sender, mut replayed) = mpsc::unbounded_channel();
@@ -419,10 +428,6 @@ async fn a_deliver_installs_the_environment_and_a_remove_takes_it_away() {
             environment: Environment(BTreeMap::from([(
                 "MACRO_API_KEY".to_owned(),
                 "mak_secret".to_owned(),
-            )])),
-            browser_network: Environment(BTreeMap::from([(
-                "MACRO_BROWSER_NETWORK_KEY".to_owned(),
-                "mbn_secret".to_owned(),
             )])),
         }),
     };
@@ -461,7 +466,59 @@ async fn a_deliver_installs_the_environment_and_a_remove_takes_it_away() {
             outcome: GuestOutcome::Agent(AgentOutcome::Removed {}),
         }
     );
-    assert!(!computer.path("browser-network.env").exists());
+    assert!(!computer.path("agent.env").exists());
+}
+
+/// A lease's outcome is a kind, never the sign-in; a fallback goes out as an
+/// event before it, and a removed agent's network is unpublished.
+#[tokio::test]
+async fn a_browser_lease_answers_a_kind_and_its_fallback_is_an_event() {
+    let mut computer = Computer::new(Scripted::new(Vec::new(), applied(None)));
+    computer.commands.receive(envelope(
+        FIRST_ID,
+        GuestCommand::Browser(BrowserCommand::Lease {
+            setting: Box::new(setting(3)),
+        }),
+    ));
+    assert_eq!(
+        computer.next().await,
+        GuestFrame::Outcome {
+            id: Uuid::parse_str(FIRST_ID).unwrap(),
+            outcome: GuestOutcome::Browser(BrowserOutcome::Residential {}),
+        }
+    );
+    let stored =
+        std::fs::read_to_string(computer.path(&format!("state/outcomes/{FIRST_ID}.json"))).unwrap();
+    assert!(!stored.contains("pool-"), "{stored}");
+
+    *computer.browser.forwarder.answer.lock().unwrap() = Answer::PoolDown;
+    computer.commands.receive(envelope(
+        SECOND_ID,
+        GuestCommand::Browser(BrowserCommand::Lease {
+            setting: Box::new(setting(4)),
+        }),
+    ));
+    let GuestFrame::Event {
+        event: GuestEvent::BrowserFallback { fallback },
+    } = computer.next().await
+    else {
+        panic!("not a fallback event");
+    };
+    assert_eq!(fallback.reason, FallbackReason::ProbeFailed);
+    assert_eq!(
+        computer.next().await,
+        GuestFrame::Outcome {
+            id: Uuid::parse_str(SECOND_ID).unwrap(),
+            outcome: GuestOutcome::Browser(BrowserOutcome::Fallback { fallback }),
+        }
+    );
+
+    computer.commands.receive(envelope(
+        THIRD_ID,
+        GuestCommand::Agent(AgentCommand::Remove {}),
+    ));
+    computer.next().await;
+    assert!(!computer.browser.config.published.exists());
 }
 
 fn envelope(id: &str, command: GuestCommand) -> Envelope {

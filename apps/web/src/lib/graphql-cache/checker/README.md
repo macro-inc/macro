@@ -14,10 +14,10 @@ its host (`Page` in `world.ts`; keep the two the same).
 | --- | --- |
 | `sim.ts` | Contexts, message delivery, Web Locks, BroadcastChannel, timers and the clock. Nothing happens unless the checker says so. |
 | `world.ts` | Pages, coordinators and engine workers on the sim; the faults. |
-| `properties.ts` | What must hold, S1–S8 over the run and L1–L3 after it. |
+| `properties.ts` | What must hold, S1–S8 and L4 (how long a visible page waits for a read or a draft) over the run, and L1–L3 after it. |
 | `explore.ts` | Runs one schedule, every schedule within a bound, or a script. |
 | `scenarios.ts` | The scenarios with their bounds, and the scripts. |
-| `known-violations.ts` | What is known to break, and why: a head sent from a tab that stays frozen past the handover wait, or that is frozen as it is elected to keep an engine for the head, and one out when the owner's engine crashes just as a newer build opens. |
+| `known-violations.ts` | What is known to break, and why: a head sent from a tab that stays frozen past the handover wait, or that is frozen as it is elected to keep an engine for the head, one out when the owner's engine crashes just as a newer build opens, and a draft already sent to a coordinator that stops running code. |
 | `checks.ts` | The checks, and `EXPLORED_PARTS`: which test file explores which scenario. |
 | `handover-explore-<n>.checker.test.ts` | Explores one part of the scenarios, so the parts run in parallel. |
 | `handover.checker.test.ts` | Runs the scripts, compares with the known violations, and checks that every scenario is in exactly one part. |
@@ -33,7 +33,8 @@ any timeout in the cache; a stretch of nothing but answered heartbeats is
 skipped, so a fault in one of those heartbeats goes unseen), and each page makes
 one more draft and read. The properties are checked last.
 
-A script can also have a page send the head of the queue (`{ send: page }`):
+A script can have a page make a draft once its host is ready (`{ draft: page }`).
+It can also have a page send the head of the queue (`{ send: page }`):
 claim it, wait `SERVER_MS` (or the step's `serverMs`) for the server, and
 commit, roll back or defer it (`settle`) through the host it claimed it from,
 as the queue runner does. The fake engine keeps the claim's lease, writes a

@@ -56,15 +56,12 @@ write. `PeerCommentUpdate` requires comment-only validation even on an editor's
 connection, so a staged annotation cannot alter document text. Deploy support
 for this message before deploying clients that send it; the dev push and
 production release workflows enforce this order while building the web app in
-parallel. The worker deployment job waits 300 seconds after deployment for
-[active Durable Objects to adopt the new code](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/).
-When the live version was built from the same inputs, recorded in its deployment
-message, the job skips migrations and deployment and waits only for what remains
-of those 300 seconds.
-Manual deployments must preserve the same order and wait at least five minutes
-before publishing clients. Keep the workflow wait aligned with any future
-`code_update_strategy` change. Older workers refuse
-the unknown variant without acknowledging or applying it. The HTTP API schema
+parallel. When the live version was built from the same inputs, recorded in
+its deployment message, the job skips migrations and deployment. Manual
+deployments must preserve the same order. Active Durable Objects can keep
+running the previous version for a few minutes after a deployment, so a new
+client may still reach an older worker: older workers refuse the unknown
+variant without acknowledging or applying it, and the client keeps the draft. The HTTP API schema
 is generated with `just openapi`; WebSocket messages
 continue to use the Bebop schema. Regenerate the HTTP types from
 `apps/web/src/lib/service-clients` with

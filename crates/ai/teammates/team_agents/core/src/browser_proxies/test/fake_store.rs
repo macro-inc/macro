@@ -38,11 +38,6 @@ pub(super) struct PoolState {
     pub(super) events: Vec<(MacroUserIdStr<'static>, BrowserNetworkEvent)>,
     /// Fallback ids recorded, by agent.
     pub(super) fallback_ids: Vec<(MacroUserIdStr<'static>, Uuid)>,
-    /// Browser network key hashes, with the computer each was issued to.
-    pub(super) keys: Vec<(
-        crate::browser_network::key::BrowserNetworkKeyHash,
-        ComputerCaller,
-    )>,
 }
 
 #[derive(Clone, Default)]
@@ -258,18 +253,6 @@ impl PoolState {
 
 impl BrowserProxyStore for FakeStore {
     type Err = FakeError;
-
-    async fn computer_for_key(
-        &self,
-        key_hash: crate::browser_network::key::BrowserNetworkKeyHash,
-    ) -> Result<Option<ComputerCaller>, FakeError> {
-        let state = self.0.lock().unwrap();
-        Ok(state
-            .keys
-            .iter()
-            .find(|(hash, _)| *hash == key_hash)
-            .map(|(_, caller)| caller.clone()))
-    }
 
     async fn renew_kept(&self, _: &MacroUserIdStr<'_>) -> Result<Option<HeldLease>, FakeError> {
         // The fake always takes the locked path; the Postgres store's

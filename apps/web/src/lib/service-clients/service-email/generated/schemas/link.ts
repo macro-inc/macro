@@ -45,7 +45,12 @@ per-inbox reconnect prompt independently of the sync-status badge. */
   /** The inbox's own profile photo (its self-contact's SFS photo), if synced. */
   photo_url?: LinkPhotoUrl;
   provider: UserProvider;
+  /** Whether the inbox was disconnected and its data is still being deleted
+in the background. It leaves the list once that finishes. */
+  removing: boolean;
   settings: Settings;
+  /** Reports `INACTIVE` while the inbox is being removed: clients released
+before `removing` existed only know these values. */
   sync_status: SyncStatus;
   /**
    * Messages whose headers could not be read; full scans retry them.

@@ -956,32 +956,32 @@ async fn a_write_of_the_release_without_the_bundle_makes_it_unknown(pool: PgPool
         },
         release: Some(semver::Version::new(4, 0, 31)),
     };
-    let previous_release_write = |sql: &'static str| {
-        let pool = pool.clone();
-        async move {
-            sqlx::query(sql)
-                .bind(computer.id.as_uuid())
-                .execute(&pool)
-                .await
-                .unwrap();
-        }
-    };
-
     assert!(
         repo.record_first_runtime(computer.id, &installed)
             .await
             .unwrap()
     );
     // An unrelated write keeps it.
-    previous_release_write("UPDATE hosted_runtime SET name = name WHERE id = $1").await;
+    sqlx::query!(
+        "UPDATE hosted_runtime SET name = name WHERE id = $1",
+        computer.id.as_uuid()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     assert_eq!(
         repo.running_runtime(computer.id).await.unwrap(),
         Some(installed.clone())
     );
 
     // The previous release's applied update records only its release.
-    previous_release_write("UPDATE hosted_runtime SET runtime_version = '4.0.32' WHERE id = $1")
-        .await;
+    sqlx::query!(
+        "UPDATE hosted_runtime SET runtime_version = '4.0.32' WHERE id = $1",
+        computer.id.as_uuid()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     assert_eq!(repo.running_runtime(computer.id).await.unwrap(), None);
 
     // Its image change, likewise.
@@ -992,9 +992,12 @@ async fn a_write_of_the_release_without_the_bundle_makes_it_unknown(pool: PgPool
     .execute(&pool)
     .await
     .unwrap();
-    previous_release_write(
+    sqlx::query!(
         "UPDATE hosted_runtime SET image = 'macro-box-agent/2026-12-06b' WHERE id = $1",
+        computer.id.as_uuid()
     )
-    .await;
+    .execute(&pool)
+    .await
+    .unwrap();
     assert_eq!(repo.running_runtime(computer.id).await.unwrap(), None);
 }

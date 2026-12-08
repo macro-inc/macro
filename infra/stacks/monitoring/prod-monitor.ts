@@ -6,7 +6,8 @@ import { alertMessage, RENOTIFY_MINUTES } from './notify';
 /**
  * A prod monitor declared in this stack. The rules with a CloudWatch metric
  * also exist in Grafana (infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix); keep
- * their thresholds and windows in sync there by hand.
+ * their thresholds and windows in sync there by hand. With `environment: 'dev'`
+ * it is the same monitor over dev's data, named `[DEV]`, that notifies no one.
  */
 export function prodMonitor(
   name: string,
@@ -19,6 +20,8 @@ export function prodMonitor(
     monitorThresholdWindows?: datadog.types.input.MonitorMonitorThresholdWindows;
     /** A critical alert pages on-call through GoAlert. Warnings never page. */
     pages: boolean;
+    /** Defaults to `prod`; a dev monitor stays in Datadog and notifies no one. */
+    environment?: 'prod' | 'dev';
     description: string;
     /** Repository path with a heading anchor, e.g. `docs/runbooks/macrodb.md#memory`. */
     runbook: string;
@@ -52,23 +55,26 @@ export function prodMonitor(
     evaluationWindow?: datadog.types.input.MonitorSchedulingOptionEvaluationWindow;
   }
 ): datadog.Monitor {
+  const environment = args.environment ?? 'prod';
+  const pages = environment === 'prod' && args.pages;
   return new datadog.Monitor(
     name,
     {
-      name: `[PROD] ${args.title}`,
+      name: `[${environment.toUpperCase()}] ${args.title}`,
       type: args.type ?? 'query alert',
       query: args.query,
       message: alertMessage({
         description: args.description,
         runbook: args.runbook,
         dashboard: args.dashboard,
-        pages: args.pages,
+        pages,
+        environment,
         alertDetail: args.alertDetail,
         warningDetail: args.warningDetail,
         recoveryDetail: args.recoveryDetail,
       }),
-      tags: ['env:prod', `service:${args.service}`],
-      priority: args.pages ? '2' : '3',
+      tags: [`env:${environment}`, `service:${args.service}`],
+      priority: pages ? '2' : '3',
       monitorThresholds: args.monitorThresholds,
       monitorThresholdWindows: args.monitorThresholdWindows,
       renotifyInterval: RENOTIFY_MINUTES,

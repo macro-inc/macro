@@ -12,6 +12,7 @@ import { prPageReadyToMerge } from '../primitives/pr-page-state';
 import { prPageTimeline } from '../primitives/pr-page-timeline';
 import { summarizeChecks } from './checks';
 import { decodePrChanges } from './pr-changes';
+import { largeSampleChanges } from './pr-page-large-sample';
 
 export type PrSampleScenario =
   | 'open'
@@ -35,7 +36,8 @@ export type PrSampleScenario =
   | 'author-conflicts'
   | 'author-draft'
   | 'reviewer-draft'
-  | 'file-progress';
+  | 'file-progress'
+  | 'large';
 
 const SAMPLE_PATHS = [
   'src/example.ts',
@@ -62,6 +64,33 @@ const SAMPLE_PATCH = SAMPLE_PATHS.map(
 ).join('\n');
 
 /** Gallery/test fixture only. It does not call a query or send a mutation. */
+/** The changed files, patch and pushes of a scenario; most share one small set. */
+function sampleContent(scenario: PrSampleScenario) {
+  if (scenario === 'large') {
+    const large = largeSampleChanges();
+    return { ...large, extraComments: large.comments };
+  }
+  return {
+    files: SAMPLE_PATHS.map((path) => ({
+      path,
+      kind: 'modified' as const,
+      additions: 1,
+      deletions: 1,
+      binary: false,
+      patchOmitted: false,
+    })),
+    patch: SAMPLE_PATCH,
+    extraComments: [],
+    pushes: [
+      {
+        id: 'example-push',
+        createdAt: '2026-01-02T00:30:00Z',
+        label: 'Updated example branch',
+      },
+    ],
+  };
+}
+
 export function samplePrPage(
   scenario: PrSampleScenario = 'open'
 ): PrPageReadModel {
@@ -154,6 +183,8 @@ export function samplePrPage(
     });
     comments[0] = { ...comments[0], pullRequestReviewId: 10 };
   }
+  const { files, patch, extraComments, pushes } = sampleContent(scenario);
+  comments.push(...extraComments);
   const prRef = { owner: 'example', repo: 'example-repo', number: 2 };
   const changes: ChangesSource = {
     summary: () =>
@@ -164,25 +195,17 @@ export function samplePrPage(
           repository: 'https://github.com/example/example-repo',
           base: { name: 'main', sha: 'aaa' },
           head: { name: 'example', sha: 'bbb' },
-          files: SAMPLE_PATHS.map((path) => ({
-            path,
-            previousPath: null,
-            kind: 'modified',
-            additions: 1,
-            deletions: 1,
-            binary: false,
-            patchOmitted: false,
-          })),
-          additions: SAMPLE_PATHS.length,
-          deletions: SAMPLE_PATHS.length,
-          patchBytes: SAMPLE_PATCH.length,
+          files: files.map((file) => ({ ...file, previousPath: null })),
+          additions: files.reduce((total, file) => total + file.additions, 0),
+          deletions: files.reduce((total, file) => total + file.deletions, 0),
+          patchBytes: patch.length,
           truncated: false,
           capturedAt: '2026-01-02T00:00:00Z',
         },
       }),
     summaryStatus: () => 'success',
     patch: () => ({
-      text: () => SAMPLE_PATCH,
+      text: () => patch,
       status: () => 'success',
       retry: () => undefined,
     }),
@@ -295,13 +318,7 @@ export function samplePrPage(
     viewerGithubUserId: viewerIsAuthor ? '100' : '101',
     viewerIsReviewer: scenario.startsWith('reviewer-') ? true : undefined,
     mergeWhenReady: false,
-    pushes: [
-      {
-        id: 'example-push',
-        createdAt: '2026-01-02T00:30:00Z',
-        label: 'Updated example branch',
-      },
-    ],
+    pushes,
     commitStatuses: [],
     requiredChecks: checks.map((check) => check.name),
     pendingComments:
@@ -558,7 +575,8 @@ export function createSamplePrPage(
     markViewed: {
       available,
       run: async (path, viewed) => {
-        if (!SAMPLE_PATHS.includes(path)) return;
+        const files = page().changes?.summary()?.changeset?.files ?? [];
+        if (!files.some((file) => file.path === path)) return;
         setPage((current) => ({
           ...current,
           viewedFiles: viewed

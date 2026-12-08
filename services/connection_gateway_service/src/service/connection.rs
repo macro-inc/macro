@@ -1,3 +1,4 @@
+use crate::constants::EXPIRY_REFRESH_INTERVAL;
 use crate::model::{
     connection::{Connection, StoredConnectionEntity},
     message::{Message, OutgoingMessage},
@@ -9,9 +10,13 @@ use dashmap::DashMap;
 use entity_kind::Entity;
 use std::{
     sync::{Arc, atomic::AtomicUsize},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::{sync::mpsc::Sender, task::AbortHandle};
+use tokio::{sync::mpsc::Sender, task::AbortHandle, time::Instant};
+use tokio_util::{
+    sync::{CancellationToken, WaitForCancellationFutureOwned},
+    task::{TaskTracker, task_tracker::TaskTrackerToken},
+};
 
 #[cfg(test)]
 mod test;
@@ -71,6 +76,10 @@ pub trait ConnectionRepo: Send + Sync {
         user: &str,
         timestamp: u64,
     ) -> anyhow::Result<()>;
+
+    /// Pushes back the expiry of every entry for `connection_id`, so the
+    /// entries of a socket that is still open outlive the TTL
+    async fn refresh_connection_expiry(&self, connection_id: &str) -> anyhow::Result<()>;
 }
 
 /// What became of a message offered to a connection's outbound queue.
@@ -82,11 +91,47 @@ pub enum SendOutcome {
     Dropped,
 }
 
+/// Paces how often an open socket refreshes its entries' expiry.
+pub struct ExpiryRefresh {
+    last: Instant,
+}
+
+impl ExpiryRefresh {
+    /// Starts counting from now: the socket's entries were just written,
+    /// stamped with a fresh expiry.
+    pub fn new() -> Self {
+        Self {
+            last: Instant::now(),
+        }
+    }
+
+    /// Whether activity seen now should refresh the expiry; if so, counts it
+    /// as refreshed.
+    pub fn due(&mut self) -> bool {
+        if self.last.elapsed() < EXPIRY_REFRESH_INTERVAL {
+            return false;
+        }
+        self.last = Instant::now();
+        true
+    }
+}
+
+impl Default for ExpiryRefresh {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[derive(Clone)]
 pub struct ConnectionManager {
     pub connections: Arc<DashMap<String, Connection>>,
     pub connection_count: Arc<AtomicUsize>,
     pub persistence: Arc<dyn ConnectionRepo>,
+    /// Cancelled when this instance stops, so every socket closes.
+    draining: CancellationToken,
+    /// The socket handlers, so a stopping instance can wait for them to
+    /// delete their entries.
+    sockets: TaskTracker,
 }
 
 impl ConnectionManager {
@@ -96,7 +141,56 @@ impl ConnectionManager {
             connections: Arc::new(DashMap::new()),
             connection_count: Arc::new(AtomicUsize::new(0)),
             persistence: Arc::new(persistence),
+            draining: CancellationToken::new(),
+            sockets: TaskTracker::new(),
         }
+    }
+
+    /// Held by a socket from its upgrade request until its handler ends, so
+    /// [Self::drain] waits for a socket still being upgraded too.
+    pub fn socket_guard(&self) -> TaskTrackerToken {
+        self.sockets.token()
+    }
+
+    /// Resolves once this instance starts stopping: the socket handler then
+    /// closes the socket and removes its connection, as on a client close.
+    pub fn draining(&self) -> WaitForCancellationFutureOwned {
+        self.draining.clone().cancelled_owned()
+    }
+
+    /// Closes every socket this instance holds and waits, up to `timeout`,
+    /// for their handlers to delete their entries, so a deploy leaves none
+    /// behind. An entry still there after the timeout expires by its TTL.
+    #[tracing::instrument(
+        name = "connection_gateway.drain",
+        skip(self),
+        fields(connections = self.connections.len(), timed_out = tracing::field::Empty)
+    )]
+    pub async fn drain(&self, timeout: Duration) {
+        self.draining.cancel();
+        self.sockets.close();
+        let timed_out = tokio::time::timeout(timeout, self.sockets.wait())
+            .await
+            .is_err();
+        tracing::Span::current().record("timed_out", timed_out);
+        if timed_out {
+            tracing::warn!(
+                remaining = self.connections.len(),
+                "sockets still open when the drain timed out"
+            );
+        }
+    }
+
+    /// Pushes back the expiry of every entry for `connection_id`.
+    #[tracing::instrument(
+        name = "connection_gateway.refresh_expiry",
+        skip(self),
+        err(level = tracing::Level::WARN)
+    )]
+    pub async fn refresh_expiry(&self, connection_id: &str) -> Result<()> {
+        self.persistence
+            .refresh_connection_expiry(connection_id)
+            .await
     }
 
     /// Checks wether or not a given connection_id exists in the connection manager

@@ -24,6 +24,7 @@ struct StubRepo {
     privacy_changes: Arc<Mutex<Vec<(uuid::Uuid, String, EmailPrivacyChange)>>>,
     contact_calls: Arc<Mutex<Vec<ContactListCall>>>,
     company_searches: Arc<Mutex<Vec<Option<String>>>>,
+    company_hidden_filters: Arc<Mutex<Vec<CrmCompanyHiddenFilter>>>,
     association_calls: Arc<Mutex<Vec<Option<(uuid::Uuid, bool)>>>>,
     association: Option<crate::association::CrmRecordAssociation>,
     created_contact_emails: Arc<Mutex<Vec<String>>>,
@@ -108,6 +109,15 @@ struct ContactListCall {
 }
 
 impl CompaniesRepository for StubRepo {
+    async fn live_contact_interactions(
+        &self,
+        _: uuid::Uuid,
+        _: uuid::Uuid,
+        _: &str,
+    ) -> Result<Option<crate::email_policy_work::EmailPolicyInteraction>, CrmError> {
+        unimplemented!()
+    }
+
     async fn current_member_access(&self, _: &str) -> Result<Option<(uuid::Uuid, bool)>, CrmError> {
         Ok(None)
     }
@@ -268,9 +278,6 @@ impl CompaniesRepository for StubRepo {
         _domain: &str,
         _email: &str,
         _name: Option<&str>,
-        _first_at: DateTime<Utc>,
-        _last_at: DateTime<Utc>,
-        _is_sent: bool,
     ) -> Result<(), CrmError> {
         unimplemented!()
     }
@@ -476,7 +483,7 @@ impl CompaniesRepository for StubRepo {
         _team_id: &uuid::Uuid,
         _user_id: &str,
         _company_ids: &[uuid::Uuid],
-        _hidden: Option<bool>,
+        hidden: CrmCompanyHiddenFilter,
         search: Option<&str>,
         _sort: CrmCompanyListSort,
         _cursor: Option<CrmCompanySoupCursor>,
@@ -486,6 +493,7 @@ impl CompaniesRepository for StubRepo {
             .lock()
             .unwrap()
             .push(search.map(str::to_owned));
+        self.company_hidden_filters.lock().unwrap().push(hidden);
         Ok(vec![])
     }
 
@@ -516,6 +524,7 @@ impl CompaniesRepository for StubRepo {
     ) -> Result<Option<CrmContact>, CrmError> {
         let now = chrono::Utc::now();
         Ok(Some(CrmContact {
+            phones: vec![],
             id: *contact_id,
             company_id: None,
             email: None,
@@ -1546,7 +1555,7 @@ async fn company_search_matches_a_website_address_by_its_host() {
                 &access,
                 "bot-viewer",
                 &[],
-                None,
+                CrmCompanyHiddenFilter::VisibleOnly,
                 typed,
                 CrmCompanyListSort::UpdatedAt,
                 None,
@@ -1566,4 +1575,158 @@ async fn company_search_matches_a_website_address_by_its_host() {
             .map(|(_, matched)| matched.map(str::to_owned))
             .collect::<Vec<_>>()
     );
+}
+
+#[tokio::test]
+async fn soup_company_hidden_policy_matches_single_company_role_rules() {
+    let svc = service();
+    let company_id = uuid::Uuid::from_u128(99);
+    let member = receipt_with_role(TeamRole::Member);
+    let admin = receipt_with_role(TeamRole::Admin);
+    let owner = receipt_with_role(TeamRole::Owner);
+
+    // Explicit archived listing still rejects plain members with AdminRoleRequired.
+    let err = svc
+        .list_companies_for_soup(
+            &member,
+            "macro|user@example.com",
+            &[company_id],
+            CrmCompanyHiddenFilter::HiddenOnly,
+            None,
+            CrmCompanyListSort::UpdatedAt,
+            None,
+            20,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CrmError::AdminRoleRequired));
+
+    // Exact-ID IncludeHidden admits archived rows for admins/owners on bounded
+    // batches (`<= MAX_EXACT_ID_INCLUDE_HIDDEN`), narrows to VisibleOnly for
+    // plain members (no error), and never widens empty-id or oversized lists.
+    let oversized_ids = vec![company_id; crate::companies_repo::MAX_EXACT_ID_INCLUDE_HIDDEN + 1];
+    for (access, ids, requested) in [
+        (
+            &admin,
+            &[company_id][..],
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ),
+        (
+            &owner,
+            &[company_id][..],
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ),
+        (
+            &member,
+            &[company_id][..],
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ),
+        (&admin, &[][..], CrmCompanyHiddenFilter::IncludeHidden),
+        (&owner, &[][..], CrmCompanyHiddenFilter::IncludeHidden),
+        (
+            &admin,
+            oversized_ids.as_slice(),
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ),
+        (&admin, &[][..], CrmCompanyHiddenFilter::HiddenOnly),
+    ] {
+        svc.list_companies_for_soup(
+            access,
+            "macro|user@example.com",
+            ids,
+            requested,
+            None,
+            CrmCompanyListSort::UpdatedAt,
+            None,
+            20,
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(
+        *svc.companies_repository
+            .company_hidden_filters
+            .lock()
+            .unwrap(),
+        vec![
+            CrmCompanyHiddenFilter::IncludeHidden,
+            CrmCompanyHiddenFilter::IncludeHidden,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::HiddenOnly,
+        ]
+    );
+}
+
+impl crate::contact_phones::ContactPhonesRepository for StubRepo {
+    async fn contact_phones(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _include_hidden: bool,
+    ) -> Result<Option<Vec<crate::contact_phones::ContactPhone>>, CrmError> {
+        unimplemented!("StubRepo.contact_phones")
+    }
+
+    async fn set_contact_phones(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _phones: &[phone_number::PhoneNumber],
+        _include_hidden: bool,
+    ) -> Result<Option<Vec<crate::contact_phones::ContactPhone>>, CrmError> {
+        unimplemented!("StubRepo.set_contact_phones")
+    }
+
+    async fn add_contact_phones(
+        &self,
+        _team_id: &uuid::Uuid,
+        _phones: &[(uuid::Uuid, phone_number::PhoneNumber)],
+        _source: crate::contact_phones::PhoneSource,
+        _include_hidden: bool,
+    ) -> Result<u64, CrmError> {
+        unimplemented!("StubRepo.add_contact_phones")
+    }
+}
+
+#[tokio::test]
+async fn phone_writes_stay_off_until_rollout_and_stop_again_when_disabled() {
+    let rollout = crate::contact_phones::ContactPhonesRollout::default();
+    let svc = service().with_phone_rollout(std::sync::Arc::new(rollout.clone()));
+    let cloned = svc.clone();
+    let team_id = uuid::Uuid::now_v7();
+    let contact = CrmContactReceipt::dangerously_internal(uuid::Uuid::now_v7(), team_id);
+    let team = CrmTeamReceipt::dangerously_internal(team_id);
+    let without_adapter = service();
+    for service in [&svc, &cloned, &without_adapter] {
+        assert!(matches!(
+            service.set_contact_phones(&contact, &[]).await,
+            Err(CrmError::ContactPhonesUnavailable)
+        ));
+        assert!(matches!(
+            service.append_contact_phones(&contact, &[]).await,
+            Err(CrmError::ContactPhonesUnavailable)
+        ));
+        assert!(matches!(
+            service.import_contact_phones(&team, &[]).await,
+            Err(CrmError::ContactPhonesUnavailable)
+        ));
+    }
+    rollout.set(true);
+    // An enabled write reaches validation after the existing contact read.
+    assert!(matches!(
+        cloned
+            .set_contact_phones(&contact, &["invalid".into()])
+            .await,
+        Err(CrmError::InvalidRequest(_))
+    ));
+    rollout.set(false);
+    assert!(matches!(
+        cloned
+            .set_contact_phones(&contact, &["invalid".into()])
+            .await,
+        Err(CrmError::ContactPhonesUnavailable)
+    ));
 }

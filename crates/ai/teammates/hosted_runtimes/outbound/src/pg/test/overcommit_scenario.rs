@@ -327,6 +327,10 @@ impl Harnesses for NoHarnesses {
         Err(FakeStorage)
     }
 
+    async fn create_hosted_harness(&self, _computer: &Computer) -> Result<(), FakeStorage> {
+        Err(FakeStorage)
+    }
+
     async fn pairing_claimed(
         &self,
         _pairing_id: hosted_runtimes_core::ids::PairingId,

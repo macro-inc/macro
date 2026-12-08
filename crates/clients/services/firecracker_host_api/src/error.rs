@@ -41,6 +41,9 @@ pub enum ErrorCode {
     /// The image exists on this host with other contents than asked for;
     /// image versions are immutable.
     ImageConflict,
+    /// The golden still has clones or computers, or a golden build is
+    /// under way; deleting it can succeed once neither holds.
+    GoldenInUse,
     /// Anything else on the host; retry.
     Internal,
 }
@@ -58,6 +61,7 @@ impl ErrorCode {
             | Self::NoNetworkSlot
             | Self::InvalidState
             | Self::GuestUnreachable
+            | Self::GoldenInUse
             | Self::Internal => false,
         }
     }

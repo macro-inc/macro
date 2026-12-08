@@ -11,6 +11,7 @@ use serde::Serialize;
 
 /// A slide master and its layouts.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct MasterOutline {
     /// Master id (at least 2147483648). Edit operations take it as their
@@ -28,6 +29,7 @@ pub struct MasterOutline {
 
 /// A slide layout of a master.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct MasterLayoutOutline {
     /// Layout id (at least 2147483648), addressed like a master's id.

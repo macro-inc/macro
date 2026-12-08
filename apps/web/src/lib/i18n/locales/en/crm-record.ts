@@ -6,6 +6,9 @@ export default {
   sharing: 'Sharing',
   share: 'Share',
   shareTooltip: 'Send to a channel or a direct message',
+  teamVisibility: 'Team',
+  emailBlocked: 'Email blocked',
+  sharedWithAdmins: 'Team admins and owners can open archived records',
   sharedWith: 'Shared with',
   sharedWithTeam: 'Everyone on your team who can use CRM',
   shareSendsCompany:

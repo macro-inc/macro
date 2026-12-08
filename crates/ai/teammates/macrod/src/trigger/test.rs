@@ -63,6 +63,7 @@ fn document() -> MessageParent {
 
 fn document_message(content: &str, thread_id: Option<Uuid>) -> MessagePostedMetadata {
     MessagePostedMetadata {
+        silent: false,
         parent: document(),
         message_id: Uuid::from_u128(2),
         thread_id,

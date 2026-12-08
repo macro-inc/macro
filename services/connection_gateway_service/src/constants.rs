@@ -36,3 +36,15 @@ pub(crate) const SLOW_WEBSOCKET_OPERATION_THRESHOLD: Duration = Duration::from_s
 /// How often a connection re-checks that its user can still view each entity
 /// it is subscribed to.
 pub(crate) const GRANT_REVALIDATION_INTERVAL: Duration = Duration::from_secs(300);
+
+/// How long a connection row outlives its last refresh. DynamoDB deletes rows
+/// past their `expires_at` (asynchronously) and reads skip them, so a row an
+/// instance left behind without closing its socket stops receiving sends.
+/// Longer than the load balancer's one-hour idle timeout, so a socket that
+/// stays silent is closed, and its rows deleted, before they expire.
+pub(crate) const CONNECTION_ROW_TTL: Duration = Duration::from_secs(2 * 60 * 60);
+
+/// How often an open socket pushes its rows' expiry back, at most: on the
+/// first client frame after this long. Many refreshes fit in one TTL, so a
+/// failed one costs nothing.
+pub(crate) const EXPIRY_REFRESH_INTERVAL: Duration = Duration::from_secs(10 * 60);

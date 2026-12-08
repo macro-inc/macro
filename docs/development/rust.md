@@ -49,6 +49,10 @@ unit tests. Standalone pure-logic crates need no database setup.
 - **Cursor Cloud:** use [the Cloud entry points](cursor-cloud.md), not the local
   stack TUI. Run `bash .cursor/infra.sh` before DB-backed tests.
 
+Use the repository's normal Cargo target setup and shared kache/sccache caches; never create per-task Cargo target directories under `~/.cache`, and remove large temporary artifacts when finished.
+
+On hosts with RAM-backed `/tmp`, keep large temporary files on disk without overriding the normal Cargo target setup; delete only files whose ownership you have verified.
+
 ## Build and check
 
 | Command | Purpose |

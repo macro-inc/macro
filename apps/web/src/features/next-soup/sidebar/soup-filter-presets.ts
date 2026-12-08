@@ -6,11 +6,7 @@ import {
   NIL_UUID,
   type Query,
 } from '@app/features/next-soup/filters/filter-store';
-import {
-  enableSupportedSoupForeignEntities,
-  isCalendarSearchUiEnabled,
-  isFeatureEnabled,
-} from '@core/constant/featureFlags';
+import { isCalendarSearchUiEnabled } from '@core/constant/featureFlags';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { startOfDay, subWeeks } from 'date-fns';
 import { CRM_TAB_PRESETS } from '../../crm/collection-presets';
@@ -211,9 +207,7 @@ export const VIEW_TAB_PRESETS: Record<ListView, ViewTabConfig> = {
           include: {
             calendarEventId: [NIL_UUID],
             crmCompanyId: [NIL_UUID],
-            ...(isFeatureEnabled(enableSupportedSoupForeignEntities)
-              ? { foreignEntitySource: ['github_pull_request'] }
-              : {}),
+            foreignEntitySource: ['github_pull_request'],
             foreignEntityIncludesMe: true,
           },
           exclude: {
@@ -222,11 +216,7 @@ export const VIEW_TAB_PRESETS: Record<ListView, ViewTabConfig> = {
             channelId: [NIL_UUID],
             chatId: [NIL_UUID],
             folderId: [NIL_UUID],
-            foreignEntityRecordId: isFeatureEnabled(
-              enableSupportedSoupForeignEntities
-            )
-              ? [NIL_UUID]
-              : [],
+            foreignEntityRecordId: [NIL_UUID],
           },
           emailView: 'all',
         },

@@ -1,6 +1,19 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import {
+  builtinStatusCategory,
+  isClosedCategory,
+  isCompletedCategory,
+  type TaskStatusCategories,
+  type TaskStatusCategory,
+} from '@property/utils/task-status';
 import { storedDateInstant } from '@property/utils/whole-day';
 import type { TaskEntityWithProperties } from '../types/entity';
+import {
+  getTaskPropertyByDefinitionId,
+  isEntityReferenceArray,
+} from './task-entity-references';
+
+export { getTaskReferencedEntityIds } from './task-entity-references';
 
 function getTaskDate(
   entity: TaskEntityWithProperties,
@@ -54,36 +67,9 @@ export const getPropertyOptionLabel = (
   return PROPERTY_OPTION_LABELS[optionId];
 };
 
-const getTaskPropertyByDefinitionId = (
-  entity: TaskEntityWithProperties,
-  definitionId: string
-) => {
-  return entity.properties?.find((property) => {
-    return property.definition.id === definitionId;
-  });
-};
-
 const isStringArray = (value: unknown): value is string[] => {
   return (
     Array.isArray(value) && value.every((item) => typeof item === 'string')
-  );
-};
-
-const isEntityReferenceArray = (
-  value: unknown
-): value is Array<{ entity_type: string; entity_id: string }> => {
-  return (
-    Array.isArray(value) &&
-    value.every((item) => {
-      return (
-        typeof item === 'object' &&
-        item !== null &&
-        'entity_type' in item &&
-        'entity_id' in item &&
-        typeof item.entity_type === 'string' &&
-        typeof item.entity_id === 'string'
-      );
-    })
   );
 };
 
@@ -113,27 +99,6 @@ export const getTaskAssigneeIds = (
   return value.value
     .filter((reference) => reference.entity_type === 'USER')
     .map((reference) => reference.entity_id);
-};
-
-/**
- * Ids of the entities a task's entity-reference property points at, e.g.
- * the CRM companies in its Companies property.
- */
-export const getTaskReferencedEntityIds = (
-  entity: TaskEntityWithProperties,
-  propertyDefinitionId: string
-): string[] => {
-  const value = getTaskPropertyByDefinitionId(
-    entity,
-    propertyDefinitionId
-  )?.value;
-  if (
-    value?.type !== 'EntityReference' ||
-    !isEntityReferenceArray(value.value)
-  ) {
-    return [];
-  }
-  return value.value.map((reference) => reference.entity_id);
 };
 
 /**
@@ -214,20 +179,40 @@ export const getTaskPriorityOptionId = (
   return value.value[0];
 };
 
-/**
- * Checks if a task is in a closed state.
- */
-export const isTaskClosed = (entity: TaskEntityWithProperties): boolean => {
-  if (entity.subType?.is_completed === true) {
-    return true;
-  }
+/** Completion follows the same authorized category snapshot as closed-state checks. */
+export const isTaskCompleted = (
+  entity: TaskEntityWithProperties,
+  categories?: TaskStatusCategories
+): boolean => isCompletedCategory(getStatusCategory(entity, categories));
 
-  const statusOptionId = getTaskStatusOptionId(entity);
-  return (
-    statusOptionId === PROPERTY_OPTION_IDS.STATUS.COMPLETED ||
-    statusOptionId === PROPERTY_OPTION_IDS.STATUS.CANCELED
+/** A present Status assignment wins over the stored subtype completion hint. */
+export const getStatusCategory = (
+  entity: TaskEntityWithProperties,
+  categories?: TaskStatusCategories
+): TaskStatusCategory | undefined => {
+  const status = getTaskPropertyByDefinitionId(
+    entity,
+    SYSTEM_PROPERTY_IDS.STATUS
   );
+  if (status) {
+    const value = status.value;
+    if (
+      value?.type !== 'SelectOption' ||
+      !isStringArray(value.value) ||
+      value.value.length !== 1
+    )
+      return undefined;
+    const id = value.value[0];
+    return categories?.get(id) ?? builtinStatusCategory(id);
+  }
+  return entity.subType?.is_completed === true ? 'completed' : undefined;
 };
+
+/** Whether a task has a completed or canceled status. */
+export const isTaskClosed = (
+  entity: TaskEntityWithProperties,
+  categories?: TaskStatusCategories
+): boolean => isClosedCategory(getStatusCategory(entity, categories));
 
 /**
  * Checks if the current user is assigned to the task.

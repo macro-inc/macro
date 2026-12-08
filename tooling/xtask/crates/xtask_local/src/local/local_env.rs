@@ -143,6 +143,11 @@ impl LocalEnv {
         env.insert("RUST_MIN_STACK".into(), "67108864".into());
         env.insert("OPENBAO_ADDRESS".into(), "http://openbao:8200".into());
         env.insert("PASSWORDS_JWT_ISSUER".into(), PASSWORDS_JWT_ISSUER.into());
+        // LocalStack's signing key, by alias: its key id changes every run.
+        env.insert(
+            "PASSWORDS_JWT_KMS_KEY_ID".into(),
+            resources::PASSWORDS_JWT_KMS_ALIAS.into(),
+        );
         env.insert("COMPOSE_PROJECT_NAME".into(), self.project_name.clone());
         env.insert("PORT".into(), "8080".into());
         env.insert("FRONTEND_PORT".into(), self.frontend_port.to_string());
@@ -230,6 +235,8 @@ impl LocalEnv {
     pub fn boot_stub_env(&self) -> BTreeMap<String, String> {
         let mut env = BTreeMap::new();
         self.boot_stubs.write(&mut env);
+        // Blank, so a developer's process env can turn the connector on.
+        env.extend(super::connector::defaults());
         env
     }
 }
@@ -328,6 +335,13 @@ impl InfraEnv {
         env.insert(
             "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL".into(),
             "http://document-storage-service:8080".into(),
+        );
+        // The live event streams moved out of document storage; their callers
+        // (the MCP server's push mode) reach the event stream service the
+        // same way.
+        env.insert(
+            "OVERRIDE_EVENT_STREAM_SERVICE_URL".into(),
+            "http://event-stream-service:8080".into(),
         );
         // Shared AI tools call cognition from other service containers.
         env.insert(
@@ -826,6 +840,7 @@ impl BootStubEnv {
         // Local stacks run a computer fleet, so the agents worker that takes
         // back agent teammates of released computers is on.
         env.insert("COMPUTERS_AGENT_EFFECTS".into(), "true".into());
+        env.insert("TEAM_JOIN_NOTIFICATION_DELIVERY".into(), "false".into());
         // authentication_service's third-party OAuth/Stripe config. The Google
         // pair is the client the stack's Gmail emulator is given (see
         // google_emulator.rs); the FusionAuth kickstart only creates the
@@ -918,16 +933,6 @@ impl BootStubEnv {
         // (`anthropic::Config::dangrously_try_from_env`); a dummy satisfies the
         // loader, real model calls just fail.
         env.insert("ANTHROPIC_API_KEY".into(), "local-anthropic-key".into());
-        // the harness cognition module's MCP provider registry requires the
-        // pre-registered OAuth creds (Slack + GitHub) at boot.
-        env.insert(
-            "SLACK_MCP_CLIENT_ID".into(),
-            "local-slack-mcp-client".into(),
-        );
-        env.insert(
-            "SLACK_MCP_CLIENT_SECRET".into(),
-            "local-slack-mcp-secret".into(),
-        );
         // agent_harness_service serves this at `/.well-known/openai-apps-challenge`;
         // only OpenAI's verifier reads it.
         env.insert(
@@ -1003,6 +1008,16 @@ impl BootStubEnv {
         // the pixel is inert locally.
         env.insert("META_PIXEL_ID".into(), "local-meta-pixel".into());
         env.insert("META_ACCESS_TOKEN".into(), "local-meta-access-token".into());
+        // Internal-RPC credentials. The stack issues each service its own
+        // leaf at stack-up and sets it on that container (`internal_rpc`),
+        // which wins over these; they only satisfy the loaders' presence.
+        for var in [
+            super::internal_rpc::CERTIFICATE_VAR,
+            super::internal_rpc::PRIVATE_KEY_VAR,
+            super::internal_rpc::CA_BUNDLE_VAR,
+        ] {
+            env.insert(var.into(), "local-internal-rpc-issued-per-container".into());
+        }
     }
 }
 

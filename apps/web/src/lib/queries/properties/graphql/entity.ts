@@ -33,6 +33,7 @@ import {
   SetEntityPropertyDocument,
   type SetEntityPropertyMutation,
   type SetEntityPropertyMutationVariables,
+  SetTaskPropertyDocument,
   type SoupEntityInput,
 } from '@service-storage/graphql/generated/graphql';
 import {
@@ -52,6 +53,12 @@ import {
 import { buildOptimisticSetEntityProperty } from '../graphql-optimistic';
 import { buildPropertyAssignmentLinks } from './assignment-links';
 import { observePropertyMutationSettlements } from './mutation-settlements';
+import {
+  isTaskDependencyProperty,
+  repairTaskDependencies,
+  taskDependencyDelta,
+  taskDependencyRecipe,
+} from './task-dependencies';
 
 /** Builds the input used to load one entity's properties. */
 export function buildEntityPropertiesInput(
@@ -180,6 +187,7 @@ type SetEntityPropertyArgs = {
   entityId: string;
   propertyDefinitionId: string;
   value: SetPropertyValue | null;
+  dependencyDelta?: ReturnType<typeof taskDependencyDelta>;
   /** The writer's zone, sent with dates while whole days are on. */
   timeZone?: string;
   optimisticProperty?: ReturnType<typeof buildOptimisticSetEntityProperty>;
@@ -261,6 +269,7 @@ async function prepareMutationArgs(
 
   const entityType = toGraphqlPropertyTargetEntityType(input.entityType);
   const propertyDefinitionId = getPropertyDefinitionId(input.property);
+  const dependencyDelta = taskDependencyDelta(input.property, input.apiValues);
   const optimisticProperty = buildOptimisticSetEntityProperty(
     input.property,
     input.apiValues,
@@ -275,11 +284,11 @@ async function prepareMutationArgs(
   if (host) {
     try {
       if (optimisticProperty) {
-        optimisticCache.updates = buildPropertyAssignmentLinks(
+        optimisticCache.updates = await buildPropertyAssignmentLinks(
           entityType,
           input.entityId,
-          optimisticProperty.id,
-          propertyDefinitionId
+          [optimisticProperty],
+          host
         );
         // Recover a missing/evicted parent after commit (including offline replay)
         // without ever discovering or refetching unrelated cached pages.
@@ -291,7 +300,7 @@ async function prepareMutationArgs(
           optimisticCache.revalidations.push({
             document: EntityPropertiesDocument,
             variables: { input: targetInput },
-            onlyOnLinkFailure: true,
+            onlyOnLinkFailure: optimisticCache.updates.length > 0,
           });
         }
       }
@@ -331,6 +340,7 @@ async function prepareMutationArgs(
     entityType: toGraphqlPropertyTargetEntityType(input.entityType),
     entityId: input.entityId,
     propertyDefinitionId: getPropertyDefinitionId(input.property),
+    dependencyDelta,
     value: propertyValueToApi(input.apiValues, input.property.isMultiSelect),
     timeZone:
       input.apiValues.valueType === 'DATE'
@@ -485,6 +495,10 @@ async function sendEntityPropertyMutation(
   hold: AddHold | undefined
 ) {
   const args = await prepareMutationArgs(input, prepareGrouped);
+  // Deltas are independent commands; slot coalescing would discard earlier additions.
+  const mutationUuid = args.dependencyDelta
+    ? crypto.randomUUID()
+    : entityPropertyOptimisticMutationUuid(args);
   // Preparing awaits the cache, and an add can start meanwhile.
   if (hold) await holdForAdds(hold);
 
@@ -493,27 +507,73 @@ async function sendEntityPropertyMutation(
       entityType: args.entityType,
       entityId: args.entityId,
       propertyDefinitionId: args.propertyDefinitionId,
-      value: toGraphqlSetPropertyValue(args.value),
+      value: args.dependencyDelta
+        ? null
+        : toGraphqlSetPropertyValue(args.value),
+      ...args.dependencyDelta,
       ...(args.timeZone && { timeZone: args.timeZone }),
     },
   };
 
-  const mutationResult = await (args.optimisticProperty
-    ? client
-        .mutation(mutation, variables, {
-          ...context,
-          ...optimisticMutationContext(
-            { setEntityProperty: args.optimisticProperty },
-            {
-              ...args.optimisticCache,
-              authorizationEpoch,
-              uuid: entityPropertyOptimisticMutationUuid(args),
-              onEnqueued,
-            }
-          ),
-        })
-        .toPromise()
-    : client.mutation(mutation, variables, context).toPromise());
+  const sendLegacy = () =>
+    client
+      .mutation(mutation, variables, {
+        ...context,
+        ...(args.optimisticProperty
+          ? optimisticMutationContext(
+              { setEntityProperty: args.optimisticProperty },
+              {
+                ...args.optimisticCache,
+                authorizationEpoch,
+                uuid: mutationUuid,
+                onEnqueued,
+              }
+            )
+          : {}),
+      })
+      .toPromise();
+  const taskProperty =
+    (input.entityType === 'TASK' || input.entityType === 'DOCUMENT') &&
+    isTaskDependencyProperty(args.propertyDefinitionId);
+  let mutationResult: OperationResult<
+    SetEntityPropertyMutation,
+    SetEntityPropertyMutationVariables
+  >;
+  if (taskProperty && args.optimisticProperty) {
+    const result = await client
+      .mutation(SetTaskPropertyDocument, variables, {
+        ...context,
+        ...optimisticMutationContext(
+          { setTaskProperty: { property: args.optimisticProperty } },
+          {
+            ...args.optimisticCache,
+            taskDependencyRecipe: taskDependencyRecipe(
+              input.entityId,
+              args.optimisticProperty,
+              args.dependencyDelta
+            ),
+            authorizationEpoch,
+            uuid: mutationUuid,
+            onEnqueued,
+          }
+        ),
+      })
+      .toPromise();
+    if (
+      result.data?.setTaskProperty.effectsComplete === false &&
+      cacheSessionGeneration.isCurrent(authorizationEpoch)
+    ) {
+      await repairTaskDependencies(client, input.entityId);
+    }
+    mutationResult = {
+      ...result,
+      data: result.data
+        ? { setEntityProperty: result.data.setTaskProperty.property }
+        : undefined,
+    };
+  } else {
+    mutationResult = await sendLegacy();
+  }
   const disposition = mutationDisposition(mutationResult);
   if (
     disposition.kind === 'queued' &&
@@ -760,5 +820,12 @@ export function mapGraphqlEntityProperties(
 ): SoupProperty[] | undefined {
   const entity = data?.user?.soupEntity;
   if (entity === undefined) return undefined;
-  return mapGraphqlProperties(entity?.id === entityId ? entity.properties : []);
+  if (entity?.id !== entityId) return mapGraphqlProperties([]);
+  const taskProperties =
+    entity.__typename === 'GraphqlSoupDocument'
+      ? entity.taskDependencies?.properties
+      : undefined;
+  return taskProperties
+    ? mapGraphqlProperties(entity.properties, taskProperties)
+    : mapGraphqlProperties(entity.properties);
 }

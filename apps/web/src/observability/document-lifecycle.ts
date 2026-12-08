@@ -10,12 +10,19 @@ const navigationSchema = z.object({
   savedEntryStateCount: count,
 });
 type NavigationSnapshot = Omit<z.infer<typeof navigationSchema>, 'commits'>;
+const pdfSchema = z.object({
+  atMs: z.number().int().nonnegative(),
+  bytes: count.optional(),
+  pages: count,
+});
+type PdfSnapshot = Omit<z.infer<typeof pdfSchema>, 'atMs'>;
 const checkpointSchema = z.object({
   frontendInstanceId: z.uuid(),
   startedAtMs: z.number().int().nonnegative(),
   updatedAtMs: z.number().int().nonnegative(),
   visible: z.boolean(),
   navigation: navigationSchema.optional(),
+  pdf: pdfSchema.optional(),
   pagehide: z
     .object({ atMs: z.number().int().nonnegative(), persisted: z.boolean() })
     .optional(),
@@ -24,10 +31,16 @@ const checkpointSchema = z.object({
 // Document-owned diagnostics only; no account, URL, or content state.
 let stopCurrent: (() => void) | undefined;
 let recordNavigation: ((snapshot: NavigationSnapshot) => void) | undefined;
+let recordPdf: ((snapshot: PdfSnapshot) => void) | undefined;
 
 /** Counts only: never pass routes, entry ids, or captured view state. */
 export function recordDocumentNavigation(snapshot: NavigationSnapshot): void {
   recordNavigation?.(snapshot);
+}
+
+/** The size of the last PDF opened, never its name or id. */
+export function recordDocumentPdfOpen(snapshot: PdfSnapshot): void {
+  recordPdf?.(snapshot);
 }
 
 function readCheckpoint() {
@@ -107,7 +120,12 @@ export function startDocumentLifecycle() {
     };
     update();
   };
+  const pdf = (snapshot: PdfSnapshot) => {
+    checkpoint.pdf = { atMs: Date.now(), ...snapshot };
+    update();
+  };
   recordNavigation = navigation;
+  recordPdf = pdf;
   write();
   document.addEventListener('visibilitychange', update);
   window.addEventListener('pagehide', hide);
@@ -116,6 +134,7 @@ export function startDocumentLifecycle() {
     active = false;
     previous = undefined;
     if (recordNavigation === navigation) recordNavigation = undefined;
+    if (recordPdf === pdf) recordPdf = undefined;
     document.removeEventListener('visibilitychange', update);
     window.removeEventListener('pagehide', hide);
     window.removeEventListener('pageshow', show);
@@ -142,8 +161,17 @@ export function startDocumentLifecycle() {
           previous?.navigation?.historyEntryCount,
         previous_document_saved_entry_state_count:
           previous?.navigation?.savedEntryStateCount,
+        ...lastPdfAttributes(previous?.pdf),
       };
     },
+  };
+}
+
+function lastPdfAttributes(pdf: z.infer<typeof pdfSchema> | undefined) {
+  return {
+    previous_document_last_pdf_opened_at_ms: pdf?.atMs,
+    previous_document_last_pdf_bytes: pdf?.bytes,
+    previous_document_last_pdf_pages: pdf?.pages,
   };
 }
 

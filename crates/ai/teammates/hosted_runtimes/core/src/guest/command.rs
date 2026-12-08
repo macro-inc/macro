@@ -15,6 +15,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
+use teammate_guest_protocol::browser::BrowserOutcome;
 use teammate_guest_protocol::command::{
     AgentOutcome, Capability, ClipboardOutcome, GuestOutcome, HomeOutcome, RuntimeOutcome,
     ScreenOutcome,
@@ -438,6 +439,11 @@ pub fn outcome_kind(outcome: &GuestOutcome) -> &'static str {
         GuestOutcome::Clipboard(ClipboardOutcome::Clear {}) => "clipboard.clear",
         GuestOutcome::Clipboard(ClipboardOutcome::Secret {}) => "clipboard.secret",
         GuestOutcome::Clipboard(ClipboardOutcome::Failed {}) => "clipboard.failed",
+        GuestOutcome::Browser(BrowserOutcome::Residential {}) => "browser.residential",
+        GuestOutcome::Browser(BrowserOutcome::Fallback { .. }) => "browser.fallback",
+        GuestOutcome::Browser(BrowserOutcome::Direct {}) => "browser.direct",
+        GuestOutcome::Browser(BrowserOutcome::Malformed {}) => "browser.malformed",
+        GuestOutcome::Browser(BrowserOutcome::Failed {}) => "browser.failed",
     }
 }
 

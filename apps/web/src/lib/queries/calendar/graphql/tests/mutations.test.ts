@@ -1195,7 +1195,7 @@ describe('executeGraphqlCreate', () => {
         { eventId: event?.id, patch: { title: 'Renamed' } },
         fakeClient('committed').client
       )
-    ).rejects.toMatchObject({ code: 'not_found' });
+    ).rejects.toMatchObject({ code: 'still_creating' });
 
     settle?.({
       mutationUuid: event?.id,
@@ -1802,7 +1802,7 @@ describe('executeGraphqlCreate', () => {
             { eventId: localId, patch: { title: 'Renamed' } },
             client
           )
-        ).rejects.toMatchObject({ code: 'not_found' });
+        ).rejects.toMatchObject({ code: 'still_creating' });
 
         host.readRecordsByKeys.mockImplementation(
           landedAs('server-15', localId)

@@ -249,6 +249,15 @@ impl ComputerRepo for PgComputerRepo {
     }
 
     #[tracing::instrument(skip(self), err)]
+    async fn guest_claimed(
+        &self,
+        computer_id: ComputerId,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
+    ) -> Result<bool, PgComputerError> {
+        self.guest_claim_made(computer_id, generation).await
+    }
+
+    #[tracing::instrument(skip(self), err)]
     async fn revoke_guest_credentials(
         &self,
         computer_id: ComputerId,

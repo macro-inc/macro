@@ -111,5 +111,5 @@ harness records the partial context it got.
   AI's first suggestion, counts, fallback) and `onboarding_v4_routines` on
   leaving. The step's wait is traced as the `onboarding.routines` flow.
 - Backend-free check: `bunx playwright test --config
-  src/features/onboarding/browser-test/playwright.config.ts
+  tests/ui/onboarding/playwright.config.ts
   routines.browser.e2e.ts` (from `apps/web`).

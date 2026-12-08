@@ -4,6 +4,8 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
+import type { ContactPhoneResponse } from './contactPhoneResponse';
 import type { CrmContactResponseCompanyId } from './crmContactResponseCompanyId';
 import type { CrmContactResponseEmail } from './crmContactResponseEmail';
 import type { CrmContactResponseLinkedinUrl } from './crmContactResponseLinkedinUrl';
@@ -51,6 +53,8 @@ null when unset. Older servers omit it; clients then can't set one. */
 or switching the company needs this and `companyDomain = false`.
 Older servers omit this classification; clients must then keep it read-only. */
   personalEmail?: boolean;
+  /** Phone numbers; omitted by servers that predate phone editing. */
+  phones?: ContactPhoneResponse[];
   /** When the contact record was last updated. */
   updatedAt: string;
 }

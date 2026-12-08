@@ -7,6 +7,7 @@ export {
   setPreviewFileType,
   setPreviewName,
   useItemIdentity,
+  useItemIdentityQuery,
   useItemPreview,
   useItemRawName,
 } from './preview';

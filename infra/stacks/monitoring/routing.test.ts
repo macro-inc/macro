@@ -186,14 +186,27 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
     'event-stream-fan-out-lag',
     'event-stream-feed-evicted-early',
     'firecracker-create-failures',
+    'firecracker-create-failures-dev',
     'firecracker-golden-failures',
+    'firecracker-golden-failures-dev',
     'firecracker-golden-secret-refused',
+    'firecracker-golden-secret-refused-dev',
     'firecracker-hibernate-failures',
+    'firecracker-hibernate-failures-dev',
     'firecracker-host-memory',
+    'firecracker-host-memory-dev',
     'firecracker-host-unhealthy',
+    'firecracker-host-unhealthy-dev',
     'firecracker-reconcile-drift',
+    'firecracker-reconcile-drift-dev',
     'firecracker-restore-latency',
+    'firecracker-restore-latency-dev',
+    'firecracker-storage-pool',
+    'firecracker-storage-pool-dev',
+    'firecracker-storage-pool-full',
+    'firecracker-storage-pool-full-dev',
     'firecracker-wake-failures',
+    'firecracker-wake-failures-dev',
     'imap-credentials-fleet-guard',
     'imap-credentials-unreadable-spike',
     'imap-host-catchup-deferred',
@@ -202,6 +215,7 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
     'imap-mailbox-decode-deferred',
     'imap-sent-copy-unresolved',
     'imap-unknown-sends-aged',
+    'internal-rpc-certificate-expiry',
     'kafka-consumer-lag-high',
     'kafka-consumer-not-caught-up',
     'macrodb-blocked-connections',
@@ -254,7 +268,7 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
       /Dashboard: https:\/\/us5\.datadoghq\.com\/dashboard\/([\w-]+)\//
     )?.[1];
     const dashboard = dashboards().find((d) => d.name === linked);
-    const title = monitor.inputs.name.replace('[PROD] ', '');
+    const title = monitor.inputs.name.replace(/^\[(PROD|DEV)\] /, '');
     const graph = dashboard?.inputs.widgets
       .flatMap(
         (group: { groupDefinition: { widgets: unknown[] } }) =>
@@ -373,12 +387,19 @@ test('pool graphs never sum or take percentiles across tasks', () => {
 });
 
 test('Firecracker readiness detects lost telemetry without paging idle operations', () => {
-  const host = monitors().find((r) => r.name === 'firecracker-host-unhealthy');
-  expect(host?.inputs.notifyNoData).toBe(true);
-  expect(host?.inputs.noDataTimeframe).toBe(5);
-  expect(host?.inputs.query).toContain('by {host}.fill(null) < 1');
+  const hosts = monitors().filter((r) =>
+    ['firecracker-host-unhealthy', 'firecracker-host-unhealthy-dev'].includes(
+      r.name
+    )
+  );
+  expect(hosts.length).toBe(2);
+  for (const host of hosts) {
+    expect(host.inputs.notifyNoData).toBe(true);
+    expect(host.inputs.noDataTimeframe).toBe(5);
+    expect(host.inputs.query).toContain('by {host}.fill(null) < 1');
+  }
   for (const resource of monitors().filter(
-    (r) => r.name.startsWith('firecracker-') && r !== host
+    (r) => r.name.startsWith('firecracker-') && !hosts.includes(r)
   )) {
     expect(resource.inputs.notifyNoData).not.toBe(true);
   }
@@ -388,6 +409,7 @@ test('a heartbeat uses one missing-data mode', () => {
   const heartbeats = monitors().filter((r) => r.inputs.notifyNoData === true);
   expect(heartbeats.map((r) => r.name).sort()).toEqual([
     'firecracker-host-unhealthy',
+    'firecracker-host-unhealthy-dev',
     'search-email-indexer-silent',
     'search-indexer-silent',
   ]);
@@ -436,6 +458,56 @@ test('Firecracker memory follows admission policy and unresolved drift persists 
   expect(drift?.inputs.query).toBe(
     'min(last_5m):max:firecracker_host.reconcile.drift{env:prod,service:firecracker-host} by {host} > 0'
   );
+});
+
+test('Firecracker alerts repeat on dev, which notifies no one and never pages', () => {
+  const prod = monitors().filter(
+    (r) => r.name.startsWith('firecracker-') && !r.name.endsWith('-dev')
+  );
+  expect(prod.length).toBe(11);
+  for (const monitor of prod) {
+    const dev = monitors().find((r) => r.name === `${monitor.name}-dev`);
+    expect({
+      name: dev?.name,
+      title: dev?.inputs.name,
+      query: dev?.inputs.query,
+      tags: dev?.inputs.tags,
+      priority: dev?.inputs.priority,
+      handles: handles(dev?.inputs.message ?? ''),
+    }).toEqual({
+      name: `${monitor.name}-dev`,
+      title: monitor.inputs.name.replace('[PROD] ', '[DEV] '),
+      query: monitor.inputs.query.replaceAll('env:prod', 'env:dev'),
+      tags: ['env:dev', 'service:firecracker-host'],
+      priority: '3',
+      handles: [],
+    });
+  }
+  const dashboard = dashboards().find(
+    (r) => r.name === 'firecracker-computers-dev'
+  );
+  expect(dashboard?.inputs.title).toBe('Firecracker computer alerts (dev)');
+});
+
+test('Firecracker storage pool usage is a per-host percentage of used plus available', () => {
+  const storage = monitors().find((r) => r.name === 'firecracker-storage-pool');
+  const tags = '{env:prod,service:firecracker-host} by {host}';
+  expect(storage?.inputs.query).toBe(
+    `avg(last_15m):100 * max:firecracker_host.storage.used${tags} / (max:firecracker_host.storage.used${tags} + max:firecracker_host.storage.available${tags}) > 85`
+  );
+  expect(storage?.inputs.monitorThresholds).toEqual({
+    critical: '85',
+    warning: '70',
+  });
+  expect(storage?.inputs.priority).toBe('3');
+  const full = monitors().find(
+    (r) => r.name === 'firecracker-storage-pool-full'
+  );
+  expect(full?.inputs.query).toBe(
+    `avg(last_15m):100 * max:firecracker_host.storage.used${tags} / (max:firecracker_host.storage.used${tags} + max:firecracker_host.storage.available${tags}) > 95`
+  );
+  expect(full?.inputs.monitorThresholds).toEqual({ critical: '95' });
+  expect(full?.inputs.priority).toBe('2');
 });
 
 test('the probe judges rotation rounds per type, the crowded prefix apart and failures per operation', () => {

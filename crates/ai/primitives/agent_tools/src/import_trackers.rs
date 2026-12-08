@@ -49,6 +49,7 @@ impl ToolEntityCreator {
                         import_core::ports::ImportVisibility::Personal => false,
                     }),
                     property_values: Vec::new(),
+                    parent_folder_id: None,
                 },
                 activity_core::Attribution::from(&Self::creation_principal(user)),
                 InitiativeId::from_uuid(id),

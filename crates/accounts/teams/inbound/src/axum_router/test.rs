@@ -1149,9 +1149,9 @@ async fn get_team_invites_reads_the_named_current_team() {
     );
 }
 
-/// Inviting people, minting a lasting join link, changing roles or plans,
-/// and opening the team to a domain or to members' invites grant outsiders
-/// access: only a person does those, whatever the program's credential or
+/// Joining a team, inviting people, minting a lasting join link, changing
+/// roles or plans, and opening the team to a domain or to members' invites
+/// decide who reaches the team: only a person does those, whatever the program's credential or
 /// the code-mode header says. The fake service panics if any is reached.
 #[tokio::test]
 async fn a_program_cannot_invite_or_change_who_is_on_the_team() {
@@ -1160,7 +1160,13 @@ async fn a_program_cannot_invite_or_change_who_is_on_the_team() {
         ("an owner-identity routine run", "routine", false),
         ("the code-mode runtime", "valid", true),
     ] {
-        let routes: [(&str, &str, &str); 6] = [
+        let routes: [(&str, &str, &str); 8] = [
+            ("GET", "/join/00000000-0000-0000-0000-000000000001", ""),
+            (
+                "POST",
+                "/invite-link/join",
+                r#"{"token": "join-link-token"}"#,
+            ),
             (
                 "POST",
                 "/invite",

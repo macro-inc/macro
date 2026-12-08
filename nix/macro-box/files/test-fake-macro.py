@@ -3,11 +3,8 @@
 and the boot timings on an Incus host (nix/macro-box/AGENTS.md).
 
 Answers the pairing claim with a credential and accepts macrod's runtime
-websocket, holding it open; everything else is 404. With a second argument,
-a file holding a JSON object, it sends macrod one ApplyAgent with that
-object as the agent's environment once the websocket opens, as the service
-does for an agent teammate's computer. Logs one line per claim, connection
-and message, prefixed with seconds since boot."""
+websocket, holding it open; everything else is 404. Logs one line per claim
+and connection, prefixed with seconds since boot."""
 import base64
 import hashlib
 import json
@@ -17,8 +14,6 @@ import time
 from http.server import BaseHTTPRequestHandler
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 41009
-APPLY_AGENT = sys.argv[2] if len(sys.argv) > 2 else None
-APPLY_AGENT_SENT = False
 HARNESS = {
     "id": "00000000-0000-0000-0000-0000000000a1",
     "kind": "macrod",
@@ -69,32 +64,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("sec-websocket-accept", accept)
             self.end_headers()
             self.wfile.flush()
-            # Once: it doesn't answer macrod's pings, so macrod reconnects
-            # every few seconds, and a resend would overwrite what the test
-            # writes to the inbox after it.
-            global APPLY_AGENT_SENT
-            if APPLY_AGENT and not APPLY_AGENT_SENT:
-                APPLY_AGENT_SENT = True
-                with open(APPLY_AGENT) as file:
-                    environment = json.load(file)
-                self.send_text(json.dumps({"type": "applyAgent", "environment": environment}))
-                log("sent applyAgent")
             # Hold the connection; discard whatever macrod sends.
             while self.connection.recv(65536):
                 pass
             self.close_connection = True
             return
         self.not_found()
-
-    def send_text(self, text):
-        """One unmasked websocket text frame, as a server sends it."""
-        payload = text.encode()
-        if len(payload) < 126:
-            header = bytes([0x81, len(payload)])
-        else:
-            header = bytes([0x81, 126]) + len(payload).to_bytes(2, "big")
-        self.wfile.write(header + payload)
-        self.wfile.flush()
 
     def not_found(self):
         self.send_response(404)

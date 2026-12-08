@@ -11296,6 +11296,136 @@
         }
       }
     },
+    "/crm/contacts/{contact_id}/phones": {
+      "get": {
+        "tags": ["crm::inbound::axum_router::contact_phones"],
+        "summary": "Read a person's phone numbers, subject to the contact's visibility.",
+        "operationId": "get_crm_contact_phones",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The contact to read",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContactResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["crm::inbound::axum_router::contact_phones"],
+        "summary": "Set a contact's phone numbers, for anyone who may rename the contact.\nReplaces existing numbers, or adds to them when append is true. Idempotent.",
+        "operationId": "set_crm_contact_phones",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The contact to update",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetContactPhonesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContactResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Phone writes are not enabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/email-privacy": {
       "get": {
         "tags": ["crm::inbound::axum_router::email_privacy"],
@@ -23778,6 +23908,102 @@
             }
           },
           "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github_pull_requests/{id}/image": {
+      "get": {
+        "tags": ["github_pull_requests"],
+        "summary": "Get an attachment image of the pull request behind a foreign entity record the caller can\nview.",
+        "operationId": "get_github_pull_request_image",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The caller's foreign entity record for the pull request",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "url",
+            "in": "query",
+            "description": "The attachment URL as the pull request's Markdown writes it",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "",
             "content": {
               "application/json": {
@@ -45102,6 +45328,21 @@
           }
         }
       },
+      "ContactPhoneResponse": {
+        "type": "object",
+        "description": "A canonical dial target with its human-readable label.",
+        "required": ["phone", "formatted"],
+        "properties": {
+          "formatted": {
+            "type": "string",
+            "description": "Number formatted for reading."
+          },
+          "phone": {
+            "type": "string",
+            "description": "E.164 number used in a tel: link."
+          }
+        }
+      },
       "ConversationId": {
         "type": "string",
         "description": "Source Slack conversation ID (C, G or D prefix); unique only within a source."
@@ -46073,6 +46314,11 @@
           "name": {
             "type": "string",
             "description": "Display name."
+          },
+          "parentFolderId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Optional Drive folder (`\"Project\".id`) to nest this project inside on create."
           },
           "propertyValues": {
             "type": "array",
@@ -47111,6 +47357,10 @@
             },
             "description": "All domains associated with this company, ordered by creation\ntime ascending (primary first)."
           },
+          "emailBlocked": {
+            "type": "boolean",
+            "description": "Whether a team domain exclusion or legacy company veto blocks its mail."
+          },
           "emailSync": {
             "type": "boolean",
             "description": "Whether email sync is enabled for this company."
@@ -47293,6 +47543,13 @@
           "personalEmail": {
             "type": "boolean",
             "description": "Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only."
+          },
+          "phones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactPhoneResponse"
+            },
+            "description": "Phone numbers; omitted by servers that predate phone editing."
           },
           "updatedAt": {
             "type": "string",
@@ -49501,6 +49758,10 @@
                 "description": "Requested file type change; `None` when unchanged."
               }
             ]
+          },
+          "is_task": {
+            "type": ["boolean", "null"],
+            "description": "Task discriminator for neighbor fanout; absent on older publishers."
           },
           "on_behalf_of": {
             "oneOf": [
@@ -52438,7 +52699,7 @@
       },
       "EditPipelineRequest": {
         "type": "object",
-        "description": "Changes to a pipeline's name, sharing, fields and options, applied\ntogether.",
+        "description": "Changes to a pipeline's name, sharing, fields, options and saved-view sort, applied\ntogether.",
         "properties": {
           "addFields": {
             "type": "array",
@@ -52494,6 +52755,17 @@
               {
                 "$ref": "#/components/schemas/PipelineSharing",
                 "description": "New team sharing; only the owner may change it."
+              }
+            ]
+          },
+          "viewSort": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PipelineViewSortRequest",
+                "description": "Replace a named view's sort for everyone using it."
               }
             ]
           }
@@ -61172,6 +61444,11 @@
             "format": "date-time",
             "description": "When the initiative was created."
           },
+          "folderId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Backing folder (`\"Project\".id`) storing files and subfolders for this project."
+          },
           "id": {
             "$ref": "#/components/schemas/InitiativeId",
             "description": "Opaque identifier."
@@ -61190,6 +61467,11 @@
           "ownerId": {
             "$ref": "#/components/schemas/MacroUserIdStr",
             "description": "Owner of the initiative."
+          },
+          "parentFolderId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Parent Drive folder (`\"Project\".id`) containing this project, if nested."
           },
           "sharePermission": {
             "$ref": "#/components/schemas/SharePermissionV2",
@@ -63140,6 +63422,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Root identifier for a reply; absent for a root."
+          },
+          "triggered_by": {
+            "type": ["string", "null"],
+            "description": "User whose invocation produced a bot's attachments: the message's\n`triggered_by` when its own bot sender added them."
           }
         }
       },
@@ -63530,6 +63816,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Root identifier for a reply; absent for a root."
+          },
+          "triggered_by": {
+            "type": ["string", "null"],
+            "description": "User whose invocation produced a bot's post; absent for a person's\npost, an autonomous bot's, and facts published before it was added."
           }
         }
       },
@@ -63810,6 +64100,10 @@
           "sender": {
             "$ref": "#/components/schemas/ChannelSender",
             "description": "Author, including bot principals."
+          },
+          "silent": {
+            "type": "boolean",
+            "description": "Posted without notifying anyone (`PostMessageNotificationPolicy::Silent`).\nAn agent's silent post is not news yet: a placeholder or a step on the\nway, whose finished reply arrives later as `completed_reply`."
           },
           "thread_id": {
             "type": ["string", "null"],
@@ -67224,7 +67518,7 @@
       },
       "PasswordPermission": {
         "type": "string",
-        "description": "Grant capability.",
+        "description": "Grant capability; stored and sent as its snake_case name.",
         "enum": ["view", "edit"]
       },
       "PasswordRevealBody": {
@@ -68796,7 +69090,7 @@
           },
           {
             "type": "object",
-            "required": ["fields", "version"],
+            "required": ["fields", "views", "version"],
             "properties": {
               "fields": {
                 "type": "array",
@@ -68809,6 +69103,13 @@
                 "type": "integer",
                 "format": "int64",
                 "description": "Its table's version when read."
+              },
+              "views": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PipelineSavedView"
+                },
+                "description": "Named views and their current sort; All records is browser-local."
               }
             }
           }
@@ -68953,10 +69254,69 @@
         "description": "Which CRM entity each row references. Fixed when a pipeline is created.",
         "enum": ["company", "contact"]
       },
+      "PipelineSavedView": {
+        "type": "object",
+        "description": "A named view the pipeline's editors can sort for everyone using it.",
+        "required": ["id", "name", "sort"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Pass as viewId when changing this view's sort."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineSortField"
+            },
+            "description": "Its current sort keys, first key first; empty uses the table's order."
+          }
+        }
+      },
       "PipelineSharing": {
         "type": "string",
         "description": "Initial sharing, or the desired team grant. Individual ownership is preserved.",
         "enum": ["private", "team"]
+      },
+      "PipelineSortField": {
+        "type": "object",
+        "description": "One field in a saved view's sort, first key first.",
+        "required": ["field", "direction"],
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/SortDirection",
+            "description": "Ascending puts earliest/smallest first; descending puts newest/largest first."
+          },
+          "field": {
+            "type": "string",
+            "description": "An existing field name from the pipeline's fields, ignoring case."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PipelineViewSortRequest": {
+        "type": "object",
+        "description": "Replace a saved view's sort; filters and layout stay as they are.",
+        "required": ["sort"],
+        "properties": {
+          "sort": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineSortField"
+            },
+            "description": "The complete sort, first key first. An empty list clears it."
+          },
+          "viewId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "A saved view id from the pipeline's views. Null means All records,\nwhich is browser-local and is refused with instructions to choose a named view."
+          }
+        },
+        "additionalProperties": false
       },
       "PlaceholderKind": {
         "type": "string",
@@ -69238,7 +69598,7 @@
           },
           "notification_policy": {
             "$ref": "#/components/schemas/PostMessageNotificationPolicy",
-            "description": "Who hears about this post. `Silent` still delivers and shows the\nmessage, but sends no notification of any kind, mentions included.\nChannel messages only; other parents accept only `Default`."
+            "description": "Who hears about this post. `Silent` still delivers and shows the\nmessage, but sends no notification of any kind, mentions included.\nA mention in a silent comment on a link-shared document still grants\nthe mentioned person that link access, as any comment's mention does."
           },
           "thread_id": {
             "type": ["string", "null"],
@@ -69249,7 +69609,7 @@
       },
       "PostMessageNotificationPolicy": {
         "type": "string",
-        "description": "Who hears about a posted message. A caller may choose it for its own\nchannel message, since every choice only narrows who is notified.",
+        "description": "Who hears about a posted message. A caller may choose it for its own\nmessage or comment, since every choice only narrows who is notified.",
         "enum": ["Default", "MentionsOnly", "Silent"]
       },
       "PostSoupAstRequest": {
@@ -69551,6 +69911,11 @@
           "id": {
             "type": "string",
             "description": "The id of the project"
+          },
+          "initiativeId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The user-facing project (`initiative.id`) backed by this folder, if any."
           },
           "name": {
             "type": "string",
@@ -73513,6 +73878,24 @@
           }
         }
       },
+      "SetContactPhonesRequest": {
+        "type": "object",
+        "description": "Set a contact's phone numbers.",
+        "required": ["phones"],
+        "properties": {
+          "append": {
+            "type": "boolean",
+            "description": "Add CSV-imported numbers without replacing existing values. Defaults to false."
+          },
+          "phones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Numbers with country codes. An empty list clears numbers only when append is false or omitted."
+          }
+        }
+      },
       "SetDirectAccess": {
         "type": "object",
         "description": "Direct-grant change. A null level removes only that direct grant.",
@@ -75219,6 +75602,10 @@
                 "type": "boolean",
                 "description": "Whether the company is hidden from CRM listings. Soup filters\nthese out by default."
               },
+              "iconUrl": {
+                "type": ["string", "null"],
+                "description": "Logo URL resolved from the primary domain directory entry."
+              },
               "id": {
                 "type": "string",
                 "format": "uuid",
@@ -76055,6 +76442,11 @@
                 "format": "date-time",
                 "description": "Creation timestamp."
               },
+              "folderId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Backing Drive folder id (`\"Project\".id`), when provisioned."
+              },
               "id": {
                 "type": "string",
                 "format": "uuid",
@@ -76067,6 +76459,11 @@
               "ownerId": {
                 "type": "string",
                 "description": "Initiative owner."
+              },
+              "parentFolderId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Immediate parent Drive folder id (`\"Project\".parentId`), when nested."
               },
               "updatedAt": {
                 "type": "string",
@@ -76523,6 +76920,17 @@
             "type": "object",
             "required": ["id", "name", "ownerId", "createdAt", "updatedAt"],
             "properties": {
+              "appearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "Entity-owned icon and color overrides (populated from the linked initiative for backing folders)."
+                  }
+                ]
+              },
               "createdAt": {
                 "type": "string",
                 "format": "date-time",
@@ -76537,6 +76945,11 @@
                 "type": "string",
                 "format": "uuid",
                 "description": "The id of the project"
+              },
+              "initiativeId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Linked initiative (user-facing Project) id when this folder backs a Project."
               },
               "name": {
                 "type": "string",
@@ -81886,6 +82299,11 @@
           "name": {
             "type": ["string", "null"],
             "description": "Replacement name."
+          },
+          "parentFolderId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Optional parent folder update. Omitted leaves location unchanged; `Some(None)` moves to\nDrive root; `Some(Some(id))` moves into the target folder. Only the owner may send this."
           },
           "sharePermission": {
             "oneOf": [

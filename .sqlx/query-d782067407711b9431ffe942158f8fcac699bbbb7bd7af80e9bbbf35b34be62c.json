@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                               SELECT 1 FROM (\n                                   SELECT team_id, hidden, archive_preserves_email FROM crm_companies\n                                   WHERE id = (SELECT company_id FROM crm_domains\n                                               WHERE team_id = $1 AND lower(domain) = $2)\n                                   OFFSET 0\n                               ) c WHERE c.team_id = $1 AND c.hidden AND NOT c.archive_preserves_email\n                           ) AS \"hidden!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hidden!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d782067407711b9431ffe942158f8fcac699bbbb7bd7af80e9bbbf35b34be62c"
+}

@@ -133,8 +133,6 @@ fn emits_required_keys() {
         "SNS_FCM_PLATFORM_ARN",
         "MCP_CREDENTIALS_KEY_SECRET_NAME",
         "ANTHROPIC_API_KEY",
-        "SLACK_MCP_CLIENT_ID",
-        "SLACK_MCP_CLIENT_SECRET",
         "OPENAI_DOMAIN_VERIFICATION_TOKEN",
         "GITHUB_SYNC_APP_URL",
         "GITHUB_SYNC_APP_CLIENT_ID",
@@ -303,6 +301,10 @@ fn emits_in_network_service_url_overrides() {
         (
             "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL",
             "http://document-storage-service:8080",
+        ),
+        (
+            "OVERRIDE_EVENT_STREAM_SERVICE_URL",
+            "http://event-stream-service:8080",
         ),
         (
             "OVERRIDE_DOCUMENT_COGNITION_SERVICE_URL",

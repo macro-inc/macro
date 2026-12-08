@@ -1,12 +1,12 @@
 # `agent-browser-check <agent.env> <published> <owner> <applied>`: run as
 # root, outside the sandbox, before the agent's browser starts
 # (`ExecStartPre=+`); it never refuses. It snapshots what the browser
-# starts with into <applied> (root's, 0644, in /run, where neither the
-# sandbox nor <owner> writes), which `agent-browser` follows and
-# `agent-browser-net` and `agent-browser-switch` read back: `{"agent":
-# false}` without an agent (<agent.env> absent), else the browser part
-# (`browser_part`, files/agent-browser-common) of <published>, which only
-# <owner> (`agent-browser-net`'s user) writes, with `"agent": true`. A
+# starts with into <applied> (root's, 0644, in /run, where the sandbox
+# doesn't write), which `agent-browser` follows and the guest daemon and
+# `agent-browser-switch` read back: `{"agent": false}` without an agent
+# (<agent.env> absent), else the browser part (`browser_part`,
+# files/agent-browser-common) of <published>, which only <owner> (root:
+# the guest daemon) writes, with `"agent": true`. A
 # published file that is missing, a link, not <owner>'s or invalid gives
 # direct, Macro unreachable (`failure: setting`). Root reads it once, with
 # a bound, never through a link, and never prints it.

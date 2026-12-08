@@ -10,6 +10,8 @@ export interface PhoneComposerMenuContextValue {
   pattern: (menu: PhoneMenuId) => PhoneMenuPattern;
   page: Accessor<boolean>;
   mount: Accessor<HTMLElement | undefined>;
+  /** The sheet's pinned chrome, between its handle and its scroller. */
+  headerMount: Accessor<HTMLElement | undefined>;
   open: (menu: PhoneMenuId, trigger: HTMLButtonElement) => void;
   close: () => void;
 }

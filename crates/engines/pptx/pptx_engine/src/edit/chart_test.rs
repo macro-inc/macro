@@ -146,10 +146,13 @@ fn corpus_chart_outlines_match_the_caches() {
     let slide = charts(&mut pres, 0);
     assert_eq!(slide.len(), 2);
     let revenue = &slide[0].1;
-    assert_eq!(revenue.kind, "column");
-    assert_eq!(revenue.grouping.as_deref(), Some("clustered"));
+    assert_eq!(revenue.kind.name(), "column");
+    assert_eq!(
+        revenue.grouping.as_ref().map(|n| n.name()),
+        Some("clustered")
+    );
     assert_eq!(revenue.title.as_deref(), Some("Revenue ($M)"));
-    assert_eq!(revenue.legend.as_deref(), Some("bottom"));
+    assert_eq!(revenue.legend.as_ref().map(|n| n.name()), Some("bottom"));
     assert!(revenue.data_labels);
     assert!(revenue.editable);
     assert_eq!(revenue.categories, ["Q1", "Q2", "Q3", "Q4"]);
@@ -160,7 +163,7 @@ fn corpus_chart_outlines_match_the_caches() {
     );
     let mix = &slide[1].1;
     assert_eq!(
-        (mix.kind.as_str(), mix.grouping.as_deref()),
+        (mix.kind.name(), mix.grouping.as_ref().map(|n| n.name())),
         ("column", Some("stacked"))
     );
     assert_eq!(names(mix), ["Product", "Services", "Other"]);
@@ -168,7 +171,7 @@ fn corpus_chart_outlines_match_the_caches() {
 
     let slide = charts(&mut pres, 1);
     let units = &slide[0].1;
-    assert_eq!(units.kind, "bar");
+    assert_eq!(units.kind.name(), "bar");
     assert_eq!(units.legend, None);
     assert_eq!(
         units.categories,
@@ -177,7 +180,7 @@ fn corpus_chart_outlines_match_the_caches() {
     assert_eq!(units.series[0].values[2], Some(515.0));
     let line = &slide[1].1;
     assert_eq!(
-        (line.kind.as_str(), line.grouping.as_deref()),
+        (line.kind.name(), line.grouping.as_ref().map(|n| n.name())),
         ("line", Some("standard"))
     );
     assert_eq!(line.categories.len(), 6);
@@ -185,7 +188,7 @@ fn corpus_chart_outlines_match_the_caches() {
     let slide = charts(&mut pres, 2);
     let kinds: Vec<(&str, Option<&str>)> = slide
         .iter()
-        .map(|(_, c)| (c.kind.as_str(), c.grouping.as_deref()))
+        .map(|(_, c)| (c.kind.name(), c.grouping.as_ref().map(|n| n.name())))
         .collect();
     assert_eq!(
         kinds,
@@ -216,19 +219,22 @@ fn corpus_chart_outlines_match_the_caches() {
 fn combo_and_specialized_charts_read_their_plots() {
     let mut pres = corpus("kitchen-sink-financial.pptx");
     let combo = &charts(&mut pres, 3)[0].1;
-    assert_eq!(combo.kind, "column");
+    assert_eq!(combo.kind.name(), "column");
     assert!(combo.editable, "its data is in workbook cells");
     assert_eq!(names(combo), ["Revenue ($M)", "Operating margin"]);
     assert_eq!(combo.series[1].color.as_deref(), Some("#ED7D31"));
     assert_eq!(combo.title, None, "two series have no automatic title");
     let donut = &charts(&mut pres, 5)[0].1;
-    assert_eq!(donut.kind, "doughnut");
+    assert_eq!(donut.kind.name(), "doughnut");
     assert!(donut.editable && !donut.data_labels);
     assert_eq!(donut.title.as_deref(), Some("Revenue by segment ($M)"));
     assert_eq!(donut.categories, ["Product", "Subscription", "Services"]);
     let bridge = &charts(&mut pres, 6)[0].1;
     assert_eq!(
-        (bridge.kind.as_str(), bridge.grouping.as_deref()),
+        (
+            bridge.kind.name(),
+            bridge.grouping.as_ref().map(|n| n.name())
+        ),
         ("column", Some("stacked"))
     );
     assert!(bridge.editable);
@@ -242,10 +248,10 @@ fn combo_and_specialized_charts_read_their_plots() {
     let mut kinds = Vec::new();
     for i in 0..advanced.slides().len() {
         for (_, c) in charts(&mut advanced, i) {
-            if matches!(c.kind.as_str(), "scatter" | "bubble" | "radar") {
+            if matches!(c.kind.name(), "scatter" | "bubble" | "radar") {
                 assert!(c.editable, "{c:?}");
             }
-            kinds.push(c.kind);
+            kinds.push(c.kind.name().to_owned());
         }
     }
     for k in ["scatter", "bubble", "radar"] {
@@ -1384,7 +1390,7 @@ fn outlines_bind_every_chart_type_with_workbook_cells() {
         combo
             .plots
             .iter()
-            .map(|p| p.kind.as_str())
+            .map(|p| p.kind.name())
             .collect::<Vec<_>>(),
         ["column", "line"]
     );
@@ -1397,14 +1403,14 @@ fn outlines_bind_every_chart_type_with_workbook_cells() {
     assert!(ranges.categories.is_some());
 
     // Scatter: x values per series, and no categories.
-    let (_, _, _, scatter) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let (_, _, _, scatter) = find_chart(&mut pres, |c| c.kind.name() == "scatter");
     let data = scatter.data.as_ref().unwrap();
     assert!(data.ranges.categories.is_none(), "{data:?}");
     assert!(data.ranges.series.iter().all(|s| s.x.is_some()), "{data:?}");
     assert!(scatter.series.iter().all(|s| s.x.is_some()));
 
     // Bubble: x values and sizes.
-    let (_, _, _, bubble) = find_chart(&mut pres, |c| c.kind == "bubble");
+    let (_, _, _, bubble) = find_chart(&mut pres, |c| c.kind.name() == "bubble");
     let data = bubble.data.as_ref().unwrap();
     assert!(data.ranges.series[0].sizes.is_some(), "{data:?}");
     assert_eq!(
@@ -1413,7 +1419,7 @@ fn outlines_bind_every_chart_type_with_workbook_cells() {
     );
 
     // Radar reads categories like a line chart.
-    let (_, _, _, radar) = find_chart(&mut pres, |c| c.kind == "radar");
+    let (_, _, _, radar) = find_chart(&mut pres, |c| c.kind.name() == "radar");
     assert!(radar.data.as_ref().unwrap().ranges.categories.is_some());
 }
 
@@ -1421,7 +1427,7 @@ fn outlines_bind_every_chart_type_with_workbook_cells() {
 fn set_chart_cells_edits_scatter_bubble_and_combination_charts() {
     let mut pres = corpus("charts-advanced.pptx");
 
-    let (i, slide, shape, scatter) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let (i, slide, shape, scatter) = find_chart(&mut pres, |c| c.kind.name() == "scatter");
     let r = scatter.data.unwrap().ranges.series[0].clone();
     apply(
         &mut pres,
@@ -1445,7 +1451,7 @@ fn set_chart_cells_edits_scatter_bubble_and_combination_charts() {
     assert_eq!(c.series[0].x.as_ref().unwrap()[0], Some(0.5));
     assert_eq!(c.series[0].values[0], Some(42.0));
 
-    let (i, slide, shape, bubble) = find_chart(&mut pres, |c| c.kind == "bubble");
+    let (i, slide, shape, bubble) = find_chart(&mut pres, |c| c.kind.name() == "bubble");
     let r = bubble.data.unwrap().ranges.series[0].clone();
     apply(
         &mut pres,
@@ -1488,7 +1494,7 @@ fn set_chart_cells_edits_scatter_bubble_and_combination_charts() {
 #[test]
 fn set_chart_cells_adds_a_scatter_series_with_its_x_values() {
     let mut pres = corpus("charts-advanced.pptx");
-    let (i, slide, shape, scatter) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let (i, slide, shape, scatter) = find_chart(&mut pres, |c| c.kind.name() == "scatter");
     let mut ranges = scatter.data.unwrap().ranges;
     let first = ranges.series[0].clone();
     // A third series reusing the first one's x column, values in column H.
@@ -1571,7 +1577,7 @@ fn shown_xy(c: &ChartOutline) -> (Vec<String>, Vec<ChartSeriesData>) {
 #[test]
 fn set_chart_data_edits_scatter_x_and_y_values() {
     let mut pres = corpus("charts-advanced.pptx");
-    let (i, slide, shape, scatter) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let (i, slide, shape, scatter) = find_chart(&mut pres, |c| c.kind.name() == "scatter");
     let (categories, mut series) = shown_xy(&scatter);
     series[0].values[0] = Some(9.5);
     if let Some(x) = series[0].x.as_mut() {
@@ -1619,7 +1625,7 @@ fn set_chart_data_edits_scatter_x_and_y_values() {
 #[test]
 fn set_chart_data_adds_bubbles_with_sizes() {
     let mut pres = corpus("charts-advanced.pptx");
-    let (i, slide, shape, bubble) = find_chart(&mut pres, |c| c.kind == "bubble");
+    let (i, slide, shape, bubble) = find_chart(&mut pres, |c| c.kind.name() == "bubble");
     let (categories, mut series) = shown_xy(&bubble);
     let n = series[0].values.len();
     series[0].sizes = Some(vec![Some(5.0); n]);
@@ -1737,7 +1743,7 @@ fn set_chart_type_turns_columns_into_scatter_points_and_back() {
     let before = chart(&mut pres, 0, shape);
     set_type(&mut pres, 256, shape, "scatter", Some("smoothMarker"));
     let c = chart(&mut pres, 0, shape);
-    assert_eq!(c.kind, "scatter");
+    assert_eq!(c.kind.name(), "scatter");
     assert!(c.editable);
     assert_eq!(c.series[0].values, before.series[0].values);
     let ser = child_names(
@@ -1783,7 +1789,7 @@ fn set_chart_type_gives_new_bubbles_a_size_of_one_in_the_workbook() {
     let book = workbook_of(&mut pres, &part);
     set_type(&mut pres, 256, shape, "bubble", None);
     let c = chart(&mut pres, 0, shape);
-    assert_eq!(c.kind, "bubble");
+    assert_eq!(c.kind.name(), "bubble");
     for s in &c.series {
         assert_eq!(s.sizes.as_deref(), Some(&[Some(1.0); 3][..]), "{s:?}");
     }
@@ -1840,13 +1846,13 @@ fn set_chart_type_makes_stock_radar_and_surface_charts() {
             "axId"
         ]
     );
-    assert_eq!(chart(&mut pres, 0, shape).kind, "stock");
+    assert_eq!(chart(&mut pres, 0, shape).kind.name(), "stock");
     assert_integrity(&mut pres);
 
     set_type(&mut pres, 256, shape, "radar", Some("filled"));
     let xml = text_of(&pres, &part);
     assert!(xml.contains("<c:radarStyle val=\"filled\"/>"), "{xml}");
-    assert_eq!(chart(&mut pres, 0, shape).kind, "radar");
+    assert_eq!(chart(&mut pres, 0, shape).kind.name(), "radar");
     assert_integrity(&mut pres);
 
     set_type(&mut pres, 256, shape, "surface", None);
@@ -1935,7 +1941,7 @@ fn set_series_chart_type_builds_and_undoes_a_combination() {
     let kinds: Vec<(&str, bool)> = combo
         .plots
         .iter()
-        .map(|p| (p.kind.as_str(), p.secondary_axis))
+        .map(|p| (p.kind.name(), p.secondary_axis))
         .collect();
     assert_eq!(kinds, [("column", false), ("line", true)]);
     assert_eq!(combo.series[1].plot, 1);
@@ -2069,7 +2075,7 @@ fn set_chart_type_round_trips_column_line_pie_bar() {
         );
         assert_eq!(r.changed_slides, [slide]);
         let c = chart(pres, COLUMN_SLIDE, shape);
-        assert_eq!(c.kind, kind);
+        assert_eq!(c.kind.name(), kind);
         assert_eq!(c.series, before.series, "data survives a type change");
         assert_eq!(c.categories, before.categories);
         assert!(c.editable);
@@ -2079,7 +2085,7 @@ fn set_chart_type_round_trips_column_line_pie_bar() {
     };
 
     let line = set(&mut pres, "line", None);
-    assert_eq!(line.grouping.as_deref(), Some("standard"));
+    assert_eq!(line.grouping.as_ref().map(|n| n.name()), Some("standard"));
     let ser = child_names(&mut pres, &part, &["chart", "plotArea", "lineChart", "ser"]);
     assert_eq!(
         ser,
@@ -2109,7 +2115,7 @@ fn set_chart_type_round_trips_column_line_pie_bar() {
     assert!(text_of(&pres, &part).contains("<c:varyColors val=\"1\"/>"));
 
     let bar = set(&mut pres, "bar", None);
-    assert_eq!(bar.grouping.as_deref(), Some("clustered"));
+    assert_eq!(bar.grouping.as_ref().map(|n| n.name()), Some("clustered"));
     let area = child_names(&mut pres, &part, &["chart", "plotArea"]);
     assert_eq!(area, ["barChart", "catAx", "valAx"]);
     let ser = child_names(&mut pres, &part, &["chart", "plotArea", "barChart", "ser"]);
@@ -2133,7 +2139,10 @@ fn set_chart_type_round_trips_column_line_pie_bar() {
     );
 
     let stacked = set(&mut pres, "column", Some("percentStacked"));
-    assert_eq!(stacked.grouping.as_deref(), Some("percentStacked"));
+    assert_eq!(
+        stacked.grouping.as_ref().map(|n| n.name()),
+        Some("percentStacked")
+    );
     let plot = child_names(&mut pres, &part, &["chart", "plotArea", "barChart"]);
     assert_eq!(
         plot,
@@ -2168,14 +2177,20 @@ fn set_chart_type_round_trips_column_line_pie_bar() {
     );
 
     let clustered = set(&mut pres, "column", Some("clustered"));
-    assert_eq!(clustered.grouping.as_deref(), Some("clustered"));
+    assert_eq!(
+        clustered.grouping.as_ref().map(|n| n.name()),
+        Some("clustered")
+    );
     let xml = text_of(&pres, &part);
     assert!(!xml.contains("0%") && !xml.contains("<c:overlap"), "{xml}");
     let doughnut = set(&mut pres, "doughnut", None);
     assert_eq!(doughnut.grouping, None);
     assert!(text_of(&pres, &part).contains("<c:holeSize val=\"50\"/>"));
     let area_chart = set(&mut pres, "area", Some("stacked"));
-    assert_eq!(area_chart.grouping.as_deref(), Some("stacked"));
+    assert_eq!(
+        area_chart.grouping.as_ref().map(|n| n.name()),
+        Some("stacked")
+    );
 
     let err = pres
         .apply(
@@ -2209,7 +2224,7 @@ fn line_series_take_their_fill_color_to_the_line_and_back() {
     );
     let c = chart(&mut pres, 6, shape);
     assert_eq!(
-        c.grouping.as_deref(),
+        c.grouping.as_ref().map(|n| n.name()),
         Some("stacked"),
         "the grouping carries over"
     );
@@ -2226,7 +2241,7 @@ fn line_series_take_their_fill_color_to_the_line_and_back() {
     );
     let c = chart(&mut pres, 6, shape);
     assert_eq!(c.series[1].color.as_deref(), Some("#70AD47"));
-    assert_eq!(c.grouping.as_deref(), Some("clustered"));
+    assert_eq!(c.grouping.as_ref().map(|n| n.name()), Some("clustered"));
     let part = chart_part_of(&mut pres, 6, shape);
     assert!(
         !text_of(&pres, &part).contains("<c:overlap"),
@@ -2283,7 +2298,7 @@ fn format_chart_title_legend_labels_and_colors() {
     assert_eq!(r.changed_slides, [slide]);
     let c = chart(&mut pres, COLUMN_SLIDE, shape);
     assert_eq!(c.title.as_deref(), Some("Revenue by quarter"));
-    assert_eq!(c.legend.as_deref(), Some("topRight"));
+    assert_eq!(c.legend.as_ref().map(|n| n.name()), Some("topRight"));
     assert!(!c.data_labels);
     assert_eq!(c.series[0].color.as_deref(), Some("#FF0000"));
     assert!(c.series[1].color.is_some());
@@ -2337,7 +2352,7 @@ fn format_chart_title_legend_labels_and_colors() {
     format(&mut pres, units_slide, units, args).unwrap();
     let c = chart(&mut pres, 1, units);
     assert_eq!(c.title.as_deref(), Some("Two\nlines"));
-    assert_eq!(c.legend.as_deref(), Some("bottom"));
+    assert_eq!(c.legend.as_ref().map(|n| n.name()), Some("bottom"));
     // Lines are colored by their line.
     let line = charts(&mut pres, 1)[1].0;
     let args = FormatArgs {
@@ -2409,13 +2424,17 @@ fn add_chart_creates_the_chart_its_workbook_and_frame() {
     assert_eq!(r.changed_slides, [256]);
     let c = chart(&mut pres, 0, shape);
     assert_eq!(
-        (c.kind.as_str(), c.grouping.as_deref(), c.title.as_deref()),
+        (
+            c.kind.name(),
+            c.grouping.as_ref().map(|n| n.name()),
+            c.title.as_deref()
+        ),
         ("column", Some("clustered"), Some("Sales"))
     );
     assert_eq!(c.categories, ["North", "South", "East"]);
     assert_eq!(names(&c), ["2024", "2025"]);
     assert_eq!(c.series[1].values, [Some(12.0), None, Some(18.0)]);
-    assert_eq!(c.legend.as_deref(), Some("bottom"));
+    assert_eq!(c.legend.as_ref().map(|n| n.name()), Some("bottom"));
     assert!(c.editable && !c.data_labels);
     assert_eq!(c.series[0].color.as_deref(), Some("#4472C4"), "accent 1");
     assert_eq!(c.series[1].color.as_deref(), Some("#ED7D31"), "accent 2");
@@ -2505,9 +2524,9 @@ fn add_chart_supports_every_type() {
         let r = apply(&mut pres, vec![new_chart(kind, grouping)]);
         let shape = r.created[0].shape.unwrap();
         let c = chart(&mut pres, 0, shape);
-        assert_eq!(c.kind, kind);
+        assert_eq!(c.kind.name(), kind);
         if let Some(g) = grouping {
-            assert_eq!(c.grouping.as_deref(), Some(g));
+            assert_eq!(c.grouping.as_ref().map(|n| n.name()), Some(g));
         }
         assert_eq!(c.series.len(), 2);
         let frame = frame_of(&mut pres, 0, shape);
@@ -2609,8 +2628,8 @@ fn duplicated_charts_get_their_own_parts() {
             style: None,
         }],
     );
-    assert_eq!(chart(&mut pres, COLUMN_SLIDE, shape).kind, "column");
-    assert_eq!(chart(&mut pres, COLUMN_SLIDE, copy).kind, "line");
+    assert_eq!(chart(&mut pres, COLUMN_SLIDE, shape).kind.name(), "column");
+    assert_eq!(chart(&mut pres, COLUMN_SLIDE, copy).kind.name(), "line");
     assert_integrity(&mut pres);
 }
 
@@ -2706,7 +2725,9 @@ fn chart_edits_undo_and_redo() {
     );
     editor.redo().unwrap();
     assert_eq!(
-        chart(editor.presentation_mut(), COLUMN_SLIDE, shape).kind,
+        chart(editor.presentation_mut(), COLUMN_SLIDE, shape)
+            .kind
+            .name(),
         "pie"
     );
 }
@@ -2899,7 +2920,7 @@ fn set_chart_cells_refuses_ranges_longer_than_a_chart() {
 #[test]
 fn set_chart_cells_drops_x_values_a_range_leaves_out() {
     let mut pres = corpus("charts-advanced.pptx");
-    let (i, slide, shape, scatter) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let (i, slide, shape, scatter) = find_chart(&mut pres, |c| c.kind.name() == "scatter");
     let mut ranges = scatter.data.unwrap().ranges;
     ranges.series[0].x = None;
     apply(
@@ -2916,7 +2937,7 @@ fn set_chart_cells_drops_x_values_a_range_leaves_out() {
     assert!(ranges.series[0].x.is_none(), "{ranges:?}");
     assert!(ranges.series[1].x.is_some(), "{ranges:?}");
 
-    let (_, slide, shape, bubble) = find_chart(&mut pres, |c| c.kind == "bubble");
+    let (_, slide, shape, bubble) = find_chart(&mut pres, |c| c.kind.name() == "bubble");
     let mut ranges = bubble.data.unwrap().ranges;
     ranges.series[0].sizes = None;
     let err = refused(
@@ -2935,7 +2956,7 @@ fn set_chart_cells_drops_x_values_a_range_leaves_out() {
 #[test]
 fn scatter_charts_with_a_literal_title_find_their_sheet() {
     let mut pres = corpus("charts-advanced.pptx");
-    let (i, _, shape, _) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let (i, _, shape, _) = find_chart(&mut pres, |c| c.kind.name() == "scatter");
     let part = chart_part_of(&mut pres, i, shape);
     edit_chart_xml(&mut pres, &part, |xml| {
         let mut out = String::new();
@@ -3195,7 +3216,7 @@ fn chart_edits_refuse_roles_a_series_cannot_have() {
 
     // Series of a scatter chart that share x cells write them once.
     let mut pres = corpus("charts-advanced.pptx");
-    let (i, _, shape, _) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let (i, _, shape, _) = find_chart(&mut pres, |c| c.kind.name() == "scatter");
     let part = chart_part_of(&mut pres, i, shape);
     edit_chart_xml(&mut pres, &part, |xml| {
         xml.replace("Sheet1!$A$9:$A$13", "Sheet1!$A$2:$A$6")

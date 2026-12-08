@@ -6,6 +6,7 @@ import { calendarMonthLabel } from '@app/features/calendar/utils/calendar-label'
 import { formatLocale, t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import { sheetActionClasses } from '@components/app/mobile/SheetFooter';
 import {
   WheelColumn,
   WheelPicker,
@@ -86,7 +87,8 @@ function MonthWheels(props: {
           // Let Today name itself instead of Close's default label.
           aria-label=""
           variant="secondary"
-          size="sheet"
+          size="lg"
+          class={sheetActionClasses()}
           fullWidth
           onClick={() => {
             picker.resetToToday();

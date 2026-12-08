@@ -422,9 +422,17 @@ impl DraftRepository for PgMailboxSync {
         if state.revision != checkpoint.revision || state.is_sent {
             return Ok(DeliveryStart::NotDue);
         }
-        let blocked=sqlx::query_scalar!(r#"SELECT (EXISTS(SELECT 1 FROM email_attachments_drafts WHERE draft_id=$1 AND upload_pending)
-            OR EXISTS(SELECT 1 FROM email_draft_transfers WHERE (destination_id=$1 AND state NOT IN ('ready','retained','preparing')) OR (source_id=$1 AND state<>'preparing'))) AS "blocked!""#,lease.message_id).fetch_one(&mut *tx).await.map_err(db_error)?;
-        if blocked {
+        // Every save reaches here, so a file still uploading or a transfer
+        // under way refuses only a delivery that is due; a plain save is not
+        // a delivery and must not cancel the draft.
+        let gate=sqlx::query!(r#"SELECT EXISTS(SELECT 1 FROM email_scheduled_messages WHERE message_id=$1 AND link_id=$2 AND NOT sent AND NOT processing AND send_time<=now() AND (actor_id=$3 OR actor_id IS NULL)) AS "due!",
+            (EXISTS(SELECT 1 FROM email_attachments_drafts WHERE draft_id=$1 AND upload_pending)
+            OR EXISTS(SELECT 1 FROM email_draft_transfers WHERE (destination_id=$1 AND state NOT IN ('ready','retained','preparing')) OR (source_id=$1 AND state<>'preparing'))) AS "blocked!""#,
+            lease.message_id,lease.mailbox.link_id,checkpoint.actor_id).fetch_one(&mut *tx).await.map_err(db_error)?;
+        if !gate.due {
+            return Ok(DeliveryStart::NotDue);
+        }
+        if gate.blocked {
             return Ok(DeliveryStart::Denied);
         }
         let schedule = sqlx::query!(r#"

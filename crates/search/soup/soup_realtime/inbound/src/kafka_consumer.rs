@@ -7,6 +7,8 @@
 //! recognized-but-irrelevant events are also committed. Cancellation leaves the
 //! in-flight event uncommitted; partial delivery and replay can produce duplicates.
 
+mod task_dependencies;
+
 #[cfg(test)]
 mod test;
 
@@ -28,7 +30,7 @@ use rdkafka::message::{BorrowedMessage, Message as _};
 use rootcause::prelude::{Report, ResultExt as _};
 use soup_realtime_core::{
     models::{Patch, SoupRealtimePatch},
-    ports::{PullRequestSessions, SoupRealtimeService},
+    ports::{PullRequestSessions, SoupRealtimeService, TaskDependencyNeighbors},
     service::SoupRealtimeServiceImpl,
 };
 use system_properties_core::model::SystemPropertyKey;
@@ -200,31 +202,73 @@ fn patches_from_document_event(event: &DocumentTopicEvent) -> Vec<SoupRealtimePa
 }
 
 fn patches_from_initiative_event(event: &InitiativeTopicEvent) -> Vec<SoupRealtimePatch> {
+    let mut patches = Vec::new();
     match event {
         InitiativeTopicEvent::Created(change) => {
-            vec![update(EntityType::Initiative, change.initiative_id)]
+            patches.push(update(EntityType::Initiative, change.initiative_id));
+            if let Some(folder_id) = change.folder_id {
+                push_unique_update(&mut patches, EntityType::Project, &folder_id.to_string());
+            }
+            if let Some(parent_id) = change.parent_folder_id {
+                push_unique_update(&mut patches, EntityType::Project, &parent_id.to_string());
+            }
         }
         // Removed members and unshared viewers are no longer current
         // accessors, so they are named: the initiative leaves their lists.
         // One given access back before the event is consumed hears only the
         // update.
         InitiativeTopicEvent::Updated(change) => {
-            let mut patches = vec![update(EntityType::Initiative, change.initiative_id)];
+            patches.push(update(EntityType::Initiative, change.initiative_id));
+            if let Some(folder_id) = change.folder_id {
+                push_unique_update(&mut patches, EntityType::Project, &folder_id.to_string());
+            }
+            if let Some(parent_id) = change.parent_folder_id {
+                push_unique_update(&mut patches, EntityType::Project, &parent_id.to_string());
+            }
+            if change.previous_parent_folder_id != change.parent_folder_id
+                && let Some(prev_parent_id) = change.previous_parent_folder_id
+            {
+                push_unique_update(
+                    &mut patches,
+                    EntityType::Project,
+                    &prev_parent_id.to_string(),
+                );
+            }
             if !change.lost_access.is_empty() {
                 patches.push(SoupRealtimePatch::only_for_former_accessors(
                     Patch::Deleted(entity(EntityType::Initiative, change.initiative_id)),
                     change.lost_access.clone(),
                 ));
+                if let Some(folder_id) = change.folder_id {
+                    patches.push(SoupRealtimePatch::only_for_former_accessors(
+                        Patch::Deleted(entity(EntityType::Project, folder_id)),
+                        change.lost_access.clone(),
+                    ));
+                }
             }
-            patches
         }
         InitiativeTopicEvent::AppearanceChanged { change, .. } => {
-            vec![update(EntityType::Initiative, change.initiative_id)]
+            patches.push(update(EntityType::Initiative, change.initiative_id));
+            if let Some(folder_id) = change.folder_id {
+                push_unique_update(&mut patches, EntityType::Project, &folder_id.to_string());
+            }
         }
-        InitiativeTopicEvent::Purged { initiative_id, .. } => {
-            vec![delete(EntityType::Initiative, initiative_id)]
+        InitiativeTopicEvent::Purged {
+            initiative_id,
+            folder_id,
+            parent_folder_id,
+            ..
+        } => {
+            patches.push(delete(EntityType::Initiative, initiative_id));
+            if let Some(folder_id) = folder_id {
+                push_unique_delete(&mut patches, EntityType::Project, &folder_id.to_string());
+            }
+            if let Some(parent_id) = parent_folder_id {
+                push_unique_update(&mut patches, EntityType::Project, &parent_id.to_string());
+            }
         }
     }
+    patches
 }
 
 fn patches_from_project_event(event: &ProjectTopicEvent) -> Vec<SoupRealtimePatch> {
@@ -793,7 +837,7 @@ enum EventOutcome {
 }
 
 #[tracing::instrument(
-    skip(service, sessions, event, commit),
+    skip(service, sessions, neighbors, event, commit),
     fields(
         entity_count = tracing::field::Empty,
         recipient_lookup_count = tracing::field::Empty,
@@ -804,6 +848,7 @@ enum EventOutcome {
 async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
     service: &S,
     sessions: &L,
+    neighbors: &impl TaskDependencyNeighbors,
     event: &DeclaredMacroEvent,
     commit: impl FnOnce(),
 ) -> EventOutcome {
@@ -831,6 +876,24 @@ async fn process_event<S: SoupRealtimeService, L: PullRequestSessions>(
                     "skipping linked session updates after lookup retries; publishing PR records"
                 );
             }
+        }
+    }
+    // Neighbor hydration is best effort and shares one short deadline across
+    // every batch, so an unavailable graph cannot stall the serial consumer.
+    let mut expanded = patches.clone();
+    match tokio::time::timeout(
+        Duration::from_millis(250),
+        task_dependencies::expand(neighbors, event, &mut expanded),
+    )
+    .await
+    {
+        Ok(Ok(())) => patches = expanded,
+        Ok(Err(error)) => tracing::warn!(
+            error=?error,
+            "skipping task dependency neighbors; publishing direct patches"
+        ),
+        Err(_) => {
+            tracing::warn!("task dependency neighbor deadline exceeded; publishing direct patches")
         }
     }
     let mut outcome = if patches.is_empty() {
@@ -910,11 +973,12 @@ fn commit_logged(consumer: &SoupRealtimeKafkaConsumer, message: &BorrowedMessage
 /// intentionally preferring consumer progress over delivery during persistent
 /// failures. Shutdown during processing or retry backoff leaves the event
 /// uncommitted for replay.
-#[tracing::instrument(skip(service, sessions, shutdown), fields(brokers), err)]
+#[tracing::instrument(skip(service, sessions, neighbors, shutdown), fields(brokers), err)]
 pub async fn run_entity_update_consumer(
     service: &SoupRealtimeServiceImpl,
     brokers: &str,
     sessions: &impl PullRequestSessions,
+    neighbors: &impl TaskDependencyNeighbors,
     shutdown: impl Future<Output = ()> + Send,
 ) -> Result<(), Report> {
     let consumer = KafkaEventConsumer::<SoupRealtimeConsumerGroup>::from_env(brokers)?;
@@ -970,7 +1034,7 @@ pub async fn run_entity_update_consumer(
                 tokio::select! {
                     biased;
                     _ = &mut shutdown => break,
-                    _ = process_event(service, sessions, &event, || {
+                    _ = process_event(service, sessions, neighbors, &event, || {
                         commit_logged(&consumer, kafka_message);
                     }).instrument(span) => {}
                 }

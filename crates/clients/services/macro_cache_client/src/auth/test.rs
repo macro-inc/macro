@@ -206,3 +206,156 @@ async fn a_session_past_its_original_deadline_is_not_restored() {
             .is_none()
     );
 }
+
+fn fresh_email(label: &str) -> String {
+    format!("{}@example.com", fresh_code(label))
+}
+
+#[tokio::test]
+async fn the_right_code_matches() {
+    let cache = cache();
+    let email = fresh_email("match");
+    cache
+        .set_passwordless_login_code(&email, "123456")
+        .await
+        .unwrap();
+
+    assert_eq!(
+        cache
+            .check_passwordless_login_code(&email, "123456")
+            .await
+            .unwrap(),
+        PasswordlessCodeCheck::Matches
+    );
+}
+
+#[tokio::test]
+async fn an_email_without_a_code_has_nothing_to_match() {
+    let cache = cache();
+    assert_eq!(
+        cache
+            .check_passwordless_login_code(&fresh_email("none"), "123456")
+            .await
+            .unwrap(),
+        PasswordlessCodeCheck::NoCode
+    );
+}
+
+#[tokio::test]
+async fn the_fifth_wrong_guess_deletes_the_code() {
+    let cache = cache();
+    let email = fresh_email("wrong");
+    cache
+        .set_passwordless_login_code(&email, "123456")
+        .await
+        .unwrap();
+
+    for _ in 0..MACRO_PASSWORDLESS_LOGIN_CODE_MAX_WRONG_GUESSES {
+        assert_eq!(
+            cache
+                .check_passwordless_login_code(&email, "000000")
+                .await
+                .unwrap(),
+            PasswordlessCodeCheck::Wrong
+        );
+    }
+    assert_eq!(
+        cache
+            .check_passwordless_login_code(&email, "123456")
+            .await
+            .unwrap(),
+        PasswordlessCodeCheck::NoCode
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn concurrent_wrong_guesses_still_delete_the_code_at_the_limit() {
+    let cache = cache();
+    let email = fresh_email("concurrent");
+    cache
+        .set_passwordless_login_code(&email, "123456")
+        .await
+        .unwrap();
+
+    let guesses: Vec<_> = (0..32)
+        .map(|n| {
+            let cache = cache.clone();
+            let email = email.clone();
+            tokio::spawn(async move {
+                cache
+                    .check_passwordless_login_code(&email, &format!("{n:06}"))
+                    .await
+                    .unwrap()
+            })
+        })
+        .collect();
+    let mut wrong = 0;
+    for guess in guesses {
+        if guess.await.unwrap() == PasswordlessCodeCheck::Wrong {
+            wrong += 1;
+        }
+    }
+
+    assert_eq!(wrong, MACRO_PASSWORDLESS_LOGIN_CODE_MAX_WRONG_GUESSES);
+    assert_eq!(
+        cache
+            .check_passwordless_login_code(&email, "123456")
+            .await
+            .unwrap(),
+        PasswordlessCodeCheck::NoCode
+    );
+}
+
+#[tokio::test]
+async fn a_new_code_starts_without_wrong_guesses() {
+    let cache = cache();
+    let email = fresh_email("reset");
+    cache
+        .set_passwordless_login_code(&email, "123456")
+        .await
+        .unwrap();
+    for _ in 0..MACRO_PASSWORDLESS_LOGIN_CODE_MAX_WRONG_GUESSES - 1 {
+        cache
+            .check_passwordless_login_code(&email, "000000")
+            .await
+            .unwrap();
+    }
+
+    cache
+        .set_passwordless_login_code(&email, "654321")
+        .await
+        .unwrap();
+    cache
+        .check_passwordless_login_code(&email, "000000")
+        .await
+        .unwrap();
+
+    assert_eq!(
+        cache
+            .check_passwordless_login_code(&email, "654321")
+            .await
+            .unwrap(),
+        PasswordlessCodeCheck::Matches
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn concurrent_code_attempts_each_get_their_own_count() {
+    let cache = cache();
+    let email = fresh_email("count");
+
+    let attempts: Vec<_> = (0..20)
+        .map(|_| {
+            let cache = cache.clone();
+            let email = email.clone();
+            tokio::spawn(async move { cache.count_code_attempt(&email, 60).await.unwrap() })
+        })
+        .collect();
+    let mut counts = Vec::new();
+    for attempt in attempts {
+        counts.push(attempt.await.unwrap());
+    }
+    counts.sort_unstable();
+
+    assert_eq!(counts, (1..=20).collect::<Vec<u64>>());
+}

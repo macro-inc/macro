@@ -1,12 +1,17 @@
 import { t } from '@app/lib/i18n';
-import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import { beginInteraction } from '@app/observability/flow';
 import { Dropdown, Tooltip } from '@ui';
 import { For } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
+import {
+  ComposerMenuCheck,
+  ComposerMenuContent,
+  ComposerMenuTrigger,
+} from './ComposerMenu';
 
 const VALUES = ['default', 'public', 'private'] as const;
 
-export function ComposerVisibility(props: { size?: 'sm' | 'md' } = {}) {
+export function ComposerVisibility() {
   const model = useCalendarComposer();
   const reason = () => model.options.visibilityReadOnlyReason;
   const labels = {
@@ -31,38 +36,41 @@ export function ComposerVisibility(props: { size?: 'sm' | 'md' } = {}) {
   };
   return (
     <Dropdown placement="bottom-start">
-      <Tooltip label={reason() ?? ''} disabled={!reason()}>
-        <Dropdown.Trigger
-          variant="value"
-          finish="flat"
-          size={props.size ?? 'sm'}
+      <Tooltip label={reason() ?? ''} disabled={!reason()} class="flex">
+        <ComposerMenuTrigger
+          label={t('calendar.visibility')}
           disabled={model.visibilityIsDisabled()}
-          aria-label={t('calendar.visibility')}
+          plain
         >
-          <span>{label()}</span>
-          <CaretDownIcon class="size-3" />
-        </Dropdown.Trigger>
+          {label()}
+        </ComposerMenuTrigger>
       </Tooltip>
-      <Dropdown.Content portalScope="local" class="min-w-48">
-        <Dropdown.Group>
-          <Dropdown.RadioGroup
-            value={displayedVisibility()}
-            onChange={(value) => {
-              const visibility = VALUES.find((choice) => choice === value);
-              if (visibility) model.setVisibility(visibility);
-            }}
-          >
-            <For each={VALUES}>
-              {(value) => (
-                <Dropdown.RadioItem value={value} closeOnSelect>
-                  <span class="flex-1">{labels[value]}</span>
-                  <Dropdown.ItemIndicator />
-                </Dropdown.RadioItem>
-              )}
-            </For>
-          </Dropdown.RadioGroup>
-        </Dropdown.Group>
-      </Dropdown.Content>
+      <ComposerMenuContent>
+        <Dropdown.RadioGroup
+          value={displayedVisibility()}
+          onChange={(value) => {
+            const visibility = VALUES.find((choice) => choice === value);
+            if (!visibility) return;
+            const interaction = beginInteraction(
+              'calendar.composer.visibility.select'
+            );
+            try {
+              model.setVisibility(visibility);
+            } finally {
+              interaction.end();
+            }
+          }}
+        >
+          <For each={VALUES}>
+            {(value) => (
+              <Dropdown.RadioItem value={value} closeOnSelect>
+                <span class="flex-1">{labels[value]}</span>
+                <ComposerMenuCheck />
+              </Dropdown.RadioItem>
+            )}
+          </For>
+        </Dropdown.RadioGroup>
+      </ComposerMenuContent>
     </Dropdown>
   );
 }

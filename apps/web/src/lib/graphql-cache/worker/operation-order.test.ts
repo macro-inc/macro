@@ -283,7 +283,8 @@ async function run(
  */
 function violations(
   requests: readonly CacheRequest[],
-  events: readonly EngineEvent[]
+  events: readonly EngineEvent[],
+  waitedTogether = requests.length
 ): string[] {
   const found: string[] = [];
   const placeAll = (items: readonly { kind: string; ops: string[] }[]) => {
@@ -349,6 +350,36 @@ function violations(
     const inLog = events.filter((e) => e.kind === loggedKind).length;
     if (inQueue !== inLog) found.push(`${queuedKind}: ${inQueue} -> ${inLog}`);
   }
+
+  // A read of an operation runs after a network write about it queued
+  // ahead of it, and so does one queued behind the write's barrier and
+  // teardowns of its operation when the two waited together.
+  const runsAfter = (signature: string, writeTag: number) => {
+    const written = events.findIndex(
+      (event) => event.kind === 'write' && event.tag === writeTag
+    );
+    return events.some(
+      (event, i) =>
+        i > written && event.kind === 'read' && event.signature === signature
+    );
+  };
+  requests.forEach((write, j) => {
+    if (write.kind !== 'write') return;
+    const ops = operationsOf(write);
+    requests.forEach((read, i) => {
+      if (read.kind !== 'read' || read.opId === undefined) return;
+      if (!ops.includes(read.opId)) return;
+      const between = requests.slice(Math.min(i, j) + 1, Math.max(i, j));
+      const fenced = between.some(
+        (request) =>
+          request.kind === 'current-storage-generation' ||
+          (request.kind === 'teardown' && request.opId === read.opId)
+      );
+      const waited = i > j || (j < waitedTogether && !fenced);
+      if (waited && !runsAfter(`${read.opId}|${read.query}`, write.id))
+        found.push(`read ${read.id} ran before write ${write.id}`);
+    });
+  });
 
   // Authoritative writes keep their queue order.
   const writesQueued = requests.flatMap((request) =>
@@ -539,10 +570,9 @@ describe('operation teardown order', () => {
     ]);
   });
 
-  it('lends nothing from a write that waits on the write order', async () => {
-    // The second write waits for the first write and for the teardown. It
-    // can't run first either way, so it doesn't hurry the teardown past the
-    // first write.
+  it('runs network writes after the teardowns and reads queued with them', async () => {
+    // The second write waits for the first write and for the teardown; it
+    // lends its priority to the first write, which still runs below reads.
     expect(
       await order([
         teardown(10, 'client:gone'),
@@ -563,7 +593,47 @@ describe('operation teardown order', () => {
         },
         read(13, 'client:other'),
       ])
-    ).toEqual(['write', 'teardown:client:gone', 'write', 'read:client:other']);
+    ).toEqual(['teardown:client:gone', 'read:client:other', 'write', 'write']);
+  });
+
+  it('holds a read of an operation behind a network write about it, which it pulls ahead', async () => {
+    // Queued before the write, the visible read of `client:a` moves behind
+    // it; queued after, it waits for it. Either way it lends the write its
+    // priority, above the plain read of another operation.
+    for (const visibleFirst of [true, false]) {
+      const visible = read(12, 'client:a', true);
+      const write: CacheRequest = {
+        id: 11,
+        generation: TEST_AUTHORITY_GENERATION,
+        kind: 'write',
+        query: 'query W { w }',
+        data: { tag: 11 },
+        registration: { opId: 'client:a' },
+      };
+      expect(
+        await order([
+          read(10, 'client:other'),
+          ...(visibleFirst ? [visible, write] : [write, visible]),
+        ])
+      ).toEqual(['write', 'read:client:a', 'read:client:other']);
+    }
+  });
+
+  it('keeps a read queued before a teardown of its operation ahead of a later write about it', async () => {
+    expect(
+      await order([
+        read(10, 'client:a'),
+        teardown(11, 'client:a'),
+        {
+          id: 12,
+          generation: TEST_AUTHORITY_GENERATION,
+          kind: 'write',
+          query: 'query W { w }',
+          data: { tag: 12 },
+          registration: { opId: 'client:a' },
+        },
+      ])
+    ).toEqual(['read:client:a', 'teardown:client:a', 'write']);
   });
 
   it('keeps, for random queues, every request between its operation’s teardowns and lifecycle barriers, and writes in order', async () => {
@@ -581,7 +651,7 @@ describe('operation teardown order', () => {
             later,
             arriveAfter
           );
-          expect(violations(requests, events)).toEqual([]);
+          expect(violations(requests, events, first.length)).toEqual([]);
           expect([...registered].sort()).toEqual(expectedRegistered(requests));
           const answered = responses
             .filter((response) => response.id >= 100)

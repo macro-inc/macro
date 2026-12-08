@@ -2,8 +2,7 @@
 
 The one way to store a user or third-party secret in Postgres (CS-72): AWS KMS plus
 AES-256-GCM, bound to a `Purpose`, a scheme version and an owner. Model caller:
-`crates/ai/teammates/agent_api_keys/outbound/src/kms.rs` and its `kms/test.rs`. The other
-features' hand-written ciphers move onto it one PR at a time.
+`crates/ai/teammates/agent_api_keys/outbound/src/kms.rs` and its `kms/test.rs`.
 
 ## Scope
 
@@ -36,11 +35,12 @@ features' hand-written ciphers move onto it one PR at a time.
   its rows stop decrypting. A new layout is a new `SchemeVersion` plus a
   re-encryption migration.
 - `EncryptionContext::unmigrated` is only for Microsoft refresh tokens, Codex
-  connections and team_agents browser proxies, whose rows predate the standard
-  layout.
+  connections, team_agents browser proxies and IMAP credentials, whose rows
+  predate the standard layout.
 - `open` refuses a row whose version differs from the context's before calling KMS.
 - Decrypt uses the row's `kms_key_id` (`writer`/`reader`) or only the configured
   key (`pinned`, WhatsApp); keep each caller's choice.
-- `KmsError` is opaque on purpose; never log the AWS error detail.
+- `KmsError` exposes retryability and explicit ciphertext rejection. Never log
+  the AWS error detail.
 
 Rules: `.agents/rules/rust/security.md` (CS-72).

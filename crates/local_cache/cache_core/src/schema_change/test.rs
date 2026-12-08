@@ -289,7 +289,35 @@ fn an_overlay_fits_when_it_normalizes_without_a_changed_type() {
     assert!(!overlay_fits(&new, &BTreeSet::new(), &archive, &archived));
 
     let mut retired = archived;
+    retired.task_dependency_recipe = Some(crate::task_dependency::TaskDependencyRecipe {
+        task_id: "task".to_string(),
+        change: crate::task_dependency::TaskDependencyChange::DependsOn {
+            target_ids: vec!["blocker".to_string()],
+        },
+    });
+    retired
+        .revalidations
+        .push(crate::link_patch::QueryRevalidation {
+            query: "query($id: ID!) { thread { id subject } }".to_string(),
+            operation_name: None,
+            variables_json: r#"{"id":"local"}"#.to_string(),
+            only_on_link_failure: false,
+        });
+    retired
+        .identity_bindings
+        .push(crate::identity::IdentityBinding {
+            local_key: crate::value::EntityKey::entity("Thread", &["local"]),
+            delete_record: false,
+            response_path: vec!["rename".to_string()],
+            reference_fields: vec![],
+            revalidation_variables: vec!["id".to_string()],
+        });
+    let recovery = retired.revalidations.clone();
+    let bindings = retired.identity_bindings.clone();
     retire_overlay(&mut retired);
+    assert!(retired.task_dependency_recipe.is_none());
+    assert_eq!(retired.revalidations, recovery);
+    assert_eq!(retired.identity_bindings, bindings);
     assert!(is_retired(&retired));
     assert!(overlay_fits(&new, &changed, &archive, &retired));
 }

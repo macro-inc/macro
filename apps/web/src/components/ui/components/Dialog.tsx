@@ -56,6 +56,12 @@ export type DialogProps = {
   /** Desktop opening animation; mobile drawers own their transitions. */
   animate?: boolean;
   /**
+   * A portaled child surface (such as a stacked `PickerSheet` on touch
+   * tablets) that belongs to this dialog. While mounted, interactions inside it
+   * do not dismiss the dialog and the dialog pauses its modal focus/aria lock.
+   */
+  additionalContentRef?: () => HTMLElement | undefined;
+  /**
    * Stay open when the app navigates (touch closes dialogs on navigation).
    * Only for a dialog whose dismissal records a choice the user didn't make.
    */
@@ -199,8 +205,25 @@ function DesktopDialog(props: DialogProps) {
     }
   });
 
+  const hasNestedSurface = () => Boolean(props.additionalContentRef?.());
+  const handleInteractOutside = (
+    event: CustomEvent<{ originalEvent: Event }>
+  ) => {
+    const target = event.detail.originalEvent.target;
+    if (
+      target instanceof Node &&
+      props.additionalContentRef?.()?.contains(target)
+    ) {
+      event.preventDefault();
+    }
+  };
+
   return (
-    <KobalteDialog onOpenChange={props.onOpenChange} open={props.open} modal>
+    <KobalteDialog
+      onOpenChange={props.onOpenChange}
+      open={props.open}
+      modal={!hasNestedSurface()}
+    >
       <KobalteDialog.Portal>
         <KobalteDialog.Overlay
           class={cn(
@@ -245,6 +268,7 @@ function DesktopDialog(props: DialogProps) {
             )}
             onCloseAutoFocus={props.onCloseAutoFocus}
             onEscapeKeyDown={props.onEscapeKeyDown}
+            onInteractOutside={handleInteractOutside}
             onOpenAutoFocus={props.onOpenAutoFocus}
           >
             {props.children}

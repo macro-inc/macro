@@ -29,7 +29,7 @@ use teammate_guest_protocol::command::{
     ClipboardOutcome, HomeOutcome, ScreenCommand, ScreenOutcome,
 };
 
-pub(crate) use home_manager::{HomeManagerUnit, SystemctlHomeManager};
+pub(crate) use home_manager::{HomeManagerUnit, SystemctlHomeManager, status as home_status};
 
 /// What `_agent.nix` gives the daemon (`--agent-home`).
 #[derive(Debug, Clone, Deserialize)]
@@ -154,7 +154,9 @@ fn open_directory(path: &Path) -> std::io::Result<OwnedFd> {
 }
 
 /// At most `max` bytes of `name` in `directory`: `None` when it is missing,
-/// or not a regular file (a symlink, a FIFO).
+/// or not a regular file (a symlink, a FIFO), which is refused unread.
+/// `O_NONBLOCK` opens a FIFO without waiting for a writer, so a planted one
+/// never blocks the read.
 fn read_small(directory: &OwnedFd, name: &str, max: u64) -> std::io::Result<Option<Vec<u8>>> {
     let file = match rustix::fs::openat(
         directory,
@@ -163,10 +165,15 @@ fn read_small(directory: &OwnedFd, name: &str, max: u64) -> std::io::Result<Opti
         Mode::empty(),
     ) {
         Ok(file) => file,
-        Err(rustix::io::Errno::NOENT | rustix::io::Errno::LOOP) => return Ok(None),
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(rustix::io::Errno::LOOP) => {
+            tracing::warn!("a symlink in the agent's home was refused");
+            return Ok(None);
+        }
         Err(error) => return Err(error.into()),
     };
     if FileType::from_raw_mode(rustix::fs::fstat(&file)?.st_mode) != FileType::RegularFile {
+        tracing::warn!("a file in the agent's home that is not a regular file was refused");
         return Ok(None);
     }
     let mut contents = Vec::new();

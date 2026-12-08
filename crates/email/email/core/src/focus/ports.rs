@@ -9,8 +9,8 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::models::{
-    DueDateInput, FocusInbox, FocusInboxOwner, FocusMail, FocusRecord, StaleThread, ThreadDates,
-    ThreadFocus,
+    DueDateInput, FocusCheck, FocusInbox, FocusInboxOwner, FocusInboxProgress, FocusMail,
+    FocusRecord, StalePage, StaleQuery, StaleThread, ThreadDates, ThreadFocus,
 };
 
 /// Focus storage and the thread reads classification needs.
@@ -33,27 +33,78 @@ pub trait FocusStore: Send + Sync + 'static {
     /// already stored. Returns whether it was stored.
     fn save(&self, record: &FocusRecord) -> impl Future<Output = Result<bool, Report>> + Send;
 
-    /// Threads of inbox `link_id` that may belong in Focus with mail since
-    /// `since` and no classification of their latest message under the current
-    /// rule, newest first. `after` is the last thread of the previous page.
-    ///
-    /// With `mail_since`, the read leaves out threads whose latest mail in and
-    /// out is older than `mail_since`, except signal threads: a caller that
-    /// read the whole window lately has seen them, and their mail is the same.
+    /// One page of the inbox's threads in `query`'s phase and window, after
+    /// its cursor, each checked against its stored classification and its
+    /// last check. Threads whose mail can't put them in Focus are recorded as
+    /// checked by the same read; the rest of the stale ones are returned for
+    /// the service to check. Each page stands alone: a page that fails leaves
+    /// the pages before it done. A recorded check hides its thread until the
+    /// thread's mail, signal or inbox state changes, the rule version is
+    /// bumped, or the check expires, so a non-mail path into Focus must expire
+    /// the thread's check (`email_thread_focus_checks`).
     fn stale_threads(
         &self,
+        query: &StaleQuery,
+    ) -> impl Future<Output = Result<StalePage, Report>> + Send;
+
+    /// Record that a thread was checked at its latest mail without storing a
+    /// classification, unless its check was written or made due after the
+    /// thread was read (`check.read_at`): an owner's write since then wins.
+    fn record_check(&self, check: &FocusCheck) -> impl Future<Output = Result<(), Report>> + Send;
+
+    /// Make due the checks that ruled out threads of inbox `link_id` with mail
+    /// from `senders` (lowercased addresses), checked at mail since `since`,
+    /// so stale reads take them again: the owner just wrote to them, which can
+    /// make them recent contacts. Returns those threads, latest mail first. Reads a
+    /// bounded number of each sender's messages, in no order: a sender with
+    /// more is bulk mail, which a note from the owner doesn't put in Focus.
+    /// Only checks that exist are made due: a stale read that began before the
+    /// owner's mail was stored and records its first check of a thread after
+    /// this ran leaves that check until it expires.
+    fn recheck_senders(
+        &self,
         link_id: Uuid,
+        senders: &[String],
         since: DateTime<Utc>,
-        mail_since: Option<DateTime<Utc>>,
-        after: Option<StaleThread>,
-        limit: i64,
     ) -> impl Future<Output = Result<Vec<StaleThread>, Report>> + Send;
 
-    /// Inboxes holding a Focus thread, with their owners and the users they are
-    /// linked to: inboxes classified before, which may still be in the rollout.
-    fn inboxes_with_focus(
+    /// Every inbox the worker has started to fill, with its owner, the users it
+    /// is linked to and how far the worker got.
+    fn inbox_progress(
         &self,
-    ) -> impl Future<Output = Result<Vec<FocusInboxOwner>, Report>> + Send;
+    ) -> impl Future<Output = Result<Vec<FocusInboxProgress>, Report>> + Send;
+
+    /// Record that the backfill filled the top of inbox `link_id`'s Focus tab
+    /// at `at`.
+    fn inbox_top_filled(
+        &self,
+        link_id: Uuid,
+        at: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
+
+    /// Record that the backfill read inbox `link_id`'s whole window, starting
+    /// at `at`, counting it as read in full at `full_read_at`, or due for a
+    /// full read when `None`.
+    fn inbox_filled(
+        &self,
+        link_id: Uuid,
+        at: DateTime<Utc>,
+        full_read_at: Option<DateTime<Utc>>,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
+
+    /// Record that a sweep's read of filled inbox `link_id`, begun at
+    /// `read_at`, got through; `full_read_at` when it read every stale thread.
+    /// Does nothing for an inbox the worker has forgotten.
+    fn inbox_read(
+        &self,
+        link_id: Uuid,
+        read_at: DateTime<Utc>,
+        full_read_at: Option<DateTime<Utc>>,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
+
+    /// Forget what the worker did for `link_ids`, inboxes that left the
+    /// rollout: one that joins again is filled again.
+    fn forget_inboxes(&self, link_ids: &[Uuid]) -> impl Future<Output = Result<(), Report>> + Send;
 
     /// Every inbox whose mail is syncing, with its owner and the users it is
     /// linked to: where a person who joins the rollout is found before any mail

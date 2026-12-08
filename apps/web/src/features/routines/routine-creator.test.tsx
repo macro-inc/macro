@@ -1044,9 +1044,7 @@ describe('new routine', () => {
     openNewRoutine();
     expect(screen.queryByRole('button', { name: 'Create routine' })).toBeNull();
     fireEvent.click(
-      await screen.findByRole('button', {
-        name: 'Start a routine from Morning brief',
-      })
+      await screen.findByRole('button', { name: 'Use template Sort my inbox' })
     );
     expect(host.started).toHaveBeenCalledOnce();
     expect(host.create).not.toHaveBeenCalled();
@@ -1055,16 +1053,13 @@ describe('new routine', () => {
     expect(
       screen.getByRole<HTMLInputElement>('textbox', { name: 'Routine name' })
         .value
-    ).toBe('Morning brief');
-    expect(
-      screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Instructions' })
-        .value
-    ).toMatch(/Summarize my day/);
+    ).toBe('Sort my inbox');
+    expect(loadRoutineComposerDraft()?.steps).toMatchObject([{ kind: 'code' }]);
     expect(
       screen.getByRole<HTMLTextAreaElement>('textbox', {
         name: 'Routine description',
       }).value
-    ).toBe('Weekdays at 9, sum up my day');
+    ).toBe('AI labels new email by topic');
   });
 
   it('offers no templates while Macro’s templates are flagged off', async () => {
@@ -1074,7 +1069,7 @@ describe('new routine', () => {
     expect(screen.queryByRole('region', { name: 'Templates' })).toBeNull();
     expect(
       screen.queryByRole('button', {
-        name: 'Start a routine from Morning brief',
+        name: /^Use template /,
       })
     ).toBeNull();
   });

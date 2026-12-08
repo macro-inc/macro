@@ -334,6 +334,7 @@ impl RoutineCredentials for SignedTokens {
                 routine_id: Some(routine_id),
                 routine_run: None,
                 agent_scope: scope.map(|scope| scope.as_str().to_owned()),
+                artifact_id: None,
             },
         )
     }
@@ -1340,6 +1341,7 @@ fn an_area_reads_its_index_guidance_and_declarations_without_imports() {
             "src/entities/task-templates/task-template.d.ts",
             "src/entities/tasks/task.d.ts",
             "src/entities/time/errors.d.ts",
+            "src/entities/time/planned-session.d.ts",
             "src/entities/time/report.d.ts",
             "src/entities/time/task-time.d.ts",
             "src/entities/time/time-entry.d.ts",

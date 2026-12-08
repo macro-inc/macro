@@ -51,19 +51,25 @@ test("every case of the crate's corpus masks as written", async () => {
   );
   for (const fixture of corpus) {
     const text = fixture.text.join('');
-    const masked = maskSecrets(text, {
+    const options = {
       label: fixture.label,
       known: (fixture.known ?? []).map(({ name, value }) => ({
         name,
         value: value.join(''),
       })),
-    });
+    };
+    const masked = maskSecrets(text, options);
     expect([fixture.name, masked]).toEqual([
       fixture.name,
       {
         value: fixture.expected?.join('') ?? text,
         count: fixture.count ?? 0,
       },
+    ]);
+    // Masked again, nothing more is.
+    expect([fixture.name, maskSecrets(masked.value, options)]).toEqual([
+      fixture.name,
+      { value: masked.value, count: 0 },
     ]);
   }
 });

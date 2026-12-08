@@ -122,7 +122,9 @@ async fn a_system_disk_is_cloned_beside_the_others_and_leftovers_go() {
     let request = firecracker_host_api::CreateComputer {
         control_plane_id: firecracker_host_api::ControlPlaneId::try_new("dev").unwrap(),
         generation: firecracker_host_api::EnrollmentGeneration::new(1),
-        pairing_id: firecracker_host_api::PairingId::new_from_uuid(uuid::Uuid::from_u128(9)),
+        pairing_id: Some(firecracker_host_api::PairingId::new_from_uuid(
+            uuid::Uuid::from_u128(9),
+        )),
         image: GuestImage::try_new("macro-box/old").unwrap(),
         role: firecracker_host_api::ComputerRole::Person,
         resources: ComputerResources {
@@ -176,4 +178,41 @@ async fn a_system_disk_is_cloned_beside_the_others_and_leftovers_go() {
         .collect();
     left.sort();
     assert_eq!(left, ["home.ext4", "rootfs.5.ext4", "rootfs.ext4"]);
+}
+
+#[tokio::test]
+async fn an_xfs_golden_is_deleted_whole_and_an_absent_one_is_fine() {
+    use firecracker_host_api::{GoldenKey, GuestImage};
+
+    use super::{Containers, FileDisks};
+    use crate::domain::ports::{Disks, GoldenDeletion};
+    use crate::outbound::layout::Layout;
+
+    let directory = tempfile::tempdir().unwrap();
+    let layout = Layout::new(
+        directory.path().join("durable"),
+        directory.path().join("images"),
+    );
+    let key = GoldenKey {
+        image: GuestImage::try_new("macro-box/old").unwrap(),
+        vcpus: 2,
+        memory_mib: 2048,
+    };
+    let golden = layout.golden(&key);
+    std::fs::create_dir_all(&golden).unwrap();
+    for name in ["rootfs.ext4", "vmstate", "mem", "ready.json"] {
+        std::fs::write(golden.join(name), b"golden").unwrap();
+    }
+    let disks = FileDisks::new(layout, Containers::Xfs, 1);
+
+    assert_eq!(disks.golden_clones(&key).await.unwrap(), 0);
+    assert_eq!(
+        disks.delete_golden(&key).await.unwrap(),
+        GoldenDeletion::Deleted
+    );
+    assert!(!golden.exists());
+    assert_eq!(
+        disks.delete_golden(&key).await.unwrap(),
+        GoldenDeletion::Deleted
+    );
 }

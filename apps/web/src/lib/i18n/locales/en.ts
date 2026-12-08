@@ -1,4 +1,5 @@
 import accountManager from './en/account-manager';
+import agentAssignee from './en/agent-assignee';
 import agentAutoArchive from './en/agent-auto-archive';
 import agentCards from './en/agent-cards';
 import agentControls from './en/agent-controls';
@@ -24,6 +25,8 @@ import commandMenu from './en/command-menu';
 import commands from './en/commands';
 import common from './en/common';
 import computers from './en/computers';
+import connectorCallback from './en/connector-callback';
+import connectorRemoval from './en/connector-removal';
 import create from './en/create';
 import crm from './en/crm';
 import crmRecord from './en/crm-record';
@@ -31,6 +34,7 @@ import databaseAnswers from './en/database-answers';
 import dictation from './en/dictation';
 import documentLoading from './en/document-loading';
 import drive from './en/drive';
+import emailAccounts from './en/email-accounts';
 import emailConnect from './en/email-connect';
 import emailEmpty from './en/email-empty';
 import emailThread from './en/email-thread';
@@ -67,6 +71,7 @@ import settingsIntegrations from './en/settings-integrations';
 import settingsLanguage from './en/settings-language';
 import settingsNativeApp from './en/settings-native-app';
 import settingsNav from './en/settings-nav';
+import settingsTasks from './en/settings-tasks';
 import splitMenu from './en/split-menu';
 import subRoutines from './en/sub-routines';
 import suggestions from './en/suggestions';
@@ -88,6 +93,7 @@ import viewMenus from './en/view-menus';
  */
 export default {
   agentCreator,
+  agentAssignee,
   agentAutoArchive,
   agentNotificationSettings,
   agentCards,
@@ -102,6 +108,8 @@ export default {
   accountManager,
   agentSetup,
   githubConnect,
+  connectorCallback,
+  connectorRemoval,
   agentWork,
   calendar,
   calendarPrompt,
@@ -121,6 +129,7 @@ export default {
   dictation,
   documentLoading,
   drive,
+  emailAccounts,
   emailConnect,
   emailEmpty,
   emailThread,
@@ -157,6 +166,7 @@ export default {
   settingsNativeApp,
   settingsDownloads,
   settingsNav,
+  settingsTasks,
   splitMenu,
   subRoutines,
   tabs,

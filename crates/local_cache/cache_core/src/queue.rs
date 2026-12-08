@@ -92,6 +92,9 @@ const OPTIMISTIC_SOURCE_ENVELOPE_PREFIX: &str = "@macro-cache/optimistic-source:
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OptimisticSource {
+    /// Authored task relationship assignment, replayed without snapshots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task_dependency_recipe: Option<crate::task_dependency::TaskDependencyRecipe>,
     /// Client recovery context, such as the local draft revision being saved.
     /// Stored with the mutation for replay; never included in server requests.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -119,6 +122,8 @@ pub struct OptimisticSource {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct OptimisticSourceEnvelope {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    task_dependency_recipe: Option<crate::task_dependency::TaskDependencyRecipe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client_metadata: Option<Json>,
     #[serde(default)]
@@ -149,6 +154,7 @@ struct OptimisticSourceEnvelopeV2 {
 pub fn encode_optimistic_source(source: &OptimisticSource) -> String {
     let envelope = canonical_json(
         &serde_json::to_value(OptimisticSourceEnvelope {
+            task_dependency_recipe: source.task_dependency_recipe.clone(),
             client_metadata: source.client_metadata.clone(),
             identity_bindings: source.identity_bindings.clone(),
             version: OPTIMISTIC_SOURCE_VERSION,
@@ -163,11 +169,84 @@ pub fn encode_optimistic_source(source: &OptimisticSource) -> String {
     format!("{OPTIMISTIC_SOURCE_ENVELOPE_PREFIX}{envelope}")
 }
 
+/// What an application keeps of a queued mutation's overlay before its copied
+/// content goes: authored recovery metadata only, given the mutation's
+/// operation name. It must not copy response content into that metadata.
+pub type KeepAuthored = fn(&mut OptimisticSource, Option<&str>);
+
+/// `stored`, a queued mutation's optimistic source, with its copied response,
+/// link recipes, projections and uncertain calendar keys gone. Its identity
+/// bindings, revalidations and client metadata stay, after `keep` ran.
+/// Malformed copied fields do not discard readable identity or authored
+/// metadata. An unreadable source becomes empty; its mutation is still sent.
+pub fn retire_stored_overlay(stored: &str, operation: Option<&str>, keep: KeepAuthored) -> String {
+    let mut source =
+        decode_optimistic_source(stored).unwrap_or_else(|_| recover_authored_overlay(stored));
+    keep(&mut source, operation);
+    crate::schema_change::retire_overlay(&mut source);
+    source.uncertain_calendar_event_keys.clear();
+    encode_optimistic_source(&source)
+}
+
+/// Recover known envelope fields independently: a malformed copied recipe
+/// must not erase the bindings needed to settle a create or its draft context.
+fn recover_authored_overlay(stored: &str) -> OptimisticSource {
+    let envelope = stored
+        .strip_prefix(OPTIMISTIC_SOURCE_ENVELOPE_PREFIX)
+        .and_then(|text| serde_json::from_str::<Json>(text).ok())
+        .filter(|value| {
+            value
+                .get("version")
+                .and_then(Json::as_u64)
+                .is_some_and(|version| {
+                    version == 2 || version == u64::from(OPTIMISTIC_SOURCE_VERSION)
+                })
+        })
+        .unwrap_or(Json::Null);
+    let current = if envelope.get("version").and_then(Json::as_u64)
+        == Some(u64::from(OPTIMISTIC_SOURCE_VERSION))
+    {
+        &envelope
+    } else {
+        &Json::Null
+    };
+    OptimisticSource {
+        task_dependency_recipe: None,
+        client_metadata: current
+            .get("clientMetadata")
+            .filter(|value| !value.is_null())
+            .cloned(),
+        identity_bindings: current
+            .get("identityBindings")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|binding| serde_json::from_value(binding.clone()).ok())
+            .collect(),
+        // Only `keep` may extract authored recovery fields before retirement.
+        mutation_data: envelope
+            .get("mutationData")
+            .cloned()
+            .unwrap_or_else(|| Json::Object(Default::default())),
+        link_patches: Vec::new(),
+        revalidations: envelope
+            .get("revalidations")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|revalidation| serde_json::from_value(revalidation.clone()).ok())
+            .collect(),
+        projection_mutations: Vec::new(),
+        uncertain_calendar_event_keys: Vec::new(),
+    }
+}
+
 /// Decodes a versioned optimistic source, treating legacy raw JSON as the
 /// optimistic mutation response with no relation recipes.
 pub fn decode_optimistic_source(value: &str) -> Result<OptimisticSource, String> {
     let Some(envelope) = value.strip_prefix(OPTIMISTIC_SOURCE_ENVELOPE_PREFIX) else {
         return Ok(OptimisticSource {
+            task_dependency_recipe: None,
             client_metadata: None,
             identity_bindings: Vec::new(),
             mutation_data: serde_json::from_str(value).map_err(|error| error.to_string())?,
@@ -188,6 +267,7 @@ pub fn decode_optimistic_source(value: &str) -> Result<OptimisticSource, String>
                 serde_json::from_value(value).map_err(|error| error.to_string())?;
             debug_assert_eq!(envelope.version, 2);
             Ok(OptimisticSource {
+                task_dependency_recipe: None,
                 client_metadata: None,
                 identity_bindings: Vec::new(),
                 mutation_data: envelope.mutation_data,
@@ -201,6 +281,7 @@ pub fn decode_optimistic_source(value: &str) -> Result<OptimisticSource, String>
             let envelope: OptimisticSourceEnvelope =
                 serde_json::from_value(value).map_err(|error| error.to_string())?;
             Ok(OptimisticSource {
+                task_dependency_recipe: envelope.task_dependency_recipe,
                 client_metadata: envelope.client_metadata,
                 identity_bindings: envelope.identity_bindings,
                 mutation_data: envelope.mutation_data,

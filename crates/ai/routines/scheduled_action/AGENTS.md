@@ -21,8 +21,8 @@ before treating a gap as unintentional. Layers: [`core`](core/AGENTS.md), [`inbo
 - `EventReference` rejects unknown keys, and one unreadable row fails a whole
   page of pending runs on an older replica. Write a new key only when set, and
   flag a new event name on only once every replica knows it.
-- An event stamped with a `routine_id`, or a label event marked `automated`,
-  never starts a routine (`IncomingEvent::normalize`), so routines can't loop.
+- Loop guards (`event_runs/admission.rs`): a routine's or its owner's agent's
+  writes never start it; automated events are capped (`AutomatedRunBudget`).
 - Only a person makes a routine write as its owner
   (`dangerously_operate_as_user`): programs get `OwnerIdentityNeedsPerson`, and
   model rewrites never touch such code.

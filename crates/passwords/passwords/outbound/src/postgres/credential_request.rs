@@ -1,13 +1,11 @@
 //! Credential request persistence. A request, its settlement and its outbox
 //! events commit together; values never cross this adapter.
-use super::*;
+use super::{agent::state_of, *};
 use agent_wake::WakeId;
 use chrono::{DateTime, Utc};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use passwords_core::agent::{
-    credential_request::{
-        CredentialNeed, CredentialRequestStatus, Settlement, StoredCredentialRequest,
-    },
+    credential_request::{CredentialRequestStatus, Settlement, StoredCredentialRequest},
     ports::{
         CardSettlement, CredentialRequestEvent, CredentialRequestEventKind,
         CredentialRequestOpened, CredentialRequestRepository, NewCredentialRequest,
@@ -49,7 +47,7 @@ impl Row {
             team: TeamId(self.team_id),
             agent: user(self.agent_user_id)?,
             channel: self.channel_id,
-            need: CredentialNeed::parse(&self.need).ok_or(Error::Unavailable)?,
+            need: state_of("password_agent_credential_requests.need", &self.need)?,
             host: self.host,
             purpose: self.purpose,
             addressed_to: self
@@ -57,7 +55,7 @@ impl Row {
                 .into_iter()
                 .map(user)
                 .collect::<Result<_, _>>()?,
-            status: CredentialRequestStatus::parse(&self.status).ok_or(Error::Unavailable)?,
+            status: state_of("password_agent_credential_requests.status", &self.status)?,
             item: self.item_id.map(ItemId),
             access_request: self.access_request_id,
             answered_by: self.answered_by.map(user).transpose()?,
@@ -139,10 +137,7 @@ async fn enqueue(
     request: Uuid,
     kind: CredentialRequestEventKind,
 ) -> Result<(), Error> {
-    let kind = match kind {
-        CredentialRequestEventKind::Created => "created",
-        CredentialRequestEventKind::Answered => "answered",
-    };
+    let kind: &str = kind.into();
     sqlx::query!(
         "INSERT INTO password_agent_credential_request_events(id,request_id,kind,traceparent) VALUES($1,$2,$3,$4)",
         Uuid::now_v7(),
@@ -311,11 +306,10 @@ impl CredentialRequestRepository for PgRepository {
         for stored in rows {
             let event_id = stored.event_id;
             let traceparent = stored.traceparent;
-            let kind = match stored.kind.as_str() {
-                "created" => Some(CredentialRequestEventKind::Created),
-                "answered" => Some(CredentialRequestEventKind::Answered),
-                _ => None,
-            };
+            let kind: Result<CredentialRequestEventKind, _> = state_of(
+                "password_agent_credential_request_events.kind",
+                &stored.kind,
+            );
             let request = Row {
                 id: stored.id,
                 team_id: stored.team_id,
@@ -336,7 +330,7 @@ impl CredentialRequestRepository for PgRepository {
             }
             .decode();
             match (kind, request) {
-                (Some(kind), Ok(request)) => events.push(CredentialRequestEvent {
+                (Ok(kind), Ok(request)) => events.push(CredentialRequestEvent {
                     id: event_id,
                     kind,
                     request,

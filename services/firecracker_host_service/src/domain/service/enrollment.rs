@@ -4,9 +4,7 @@ use std::time::Instant;
 
 use firecracker_host_api::{Computer, ComputerId, PowerState, SetEnrollment};
 
-use super::{
-    ENROLL_COMMAND, GuestCommand, GuestFailure, HostError, HostProbe, HostService, internal,
-};
+use super::{GuestCommand, GuestFailure, HostError, HostProbe, HostService, internal};
 use crate::domain::metrics::Operation;
 use crate::domain::ports::{Disks, Goldens, Machines, Store};
 
@@ -51,7 +49,8 @@ impl<S: Store, D: Disks, G: Goldens, M: Machines, P: HostProbe> HostService<S, D
                 .await
                 .map_err(internal)?;
             if record.state == PowerState::Running {
-                let code = self.run_as_root(record, process, &ENROLL_COMMAND).await?;
+                let command = super::enroll_command(record.role);
+                let code = self.run_as_root(record, process, command).await?;
                 if code != 0 {
                     return Err(HostError::GuestUnreachable(GuestFailure::CommandFailed {
                         command: GuestCommand::Enrollment,

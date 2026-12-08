@@ -64,10 +64,12 @@ for commit in "${commits[@]}"; do
 done
 
 # Compare refs on either side of the directory rename using each side's layout.
+crates=crates/local_cache
 cache_core=cache_core
 cache_turso=cache_turso
 fuzzer=cache_diff_fuzz
-if [ ! -d "$tree/crates/clients/$cache_core" ]; then
+if [ ! -d "$tree/$crates/$cache_core" ]; then
+  crates=crates/client
   cache_core=cache-core
   cache_turso=cache-turso
   fuzzer=cache-diff-fuzz
@@ -94,7 +96,7 @@ fi
 # (`fault_after`), one by the next `get_batch` of at least one key. Either fails as a database
 # error does, the write rolled back. The same patch on every side.
 if [ "${STORAGE_FAULTS:-0}" = 1 ]; then
-  storage=$tree/crates/clients/$cache_turso/src/storage.rs
+  storage=$tree/$crates/$cache_turso/src/storage.rs
   for patch in \
     's/(    fn fault_after\(&self, site: TestFaultSite, index: usize\) -> Result<\(\), TursoStorageError> \{\n)/$1        if matches!(site, TestFaultSite::Put)\n            && crate::FUZZ_FAIL_NEXT_PUT.swap(false, std::sync::atomic::Ordering::SeqCst)\n        {\n            return Err(TursoStorageError::Database);\n        }\n/' \
     's/(    async fn get_batch\(&self, keys: &\[EntityKey<._>\]\) -> Result<Vec<Option<Record>>, Self::Error> \{\n        self\.require_healthy\(\)\?;\n)/$1        if !keys.is_empty()\n            && crate::FUZZ_FAIL_NEXT_READ.swap(false, std::sync::atomic::Ordering::SeqCst)\n        {\n            return Err(TursoStorageError::Database);\n        }\n/'; do
@@ -105,16 +107,16 @@ if [ "${STORAGE_FAULTS:-0}" = 1 ]; then
       exit 1
     fi
   done
-  printf '\n/// Set by the differential fuzzer: the next record write fails.\n#[doc(hidden)]\npub static FUZZ_FAIL_NEXT_PUT: std::sync::atomic::AtomicBool =\n    std::sync::atomic::AtomicBool::new(false);\n/// Set by the differential fuzzer: the next batch of record reads fails.\n#[doc(hidden)]\npub static FUZZ_FAIL_NEXT_READ: std::sync::atomic::AtomicBool =\n    std::sync::atomic::AtomicBool::new(false);\n' >> "$tree/crates/clients/$cache_turso/src/lib.rs"
+  printf '\n/// Set by the differential fuzzer: the next record write fails.\n#[doc(hidden)]\npub static FUZZ_FAIL_NEXT_PUT: std::sync::atomic::AtomicBool =\n    std::sync::atomic::AtomicBool::new(false);\n/// Set by the differential fuzzer: the next batch of record reads fails.\n#[doc(hidden)]\npub static FUZZ_FAIL_NEXT_READ: std::sync::atomic::AtomicBool =\n    std::sync::atomic::AtomicBool::new(false);\n' >> "$tree/$crates/$cache_turso/src/lib.rs"
 fi
 
 # The fuzzer itself is the same on every side: this checkout's copy, hashed as copied.
-rm -rf "${tree:?}/crates/clients/$fuzzer"
-cp -r "$crate" "$tree/crates/clients/$fuzzer"
-fuzzer_hash=$(cd "$tree/crates/clients/$fuzzer" \
+rm -rf "${tree:?}/$crates/$fuzzer"
+cp -r "$crate" "$tree/$crates/$fuzzer"
+fuzzer_hash=$(cd "$tree/$crates/$fuzzer" \
   && find . -type f -not -path './target/*' | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-16)
-if ! grep -Fq "\"crates/clients/$fuzzer\"" "$tree/Cargo.toml"; then
-  sed -i "/^  \"crates\/clients\/$cache_core\",\$/a\  \"crates/clients/$fuzzer\"," "$tree/Cargo.toml"
+if ! grep -Fq "\"$crates/$fuzzer\"" "$tree/Cargo.toml"; then
+  sed -i "\#^  \"$crates/$cache_core\",\$#a\  \"$crates/$fuzzer\"," "$tree/Cargo.toml"
 fi
 
 # Sides that share a target take turns, so one never copies another's binary. `-o` keeps

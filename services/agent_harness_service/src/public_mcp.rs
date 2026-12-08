@@ -296,9 +296,10 @@ pub struct EventFilterModels {
 }
 
 /// MCP Events: filters compiled on the router's fast model, subscriptions
-/// and event streams through the document storage service, and signing
-/// secrets encrypted with the MCP OAuth KMS key, which the document storage
-/// service may decrypt, after a per-user subscribe allowance kept in Redis.
+/// through the document storage service, event streams through the event
+/// stream service, and signing secrets encrypted with the MCP OAuth KMS key,
+/// which the document storage service may decrypt, after a per-user
+/// subscribe allowance kept in Redis.
 /// Offered to the users `enable-mcp-events` is on for; a local stack offers
 /// them unless PostHog sets the flag, as the document storage service does.
 fn build_events(
@@ -321,6 +322,7 @@ fn build_events(
     };
     let dss = Arc::new(events::DssEvents::new(
         url::Url::parse(service_urls::DocumentStorageServiceUrl::new()?.as_ref())?,
+        url::Url::parse(service_urls::EventStreamServiceUrl::new()?.as_ref())?,
         config.document_storage_service_auth_key.clone(),
     )?);
     Ok(events::McpEvents::new(

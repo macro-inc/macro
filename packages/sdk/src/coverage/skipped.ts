@@ -51,11 +51,6 @@ export const agentHarnessExcluded = [
   'completeClaudeSignIn', // Computer account credentials are managed in the app.
   'getClaudeMode', // Computer account credentials are managed in the app.
   'startClaudeSignIn', // Computer account credentials are managed in the app.
-  // An agent teammate's computer keeps its browser network: it reads it,
-  // renews its residential proxy lease and reports a failing proxy.
-  'getOwnTeamAgentBrowserNetwork',
-  'renewOwnTeamAgentBrowserProxy',
-  'reportOwnTeamAgentBrowserProxyFailed',
 ] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
 export const agentHarnessBacklog = [
@@ -215,6 +210,7 @@ export const cognitionExcluded = [
   'addConnectorServer',
   'browseConnectorCatalog',
   'completeConnectorConnect',
+  'finishConnectorCallback',
   'connectorOauthCallback',
   'connectorOauthClientMetadata',
   'listConnectors',
@@ -334,7 +330,10 @@ export const notificationBacklog =
   [] as const satisfies readonly (keyof NotificationSdk)[];
 
 export const propertiesExcluded = [
+  // Task completion policy controls belong to the app's Settings page.
+  'getTaskSettings',
   'mergeTag',
+  'patchTaskSettings',
   'promoteTag',
 ] as const satisfies readonly (keyof PropertiesSdk)[];
 
@@ -456,6 +455,8 @@ export const storageExcluded = [
   'getDocumentLocationV3',
   'getDocumentProcessingResult',
   'getDocumentViewsHandler',
+  // Image bytes for the web app's `<img>` tags on a pull request page.
+  'getGithubPullRequestImage',
   'getHistoryHandler',
   'getInstructionsHandler',
   'getItemsSoup',

@@ -1,0 +1,16 @@
+id: rust-agent-session-runtimes-hold-no-admission
+snapshots:
+  ? |
+    struct AgentState { admission: Arc<dyn AiAdmissionService> }
+  : labels:
+    - source: AiAdmissionService
+      style: primary
+      start: 39
+      end: 57
+  ? |
+    struct Inner { admission: Arc<dyn ai_billing::AiAdmissionService> }
+  : labels:
+    - source: AiAdmissionService
+      style: primary
+      start: 46
+      end: 64

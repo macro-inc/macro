@@ -478,7 +478,7 @@ impl Fleet for FirecrackerFleet {
                     computer.id,
                     &SetEnrollment {
                         generation,
-                        pairing_id: enrollment.pairing_id,
+                        pairing_id: enrollment.pairing_id(),
                         enrollment: EnrollmentDocument(serde_json::to_value(&enrollment)?),
                     },
                 )
@@ -507,10 +507,10 @@ impl Fleet for FirecrackerFleet {
                 &CreateComputer {
                     control_plane_id: self.config.control_plane_id.clone(),
                     generation,
-                    pairing_id: enrollment.pairing_id,
+                    pairing_id: enrollment.pairing_id(),
                     image: image.clone(),
                     // An agent teammate's computer gets no sudo or Docker for its user.
-                    role: enrollment.role,
+                    role: enrollment.role(),
                     resources,
                     enrollment: EnrollmentDocument(serde_json::to_value(&enrollment)?),
                     start,

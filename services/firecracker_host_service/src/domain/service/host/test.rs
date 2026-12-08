@@ -1,9 +1,12 @@
+use chrono::{TimeZone, Utc};
 use firecracker_host_api::{
-    GuestImage, ImageFileName, ImageFileSource, ImageState, Sha256Digest, SourceUrl, StageImage,
+    GoldenImage, GoldenKey, GoldenState, GoldenUsage, GuestImage, ImageFileName, ImageFileSource,
+    ImageState, Sha256Digest, SourceUrl, StageImage,
 };
 
 use super::super::test::{FakeMachines, FakeStore, Host, computer_id, create_request, host_with};
-use crate::domain::service::HostError;
+use crate::domain::ports::GoldenDeletion;
+use crate::domain::service::{GoldenInUse, HostError};
 
 const NEXT: &str = "macro-box/2026-11-24a";
 
@@ -75,4 +78,115 @@ async fn a_missing_or_repeated_file_or_plain_http_is_refused() {
             "{refused:?}"
         );
     }
+}
+
+fn ready_golden(image_name: &str) -> GoldenImage {
+    GoldenImage {
+        key: GoldenKey {
+            image: image(image_name),
+            vcpus: 2,
+            memory_mib: 2048,
+        },
+        state: GoldenState::Ready {
+            created_at: Utc.timestamp_opt(1_800_000_000, 0).unwrap(),
+        },
+    }
+}
+
+#[tokio::test]
+async fn a_goldens_usage_counts_its_computers_and_its_clones() {
+    let host = running_host().await;
+    let running = ready_golden("macro-box/2026-11-17");
+    let old = ready_golden("macro-box/2026-11-01");
+    *host.goldens.2.lock().unwrap() = vec![running.clone(), old.clone()];
+    host.disks.2.lock().unwrap().insert(old.key.clone(), 2);
+
+    assert_eq!(
+        host.service.golden_usage().await.unwrap(),
+        vec![
+            GoldenUsage {
+                key: running.key,
+                state: running.state,
+                clones: 0,
+                computers: 1,
+            },
+            GoldenUsage {
+                key: old.key,
+                state: old.state,
+                clones: 2,
+                computers: 0,
+            },
+        ]
+    );
+}
+
+/// The host decides on its own: a control plane asking to delete a golden
+/// that a computer here runs is refused, whatever it believed.
+#[tokio::test]
+async fn a_golden_a_computer_runs_is_refused_and_kept() {
+    let host = running_host().await;
+    let running = ready_golden("macro-box/2026-11-17");
+    *host.goldens.2.lock().unwrap() = vec![running.clone()];
+
+    let refused = host
+        .service
+        .delete_golden(running.key.clone())
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            refused,
+            HostError::GoldenInUse(_, GoldenInUse::Computers(1))
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(refused.code(), firecracker_host_api::ErrorCode::GoldenInUse);
+    assert_eq!(*host.goldens.2.lock().unwrap(), vec![running]);
+}
+
+#[tokio::test]
+async fn a_golden_storage_keeps_is_refused_and_an_unused_one_is_deleted() {
+    let host = running_host().await;
+    let old = ready_golden("macro-box/2026-11-01");
+    *host.goldens.2.lock().unwrap() = vec![old.clone()];
+
+    for (kept, reason) in [
+        (GoldenDeletion::Cloned, GoldenInUse::Cloned),
+        (GoldenDeletion::BuildUnderWay, GoldenInUse::BuildUnderWay),
+    ] {
+        *host.goldens.3.lock().unwrap() = kept;
+        let refused = host
+            .service
+            .delete_golden(old.key.clone())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(refused, HostError::GoldenInUse(_, found) if found == reason),
+            "{refused:?}"
+        );
+        assert_eq!(*host.goldens.2.lock().unwrap(), vec![old.clone()]);
+    }
+
+    *host.goldens.3.lock().unwrap() = GoldenDeletion::Deleted;
+    host.service.delete_golden(old.key.clone()).await.unwrap();
+    assert!(host.goldens.2.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn deleting_a_golden_whose_image_name_escapes_its_directory_is_refused() {
+    let host = running_host().await;
+    let refused = host
+        .service
+        .delete_golden(GoldenKey {
+            image: image("macro-box/../.."),
+            vcpus: 2,
+            memory_mib: 2048,
+        })
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(refused, HostError::InvalidRequest(_)),
+        "{refused:?}"
+    );
 }

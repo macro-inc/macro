@@ -46,7 +46,7 @@ pub(in crate::guest) fn agent_home(directory: &Path, unit: FakeHomeManager) -> A
     AgentHome::new(config(directory), Box::new(unit))
 }
 
-fn config(directory: &Path) -> AgentHomeConfig {
+pub(in crate::guest) fn config(directory: &Path) -> AgentHomeConfig {
     let home = directory.join("agent");
     std::fs::create_dir_all(home.join("state")).unwrap();
     std::fs::create_dir_all(directory.join("gate")).unwrap();
@@ -256,7 +256,7 @@ fn a_symlink_anywhere_on_the_path_is_refused() {
 /// Refuse `openat2` with `ENOSYS` on this thread, as systemd's
 /// `RestrictSUIDSGID` does for the daemon's unit (it can't inspect the
 /// call's flags).
-fn refuse_openat2_on_this_thread() {
+pub(in crate::guest) fn refuse_openat2_on_this_thread() {
     const OPENAT2: u32 = 437;
     let filter = [
         // The syscall's number.
@@ -468,7 +468,7 @@ fn without_a_clock_the_clipboard_holds_a_secret() {
     assert_eq!(clipboard::check(&config, None), ClipboardOutcome::Secret {});
 }
 
-fn write_status(directory: &Path, word: &str) -> PathBuf {
+pub(in crate::guest) fn write_status(directory: &Path, word: &str) -> PathBuf {
     let status = directory.join("agent/.local/state/macro-home/status");
     std::fs::create_dir_all(status.parent().unwrap()).unwrap();
     std::fs::write(&status, format!("{word}\n")).unwrap();

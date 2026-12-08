@@ -341,8 +341,7 @@ describe('polling a page that cannot report back', () => {
 
 describe('connecting GitHub', () => {
   it('asks the server like any app and opens the page it answers', async () => {
-    // A flagged user's GitHub goes through Connect's consent page, and the
-    // account link through the app's own page: the server picks.
+    // The account link goes through the app's own page: the server picks.
     const tab = { closed: true, close: mocks.closeTab };
     mocks.reservePopup.mockReturnValue(tab);
     mocks.start.mockResolvedValue(

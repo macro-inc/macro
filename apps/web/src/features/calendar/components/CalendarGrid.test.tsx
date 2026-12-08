@@ -6,7 +6,7 @@ import { render } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarEvent } from '../types';
-import { CalendarGrid } from './CalendarGrid';
+import { CalendarGrid, type CalendarGridHandle } from './CalendarGrid';
 
 const WEEK_EVENT_COUNT = 10;
 
@@ -45,7 +45,11 @@ function weekEvent(index: number): CalendarEvent {
   };
 }
 
-function renderWeek(initial: CalendarEvent[]) {
+function renderWeek(
+  initial: CalendarEvent[],
+  options?: { previewId: string; onSelect: () => void }
+) {
+  let handle: CalendarGridHandle | undefined;
   const [events, setEvents] = createSignal(initial);
   const [selectedId, setSelectedId] = createSignal<string>();
   const { container } = render(() => (
@@ -61,7 +65,17 @@ function renderWeek(initial: CalendarEvent[]) {
         useNarrowDayHeaders: false,
         useNarrowEventContent: false,
       }}
-      selection={{ color: 'blue', eventId: selectedId() }}
+      selection={{
+        color: 'blue',
+        eventId: selectedId(),
+        onEventSelect: options?.onSelect,
+      }}
+      composerPreviewId={options?.previewId}
+      onEventTimeChange={() => undefined}
+      children={(value) => {
+        handle = value;
+        return null;
+      }}
     />
   ));
   const chips = () => [
@@ -69,7 +83,14 @@ function renderWeek(initial: CalendarEvent[]) {
   ];
   const chipTitled = (title: string) =>
     chips().find((chip) => chip.textContent?.includes(title));
-  return { events, setEvents, setSelectedId, chips, chipTitled };
+  return {
+    events,
+    setEvents,
+    setSelectedId,
+    chips,
+    chipTitled,
+    api: () => handle?.api(),
+  };
 }
 
 beforeEach(() => {
@@ -130,5 +151,26 @@ describe('CalendarGrid chips', () => {
     expect(before.filter((chip) => !chip.isConnected)).toHaveLength(0);
     expect(week.chips()).toHaveLength(WEEK_EVENT_COUNT + 1);
     expect(week.chipTitled(`Event ${WEEK_EVENT_COUNT}`)).toBeDefined();
+  });
+
+  it('keeps a later working-location preview protected inside a merged bar', () => {
+    const events = [0, 1].map((index) => ({
+      ...weekEvent(index),
+      title: 'Office',
+      eventType: 'working_location' as const,
+      allDay: true,
+      start: `2026-11-0${2 + index}`,
+      end: `2026-11-0${3 + index}`,
+      viewerCan: { ...weekEvent(index).viewerCan, editDetails: true },
+    }));
+    const onSelect = vi.fn();
+    const week = renderWeek(events, { previewId: events[1].id, onSelect });
+    const merged = week.api()?.getEventById(events[0].id);
+    expect(week.api()?.getEvents()).toHaveLength(1);
+    expect(merged?.classNames).toContain('calendar-composer-preview');
+    expect(merged?.startEditable).toBe(false);
+    expect(merged?.durationEditable).toBe(false);
+    week.chips()[0]?.click();
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

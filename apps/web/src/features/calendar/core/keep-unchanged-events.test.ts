@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEvent } from '../types';
+import {
+  COMPOSER_PREVIEW_ID,
+  createComposerPreviewNavigation,
+  projectComposerPreview,
+} from './composer-preview';
 import { keepUnchangedEvents } from './keep-unchanged-events';
 
 function event(id: string, title: string): CalendarEvent {
@@ -83,4 +88,90 @@ describe('keepUnchangedEvents', () => {
     expect(reordered[0]).toBe(previous[1]);
     expect(reordered[1]).toBe(previous[0]);
   });
+});
+
+describe('composer preview projection', () => {
+  it('moves only the edited occurrence and restores cached values when closed', () => {
+    const original = event('a', 'A');
+    original.calendar.hasPickedColor = true;
+    original.visibleCalendars = [original.calendar];
+    const other = event('b', 'B');
+    const cached = [original, other];
+    const projected = projectComposerPreview(
+      cached,
+      {
+        start: '2026-11-09T15:00:00Z',
+        end: '2026-11-09T16:00:00Z',
+        allDay: false,
+        title: 'Draft',
+        color: 'blue',
+        calendarId: 'second-calendar',
+        calendar: {
+          id: 'second-calendar',
+          name: 'Second',
+          color: 'blue',
+          hasPickedColor: false,
+        },
+      },
+      original
+    );
+    expect(projected).toHaveLength(2);
+    expect(projected[0]).toBe(other);
+    expect(projected[1]).toMatchObject({
+      id: original.id,
+      eventId: original.eventId,
+      occurrenceKey: original.occurrenceKey,
+      start: '2026-11-09T15:00:00Z',
+      end: '2026-11-09T16:00:00Z',
+    });
+    expect(projected[1].visibleCalendars).toEqual([projected[1].calendar]);
+    expect(projected[1].calendar).toMatchObject({
+      id: 'second-calendar',
+      color: 'blue',
+    });
+    expect(original.visibleCalendars).toEqual([original.calendar]);
+    expect(projected[1].calendar.hasPickedColor).toBe(false);
+    expect(original.calendar.hasPickedColor).toBe(true);
+    expect(projected[1].attendees).toBe(original.attendees);
+    expect(original.start).toBe('2026-11-02T09:00:00Z');
+    expect(projectComposerPreview(cached, undefined, original)).toBe(cached);
+  });
+
+  it('adds one unsaved date-only event without mutating cached events', () => {
+    const cached = [event('a', 'A')];
+    const projected = projectComposerPreview(
+      cached,
+      {
+        start: '2026-12-31',
+        end: '2027-01-03',
+        allDay: true,
+        title: 'Draft',
+        color: 'blue',
+        calendarId: 'second-calendar',
+      },
+      undefined
+    );
+    expect(projected[0]).toBe(cached[0]);
+    expect(projected[1]).toMatchObject({
+      id: COMPOSER_PREVIEW_ID,
+      allDay: true,
+      isReadOnly: true,
+      start: '2026-12-31',
+      end: '2027-01-03',
+      calendarId: 'second-calendar',
+    });
+    expect(cached).toHaveLength(1);
+    expect(projectComposerPreview(cached, undefined, undefined)).toBe(cached);
+  });
+});
+
+it('claims each preview start once across hosts and distinguishes new composer owners', () => {
+  const claim = createComposerPreviewNavigation();
+  const owner = Symbol('preview');
+  const start = '2026-12-04T14:00';
+  expect(claim(owner, start)).toBe(true);
+  expect(claim(owner, start)).toBe(false);
+  expect(claim(owner, '2026-12-05T14:00')).toBe(true);
+  expect(claim(owner, start)).toBe(true);
+  expect(claim(Symbol('preview'), start)).toBe(true);
 });

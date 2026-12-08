@@ -129,3 +129,24 @@ async fn clickup_is_handed_back_to_pipedream(pool: PgPool) {
             .is_none()
     );
 }
+
+/// Notion and Linear are served by their vendors' MCP servers while
+/// Pipedream cannot serve them: a native row at either server is the app.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn notion_and_linear_are_overlaid(pool: PgPool) {
+    let overlays = PgOverlayCatalog::new(pool).overlays().await.unwrap();
+
+    for (slug, server) in [
+        ("notion", "https://mcp.notion.com/mcp"),
+        ("linear", "https://mcp.linear.app/mcp"),
+    ] {
+        let app = ConnectorId::parse(slug).unwrap();
+        assert!(overlays.is_overlaid(&app), "{slug} is not overlaid");
+        assert_eq!(
+            overlays
+                .apps_at(&ServerUrl::parse(server).unwrap())
+                .collect::<Vec<_>>(),
+            [&app]
+        );
+    }
+}

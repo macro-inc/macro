@@ -23,6 +23,9 @@ orchestration stay here behind ports. Broker event contracts come from
 `macro_event_broker_core`; consumer features must not activate its transport
 in core.
 
+CRM entity previews combine `crm_history_sources` under their current parent
+before applying the per-entity limit and property-definition visibility.
+
 ## Checks
 
 - `cargo test -p activity_core --all-features`.

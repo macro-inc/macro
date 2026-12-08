@@ -3,6 +3,7 @@
 use agent_harness_core::mode_choice::AgentMode;
 use agent_harness_inbound::capability_discovery;
 use agent_session_core::coding_agents::CodingAgent;
+use agent_session_inbound::axum_router::agent_defaults::{AgentDefaultBody, AgentDefaultsBody};
 use utoipa::{
     Modify, OpenApi,
     openapi::security::{Http, HttpAuthScheme, SecurityScheme},
@@ -176,9 +177,6 @@ impl Modify for StableTags {
     paths(
         crate::voice_gateway::catalog,
         crate::voice_gateway::sample,
-        team_agents_inbound::browser_network_router::own_browser_network_handler,
-        team_agents_inbound::browser_network_router::renew_browser_proxy_lease_handler,
-        team_agents_inbound::browser_network_router::report_browser_proxy_failed_handler,
         team_agents_inbound::browser_network_router::browser_network_events_handler,
         team_agents_inbound::people_router::list_teammate_people,
         team_agents_inbound::people_router::get_teammate_person,
@@ -230,6 +228,8 @@ impl Modify for StableTags {
         axum_router::put_agent_sandbox_size_handler,
         axum_router::get_agent_coding_preferences_handler,
         axum_router::put_agent_coding_preferences_handler,
+        axum_router::agent_defaults::get_agent_defaults,
+        axum_router::agent_defaults::put_agent_defaults,
         axum_router::auto_archive::get_auto_archive_preferences,
         axum_router::auto_archive::put_auto_archive_preferences,
         axum_router::auto_archive::get_session_auto_archive,
@@ -259,15 +259,7 @@ impl Modify for StableTags {
     ),
     components(schemas(
         team_agents_core::voice::Voice,
-        team_agents_core::browser_network::AgentBrowserNetwork,
-        team_agents_core::browser_network::DirectReason,
-        team_agents_core::browser_network::LeaseRenewal,
-        team_agents_core::browser_network::RenewLease,
-        team_agents_core::browser_network::LeaseRenewed,
-        team_agents_core::browser_network::ProxyFailed,
         team_agents_core::browser_network::ProxyCountry,
-        team_agents_core::browser_network::ProxyScheme,
-        team_agents_core::browser_network::ProxyUpstream,
         team_agents_core::browser_proxies::BrowserNetworkEvents,
         team_agents_core::browser_proxies::BrowserNetworkEvent,
         team_agents_core::browser_proxies::BrowserNetworkEventKind,
@@ -335,6 +327,8 @@ impl Modify for StableTags {
         SandboxSize,
         SandboxSizeBody,
         CodingPreferencesBody,
+        AgentDefaultsBody,
+        AgentDefaultBody,
         AutoArchivePreferencesBody,
         AutoArchiveOverridesBody,
         ArchiveCause,

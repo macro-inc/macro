@@ -17,7 +17,7 @@
 //! Subscriptions live in document storage (`dss.rs`); before the KMS seal a
 //! subscribe's URL must be absolute `http(s)` and the user within
 //! [`MAX_SUBSCRIBES_PER_WINDOW`] subscribes an hour. Streams (`stream.rs`)
-//! read document storage's live stream as the user, at most
+//! read the event stream service's live stream as the user, at most
 //! [`MAX_STREAMS_PER_USER`] per user per process.
 //!
 //! The per-user flag `enable-mcp-events`, read by webhook's
@@ -77,7 +77,7 @@ const COMPILED_CACHE_ENTRIES: NonZeroUsize = match NonZeroUsize::new(1024) {
     None => NonZeroUsize::MIN,
 };
 /// Streams one user may hold open on one process. Each holds one event
-/// stream from the document storage service per distinct `ids` in its filter.
+/// stream from the event stream service per distinct `ids` in its filter.
 pub(crate) const MAX_STREAMS_PER_USER: u8 = 5;
 /// Subscribes one user may send in [`SUBSCRIBE_WINDOW`]. Each seals the
 /// signing secret with KMS before the document storage service sees it. A

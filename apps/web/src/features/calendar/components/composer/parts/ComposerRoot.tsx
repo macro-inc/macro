@@ -2,7 +2,6 @@ import { cn } from '@ui';
 import type { ParentProps } from 'solid-js';
 import { CalendarComposerContext } from '../../../context/calendar-composer-context';
 import type { CalendarComposerModel } from '../../../primitives/create-calendar-composer';
-import './composer-surface.css';
 
 export function ComposerRoot(
   props: ParentProps<{ model: CalendarComposerModel; class?: string }>
