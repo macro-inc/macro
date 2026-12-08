@@ -197,8 +197,8 @@ export function routineSections(props: {
         {/* Only changes start event routines, so only they have the limit. */}
         <Show when={triggers().some((trigger) => trigger.kind === 'event')}>
           <RoutineSettingRow
-            label="Runs started by agents and other routines"
-            description="People’s changes always start it. This limits how often agents’, bots’ and other routines’ changes do."
+            label="Hourly limit for agents and other routines"
+            description="Once it has run this many times in the past hour, changes by agents, bots and other routines stop starting it until the hour passes. People’s changes always start it. Applies to activity triggers."
           >
             <AutomatedRunsControl
               value={props.draft()?.automatedRuns}

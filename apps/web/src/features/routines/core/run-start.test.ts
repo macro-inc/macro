@@ -50,7 +50,7 @@ describe('what started a run', () => {
         person,
         time
       )
-    ).toBe('Every day at 9:00 AM (UTC) · due 09:00 · first run');
+    ).toBe('Every day at 9:00 AM (UTC) · due 09:00 · first ever run');
   });
 
   it('opens the item of an email, channel or task event', () => {

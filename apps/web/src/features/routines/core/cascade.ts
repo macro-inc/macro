@@ -6,13 +6,17 @@ import type {
   HistoryBlock,
 } from './history';
 
-/** A routine as a chain names it to its reader. */
+/**
+ * A routine as a chain shows it to its reader: their own by id and name;
+ * anyone else's only as someone else's, with nothing that names it or them.
+ */
 export type ChainRoutine = {
-  routineId: string;
+  /** Only for the reader's own routines. */
+  routineId?: string;
   /** Its name, when the reader owns it. */
   name?: string;
-  /** Its owner, when someone else owns it. */
-  owner?: string;
+  /** Someone else owns it. */
+  others?: boolean;
   /** It was deleted since. */
   deleted?: boolean;
   /** Its run, once one started: its history record's id. */
@@ -23,8 +27,10 @@ export type ChainRoutine = {
 export type ChainRun = ChainRoutine & {
   /** The lineage row; a refused trigger's history record has this id. */
   id: string;
-  parentRunId: string;
-  parentRoutineId: string;
+  /** The run that started it; absent when that run isn't shown. */
+  parentRunId?: string;
+  /** Only when the reader owns the parent's routine. */
+  parentRoutineId?: string;
   depth: number;
   via: CascadeVia;
   outcome: 'admitted' | BlockReason;
@@ -38,8 +44,12 @@ export type RunChain = {
   cascadeId: string;
   /** The chain's first run, which nothing started. */
   root: ChainRoutine;
-  /** Oldest first. */
+  /**
+   * The reader's runs, the runs that started them and the runs they started,
+   * oldest first. The rest of the chain is only counted, in `hiddenRuns`.
+   */
   runs: ChainRun[];
+  hiddenRuns: number;
 };
 
 /** A run in the chain's tree, with the runs it started under it. */
@@ -50,32 +60,46 @@ export type ChainNode = {
   /** Absent for the chain's first run. */
   run?: ChainRun;
   children: ChainNode[];
+  /**
+   * On the first run only: shown runs whose parent is hidden, which hang
+   * under it behind the hidden runs.
+   */
+  detached: ChainNode[];
 };
 
 /**
  * The chain as a tree from its first run. Each run sits under the run that
- * started it, oldest first. A run whose parent isn't in the chain read (the
- * read is bounded) hangs under the first run, so none is lost.
+ * started it, oldest first. A run whose parent isn't shown (someone else's
+ * run, or beyond the bounded read) hangs under the first run as detached, so
+ * none is lost.
  */
 export function chainTree(chain: RunChain): ChainNode {
   const root: ChainNode = {
     key: chain.cascadeId,
     routine: chain.root,
     children: [],
+    detached: [],
   };
   const byRunId = new Map<string, ChainNode>([
     [chain.root.runId ?? chain.cascadeId, root],
   ]);
   const nodes = chain.runs.map((run) => {
-    const node: ChainNode = { key: run.id, routine: run, run, children: [] };
+    const node: ChainNode = {
+      key: run.id,
+      routine: run,
+      run,
+      children: [],
+      detached: [],
+    };
     if (run.runId) byRunId.set(run.runId, node);
     return node;
   });
   for (const node of nodes) {
     const parentRunId = node.run?.parentRunId;
-    const parent = (parentRunId && byRunId.get(parentRunId)) || root;
+    const parent = parentRunId ? byRunId.get(parentRunId) : undefined;
     // A run never sits under itself, whatever the data says.
-    (parent === node ? root : parent).children.push(node);
+    if (parent && parent !== node) parent.children.push(node);
+    else root.detached.push(node);
   }
   return root;
 }
@@ -95,17 +119,18 @@ export function isChainNodeFor(node: ChainNode, recordId: string): boolean {
 
 /**
  * A routine in a chain by what its reader may know: its name when theirs,
- * whose it is when someone else's, or that it's gone.
+ * else only that it is someone else's, or that it's gone.
  */
-export function chainRoutineName(
-  routine: ChainRoutine,
-  /** A person's name for their user id. */
-  person: (id: string) => string
-): string {
+export function chainRoutineName(routine: ChainRoutine): string {
   if (routine.name) return routine.name;
   if (routine.deleted) return 'a deleted routine';
-  if (routine.owner) return `a routine of ${person(routine.owner)}`;
+  if (routine.others) return 'someone else’s routine';
   return 'a routine';
+}
+
+/** "3 more runs" for the part of the chain the reader isn't shown. */
+export function hiddenRunsLabel(count: number): string {
+  return count === 1 ? '1 more run' : `${count} more runs`;
 }
 
 /** A "Not started" record's title: why its trigger started nothing. */
@@ -193,8 +218,8 @@ export function describeBlock(
     ])
     .with('automated_budget', () => [
       limit === undefined
-        ? 'Agents and other routines had already started it as often as it allows this hour.'
-        : `${limit} ${limit === 1 ? 'run' : 'runs'} in the last hour were started by agents or other routines.`,
+        ? 'This routine already ran as many times in the last hour as agents, bots and other routines can start it.'
+        : `This routine already ran ${limit} ${limit === 1 ? 'time' : 'times'} in the last hour, the most that agents, bots and other routines can start it.`,
     ])
     .exhaustive();
   const more = block.count - 1;

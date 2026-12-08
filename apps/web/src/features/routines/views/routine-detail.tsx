@@ -247,7 +247,10 @@ export function RoutineDetailView(props: {
           showHistory={isOwned()}
           onTab={setTab}
           onBack={back}
-          runCount={props.source.history().length}
+          // "Not started" records are triggers, not runs.
+          runCount={
+            props.source.history().filter((record) => !record.blocked).length
+          }
           headerActions={
             isOwned() && (
               <>
@@ -512,7 +515,6 @@ export function RoutineDetailView(props: {
                 records={props.source.history()}
                 routineId={routine().id}
                 routineName={props.source.routineName}
-                person={person}
                 createRunChain={props.source.createRunChain}
                 onOpenSettings={() => setTab('settings')}
                 describeStart={(record) =>
