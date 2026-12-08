@@ -14,7 +14,7 @@ Display-only, whole-message translation hosted by cognition. Layers: [`core`](co
 
 ## Providers
 
-Gemini is the only `Translator`: one masked part in, translated text or already-in-target out. A Google Cloud Translation adapter would implement the same port in `outbound` (no config exists yet):
+Gemini is the only `Translator`: one masked part in, translated text or already-in-target out; a cut-off answer is a provider error (`complete_without_truncation`). A Google Cloud Translation adapter would implement the same port in `outbound` (no config exists yet):
 
 - HTML: send the part as `text/html`, `<ZQxxxx/>` as `<span translate="no">` and back.
 - Markdown: render to HTML with the lexical `/html`, translate, and convert back with a new HTML→Markdown endpoint.
