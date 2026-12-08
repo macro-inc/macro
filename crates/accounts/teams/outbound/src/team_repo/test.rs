@@ -1757,7 +1757,7 @@ async fn blocked_task_completion_preference_round_trip(pool: Pool<Postgres>) -> 
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("teams"))
+    fixtures(path = "../../fixtures", scripts("teams"))
 )]
 async fn test_get_team_member(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let team_repo = TeamRepositoryImpl::new(pool);
