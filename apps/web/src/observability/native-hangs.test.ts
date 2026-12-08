@@ -14,23 +14,25 @@ const HANG: MainThreadHang = {
   laterStack: null,
 };
 
-function fakePorts(held: MainThreadHang[][]) {
-  const calls: string[] = [];
+/** A native buffer the fake take drains, like `take_main_thread_hangs`. */
+function fakeNative(held: MainThreadHang[]) {
+  const buffer = [...held];
+  const reported: MainThreadHang[] = [];
   let onHang: (() => void) | undefined;
   const stop = vi.fn();
+  const publish = (hang: MainThreadHang) => {
+    buffer.push(hang);
+    onHang?.();
+  };
   const ports: HangReportingPorts = {
-    listen: vi.fn(async (handler) => {
-      calls.push('listen');
+    listen: async (handler) => {
       onHang = handler;
       return stop;
-    }),
-    take: vi.fn(async () => {
-      calls.push('take');
-      return held.shift() ?? [];
-    }),
-    report: vi.fn(),
+    },
+    take: async () => buffer.splice(0),
+    report: (hang) => reported.push(hang),
   };
-  return { ports, calls, stop, fire: () => onHang?.() };
+  return { ports, reported, stop, publish };
 }
 
 describe('hangAttributes', () => {
@@ -46,36 +48,45 @@ describe('hangAttributes', () => {
 });
 
 describe('reportMainThreadHangs', () => {
-  it('reports each hang the native app held', async () => {
-    const { ports } = fakePorts([[HANG, { ...HANG, startedAtMs: 9_000 }]]);
+  it('reports each hang the native app held, in order', async () => {
+    const second = { ...HANG, startedAtMs: 9_000 };
+    const { ports, reported } = fakeNative([HANG, second]);
     await reportMainThreadHangs(ports);
-    expect(ports.report).toHaveBeenCalledTimes(2);
+    expect(reported).toEqual([HANG, second]);
   });
 
   it('reports nothing when the native build lacks the command', async () => {
-    const { ports } = fakePorts([]);
+    const { ports, reported } = fakeNative([HANG]);
     ports.take = () => Promise.reject('Command not found');
     await expect(reportMainThreadHangs(ports)).resolves.toBeUndefined();
-    expect(ports.report).not.toHaveBeenCalled();
+    expect(reported).toEqual([]);
   });
 });
 
 describe('startMainThreadHangReporting', () => {
-  it('listens before draining, then reports each later hang', async () => {
+  it('reports held hangs and later ones exactly once', async () => {
+    const during = { ...HANG, startedAtMs: 3_000 };
     const later = { ...HANG, startedAtMs: 5_000 };
-    const { ports, calls, fire } = fakePorts([[HANG], [later]]);
+    const { ports, reported, publish } = fakeNative([HANG]);
+    const listen = ports.listen;
+    // A hang ends just as the listener is registered, before the first drain.
+    ports.listen = async (handler) => {
+      const stop = await listen(handler);
+      publish(during);
+      return stop;
+    };
     startMainThreadHangReporting(ports);
-    await vi.waitFor(() => expect(ports.report).toHaveBeenCalledWith(HANG));
-    expect(calls).toEqual(['listen', 'take']);
-    fire();
-    await vi.waitFor(() => expect(ports.report).toHaveBeenCalledWith(later));
+    await vi.waitFor(() => expect(reported).toHaveLength(2));
+    publish(later);
+    await vi.waitFor(() => expect(reported).toHaveLength(3));
+    expect(reported).toEqual([HANG, during, later]);
   });
 
   it('stops listening without draining when disposed first', async () => {
-    const { ports, stop } = fakePorts([[HANG]]);
+    const { ports, reported, stop } = fakeNative([HANG]);
     const dispose = startMainThreadHangReporting(ports);
     dispose();
     await vi.waitFor(() => expect(stop).toHaveBeenCalled());
-    expect(ports.take).not.toHaveBeenCalled();
+    expect(reported).toEqual([]);
   });
 });
