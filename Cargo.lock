@@ -2611,15 +2611,21 @@ version = "0.1.0"
 dependencies = [
  "ai_billing_core",
  "ai_billing_outbound",
+ "aws-sdk-secretsmanager",
  "clap",
- "macro_env_var",
+ "macro_aws_config",
  "macro_user_id",
  "macro_uuid",
  "rootcause",
+ "secretsmanager_client",
+ "serde",
+ "serde_json",
  "sqlx",
  "teams_outbound",
  "tokio",
- "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
  "workspace-hack",
 ]
 
