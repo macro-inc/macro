@@ -1,0 +1,22 @@
+crates/integrations/connectors/outbound/src/connector/signing.rs
+  s_85650436f7b340::t_6680bdc78e53b5 8,51,63-64,71-74,76-77,81,101-103,106
+crates/platform/auth/macro_kms/src/aws.rs
+  s_85650436f7b340::t_6680bdc78e53b5 8,36-79
+  s_85650436f7b340::t_97cf447c2354d8 80-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "32caffcc795675bc5eaa99ff5fef820bc4429542",
+  "prompts": {},
+  "sessions": {
+    "s_85650436f7b340": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "921c0435-1cb8-45b1-bec5-0691908a42db",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
