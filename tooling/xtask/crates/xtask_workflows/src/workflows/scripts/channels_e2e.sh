@@ -46,7 +46,7 @@ just stack up --no-doppler --instance "$CHANNELS_E2E_INSTANCE" --traces off --no
 kill "$watch" 2>/dev/null || true
 echo "Local stack up: $(( $(date +%s) - started )) s" | tee -a "$GITHUB_STEP_SUMMARY"
 
-just seed-scenario --instance "$CHANNELS_E2E_INSTANCE" apply --file seed/scenarios/channels-e2e.json
+just seed-scenario --instance "$CHANNELS_E2E_INSTANCE" apply --yes --file seed/scenarios/channels-e2e.json
 
 failed=0
 started=$(date +%s)
