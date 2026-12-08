@@ -11,6 +11,8 @@ import { propertyPillClasses } from './property-pill-classes';
 export type PropertyPillProps = PropertyEditTriggerProps & {
   variant?: BadgeVariant;
   size?: BadgeSize;
+  /** Styles the pill empty when it shows only part of the value. */
+  empty?: boolean;
 };
 
 /**
@@ -20,9 +22,14 @@ export type PropertyPillProps = PropertyEditTriggerProps & {
  */
 export function PropertyPill(props: PropertyPillProps) {
   const ctx = useProperty();
-  const [local, rest] = splitProps(props, ['variant', 'size', 'class']);
+  const [local, rest] = splitProps(props, [
+    'variant',
+    'size',
+    'class',
+    'empty',
+  ]);
   const isReadOnly = () => !ctx.canEdit() || ctx.property().isMetadata;
-  const isEmpty = () => !hasValue(ctx.property());
+  const isEmpty = () => local.empty ?? !hasValue(ctx.property());
 
   const classes = () =>
     propertyPillClasses({

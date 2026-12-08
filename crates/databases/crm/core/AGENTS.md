@@ -5,6 +5,8 @@ The domain: models, ports and services. No I/O. Family guide: [`crm`](../AGENTS.
 ## Map
 
 - `model`: Domain models for CRM records
+- `record_visibility`: Owner-only record policy and eligibility; authoring stays
+  unavailable until all readers, mail rules and lifecycle writers are deployed.
 - `email_privacy`: Individual mailbox consent and domain exclusions for CRM contributions.
 - `email_rules`: Bounded rule definitions and audit vocabulary for selected contribution.
 - `email_rule_discovery`: Bounded live-rule discovery shared by authoring and email reads.
@@ -15,10 +17,11 @@ The domain: models, ports and services. No I/O. Family guide: [`crm`](../AGENTS.
 - `generic_email_domains`: Static list of generic/personal email-provider domains to exclude from CRM populate
 - `companies_repo`: Persistence port for CRM companies
 - `company_metadata_resolver`: Outbound port for resolving company metadata from a domain
-- `service`: The CRM service trait and implementation
+- `service`: CRM use cases; lost live population hints use eligible stored mail,
+  while personal contacts retain their exclusion-first admission.
 - `stages`: The team's default stages for new pipelines, behind `edit_stages_role` for writes.
 - `contact_filing`: Operator-run filing of manual contacts under their email domain's company
-- also: `auth`, `call_links`, `search_repo`, `search_service`, `association`, `contact_listing`, `crm_csv`, `crm_transfer`, `import_requests`, `mailbox_removal`, `pipeline_workflows`, `pipelines`, `previews`, `record_import`, `record_merge`, `pipeline_commercial`, `contact_update`, `company_domains`, `company_search`, `contact_linkedin`
+- also: `auth`, `call_links`, `search_repo`, `search_service`, `association`, `contact_listing`, `crm_csv`, `crm_transfer`, `import_requests`, `mailbox_removal`, `pipeline_workflows`, `pipelines`, `previews`, `record_import`, `record_merge`, `pipeline_commercial`, `contact_update`, `company_domains`, `company_search`, `contact_linkedin`, `contact_phones`
 
 ## Boundaries
 

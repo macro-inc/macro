@@ -16,6 +16,8 @@ query NativeMailBackfill {
           inboxVisible
           isSignal
           latestInboundMessageTs
+          latestNonSpamMessageTs
+          latestOutboundMessageTs
           reminderReturnedAt
           updatedAt
           properties { id }

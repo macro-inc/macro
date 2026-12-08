@@ -250,7 +250,7 @@ const comparisonGroups: Array<{
   },
 ];
 
-const faqItems: Array<{ q: string; a: JSX.Element }> = [
+const faqItems: Array<{ q: string; a: JSX.Element; block?: boolean }> = [
   {
     q: "What's the main purpose of Macro?",
     a: (
@@ -314,13 +314,53 @@ const faqItems: Array<{ q: string; a: JSX.Element }> = [
   },
   {
     q: 'Can I self-host Macro?',
+    block: true,
     a: (
       <>
-        Yes, under our AGPL license, though the hosted version is our primary
-        focus today. The hosted version has the iOS and Android apps,
-        Apple/Google/GitHub approvals, runs on AWS, and maintains a SOC 2 Type
-        II audit. For HIPAA, FedRAMP, or other needs, contact{' '}
-        <a href="mailto:self-host@macro.com">self-host@macro.com</a>.
+        <p>
+          Yes. Macro's source code is publicly available, and you're free to run
+          it on your own infrastructure for personal use, for evaluation, or
+          inside your team.
+        </p>
+        <p>
+          For companies running Macro in production, we offer{' '}
+          <strong>commercial self-hosting plans</strong>. They include:
+        </p>
+        <ul>
+          <li>
+            <strong>Priority security patches.</strong> You get security fixes
+            early, before public disclosure, so your deployment is protected
+            before a vulnerability is widely known.
+          </li>
+          <li>
+            <strong>The latest releases first.</strong> You get new versions and
+            patches as they ship, with guidance on upgrading safely.
+          </li>
+          <li>
+            <strong>Commercial license terms.</strong> You can customize Macro,
+            build on top of it, and give third parties access to your
+            deployment, such as contractors, clients and partners you add to
+            your workspace. You do this under a standard commercial agreement,
+            with no open-source obligations attached to your changes.
+          </li>
+          <li>
+            <strong>White-glove support.</strong> A dedicated team helps with
+            deployment, configuration, upgrades and incidents, backed by an SLA.
+          </li>
+          <li>
+            <strong>Procurement-ready paperwork.</strong> A contract, DPA and
+            security documentation your legal and security teams already know
+            how to review.
+          </li>
+        </ul>
+        <p>
+          <a
+            href={demoHref()}
+            onClick={() => handleDemoClick('pricing_faq_self_host')}
+          >
+            Talk to us about self-hosting →
+          </a>
+        </p>
       </>
     ),
   },

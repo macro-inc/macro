@@ -157,6 +157,75 @@ async fn a_post_publishes_posted_attachment_and_one_mention_per_entity_for_both_
 }
 
 #[tokio::test]
+async fn each_mention_fact_carries_who_invoked_the_bot_post() {
+    // Routines refuse a bot's mention of its own invoker, so the mention fact
+    // must say who that is.
+    let parent = MessageParent::Channel(Uuid::from_u128(20));
+    for invoker in [None, Some("macro|invoker@example.com")] {
+        let mut message = reply(parent.clone(), vec![]);
+        message.triggered_by = invoker.map(str::to_owned);
+        let published = publish(
+            parent.clone(),
+            MessageChange::Posted {
+                notification_policy: Default::default(),
+                message,
+                mentions: vec![mention("user", "macro|a@example.com")],
+            },
+        )
+        .await;
+        let mentioned = &published.last().unwrap().2;
+        assert_eq!(mentioned["event_type"], "message.mentioned");
+        match invoker {
+            Some(id) => assert_eq!(mentioned["metadata"]["triggered_by"], id),
+            None => assert!(mentioned["metadata"].get("triggered_by").is_none()),
+        }
+        let round_trip: MessageTopicEvent = serde_json::from_value(mentioned.clone()).unwrap();
+        let MessageTopicEvent::Mentioned(fact) = round_trip else {
+            panic!("expected a mention fact");
+        };
+        assert_eq!(fact.triggered_by.as_deref(), invoker);
+    }
+}
+
+#[tokio::test]
+async fn a_post_says_whether_it_was_silent_and_who_invoked_its_attachments() {
+    // Routines wait for an agent's finished reply rather than its silent
+    // placeholder, and keep an agent's attachments from its invoker's routines.
+    let parent = MessageParent::Channel(Uuid::from_u128(20));
+    for policy in [
+        messages_core::models::PostMessageNotificationPolicy::Default,
+        messages_core::models::PostMessageNotificationPolicy::Silent,
+    ] {
+        let mut message = reply(parent.clone(), vec![attachment(3)]);
+        message.triggered_by = Some("macro|invoker@example.com".to_owned());
+        let published = publish(
+            parent.clone(),
+            MessageChange::Posted {
+                notification_policy: policy,
+                message,
+                mentions: vec![],
+            },
+        )
+        .await;
+        let silent = policy == messages_core::models::PostMessageNotificationPolicy::Silent;
+        let posted: MessageTopicEvent = serde_json::from_value(published[0].2.clone()).unwrap();
+        let MessageTopicEvent::Posted(posted) = posted else {
+            panic!("expected a posted fact");
+        };
+        assert_eq!(posted.silent, silent);
+        assert_eq!(published[0].2["metadata"].get("silent").is_some(), silent);
+        let created: MessageTopicEvent = serde_json::from_value(published[1].2.clone()).unwrap();
+        let MessageTopicEvent::AttachmentCreated(created) = created else {
+            panic!("expected an attachment fact");
+        };
+        assert_eq!(
+            created.triggered_by.as_deref(),
+            Some("macro|invoker@example.com")
+        );
+    }
+}
+
+#[tokio::test]
 async fn an_edit_publishes_patched_and_attachment_deltas() {
     let parent = MessageParent::parse("document", "legacy-doc").unwrap();
     let mut edited = reply(parent.clone(), vec![attachment(5), attachment(6)]);

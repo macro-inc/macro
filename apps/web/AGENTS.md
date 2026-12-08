@@ -26,11 +26,11 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
   `APP_DEFAULT_POOL` in `vitest.config.ts`). Delete `.cache/vitest-modules` on
   stale `Cannot find module` after renames; `await import(...)` heavy lazy
   modules at file top so collection pays cold-cache load.
-- **Browser suites (repo root):** `just test-functional` (built bundle),
-  `just test-email-rendering`, `just email-e2e-browser`,
-  `just test-channels-e2e <instance>`, `just test-database-browser`.
-  Add browser specs to CI-wired suites under `tests/` (FE-81). Keep harnesses
-  out of `src/`. Use `just run_local` or `local-preview` to verify the app.
+- **Browser suites:** `just test-functional`, `just test-pptx-browser`,
+  `just test-signup-browser`, `just test-i18n-browser`, `just test-database-browser`.
+  From the repo root, use `just email-e2e-browser` or
+  `just test-channels-e2e <instance>`. Add specs to CI-wired suites under
+  `tests/` (FE-81). Use `just run_local` or `local-preview` to verify the app.
 - **Nix hashes:** Refresh `nix-support/node_modules-hashes.json` (Linux and
   Darwin) when manifests, `bun.lock`, or patches change.
 
