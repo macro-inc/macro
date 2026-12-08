@@ -18,8 +18,13 @@
 //! (typically `git diff --name-only ...`). Output is the affected bin names, one
 //! per line, sorted and deduplicated.
 //!
-//! With `--validate-rpc`, validates the affected deployments' internal RPC
-//! credentials against their Doppler configs.
+//! With `--check-rpc-ownership`, runs the offline internal RPC ownership checks
+//! against `.github/services-config.json` and the Cargo workspace (no
+//! `DOPPLER_TOKEN` required).
+//!
+//! With `--validate-rpc`, runs those ownership checks and validates the
+//! affected deployments' internal RPC credentials against their Doppler
+//! configs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -46,14 +51,43 @@ struct ServicesConfig {
 struct ServiceConfig {
     bootstrap_pending: Option<String>,
     #[serde(default)]
+    deploy_enabled: Option<bool>,
+    #[serde(default)]
     deploy_binaries: Vec<String>,
     #[serde(default)]
     deploy_lambdas: Vec<String>,
+    #[serde(default)]
+    internal_rpc: Vec<InternalRpcOwner>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+struct InternalRpcOwner {
+    identity: String,
+    doppler_project: String,
+    binaries: Vec<String>,
+}
+
+impl ServiceConfig {
+    fn is_active(&self) -> bool {
+        self.bootstrap_pending.is_none() && self.deploy_enabled != Some(false)
+    }
+
+    fn deployed_binaries(&self) -> impl Iterator<Item = &str> {
+        self.deploy_binaries
+            .iter()
+            .chain(&self.deploy_lambdas)
+            .map(String::as_str)
+    }
 }
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["--check-rpc-ownership"] => {
+            let graph = build_graph(true)?;
+            let services = read_services(&graph)?;
+            rpc::check_ownership(&graph, &services)
+        }
         [changed_files_path] => {
             // Read-only: `--locked` so computing the filter never rewrites Cargo.lock.
             let graph = build_graph(true)?;
@@ -68,7 +102,9 @@ fn main() -> Result<()> {
                 .build()?
                 .block_on(rpc::validate_configs(&graph, &changed, &services))
         }
-        _ => bail!("usage: cargo x doppler-bins [--validate-rpc] <changed-files-path>"),
+        _ => bail!(
+            "usage: cargo x doppler-bins [--check-rpc-ownership | --validate-rpc <changed-files-path> | <changed-files-path>]"
+        ),
     }
 }
 

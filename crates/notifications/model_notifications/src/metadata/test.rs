@@ -2164,3 +2164,42 @@ fn whatsapp_messages_follow_the_whatsapp_on_mobile_setting() {
         "whatsapp-mobile-notification"
     );
 }
+
+#[test]
+fn team_member_joined_push_identifies_the_join_and_uses_the_authenticated_lookup() {
+    let team_id = Uuid::from_u128(1);
+    let notification_id = Uuid::from_u128(2);
+    let team = EntityType::Team.with_entity_string(team_id.to_string());
+    let metadata = TeamMemberJoinedMetadata {
+        team_id,
+        team_name: "Engineering".to_string(),
+        member_id: MacroUserIdStr::try_from_email("new-member@example.com").unwrap(),
+        member_name: Some("New Teammate".to_string()),
+        join_method: TeamMemberJoinMethod::DomainAutoJoin,
+    };
+    let push = metadata.as_apns(None, &team, notification_id).unwrap();
+
+    assert_eq!(push.push_notification_data.notification_id, notification_id);
+    assert!(push.push_notification_data.navigation.is_none());
+    let Some(Alert::Dictionary(alert)) = push.aps.alert else {
+        panic!("expected a push alert");
+    };
+    assert_eq!(
+        alert.title.as_deref(),
+        Some("New Teammate joined Engineering")
+    );
+    assert_eq!(
+        alert.body.as_deref(),
+        Some("Joined automatically by email domain")
+    );
+
+    let unnamed_agent = TeamMemberJoinedMetadata {
+        member_name: None,
+        join_method: TeamMemberJoinMethod::TeamAgent,
+        ..metadata
+    };
+    assert_eq!(
+        unnamed_agent.format_title(None).unwrap(),
+        "A team agent joined Engineering"
+    );
+}

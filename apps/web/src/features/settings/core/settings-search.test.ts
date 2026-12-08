@@ -177,6 +177,12 @@ describe('individual settings search', () => {
       target: 'pending-invites',
     });
   });
+  it('finds the team join preference when searching for join notifications', () => {
+    expect(search('member joins')[0]).toMatchObject({
+      tab: 'Notifications',
+      target: 'team',
+    });
+  });
   it('finds team connections on Integrations', () => {
     expect(search('slack import')[0].tab).toBe('Connected');
     expect(search('team github')[0].tab).toBe('Connected');

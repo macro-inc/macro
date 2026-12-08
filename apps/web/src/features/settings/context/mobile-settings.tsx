@@ -1,5 +1,7 @@
 import type { SettingsTab } from '@core/constant/SettingsState';
+import { setSettingsTarget } from '@core/signal/settingsTab';
 import {
+  batch,
   createContext,
   createSignal,
   type ParentProps,
@@ -10,15 +12,28 @@ export function createMobileSettingsState() {
   const [open, setOpen] = createSignal(false);
   const [page, setPage] = createSignal<SettingsTab>();
 
+  const [teamId, setTeamId] = createSignal<string>();
+
   return {
     open,
     page,
-    openSettings: (tab?: SettingsTab) => {
-      setPage(tab);
-      setOpen(true);
+    teamId,
+    openSettings: (tab?: SettingsTab, targetTeamId?: string) =>
+      batch(() => {
+        setTeamId(tab === 'Team Members' ? targetTeamId : undefined);
+        setPage(tab);
+        setOpen(true);
+      }),
+    selectPage: (tab?: SettingsTab) =>
+      batch(() => {
+        setSettingsTarget(undefined);
+        setTeamId(undefined);
+        setPage(tab);
+      }),
+    close: () => {
+      setSettingsTarget(undefined);
+      setOpen(false);
     },
-    selectPage: (tab?: SettingsTab) => setPage(tab),
-    close: () => setOpen(false),
   };
 }
 

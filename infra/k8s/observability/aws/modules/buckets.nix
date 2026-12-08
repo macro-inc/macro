@@ -1,11 +1,16 @@
 # New buckets for Loki, Tempo and Mimir, configured as the host's telemetry
 # buckets: private, encrypted, TLS only, and no expiry rule (each backend owns
-# its own retention; an S3 lifecycle rule would delete live blocks).
+# its own retention; an S3 lifecycle rule would delete live blocks). Forgejo's
+# bucket is the same, plus versioning: an object deleted or overwritten is
+# kept `settings.forgejo.noncurrentDays`.
 { lib, settings, ... }:
 let
   inherit (lib.tf) ref;
   bucketRef = name: attr: ref "aws_s3_bucket.${name}.${attr}";
-  forBuckets = f: lib.mapAttrs f settings.buckets;
+  allBuckets = settings.buckets // {
+    forgejo = settings.forgejo.bucket;
+  };
+  forBuckets = f: lib.mapAttrs f allBuckets;
 
   # While `mimirBackfill.enable` is on the host copies its Prometheus blocks
   # straight into Mimir's bucket (settings.nix): its role may list and write
@@ -91,8 +96,14 @@ in
       }
     );
 
+    aws_s3_bucket_versioning.forgejo = {
+      bucket = bucketRef "forgejo" "id";
+      versioning_configuration.status = "Enabled";
+    };
+
     aws_s3_bucket_lifecycle_configuration = forBuckets (
-      name: _: {
+      name: _:
+      {
         bucket = bucketRef name "id";
         rule = [
           {
@@ -101,8 +112,20 @@ in
             filter.prefix = "";
             abort_incomplete_multipart_upload.days_after_initiation = 1;
           }
+        ]
+        ++ lib.optionals (name == "forgejo") [
+          {
+            id = "expire-noncurrent-versions";
+            status = "Enabled";
+            filter.prefix = "";
+            noncurrent_version_expiration.noncurrent_days = settings.forgejo.noncurrentDays;
+            # A delete marker with no versions left behind it.
+            expiration.expired_object_delete_marker = true;
+          }
         ];
       }
+      # S3 needs versioning on before a noncurrent-version rule.
+      // lib.optionalAttrs (name == "forgejo") { depends_on = [ "aws_s3_bucket_versioning.forgejo" ]; }
     );
   };
 }

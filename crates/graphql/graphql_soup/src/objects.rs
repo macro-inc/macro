@@ -3284,9 +3284,16 @@ where
         self.0.description.as_deref()
     }
 
-    /// Logo URL resolved from the company's primary domain.
+    /// Effective logo URL: the custom static image, or the primary domain's resolved logo.
     async fn icon_url(&self) -> Option<&str> {
         self.0.icon_url.as_deref()
+    }
+
+    /// Custom static image id; absent when using the automatic domain logo.
+    async fn custom_logo_file_id(&self) -> Option<async_graphql::ID> {
+        self.0
+            .custom_logo_file_id
+            .map(|id| async_graphql::ID(id.to_string()))
     }
 
     /// Whether email sync is enabled for this company.

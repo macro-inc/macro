@@ -113,6 +113,13 @@ fn company_tabs_match_the_server_hidden_and_id_rules() {
     );
 
     for filter in [
+        // Exact-ID lookups without hidden resolve archived companies for team
+        // admins on the server, so they stay on the network path.
+        Expr::val(CrmCompanyLiteral::Id(Uuid::from_u128(1))),
+        Expr::or(
+            Expr::val(CrmCompanyLiteral::Id(Uuid::from_u128(1))),
+            Expr::val(CrmCompanyLiteral::Id(Uuid::from_u128(2))),
+        ),
         // Hidden companies are listed only for team admins.
         Expr::val(CrmCompanyLiteral::Hidden(true)),
         Expr::and(
@@ -199,10 +206,13 @@ fn company_lists_need_a_descending_first_page_the_server_does_not_widen() {
 #[test]
 fn long_company_id_lists_stay_balanced_or_fall_back() {
     let ids = |count: u128| {
-        (1..=count)
-            .map(|value| Expr::val(CrmCompanyLiteral::Id(Uuid::from_u128(value))))
-            .reduce(Expr::or)
-            .unwrap()
+        Expr::and(
+            (1..=count)
+                .map(|value| Expr::val(CrmCompanyLiteral::Id(Uuid::from_u128(value))))
+                .reduce(Expr::or)
+                .unwrap(),
+            Expr::val(CrmCompanyLiteral::Hidden(false)),
+        )
     };
     let mut ast = crm_only();
     ast.crm_company_filter = Some(Arc::new(ids(512)));

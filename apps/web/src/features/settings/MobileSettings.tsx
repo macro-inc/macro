@@ -82,7 +82,9 @@ export function MobileSettings() {
       onLogout={() => {
         fireAndForget(logout(), 'logout');
       }}
-      renderPage={(page) => <SettingsTabContent tab={page} phone />}
+      renderPage={(page) => (
+        <SettingsTabContent tab={page} teamId={settings.teamId()} phone />
+      )}
     />
   );
 }

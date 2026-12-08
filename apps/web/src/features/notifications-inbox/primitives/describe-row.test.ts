@@ -1,5 +1,5 @@
 import type { UnifiedNotification } from '@notifications/types';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { NotificationInboxRow } from '../context/notifications-inbox-context';
 import type { InboxActor } from '../core/inbox-row';
 import {
@@ -63,6 +63,77 @@ const action = (
   actor: InboxActor | undefined,
   senderName: Names['senderName'] = names.senderName
 ) => describeInboxRow(row(actor), { ...names, senderName }).action;
+
+function teamJoinRow(
+  memberId: string,
+  memberName: string | null
+): NotificationInboxRow {
+  return {
+    ...row(
+      { kind: 'user', id: memberId },
+      {
+        id: 'join-1',
+        entity_type: 'team',
+        entity_id: 'team-a',
+        sender_id: memberId,
+        notification_event_type: 'team_member_joined',
+        notification_metadata: {
+          tag: 'team_member_joined',
+          content: {
+            teamId: 'team-a',
+            teamName: 'Example team',
+            memberId,
+            memberName,
+            joinMethod: 'teamAgent',
+          },
+        },
+        created_at: '2026-11-13T00:00:00Z',
+        updated_at: '2026-11-13T00:00:00Z',
+        sent: true,
+        state: 'unseen',
+      }
+    ),
+    type: 'team_member_joined',
+  };
+}
+
+describe('team join labels', () => {
+  it('uses a known mailbox for an unnamed agent and a generic label while it is unavailable', () => {
+    const memberId = 'macro|builder@agents.invalid';
+    const join = teamJoinRow(memberId, '  ');
+    const memberEmail = vi.fn<NonNullable<Names['memberEmail']>>();
+    const resolvers = { ...names, memberEmail };
+
+    expect(describeInboxCard(join, resolvers).who).toBe('A new member joined');
+    expect(memberEmail).toHaveBeenCalledWith(memberId);
+
+    memberEmail.mockReturnValue('builder@example.com');
+    expect(describeInboxCard(join, resolvers).who).toBe(
+      'builder@example.com joined'
+    );
+    expect(
+      describeStackItem(join, join.content.notifications[0], resolvers).by
+    ).toBe('builder@example.com joined');
+  });
+
+  it('renders supplied names and ordinary addresses without a name or mailbox lookup', () => {
+    const memberEmail = vi.fn<NonNullable<Names['memberEmail']>>();
+    const userName = vi.fn<Names['userName']>();
+    const resolvers = { ...names, memberEmail, userName };
+    const named = teamJoinRow('macro|ana@example.com', ' Ana ');
+    const unnamed = teamJoinRow('macro|ana@example.com', null);
+
+    expect(describeInboxCard(named, resolvers).who).toBe('Ana joined');
+    expect(describeInboxCard(unnamed, resolvers).who).toBe(
+      'ana@example.com joined'
+    );
+    expect(
+      describeStackItem(named, named.content.notifications[0], resolvers).by
+    ).toBe('Ana joined');
+    expect(memberEmail).not.toHaveBeenCalled();
+    expect(userName).not.toHaveBeenCalled();
+  });
+});
 
 describe('describeInboxRow', () => {
   it('names the row’s author from its actor', () => {

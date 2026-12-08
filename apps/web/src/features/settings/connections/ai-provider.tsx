@@ -127,6 +127,7 @@ export function AiProviderPage(props: {
             <AiGrantActions
               status={status()}
               held={row() !== undefined}
+              needsMoreAccess={row()?.needsMoreAccess ?? false}
               onConnect={startConnect}
               onReconnect={startConnect}
               onEnable={() => setEnabled(true)}

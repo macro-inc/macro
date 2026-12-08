@@ -1,3 +1,5 @@
+import { t } from '@app/lib/i18n';
+import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
@@ -7,8 +9,10 @@ import { cognitionApiServiceClient } from '@service-cognition/client';
 import type {
   AddServerRequest,
   Connector,
+  RemovedConnector,
 } from '@service-cognition/generated/schemas';
 import { useMutation } from '@tanstack/solid-query';
+import { match } from 'ts-pattern';
 import {
   dropConnector,
   GITHUB_CONNECTOR_KEY,
@@ -85,14 +89,39 @@ export function useUpdateConnectorMutation() {
   }));
 }
 
-async function removeConnector(variables: Target) {
-  await Telemetry.span('connector.remove', async (span) => {
+async function removeConnector(variables: Target): Promise<RemovedConnector> {
+  return await Telemetry.span('connector.remove', async (span) => {
     span.setAttr('connector.kind', variables.key.split('/')[0] ?? '');
     span.setAttr('connector.managed', variables.account !== undefined);
-    await throwOnErr(
+    const removed = await throwOnErr(
       async () => await cognitionApiServiceClient.removeConnector(variables)
     );
+    span.setAttr('connector.vendor_revoke', removed.vendorRevoke ?? 'unknown');
+    return removed;
   });
+}
+
+/**
+ * Say what removing a connection did at the vendor, where its source can
+ * tell: deleting Macro's connection never revokes access by itself.
+ */
+function announceRevocation(
+  removed: RemovedConnector,
+  variables: Target,
+  snapshot: Snapshot | undefined
+) {
+  const name =
+    snapshot?.previous?.find((row) => row.key === variables.key)?.name ??
+    variables.key.slice(variables.key.indexOf('/') + 1);
+  match(removed.vendorRevoke)
+    .with('revoked', () =>
+      toast.success(t('connectorRemoval.revoked', { name }))
+    )
+    .with('notRevocable', () =>
+      toast.alert(t('connectorRemoval.notRevocable', { name }))
+    )
+    .with('failed', () => toast.alert(t('connectorRemoval.failed', { name })))
+    .otherwise(() => undefined);
 }
 
 function applyRemove(variables: Target): Snapshot {
@@ -125,6 +154,7 @@ export function useRemoveConnectorMutation() {
   return useMutation(() => ({
     mutationFn: removeConnector,
     onMutate: applyRemove,
+    onSuccess: announceRevocation,
     onError: rollback,
     onSettled: settleRemove,
   }));

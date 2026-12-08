@@ -1,6 +1,8 @@
 id: ts-connection-state-through-connectors-queries
 valid:
   - |
+    import { useConnectV2Enabled } from '@queries/connectors';
+  - |
     import { useConnectors } from '@queries/connectors';
   - |
     import { cognitionApiServiceClient } from '@service-cognition/client';
@@ -12,6 +14,8 @@ valid:
   - |
     const id = 'macro-connection-1';
 invalid:
+  - |
+    import { connectV2 } from '@core/constant/featureFlags';
   - |
     const servers = await cognitionApiServiceClient.listMcpServers();
   - |

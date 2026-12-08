@@ -159,6 +159,37 @@ fn kickstart_adopts_the_default_tenant() {
     );
 }
 
+#[test]
+fn kickstart_user_webhooks_have_timeouts_that_fit_their_work() {
+    let doc = build(
+        redirect_urls(3000, 8080, &["https://localhost:8085".to_string()]),
+        "function populate() {}",
+        "function reconcile() {}",
+        None,
+        None,
+    );
+    let webhook = |description: &str| {
+        doc["requests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| {
+                r["url"].as_str() == Some("/api/webhook")
+                    && r["body"]["webhook"]["description"].as_str() == Some(description)
+            })
+            .unwrap_or_else(|| panic!("missing webhook {description}"))["body"]["webhook"]
+            .clone()
+    };
+
+    let create = webhook("Create User Webhook");
+    assert_eq!(create["connectTimeout"], 5000);
+    assert_eq!(create["readTimeout"], 15000);
+
+    let delete = webhook("Delete User Webhook");
+    assert_eq!(delete["connectTimeout"], 5000);
+    assert_eq!(delete["readTimeout"], 30000);
+}
+
 /// A no-Doppler stack fills these with placeholders so the service's config
 /// loader is satisfied. Building the provider from them would bake a broken
 /// FusionAuth config into the init snapshot, which reads as a *configured*
