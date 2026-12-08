@@ -1,0 +1,19 @@
+apps/docs/product/routines.mdx
+  s_3aaf761c975ba5::t_2c4eb27d4a9faf 111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "361e4e1dc7dc56c9204ab920eca801d749adcc9f",
+  "prompts": {},
+  "sessions": {
+    "s_3aaf761c975ba5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86844763-c312-4f06-a4f8-160ac0faed68",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
