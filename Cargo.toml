@@ -320,6 +320,7 @@ members = [
   "crates/entities/access/access_requests/core",
   "crates/entities/access/access_requests/inbound",
   "crates/entities/access/access_requests/outbound",
+  "crates/entities/access/entity_access/cli",
   "crates/entities/access/entity_access/core",
   "crates/entities/access/entity_access/inbound",
   "crates/entities/access/entity_access/outbound",

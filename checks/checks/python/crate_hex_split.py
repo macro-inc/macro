@@ -18,8 +18,6 @@ from crate_layout import LAYERS, dependency_tables, member_shape, workspace_memb
 SIDES = ("inbound", "outbound")
 LAYER_FEATURES = {"domain", "inbound", "outbound", "ports", "sqlx"}
 
-# This operational target already belonged to a layer before the facade removal.
-EXISTING_LAYER_BINARIES = {("entity_access_outbound", "explain_access")}
 COMPOSITION_ALLOWLIST = {
     "crates/ai/primitives/agent_tools": "composition",
     "crates/databases/properties_service": "composition",
@@ -467,8 +465,7 @@ def family_problems(root: Path, family: str, layers: dict[str, str], manifests: 
             if has_lib(root / member, manifest) or not bins:
                 found.append(f"{member}: cli must have bin targets and no library")
         for bin_name in sorted(bins):
-            if (layer != "cli" and not is_exporter(bin_name)
-                    and (package, bin_name) not in EXISTING_LAYER_BINARIES):
+            if layer != "cli" and not is_exporter(bin_name):
                 found.append(f"{member}: move operational binary {bin_name} to {family}/cli")
             if layer == "cli" and is_exporter(bin_name):
                 found.append(f"{member}: move schema exporter {bin_name} to its owning layer")

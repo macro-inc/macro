@@ -1,6 +1,6 @@
 # entity_access_outbound
 
-Postgres adapter for `AccessRepository`, plus the `explain_access` CLI.
+Postgres adapter for `AccessRepository` and `ExplainAccessRepository`.
 Family guide: [`entity_access`](../AGENTS.md).
 
 ## Start here
@@ -9,8 +9,8 @@ Family guide: [`entity_access`](../AGENTS.md).
   on the backing database; form View grants database View only when that form
   shares its responses.
 - `src/pg_access_repo/queries/`: one module per entity kind.
-- `src/bin/explain_access.rs`: CLI to explain why a user has (or lacks)
-  access to an entity (feature `explain_binary`).
+- `src/pg_explain_access_repo.rs`: `PgExplainAccessRepository` behind feature
+  `explain_binary`, used by [`entity_access_cli`](../cli/AGENTS.md).
 
 ## Boundaries
 

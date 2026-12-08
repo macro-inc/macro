@@ -11743,6 +11743,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "entity_access_cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-sdk-secretsmanager",
+ "base64 0.22.1",
+ "clap",
+ "datastore_env_vars",
+ "entity_access_core",
+ "entity_access_management_types",
+ "entity_access_outbound",
+ "macro_aws_config",
+ "macro_env",
+ "macro_user_id",
+ "rootcause",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
+ "workspace-hack",
+]
+
+[[package]]
 name = "entity_access_core"
 version = "0.1.0"
 dependencies = [
@@ -11854,18 +11881,14 @@ dependencies = [
  "anyhow",
  "bot_id",
  "cached",
- "clap",
- "datastore_env_vars",
  "entity_access_core",
  "entity_access_db_utils",
  "entity_access_management_types",
  "entity_kind",
  "futures",
  "macro_db_migrator",
- "macro_entrypoint",
  "macro_user_id",
  "rootcause",
- "serde_json",
  "single_flight",
  "sqlx",
  "tokio",

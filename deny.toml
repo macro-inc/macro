@@ -251,6 +251,7 @@ deny = [
     "email_db_client",           # Purge phase span tests only
     "email_service",             # CRM backfill trace propagation and HTTP server span tests only (dev-dependency)
     "email_suppression_handler", # Notification TRACE field test only (dev-dependency)
+    "entity_access_cli",         # Standalone explain_access CLI filters dependency logs and writes diagnostics to stderr
     "entity_access_core",             # Access-check span field and user-id leak tests only (dev-dependency)
     "entity_access_outbound",    # Adapter span field and source-id count tests only (dev-dependency)
     "event_stream_core",         # Stream deliver-span parenting tests only (dev-dependency)
