@@ -1,0 +1,29 @@
+[package]
+name = "calendar_scheduling_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+# Exposes the in-memory port doubles to the family's tests.
+test-utils = ["dep:tokio"]
+ai_tools = ["dep:schemars"]
+schema = ["dep:utoipa"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+email_validator = { workspace = true }
+model_user = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+tokio = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tokio = { workspace = true }

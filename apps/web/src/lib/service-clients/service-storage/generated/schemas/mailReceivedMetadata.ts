@@ -4,13 +4,18 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
 import type { InjectionRisk } from './injectionRisk';
+import type { MailReceivedMetadataExpectedFromDomain } from './mailReceivedMetadataExpectedFromDomain';
 import type { MailReceivedMetadataTraceparent } from './mailReceivedMetadataTraceparent';
 
 /**
  * Public body of `mail.received`.
  */
 export interface MailReceivedMetadata {
+  /** The domain the agent said it expects mail from, when only that let
+this automated mail wake it; absent otherwise. */
+  expectedFromDomain?: MailReceivedMetadataExpectedFromDomain;
   /** The provider's prompt-injection verdict. */
   injectionRisk: InjectionRisk;
   /** The message, as the agent's mailbox names it (`readMyEmail`). */

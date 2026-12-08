@@ -15,21 +15,21 @@ import type { People } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
 import type { JobStore } from '../jobs/store.ts';
 import { recordTests, testsFile, workLogRow } from '../jobs/tests.ts';
-import { workLogPorts } from '../work-log/context.ts';
-import { writeWorkLog } from '../work-log/wire.ts';
 import {
   owner as patchesOwner,
   statusFile as patchesStatusFile,
   patchesTool,
 } from '../patches/config.ts';
 import { BootPatches } from '../patches/records.ts';
+import { workLogPorts } from '../work-log/context.ts';
+import { writeWorkLog } from '../work-log/wire.ts';
 import {
   type RepositoryState,
   repositoryHeading,
   type Sources,
   snapshot,
 } from './collect.ts';
-import { commit } from './commit.ts';
+import { type CommitResult, commit } from './commit.ts';
 import type { Committer } from './committer.ts';
 import { limits, logs, restartLimits, settings } from './config.ts';
 import type { HeartbeatContext } from './context.ts';
@@ -38,6 +38,7 @@ import {
   type PassPorts,
   type RestartPorts,
   RestartRecord,
+  restartOnHeadMove,
   restartPending,
 } from './idle-restart.ts';
 import {
@@ -313,6 +314,29 @@ export const restartPortsOf = ({
   },
 });
 
+/**
+ * The heartbeat's commit, as the agent's process makes it: then, still
+ * under the git lock, a restart is recorded as pending when HEAD moved off
+ * the behavior this process booted on (`restartOnHeadMove`). Elsewhere, or
+ * where nothing supervises the agent, just the commit.
+ */
+export const commitOf =
+  (context: RepositoryNeeds) =>
+  async (message: string): Promise<CommitResult> => {
+    const repository = repositoryOf(context);
+    const booted = await context.heartbeat.booted;
+    if (booted === undefined)
+      return commit(repository, message, limits.commitLockWait);
+    const ports = restartPortsOf(context);
+    return commit(repository, message, limits.commitLockWait, () =>
+      restartOnHeadMove(repository, {
+        booted,
+        read: ports.read,
+        record: restartPending(ports),
+      })
+    );
+  };
+
 /** At a boot, the one-minute check again if a restart is still pending. */
 export const armRestartIfPending = (
   context: Pick<Needs, 'heartbeat' | 'disk' | 'clock' | 'schedules'>
@@ -570,11 +594,10 @@ export const beatOf = (
   check: (prompt: string, stale: Stale) => Promise<Checked>
 ): Beat => {
   const { config, heartbeat, disk, clock, log, people } = context;
-  const repository = repositoryOf(context);
   return {
     now: clock.now,
     digest: heartbeat.digest,
-    commit: (message) => commit(repository, message, limits.commitLockWait),
+    commit: commitOf(context),
     collect: () => collectNow(context),
     cursor: {
       read: () => readJson(disk, heartbeat.paths.cursor, Cursor),

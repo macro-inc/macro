@@ -15,25 +15,22 @@ note: |-
   The shared @core/util/base64 codec, cron helpers, and dateSearch/parseTime parser are pure utilities and may be reused.
   Block-agent names its rendering layers `ui/` and `component/`.
 files:
+  - apps/web/src/features/block-pr/core/**
   - apps/web/src/features/agent-creator/core/**
-  - apps/web/src/features/time-tracking/core/**
-  - apps/web/src/features/task-templates/core/**
+  - 'apps/web/src/features/{time-tracking,task-templates}/core/**'
   - apps/web/src/features/entity-appearance/core/**
   - apps/web/src/features/passwords/core/**
   - apps/web/src/features/agent-requests/core/**
   - apps/web/src/features/notifications-inbox/core/**
   - apps/web/src/features/channel-notification-stacks/core/**
-  - apps/web/src/features/command/core/**
-  - apps/web/src/features/document-composer/core/**
+  - 'apps/web/src/features/{command,document-composer}/core/**'
   - apps/web/src/features/task-composer/core/**
   - apps/web/src/features/universal-input/core/**
   - apps/web/src/features/saved-views/core/**
   - apps/web/src/features/access-requests/core/**
   - apps/web/src/features/agent-activity/core/**
-  - apps/web/src/features/agent-dms/core/**
-  - apps/web/src/features/agent-conversations/core/**
-  - apps/web/src/features/agent-interactions/core/**
-  - apps/web/src/features/billing-lab/core/**
+  - 'apps/web/src/features/{agent-dms,agent-conversations}/core/**'
+  - 'apps/web/src/features/{billing-lab,agent-interactions}/core/**'
   - apps/web/src/features/calendar-team/core/**
   - apps/web/src/features/tasks-view/core/task-board*
   - apps/web/src/features/sharing/share-delivery/core/**
@@ -42,9 +39,7 @@ files:
   - apps/web/src/features/usage/core/**
   - apps/web/src/features/crm/core/**
   - apps/web/src/features/slack-import/core/**
-  - apps/web/src/features/channel/core/channel-invite*
-  - apps/web/src/features/projects/core/**
-  - apps/web/src/features/channel/Call/chat/core/**
+  - 'apps/web/src/features/{projects,channel/Call/chat}/core/**'
   - apps/web/src/features/block-agent/core/**
   - apps/web/src/features/block-ai/core/**
   - apps/web/src/features/meetings/core/**

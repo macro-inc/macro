@@ -1,4 +1,4 @@
-import { formatLocale, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
 import { Item } from '@ui';
 import { type JSX, Match, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -10,29 +10,17 @@ import {
 } from '../../agent-cards/components/kit/card';
 import { KIND_ICONS } from '../../passwords/components/kind-icon';
 import {
-  type AgentRequestEvent,
+  type CredentialRequestEvent,
   needKind,
   type RequestCardState,
 } from '../core/request';
+import { shortTime } from './short-time';
 
 /** "Needs a login for example.com": what the agent asks for, and where. */
-function needLabel(request: AgentRequestEvent): string {
+function needLabel(request: CredentialRequestEvent): string {
   const host = request.host;
   if (!host) return t(`agentRequests.needs_${request.need}`);
   return t(`agentRequests.needs_${request.need}_for`, { host });
-}
-
-/** Short enough for a phone's one line: the time today, the day before. */
-function when(value: string | null): string {
-  if (!value) return '';
-  const at = new Date(value);
-  const today = new Date().toDateString() === at.toDateString();
-  return new Intl.DateTimeFormat(
-    formatLocale(),
-    today
-      ? { hour: 'numeric', minute: '2-digit' }
-      : { month: 'short', day: 'numeric' }
-  ).format(at);
 }
 
 /**
@@ -46,7 +34,7 @@ function when(value: string | null): string {
  * Nothing here ever shows a credential's value.
  */
 export function RequestCard(props: {
-  request: AgentRequestEvent;
+  request: CredentialRequestEvent;
   agentName: string;
   face: JSX.Element;
   state: RequestCardState;
@@ -111,7 +99,7 @@ export function RequestCard(props: {
                 {t('agentRequests.shared', {
                   item: props.itemName ?? t('agentRequests.sharedItem'),
                   name: props.answeredByName,
-                  when: when(answered().at),
+                  when: shortTime(answered().at),
                 })}
               </span>
             )}

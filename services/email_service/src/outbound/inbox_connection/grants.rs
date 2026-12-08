@@ -1,11 +1,12 @@
 use super::*;
 use anyhow::Context;
-use calendar_events::domain::{
-    models::{AppliedGoogleGrant, CalendarGrantIntent, GoogleScopeSet},
-    ports::CalendarRepository,
-    service::CalendarService,
-};
 use std::sync::Arc;
+use {
+    calendar_events_core::models::AppliedGoogleGrant,
+    calendar_events_core::models::CalendarGrantIntent,
+    calendar_events_core::models::GoogleScopeSet, calendar_events_core::ports::CalendarRepository,
+    calendar_events_core::service::CalendarService,
+};
 
 pub struct GoogleConnectionGrants<R> {
     pub db: sqlx::PgPool,
@@ -55,7 +56,7 @@ impl<R: CalendarRepository> ConnectionGrants for GoogleConnectionGrants<R> {
             })
             .is_ok();
         if cleared {
-            email::outbound::mailbox_pg::parked_work_recovery::resume_link(&self.db, email_link_id)
+            email_outbound::mailbox_pg::parked_work_recovery::resume_link(&self.db, email_link_id)
                 .await;
         }
     }

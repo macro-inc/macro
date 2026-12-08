@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import EmptyStateCompaniesGraphic from '@design/empty-state-companies.svg';
@@ -6,6 +5,7 @@ import EmptyStateNoAccessGraphic from '@design/empty-state-no-access.svg';
 import EmptyStateNoFilterMatchGraphic from '@design/empty-state-no-filter-match.svg';
 import EmptyStateNoSearchMatchGraphic from '@design/empty-state-no-search-match.svg';
 import { Button, cn, EmptyStatePanel } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type Component, For, type JSX, Show } from 'solid-js';
 
 /** Presentational states for CRM lists; the caller owns the query and actions. */
@@ -72,6 +72,8 @@ export function CrmListError(props: {
   );
 }
 
+const ROW_WIDTHS = [160, 128, 192, 144, 176, 112] as const;
+
 /** `panel` draws the information panel's 32px item rows at its text edge. */
 export function CrmListSkeleton(props: {
   label?: string;
@@ -79,7 +81,7 @@ export function CrmListSkeleton(props: {
   panel?: boolean;
 }) {
   return (
-    <ListSkeleton.Root
+    <Skeleton.Root
       label={props.label ?? 'Loading CRM list'}
       class="@container/crm-skeleton w-full shrink-0 overflow-hidden py-1"
     >
@@ -88,38 +90,44 @@ export function CrmListSkeleton(props: {
           <Show
             when={!props.panel}
             fallback={
-              <ListSkeleton.Row class="h-8 gap-1.5">
-                <ListSkeleton.Bar class="size-4 shrink-0 rounded" />
-                <div
-                  style={{ width: `${[10, 8, 12, 9, 11, 7][index() % 6]}rem` }}
+              <div class="flex h-8 min-w-0 items-center gap-1.5 px-(--sidebar-item-inset)">
+                <Skeleton.Box radius="sm" class="size-4" />
+                <Skeleton.Line
+                  size="sm"
+                  width={ROW_WIDTHS[index() % ROW_WIDTHS.length]}
                   class="max-w-full"
-                >
-                  <ListSkeleton.Bar class="w-full" />
-                </div>
-              </ListSkeleton.Row>
+                />
+              </div>
             }
           >
-            <ListSkeleton.Row class="h-10 gap-2 px-3">
+            <div class="flex h-10 min-w-0 items-center gap-2 px-3 touch:h-11">
               <div class="size-4 shrink-0" />
-              <ListSkeleton.Bar class="size-4 shrink-0 rounded" />
+              <Skeleton.Box radius="sm" class="size-4" />
               <div class="min-w-0 flex-1">
-                <div
-                  style={{ width: `${[10, 8, 12, 9, 11, 7][index() % 6]}rem` }}
+                <Skeleton.Line
+                  size="sm"
+                  width={ROW_WIDTHS[index() % ROW_WIDTHS.length]}
                   class="max-w-full"
-                >
-                  <ListSkeleton.Bar class="w-full" />
-                </div>
+                />
               </div>
-              <ListSkeleton.Bar class="hidden w-20 shrink-0 @lg/crm-skeleton:block" />
-              <ListSkeleton.Bar class="hidden w-16 shrink-0 @3xl/crm-skeleton:block" />
+              <Skeleton.Line
+                size="xs"
+                width={80}
+                class="hidden @lg/crm-skeleton:flex"
+              />
+              <Skeleton.Line
+                size="xs"
+                width={64}
+                class="hidden @3xl/crm-skeleton:flex"
+              />
               <div class="flex w-12 shrink-0 justify-end @lg/crm-skeleton:w-20">
-                <ListSkeleton.Bar class="h-2 w-10 opacity-60" />
+                <Skeleton.Line size="xs" width={40} />
               </div>
-            </ListSkeleton.Row>
+            </div>
           </Show>
         )}
       </For>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 

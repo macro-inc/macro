@@ -64,7 +64,6 @@ import {
 } from '@notifications/components/NotificationSettingsMenu';
 import { createAgentSessionNotificationSettings } from '@notifications/primitives/create-agent-session-notification-settings';
 import { useChannelNotificationSettings } from '@notifications/primitives/create-channel-notification-settings';
-
 import type { ItemType } from '@service-storage/itemType';
 import { Key } from '@solid-primitives/keyed';
 import { cn, copyFromMenu, Dropdown, Hotkey } from '@ui';
@@ -92,6 +91,7 @@ import {
 } from '../context';
 import { useSplitLayout } from '../layout';
 import { returnSplitToRecentListView } from '../layoutUtils';
+import { fileDeleteRequest } from './file-delete-request';
 
 export type FileOperationName = 'delete' | 'rename' | 'copy' | 'moveToProject';
 
@@ -526,7 +526,11 @@ function MobileRender(
                       return (
                         <>
                           <Show when={index() > 0}>
-                            <div class="mt-3" />
+                            <div
+                              class={
+                                props.groups.entitySections ? 'mt-4' : 'mt-3'
+                              }
+                            />
                           </Show>
                           <MobileDrawer.Section class="flex flex-col shrink-0">
                             <For
@@ -614,7 +618,7 @@ export type SplitFileMenuProps = {
   entityKind: BlockName | BlockAlias;
   permissions: Permissions;
   onDuplicate?: (id: string) => void;
-  onDelete?: () => void;
+  onDelete?: (id: string) => void;
 };
 
 export function SplitFileMenu(props: SplitFileMenuProps) {
@@ -868,19 +872,14 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
                   const entity = menuEntity();
                   if (!entity) return;
                   setOpen(false);
-                  openBulkEditModal({
-                    view: 'delete',
-                    entities: [entity],
-                    onFinish: () => {
-                      if (props.onDelete) {
-                        props.onDelete();
-                      } else {
-                        returnSplitToRecentListView(ctx.handle);
-                      }
-                    },
-                    onError: () =>
-                      toast.failure(t('entityActions.toastDeleteFailed')),
-                  });
+                  openBulkEditModal(
+                    fileDeleteRequest(
+                      entity,
+                      props.onDelete,
+                      () => returnSplitToRecentListView(ctx.handle),
+                      () => toast.failure(t('entityActions.toastDeleteFailed'))
+                    )
+                  );
                 },
                 icon: Trash,
                 group: 'delete' as const,
@@ -1061,8 +1060,13 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
     return groups;
   });
 
+  const mobileGroups = () =>
+    props.mobileActionGroups?.(actionGroups()) ?? actionGroups();
+
   createEffect(() => {
-    ctx.setTitleFileMenuActions(actionGroups());
+    ctx.setTitleFileMenuActions(
+      isTouchDevice() ? mobileGroups() : actionGroups()
+    );
   });
 
   onCleanup(() => ctx.setTitleFileMenuActions(undefined));
@@ -1085,7 +1089,7 @@ export function SplitFileMenu(props: SplitFileMenuProps) {
           open={open()}
           onOpenChange={setOpen}
           triggerClass={props.buttonClass}
-          groups={props.mobileActionGroups?.(actionGroups()) ?? actionGroups()}
+          groups={mobileGroups()}
           views={props.mobileViews}
           title={props.mobileTitle}
         />

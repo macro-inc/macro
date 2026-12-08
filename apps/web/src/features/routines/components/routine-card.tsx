@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
-import CircleNotchIcon from '@icon/system/regular/circle-notch.svg';
 import { Button, cn, ToggleSwitch, Tooltip } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import { canToggleRoutine } from '../core/routine-menu';
@@ -90,10 +90,7 @@ function RoutineByline(props: {
         }
       >
         <Match when={props.row.status === 'Running'}>
-          <CircleNotchIcon
-            aria-hidden="true"
-            class="size-3 shrink-0 animate-spin text-blue motion-reduce:animate-none"
-          />
+          <Spinner size="sm" decorative class="size-3 text-blue" />
           <span class="min-w-0 flex-1 truncate text-ink-muted">
             {props.stopPending
               ? t('routinesList.stopping')
@@ -176,7 +173,7 @@ export function RoutineCard(props: {
 }) {
   return (
     // Discover's card surface, so the two pages' cards match.
-    <RoutineSurface class="group/routine-card flex h-16 items-center gap-3 px-3.5">
+    <RoutineSurface class="group/routine-card flex h-20 items-center gap-3 px-3.5">
       <RoutineTile
         appearance={props.row.appearance}
         trigger={props.row.whenKind}
@@ -189,7 +186,7 @@ export function RoutineCard(props: {
         <button
           type="button"
           class={cn(
-            'min-w-0 truncate text-left text-sm font-medium leading-5 outline-none after:absolute after:inset-0 after:rounded-xl after:content-[""] not-touch:group-hover/routine-card:after:bg-hover group-data-expanded/routine-menu:after:bg-hover focus-visible:static focus-visible:after:ring-2 focus-visible:after:ring-edge-focus',
+            'line-clamp-2 min-w-0 wrap-break-word text-left text-sm font-medium leading-5 outline-none after:absolute after:inset-0 after:rounded-xl after:content-[""] not-touch:group-hover/routine-card:after:bg-hover group-data-expanded/routine-menu:after:bg-hover focus-visible:static focus-visible:after:ring-2 focus-visible:after:ring-edge-focus',
             props.row.enabled ? 'text-ink' : 'text-ink-muted'
           )}
           onClick={() => props.onOpen(props.row.id)}

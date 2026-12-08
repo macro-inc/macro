@@ -3,12 +3,17 @@
 // messages, and its link, ID and subject on the clipboard. Each for a Gmail
 // and an Outlook inbox.
 
-import { devices, type Page } from '@playwright/test';
-import { loadAppSteadily } from './harness/drafts';
+import { type APIResponse, devices, type Page } from '@playwright/test';
+import {
+  graphqlOperation,
+  isReadMark,
+  loadAppSteadily,
+} from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { focusRow, rowIds } from './harness/list';
 import { anInbox, PROVIDERS } from './harness/providers';
 import { copiedAnnouncement, notice } from './harness/send';
+import { hold } from './harness/states-send1';
 import { deliverThread, messageCard, threadMessages } from './harness/thread';
 import { did, saw } from './ledger/record';
 
@@ -136,27 +141,58 @@ for (const provider of PROVIDERS) {
         'to Me'
       );
 
+      // Let the first mark commit, then reopen while its response is in flight.
+      const { promise: markReply, resolve: markCommitted } =
+        Promise.withResolvers<APIResponse>();
+      let heldMark = false;
+      await page.route(/\/graphql$/, async (route) => {
+        const request = route.request();
+        if (
+          heldMark ||
+          graphqlOperation(request) !== 'MarkEmailThreadSeenWithMessages' ||
+          !request.postData()?.includes(thread.id)
+        ) {
+          return route.fallback();
+        }
+        heldMark = true;
+        markCommitted(await route.fetch());
+      });
+
       await mailbox.open(`/app/email/${thread.id}`);
       did('AX-324', 'F-055');
       await expect(page.getByText('Fourth about Trip.')).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`/app/mail/${thread.id}$`));
+      await expect(secondOpen).toBeVisible();
       await expect(
         messageCard(page, 'Fourth about Trip.').getByText('to Me')
       ).toBeVisible();
       // Unread messages open by themselves: once the thread is read, only
       // the latest does.
-      await expect
-        .poll(async () =>
-          (await threadMessages(mailbox, thread.id)).every(
-            (message) => message.is_read
-          )
-        )
-        .toBe(true);
-      await mailbox.open(`/app/email/${thread.id}`);
-      await expect(
-        messageCard(page, 'Fourth about Trip.').getByText('to Me')
-      ).toBeVisible();
-      await expect(secondOpen).toHaveCount(0);
+      const mark = await markReply;
+      expect(mark.ok()).toBe(true);
+      expect(await mark.json()).toMatchObject({
+        data: {
+          markEmailThreadSeen: {
+            id: thread.id,
+            isRead: true,
+            messages: Array.from({ length: 4 }, () => ({ isRead: true })),
+          },
+        },
+      });
+      // Leave the first read mark pending across the reopen. A detail page
+      // that has not been saved to the cache can still load from the server.
+      const replay = await hold(page, (request) =>
+        isReadMark(graphqlOperation(request))
+      );
+      try {
+        await mailbox.open(`/app/email/${thread.id}`);
+        await expect(
+          messageCard(page, 'Fourth about Trip.').getByText('to Me')
+        ).toBeVisible();
+        await expect(secondOpen).toHaveCount(0);
+      } finally {
+        await replay.release();
+      }
 
       await mailbox.open(
         `/app/email/${thread.id}?email_message_id=${second.db_id}`

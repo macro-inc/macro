@@ -26,7 +26,6 @@ import { lazyNamed } from '@core/util/lazyNamed';
 import { isPreviewFailed, isPreviewPending } from '@core/util/preview-pending';
 import { StaleCacheAuthorityError } from '@graphql-cache/authority';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { DocumentMetadata } from '@service-storage/generated/schemas/documentMetadata';
@@ -40,12 +39,12 @@ import {
   onCleanup,
   type ParentProps,
   type ResourceFetcherInfo,
-  Show,
   Suspense,
   Switch,
   untrack,
   useContext,
 } from 'solid-js';
+import { FileDetailSkeleton } from './file-detail-skeleton';
 
 const PreviewFailedPanel = lazyNamed(
   () => import('@core/component/PreviewFailedPanel'),
@@ -107,28 +106,15 @@ export function FileDetailLayout(props: FileDetailLayoutProps) {
 function FileDetailBodyState(props: {
   label: string;
   downloadDocumentId?: string;
-  error?: unknown;
+  error: unknown;
   onRetry?: () => void;
 }) {
   return (
-    <Show
-      when={props.error !== undefined}
-      fallback={
-        <div class="grid size-full place-items-center text-ink-muted">
-          <SpinnerIcon
-            aria-hidden={false}
-            aria-label={`Loading ${props.label}`}
-            class="size-5 animate-spin"
-          />
-        </div>
-      }
-    >
-      <FileDisplayFailedPanel
-        label={props.label}
-        downloadDocumentId={props.downloadDocumentId}
-        onRetry={props.onRetry}
-      />
-    </Show>
+    <FileDisplayFailedPanel
+      label={props.label}
+      downloadDocumentId={props.downloadDocumentId}
+      onRetry={props.onRetry}
+    />
   );
 }
 
@@ -288,7 +274,11 @@ export function FileDetailLoadGate<
   };
 
   return (
-    <Suspense fallback={<FileDetailBodyState label={props.label} />}>
+    <Suspense
+      fallback={
+        <FileDetailSkeleton entityType={props.entityType} label={props.label} />
+      }
+    >
       <Switch>
         <Match when={accessDenied()}>
           <DocumentAccessDenied

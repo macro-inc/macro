@@ -37,7 +37,7 @@ finish() {
 }
 
 # MMDS address, token path and headers: the contract in
-# crates/firecracker_host_api/src/mmds.rs (mmds::ADDRESS, TOKEN_PATH,
+# crates/clients/services/firecracker_host_api/src/mmds.rs (mmds::ADDRESS, TOKEN_PATH,
 # TOKEN_TTL_HEADER, TOKEN_HEADER, IDENTITY_POINTER); keep them in step.
 mmds=http://169.254.169.254
 token=$(curl --silent --show-error --fail --max-time 2 --retry 20 --retry-delay 0 \
@@ -164,6 +164,9 @@ if [ "$applied" != "$id" ] || [ ! -e /run/macro/role ]; then
       ;;
     agent)
       rm -f /run/sudoers.d/macro
+      # A computer that was a person's under an earlier identity keeps no
+      # macrod or harnessd (their units are part of macro-person.target).
+      systemctl stop macro-person.target
       ;;
     *)
       echo "macro-restore: identity.role is '$role', not person or agent" >&2

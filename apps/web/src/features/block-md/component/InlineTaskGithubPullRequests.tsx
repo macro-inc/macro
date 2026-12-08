@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { GithubPullRequestStatusIcon } from '@components/app/side-panel';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { USE_MACRO_PR_SUMMARY_BLOCK } from '@core/constant/featureFlags';
@@ -9,7 +10,7 @@ import GithubIcon from '@icon/mcp-github.svg';
 import GitBranch from '@icon/system/regular/git-branch.svg';
 import { useDocumentGithubPullRequestsQuery } from '@queries/storage/github-pull-requests';
 import type { GithubPullRequest } from '@service-storage/generated/schemas';
-import { badgeTriggerClasses, CopyButton, Layer } from '@ui';
+import { badgeTriggerClasses, CopyButton, Layer, Skeleton } from '@ui';
 import { cn } from '@ui/utils/classname';
 import { createMemo, For, type JSX, Show, Suspense } from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
@@ -52,13 +53,16 @@ function pullRequestTitle(pr: GithubPullRequest): string {
 function InlineTaskGithubPullRequestsSkeleton(): JSX.Element {
   return (
     <Layer depth={2}>
-      <div
-        aria-hidden="true"
+      <Skeleton.Root
+        label={t('documentLoading.pullRequests')}
         class={cn(PILL_CLASS, 'pointer-events-none select-none')}
       >
-        <GithubIcon class="size-3 shrink-0 text-ink-extra-muted" />
-        <span class="skeleton-shimmer h-3 w-24 rounded-full bg-skeleton" />
-      </div>
+        <GithubIcon
+          class="size-3 shrink-0 text-ink-extra-muted"
+          aria-hidden="true"
+        />
+        <Skeleton.Line size="xs" width={96} />
+      </Skeleton.Root>
     </Layer>
   );
 }

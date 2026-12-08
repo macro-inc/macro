@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import {
   AccessRequestError,
   DirectAccessView,
@@ -107,13 +106,13 @@ import {
   Button,
   ButtonGroup,
   CopyButton,
-  cn,
   Dropdown,
   type ManagedDialogProps,
   Panel,
   Tabs,
   Tooltip,
 } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { Result } from 'neverthrow';
 import {
   type Component,
@@ -135,6 +134,7 @@ import { ForwardToChannel } from '../ForwardToChannel';
 import { Permissions } from '../SharePermissions';
 import { toast } from '../Toast/Toast';
 import { ScrollIndicators } from '../VerticalScrollIndicators';
+import { AccessInheritanceBanner } from './AccessInheritanceBanner';
 import { openLoginModal } from './LoginButton';
 import {
   buildLinkSharePayload,
@@ -157,6 +157,7 @@ import {
 } from './linkShare';
 import { ShareDialogFrame, ShareDialogTitle } from './ShareDialogFrame';
 import { getShareDrawerRecipientInput } from './ShareDrawer';
+import { ShareStatusBadge } from './ShareStatusBadge';
 
 false && clickOutside;
 
@@ -551,20 +552,11 @@ function LinkSharingControls(props: LinkSharingControlsProps) {
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2">
               <span class="font-medium">{scopeCopy().title}</span>
-              <Tooltip label={shareStatus().tooltip}>
-                <div
-                  class={cn(
-                    'flex items-center justify-center rounded-xl border px-2 py-0.5',
-                    shareStatus().label === 'Just me'
-                      ? 'border-edge-muted bg-edge-muted text-ink-extra-muted'
-                      : 'border-accent/30 bg-accent/10 text-accent'
-                  )}
-                >
-                  <span class="text-xs font-medium whitespace-nowrap">
-                    {shareStatus().label}
-                  </span>
-                </div>
-              </Tooltip>
+              <ShareStatusBadge
+                label={shareStatus().label}
+                tooltip={shareStatus().tooltip}
+                private={shareStatus().label === 'Just me'}
+              />
             </div>
             <Tabs
               touch="segmented"
@@ -613,15 +605,15 @@ function LinkSharingControls(props: LinkSharingControlsProps) {
 
 function LinkSharingSkeleton() {
   return (
-    <ListSkeleton.Root label="Loading link sharing" class="p-4">
+    <Skeleton.Root label="Loading link sharing" class="p-4">
       <div class="flex flex-col gap-3">
         <div class="flex items-center justify-between gap-3">
-          <ListSkeleton.Bar class="h-3 w-32" />
-          <ListSkeleton.Bar class="h-7 w-48" />
+          <Skeleton.Line size="sm" width={128} />
+          <Skeleton.Box radius="full" class="h-7 w-48" />
         </div>
-        <ListSkeleton.Bar class="h-3 w-64" />
+        <Skeleton.Line size="xs" width={256} />
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
@@ -653,34 +645,34 @@ function AfterFirstPaint(props: ParentProps<{ fallback: JSX.Element }>) {
 
 function ShareFormSkeleton() {
   return (
-    <ListSkeleton.Root label="Loading share form" class="p-4">
+    <Skeleton.Root label="Loading share form" class="p-4">
       <div class="flex flex-col gap-3">
-        <ListSkeleton.Bar class="h-8 w-full" />
-        <ListSkeleton.Bar class="h-3 w-40" />
-        <ListSkeleton.Bar class="h-16 w-full rounded-xl" />
+        <Skeleton.Box radius="full" class="h-8 w-full" />
+        <Skeleton.Line size="xs" width={160} />
+        <Skeleton.Box radius="xl" class="h-16 w-full" />
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
 /** Placeholder rows for the channels an item is shared with. */
 function RecipientsSkeleton() {
   return (
-    <ListSkeleton.Root label="Loading people with access">
+    <Skeleton.Root label="Loading people with access">
       <div class="grid gap-3">
         <For each={[0, 1]}>
           {() => (
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <ListSkeleton.Bar class="size-4 shrink-0" />
-                <ListSkeleton.Bar class="h-3 w-32" />
+                <Skeleton.Box radius="sm" class="size-4" />
+                <Skeleton.Line size="sm" width={128} />
               </div>
-              <ListSkeleton.Bar class="h-3 w-16" />
+              <Skeleton.Line size="xs" width={64} />
             </div>
           )}
         </For>
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
@@ -691,6 +683,8 @@ interface MobileShareDrawerProps {
   canForward: boolean;
   /** The roster lists only the owner, so it is titled for them alone. */
   ownerOnlyRoster: boolean;
+  /** Only the item's owner can stop or restore parent access inheritance. */
+  canChangeAccessInheritance: boolean;
   isOpen: boolean;
   setIsOpen: (value: boolean) => void;
   blockAlias: ShareBlockType;
@@ -888,6 +882,16 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
             </Show>
             <AccessRequestError source={props.requests} />
             <PermissionRequestsView source={props.requests} />
+            <div class="px-4 pt-3 empty:hidden">
+              <AccessInheritanceBanner
+                itemType={props.itemType}
+                id={props.id}
+                open={props.isOpen}
+                canChange={props.canChangeAccessInheritance}
+                onChanged={props.refetch}
+                class="rounded-xl border border-edge-muted px-3.5 py-3"
+              />
+            </div>
             <div class="grid gap-3 text-ink text-sm select-none py-3 px-4">
               <Show when={props.owner}>
                 <div class="flex justify-between">
@@ -1231,6 +1235,16 @@ export function ShareModal(props: ShareModalProps) {
     props.owner !== userId() &&
     (recipients()?.length ?? 0) === 0 &&
     !props.hasDirectShares;
+
+  // Only the item's owner gets the inheritance toggle. Drive rows open this
+  // modal as owner for everyone, so a known owner id decides. The server also
+  // lets a parent folder's owner change it, but stopping would remove the
+  // inherited grant that gives them access, and they couldn't restore it.
+  const canChangeAccessInheritance = () => {
+    if (userPermissions() !== Permissions.OWNER) return false;
+    const owner = props.owner ?? requests.state()?.owner;
+    return !owner || owner === userId();
+  };
 
   // Function to navigate to a channel
   const navigateToChannel = createCallback((channelId: string) => {
@@ -1590,6 +1604,7 @@ export function ShareModal(props: ShareModalProps) {
           editPermissionEnabled={editPermissionEnabled()}
           canForward={canForward()}
           ownerOnlyRoster={ownerOnlyRoster()}
+          canChangeAccessInheritance={canChangeAccessInheritance()}
           isOpen={props.open}
           setIsOpen={props.onOpenChange}
           blockAlias={props.blockAlias}
@@ -1697,6 +1712,14 @@ export function ShareModal(props: ShareModalProps) {
         </Panel>
 
         <AccessRequestError source={requests} />
+        <AccessInheritanceBanner
+          itemType={props.itemType}
+          id={props.id}
+          open={props.open}
+          canChange={canChangeAccessInheritance()}
+          onChanged={() => fireAndForget(refetch(), 'share-modal')}
+          class="elevated-surface rounded-[24px] bg-dialog px-4 py-3.5"
+        />
         <Show
           when={
             requests.state()?.canReview &&
@@ -1977,6 +2000,7 @@ export function ShareTrigger(props: {
   size?: 'sm' | 'md';
   /** Compact mobile headers keep Copy link in the title drawer. */
   showCopyLink?: boolean;
+  disabled?: boolean;
 }) {
   const isAuthenticated = useIsAuthenticated();
   const inBlock = isInBlock();
@@ -2015,7 +2039,12 @@ export function ShareTrigger(props: {
   // Hovering or focusing Share loads what the dialog shows first, so a click
   // opens it with its roster instead of waiting on the network.
   const warmShareDialog = () => {
-    if (!isAuthenticated() || ['email', 'call'].includes(itemType())) return;
+    if (
+      props.disabled ||
+      !isAuthenticated() ||
+      ['email', 'call'].includes(itemType())
+    )
+      return;
     if (inBlock) {
       const result = permissionsBlockResource[0].latest;
       fireAndForget(
@@ -2034,9 +2063,15 @@ export function ShareTrigger(props: {
 
   const panel = useSplitPanel();
   const requests = useShareRequestTrigger({
-    entity: () => shareEntity(itemType(), blockId()),
-    active: () => !panel?.isInlinePreview && (panel?.isPanelActive() ?? false),
-    open: () => props.onClick(),
+    entity: () =>
+      props.disabled ? undefined : shareEntity(itemType(), blockId()),
+    active: () =>
+      !props.disabled &&
+      !panel?.isInlinePreview &&
+      (panel?.isPanelActive() ?? false),
+    open: () => {
+      if (!props.disabled) props.onClick();
+    },
   });
 
   onMount(() => {
@@ -2046,6 +2081,7 @@ export function ShareTrigger(props: {
 
     const registration = registerHotkey({
       keyDownHandler: () => {
+        if (props.disabled) return false;
         if (!isAuthenticated()) {
           openLoginModal();
         } else {
@@ -2066,6 +2102,7 @@ export function ShareTrigger(props: {
   const copyEntityLink = useCopyLink();
 
   const copyLink = createCallback(() => {
+    if (props.disabled) return false;
     if (props.copyLink) return props.copyLink();
     const result = copyEntityLink(shareUrl(blockType(), blockId()));
     analytics.track('copy_share_link', { blockType: blockType() });
@@ -2121,7 +2158,9 @@ export function ShareTrigger(props: {
           ? 'Share project'
           : inBlock
             ? 'This item has been shared with you.'
-            : `Share ${blockType()}`);
+            : blockType() === 'project'
+              ? 'Share folder'
+              : `Share ${blockType()}`);
     if (requests.count() === 0) return share;
     return `${share} · ${pendingRequestsLabel(requests.count())}`;
   };
@@ -2138,11 +2177,13 @@ export function ShareTrigger(props: {
           grouped
           size={isTouchDevice() ? undefined : props.size}
           label="Share"
+          disabled={props.disabled}
           tooltip={tooltip()}
           count={requests.count()}
           countLabel={pendingRequestsLabel(requests.count())}
           icon={<IconShared class="size-4" />}
           onClick={() => {
+            if (props.disabled) return;
             if (!isAuthenticated()) {
               openLoginModal();
             } else {
@@ -2157,6 +2198,7 @@ export function ShareTrigger(props: {
             as={ButtonGroup.Button}
             variant="ghost"
             aria-label="Copy Share Link"
+            disabled={props.disabled}
             tooltip={copyLinkTooltip()}
             size={iconSize()}
             onClick={ShareLinkAction().action}

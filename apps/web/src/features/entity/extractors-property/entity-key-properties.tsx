@@ -161,7 +161,7 @@ export function EntityKeyProperties(props: EntityKeyPropertiesProps) {
         showCaret={props.showCaret}
       />
       <ScopedPortal scope="split">
-        <Suspense>
+        <Suspense fallback={null}>
           <Modals />
         </Suspense>
       </ScopedPortal>

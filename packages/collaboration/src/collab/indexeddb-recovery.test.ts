@@ -57,14 +57,15 @@ describe('collaboration IndexedDB recovery', () => {
 
   it('flushes persisted edits after the WAL connection closes', async () => {
     const store = new BrowserWALStore<Uint8Array>('wal', 'doc');
+    // An edit an earlier session stored but never delivered.
+    await store.append(new Uint8Array([1, 2, 3]));
     const push = vi.fn(async (_updates: Uint8Array[]) => true);
     const wal = new WALSyncer(store, push);
     await wal.ready();
-    await store.append(new Uint8Array([1, 2, 3]));
     connections[0]!.close();
 
     await wal.flush();
-    await wal.flush();
+    await wal.flushPending();
 
     expect(push).toHaveBeenCalledOnce();
     // IndexedDB clones into the host realm rather than jsdom's typed-array realm.

@@ -17,32 +17,49 @@ use crate::cognition::model::{
     response::attachments::GetChatsForAttachmentResponse,
     stream::{ChatStream, SendChatMessagePayload, StreamError, ToolSet},
 };
-use ai_usage::inbound::axum_router::{self as ai_usage_api};
-use connectors::inbound::axum_router::{self as connectors_api};
-use connectors::inbound::callbacks::{self as connectors_callbacks};
-use connectors::inbound::dto::{
-    AddServerRequest, CatalogAppResponse, CatalogPageResponse, ConnectStepResponse, ConnectorKind,
-    ConnectorResponse, ConnectorStatus, ConnectorTarget, UpdateConnectorRequest,
+use ai_usage_inbound::axum_router as ai_usage_api;
+use connectors_inbound::axum_router as connectors_api;
+use connectors_inbound::callbacks as connectors_callbacks;
+use image_generation_inbound::axum_router as image_generation_api;
+use {
+    connectors_inbound::dto::AddServerRequest, connectors_inbound::dto::CatalogAppResponse,
+    connectors_inbound::dto::CatalogPageResponse, connectors_inbound::dto::ConnectStepResponse,
+    connectors_inbound::dto::ConnectorKind, connectors_inbound::dto::ConnectorResponse,
+    connectors_inbound::dto::ConnectorStatus, connectors_inbound::dto::ConnectorTarget,
+    connectors_inbound::dto::FinishConnectRequest, connectors_inbound::dto::RemovedResponse,
+    connectors_inbound::dto::UpdateConnectorRequest, connectors_inbound::dto::VendorRevokeResponse,
 };
-use image_generation::inbound::axum_router::{self as image_generation_api};
-use import::inbound::axum_router::{self as import_api, RunImportRequest};
-use memory::inbound::axum_router::{
-    self as memory_api, MemoryErrorBody, MemoryResponse, UpdateExplicitMemoryRequest,
+use {import_inbound::axum_router as import_api, import_inbound::axum_router::RunImportRequest};
+use {
+    memory_inbound::axum_router as memory_api, memory_inbound::axum_router::MemoryErrorBody,
+    memory_inbound::axum_router::MemoryResponse,
+    memory_inbound::axum_router::UpdateExplicitMemoryRequest,
 };
-use onboarding::inbound::axum_router::{self as onboarding_api, CompleteOnboardingRequest};
+use {
+    onboarding_inbound::axum_router as onboarding_api,
+    onboarding_inbound::axum_router::CompleteOnboardingRequest,
+};
 
 use crate::cognition::api::preview::get_batch_preview::{
     GetBatchPreviewRequest, GetBatchPreviewResponse,
 };
 
-use chat::domain::models::{ChatResponse, FreeTierModel, GetChatResponse, WebCitation};
-use chat::inbound::http::router::{
-    self as chat_router, CallToolRequest, CallToolResponse, CreateChatRequest,
-    GetChatPermissionsResponse, PatchChatRequest, RejectToolCallRequest, UpdateToolCallRequest,
-    UpdateToolResponseRequest,
+use {
+    ai_chat_core::models::ChatResponse, ai_chat_core::models::FreeTierModel,
+    ai_chat_core::models::GetChatResponse, ai_chat_core::models::WebCitation,
+};
+use {
+    ai_chat_inbound::http::router as chat_router, ai_chat_inbound::http::router::CallToolRequest,
+    ai_chat_inbound::http::router::CallToolResponse,
+    ai_chat_inbound::http::router::CreateChatRequest,
+    ai_chat_inbound::http::router::GetChatPermissionsResponse,
+    ai_chat_inbound::http::router::PatchChatRequest,
+    ai_chat_inbound::http::router::RejectToolCallRequest,
+    ai_chat_inbound::http::router::UpdateToolCallRequest,
+    ai_chat_inbound::http::router::UpdateToolResponseRequest,
 };
 
-use model::{
+use shared_types::{
     chat::{
         AttachmentMetadata, AttachmentType, Chat, ChatAttachment, ChatHistory, ChatMessage,
         ChatMessageWithAttachments, ConversationRecord, MessageWithAttachments, NewAttachment,
@@ -52,9 +69,9 @@ use model::{
     version::DocumentCognitionServiceApiVersion,
 };
 
-use model::citations::DocumentTextPart;
-use models_dcs::api::ChatHistoryBatchMessagesRequest;
-use models_permissions::share_permission::channel_share_permission::UpdateOperation;
+use dcs_types::api::ChatHistoryBatchMessagesRequest;
+use permissions_types::share_permission::channel_share_permission::UpdateOperation;
+use shared_types::citations::DocumentTextPart;
 use utoipa::OpenApi;
 
 // TODO: update to a real license - I added this bc it's required by orval
@@ -93,16 +110,16 @@ use utoipa::OpenApi;
             confirmed_actions::send_confirmed_email,
             confirmed_actions::create_confirmed_calendar_event,
             image_generation_api::generate_image_handler,
-            web_search::inbound::axum_router::search_handler,
-            web_search::inbound::axum_router::fetch_handler,
-            skills::inbound::axum_router::list_skills_handler,
-            skills::inbound::axum_router::read_skill_handler,
+            web_search_inbound::axum_router::search_handler,
+            web_search_inbound::axum_router::fetch_handler,
+            skills_inbound::axum_router::list_skills_handler,
+            skills_inbound::axum_router::read_skill_handler,
             database_query::generate_database_query,
             memory_api::get_memory_handler,
             memory_api::get_explicit_memory_handler,
             memory_api::update_explicit_memory_handler,
             memory_api::get_user_activity_handler,
-            activity::inbound::axum_router::read_activity_handler,
+            activity_inbound::axum_router::read_activity_handler,
             import_api::get_state_handler,
             import_api::run_import_handler,
             import_api::discover_handler,
@@ -125,14 +142,15 @@ use utoipa::OpenApi;
             connectors_api::browse_catalog,
             connectors_api::start_connect,
             connectors_api::complete_connect,
+            connectors_api::finish_connector_callback,
             connectors_api::update_connector,
             connectors_api::remove_connector,
-            connectors::inbound::managed::list_managed_connectors,
-            connectors::inbound::managed::add_managed_server,
-            connectors::inbound::managed::start_managed_connect,
-            connectors::inbound::managed::complete_managed_connect,
-            connectors::inbound::managed::update_managed_connector,
-            connectors::inbound::managed::remove_managed_connector,
+            connectors_inbound::managed::list_managed_connectors,
+            connectors_inbound::managed::add_managed_server,
+            connectors_inbound::managed::start_managed_connect,
+            connectors_inbound::managed::complete_managed_connect,
+            connectors_inbound::managed::update_managed_connector,
+            connectors_inbound::managed::remove_managed_connector,
             connectors_callbacks::oauth_callback,
             connectors_callbacks::client_metadata
         ),
@@ -143,8 +161,8 @@ use utoipa::OpenApi;
                 StringIDResponse,
                 GenericErrorResponse,
                 // Permissions V2
-                models_permissions::share_permission::LinkShare, models_permissions::share_permission::access_level::AccessLevel, models_permissions::share_permission::SharePermissionV2, models_permissions::share_permission::UpdateSharePermissionRequestV2, // Share permission
-                models_permissions::share_permission::channel_share_permission::ChannelSharePermission, models_permissions::share_permission::channel_share_permission::UpdateChannelSharePermission, // Channel share permissions
+                permissions_types::share_permission::LinkShare, permissions_types::share_permission::access_level::AccessLevel, permissions_types::share_permission::SharePermissionV2, permissions_types::share_permission::UpdateSharePermissionRequestV2, // Share permission
+                permissions_types::share_permission::channel_share_permission::ChannelSharePermission, permissions_types::share_permission::channel_share_permission::UpdateChannelSharePermission, // Channel share permissions
 
                 // Chat
                 Chat,
@@ -210,64 +228,64 @@ use utoipa::OpenApi;
                 StructuredCompletionRequest,
                 StructuredCompletionResponse,
                 StructuredCompletionError,
-                jev::domain::DecisionRequest,
-                jev::domain::DecisionResponse,
-                jev::domain::BatchDecisionRequest,
-                jev::domain::BatchDecisionResponse,
+                jev_classifier_core::DecisionRequest,
+                jev_classifier_core::DecisionResponse,
+                jev_classifier_core::BatchDecisionRequest,
+                jev_classifier_core::BatchDecisionResponse,
                 decisions::DecisionErrorBody,
                 image_generation_api::GenerateImageRequest,
                 image_generation_api::GenerateImageResponse,
                 image_generation_api::GenerateImageErrorBody,
                 image_generation_api::GenerateImageAspectRatio,
                 image_generation_api::GenerateImageReference,
-                web_search::domain::models::WebSearch,
-                web_search::domain::models::WebSearchResponse,
-                web_search::domain::models::WebSearchResult,
-                web_search::domain::models::WebSearchTopic,
-                web_search::domain::models::WebFetch,
-                web_search::domain::models::WebFetchResponse,
-                web_search::inbound::axum_router::WebErrorBody,
-                skills::inbound::axum_router::SkillsMatchType,
-                skills::inbound::axum_router::SkillListing,
-                skills::inbound::axum_router::SkillsResponse,
-                skills::inbound::axum_router::SkillContentResponse,
-                skills::inbound::axum_router::SkillErrorBody,
-                agent::structured_output::DynamicSchema,
+                web_search_core::models::WebSearch,
+                web_search_core::models::WebSearchResponse,
+                web_search_core::models::WebSearchResult,
+                web_search_core::models::WebSearchTopic,
+                web_search_core::models::WebFetch,
+                web_search_core::models::WebFetchResponse,
+                web_search_inbound::axum_router::WebErrorBody,
+                skills_inbound::axum_router::SkillsMatchType,
+                skills_inbound::axum_router::SkillListing,
+                skills_inbound::axum_router::SkillsResponse,
+                skills_inbound::axum_router::SkillContentResponse,
+                skills_inbound::axum_router::SkillErrorBody,
+                agent_loop::structured_output::DynamicSchema,
 
                 // Memory
                 MemoryResponse,
                 MemoryErrorBody,
                 UpdateExplicitMemoryRequest,
-                memory::domain::models::ExplicitMemory,
-                memory::domain::models::MemoryEdit,
-                memory::domain::models::ActivityReports,
-                memory::domain::models::Activity,
-                memory::domain::models::Granularity,
+                memory_core::models::ExplicitMemory,
+                memory_core::models::MemoryEdit,
+                memory_core::models::ActivityReports,
+                memory_core::models::Activity,
+                memory_core::models::Granularity,
                 // Activity
-                activity::domain::activity_range::ReadActivityResponse,
-                activity::domain::activity_range::ToolActivityEvent,
-                activity::domain::activity_range::ToolActivityAction,
-                activity::inbound::axum_router::ActivityErrorBody,
+                activity_core::activity_range::ReadActivityResponse,
+                activity_core::activity_range::ToolActivityEvent,
+                activity_core::activity_range::ToolActivityAction,
+                activity_inbound::axum_router::ActivityErrorBody,
 
                 // Import pipeline
-                import::domain::models::ImportState,
-                import::domain::models::ImportEntity,
-                import::domain::models::ImportRun,
-                import::domain::models::ImportSource,
-                import::domain::models::ImportKind,
-                import::domain::models::ImportStatus,
-                import::domain::models::Initiator,
-                import::domain::models::RunStatus,
-                import::domain::models::LinearIssueMeta,
-                import::domain::models::NotionDocMeta,
-                import::domain::models::NotionPlanItem,
-                import::domain::models::NotionDecision,
-                import::domain::models::NotionTaskFields,
-                import::domain::models::NotionImportReport,
-                import::domain::models::NotionReportItem,
-                import::domain::models::SlackChannelMeta,
-                import::domain::models::SlackParticipant,
-                import::domain::service::RunImportOutcome,
+                import_core::models::ImportState,
+                import_core::models::ImportEntity,
+                import_core::models::ImportRun,
+                import_core::models::ImportSource,
+                import_core::models::ImportKind,
+                import_core::models::ImportStatus,
+                import_core::models::Initiator,
+                import_core::models::RunStatus,
+                import_core::models::LinearIssueMeta,
+                import_core::models::NotionDocMeta,
+                import_core::models::NotionPlanItem,
+                import_core::models::NotionDecision,
+                import_core::models::NotionTaskFields,
+                import_core::models::NotionImportReport,
+                import_core::models::NotionReportItem,
+                import_core::models::SlackChannelMeta,
+                import_core::models::SlackParticipant,
+                import_core::service::RunImportOutcome,
                 RunImportRequest,
                 import_api::ledger::ImportEntitiesResponse,
                 import_api::ledger::TrackImportStatus,
@@ -279,23 +297,23 @@ use utoipa::OpenApi;
                 import_api::ledger::ImportNotionPageResponse,
 
                 // Onboarding
-                onboarding::domain::models::OnboardingState,
-                onboarding::domain::models::DismissedPrompts,
-                onboarding::domain::models::OnboardingRow,
-                onboarding::domain::models::OnboardingStatus,
-                onboarding::domain::models::ConnectedServer,
+                onboarding_core::models::OnboardingState,
+                onboarding_core::models::DismissedPrompts,
+                onboarding_core::models::OnboardingRow,
+                onboarding_core::models::OnboardingStatus,
+                onboarding_core::models::ConnectedServer,
                 CompleteOnboardingRequest,
 
                 // AI cost
                 ai_usage_api::UsageRequest,
                 ai_usage_api::SetPricingRequest,
                 ai_usage_api::ErrorBody,
-                ai_usage::inbound::models::UsageSummary,
-                ai_usage::inbound::models::FeatureUsage,
-                ai_usage::inbound::models::CompletionUsage,
-                ai_usage::inbound::models::Usage,
-                ai_usage::inbound::models::Price,
-                ai_usage::AiFeature,
+                ai_usage_inbound::models::UsageSummary,
+                ai_usage_inbound::models::FeatureUsage,
+                ai_usage_inbound::models::CompletionUsage,
+                ai_usage_inbound::models::Usage,
+                ai_usage_inbound::models::Price,
+                ai_usage_core::AiFeature,
 
                 // Connectors
                 ConnectorResponse,
@@ -303,6 +321,9 @@ use utoipa::OpenApi;
                 ConnectorStatus,
                 ConnectorKind,
                 ConnectStepResponse,
+                FinishConnectRequest,
+                RemovedResponse,
+                VendorRevokeResponse,
                 AddServerRequest,
                 UpdateConnectorRequest,
                 CatalogPageResponse,

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM agent_mailbox_expectations WHERE user_id = $1 AND until <= now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b96f4b82c6f3bb902ac6fc1180ce71ad277fde6e76ba82c48c6300a9f1244232"
+}

@@ -27,7 +27,7 @@ GraphQL fragment's selection):
 ```sh
 base_ref=origin/main                 # for a stacked PR, the branch it is based on
 base=$(git merge-base HEAD "$base_ref")
-git diff --name-only "$base" HEAD -- crates/client apps/web/src/lib/graphql-cache apps/web/src/lib/queries \
+git diff --name-only "$base" HEAD -- 'crates/clients/cache-*' apps/web/src/lib/graphql-cache apps/web/src/lib/queries \
   'apps/web/src/features/*/queries.ts' 'apps/web/src/features/**/queries/**' 'apps/web/src/**/*.graphql'
 git diff "$base" HEAD -- 'apps/web/src/**/*.ts' 'apps/web/src/**/*.tsx' 'apps/web/src/**/*.graphql' \
   | grep -nE '^[+-].*(createLiveQuery|createPredicateQuery|createKeyedProjection|useChannelsByIdsQuery|useChannelWindow|channelIdWindow|entityFilter|readRecordsByKeys|useSoupItemsQuery|liveQuery|filters?:|limit:|sort(Method|By)?:|channelIds|entityIds)'
@@ -35,7 +35,7 @@ git diff "$base" HEAD -- 'apps/web/src/**/*.ts' 'apps/web/src/**/*.tsx' 'apps/we
 
 A cache query changed when any of these did:
 
-- its SQL in `crates/client/cache-turso` (or the planner in `cache-core` that
+- its SQL in `crates/local_cache/cache_turso` (or the planner in `cache-core` that
   picks it), including one fragment of assembled SQL;
 - its document, fragment, selection, filter shape, sort or limit in the web
   app;
@@ -67,7 +67,7 @@ Where to get each:
   the statement's own work, rows it scanned and skipped included, and are the
   same on every machine and build profile, so the test can fail CI; wall time
   cannot.
-- **Read time.** `crates/client/cache-bench` replays production-size datasets
+- **Read time.** `crates/local_cache/cache_bench` replays production-size datasets
   in the native engine and in a browser on OPFS (its `AGENTS.md` has the
   recipes) and times a fixed list of reads in each replay (native
   `apps/web/tauri/graphql_cache_plugin/src/engine/test/bench.rs`, browser
@@ -82,7 +82,7 @@ Where to get each:
   `service:web-app "graphql_cache.slow_query"` and group by
   `@db.query.fingerprint`. Native hosts report nothing. The fingerprint is
   the FNV-1a hash of the statement's unexpanded SQL text
-  (`fingerprint` in `cache-turso/src/query_telemetry.rs`, private to that
+  (`fingerprint` in `cache_turso/src/query_telemetry.rs`, private to that
   module): to find which statement one is, hash the statement's exact
   template the same way in a test inside that module. The template text
   itself (`@db.query.text`) exists only once

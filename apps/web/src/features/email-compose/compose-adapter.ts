@@ -299,7 +299,7 @@ export function createEmailComposeContext(): EmailComposeContext {
       forgetLocalDraft: (draftId) => forgetLocalDraft(draftId),
       readDraft: readEmailDraft,
       watchDrafts: watchEmailDrafts,
-      async saveDraft({ inboxId, ...input }) {
+      async saveDraft({ inboxId, waitForCommit, ...input }) {
         assertEmailDraftQueueAvailable();
         const handles = queueHandles(input);
         if (handles) {
@@ -316,6 +316,7 @@ export function createEmailComposeContext(): EmailComposeContext {
             .inboxes()
             .find((inbox) => inbox.id === senderLinkId);
           const outcome = await saveEmailDraftQueued({
+            waitForCommit,
             args: {
               ...queuedDraftSaveArgs({
                 draft: local?.content ?? input.draft,

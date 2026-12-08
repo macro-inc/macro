@@ -66,6 +66,15 @@ export type EntityActionListState = {
    * a Soup view in the active split, so every other list passes its own.
    */
   restoreFocus?: (entityId?: string) => MaybePromise<void>;
+  /** Refocuses an Undo's restored row without reopening it in a reading pane. */
+  restoreRowFocus?: (rowId: string) => void;
+  /** Lets a reading pane leave a trashed thread even when no row survives. */
+  onEmailTrash?: (
+    ids: ReadonlySet<string>,
+    next: EntityData | undefined
+  ) => void;
+  /** The visible list's identity, or undefined when it can no longer take focus. */
+  focusScope?: () => string | undefined;
 };
 
 export type EntityActionListFocusTarget = {
@@ -89,6 +98,9 @@ export type ToEntityActionListStateOptions<TItem, TMetadata> = {
   positions?: EntityActionListState['positions'];
   openEntity?: EntityActionListState['openEntity'];
   restoreFocus?: EntityActionListState['restoreFocus'];
+  restoreRowFocus?: EntityActionListState['restoreRowFocus'];
+  onEmailTrash?: EntityActionListState['onEmailTrash'];
+  focusScope?: EntityActionListState['focusScope'];
 };
 
 type AdaptedRow = {
@@ -300,6 +312,9 @@ export function toEntityActionListState<TItem, TMetadata>(
     positions: options.positions,
     openEntity: options.openEntity,
     restoreFocus: options.restoreFocus,
+    restoreRowFocus: options.restoreRowFocus,
+    onEmailTrash: options.onEmailTrash,
+    focusScope: options.focusScope,
   };
 }
 

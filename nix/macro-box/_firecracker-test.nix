@@ -34,6 +34,7 @@ let
       name = "Agent computer";
       role = "agent";
       deployment = {
+        environment = "local";
         agent_harness_url = "http://127.0.0.1:41009/agent-harness/";
         document_storage_url = "http://127.0.0.1:41009/dss";
         app_url = "http://127.0.0.1:41009";
@@ -125,6 +126,7 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds("ip route show default | grep -F 'via 10.200.7.1'")
         # systemd mounts it on the way to macrod, after macro-restore answered.
         machine.wait_until_succeeds("findmnt --noheadings --output SOURCE,FSTYPE /home | grep -x '/dev/vdb ext4'")
+        machine.wait_for_unit("macro-home-setup.service")
         machine.succeed("stat -c '%U %a' /home/macro | grep -x 'macro 700'")
         machine.succeed("test -L /home/macro/.macrod/adapters/@agentclientprotocol/claude-agent-acp*")
         machine.succeed("test -d /home/.system/macrod")

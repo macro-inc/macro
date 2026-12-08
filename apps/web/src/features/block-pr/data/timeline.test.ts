@@ -1,10 +1,17 @@
+import { parsePatch } from '@app/components/diff-view/model/patch';
 import type {
   DiscussionComment,
   DiscussionThread,
 } from '@core/comments/discussion';
 import type { GithubPullRequestComment } from '@service-storage/generated/schemas';
 import { describe, expect, it } from 'vitest';
-
+import type { PrPageComment } from '../context/pr-page-read-model';
+import { prCommentDiffContext } from '../primitives/pr-comment-diff';
+import {
+  prPageThreadHasRenderedRow,
+  prPageTimeline,
+  prPageTimelineFeed,
+} from '../primitives/pr-page-timeline';
 import { buildTimeline, type TimelineEntry } from './timeline';
 
 /** ISO timestamp at the given minute of a fixed hour. */
@@ -29,13 +36,14 @@ function comment(
 function reviewComment(
   id: number,
   minute: number,
-  overrides: Partial<GithubPullRequestComment> = {}
-): GithubPullRequestComment {
-  return comment(id, {
+  overrides: Partial<PrPageComment> = {}
+): PrPageComment {
+  return {
+    ...comment(id),
     source: 'review_comment',
     createdAt: at(minute),
     ...overrides,
-  });
+  };
 }
 
 function macroThread(id: string, createdAt: string): DiscussionThread {
@@ -337,7 +345,7 @@ describe('buildTimeline', () => {
     expect(entries[3]?.item.body).toBe('Explanation');
   });
 
-  it('uses an empty commented review only when visible threads need its submission anchor', () => {
+  it('drops empty commented reviews while retaining the threads and their submission order', () => {
     const review = comment(100, {
       source: 'review',
       body: '',
@@ -355,8 +363,8 @@ describe('buildTimeline', () => {
         []
       )
     );
-    expect(entries.map(({ item }) => item.id)).toEqual([2, 100, 1]);
-    expect(entries[2]?.ts).toBeGreaterThan(entries[1]?.ts ?? 0);
+    expect(entries.map(({ item }) => item.id)).toEqual([2, 1]);
+    expect(entries[1]?.ts).toBeGreaterThan(Date.parse(at(5)));
   });
 
   it('hides bot decisions and drops commented anchors whose only threads are hidden bots', () => {
@@ -411,5 +419,471 @@ describe('buildTimeline', () => {
       'review_comment',
     ]);
     expect(entries[2]?.replies.map(({ id }) => id)).toEqual([2]);
+  });
+});
+
+describe('PR page timeline', () => {
+  it('keeps a bodyless review before its previously drafted file thread', () => {
+    const entries = githubEntries(
+      prPageTimeline([
+        {
+          id: 7,
+          source: 'review',
+          body: '',
+          reviewState: 'approved',
+          authorLogin: 'example-user',
+          createdAt: at(3),
+        },
+        {
+          id: 8,
+          source: 'review_comment',
+          body: 'File note',
+          path: 'src/example.ts',
+          pullRequestReviewId: 7,
+          createdAt: at(1),
+        },
+        {
+          id: 9,
+          source: 'issue_comment',
+          body: 'Later note',
+          createdAt: at(4),
+        },
+      ])
+    );
+    expect(entries.map((entry) => entry.item.id)).toEqual([7, 8, 9]);
+    expect(entries[0].item).toMatchObject({
+      reviewState: 'approved',
+      body: '',
+    });
+    expect(entries[1].ts).toBeGreaterThan(entries[0].ts);
+  });
+
+  it('separates GitHub id namespaces and interleaves pushes by timestamp', () => {
+    const feed = prPageTimelineFeed(
+      [
+        {
+          id: 1,
+          source: 'issue_comment',
+          body: 'Discussion note',
+          createdAt: at(0),
+        },
+        {
+          id: 1,
+          source: 'review',
+          body: 'Review summary',
+          reviewState: 'commented',
+          createdAt: at(2),
+        },
+      ],
+      [{ id: 'example-push', label: 'Updated branch', createdAt: at(1) }]
+    );
+    expect(feed.map((entry) => entry.kind)).toEqual([
+      'comment',
+      'push',
+      'review',
+    ]);
+    expect(new Set(feed.map((entry) => entry.key)).size).toBe(3);
+  });
+
+  it('removes a bot root without losing its human reply', () => {
+    const entries = githubEntries(
+      prPageTimeline(
+        [
+          {
+            id: 1,
+            source: 'review_comment',
+            authorLogin: 'example[bot]',
+            body: 'Generated note',
+            createdAt: at(0),
+          },
+          {
+            id: 2,
+            source: 'review_comment',
+            authorLogin: 'octocat',
+            body: 'Human reply',
+            inReplyToId: 1,
+            createdAt: at(1),
+          },
+        ],
+        true
+      )
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0].item.id).toBe(2);
+  });
+
+  it('does not invent an event for an empty unsubmitted or unthreaded comment review', () => {
+    expect(prPageTimeline([{ id: 1, source: 'review', body: '' }])).toEqual([]);
+    expect(
+      prPageTimeline([
+        { id: 2, source: 'review', body: '', reviewState: 'commented' },
+      ])
+    ).toEqual([]);
+  });
+
+  it('nests review threads under bodyless decisions without merging reply chains or colliding ids', () => {
+    const feed = prPageTimelineFeed(
+      [
+        comment(7, { source: 'issue_comment', createdAt: at(0) }),
+        comment(7, {
+          source: 'review',
+          body: '',
+          reviewState: 'approved',
+          createdAt: at(5),
+        }),
+        reviewComment(7, 2, { pullRequestReviewId: 7 }),
+        reviewComment(8, 3, { pullRequestReviewId: 7, inReplyToId: 7 }),
+        reviewComment(9, 1, { pullRequestReviewId: 7 }),
+        comment(10, {
+          source: 'review',
+          body: 'Summary',
+          reviewState: 'changes_requested',
+          createdAt: at(6),
+        }),
+        reviewComment(11, 4, { pullRequestReviewId: 10 }),
+      ],
+      []
+    );
+    expect(feed.map((entry) => entry.kind)).toEqual([
+      'comment',
+      'review',
+      'review',
+    ]);
+    const reviews = feed.filter((entry) => entry.kind === 'review');
+    expect(reviews.map((entry) => entry.review.id)).toEqual([7, 10]);
+    expect(reviews[0].threads.map((entry) => entry.comment.id)).toEqual([9, 7]);
+    expect(reviews[0].threads[1].replies.map((reply) => reply.id)).toEqual([8]);
+    expect(reviews[1].threads.map((entry) => entry.comment.id)).toEqual([11]);
+  });
+
+  it('keeps inline threads standalone when their empty commented review disappears', () => {
+    const feed = prPageTimelineFeed(
+      [
+        comment(7, {
+          source: 'review',
+          body: '<!-- marker -->',
+          reviewState: 'commented',
+          createdAt: at(5),
+        }),
+        reviewComment(8, 1, { pullRequestReviewId: 7 }),
+        reviewComment(9, 2, { pullRequestReviewId: 7, inReplyToId: 8 }),
+      ],
+      []
+    );
+    expect(feed).toHaveLength(1);
+    expect(feed[0]).toMatchObject({
+      kind: 'comment',
+      comment: { id: 8 },
+      replies: [{ id: 9 }],
+    });
+  });
+
+  it('promotes human threads when their review is hidden by the bot filter', () => {
+    const feed = prPageTimelineFeed(
+      [
+        comment(7, {
+          source: 'review',
+          body: '',
+          reviewState: 'approved',
+          authorLogin: 'example[bot]',
+          createdAt: at(5),
+        }),
+        reviewComment(8, 1, { pullRequestReviewId: 7 }),
+      ],
+      [],
+      true
+    );
+    expect(feed).toHaveLength(1);
+    expect(feed[0]).toMatchObject({ kind: 'comment', comment: { id: 8 } });
+  });
+});
+
+it('keeps root bot context for each human reply while hiding every bot entry', () => {
+  const comments = [
+    reviewComment(1, 0, { authorLogin: 'example[bot]', body: 'Bot root' }),
+    reviewComment(2, 1, {
+      authorLogin: 'example-user',
+      inReplyToId: 1,
+      body: 'Human reply',
+    }),
+    reviewComment(3, 2, {
+      authorLogin: 'example[bot]',
+      inReplyToId: 1,
+      body: 'Bot reply',
+    }),
+    reviewComment(4, 3, {
+      authorLogin: 'another-user',
+      inReplyToId: 1,
+      body: 'Second human reply',
+    }),
+  ];
+  const hidden = prPageTimelineFeed(comments, [], true);
+  expect(hidden).toHaveLength(2);
+  expect(
+    hidden.map((entry) => entry.kind === 'comment' && entry.comment.id)
+  ).toEqual([2, 4]);
+  for (const entry of hidden) {
+    if (entry.kind !== 'comment') throw new Error('Expected comment');
+    expect(entry.replyTo?.id).toBe(1);
+    expect(entry.replyTo?.body).toBe('Bot root');
+    expect(entry.replies).toEqual([]);
+  }
+  const shown = prPageTimelineFeed(comments, [], false);
+  expect(shown).toHaveLength(1);
+  expect(shown[0].kind === 'comment' && shown[0].replies).toHaveLength(3);
+});
+
+it('orders visible human replies by their own time instead of their hidden bot root', () => {
+  const feed = prPageTimelineFeed(
+    [
+      reviewComment(1, 0, { authorLogin: 'example[bot]' }),
+      comment(2, {
+        source: 'issue_comment',
+        createdAt: at(1),
+        authorLogin: 'example-user',
+      }),
+      reviewComment(3, 2, { authorLogin: 'example-user', inReplyToId: 1 }),
+    ],
+    [],
+    true
+  );
+  expect(
+    feed.map((entry) => entry.kind === 'comment' && entry.comment.id)
+  ).toEqual([2, 3]);
+  expect(feed.map((entry) => entry.ts)).toEqual([
+    Date.parse(at(1)),
+    Date.parse(at(2)),
+  ]);
+});
+
+const CAPTURED_PATCH = `diff --git a/src/example.ts b/src/example.ts
+--- a/src/example.ts
++++ b/src/example.ts
+@@ -1,3 +1,4 @@
+ old
+-removed
++inserted
++extra
+ unchanged
+@@ -30,2 +31,2 @@
+-before
++after
+ rest
+`;
+
+describe('rendered diff thread anchors', () => {
+  const diff = parsePatch(CAPTURED_PATCH).get('src/example.ts');
+
+  it('keeps endpoint rows inline on the captured side only', () => {
+    expect(
+      prPageThreadHasRenderedRow(
+        reviewComment(1, 1, {
+          path: 'src/example.ts',
+          line: 4,
+          diffSide: 'additions',
+        }),
+        diff
+      )
+    ).toBe(true);
+    expect(
+      prPageThreadHasRenderedRow(
+        reviewComment(2, 1, {
+          path: 'src/example.ts',
+          line: 4,
+          diffSide: 'deletions',
+        }),
+        diff
+      )
+    ).toBe(false);
+  });
+
+  it('leaves missing rows and absent hunks out of inline annotations', () => {
+    const missing = reviewComment(3, 1, {
+      path: 'src/example.ts',
+      line: 16,
+      diffSide: 'additions',
+    });
+    expect(prPageThreadHasRenderedRow(missing, diff)).toBe(false);
+    expect(prPageThreadHasRenderedRow(missing)).toBe(false);
+  });
+});
+describe('captured review comment context', () => {
+  const diffs = parsePatch(CAPTURED_PATCH);
+
+  it('selects the captured hunk and keeps current and original anchors separate', () => {
+    const current = prCommentDiffContext(
+      reviewComment(10, 1, {
+        path: 'src/example.ts',
+        line: 3,
+        originalLine: 2,
+        diffSide: 'additions',
+      }),
+      diffs
+    );
+    expect(current).toMatchObject({
+      path: 'src/example.ts',
+      line: 3,
+      side: 'additions',
+      long: false,
+    });
+    expect(current?.diff.hunks).toHaveLength(1);
+    expect(current?.diff.additionLines).toContain('inserted\n');
+    expect(current?.diff.additionLines).not.toContain('after\n');
+
+    const original = prCommentDiffContext(
+      reviewComment(11, 1, {
+        path: 'src/example.ts',
+        originalLine: 30,
+      }),
+      diffs
+    );
+    expect(original).toMatchObject({ line: 30, side: 'deletions' });
+    expect(original?.diff.hunks[0]?.hunkContent[0]?.deletionLineIndex).toBe(0);
+    expect(original?.diff.hunks[0]?.hunkContent[0]?.additionLineIndex).toBe(0);
+    expect(original?.diff.deletionLines).toContain('before\n');
+    expect(original?.diff.deletionLines).not.toContain('removed\n');
+  });
+
+  it('crops each hunk once, so comments on it share one excerpt', () => {
+    const anchor = (id: number, line: number) =>
+      prCommentDiffContext(
+        reviewComment(id, 1, {
+          path: 'src/example.ts',
+          line,
+          diffSide: 'additions',
+        }),
+        diffs
+      )?.diff;
+    const first = anchor(40, 3);
+    expect(first).toBeDefined();
+    expect(anchor(41, 3)).toBe(first);
+    expect(anchor(42, 31)).not.toBe(first);
+  });
+
+  it('uses the captured original line with an explicit additions side', () => {
+    const context = prCommentDiffContext(
+      reviewComment(17, 1, {
+        path: 'src/example.ts',
+        line: 99,
+        originalLine: 31,
+        diffSide: 'additions',
+      }),
+      diffs
+    );
+    expect(context).toMatchObject({ line: 31, side: 'additions' });
+    expect(context?.diff.additionLines).toContain('after\n');
+    expect(context?.diff.additionLines).not.toContain('inserted\n');
+  });
+
+  it('matches an original line on additions when no side was captured', () => {
+    const context = prCommentDiffContext(
+      reviewComment(21, 1, { path: 'src/example.ts', originalLine: 32 }),
+      diffs
+    );
+    expect(context).toMatchObject({ line: 32, side: 'additions' });
+    expect(context?.diff.additionLines).toContain('after\n');
+  });
+
+  it('prefers a captured current line over an original line in another hunk', () => {
+    const context = prCommentDiffContext(
+      reviewComment(18, 1, {
+        path: 'src/example.ts',
+        line: 3,
+        originalLine: 30,
+      }),
+      diffs
+    );
+    expect(context).toMatchObject({ line: 3 });
+    expect(context?.side).toBeUndefined();
+    expect(context?.diff.additionLines).toContain('inserted\n');
+    expect(context?.diff.additionLines).not.toContain('after\n');
+  });
+
+  it('previews one replacement hunk without guessing the missing side', () => {
+    const context = prCommentDiffContext(
+      reviewComment(19, 1, { path: 'src/example.ts', originalLine: 1 }),
+      diffs
+    );
+    expect(context).toMatchObject({ line: 1, path: 'src/example.ts' });
+    expect(context?.side).toBeUndefined();
+    expect(context?.diff.hunks).toHaveLength(1);
+    expect(context?.diff.deletionLines).toContain('removed\n');
+    expect(context?.diff.additionLines).toContain('inserted\n');
+    expect(context?.diff.additionLines).not.toContain('after\n');
+  });
+
+  it('leaves a plain pill when an unknown-side line spans different hunks', () => {
+    const patch = parsePatch(`diff --git a/src/overlap.ts b/src/overlap.ts
+--- a/src/overlap.ts
++++ b/src/overlap.ts
+@@ -1 +10 @@
+-old
++new
+@@ -10 +20 @@
+-before
++after
+`);
+    expect(
+      prCommentDiffContext(
+        reviewComment(20, 1, { path: 'src/overlap.ts', originalLine: 10 }),
+        patch
+      )
+    ).toBeUndefined();
+  });
+
+  it('leaves a plain pill without a matching file or captured line', () => {
+    expect(
+      prCommentDiffContext(
+        reviewComment(12, 1, { path: 'src/other.ts', line: 3 }),
+        diffs
+      )
+    ).toBeUndefined();
+    expect(
+      prCommentDiffContext(
+        reviewComment(13, 1, { path: 'src/example.ts', line: 16 }),
+        diffs
+      )
+    ).toBeUndefined();
+    expect(
+      prCommentDiffContext(
+        reviewComment(14, 1, { path: 'src/example.ts', line: 3 }),
+        new Map()
+      )
+    ).toBeUndefined();
+  });
+
+  it('opens a renamed captured file by its current identity', () => {
+    const renamed = parsePatch(`diff --git a/src/old.ts b/src/new.ts
+similarity index 80%
+rename from src/old.ts
+rename to src/new.ts
+--- a/src/old.ts
++++ b/src/new.ts
+@@ -1 +1 @@
+-old
++new
+`);
+    const context = prCommentDiffContext(
+      reviewComment(16, 1, { path: 'src/old.ts', originalLine: 1 }),
+      renamed
+    );
+    expect(context?.path).toBe('src/new.ts');
+    expect(context?.diff.prevName).toBe('src/old.ts');
+  });
+
+  it('marks long captured hunks for expansion without dropping their lines', () => {
+    const patch = `diff --git a/src/long.ts b/src/long.ts
+--- a/src/long.ts
++++ b/src/long.ts
+@@ -1,14 +1,14 @@
+${Array.from({ length: 14 }, (_, index) => ` line ${index + 1}`).join('\n')}
+`;
+    const context = prCommentDiffContext(
+      reviewComment(15, 1, { path: 'src/long.ts', line: 13 }),
+      parsePatch(patch)
+    );
+    expect(context?.long).toBe(true);
+    expect(context?.diff.unifiedLineCount).toBeGreaterThan(12);
+    expect(context?.diff.additionLines).toHaveLength(14);
   });
 });

@@ -42,7 +42,18 @@ merge leaves one entry there on the company that stays ("merged Old Co into
 this"), with the team-visible values it dropped listed under it; each merge
 keeps its own line. On the Activity screen, in Most active and in the agent's
 activity card, a row about a CRM person or company names the record and opens
-its page ("changed Stage on Sam Rivera", "merged Old Co into Acme"). In the
+its page ("changed Stage on Sam Rivera", "merged Old Co into Acme"). A change
+made on a person or company before it was merged into another stays in You,
+Team and the agent's card while the user can open the record it went into, and
+opens that record. The kept record's Activity panel includes those earlier
+changes too, in one newest-first history with a shared limit (20 rows in the
+panel, up to 100 through the GraphQL edge); this preview has no paging cursor.
+Rows keep the same text and links as in the feeds, without an extra source badge.
+If a company merge also merges people, check each kept person's panel for the
+history of the people merged into them; the company's panel does not combine
+its people's histories. Check with CRM access revoked, another team, and an
+archived kept record (admins/owners only); private property history stays private.
+In the
 side panel a property change that runs short truncates the property name first
 (down to 3ch), then its values, so the new value stays readable. A change to
 several options there ends its line at the property name and lists the values
@@ -86,8 +97,11 @@ there is one, and a `+N` count, with a tooltip naming every option that hover or
 than 640px (a phone, a narrow split) or on touch, the line of every property change ends at the property name and its
 record, and its values are listed under it as the side panel does (`to 3` too), so the line names its record on a 390px
 phone; short of room on a line, the property name gives way first, then an inline value and the record share what is
-left, each keeping its first letters and the record its icon; where even those floors don't fit, as beside a long
-teammate name on the Team tab, the line clips at its right edge, record included), so the row count is lower than the event count (`[data-activity-run-size]`
+left, each keeping its first letters and the record its icon; then the record alone, down to its icon, a letter and an
+ellipsis, so a cut record name always ends in `…` (a whole name shorter than that keeps its width); then a run's count drops its word (`· 4 changes` reads `· ×4`, the
+words kept for screen readers); then the property name, or `a property` for a deleted property, which otherwise keeps its
+words; where even those floors don't fit, as beside a long teammate name on the Team tab, the line
+clips at its right edge, record included), so the row count is lower than the event count (`[data-activity-run-size]`
 carries the fold size). The whole page is one virtualized list: only rows near the viewport
 are in the DOM, and scrolling near the bottom fetches the next page automatically (a
 `Loading…` tail appears while it lands). If a page fails, the tail reads `Couldn't load more.`

@@ -5,3 +5,7 @@ export function prMergeabilityQueryKey(id: string) {
 export function prMergeOptionsQueryKey(id: string) {
   return ['github-pr', 'merge-options', id] as const;
 }
+
+export function prSourceContextQueryKey(id: string) {
+  return ['github-pr', 'source-context', id] as const;
+}

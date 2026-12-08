@@ -5,18 +5,18 @@ use chrono::Utc;
 use document_sub_type::DocumentSubType;
 use lexical_client::types::MarkdownParseResult;
 use macro_db_client::document::get_document_version_id;
-use model::document::{DocumentMetadata, FileType};
 use model_owner::Owner;
-use models_properties::EntityType;
-use models_search::unified::is_searchable_file_type;
 use opensearch_client::{
     OpensearchClient, date_format::EpochMillis, upsert::document::UpsertDocumentArgs,
 };
-use properties::outbound::entity_properties_get_query::get_entity_properties_for_index;
+use properties_outbound::entity_properties_get_query::get_entity_properties_for_index;
+use properties_types::EntityType;
 use s3_key::{
     CONVERTED_DOCUMENT_FILE_NAME, build_cloud_storage_bucket_document_key,
     build_docx_to_pdf_converted_document_key,
 };
+use search_types::unified::is_searchable_file_type;
+use shared_types::document::{DocumentMetadata, FileType};
 
 #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
 use crate::parsers::pdf::parse_pdf_pages;
@@ -30,6 +30,8 @@ use crate::{
 };
 
 use super::SearchExtractorMessage;
+use crate::outbound::live_word::LiveWordReader;
+use documents_core::word_blocks::LiveWordBlocks;
 
 /// The node id of the one chunk a Photoshop or Illustrator document indexes
 /// as, fixed so that a new version replaces it.
@@ -38,6 +40,54 @@ const DESIGN_TEXT_NODE_ID: &str = "0";
 /// a new version replaces it and two reindexes running at once keep each
 /// other's chunk.
 const TEXT_FILE_NODE_ID: &str = "0";
+
+/// Where a hit in a Word document points, as its chunk's `node_id`. Indexed
+/// from the converted PDF, a chunk is a page (`"3"`); indexed from the live
+/// copy, it starts at a block (`"block:12"`). Block ids are short decimal
+/// strings too, hence the prefix. The web decodes it in one place
+/// (`decodeDocxSearchNode`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum DocxNodeId {
+    /// A 0-based page of the converted PDF (indexed only where PDFs are read).
+    #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
+    Page(usize),
+    /// The id of the first paragraph of a chunk of the live document.
+    Block(String),
+}
+
+impl std::fmt::Display for DocxNodeId {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
+            Self::Page(page) => write!(formatter, "{page}"),
+            Self::Block(id) => write!(formatter, "block:{id}"),
+        }
+    }
+}
+
+/// About how much text one chunk of a live Word document holds: whole
+/// paragraphs are added until a chunk reaches it.
+const LIVE_WORD_CHUNK_CHARS: usize = 2000;
+
+/// A live Word document's paragraphs as search chunks: consecutive
+/// paragraphs, each chunk keyed by its first paragraph's block.
+pub(crate) fn live_word_chunks(blocks: &LiveWordBlocks) -> Vec<(DocxNodeId, String)> {
+    let mut chunks: Vec<(DocxNodeId, String)> = Vec::new();
+    for block in blocks
+        .blocks
+        .iter()
+        .filter(|block| !block.text.trim().is_empty())
+    {
+        match chunks.last_mut() {
+            Some((_, text)) if text.chars().count() < LIVE_WORD_CHUNK_CHARS => {
+                text.push('\n');
+                text.push_str(&block.text);
+            }
+            _ => chunks.push((DocxNodeId::Block(block.id.clone()), block.text.clone())),
+        }
+    }
+    chunks
+}
 
 async fn upsert_document(
     opensearch_client: &OpensearchClient,
@@ -227,6 +277,32 @@ async fn read_design_text(file_type: FileType, content: Vec<u8>) -> anyhow::Resu
         .unwrap_or_else(|e| Err(anyhow::anyhow!("the design engine failed: {e}")))
 }
 
+#[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
+static PDFIUM_GATE: std::sync::LazyLock<std::sync::Arc<tokio::sync::Semaphore>> =
+    std::sync::LazyLock::new(|| std::sync::Arc::new(tokio::sync::Semaphore::new(1)));
+
+/// Parses a PDF on Tokio's blocking pool behind a single-permit async gate.
+///
+/// `pdfium-render` serializes calls behind an internal blocking mutex; gating
+/// entry asynchronously ensures at most one blocking thread enters PDFium at a
+/// time so queued parses cancel cleanly at shutdown or timeout instead of
+/// piling up behind the mutex.
+#[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
+async fn parse_pdf_pages_offloaded(content: Vec<u8>) -> anyhow::Result<Option<Vec<String>>> {
+    let permit = std::sync::Arc::clone(&PDFIUM_GATE)
+        .acquire_owned()
+        .await
+        .context("pdf parser gate closed")?;
+    let span = tracing::Span::current();
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        span.in_scope(|| parse_pdf_pages(content))
+    })
+    .await
+    .context("the pdf parser failed")?
+    .context("unable to parse pdf")
+}
+
 /// Indexes a file its parser cannot read (a password-protected or damaged
 /// PDF, a design that is old, damaged, or too large to decode here, or a
 /// text file whose bytes are binary or in an unrecognized encoding) by
@@ -302,12 +378,13 @@ fn raw_document_key(
 
 /// Processes a message for a standard document and reads the updated contents from s3 and updates
 /// the document in opensearch.
-#[tracing::instrument(skip(opensearch_client, db, s3_client, document_storage_bucket, search_extractor_message), fields(document_id=search_extractor_message.document_id, file_type=?search_extractor_message.file_type))]
+#[tracing::instrument(skip(opensearch_client, db, s3_client, document_storage_bucket, live_word, search_extractor_message), fields(document_id=search_extractor_message.document_id, file_type=?search_extractor_message.file_type))]
 pub async fn update_search_with_raw_document(
     opensearch_client: &OpensearchClient,
     db: &sqlx::Pool<sqlx::Postgres>,
     s3_client: &s3_client::S3,
     document_storage_bucket: &str,
+    live_word: &LiveWordReader,
     search_extractor_message: &SearchExtractorMessage,
 ) -> anyhow::Result<()> {
     if should_index_parent_only(&search_extractor_message.file_type) {
@@ -344,6 +421,25 @@ pub async fn update_search_with_raw_document(
             return Ok(());
         }
     };
+
+    // A Word document edited in Macro is indexed from its live copy, whatever
+    // the message: a late conversion must not put the upload's pages back.
+    // DSS answers only while the owner's `docx-live-export` flag is on.
+    if search_extractor_message.file_type == FileType::Docx
+        && let Some(blocks) = live_word
+            .blocks(&search_extractor_message.document_id)
+            .await?
+    {
+        return upsert_live_word(
+            opensearch_client,
+            db,
+            search_extractor_message,
+            document_info,
+            is_email_attachment,
+            &blocks,
+        )
+        .await;
+    }
 
     let document_name = document_info.document_name;
     let owner_id = document_info.owner.to_string();
@@ -402,9 +498,7 @@ pub async fn update_search_with_raw_document(
         FileType::Pdf | FileType::Docx => {
             #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
             {
-                let Some(pages_content) =
-                    parse_pdf_pages(content).context("unable to parse pdf")?
-                else {
+                let Some(pages_content) = parse_pdf_pages_offloaded(content).await? else {
                     return update_search_with_unreadable_file(
                         opensearch_client,
                         db,
@@ -417,7 +511,8 @@ pub async fn update_search_with_raw_document(
                     .enumerate()
                     .map(|(i, page_content)| UpsertDocumentArgs {
                         document_id: search_extractor_message.document_id.clone(),
-                        node_id: i.to_string(), // page number
+                        // A page; a Word hit's node id reads the same.
+                        node_id: DocxNodeId::Page(i).to_string(),
                         raw_content: None,
                         document_name: document_name.clone(),
                         content: page_content.clone(),
@@ -565,6 +660,101 @@ pub async fn update_search_with_raw_document(
     Ok(())
 }
 
+/// Index a Word document from its live copy when DSS serves one; otherwise
+/// leave its index as it is.
+async fn update_search_with_live_word(
+    opensearch_client: &OpensearchClient,
+    db: &sqlx::Pool<sqlx::Postgres>,
+    live_word: &LiveWordReader,
+    search_extractor_message: &SearchExtractorMessage,
+) -> anyhow::Result<()> {
+    let IndexableDocument {
+        metadata: document_info,
+        is_email_attachment,
+    } = match get_document_info(db, search_extractor_message)
+        .await
+        .context("failed to get document info")?
+    {
+        DocumentInfo::Active(info) => *info,
+        DocumentInfo::Removable => {
+            opensearch_client
+                .delete_document(
+                    &search_extractor_message.document_id,
+                    search_extractor_message.index_override.as_deref(),
+                )
+                .await
+                .context("failed to delete document from search index")?;
+            return Ok(());
+        }
+        DocumentInfo::Skip => return Ok(()),
+    };
+    let Some(blocks) = live_word
+        .blocks(&search_extractor_message.document_id)
+        .await?
+    else {
+        tracing::debug!("no live Word copy to index; the converted PDF stays indexed");
+        return Ok(());
+    };
+    upsert_live_word(
+        opensearch_client,
+        db,
+        search_extractor_message,
+        document_info,
+        is_email_attachment,
+        &blocks,
+    )
+    .await
+}
+
+/// Index a Word document's live paragraphs. The stale-chunk cleanup removes
+/// the converted PDF's page chunks it replaces.
+#[tracing::instrument(
+    name = "search.docx_live",
+    skip_all,
+    fields(document_id = %search_extractor_message.document_id, paragraphs = blocks.blocks.len(), chunks),
+    err
+)]
+async fn upsert_live_word(
+    opensearch_client: &OpensearchClient,
+    db: &sqlx::Pool<sqlx::Postgres>,
+    search_extractor_message: &SearchExtractorMessage,
+    document_info: DocumentMetadata,
+    is_email_attachment: bool,
+    blocks: &LiveWordBlocks,
+) -> anyhow::Result<()> {
+    let updated_at_millis = EpochMillis::new(Utc::now().timestamp_millis())?;
+    let owner_id = document_info.owner.to_string();
+    let sub_type = document_info.sub_type.map(|st| st.to_string());
+    let chunks = live_word_chunks(blocks);
+    tracing::Span::current().record("chunks", chunks.len());
+    let upserts = chunks
+        .into_iter()
+        .map(|(node_id, content)| UpsertDocumentArgs {
+            document_id: search_extractor_message.document_id.clone(),
+            node_id: node_id.to_string(),
+            raw_content: None,
+            document_name: document_info.document_name.clone(),
+            content,
+            owner_id: owner_id.clone(),
+            file_type: FileType::Docx.to_string(),
+            updated_at_millis,
+            sub_type: sub_type.clone(),
+            properties: vec![],
+            is_email_attachment,
+        })
+        .collect::<Vec<_>>();
+    // Every upsert rewrites the parent, properties included.
+    let mut upserts = upserts;
+    attach_indexed_properties(
+        db,
+        &search_extractor_message.document_id,
+        sub_type.as_deref(),
+        &mut upserts,
+    )
+    .await?;
+    upsert_document(opensearch_client, search_extractor_message, upserts).await
+}
+
 fn generate_upserts(
     document_info: DocumentMetadata,
     markdown_result: Vec<MarkdownParseResult>,
@@ -603,17 +793,31 @@ fn generate_upserts(
 
 /// Processes a message for a standard document and reads the updated contents from sync service and updates
 /// the document in opensearch.
-#[tracing::instrument(skip(opensearch_client, search_extractor_message, db, s3_client, document_storage_bucket, lexical_client), fields(document_id=search_extractor_message.document_id, file_type=?search_extractor_message.file_type))]
+#[tracing::instrument(skip(opensearch_client, search_extractor_message, db, s3_client, document_storage_bucket, lexical_client, live_word), fields(document_id=search_extractor_message.document_id, file_type=?search_extractor_message.file_type))]
 pub async fn update_search_with_sync_document(
     opensearch_client: &OpensearchClient,
     db: &sqlx::Pool<sqlx::Postgres>,
     s3_client: &s3_client::S3,
     document_storage_bucket: &str,
     lexical_client: &lexical_client::LexicalClient,
+    live_word: &LiveWordReader,
     search_extractor_message: &SearchExtractorMessage,
 ) -> anyhow::Result<()> {
     match search_extractor_message.file_type.macro_app_path() {
         model_file_type::FileAssociation::Md(_) => {}
+        // A Word document's room changed: index its live copy when DSS
+        // serves one. Otherwise (flag off, room never seeded) the converted
+        // PDF stays indexed, as before; turning the flag off takes effect
+        // at the document's next reindex.
+        model_file_type::FileAssociation::Write(_) => {
+            return update_search_with_live_word(
+                opensearch_client,
+                db,
+                live_word,
+                search_extractor_message,
+            )
+            .await;
+        }
         _ => {
             tracing::warn!("unsupported file type");
             return Ok(());
@@ -668,6 +872,7 @@ pub async fn update_search_with_sync_document(
                 db,
                 s3_client,
                 document_storage_bucket,
+                live_word,
                 search_extractor_message,
             )
             .await?;

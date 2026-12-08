@@ -3,6 +3,7 @@ import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEnti
 import { Tabs } from '@ui';
 import { Show, Suspense } from 'solid-js';
 import { match } from 'ts-pattern';
+import { RoutinePickerSkeleton } from './components/routine-skeletons';
 import {
   callEventScopeLabel,
   type RoutineEventName,
@@ -55,7 +56,7 @@ export function RoutineEntityPicker(props: {
   onChange: (ids: string[]) => void;
 }) {
   return (
-    <Suspense fallback={<p class="p-3 text-sm text-ink-muted">Loading…</p>}>
+    <Suspense fallback={<RoutinePickerSkeleton label="Loading items" search />}>
       <div class="overflow-hidden rounded-lg border border-edge-muted">
         <PropertyEntitySelector
           config={{

@@ -2,8 +2,8 @@
 
 The agent on each Firecracker host for Macro computers: restores computers from
 golden snapshots into jailed Firecracker processes and serves
-`crates/firecracker_host_api` over mTLS to `FirecrackerFleet`
-([hosted_runtimes](../../crates/hosted_runtimes/AGENTS.md)). Incus hosts don't
+`crates/clients/services/firecracker_host_api` over mTLS to `FirecrackerFleet`
+([hosted_runtimes](../../crates/ai/teammates/hosted_runtimes/AGENTS.md)). Incus hosts don't
 run it. `src/domain/service/reconcile.rs` lists what each crash point leaves and
 how it is settled. Docs: [Firecracker
 computers](../../docs/architecture/firecracker-computers.md) and [its
@@ -30,6 +30,9 @@ security](../../docs/architecture/firecracker-computers-security.md).
   while the VM ran on is stale and discarded.
 - A golden's memory matches only its own rootfs: restore a golden only onto a
   fresh clone of it (`rootfs_never_booted`); later boots are cold or a wake.
+- `DELETE /v1/goldens` refuses on its own checks (computers on the key, a
+  build under way, ZFS clones via `zfs destroy` without `-R`); never trust
+  the control plane's verdict or add `-R`.
 - Chroot paths (`/rootfs.ext4`, `/home.ext4`, `/v.sock`, …) and drive
   `cache_type`/`discard` are baked into every snapshot; changing them
   invalidates every golden.

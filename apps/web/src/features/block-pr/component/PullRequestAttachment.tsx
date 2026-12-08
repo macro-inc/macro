@@ -1,7 +1,7 @@
 import { PullRequestEntityLink } from '@core/component/LexicalMarkdown/component/decorator/PullRequestMention';
 import EyeSlash from '@icon/system/regular/eye-slash.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { usePrMentionQuery } from '@queries/storage/pr-mention';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type JSX, Show } from 'solid-js';
 
 function StatusPill(props: { children: JSX.Element }) {
@@ -27,14 +27,7 @@ export function PullRequestAttachment(props: { id: string }) {
       fallback={
         <Show
           when={!query.isLoading}
-          fallback={
-            <StatusPill>
-              <span class="size-3.5 animate-spin">
-                <LoadingSpinner />
-              </span>
-              Loading...
-            </StatusPill>
-          }
+          fallback={<Skeleton.Chip label="Loading pull request" />}
         >
           <StatusPill>
             <EyeSlash class="size-3.5 text-ink-muted" />

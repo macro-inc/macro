@@ -43,9 +43,6 @@ vi.mock('@core/component/AccessErrorViews/NotFound', () => ({
 vi.mock('@core/component/AccessErrorViews/Unauthorized', () => ({
   default: () => <div>Access denied</div>,
 }));
-vi.mock('@core/component/LoadingBlock', () => ({
-  LoadingBlock: () => <div>Loading</div>,
-}));
 afterEach(cleanup);
 
 it('opens an unqueued local draft after a server 404 without overriding access errors or confirmed deletion', () => {
@@ -179,10 +176,10 @@ it('clears the previous thread and read marker when a reused host navigates', ()
   setRoute('second');
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(screen.queryByTestId('read-marker')).toBeNull();
-  expect(screen.getByText('Loading')).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Loading email' })).toBeTruthy();
   setPending(true);
   expect(screen.getByTestId('title').textContent).toBe('Loading email');
-  expect(screen.getByText('Loading')).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Loading email' })).toBeTruthy();
   expect(unmounted).toHaveBeenCalledOnce();
   setData(fixture('second'));
   setPending(false);
@@ -208,16 +205,16 @@ it('shows loading while identity resolution has not started the thread query', (
       <div>Email content</div>
     </EmailThreadLoadGate>
   ));
-  expect(screen.getByText('Loading')).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Loading email' })).toBeTruthy();
   expect(screen.queryByTestId('read-marker')).toBeNull();
   expect(screen.queryByText(/unexpected error/)).toBeNull();
 
   setError('LOAD_FAILED');
   expect(screen.getByText('Unable to load this email')).toBeTruthy();
-  expect(screen.queryByText('Loading')).toBeNull();
+  expect(screen.queryByRole('status', { name: 'Loading email' })).toBeNull();
 
   setError(undefined);
-  expect(screen.getByText('Loading')).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Loading email' })).toBeTruthy();
   setData({ is_read: true });
   expect(screen.getByText('Email content')).toBeTruthy();
   expect(screen.getByTestId('read-marker')).toBeTruthy();

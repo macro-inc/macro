@@ -50,6 +50,7 @@ export function SmartArtDialog(props: {
   return (
     <Dialog
       open
+      aria-label="Choose a SmartArt Graphic"
       onOpenChange={(open) => !open && props.onClose()}
       class="w-[min(760px,96vw)]"
     >

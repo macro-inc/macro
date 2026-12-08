@@ -1,17 +1,22 @@
 //! Composition of code execution credentials with the harness's owner approval gate.
-use agent_code_mode::domain::{
-    CodeModeError, ExecutionCredentials, ExecutionIdentity, IssuedRun, UserExecutionCredentials,
-};
-use agent_correlation::domain::{CorrelationRepository, SessionScope};
-use agent_egress::outbound::macro_mcp::{MacroApiTokenSigner, SignedCorrelation};
-use agent_inmem::domain::tool_gate::{NativeToolGate, NativeToolVerdict};
 use async_trait::async_trait;
-use code_execution::domain::{Egress, RunEnvironment, SdkEndpoints};
-use feature_flags::FeatureFlags;
+use code_execution_core::{Egress, RunEnvironment, SdkEndpoints};
+use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::{collections::BTreeMap, sync::Arc};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
+use {
+    agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionCredentials,
+    agent_code_mode_core::ExecutionIdentity, agent_code_mode_core::IssuedRun,
+    agent_code_mode_core::UserExecutionCredentials,
+};
+use {agent_correlation_core::CorrelationRepository, agent_correlation_core::SessionScope};
+use {
+    agent_egress_outbound::macro_mcp::MacroApiTokenSigner,
+    agent_egress_outbound::macro_mcp::SignedCorrelation,
+};
+use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::NativeToolVerdict};
 
 /// The flag that sends a user's runs through the host's forwarder.
 pub const EGRESS_PROXY_FLAG: &str = "enable-code-execution-egress-proxy";
@@ -21,7 +26,7 @@ pub const EGRESS_PROXY_FLAG: &str = "enable-code-execution-egress-proxy";
 /// flag client, or when their flags can't be read, runs go directly, as
 /// before.
 #[derive(Clone)]
-pub struct EgressRollout<Flags = feature_flags::outbound::posthog::PostHogFeatureFlags> {
+pub struct EgressRollout<Flags = feature_flags_outbound::posthog::PostHogFeatureFlags> {
     flags: Option<Flags>,
     /// Each user's answer for a while, so a run doesn't wait on PostHog: a
     /// read for [`EGRESS_FLAG_TTL`], a failed one (direct) for
@@ -101,7 +106,7 @@ impl<Flags: FeatureFlags> EgressRollout<Flags> {
 pub struct RunCredentials {
     pub egress: EgressRollout,
     pub signer: MacroApiTokenSigner,
-    pub correlations: agent_correlation::outbound::PgCorrelationRepository,
+    pub correlations: agent_correlation_outbound::PgCorrelationRepository,
     pub gate: Arc<dyn NativeToolGate>,
     pub endpoints: SdkEndpoints,
     pub scopes: Arc<dyn SessionScopes>,
@@ -121,8 +126,8 @@ pub trait SessionScopes: Send + Sync + 'static {
 /// is still being stopped, or whose delete was given up, keeps the scope. A
 /// background run whose suggestion sends nothing reaches nobody.
 pub struct HarnessScopes {
-    pub generations: Arc<dyn suggestions::domain::ports::GenerationSessions>,
-    pub runs: Arc<dyn suggestions::domain::ports::RunScopes>,
+    pub generations: Arc<dyn suggestions_core::ports::GenerationSessions>,
+    pub runs: Arc<dyn suggestions_core::ports::RunScopes>,
 }
 
 #[async_trait]
@@ -163,6 +168,9 @@ fn native_tool_allowed(scope: SessionScope, tool: &str) -> bool {
                 | "LoadTools"
                 | "ReadToolResult"
         ),
+        // No session runs for an artifact's page yet; when one does, its
+        // tools are decided then.
+        SessionScope::ArtifactView | SessionScope::ArtifactUse => false,
     }
 }
 
@@ -176,7 +184,7 @@ pub struct ScopedToolGate {
 impl NativeToolGate for ScopedToolGate {
     fn check<'a>(
         &'a self,
-        session: agent_session::domain::model::AgentSessionId,
+        session: agent_session_core::model::AgentSessionId,
         tool: &'a str,
         arguments: &'a serde_json::Value,
     ) -> std::pin::Pin<Box<dyn Future<Output = NativeToolVerdict> + Send + 'a>> {
@@ -201,7 +209,7 @@ impl NativeToolGate for ScopedToolGate {
     /// refused by the scope too.
     fn refuse_remote_mcp<'a>(
         &'a self,
-        session: agent_session::domain::model::AgentSessionId,
+        session: agent_session_core::model::AgentSessionId,
         tool: &'a str,
     ) -> std::pin::Pin<Box<dyn Future<Output = Option<String>> + Send + 'a>> {
         Box::pin(async move {
@@ -288,7 +296,7 @@ impl ExecutionCredentials for RunCredentials {
 pub struct UserRunCredentials {
     pub egress: EgressRollout,
     pub signer: MacroApiTokenSigner,
-    pub correlations: agent_correlation::outbound::PgCorrelationRepository,
+    pub correlations: agent_correlation_outbound::PgCorrelationRepository,
     pub endpoints: SdkEndpoints,
     pub scopes: Arc<dyn SessionScopes>,
 }
@@ -398,7 +406,12 @@ enum SdkHost {
 impl SdkHost {
     /// Its base URL in this environment.
     fn url(self) -> anyhow::Result<String> {
-        use macro_service_urls::*;
+        use service_urls::{
+            AgentHarnessServiceUrl, AiEditingWorkerUrl, AuthServiceUrl, CalendarServiceUrl,
+            ConnectionGatewayUrl, ContactsServiceUrl, DocumentCognitionServiceUrl,
+            DocumentStorageServiceUrl, EmailServiceUrl, NotificationServiceUrl,
+            ScheduledActionServiceUrl, StaticFilePublicUrl, StaticFileServiceUrl, UnfurlServiceUrl,
+        };
         Ok(match self {
             Self::DocumentContent => {
                 DocumentStorageServiceCloudfrontDistributionUrl::new()?.to_string()
@@ -430,7 +443,7 @@ pub fn sdk_endpoints() -> anyhow::Result<SdkEndpoints> {
         .collect::<anyhow::Result<_>>()?;
     Ok(SdkEndpoints {
         hosts,
-        web_app_url: macro_service_urls::AppServiceUrl::new()?.to_string(),
+        web_app_url: service_urls::AppServiceUrl::new()?.to_string(),
     })
 }
 

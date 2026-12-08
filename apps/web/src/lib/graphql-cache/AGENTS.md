@@ -5,6 +5,8 @@ session generation fencing, people index, and durable mutation queue.
 
 ## Gotchas
 
+- Announce an authority clear as a storage reset that preserves the queue, so refill listeners restart without interrupting claimed writes; keep the existing native command contract for OTA bundles.
+
 - **Generation fencing:** Capture the owner generation before HTTP or
   subscription dispatch and pass it through every content write
   (`cacheRequestStamp`); never stamp already-fetched data with a newer
@@ -29,5 +31,5 @@ session generation fencing, people index, and durable mutation queue.
 ## Related
 
 - [`docs/graphql-normalized-cache-plan.md`](../../../docs/graphql-normalized-cache-plan.md)
-- [`crates/client/README.md`](../../../../../crates/client/README.md)
+- [`crates/local_cache/README.md`](../../../../../crates/local_cache/README.md)
 - `apps/web/tauri/graphql_cache_plugin/AGENTS.md`

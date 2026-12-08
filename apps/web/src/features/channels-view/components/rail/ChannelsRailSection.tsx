@@ -2,15 +2,14 @@ import {
   ViewSidebar,
   CollapsibleSection as WorkspaceSection,
 } from '@app/components/view-shell';
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CaretUpIcon from '@icon/system/regular/caret-up.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { Button, cn, Scroll, Tooltip } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createContext,
   createSignal,
@@ -18,12 +17,12 @@ import {
   type JSX,
   Match,
   Show,
+  Suspense,
   Switch,
   useContext,
 } from 'solid-js';
 import { useOffscreenActivity } from './hooks/useOffscreenActivity';
 
-const LOADING_SKELETON_ROWS = [0, 1, 2];
 /** Height a collapsed section keeps: its header row, in px. */
 export const COLLAPSED_SECTION_HEIGHT = 32;
 const SectionContainerContext = createContext<() => HTMLElement | undefined>();
@@ -53,11 +52,17 @@ function SectionScrollArea(props: {
         }}
       >
         <div role="group" class={props.class}>
-          <DebugSuspense
-            name={`ChannelsView.rail-section.${props.activityLabel ?? props.activityTargetId ?? 'unknown'}`}
+          <Suspense
+            fallback={
+              <RailListSkeleton
+                variant="channel"
+                label="Loading conversations"
+                count={4}
+              />
+            }
           >
             {props.children}
-          </DebugSuspense>
+          </Suspense>
         </div>
       </Scroll>
       <Show when={activity.direction()}>
@@ -206,25 +211,22 @@ export const CollapsibleSection = {
   Content: CollapsibleSectionContent,
 };
 
-export function RailListLoading() {
+/**
+ * Rail rows while a list loads or pages: avatar and name for a channel row,
+ * a two-line card for a recent conversation.
+ */
+export function RailListSkeleton(props: {
+  variant: 'channel' | 'recent';
+  label?: string;
+  count?: number;
+}) {
+  const rows = () =>
+    Array.from({ length: props.count ?? 3 }, (_, index) => index);
   return (
-    <div class="grid min-h-20 place-items-center text-ink-muted">
-      <SpinnerIcon
-        aria-hidden={false}
-        aria-label="Loading conversations"
-        class="size-4 animate-spin"
-      />
-    </div>
-  );
-}
-
-export function RailListLoadingMore(props: { variant: 'channel' | 'recent' }) {
-  return (
-    <div role="status" aria-label="Loading more conversations">
-      <For each={LOADING_SKELETON_ROWS}>
+    <Skeleton.Root label={props.label ?? 'Loading more conversations'}>
+      <For each={rows()}>
         {(row) => (
           <div
-            aria-hidden="true"
             class={cn(
               'flex items-center',
               props.variant === 'channel' &&
@@ -232,28 +234,17 @@ export function RailListLoadingMore(props: { variant: 'channel' | 'recent' }) {
               props.variant === 'recent' && 'h-20 items-start gap-3 px-2 py-2'
             )}
           >
-            <div
-              class={cn(
-                'skeleton-shimmer shrink-0 rounded-full bg-skeleton',
-                props.variant === 'channel' && 'size-5',
-                props.variant !== 'channel' && 'size-8'
-              )}
-            />
-            <div class="flex min-w-0 flex-1 flex-col gap-2">
-              <div
-                class={cn(
-                  'skeleton-shimmer h-2.5 rounded-full bg-skeleton',
-                  row % 2 === 0 ? 'w-1/2' : 'w-2/3'
-                )}
-              />
+            <Skeleton.Circle size={props.variant === 'channel' ? 5 : 8} />
+            <div class="flex min-w-0 flex-1 flex-col">
+              <Skeleton.Line width={row % 2 === 0 ? '1/2' : '2/3'} />
               <Show when={props.variant === 'recent'}>
-                <div class="skeleton-shimmer h-2 w-4/5 rounded-full bg-skeleton" />
+                <Skeleton.Line size="xs" width="4/5" />
               </Show>
             </div>
           </div>
         )}
       </For>
-    </div>
+    </Skeleton.Root>
   );
 }
 

@@ -77,7 +77,6 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { CustomScrollbar } from '@core/component/CustomScrollbar';
 import { LoadErrorPanel } from '@core/component/EntityLoadGate';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
-import { LoadingBlock } from '@core/component/LoadingBlock';
 import { ENABLE_UNIFIED_LIST_AI_INPUT } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import {
@@ -105,12 +104,11 @@ import type { SoupRowFamily } from '@entity/composed/list-entity/row-geometry';
 import ChevronRightIcon from '@icon/system/regular/caret-right.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import InfoIcon from '@icon/system/regular/info.svg';
-import Spinner from '@icon/system/regular/spinner.svg';
 import { Telemetry } from '@macro-inc/observability';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { debounce } from '@solid-primitives/scheduled';
-import { Button, cn, Layer } from '@ui';
+import { Button, cn, Layer, Spinner } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import {
   type Accessor,
@@ -140,6 +138,7 @@ import { SearchMoreChats } from './search-more-chats';
 import { searchViewTips } from './search-tips';
 import { SoupEntitySelectionToolbar } from './soup-entity-selection-toolbar';
 import { SoupGroupContinuation } from './soup-group-continuation';
+import { SoupListSkeleton } from './soup-list-skeleton';
 import { useSoupNavigationHotkeys } from './use-soup-navigation-hotkeys';
 import {
   createKeyboardReturn,
@@ -589,7 +588,7 @@ export const SoupView = (props: SoupViewProps) => {
         <div ref={setSuggestionsHost} class="shrink-0" />
       </Show>
       <div class="relative grow min-h-1 flex max-sm:flex-col flex-row size-full">
-        <Suspense>
+        <Suspense fallback={<SoupListSkeleton label="Loading items" />}>
           <SoupViewList
             listStart={props.listStart}
             onOpenEntity={props.onOpenEntity}
@@ -601,7 +600,7 @@ export const SoupView = (props: SoupViewProps) => {
           />
         </Suspense>
       </div>
-      <Suspense>
+      <Suspense fallback={null}>
         <Show when={showsAgentInput()}>
           <div
             ref={setAgentInput}
@@ -1408,7 +1407,9 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                         panel leaves list views unpadded so rows can
                         under-scroll the status bar. */}
                   <div class="flex-1 min-h-0 flex flex-col touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
-                    {props.loadingContent ?? <LoadingBlock />}
+                    {props.loadingContent ?? (
+                      <SoupListSkeleton label="Loading items" />
+                    )}
                   </div>
                 </Match>
                 <Match
@@ -1418,9 +1419,11 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                     !isPullRefreshing()
                   }
                 >
-                  <div class="flex items-center gap-2 p-3 text-xs text-ink-muted touch:mt-(--mobile-content-inset-top) touch:mb-(--mobile-content-inset-bottom)">
-                    <Spinner class="size-3 animate-spin" />
-                    {t('searchResults.searching')}
+                  <div class="flex-1 min-h-0 overflow-hidden touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
+                    <SoupListSkeleton
+                      label={t('searchResults.searching')}
+                      count={6}
+                    />
                   </div>
                 </Match>
                 <Match when={!rows().length && source.stoppedShort?.()}>
@@ -1476,7 +1479,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                         role="status"
                         class="flex shrink-0 items-center gap-2 px-3 py-2 text-xs text-ink-muted"
                       >
-                        <Spinner class="size-3 animate-spin" />
+                        <Spinner size="sm" decorative />
                         {t('searchResults.searching')}
                       </div>
                     </Show>
@@ -1753,12 +1756,14 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                                       source.isFetchingNextPage())
                                   }
                                 >
-                                  <div class="flex items-center gap-2 p-3 text-xs text-ink-muted">
-                                    <Spinner class="size-3 animate-spin" />
-                                    {source.isFetchingNextPage()
-                                      ? t('searchResults.loadingMore')
-                                      : t('searchResults.searching')}
-                                  </div>
+                                  <SoupListSkeleton
+                                    label={
+                                      source.isFetchingNextPage()
+                                        ? t('searchResults.loadingMore')
+                                        : t('searchResults.searching')
+                                    }
+                                    count={2}
+                                  />
                                 </Show>
                                 <Show when={endsWithSearchFurther(i())}>
                                   <SearchFurther

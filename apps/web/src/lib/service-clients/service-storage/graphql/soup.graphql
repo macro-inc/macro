@@ -111,6 +111,7 @@ query MailAccounts {
 		id
 		emailLinks {
 			...MailAccountFields
+			syncStatus
 			sendAs { emailAddress displayName }
 		}
 	}
@@ -220,6 +221,8 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 	}
 	... on GraphqlSoupInitiative {
         appearance
+		folderId
+		parentFolderId
 		metadata { ownerId createdAt updatedAt viewedAt }
 		viewerPermission {
 			__typename
@@ -229,6 +232,7 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 	}
 	... on GraphqlSoupDocument {
         appearance
+        taskDependencies { ...TaskDependencyStateFields }
 		documentName: name
 		ownerId
 		fileType
@@ -237,6 +241,10 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 		updatedAt
 		viewedAt
 		deletedAt
+		viewerPermission {
+			__typename
+			... on GraphqlAccessLevelPermission { accessLevel }
+		}
 		subType {
 			__typename
 			... on GraphqlTaskSubType {
@@ -265,6 +273,8 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 		projectName: name
 		ownerId
 		parentId
+		initiativeId
+		appearance
 		createdAt
 		updatedAt
 		viewedAt
@@ -417,6 +427,7 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 	... on GraphqlSoupCrmCompany {
 		crmTeamId: teamId
 		crmCompanyName: name
+		iconUrl
 		description
 		emailSync
 		hidden
@@ -762,6 +773,13 @@ fragment SoupNotificationNavigationMetadataFields on GraphqlNotifEvent {
 	... on GraphqlInboxReauthRequiredMetadata {
 		inboxReauthRequiredEmailAddress: emailAddress
 	}
+	... on GraphqlTeamMemberJoinedMetadata {
+		teamMemberJoinedTeamId: teamId
+		teamMemberJoinedTeamName: teamName
+		teamMemberJoinedMemberId: memberId
+		teamMemberJoinedMemberName: memberName
+		teamMemberJoinedJoinMethod: joinMethod
+	}
 	... on GraphqlCrmEmailSharingChangedMetadata {
 		crmEmailSharingChangedTeamId: teamId
 		crmEmailSharingChangedReason: reason
@@ -1000,6 +1018,7 @@ fragment MailAccountFields on GraphqlEmailLink {
   isPrimary
   needsReauth
   draftIsSignal
+  senderName
   settings { signature signatureOnRepliesForwards }
 }
 

@@ -8,13 +8,14 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use email::domain::mailbox::imap_connection::{
-    ImapConnectRequest, ImapConnectionError, ImapConnectionOffer,
+use email_core::mailbox::imap_connection::{
+    ImapConnectRequest, ImapConnectionError, ImapConnectionOffer, ImapDiscoverRequest,
 };
-use macro_authorization::{
-    AccountHolderOrInternal, CredentialAttribution, CredentialOrigin, MacroAuthorizationExtractor,
-    is_program_run,
-};
+use macro_authorization_core::models::CredentialAttribution;
+use macro_authorization_core::models::CredentialOrigin;
+use macro_authorization_inbound::AccountHolderOrInternal;
+use macro_authorization_inbound::MacroAuthorizationExtractor;
+use macro_authorization_inbound::is_program_run;
 use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -80,7 +81,7 @@ pub(crate) struct ConnectionError(#[from] ImapConnectionError);
 impl IntoResponse for ConnectionError {
     fn into_response(self) -> Response {
         use ImapConnectionErrorCode as Code;
-        use imap_engine::domain::models::Error;
+        use imap_engine_core::models::Error;
         let (status, code) = match &self.0 {
             ImapConnectionError::PersonRequired => (StatusCode::FORBIDDEN, Code::PersonRequired),
             ImapConnectionError::Disabled => (StatusCode::FORBIDDEN, Code::Disabled),
@@ -166,7 +167,7 @@ impl IntoResponse for ConnectionError {
     operation_id = "imap_suggestion",
     responses(
         (status = 200, body = ImapSuggestion),
-        (status = 401, body = model::response::ErrorResponse),
+        (status = 401, body = shared_types::response::ErrorResponse),
         (status = 503, body = ImapConnectionErrorResponse)
     )
 )]
@@ -186,9 +187,10 @@ pub(crate) async fn suggestion(
     post,
     path = "/email/links/imap/discover",
     operation_id = "imap_discover",
+    request_body = ImapDiscoverRequest,
     responses(
-        (status = 200, body = imap_engine::domain::models::Discovery),
-        (status = 401, body = model::response::ErrorResponse),
+        (status = 200, body = imap_engine_core::models::Discovery),
+        (status = 401, body = shared_types::response::ErrorResponse),
         (status = 403, body = ImapConnectionErrorResponse),
         (status = 429, body = ImapConnectionErrorResponse,
             headers(("Retry-After" = u32, description = "Minimum retry delay in seconds"))),
@@ -200,10 +202,11 @@ pub(crate) async fn suggestion(
 pub(crate) async fn discover(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, AccountHolderOrInternal>,
-) -> Result<Json<imap_engine::domain::models::Discovery>, ConnectionError> {
+    Json(input): Json<ImapDiscoverRequest>,
+) -> Result<Json<imap_engine_core::models::Discovery>, ConnectionError> {
     Ok(Json(
         ctx.imap_connections
-            .discover(&authorization.authorization.user.macro_user_id)
+            .discover(&authorization.authorization.user.macro_user_id, &input)
             .await?,
     ))
 }

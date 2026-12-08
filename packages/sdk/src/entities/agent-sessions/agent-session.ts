@@ -16,12 +16,13 @@ import type {
   SessionBot,
 } from '../../../generated/agent-harness/types.gen';
 import type { AgentSessionNotificationKind } from '../../../generated/notification/types.gen';
+import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Agent } from '../agents/agent';
 import type { Channel } from '../channels/channel';
 import { shareWithChannel } from '../channels/share';
-import { MacroEntity } from '../entity';
+import { FavoritableEntity } from '../entity';
 import { EntityAccess } from '../sharing/access';
 import {
   type SharePermissionOptions,
@@ -215,8 +216,13 @@ export type CreateManagedSessionOptions = {
   repoBranch?: string;
 };
 
-/** A managed or externally hosted coding-agent session. */
-export class AgentSession extends MacroEntity<AgentSessionResponse> {
+/**
+ * A managed or externally hosted coding-agent session. Favorite it with
+ * `favorite()` or `macro.favorites.add(session)`.
+ */
+export class AgentSession extends FavoritableEntity<AgentSessionResponse> {
+  readonly entityType = 'agent_session' as const;
+
   /** Access requests and direct user grants. */
   readonly access = new EntityAccess(this.client, 'agent_session', this);
 
@@ -703,7 +709,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   }
 
   /**
-   * Resize this session's sandbox and remember the size as the owner's default.
+   * Resize this session's sandbox. The size becomes the owner's default.
    *
    * @write
    * @idempotent
@@ -832,7 +838,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   }
 
   /**
-   * Read the latest captured GitHub pull request changes and capture status.
+   * The latest captured pull request changes. Also returns the capture status.
    *
    * @readonly
    */
@@ -926,7 +932,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   };
 
   /**
-   * Recorded activity caused by this session, lazily paginated newest first; `maxItems` caps the total.
+   * Activity this session caused, newest first. Lazily paginated; `maxItems` caps the total.
    *
    * @readonly
    */
@@ -950,6 +956,30 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
       client.agentHarness.deleteAgentSession({
         path: { session_id: this.id },
       }),
+    );
+  }
+
+  /**
+   * A chip for it.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-agent-session-mention', { id: this.id, label: '' }),
+      mention: { entity_type: 'agent_session', entity_id: this.id },
+    };
+  }
+
+  /**
+   * A card for it. The card follows its latest turn.
+   *
+   * @readonly
+   */
+  toCard(): MentionPart {
+    return documentCard(
+      { documentId: this.id, documentName: '', blockName: 'agent' },
+      { entity_type: 'agent_session', entity_id: this.id },
     );
   }
 }

@@ -1502,7 +1502,7 @@ export const list = {
       id: 'STL-024',
       surface: 'SL-23',
       fn: ['F-036'],
-      state: '"Load More" row; "Loading..." with aria-busy while a page loads',
+      state: '"Load More" row; its button busy and disabled while a page loads',
       trigger: 'more pages available',
       source: ['src/features/email-view/components/EmailList.tsx'],
     },

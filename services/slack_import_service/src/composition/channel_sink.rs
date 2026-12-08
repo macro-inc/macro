@@ -6,37 +6,35 @@ mod test;
 use std::collections::{HashMap, HashSet};
 
 use channel_sender::ChannelSender;
-use channels::{
-    domain::{
-        dm::DmPair,
-        historical::{DmCreation, HistoricalChannel, HistoricalChannelKind},
-    },
-    outbound::pg_channels_repo::{PgChannelsRepo, historical as channels_pg},
-};
+use channels_outbound::pg_channels_repo::{PgChannelsRepo, historical as channels_pg};
 use chrono::{DateTime, Utc};
-use entity_access::domain::ports::EntityAccessService;
-use import::outbound::pg_import_repo::targets as ledger;
+use entity_access_core::ports::EntityAccessService;
+use import_outbound::pg_import_repo::targets as ledger;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::{
-    domain::historical as messages_model, outbound::pg_message_repo::PgMessageRepository,
-};
-use slack_integration::{
-    domain::{
-        importer::{
-            historical_message_bytes,
-            targets::{ImportTargets, TargetFacts, TargetPlan},
-        },
-        models::*,
-        ports::{HistoricalSink, ImportAuthorizer, PortResult},
-        reference_reconciliation::IMPORTER_BODY_VERSION,
-    },
-    outbound::pg_slack_import_repo::{
-        batches::{self, BatchStart, WriteContext},
-        channel_updates, references,
-    },
-};
 use sqlx::PgPool;
 use uuid::Uuid;
+use {
+    channels_core::dm::DmPair, channels_core::historical::DmCreation,
+    channels_core::historical::HistoricalChannel, channels_core::historical::HistoricalChannelKind,
+};
+use {
+    messages_core::historical as messages_model,
+    messages_outbound::pg_message_repo::PgMessageRepository,
+};
+use {
+    slack_integration_core::importer::historical_message_bytes,
+    slack_integration_core::importer::targets::ImportTargets,
+    slack_integration_core::importer::targets::TargetFacts,
+    slack_integration_core::importer::targets::TargetPlan, slack_integration_core::models::*,
+    slack_integration_core::ports::HistoricalSink, slack_integration_core::ports::ImportAuthorizer,
+    slack_integration_core::ports::PortResult,
+    slack_integration_core::reference_reconciliation::IMPORTER_BODY_VERSION,
+    slack_integration_outbound::pg_slack_import_repo::batches,
+    slack_integration_outbound::pg_slack_import_repo::batches::BatchStart,
+    slack_integration_outbound::pg_slack_import_repo::batches::WriteContext,
+    slack_integration_outbound::pg_slack_import_repo::channel_updates,
+    slack_integration_outbound::pg_slack_import_repo::references,
+};
 
 use super::{
     authorizer::{WorkerAuthorizer, inspect},
@@ -192,7 +190,7 @@ impl<A: EntityAccessService> HistoricalSink for ChannelImportSink<A> {
         )
         .await
         .map_err(|error| {
-            use messages::domain::ports::MessageError;
+            use messages_core::ports::MessageError;
             match error {
                 MessageError::Invalid(_) | MessageError::Conflict => {
                     ImportError::InvalidInput.into()
@@ -431,7 +429,7 @@ fn convert(
             });
         }
     }
-    if message.user_mentions.len() > slack_integration::domain::slack::references::MAX_REFERENCES {
+    if message.user_mentions.len() > slack_integration_core::slack::references::MAX_REFERENCES {
         return Err(ImportError::LimitExceeded.into());
     }
     let mut users = HashSet::new();

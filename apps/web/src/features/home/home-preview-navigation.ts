@@ -2,6 +2,7 @@ import { agentDetailSearch } from '@app/features/block-agent/agent-route';
 import { callDetailSearch } from '@app/features/block-call/call-route';
 import { markdownDetailSearch } from '@app/features/block-md/markdown-route';
 import { pdfDetailSearch } from '@app/features/block-pdf/pdf-route';
+import { wordDetailSearch } from '@app/features/block-write/word-route';
 import { getPreferredCalendarPeriodView } from '@app/features/calendar/calendar-preferences';
 import type { CalendarPeriodView } from '@app/features/calendar/types';
 import {
@@ -59,6 +60,7 @@ export function homeDetailSearch(
     [callDetailSearch.namespace]: undefined,
     [markdownDetailSearch.namespace]: undefined,
     [pdfDetailSearch.namespace]: undefined,
+    [wordDetailSearch.namespace]: undefined,
     [emailDetailSearch.namespace]: undefined,
     [channelsSearch.namespace]: detail.channel,
     [driveSearch.namespace]: detail.document,

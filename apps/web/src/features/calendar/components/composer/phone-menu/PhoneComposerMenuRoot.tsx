@@ -18,7 +18,10 @@ import {
 } from '../../../primitives/phone-menu-pattern';
 
 export function PhoneComposerMenuRoot(
-  props: ParentProps<{ scrollElement: Accessor<HTMLElement | undefined> }>
+  props: ParentProps<{
+    scrollElement: Accessor<HTMLElement | undefined>;
+    headerMount?: HTMLElement;
+  }>
 ) {
   const model = useCalendarComposer();
   const when = model.when;
@@ -54,6 +57,8 @@ export function PhoneComposerMenuRoot(
     const key = fields.find(([menu]) => menu === active)?.[1];
     if (key && model.fieldIsDisabled(key)) return false;
     if (active === 'visibility') return !model.visibilityIsDisabled();
+    if (active === 'guest-permissions')
+      return model.showsGuestPolicy() && !model.guestPolicy.disabled;
     if (active === 'time-zone') return !model.timeZoneIsDisabled();
     return true;
   };
@@ -120,7 +125,15 @@ export function PhoneComposerMenuRoot(
   };
   return (
     <PhoneComposerMenuContext.Provider
-      value={{ when, pattern, page, mount, open, close }}
+      value={{
+        when,
+        pattern,
+        page,
+        mount,
+        headerMount: () => props.headerMount,
+        open,
+        close,
+      }}
     >
       <div
         ref={setRoot}

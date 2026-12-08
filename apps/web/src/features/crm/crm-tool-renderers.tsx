@@ -6,6 +6,7 @@ import GitMergeIcon from '@icon/system/regular/git-merge.svg';
 import Globe from '@icon/system/regular/globe.svg';
 import UserPlus from '@icon/system/regular/user-plus.svg';
 import { queryClient } from '@queries/client';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show, Suspense } from 'solid-js';
 import {
   GetCompanyToolResponse,
@@ -93,7 +94,7 @@ const getCompanyHandler = createToolRenderer({
 
 function CompanyPreview(props: { companyId: string }) {
   return (
-    <Suspense>
+    <Suspense fallback={<Skeleton.Chip label="Loading company" />}>
       <ItemPreview
         class="inline-flex align-middle ring-0"
         id={props.companyId}

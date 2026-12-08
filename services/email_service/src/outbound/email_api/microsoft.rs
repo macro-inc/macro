@@ -1,9 +1,9 @@
 //! Generation-scoped Microsoft credentials and the email domain's provider adapter.
 
 use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
-use email::domain::mailbox::{MailboxGateway, MailboxKey};
-use email_api_client::domain::{models::*, ports::*, service::mailbox::MailboxApiService};
+use email_api_client_core::{models::*, ports::*, service::mailbox::MailboxApiService};
 use tracing::Instrument;
+use {email_core::mailbox::MailboxGateway, email_core::mailbox::MailboxKey};
 
 mod contacts;
 mod drafts;
@@ -12,12 +12,12 @@ mod watches;
 #[derive(Clone)]
 pub struct MicrosoftCredentialsClient(pub AuthServiceClient);
 
-impl email::domain::mailbox::credentials::MailboxCredentialGateway for MicrosoftCredentialsClient {
+impl email_core::mailbox::credentials::MailboxCredentialGateway for MicrosoftCredentialsClient {
     async fn acquire(
         &self,
         mailbox: MailboxAccess,
         freshness: TokenFreshness,
-    ) -> Result<email::domain::mailbox::credentials::MailboxCredentialToken, TokenError> {
+    ) -> Result<email_core::mailbox::credentials::MailboxCredentialToken, TokenError> {
         let fresh = matches!(freshness, TokenFreshness::Fresh);
         let span = tracing::info_span!(
             "outlook.token.acquire",
@@ -42,7 +42,7 @@ impl email::domain::mailbox::credentials::MailboxCredentialGateway for Microsoft
         record_token(&span, &result);
         result
             .map(
-                |response| email::domain::mailbox::credentials::MailboxCredentialToken {
+                |response| email_core::mailbox::credentials::MailboxCredentialToken {
                     token: AccessToken::new(response.access_token),
                     scopes: response.scopes,
                 },
@@ -95,7 +95,7 @@ fn access(mailbox: MailboxKey) -> MailboxAccess {
     }
 }
 
-impl<R, T, L> email::domain::mailbox::projection::MailboxAttachmentAccess
+impl<R, T, L> email_core::mailbox::projection::MailboxAttachmentAccess
     for ProviderMailboxGateway<R, T, L>
 where
     R: MailboxContentReader + ScopedMailboxRepository,
@@ -104,13 +104,13 @@ where
 {
     async fn download(
         &self,
-        provider: models_email::service::link::UserProvider,
+        provider: email_types::service::link::UserProvider,
         mailbox: MailboxKey,
         message_id: &str,
         attachment_id: &str,
-    ) -> Result<Vec<u8>, email::domain::mailbox::MailboxError> {
-        if provider != models_email::service::link::UserProvider::Outlook {
-            return Err(email::domain::mailbox::MailboxError::Stale);
+    ) -> Result<Vec<u8>, email_core::mailbox::MailboxError> {
+        if provider != email_types::service::link::UserProvider::Outlook {
+            return Err(email_core::mailbox::MailboxError::Stale);
         }
         Ok(self
             .0
@@ -156,7 +156,7 @@ where
     }
 }
 
-impl<R, T, L> email::domain::mailbox::commands::MailboxCommandGateway
+impl<R, T, L> email_core::mailbox::commands::MailboxCommandGateway
     for ProviderMailboxGateway<R, T, L>
 where
     R: MailboxContentReader
@@ -181,7 +181,7 @@ where
         message: &ProviderId,
         action: &MessageAction,
         expected_version: Option<&str>,
-    ) -> Result<email_api_client::domain::models::MessageWriteReceipt, EmailApiError> {
+    ) -> Result<email_api_client_core::models::MessageWriteReceipt, EmailApiError> {
         self.0
             .apply(access(mailbox), message, action, expected_version)
             .await

@@ -5,36 +5,57 @@
 
 use std::time::Duration;
 
-use agent_changes::domain::service::AgentChanges;
-use agent_changes::inbound::axum_router::{AgentChangesRouterState, agent_changes_router};
-use agent_egress::domain::service::EgressService;
-use agent_egress::inbound::axum_router::{EgressRouterState, egress_router};
-use agent_harness::domain::model_load::AgentModelsService;
-use agent_harness::inbound::model_load::{AgentModelsRouterState, agent_models_router};
-use agent_harness::inbound::repositories::{
-    AgentRepositoriesRouterState, agent_repositories_router,
-};
-use agent_harness::inbound::runtime_gateway::{RuntimeGatewayState, runtime_gateway_router};
-use agent_session::domain::ports::{
-    AgentSessionNotificationRecipient, BotDirectory, ExternalSessionRequester, SessionOpener,
-};
-use agent_session::domain::service::AgentSessionService;
-use agent_session::inbound::axum_router::{
-    AgentSessionControlState, AgentSessionRouterState, CreateSessionState,
-    agent_coding_preferences_router, agent_sandbox_size_router, agent_session_control_router,
-    agent_session_create_router, agent_session_read_router,
-};
+use agent_changes_core::service::AgentChanges;
+use agent_egress_core::service::EgressService;
+use agent_harness_core::model_load::AgentModelsService;
+use agent_session_core::service::AgentSessionService;
 use anyhow::Context;
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::MacroAuthorizationService;
+use entity_access_core::ports::EntityAccessService;
+use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use tower_http::{CompressionLevel, compression::CompressionLayer};
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
+use {
+    agent_changes_inbound::axum_router::AgentChangesRouterState,
+    agent_changes_inbound::axum_router::agent_changes_router,
+};
+use {
+    agent_egress_inbound::axum_router::EgressRouterState,
+    agent_egress_inbound::axum_router::egress_router,
+};
+use {
+    agent_harness_inbound::model_load::AgentModelsRouterState,
+    agent_harness_inbound::model_load::agent_models_router,
+};
+use {
+    agent_harness_inbound::repositories::AgentRepositoriesRouterState,
+    agent_harness_inbound::repositories::agent_repositories_router,
+};
+use {
+    agent_harness_inbound::runtime_gateway::RuntimeGatewayState,
+    agent_harness_inbound::runtime_gateway::runtime_gateway_router,
+};
+use {
+    agent_session_core::ports::AgentSessionNotificationRecipient,
+    agent_session_core::ports::BotDirectory, agent_session_core::ports::ExternalSessionRequester,
+    agent_session_core::ports::SessionOpener,
+};
+use {
+    agent_session_inbound::axum_router::AgentSessionControlState,
+    agent_session_inbound::axum_router::AgentSessionRouterState,
+    agent_session_inbound::axum_router::CreateSessionState,
+    agent_session_inbound::axum_router::agent_coding_preferences_router,
+    agent_session_inbound::axum_router::agent_defaults::agent_defaults_router,
+    agent_session_inbound::axum_router::agent_sandbox_size_router,
+    agent_session_inbound::axum_router::agent_session_control_router,
+    agent_session_inbound::axum_router::agent_session_create_router,
+    agent_session_inbound::axum_router::agent_session_read_router,
+};
 
 pub mod swagger;
 
@@ -70,7 +91,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     models: AgentModelsRouterState<Models, Auth>,
     repositories: AgentRepositoriesRouterState<Auth>,
     public_mcp: Router,
-    correlation: Option<agent_correlation::inbound::CorrelationState>,
+    correlation: Option<agent_correlation_inbound::CorrelationState>,
     listening: Option<tokio::sync::watch::Sender<bool>>,
     cognition: Router,
     universal_input: Router,
@@ -79,7 +100,6 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     preview: Router,
     agent_git: Router,
     sharing: Router,
-    routine_sessions: Router,
     coding_agents: Router,
     claude_access: Router,
     capabilities: Router,
@@ -109,7 +129,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Validate and propagate signed invocation attribution across every mounted API.
     pub fn with_agent_correlation(
         mut self,
-        state: agent_correlation::inbound::CorrelationState,
+        state: agent_correlation_inbound::CorrelationState,
     ) -> Self {
         self.correlation = Some(state);
         self
@@ -147,7 +167,6 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             preview: Router::new(),
             agent_git: Router::new(),
             sharing: Router::new(),
-            routine_sessions: Router::new(),
             coding_agents: Router::new(),
             claude_access: Router::new(),
             capabilities: Router::new(),
@@ -280,12 +299,6 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
 
     pub fn with_code_executions(mut self, router: Router) -> Self {
         self.code_executions = router;
-        self
-    }
-
-    /// Attach internal-only routine routes with their independent domain service.
-    pub fn with_routine_sessions(mut self, router: Router) -> Self {
-        self.routine_sessions = router;
         self
     }
 
@@ -445,7 +458,7 @@ where
 
     let app = app.layer(axum::middleware::from_fn_with_state(
         correlation,
-        agent_correlation::inbound::propagate,
+        agent_correlation_inbound::propagate,
     ));
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
@@ -478,7 +491,7 @@ where
     Changes: AgentChanges,
 {
     let tool_actions =
-        agent_session::inbound::axum_router::tool_actions::agent_session_tool_actions_router(
+        agent_session_inbound::axum_router::tool_actions::agent_session_tool_actions_router(
             states.control.clone(),
         );
     let agent_sessions = agent_session_read_router(states.read.clone())
@@ -498,11 +511,11 @@ where
         .nest("/agent-sessions", agent_sessions)
         .merge(tool_actions)
         .merge(agent_sandbox_size_router(states.read.clone()))
-        .merge(agent_coding_preferences_router(states.read))
+        .merge(agent_coding_preferences_router(states.read.clone()))
+        .merge(agent_defaults_router(states.read))
         .merge(states.auto_archive)
         .merge(agent_models_router(states.models))
         .merge(agent_repositories_router(states.repositories))
-        .merge(states.routine_sessions)
         .merge(states.coding_agents)
         .merge(states.claude_access)
         .merge(states.capabilities)

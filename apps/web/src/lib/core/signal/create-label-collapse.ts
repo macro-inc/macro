@@ -26,6 +26,28 @@ export function collapseUntilFits(
 }
 
 /**
+ * After `collapsed` labels fit, brings each back, latest first, whenever the
+ * row still fits with it: one that collapsed for a wider neighbour can be
+ * shown again once later collapses made room. Returns the ones brought back.
+ */
+export function restoreWhileFits(
+  collapsed: readonly string[],
+  apply: (restored: ReadonlySet<string>) => void,
+  fits: () => boolean
+): ReadonlySet<string> {
+  const restored = new Set<string>();
+  for (const id of [...collapsed].reverse()) {
+    restored.add(id);
+    apply(new Set(restored));
+    if (!fits()) {
+      restored.delete(id);
+      apply(new Set(restored));
+    }
+  }
+  return restored;
+}
+
+/**
  * Whether a row neither overflows nor wraps a child onto a second line.
  * Children without a box of their own (`display: contents` wrappers, hidden
  * controls) have an empty rect, so they are left out of the line check.
@@ -54,9 +76,17 @@ export function fitsOnOneLine(row: HTMLElement): boolean {
 export function createLabelCollapse(
   row: Accessor<HTMLElement | undefined>,
   order: Accessor<readonly string[]>,
-  options: { watchContent?: boolean } = {}
+  options: {
+    watchContent?: boolean;
+    /**
+     * Brings back collapsed labels that fit after later ones collapsed
+     * (`restoreWhileFits`), so nothing stays collapsed while room is left.
+     */
+    restore?: boolean;
+  } = {}
 ) {
   const [count, setCount] = createSignal(0);
+  const [restored, setRestored] = createSignal<ReadonlySet<string>>(new Set());
   let width: number | undefined;
   let frame: number | undefined;
   let skipOwnChanges = () => {};
@@ -65,9 +95,14 @@ export function createLabelCollapse(
     frame = undefined;
     const element = row();
     if (!element) return;
-    collapseUntilFits(untrack(order).length, setCount, () =>
+    setRestored(new Set<string>());
+    const count = collapseUntilFits(untrack(order).length, setCount, () =>
       fitsOnOneLine(element)
     );
+    if (options.restore)
+      restoreWhileFits(untrack(order).slice(0, count), setRestored, () =>
+        fitsOnOneLine(element)
+      );
     // The elements this measure showed and hid are not new content.
     skipOwnChanges();
   };
@@ -94,7 +129,7 @@ export function createLabelCollapse(
 
   return (id: string) => {
     const index = order().indexOf(id);
-    return index !== -1 && index < count();
+    return index !== -1 && index < count() && !restored().has(id);
   };
 }
 

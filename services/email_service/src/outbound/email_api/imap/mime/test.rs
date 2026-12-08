@@ -4,9 +4,9 @@ use super::*;
 fn mime_does_not_import_attached_message_text_or_unsanitized_html_and_part_paths_match_downloads() {
     let raw=b"From: Sender <sender@example.com>\r\nTo: receiver@example.com\r\nSubject: Outer\r\nMessage-ID: <outer@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=outer\r\nContent-ID: <root@example.com>\r\n\r\n--outer\r\nContent-Type: text/html\r\nContent-ID: <body@example.com>\r\n\r\n<p>Hello</p><script>bad()</script>\r\n--outer\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=data.bin\r\nContent-Transfer-Encoding: base64\r\n\r\nAQID\r\n--outer\r\nContent-Type: message/rfc822\r\nContent-Disposition: attachment; filename=original.eml\r\n\r\nFrom: inner@example.com\r\nContent-Type: text/plain\r\n\r\nAttached message must not become outer text\r\n--outer--\r\n";
     let source = models::Message {
-        id: imap_engine::domain::models::MessageId::new("m:1").unwrap(),
-        thread_id: imap_engine::domain::models::ThreadId::new("t:1").unwrap(),
-        folder_id: imap_engine::domain::models::FolderId::new("inbox").unwrap(),
+        id: imap_engine_core::models::MessageId::new("m:1").unwrap(),
+        thread_id: imap_engine_core::models::ThreadId::new("t:1").unwrap(),
+        folder_id: imap_engine_core::models::FolderId::new("inbox").unwrap(),
         flags: vec!["\\Seen".into()],
         tags: Vec::new(),
         version: "v1".into(),
@@ -53,9 +53,9 @@ fn deeply_nested_mime_is_rejected_before_recursive_descent_can_overflow() {
         raw.push_str(&format!("--level{index}--\r\n"));
     }
     let source = models::Message {
-        id: imap_engine::domain::models::MessageId::new("m:nested").unwrap(),
-        thread_id: imap_engine::domain::models::ThreadId::new("t:nested").unwrap(),
-        folder_id: imap_engine::domain::models::FolderId::new("inbox").unwrap(),
+        id: imap_engine_core::models::MessageId::new("m:nested").unwrap(),
+        thread_id: imap_engine_core::models::ThreadId::new("t:nested").unwrap(),
+        folder_id: imap_engine_core::models::FolderId::new("inbox").unwrap(),
         flags: Vec::new(),
         tags: Vec::new(),
         version: "v1".into(),
@@ -77,9 +77,9 @@ fn deeply_nested_mime_is_rejected_before_recursive_descent_can_overflow() {
 fn bounce_displays_delivery_failure_and_keeps_returned_mail_only_as_attachment() {
     let raw=b"From: Mailer-Daemon <postmaster@example.net>\r\nTo: owner@example.com\r\nSubject: Delivery failed\r\nMIME-Version: 1.0\r\nContent-Type: multipart/report; report-type=delivery-status; boundary=report\r\n\r\n--report\r\nContent-Type: text/plain\r\n\r\nAddress not found: the message was not delivered.\r\n--report\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; example.net\r\n\r\nFinal-Recipient: rfc822; gone@example.net\r\nAction: failed\r\nStatus: 5.1.1\r\n--report\r\nContent-Type: message/rfc822\r\n\r\nFrom: owner@example.com\r\nTo: gone@example.net\r\nSubject: Original\r\nContent-Type: text/plain\r\n\r\nreturned secret content\r\n--report--\r\n";
     let source = models::Message {
-        id: imap_engine::domain::models::MessageId::new("m:bounce").unwrap(),
-        thread_id: imap_engine::domain::models::ThreadId::new("t:bounce").unwrap(),
-        folder_id: imap_engine::domain::models::FolderId::new("inbox").unwrap(),
+        id: imap_engine_core::models::MessageId::new("m:bounce").unwrap(),
+        thread_id: imap_engine_core::models::ThreadId::new("t:bounce").unwrap(),
+        folder_id: imap_engine_core::models::FolderId::new("inbox").unwrap(),
         flags: Vec::new(),
         tags: Vec::new(),
         version: "v1".into(),

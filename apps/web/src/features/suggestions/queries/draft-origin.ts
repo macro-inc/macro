@@ -24,7 +24,7 @@ export function useDraftOrigin(
   }));
 
   // The feed is rebuilt on every read: an origin that didn't change keeps
-  // its object, so its source links aren't rebuilt under the composer.
+  // its object, so the footer isn't rebuilt under the composer.
   return createMemo(
     () =>
       // Guarded: an unguarded read of a pending query suspends the thread.

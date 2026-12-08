@@ -1,0 +1,3 @@
+# The core preserves the existing root convenience exports of shared owning types.
+[deps]
+core = ["shared_entity_registry"]

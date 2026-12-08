@@ -1,0 +1,280 @@
+# Crate layering rules, enforced by `cargo x deps` (and CI's `--check`).
+#
+# A crate's layer is the [[layer]] whose `paths` glob matches its directory
+# (`*` stays inside one directory, `**` spans several). Each layer lists
+# the layers it may depend on, its own included. The rules cover normal and
+# build dependencies between workspace crates; dev-dependencies are exempt,
+# except that only dev-dependencies may point at a `dev_only` layer.
+#
+# Paths are relative to the repository root.
+# `[[allow]]` entries name packages, not paths, and record edges that break
+# the rules today, with the reason. The list only shrinks: cut a new edge
+# instead of allowing it. See docs/development/rust.md.
+
+ignore = ["crates/workspace_hack"]
+
+# Leaf ids and wire models: no I/O. Third-party deps are not checked here.
+[[layer]]
+name = "types"
+paths = [
+  "crates/types/**",
+  # A pure generated wire-model library kept at its existing source path.
+  "services/sync_service/bebop_schema",
+]
+overrides = ["services"]
+may_depend_on = ["types"]
+
+# Service plumbing: config, env, middleware, events, auth.
+[[layer]]
+name = "platform"
+paths = [
+  "crates/platform/**",
+]
+may_depend_on = ["types", "platform"]
+
+# AWS SDK adapters.
+[[layer]]
+name = "aws"
+paths = [
+  "crates/aws/**",
+]
+may_depend_on = ["types", "platform", "aws"]
+
+# HTTP and SDK clients with no domain dependencies.
+[[layer]]
+name = "clients"
+paths = [
+  "crates/clients/**",
+]
+may_depend_on = ["types", "platform", "aws", "clients"]
+
+# Format engines; they compile to wasm.
+[[layer]]
+name = "engines"
+paths = [
+  "crates/engines/**",
+]
+may_depend_on = ["types", "engines"]
+
+# Browser, Tauri and wasm crates. agent_fold_core is the wasm-safe exception.
+[[layer]]
+name = "client"
+paths = [
+  "crates/local_cache/**",
+]
+may_depend_on = ["types", "client"]
+may_depend_on_packages = ["agent_fold_core"]
+
+# Feature groups and MacroDB's client and migrator.
+[[layer]]
+name = "domain"
+paths = [
+  "crates/macro_db/**",
+  "crates/ai/**",
+  "crates/billing/**",
+  "crates/comms/**",
+  "crates/email/**",
+  "crates/calendar/**",
+  "crates/databases/**",
+  "crates/documents/**",
+  "crates/entities/**",
+  "crates/search/**",
+  "crates/projects/**",
+  "crates/accounts/**",
+  "crates/passwords/**",
+  "crates/notifications/**",
+  "crates/integrations/**",
+  "crates/importers/**",
+  "crates/ai/teammates/macrod",
+  # These platform packages have domain-facing roles.
+  "crates/platform/events/user_events",
+]
+overrides = ["platform"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound"]
+
+# Split crate families use core, inbound, outbound and cli subdirectories.
+# These globs also match the
+# group globs of `domain` or `platform`; `overrides` makes these layers win.
+#
+# The core: models, ports and services, with no I/O. It may not depend on an
+# adapter layer or turn on a listed package or feature itself.
+# `through` is empty: id types
+# carry `sqlx::Type` impls and `upstream_error` carries axum/reqwest
+# conversions (CS-19), so following types and platform crates would fail
+# every core; burn those down first, then add the layers here.
+[[layer]]
+name = "core"
+paths = [
+  "crates/**/core",
+]
+overrides = ["domain", "platform"]
+may_depend_on = ["types", "platform", "engines", "client", "domain", "core"]
+
+[layer.forbid]
+through = []
+packages = [
+  # Databases and caches.
+  "sqlx", "sqlx-*", "redis", "fred", "deadpool-*", "bb8*", "opensearch", "elasticsearch",
+  # Queues and streams.
+  "rdkafka", "lapin",
+  # AWS.
+  "aws-config", "aws-sdk-*", "aws-smithy-*", "aws-lambda-events", "lambda_runtime",
+  # HTTP clients and servers, gRPC, websockets, mail.
+  "reqwest", "reqwest-*", "hyper", "hyper-util", "axum", "axum-*", "tower-http", "tonic",
+  "tokio-tungstenite", "tungstenite", "lettre",
+]
+features = { tokio = ["net", "fs", "process", "signal", "io-std"] }
+
+# Inbound adapters: HTTP routes, AI tools, workers and listeners.
+[[layer]]
+name = "inbound"
+paths = [
+  "crates/**/inbound",
+]
+overrides = ["domain", "platform"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound"]
+
+# Outbound adapters behind the core's ports. Never an inbound crate.
+[[layer]]
+name = "outbound"
+paths = [
+  "crates/**/outbound",
+]
+overrides = ["domain", "platform"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "outbound"]
+
+# Operational binaries wire concrete family adapters. Other packages do not
+# use this layer as a dependency.
+[[layer]]
+name = "cli"
+paths = [
+  "crates/**/cli",
+]
+overrides = ["domain", "platform"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound"]
+
+# GraphQL adapters and the composed schema.
+[[layer]]
+name = "graphql"
+paths = [
+  "crates/graphql/**",
+]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound", "graphql"]
+
+# Test support; only dev-dependencies may point here.
+[[layer]]
+name = "testing"
+paths = [
+  "crates/testing/**",
+]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound", "graphql", "testing", "services"]
+dev_only = true
+
+# Deployables. Nothing outside services/ and tooling/ depends on them, and services do not depend on each other.
+[[layer]]
+name = "services"
+paths = [
+  "services/**",
+]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound", "graphql"]
+
+# Developer tools and xtask.
+[[layer]]
+name = "tooling"
+paths = [
+  "tooling/**",
+]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound", "graphql", "testing", "services", "tooling"]
+
+# Baseline: edges that violated the rules when the check was added.
+# Delete an entry when its edge is cut; the report lists stale ones.
+
+[[allow]]
+from = "agent_harness_service"
+to = "connection_gateway"
+reason = "AHS mounts the gateway's library half; move it into crates/"
+
+[[allow]]
+from = "agent_harness_service"
+to = "mcp_auth_proxy"
+reason = "library-only crate under services/; the plan moves it to crates/ai/"
+
+[[allow]]
+from = "agent_harness_service"
+to = "unfurl_service"
+reason = "AHS mounts the unfurl service's library half; move it into crates/"
+
+[[allow]]
+from = "cache-core"
+to = "database_sql_engine"
+reason = "browser people SQL runs the database_sql engine locally; split the wasm-safe engine core out of the domain layer"
+
+[[allow]]
+from = "document_storage_service_client"
+to = "shared_entity_registry"
+reason = "uses RegisteredEntityType; move it to a types crate"
+
+[[allow]]
+from = "email_service_client"
+to = "email_inbound"
+reason = "reuses email service response models; move them to models_email"
+
+[[allow]]
+from = "item-filter-index"
+to = "item_filters"
+reason = "uses the item_filters AST and NotificationState; needs a wasm-safe types crate"
+
+[[allow]]
+from = "task_dedup_core"
+to = "lexical_client"
+reason = "task models carry lexical_client's EmbeddingMarkdown newtype; move it to a types crate"
+
+[[allow]]
+from = "lexical_client"
+to = "agent_fold_core"
+reason = "uses agent_fold MessageId and ActivityCard; move them to a types crate"
+
+[[allow]]
+from = "macro_cache_client"
+to = "email_validator"
+reason = "uses normalize_email; move email_validator to types or the cache client to accounts"
+
+[[allow]]
+from = "macro_middleware"
+to = "entity_access_db_utils"
+reason = "middleware writes entity access rows; move the DB-backed extractors to their domain"
+
+[[allow]]
+from = "macro_middleware"
+to = "macro_db_client"
+reason = "middleware reads documents and thread permissions; move the DB-backed extractors to their domain"
+
+[[allow]]
+from = "email_types"
+to = "email_utils"
+reason = "computes parsed bodies and token cache keys with email_utils; move those helpers to types or out of the model crate"
+
+[[allow]]
+from = "search_service_client"
+to = "search_types"
+reason = "models_search is a search domain crate because it depends on models_soup and opensearch_client (plan N14)"
+
+[[allow]]
+from = "soup-filter-cache-adapter"
+to = "graphql_soup_filter_input"
+reason = "uses materialize_graphql_filter; move it to a wasm-safe crate"
+
+[[allow]]
+from = "soup-filter-projection"
+to = "soup_types"
+reason = "projects Soup DTOs in the client; models_soup depends on domains until plan N10"
+
+[[allow]]
+from = "soup-filter-projection"
+to = "soup_core"
+reason = "uses SoupProjectionHydration and SoupDocumentServerFacts; move them to a types crate"
+
+[[allow]]
+from = "sync_service_client"
+to = "document_sync_core"
+reason = "implements the SyncWakeupService port; move the adapter into sync_service_hex's outbound"

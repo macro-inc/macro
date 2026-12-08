@@ -9,9 +9,11 @@ import { t } from '@app/lib/i18n';
 import { SplitRouter } from '@app/lib/split-router';
 import { useFavoriteDisplayName } from '@app/util/favorites';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import { MobileHeaderIsland } from '@components/app/mobile-header/island';
 import { SplitPanel } from '@components/app/split-panel';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { toast } from '@core/component/Toast/Toast';
+import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { triggerFocusNewElement } from '@core/directive/focusInput';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
@@ -21,7 +23,7 @@ import {
 } from '@entity';
 import StarFillIcon from '@icon/system/fill/star-fill.svg';
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
-import ArrowUpIcon from '@icon/system/regular/arrow-up.svg';
+import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FilePlusIcon from '@icon/system/regular/file-plus.svg';
@@ -29,7 +31,6 @@ import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import ListIcon from '@icon/system/regular/list.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import SquaresFourIcon from '@icon/system/regular/squares-four.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
@@ -52,8 +53,10 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
+import { DriveDetailSkeleton } from '../../components/file-detail-skeleton';
 import {
   DriveContentSkeleton,
+  DriveLoadingMoreRows,
   DriveRedesignEmptyState,
 } from '../../components/redesign/drive-empty-state';
 import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
@@ -87,6 +90,7 @@ import { useOptionalDriveDetailNavigation } from '../../drive-detail-navigation'
 import { driveTabTitle } from '../shared/drive-tab-title';
 import {
   type DriveDisplayRow,
+  folderToProjectEntity,
   useDriveDisplayItems,
 } from '../shared/use-drive-display-items';
 import { DriveRedesignMobileFilterDrawer } from './drive-redesign-mobile-filter-drawer';
@@ -390,13 +394,7 @@ function MobileTrashView() {
             }}
           </For>
           <Show when={trash.isLoadingMore()}>
-            <div
-              role="status"
-              class="flex items-center justify-center gap-2 py-4 text-xs text-ink-muted"
-            >
-              <SpinnerIcon class="size-3.5 animate-spin" aria-hidden="true" />
-              <span>{t('drive.loadingMore')}</span>
-            </div>
+            <DriveLoadingMoreRows />
           </Show>
           <Show when={trash.hasMore() && !trash.isLoadingMore()}>
             <div class="flex justify-center py-4">
@@ -592,7 +590,7 @@ function MobileDriveGridCard(props: {
             <span class="truncate text-[11px] text-ink-muted">
               {props.row.subfolderCount > 0
                 ? t('drive.subfolderCount', { count: props.row.subfolderCount })
-                : t('drive.kindFolder')}
+                : driveKindLabel(kind())}
             </span>
           </div>
           <Button
@@ -665,18 +663,6 @@ function MobileDriveGridCard(props: {
   );
 }
 
-function MobileLoading() {
-  return (
-    <div class="grid size-full place-items-center pt-(--mobile-content-inset-top) text-ink-muted">
-      <SpinnerIcon
-        aria-hidden={false}
-        aria-label={t('drive.loadingFiles')}
-        class="size-5 animate-spin"
-      />
-    </div>
-  );
-}
-
 /** The one bottom sheet open over the touch workspace, if any. */
 type MobileSheet =
   | { kind: 'none' }
@@ -745,6 +731,16 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
     const chain = ancestors();
     return chain.length > 1 ? chain[chain.length - 2] : undefined;
   });
+
+  // A folder still being created has no id the server knows to share.
+  const shareableFolder = () => {
+    const folder = activeFolder();
+    return folder && !isOptimisticFolderId(folder.id) ? folder : undefined;
+  };
+  const shareOpenFolder = () => {
+    const folder = shareableFolder();
+    if (folder) host.shareEntities([folderToProjectEntity(folder)]);
+  };
 
   const currentTitle = () => {
     const folder = activeFolder();
@@ -830,21 +826,26 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
 
                           <div class="island flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-chrome px-3.5">
                             <Show when={activeFolderId()}>
-                              <button
-                                type="button"
-                                aria-label={t('drive.goToParentFolder')}
-                                class="inline-flex size-7 -ml-1.5 shrink-0 items-center justify-center rounded-full text-ink-muted"
+                              {/* SplitBackButton's control and caret, going up a level. */}
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t('drive.backToParent', {
+                                  name:
+                                    parentFolder()?.name ?? t('drive.myDrive'),
+                                })}
+                                class="-ml-1.5 shrink-0 p-1 active:bg-transparent"
                                 onClick={() => {
                                   const parent = parentFolder();
                                   if (parent) state.selectFolder(parent.id);
                                   else state.selectTab('owned');
                                 }}
                               >
-                                <ArrowUpIcon
-                                  class="size-4"
+                                <CaretLeftIcon
+                                  class="size-6 shrink-0 pointer-events-none"
                                   aria-hidden="true"
                                 />
-                              </button>
+                              </Button>
                             </Show>
                             <h1 class="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
                               {currentTitle()}
@@ -903,6 +904,24 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
 
                           <Show when={!isTrash() && !isStarred()}>
                             <DriveRedesignMobileFilterDrawer />
+                          </Show>
+
+                          <Show when={shareableFolder()?.id} keyed>
+                            {(id) => (
+                              // Icon only, as in other phone headers; the
+                              // folder's row sheet keeps Copy link.
+                              <MobileHeaderIsland
+                                class="group/header-labels min-w-10 justify-center !px-0"
+                                data-labels-hidden=""
+                              >
+                                <ShareTrigger
+                                  id={id}
+                                  blockType="project"
+                                  showCopyLink={false}
+                                  onClick={shareOpenFolder}
+                                />
+                              </MobileHeaderIsland>
+                            )}
                           </Show>
                         </div>
                       }
@@ -1102,7 +1121,14 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                 {/* A flex column, so each view's `flex-1` scroller fills the
                     pane and scrolls instead of growing to its content. */}
                 <ViewShell.Content class="flex flex-col">
-                  <Suspense fallback={<MobileLoading />}>
+                  <Suspense
+                    fallback={
+                      <DriveContentSkeleton
+                        mode={isGridMode() ? 'grid' : 'list'}
+                        class="pt-[calc(var(--mobile-content-inset-top)+1rem)]"
+                      />
+                    }
+                  >
                     <Switch>
                       <Match when={isTrash()}>
                         <MobileTrashView />
@@ -1251,16 +1277,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                           </Show>
 
                           <Show when={source.isLoadingMore()}>
-                            <div
-                              role="status"
-                              class="flex items-center justify-center gap-2 py-4 text-xs text-ink-muted"
-                            >
-                              <SpinnerIcon
-                                class="size-3.5 animate-spin"
-                                aria-hidden="true"
-                              />
-                              <span>{t('drive.loadingMore')}</span>
-                            </div>
+                            <DriveLoadingMoreRows />
                           </Show>
                           <Show
                             when={source.hasMore() && !source.isLoadingMore()}
@@ -1563,7 +1580,11 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
             }
           >
             <Show when={navigation}>
-              <Suspense fallback={<MobileLoading />}>
+              <Suspense
+                fallback={
+                  <DriveDetailSkeleton class="pt-(--mobile-content-inset-top)" />
+                }
+              >
                 <SplitRouter.Outlet />
               </Suspense>
             </Show>

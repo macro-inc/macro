@@ -6,7 +6,7 @@ area: "call"
 crates:
   - "call"
 paths:
-  - "crates/call/src/domain/models.rs"
+  - "crates/comms/call/core/src/models.rs"
   - "postmortems/2026/2026-12-04-pr13915-build-the-call-crate-without-its-ports-feature-again.md"
 severity: internal
 source: written
@@ -22,7 +22,7 @@ Dev deploys failed: crates that depend on `call` with `default-features = false`
 
 ## Root cause
 
-#13485 added `CallRecord::list_reach` in `domain/models.rs`, which is always compiled, returning `entity_access::domain::models::CallListReach`; `entity_access` is an optional dependency only the `ports` feature enables.
+#13485 added `CallRecord::list_reach` in `domain/models.rs`, which is always compiled, returning `entity_access_core::models::CallListReach`; `entity_access` is an optional dependency only the `ports` feature enables.
 
 ## Fix
 

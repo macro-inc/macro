@@ -4,6 +4,7 @@ import {
   PriorityCollapseOverflowSensor,
 } from '@app/components/priority-collapse/PriorityCollapseOverflowSensor';
 import { TaskTimerCount } from '@app/features/time-tracking/task-timer-count';
+import { t } from '@app/lib/i18n';
 import {
   Entity,
   isProjectContainedEntity,
@@ -23,12 +24,14 @@ import {
 import { EntityReferenceProperties } from '@entity/extractors-property/entity-reference-properties';
 import { TaskPropertyControl } from '@entity/extractors-property/task-property-control';
 import { getTaskDueDate, isTaskClosed } from '@entity/utils/task-properties';
+import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import { ListPropertyValue } from '@property/component/ListPropertyValue';
 import { Modals } from '@property/component/modal';
 import {
   PropertiesProvider,
   type PropertySaveHandler,
 } from '@property/context/PropertiesContext';
+import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
@@ -91,11 +94,62 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   entity: TaskEntityWithProperties;
   onFilterByTag?: (optionId: string) => void;
   onFilterByAssignee?: (userId: string) => void;
+  onFilterByProject?: (projectId: string) => void;
   compact?: boolean;
   calendar: Accessor<DateBucketBoundaries>;
   referencePropertyIds?: readonly string[];
+  dependencyLoad?: TaskDependencyLoad;
   showAssignees?: boolean;
+  /** The row's depth in the tree layout, 0 at the top; none in other layouts. */
+  treeDepth?: number;
+  /** Whether the row's subtasks show; none for a row without subtasks. */
+  treeExpanded?: boolean;
+  onTreeToggle?: () => void;
 };
+
+/**
+ * The tree layout's start of a row: the indent for its depth, then the caret
+ * that shows or hides its subtasks. A row without subtasks keeps the caret's
+ * width, so titles at one depth line up.
+ */
+function TaskTreeLead(props: {
+  depth: number;
+  expanded?: boolean;
+  taskName: string;
+  onToggle?: () => void;
+}) {
+  return (
+    <span
+      class="task-tree-lead box-content flex w-4 shrink-0 items-center"
+      style={{ '--task-tree-depth': props.depth }}
+    >
+      <Show when={props.expanded !== undefined}>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-expanded={props.expanded}
+          aria-label={t('viewMenus.subtasksOf', {
+            name: props.taskName || t('entityActions.taskUntitled'),
+          })}
+          class="relative flex size-4 items-center justify-center rounded-xs text-ink-muted after:absolute after:-inset-1 hover:bg-ink/5 hover:text-ink"
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            // The row's own click opens the task.
+            event.stopPropagation();
+            props.onToggle?.();
+          }}
+        >
+          <CaretRightIcon
+            class={cn(
+              'size-4 transition-transform',
+              props.expanded && 'rotate-90'
+            )}
+          />
+        </button>
+      </Show>
+    </span>
+  );
+}
 
 export function TaskGridLayout(props: TaskGridLayoutProps) {
   const entity = () => props.entity;
@@ -128,6 +182,11 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
         (column) => column.id === id
       )
     );
+
+  const propertyFilter = (id: TaskGridColumn['id']) => {
+    if (id === 'assignees') return props.onFilterByAssignee;
+    if (id === 'initiative') return props.onFilterByProject;
+  };
 
   const saveMutation = useBulkSaveEntityPropertiesMutation();
 
@@ -265,6 +324,14 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                 class="w-full min-w-0 overflow-hidden"
                 contentClass="flex min-w-full items-center gap-2"
               >
+                <Show when={props.treeDepth !== undefined}>
+                  <TaskTreeLead
+                    depth={props.treeDepth ?? 0}
+                    expanded={props.treeExpanded}
+                    taskName={props.entity.name}
+                    onToggle={props.onTreeToggle}
+                  />
+                </Show>
                 <TaskPropertyControl
                   entity={props.entity}
                   property="priority"
@@ -311,6 +378,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                     <EntityReferenceProperties
                       entity={props.entity}
                       propertyIds={ids()}
+                      dependencyLoad={props.dependencyLoad}
                       compact={false}
                     />
                   )}
@@ -342,11 +410,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                     property={
                       propertyMap().get(col.defId) ?? buildStubProperty(col)
                     }
-                    onFilterByUser={
-                      col.id === 'assignees'
-                        ? props.onFilterByAssignee
-                        : undefined
-                    }
+                    onFilterByEntity={propertyFilter(col.id)}
                   />
                 </Entity.Slot>
               )}
@@ -375,7 +439,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
           </Entity.Layout>
         </Match>
       </Switch>
-      <Suspense>
+      <Suspense fallback={null}>
         <Modals />
       </Suspense>
     </PropertiesProvider>

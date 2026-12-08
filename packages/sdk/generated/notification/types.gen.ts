@@ -460,7 +460,7 @@ export type ChannelMessageSendMetadata = CommonChannelMetadata & {
  * Each kind is one notification event type, which is also its wire form.
  * A message that mentions a document follows the kind of its message: a
  * top-level message outside a thread, a thread reply inside one (its
- * producer says which, see [`crate::domain::models::request`]). Channel
+ * producer says which, see [`crate::models::request`]). Channel
  * invites are not here: they reach people as they join, before they could
  * have chosen anything.
  */
@@ -1603,6 +1603,12 @@ export type NotifEvent = {
      */
     content: RuntimeAccessRemovedMetadata;
     tag: 'runtime_access_removed';
+} | {
+    /**
+     * A new member joined a team the recipient administers.
+     */
+    content: TeamMemberJoinedMetadata;
+    tag: 'team_member_joined';
 };
 
 /**
@@ -2065,6 +2071,37 @@ export type TaskAssignedMetadata = {
      * The name of the task (optional)
      */
     taskName?: string | null;
+};
+
+/**
+ * How a new member joined a team.
+ */
+export type TeamMemberJoinMethod = 'inviteAccepted' | 'domainAutoJoin' | 'inviteLink' | 'teamAgent';
+
+/**
+ * A new member joined a team the recipient administers.
+ */
+export type TeamMemberJoinedMetadata = {
+    /**
+     * How the member joined.
+     */
+    joinMethod: TeamMemberJoinMethod;
+    /**
+     * The new member's Macro user identifier.
+     */
+    memberId: string;
+    /**
+     * The new member's display name, when available.
+     */
+    memberName: string | null;
+    /**
+     * The team the member joined.
+     */
+    teamId: string;
+    /**
+     * The team's display name.
+     */
+    teamName: string;
 };
 
 export type UnsubscribeItemPathParams = {

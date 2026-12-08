@@ -29,6 +29,7 @@ use rootcause::prelude::*;
 use serde::Serialize;
 
 use self::junit::Outcome;
+pub use self::ledger::check_source_paths;
 use self::ledger::{Atom, Ledger, Mapping, Proof};
 use self::seen::{Reader, Scenario};
 use crate::{ENTRYPOINTS_PATH, Kind, Providers, Row, Sources, read_tsv};

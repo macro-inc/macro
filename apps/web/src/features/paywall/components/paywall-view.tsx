@@ -1,6 +1,7 @@
 import type { PaywallMessageMetadata } from '@core/constant/PaywallState';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Match, Show, Switch } from 'solid-js';
 import { BillingPlanCard } from '../../settings/components/billing-plan-card';
 import {
@@ -46,9 +47,13 @@ export function PaywallView(props: {
       </header>
       <Switch>
         <Match when={props.availability === 'loading'}>
-          <p role="status" class="text-sm text-ink-muted">
-            Loading your plans…
-          </p>
+          <Skeleton.Root
+            label="Loading your plans"
+            class="grid gap-3 sm:grid-cols-2"
+          >
+            <Skeleton.Box radius="xl" class="h-64 w-full" />
+            <Skeleton.Box radius="xl" class="h-64 w-full" />
+          </Skeleton.Root>
         </Match>
         <Match when={props.availability === 'error'}>
           <div class="flex flex-col items-start gap-3">

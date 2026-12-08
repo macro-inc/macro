@@ -1,4 +1,4 @@
-//! The CapSolver emulator (`crates/capsolver_emulator`) as part of a local
+//! The CapSolver emulator (`crates/testing/capsolver_emulator`) as part of a local
 //! stack.
 //!
 //! The agent harness requires a CapSolver key, and a placeholder key sent to

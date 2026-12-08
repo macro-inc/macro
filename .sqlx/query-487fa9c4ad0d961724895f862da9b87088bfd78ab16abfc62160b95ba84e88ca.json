@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO email_imap_link_state (link_id, sender_name)\n            SELECT\n                id,\n                $2\n            FROM\n                email_links\n            WHERE\n                id = $1\n                AND provider = 'IMAP'\n            ON CONFLICT (link_id)\n                DO UPDATE SET\n                    sender_name = EXCLUDED.sender_name\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "487fa9c4ad0d961724895f862da9b87088bfd78ab16abfc62160b95ba84e88ca"
+}

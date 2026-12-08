@@ -1,6 +1,6 @@
 use super::*;
-use macro_event_broker::NoopMacroEventBroker;
-use passwords::domain::models::{ItemId, TeamId};
+use macro_event_broker_core::NoopMacroEventBroker;
+use passwords_core::models::{ItemId, TeamId};
 use uuid::Uuid;
 
 #[test]

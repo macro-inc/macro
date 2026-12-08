@@ -1,7 +1,7 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import type { TimeEntryFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { Button } from '@ui/components/Button';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type JSX, Match, Show, Switch } from 'solid-js';
 import { EntryList, type EntryPerson } from '../../components/entry-list';
 import type { TaskTime } from '../../primitives/create-task-time';
@@ -42,17 +42,17 @@ export function EntriesSection(props: EntriesSectionProps): JSX.Element {
       }
     >
       <Match when={props.time.pending() && props.time.entries().length === 0}>
-        <ListSkeleton.Root
+        <Skeleton.Root
           label={t('timeTracking.loadingEntries')}
           class="px-2 py-1"
         >
-          <ListSkeleton.Row>
-            <ListSkeleton.Bar class="h-3 w-40" />
-          </ListSkeleton.Row>
-          <ListSkeleton.Row>
-            <ListSkeleton.Bar class="h-3 w-32" />
-          </ListSkeleton.Row>
-        </ListSkeleton.Root>
+          <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
+            <Skeleton.Box radius="full" class="h-3 w-40" />
+          </div>
+          <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
+            <Skeleton.Box radius="full" class="h-3 w-32" />
+          </div>
+        </Skeleton.Root>
       </Match>
       <Match when={props.time.failed() && props.time.entries().length === 0}>
         <div class="flex items-center justify-between gap-2 px-2 py-1.5 text-sm text-ink-muted">

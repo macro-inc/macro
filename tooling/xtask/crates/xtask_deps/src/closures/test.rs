@@ -1,6 +1,7 @@
 use guppy::graph::{DependencyReq, PackageGraph, PackageMetadata};
 use guppy::platform::PlatformStatus;
 use std::collections::BTreeSet;
+use std::ops::Not;
 
 use super::{WASM_PACKAGES, closure, wasm_closure};
 
@@ -58,7 +59,7 @@ fn wasm_closure_drops_crates_a_wasm32_build_never_compiles() {
 fn wasm_closure_follows_wasm32_only_links() {
     let graph = graph();
     let wasm = wasm_closure(&graph, "cache-wasm").expect("wasm closure");
-    assert!(wasm.contains("crates/client/cache-turso"), "{wasm:?}");
+    assert!(wasm.contains("crates/local_cache/cache_turso"), "{wasm:?}");
 }
 
 /// The `cfg` keys target-spec decides from the target triple alone.
@@ -229,5 +230,43 @@ fn undecided_feature_gates_are_found() {
             r#"pkg -> a: getrandom_backend = "wasm_js""#,
             r#"pkg -> g: getrandom_backend = "wasm_js""#,
         ],
+    );
+}
+
+/// Layer crates embed files kept at their family root, so a deploy's pruned
+/// source must hold those roots: agent_harness_service reaches the IMAP
+/// provider catalog, the code-mode skill and the harness container scripts.
+#[test]
+fn closures_hold_the_family_roots_of_their_layer_crates() {
+    let graph = graph();
+    let harness = closure(&graph, member(&graph, "agent_harness_service")).expect("closure");
+    for family in [
+        "crates/email/imap_engine",
+        "crates/ai/code_mode/agent_code_mode",
+        "crates/ai/sessions/agent_harness",
+    ] {
+        assert!(
+            harness.contains(family),
+            "agent_harness_service lacks {family}"
+        );
+        assert!(
+            harness.contains(&format!("{family}/core")),
+            "agent_harness_service lacks {family}/core"
+        );
+    }
+    assert!(
+        harness
+            .iter()
+            .filter(|dir| graph
+                .workspace()
+                .root()
+                .join(dir.as_str())
+                .join("Cargo.toml")
+                .exists()
+                .not())
+            .all(|dir| ["core", "inbound", "outbound", "cli"]
+                .iter()
+                .any(|layer| harness.contains(&format!("{dir}/{layer}")))),
+        "a listed directory without a manifest is not a family root"
     );
 }

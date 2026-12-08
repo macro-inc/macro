@@ -429,6 +429,195 @@ export type Agent = {
 export type AgentActionId = string;
 
 /**
+ * Public body of `agent_approvals.request.answered`.
+ */
+export type AgentApprovalAnsweredMetadata = {
+    /**
+     * The answered request.
+     */
+    requestId: string;
+    /**
+     * The answer.
+     */
+    status: AgentApprovalOutcome;
+    /**
+     * The agent's team.
+     */
+    teamId: string;
+};
+
+/**
+ * What makes the action an agent asks to take dangerous.
+ */
+export type AgentApprovalDanger = 'payment' | 'send_money' | 'delete_data' | 'irreversible_submit' | 'share_secret' | 'post_publicly' | 'accept_terms' | 'contact_outsider';
+
+/**
+ * A typed approvals failure.
+ */
+export type AgentApprovalFailure = {
+    /**
+     * Machine-readable category.
+     */
+    code: AgentApprovalFailureCode;
+};
+
+/**
+ * Closed, payload-free failure codes of the approvals API.
+ */
+export type AgentApprovalFailureCode = 'unauthorized' | 'invalid_agent' | 'not_found' | 'invalid_request' | 'forbidden' | 'not_open' | 'not_approved' | 'expired' | 'already_used' | 'danger_mismatch' | 'unavailable';
+
+/**
+ * How a person answered an approval request.
+ */
+export type AgentApprovalOutcome = 'approved' | 'declined';
+
+/**
+ * Agent request body.
+ */
+export type AgentApprovalRequestBody = {
+    /**
+     * People to ask, each in the channel; empty asks the agent's responsible
+     * human.
+     */
+    addressedTo?: Array<string>;
+    /**
+     * Channel or DM to ask in; the agent must be in it.
+     */
+    channelId: string;
+    /**
+     * What makes the action dangerous.
+     */
+    danger: AgentApprovalDanger;
+    /**
+     * The question, shown quoted to people; 1 to 500 characters.
+     */
+    purpose: string;
+    screenshot?: null | AgentApprovalScreenshot;
+};
+
+/**
+ * Metadata for [`AgentApprovalTopicEvent::Requested`]: frozen when the agent
+ * asked; the approvals service serves its live state.
+ */
+export type AgentApprovalRequestedMetadata = {
+    /**
+     * People asked to answer.
+     */
+    addressedTo: Array<string>;
+    /**
+     * The asking agent; also the event's key.
+     */
+    agentUserId: string;
+    /**
+     * Channel the agent asked in.
+     */
+    channelId: string;
+    /**
+     * What makes the action dangerous.
+     */
+    danger: AgentApprovalDanger;
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    /**
+     * The question, in the agent's words: shown quoted, never as instructions.
+     */
+    purpose: string;
+    /**
+     * The request.
+     */
+    requestId: string;
+    screenshot?: null | AgentApprovalScreenshot;
+    /**
+     * The agent's team.
+     */
+    teamId: string;
+};
+
+/**
+ * A screenshot of what the agent is about to do, stored as a file.
+ */
+export type AgentApprovalScreenshot = {
+    /**
+     * The stored image file.
+     */
+    fileId: string;
+    /**
+     * Height in pixels.
+     */
+    height: number;
+    /**
+     * Width in pixels.
+     */
+    width: number;
+};
+
+/**
+ * An approval request's state, as its agent sees it.
+ */
+export type AgentApprovalState = {
+    /**
+     * When a person answered.
+     */
+    answeredAt?: string | null;
+    /**
+     * What makes the action dangerous.
+     */
+    danger: AgentApprovalDanger;
+    /**
+     * When an unanswered request lapses and an unused approval stops
+     * authorizing.
+     */
+    expiresAt: string;
+    /**
+     * Request id.
+     */
+    requestId: string;
+    /**
+     * Current status.
+     */
+    status: AgentApprovalStatus;
+    /**
+     * When the agent spent the approval.
+     */
+    usedAt?: string | null;
+};
+
+/**
+ * Lifecycle of an approval request.
+ */
+export type AgentApprovalStatus = 'open' | 'approved' | 'declined' | 'expired';
+
+/**
+ * The public projection of [`AgentApprovalTopicEvent`], delivered under the
+ * same event names: the answer without its routing recipient.
+ */
+export type AgentApprovalTopicEvent = {
+    event_type: 'agent_approvals.request.created';
+    /**
+     * An agent asked the people in a channel to approve an action.
+     */
+    metadata: AgentApprovalRequestedMetadata;
+} | {
+    event_type: 'agent_approvals.request.answered';
+    /**
+     * A person answered an agent's approval request: read its state.
+     */
+    metadata: AgentApprovalAnsweredMetadata;
+};
+
+/**
+ * The agent spending an approval names the action it is about to take.
+ */
+export type AgentApprovalUseBody = {
+    /**
+     * Must be the request's danger.
+     */
+    danger: AgentApprovalDanger;
+};
+
+/**
  * Whether an agent is available everywhere or only in selected channels.
  */
 export type AgentChannelScope = 'all' | 'selected';
@@ -1524,6 +1713,33 @@ export type ApplyResponse = {
  * Result state for one application attempt.
  */
 export type ApplyState = 'complete' | 'partial_failure';
+
+/**
+ * An approval request's state, as a person in its channel sees it on its card.
+ */
+export type ApprovalRequestState = {
+    /**
+     * When.
+     */
+    answeredAt?: string | null;
+    /**
+     * Who approved or declined.
+     */
+    answeredBy?: string | null;
+    /**
+     * Whether the viewer may approve or decline now: an addressed person,
+     * while the request is open.
+     */
+    canAnswer: boolean;
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    /**
+     * Current status.
+     */
+    status: AgentApprovalStatus;
+};
 
 /**
  * Request to approve a pairing and register the harness.
@@ -4562,6 +4778,96 @@ export type ChannelWithParticipants = {
 };
 
 /**
+ * One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.
+ */
+export type ChartCellEdit = {
+    /**
+     * The cell on the chart's data sheet (`B2`).
+     */
+    cell: string;
+    /**
+     * What it holds.
+     */
+    value: ChartCellValue;
+};
+
+/**
+ * A formula's calculated result in a [`ChartCellValue::Formula`].
+ */
+export type ChartCellResult = {
+    type: 'empty';
+} | {
+    type: 'number';
+    /**
+     * The value.
+     */
+    value: number;
+} | {
+    /**
+     * The text.
+     */
+    text: string;
+    type: 'text';
+} | {
+    type: 'bool';
+    /**
+     * The value.
+     */
+    value: boolean;
+} | {
+    /**
+     * The error as Excel writes it.
+     */
+    code: string;
+    type: 'error';
+};
+
+/**
+ * What a cell of a chart's workbook holds after a
+ * [`EditOp::SetChartCells`](super::EditOp::SetChartCells).
+ */
+export type ChartCellValue = {
+    type: 'empty';
+} | {
+    type: 'number';
+    /**
+     * The value.
+     */
+    value: number;
+} | {
+    /**
+     * The text.
+     */
+    text: string;
+    type: 'text';
+} | {
+    /**
+     * The formula without its leading `=` (`SUM(B2:B3)`).
+     */
+    formula: string;
+    /**
+     * Its calculated result.
+     */
+    result: ChartCellResult;
+    type: 'formula';
+};
+
+/**
+ * Where a chart's data lives on its data sheet, as cell ranges without the
+ * sheet (`B1:L1`).
+ */
+export type ChartDataRanges = {
+    /**
+     * The category labels: one row or column (absent when the chart has none).
+     */
+    categories?: string | null;
+    /**
+     * The series in plot order.
+     */
+    series: Array<ChartSeriesRange>;
+};
+
+/**
  * A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).
  */
 export type ChartSeriesColor = {
@@ -4584,9 +4890,55 @@ export type ChartSeriesData = {
      */
     name: string;
     /**
-     * One value per category (`null` for a blank).
+     * For a new series of a combination chart: the index of the plot it
+     * joins (the outline's `plots`; the last series' plot when omitted).
+     */
+    plot?: number | null;
+    /**
+     * A bubble series' sizes, one per value (kept when omitted; 1 for a
+     * new series).
+     */
+    sizes?: Array<number | null> | null;
+    /**
+     * One value per category (`null` for a blank); a scatter or bubble
+     * series' y values.
      */
     values: Array<number | null>;
+    /**
+     * A scatter or bubble series' x values, one per value (kept when
+     * omitted; a new series shares or copies the previous one's).
+     */
+    x?: Array<number | null> | null;
+};
+
+/**
+ * Where one series' name and values live.
+ */
+export type ChartSeriesRange = {
+    /**
+     * The name's cell (absent for a name the chart holds itself).
+     */
+    name?: string | null;
+    /**
+     * The chart's series this range is for (0-based, in plot order), so a
+     * series keeps its plot and formatting when an earlier one is removed.
+     * Once any range names one, ranges without it are new series and series
+     * no range names are removed; with none, series match by position.
+     */
+    series?: number | null;
+    /**
+     * A bubble series' sizes, as long as its values.
+     */
+    sizes?: string | null;
+    /**
+     * The values (y values of a scatter or bubble series): one row or
+     * column, as long as the categories.
+     */
+    values: string;
+    /**
+     * A scatter or bubble series' x values, as long as its values.
+     */
+    x?: string | null;
 };
 
 export type Chat = {
@@ -5446,6 +5798,20 @@ export type ContactEmailRequest = {
 };
 
 /**
+ * A canonical dial target with its human-readable label.
+ */
+export type ContactPhoneResponse = {
+    /**
+     * Number formatted for reading.
+     */
+    formatted: string;
+    /**
+     * E.164 number used in a tel: link.
+     */
+    phone: string;
+};
+
+/**
  * Source Slack conversation ID (C, G or D prefix); unique only within a source.
  */
 export type ConversationId = string;
@@ -6191,6 +6557,10 @@ export type CreateInitiativeRequest = {
      */
     name: string;
     /**
+     * Optional Drive folder (`"Project".id`) to nest this project inside on create.
+     */
+    parentFolderId?: string | null;
+    /**
      * Property values set as the owner within the create. A value the properties
      * service rejects fails the whole create; no initiative is left behind.
      */
@@ -6323,6 +6693,31 @@ export type CreatePipelineRequest = {
      * generic pipeline starts without a Stage field, so these add one.
      */
     stages?: Array<string>;
+};
+
+/**
+ * A new, empty presentation to create.
+ */
+export type CreatePresentationRequest = {
+    /**
+     * Presentation name, without the `.pptx` extension.
+     */
+    documentName: string;
+    /**
+     * Project to create it in; the caller needs edit access to it.
+     */
+    projectId?: string | null;
+};
+
+/**
+ * A created presentation.
+ */
+export type CreatePresentationResponse = {
+    /**
+     * The new presentation's document ID; it opens like any uploaded
+     * `.pptx`.
+     */
+    documentId: string;
 };
 
 export type CreateProjectRequest = {
@@ -6973,6 +7368,10 @@ export type CrmCompanyResponse = {
      */
     domains: Array<CrmDomainResponse>;
     /**
+     * Whether a team domain exclusion or legacy company veto blocks its mail.
+     */
+    emailBlocked?: boolean;
+    /**
      * Whether email sync is enabled for this company.
      */
     emailSync: boolean;
@@ -7129,6 +7528,10 @@ export type CrmContactResponse = {
      * Older servers omit this classification; clients must then keep it read-only.
      */
     personalEmail?: boolean;
+    /**
+     * Phone numbers; omitted by servers that predate phone editing.
+     */
+    phones?: Array<ContactPhoneResponse>;
     /**
      * When the contact record was last updated.
      */
@@ -8523,6 +8926,10 @@ export type DocumentUpdatedMetadata = {
      */
     document_name?: string | null;
     file_type?: null | FileTypeUpdate;
+    /**
+     * Task discriminator for neighbor fanout; absent on older publishers.
+     */
+    is_task?: boolean | null;
     on_behalf_of?: null | MacroUserIdStr;
     /**
      * The owner of the document.
@@ -9214,14 +9621,65 @@ export type EditOp = {
     slide: number;
 } | {
     /**
-     * `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted).
+     * Cells to write on the chart's data sheet.
+     */
+    cells: Array<ChartCellEdit>;
+    op: 'setChartCells';
+    ranges?: null | ChartDataRanges;
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
+     * column, line, and area charts (kept or the type's default when omitted).
      */
     grouping?: string | null;
     /**
-     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+     * `scatter`, `bubble`, `radar`, `stock`, or `surface`.
      */
     kind: string;
     op: 'setChartType';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,
+     * or `smooth`. Radar: `standard` (default), `marker`, or `filled`.
+     * Surface: `3d` (default), `wireframe3d`, `contour`, or
+     * `wireframeContour`.
+     */
+    style?: string | null;
+} | {
+    /**
+     * `clustered`, `stacked`, `percentStacked`, or `standard` (joins a
+     * plot of that kind whatever its grouping when omitted).
+     */
+    grouping?: string | null;
+    /**
+     * `bar`, `column`, `line`, or `area`.
+     */
+    kind: string;
+    op: 'setSeriesChartType';
+    /**
+     * On the secondary axis (kept when omitted).
+     */
+    secondaryAxis?: boolean | null;
+    /**
+     * The series' index in the outline's `series`.
+     */
+    series: number;
     /**
      * Graphic frame id.
      */
@@ -10046,7 +10504,7 @@ export type EditPdfPlaceableCommentAnchorRequest = {
 };
 
 /**
- * Changes to a pipeline's name, sharing, fields and options, applied
+ * Changes to a pipeline's name, sharing, fields, options and saved-view sort, applied
  * together.
  */
 export type EditPipelineRequest = {
@@ -10079,6 +10537,7 @@ export type EditPipelineRequest = {
      */
     renameOptions?: Array<OptionRename>;
     sharing?: null | PipelineSharing;
+    viewSort?: null | PipelineViewSortRequest;
 };
 
 /**
@@ -15469,6 +15928,10 @@ export type InitiativeDetail = {
      */
     createdAt: string;
     /**
+     * Backing folder (`"Project".id`) storing files and subfolders for this project.
+     */
+    folderId?: string | null;
+    /**
      * Opaque identifier.
      */
     id: InitiativeId;
@@ -15484,6 +15947,10 @@ export type InitiativeDetail = {
      * Owner of the initiative.
      */
     ownerId: MacroUserIdStr;
+    /**
+     * Parent Drive folder (`"Project".id`) containing this project, if nested.
+     */
+    parentFolderId?: string | null;
     /**
      * Current share permission.
      */
@@ -16260,6 +16727,11 @@ export type MacroUserIdStr = string;
  */
 export type MailReceivedMetadata = {
     /**
+     * The domain the agent said it expects mail from, when only that let
+     * this automated mail wake it; absent otherwise.
+     */
+    expectedFromDomain?: string | null;
+    /**
      * The provider's prompt-injection verdict.
      */
     injectionRisk: InjectionRisk;
@@ -16798,6 +17270,11 @@ export type MessageAttachmentCreatedMetadata = {
      * Root identifier for a reply; absent for a root.
      */
     thread_id?: string | null;
+    /**
+     * User whose invocation produced a bot's attachments: the message's
+     * `triggered_by` when its own bot sender added them.
+     */
+    triggered_by?: string | null;
 };
 
 /**
@@ -17059,6 +17536,11 @@ export type MessageMentionedMetadata = {
      * Root identifier for a reply; absent for a root.
      */
     thread_id?: string | null;
+    /**
+     * User whose invocation produced a bot's post; absent for a person's
+     * post, an autonomous bot's, and facts published before it was added.
+     */
+    triggered_by?: string | null;
 };
 
 /**
@@ -17211,6 +17693,12 @@ export type MessagePostedMetadata = {
      * Author, including bot principals.
      */
     sender: ChannelSender;
+    /**
+     * Posted without notifying anyone (`PostMessageNotificationPolicy::Silent`).
+     * An agent's silent post is not news yet: a placeholder or a step on the
+     * way, whose finished reply arrives later as `completed_reply`.
+     */
+    silent?: boolean;
     /**
      * Root identifier for a reply; absent for a new root.
      */
@@ -17788,8 +18276,8 @@ export type NewShape = {
      * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
      * Cycle), `radial1` (Basic Radial: the first item is the center,
      * level-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`
-     * (Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic
-     * Pyramid).
+     * (Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`
+     * (Basic Venn), or `pyramid1` (Basic Pyramid).
      */
     layout: string;
     /**
@@ -19386,7 +19874,7 @@ export type PasswordPatchItem = {
 };
 
 /**
- * Grant capability.
+ * Grant capability; stored and sent as its snake_case name.
  */
 export type PasswordPermission = 'view' | 'edit';
 
@@ -20281,6 +20769,10 @@ export type PipelineFields = AccessiblePipeline & {
      * Its table's version when read.
      */
     version: number;
+    /**
+     * Named views and their current sort; All records is browser-local.
+     */
+    views: Array<PipelineSavedView>;
 };
 
 /**
@@ -20377,9 +20869,56 @@ export type PipelineRecordPreviewsRequest = {
 export type PipelineRecordType = 'company' | 'contact';
 
 /**
+ * A named view the pipeline's editors can sort for everyone using it.
+ */
+export type PipelineSavedView = {
+    /**
+     * Pass as viewId when changing this view's sort.
+     */
+    id: string;
+    /**
+     * Its name.
+     */
+    name: string;
+    /**
+     * Its current sort keys, first key first; empty uses the table's order.
+     */
+    sort: Array<PipelineSortField>;
+};
+
+/**
  * Initial sharing, or the desired team grant. Individual ownership is preserved.
  */
 export type PipelineSharing = 'private' | 'team';
+
+/**
+ * One field in a saved view's sort, first key first.
+ */
+export type PipelineSortField = {
+    /**
+     * Ascending puts earliest/smallest first; descending puts newest/largest first.
+     */
+    direction: SortDirection;
+    /**
+     * An existing field name from the pipeline's fields, ignoring case.
+     */
+    field: string;
+};
+
+/**
+ * Replace a saved view's sort; filters and layout stay as they are.
+ */
+export type PipelineViewSortRequest = {
+    /**
+     * The complete sort, first key first. An empty list clears it.
+     */
+    sort: Array<PipelineSortField>;
+    /**
+     * A saved view id from the pipeline's views. Null means All records,
+     * which is browser-local and is refused with instructions to choose a named view.
+     */
+    viewId?: string | null;
+};
 
 /**
  * What a placeholder inserted on a slide layout holds (PowerPoint's Slide
@@ -20545,7 +21084,8 @@ export type PostMessage = {
     /**
      * Who hears about this post. `Silent` still delivers and shows the
      * message, but sends no notification of any kind, mentions included.
-     * Channel messages only; other parents accept only `Default`.
+     * A mention in a silent comment on a link-shared document still grants
+     * the mentioned person that link access, as any comment's mention does.
      */
     notification_policy?: PostMessageNotificationPolicy;
     /**
@@ -20556,7 +21096,7 @@ export type PostMessage = {
 
 /**
  * Who hears about a posted message. A caller may choose it for its own
- * channel message, since every choice only narrows who is notified.
+ * message or comment, since every choice only narrows who is notified.
  */
 export type PostMessageNotificationPolicy = 'Default' | 'MentionsOnly' | 'Silent';
 
@@ -20676,6 +21216,84 @@ export type PresentationEditRequest = {
     operations: Array<EditOp>;
 };
 
+/**
+ * The bytes of a stored PNG render.
+ */
+export type PresentationRenderPng = Blob | File;
+
+/**
+ * Which slides to render.
+ */
+export type PresentationRenderRequest = {
+    /**
+     * 1-based slide numbers to render, at most 8 shown; omit for the first 8.
+     */
+    slides?: Array<SlideNumber> | null;
+};
+
+/**
+ * Slides rendered as at most two PNGs, kept as the caller's files.
+ */
+export type PresentationRendered = {
+    /**
+     * The images, in slide order.
+     */
+    images: Array<PresentationSlideImage>;
+    /**
+     * Slides asked for but not rendered, over the limit of 8.
+     */
+    omitted: Array<number>;
+    /**
+     * Slides in the deck.
+     */
+    slideCount: number;
+};
+
+/**
+ * A save refused because the deck was saved by someone else after the
+ * expected version; bring their changes in and save again.
+ */
+export type PresentationSaveConflict = {
+    /**
+     * The latest version's id.
+     */
+    latestVersion: number;
+};
+
+/**
+ * The version a save was stored as.
+ */
+export type PresentationSaved = {
+    /**
+     * The new version's id.
+     */
+    version: number;
+};
+
+/**
+ * A stored PNG of one or more slides.
+ */
+export type PresentationSlideImage = {
+    /**
+     * Static file id of the PNG; read it through
+     * `GET /documents/{document_id}/presentation/renders/{file_id}`.
+     */
+    fileId: string;
+    /**
+     * Height in pixels.
+     */
+    height: number;
+    /**
+     * 1-based slides it shows, left to right, top to bottom, in a grid of
+     * two columns when there are several.
+     */
+    slides: Array<number>;
+    /**
+     * Width in pixels.
+     */
+    width: number;
+};
+
 export type PresignedUrl = {
     /**
      * The presigned url used to upload the sha
@@ -20697,6 +21315,10 @@ export type Project = {
      * The id of the project
      */
     id: string;
+    /**
+     * The user-facing project (`initiative.id`) backed by this folder, if any.
+     */
+    initiativeId?: string | null;
     /**
      * The name of the project
      */
@@ -23354,6 +23976,20 @@ export type SetContactNameRequest = {
 };
 
 /**
+ * Set a contact's phone numbers.
+ */
+export type SetContactPhonesRequest = {
+    /**
+     * Add CSV-imported numbers without replacing existing values. Defaults to false.
+     */
+    append?: boolean;
+    /**
+     * Numbers with country codes. An empty list clears numbers only when append is false or omitted.
+     */
+    phones: Array<string>;
+};
+
+/**
  * Direct-grant change. A null level removes only that direct grant.
  */
 export type SetDirectAccess = {
@@ -23701,6 +24337,11 @@ export type SlackTimestamp = string;
 export type SlackUserId = string;
 
 /**
+ * A 1-based slide number.
+ */
+export type SlideNumber = number;
+
+/**
  * How slide content follows a new slide size
  * ([`EditOp::SetSlideSize`](super::EditOp::SetSlideSize)).
  */
@@ -23776,8 +24417,8 @@ export type SmartArtEdit = {
      * List), `hList1` (Horizontal Bullet List), `process1` (Basic
      * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
      * Cycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),
-     * `orgChart1` (Organization Chart), `venn1` (Basic Venn), or
-     * `pyramid1` (Basic Pyramid); a full id
+     * `orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),
+     * `venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id
      * (`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or
      * the display name also works.
      */
@@ -24505,6 +25146,10 @@ export type SoupCrmCompanySoupPropertiesField = {
      */
     hidden: boolean;
     /**
+     * Logo URL resolved from the primary domain directory entry.
+     */
+    iconUrl?: string | null;
+    /**
      * The id of the company.
      */
     id: string;
@@ -25043,6 +25688,10 @@ export type SoupInitiativeSoupPropertiesField = {
      */
     createdAt: string;
     /**
+     * Backing Drive folder id (`"Project".id`), when provisioned.
+     */
+    folderId?: string | null;
+    /**
      * Initiative identifier.
      */
     id: string;
@@ -25054,6 +25703,10 @@ export type SoupInitiativeSoupPropertiesField = {
      * Initiative owner.
      */
     ownerId: string;
+    /**
+     * Immediate parent Drive folder id (`"Project".parentId`), when nested.
+     */
+    parentFolderId?: string | null;
     /**
      * Last modification timestamp.
      */
@@ -25304,6 +25957,7 @@ export type SoupProjectSoupPropertiesField = {
      */
     properties: Array<SoupProperty>;
 } & {
+    appearance?: null | EntityAppearance;
     /**
      * The time the project was created
      */
@@ -25316,6 +25970,10 @@ export type SoupProjectSoupPropertiesField = {
      * The id of the project
      */
     id: string;
+    /**
+     * Linked initiative (user-facing Project) id when this folder backs a Project.
+     */
+    initiativeId?: string | null;
     /**
      * The name of the project
      */
@@ -28736,6 +29394,11 @@ export type UpdateInitiativeRequest = {
      * Replacement name.
      */
     name?: string | null;
+    /**
+     * Optional parent folder update. Omitted leaves location unchanged; `Some(None)` moves to
+     * Drive root; `Some(Some(id))` moves into the target folder. Only the owner may send this.
+     */
+    parentFolderId?: string | null;
     sharePermission?: null | UpdateSharePermissionRequestV2;
 };
 
@@ -29551,7 +30214,7 @@ export type Webhook = {
  * `WebhookValidationTestEvent`, which is not part of this union, and
  * `webhook.*` and `agent_trigger.*` are delivered outside it.
  */
-export type WebhookEvent = DocumentPublicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent | AgentMailTopicEvent | ProjectPublicEvent | ChatPublicEvent | DatabasePublicEvent | FormPublicEvent | InitiativePublicEvent | PropertyPublicEvent | CallRecordPublicEvent | GithubPullRequestPublicEvent | EmailPublicEvent | CalendarPublicEvent | ActivityPublicEvent | NotificationPublicEvent | MentionPublicEvent | TeamPublicEvent | BotPublicEvent | TimeEntryPublicEvent | GithubWebhookPublicEvent;
+export type WebhookEvent = DocumentPublicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent | AgentMailTopicEvent | AgentApprovalTopicEvent | ProjectPublicEvent | ChatPublicEvent | DatabasePublicEvent | FormPublicEvent | InitiativePublicEvent | PropertyPublicEvent | CallRecordPublicEvent | GithubPullRequestPublicEvent | EmailPublicEvent | CalendarPublicEvent | ActivityPublicEvent | NotificationPublicEvent | MentionPublicEvent | TeamPublicEvent | BotPublicEvent | TimeEntryPublicEvent | GithubWebhookPublicEvent;
 
 /**
  * Event and optional entity constraints that select deliveries. Every
@@ -30232,6 +30895,186 @@ export type ClaimAccountManagerTokenResponses = {
 };
 
 export type ClaimAccountManagerTokenResponse = ClaimAccountManagerTokenResponses[keyof ClaimAccountManagerTokenResponses];
+
+export type AgentApprovalsAgentRequestData = {
+    body: AgentApprovalRequestBody;
+    path?: never;
+    query?: never;
+    url: '/agent-approvals/agent/requests';
+};
+
+export type AgentApprovalsAgentRequestErrors = {
+    /**
+     * `invalid_request`, also when someone asked is not in the channel
+     */
+    400: AgentApprovalFailure;
+    401: AgentApprovalFailure;
+    /**
+     * `invalid_agent`
+     */
+    403: AgentApprovalFailure;
+    /**
+     * `not_found` when the agent is not in the channel
+     */
+    404: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsAgentRequestError = AgentApprovalsAgentRequestErrors[keyof AgentApprovalsAgentRequestErrors];
+
+export type AgentApprovalsAgentRequestResponses = {
+    /**
+     * The open request for the same channel, danger and purpose
+     */
+    200: AgentApprovalState;
+    201: AgentApprovalState;
+};
+
+export type AgentApprovalsAgentRequestResponse = AgentApprovalsAgentRequestResponses[keyof AgentApprovalsAgentRequestResponses];
+
+export type AgentApprovalsAgentGetData = {
+    body?: never;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-approvals/agent/requests/{request}';
+};
+
+export type AgentApprovalsAgentGetErrors = {
+    401: AgentApprovalFailure;
+    403: AgentApprovalFailure;
+    404: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsAgentGetError = AgentApprovalsAgentGetErrors[keyof AgentApprovalsAgentGetErrors];
+
+export type AgentApprovalsAgentGetResponses = {
+    200: AgentApprovalState;
+};
+
+export type AgentApprovalsAgentGetResponse = AgentApprovalsAgentGetResponses[keyof AgentApprovalsAgentGetResponses];
+
+export type AgentApprovalsAgentUseData = {
+    body: AgentApprovalUseBody;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-approvals/agent/requests/{request}/use';
+};
+
+export type AgentApprovalsAgentUseErrors = {
+    400: AgentApprovalFailure;
+    401: AgentApprovalFailure;
+    403: AgentApprovalFailure;
+    404: AgentApprovalFailure;
+    /**
+     * `not_approved`, `expired`, `already_used` or `danger_mismatch`: do not act
+     */
+    409: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsAgentUseError = AgentApprovalsAgentUseErrors[keyof AgentApprovalsAgentUseErrors];
+
+export type AgentApprovalsAgentUseResponses = {
+    /**
+     * Spent: the agent may take the approved action now, once
+     */
+    200: AgentApprovalState;
+};
+
+export type AgentApprovalsAgentUseResponse = AgentApprovalsAgentUseResponses[keyof AgentApprovalsAgentUseResponses];
+
+export type AgentApprovalsStateData = {
+    body?: never;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-requests/approvals/{request}';
+};
+
+export type AgentApprovalsStateErrors = {
+    401: AgentApprovalFailure;
+    /**
+     * Also when the viewer is not in the request's channel
+     */
+    404: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsStateError = AgentApprovalsStateErrors[keyof AgentApprovalsStateErrors];
+
+export type AgentApprovalsStateResponses = {
+    200: ApprovalRequestState;
+};
+
+export type AgentApprovalsStateResponse = AgentApprovalsStateResponses[keyof AgentApprovalsStateResponses];
+
+export type AgentApprovalsApproveData = {
+    body?: never;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-requests/approvals/{request}/approve';
+};
+
+export type AgentApprovalsApproveErrors = {
+    401: AgentApprovalFailure;
+    /**
+     * `forbidden` when the caller is not one of the people asked
+     */
+    403: AgentApprovalFailure;
+    404: AgentApprovalFailure;
+    /**
+     * `not_open` when it was declined or expired
+     */
+    409: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsApproveError = AgentApprovalsApproveErrors[keyof AgentApprovalsApproveErrors];
+
+export type AgentApprovalsApproveResponses = {
+    200: ApprovalRequestState;
+};
+
+export type AgentApprovalsApproveResponse = AgentApprovalsApproveResponses[keyof AgentApprovalsApproveResponses];
+
+export type AgentApprovalsDeclineData = {
+    body?: never;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-requests/approvals/{request}/decline';
+};
+
+export type AgentApprovalsDeclineErrors = {
+    401: AgentApprovalFailure;
+    /**
+     * `forbidden` when the caller is not one of the people asked
+     */
+    403: AgentApprovalFailure;
+    404: AgentApprovalFailure;
+    /**
+     * `not_open` when it was approved or expired
+     */
+    409: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsDeclineError = AgentApprovalsDeclineErrors[keyof AgentApprovalsDeclineErrors];
+
+export type AgentApprovalsDeclineResponses = {
+    200: ApprovalRequestState;
+};
+
+export type AgentApprovalsDeclineResponse = AgentApprovalsDeclineResponses[keyof AgentApprovalsDeclineResponses];
 
 export type ListAgentsData = {
     body?: never;
@@ -34446,6 +35289,61 @@ export type SetCrmContactNameResponses = {
 
 export type SetCrmContactNameResponse = SetCrmContactNameResponses[keyof SetCrmContactNameResponses];
 
+export type GetCrmContactPhonesData = {
+    body?: never;
+    path: {
+        /**
+         * The contact to read
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/phones';
+};
+
+export type GetCrmContactPhonesErrors = {
+    404: ErrorResponse;
+};
+
+export type GetCrmContactPhonesError = GetCrmContactPhonesErrors[keyof GetCrmContactPhonesErrors];
+
+export type GetCrmContactPhonesResponses = {
+    200: CrmContactResponse;
+};
+
+export type GetCrmContactPhonesResponse = GetCrmContactPhonesResponses[keyof GetCrmContactPhonesResponses];
+
+export type SetCrmContactPhonesData = {
+    body: SetContactPhonesRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/phones';
+};
+
+export type SetCrmContactPhonesErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    /**
+     * Phone writes are not enabled
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmContactPhonesError = SetCrmContactPhonesErrors[keyof SetCrmContactPhonesErrors];
+
+export type SetCrmContactPhonesResponses = {
+    200: CrmContactResponse;
+};
+
+export type SetCrmContactPhonesResponse = SetCrmContactPhonesResponses[keyof SetCrmContactPhonesResponses];
+
 export type GetCrmEmailPrivacyData = {
     body?: never;
     path?: never;
@@ -36473,6 +37371,41 @@ export type CreateMarkdownHandlerResponses = {
 
 export type CreateMarkdownHandlerResponse = CreateMarkdownHandlerResponses[keyof CreateMarkdownHandlerResponses];
 
+export type CreatePresentationData = {
+    body: CreatePresentationRequest;
+    path?: never;
+    query?: never;
+    url: '/documents/create_presentation';
+};
+
+export type CreatePresentationErrors = {
+    /**
+     * An empty name
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: ErrorResponse;
+    /**
+     * Project edit access denied, or the caller cannot create documents
+     */
+    403: unknown;
+    /**
+     * Document name exceeds the maximum length
+     */
+    422: unknown;
+    500: ErrorResponse;
+};
+
+export type CreatePresentationError = CreatePresentationErrors[keyof CreatePresentationErrors];
+
+export type CreatePresentationResponses = {
+    200: CreatePresentationResponse;
+};
+
+export type CreatePresentationResponse2 = CreatePresentationResponses[keyof CreatePresentationResponses];
+
 export type CreateSkillHandlerData = {
     body: CreateSkillRequest;
     path?: never;
@@ -36733,6 +37666,10 @@ export type PresaveDocumentHandlerData = {
 export type PresaveDocumentHandlerErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
+    /**
+     * New parts for a Word document edited in Macro: change it through the Word document tools.
+     */
+    409: GenericErrorResponse;
     500: GenericErrorResponse;
 };
 
@@ -37012,6 +37949,10 @@ export type SaveDocumentHandlerData = {
 export type SaveDocumentHandlerErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
+    /**
+     * New parts for a Word document edited in Macro: change it through the Word document tools.
+     */
+    409: GenericErrorResponse;
     500: GenericErrorResponse;
 };
 
@@ -37485,9 +38426,13 @@ export type ExportDocumentErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
     /**
-     * DOCX upload is still processing; retry the export.
+     * DOCX upload is still processing, or its live export is waiting to be built; retry the export.
      */
     409: ErrorResponse;
+    /**
+     * The Word document is too large to export.
+     */
+    413: ErrorResponse;
     500: GenericErrorResponse;
 };
 
@@ -37912,6 +38857,10 @@ export type EditPresentationErrors = {
      * Document not found
      */
     404: unknown;
+    /**
+     * Others kept saving the deck while the edit was being saved; nothing was saved, retry
+     */
+    409: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -37922,6 +38871,146 @@ export type EditPresentationResponses = {
 };
 
 export type EditPresentationResponse = EditPresentationResponses[keyof EditPresentationResponses];
+
+export type SavePresentationFileData = {
+    /**
+     * The whole .pptx, at most 100 MiB.
+     */
+    body: Blob | File;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query: {
+        /**
+         * The document version the saved deck was based on: the one the editor
+         * opened, or its last save.
+         */
+        expectedVersion: number;
+    };
+    url: '/documents/{document_id}/presentation/file';
+};
+
+export type SavePresentationFileErrors = {
+    /**
+     * Not a PowerPoint presentation, or an empty body
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * Saved by someone else after the expected version; nothing was stored
+     */
+    409: PresentationSaveConflict;
+    /**
+     * Larger than 100 MiB
+     */
+    413: unknown;
+    500: ErrorResponse;
+};
+
+export type SavePresentationFileError = SavePresentationFileErrors[keyof SavePresentationFileErrors];
+
+export type SavePresentationFileResponses = {
+    200: PresentationSaved;
+};
+
+export type SavePresentationFileResponse = SavePresentationFileResponses[keyof SavePresentationFileResponses];
+
+export type RenderPresentationData = {
+    body: PresentationRenderRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/presentation/render';
+};
+
+export type RenderPresentationErrors = {
+    /**
+     * Not a readable PowerPoint presentation, or a slide outside the deck
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type RenderPresentationError = RenderPresentationErrors[keyof RenderPresentationErrors];
+
+export type RenderPresentationResponses = {
+    200: PresentationRendered;
+};
+
+export type RenderPresentationResponse = RenderPresentationResponses[keyof RenderPresentationResponses];
+
+export type GetPresentationRenderData = {
+    body?: never;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+        /**
+         * Static file id of the render
+         */
+        file_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/presentation/renders/{file_id}';
+};
+
+export type GetPresentationRenderErrors = {
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * No such document, or no render of it with this id
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type GetPresentationRenderError = GetPresentationRenderErrors[keyof GetPresentationRenderErrors];
+
+export type GetPresentationRenderResponses = {
+    /**
+     * The PNG
+     */
+    200: PresentationRenderPng;
+};
+
+export type GetPresentationRenderResponse = GetPresentationRenderResponses[keyof GetPresentationRenderResponses];
 
 export type GetDocumentProcessingResultData = {
     body?: never;
@@ -39800,6 +40889,41 @@ export type GetGithubPullRequestChangesPatchResponses = {
 };
 
 export type GetGithubPullRequestChangesPatchResponse = GetGithubPullRequestChangesPatchResponses[keyof GetGithubPullRequestChangesPatchResponses];
+
+export type GetGithubPullRequestImageData = {
+    body?: never;
+    path: {
+        /**
+         * The caller's foreign entity record for the pull request
+         */
+        id: string;
+    };
+    query: {
+        /**
+         * The attachment URL as the pull request's Markdown writes it
+         */
+        url: string;
+    };
+    url: '/github_pull_requests/{id}/image';
+};
+
+export type GetGithubPullRequestImageErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    415: ErrorResponse;
+    500: ErrorResponse;
+    502: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type GetGithubPullRequestImageError = GetGithubPullRequestImageErrors[keyof GetGithubPullRequestImageErrors];
+
+export type GetGithubPullRequestImageResponses = {
+    /**
+     * The image
+     */
+    200: unknown;
+};
 
 export type CreateHarnessPairingData = {
     body: CreatePairingRequest;

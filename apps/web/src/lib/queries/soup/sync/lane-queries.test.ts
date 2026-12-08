@@ -9,7 +9,7 @@ import { syncLaneQueries } from './lane-queries';
  */
 const FIXTURE = resolve(
   __dirname,
-  '../../../../../../../crates/soup_sync_stream/src/catalog/test/client_queries.json'
+  '../../../../../../../crates/graphql/soup_sync_stream/src/catalog/test/client_queries.json'
 );
 
 function fixtureContents(): string {

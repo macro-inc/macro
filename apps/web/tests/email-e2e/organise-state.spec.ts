@@ -4,7 +4,7 @@
 // for a Gmail and an Outlook inbox.
 
 import type { Page } from '@playwright/test';
-import { loadAppSteadily } from './harness/drafts';
+import { graphqlOperation, loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { emulatorUrl, trashFolder } from './harness/journeys';
 import {
@@ -22,6 +22,7 @@ import {
   refuseOperation,
   sidebarTab,
 } from './harness/states-list';
+import { hold } from './harness/states-send1';
 import { threadMessages } from './harness/thread';
 import { replyAtGmail } from './harness/ways-list-more';
 import { titleMenu } from './harness/ways-organise';
@@ -304,6 +305,96 @@ for (const provider of PROVIDERS) {
       await page.keyboard.press('Shift+Digit3');
       await expect(row(page, agenda.id)).toHaveCount(0);
       confirmed('F-083');
+    });
+
+    test('a restore completing during Mail search leaves its cursor alone', async ({
+      page,
+      mailbox,
+    }) => {
+      await mailbox.deliver({
+        from,
+        subject: 'Agenda',
+        text: 'Meeting agenda.',
+      });
+      await mailbox.deliver({
+        from,
+        subject: 'Minutes',
+        text: 'Meeting minutes.',
+      });
+      const agenda = await mailbox.synced('Agenda');
+      const minutes = await mailbox.synced('Minutes');
+      const now = Date.now();
+      // The stack has no search service. Return both threads so the restored
+      // one is a valid cursor target in the new search as well.
+      await page.route(/\/dss\/search(\?|$)/, (route) =>
+        route.fulfill({
+          json: {
+            results: [agenda, minutes].map(({ id, name }) => ({
+              type: 'email',
+              thread_id: id,
+              name: `Meeting result: ${name}`,
+              owner_id: mailbox.user.macroUserId,
+              link_id: mailbox.inbox.linkId,
+              created_at: now,
+              updated_at: now,
+              viewed_at: null,
+              is_read: false,
+              is_important: true,
+              is_draft: false,
+              inbox_visible: true,
+              participants: [],
+              snippet: 'Meeting',
+              properties: [],
+              email_message_search_results: [],
+            })),
+            next_cursor: null,
+          },
+        })
+      );
+
+      await mailbox.open();
+      await focusRow(page, agenda.id);
+      await page.keyboard.press('Shift+Digit3');
+      await expect(row(page, agenda.id)).toHaveCount(0);
+      const restore = await hold(
+        page,
+        (request) =>
+          graphqlOperation(request) === 'SetEmailThreadFolderStates' &&
+          Boolean(request.postData()?.includes('"value":false'))
+      );
+      await notice(page, 'Moved to Trash')
+        .getByRole('button', { name: 'Undo' })
+        .click();
+      await restore.arrived;
+
+      const grid = page.getByRole('grid', { name: 'Email' });
+      const originalGrid = await grid.elementHandle();
+      await page.keyboard.press('ControlOrMeta+f');
+      const search = page.getByRole('searchbox', { name: 'Search email' });
+      await expect(search).toBeFocused();
+      await search.fill('meeting');
+      await expect(row(page, minutes.id)).toContainText(
+        'Meeting result: Minutes'
+      );
+      await expect(row(page, agenda.id)).toContainText(
+        'Meeting result: Agenda'
+      );
+      await grid.focus();
+      await focusRow(page, minutes.id);
+
+      await restore.release();
+      await expect(notice(page, 'Restored from Trash')).toBeVisible();
+      await expect(row(page, agenda.id)).toContainText(
+        'Meeting result: Agenda'
+      );
+      expect(
+        await grid.evaluate(
+          (element, original) => element === original,
+          originalGrid
+        )
+      ).toBe(true);
+      await expect(grid).toBeFocused();
+      await expect.poll(() => focusedRowId(page)).toBe(minutes.id);
     });
 
     // When this fails, Undo of a Trash made in the open thread, whose view

@@ -7,9 +7,8 @@ import { useUserId } from '@core/context/user';
 import { createSignal } from 'solid-js';
 
 // THROWAWAY (prototype): in-memory Macro discussion threads, lost on reload.
-// The production implementation follows the CRM-comments pattern
-// (crates/crm/src/domain/comment.rs) with a `github_pr` entity
-// type keyed by github_key; only this file changes when it lands.
+// A production implementation can use entity-backed comments with a
+// `github_pr` entity type keyed by github_key.
 export function createPrDiscussionSource(): DiscussionSource {
   const userId = useUserId();
   const [threads, setThreads] = createSignal<DiscussionThread[]>([]);

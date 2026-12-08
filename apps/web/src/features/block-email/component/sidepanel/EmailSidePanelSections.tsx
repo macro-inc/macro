@@ -11,6 +11,7 @@ import { LabelChip } from '@property/tags';
 import { useShownThreadLabels } from '@queries/email/thread-labels';
 import { queryReadyGate } from '@queries/gate';
 import { useAttachmentReferencesQuery } from '@queries/storage/attachment-references';
+import { Skeleton } from '@ui';
 import { For, Show, Suspense } from 'solid-js';
 
 interface EmailSidePanelSectionsProps {
@@ -103,7 +104,9 @@ function ReferencesSectionConditional(props: { threadId: string }) {
         title={<SidePanel.CountTitle label="References" count={count()} />}
         order={50}
       >
-        <Suspense fallback={<SidePanel.Loading />}>
+        <Suspense
+          fallback={<Skeleton.Section label="Loading references" count={3} />}
+        >
           <div class="text-xs">
             <References documentId={props.threadId} entityType="email" />
           </div>

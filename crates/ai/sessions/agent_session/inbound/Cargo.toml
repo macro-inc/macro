@@ -1,0 +1,62 @@
+[package]
+name = "agent_session_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["schema", "agent_session_core/default"]
+ai_tools = ["schema", "dep:ai_toolset", "dep:async-trait", "dep:schemars", "agent_session_core/ai_tools"]
+schema = ["activity_core/schema", "agent_runtime_protocol_core/utoipa", "macro_user_id/schema", "trigger_context/schema", "agent_session_core/schema"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_session_core = { workspace = true, default-features = false, features = ["admission", "schema"] }
+ai_toolset = { workspace = true, optional = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true, optional = true }
+axum = { workspace = true }
+chrono = { workspace = true }
+macro_user_id = {workspace = true, features = ["schema", "sqlx"]}
+macro_uuid = { workspace = true }
+model_owner = { workspace = true }
+nom = { workspace = true }
+permissions_types = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+shared_entity_registry = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync"] }
+tracing = { workspace = true }
+trigger_context = { workspace = true, features = ["schema"] }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+activity_core = {workspace = true, features = ["schema"], default-features = false}
+ai_billing_core = {workspace = true, default-features = false}
+ai_billing_inbound = {workspace = true, default-features = false}
+bots_core = {workspace = true, default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true,  default-features = false}
+entity_registry_core = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+messages_core = {workspace = true, features = ["schema"], default-features = false}
+agent_fold_core = {workspace = true, default-features = false}
+agent_fold_inbound = {workspace = true, default-features = false}
+agent_runtime_protocol_core = {workspace = true, features = ["transport", "utoipa"], default-features = true}
+
+[dev-dependencies]
+agent_session_core = {workspace = true, default-features = false, features = ["admission", "schema", "test-utils"]}
+agent_session_outbound = { workspace = true, default-features = false }
+axum = { workspace = true, features = ["ws"] }
+bot_id = { workspace = true, features = ["test-utils"] }
+harness_id = { workspace = true, features = ["test-utils"] }
+model_user = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+rootcause = { workspace = true }
+sqlx = { workspace = true, features = ["json"] }
+tokio = { workspace = true, features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "time", "test-util"] }
+tower = { workspace = true, features = ["util"] }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }

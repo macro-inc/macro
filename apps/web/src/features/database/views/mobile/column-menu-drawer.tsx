@@ -6,6 +6,7 @@ import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import DatabaseIcon from '@icon/system/regular/database.svg';
 import FunctionIcon from '@icon/system/regular/function.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createSignal,
@@ -213,9 +214,7 @@ function ColumnTypePage(props: {
       <Show
         when={!choices.checking()}
         fallback={
-          <p role="status" class="px-4 py-3 text-xs text-ink-muted">
-            Checking values…
-          </p>
+          <Skeleton.List label="Checking values" count={4} class="px-2" />
         }
       >
         <MobileDrawer.Section

@@ -1,6 +1,9 @@
 /** Chat replies, rescues, and replies that need a script over Macro data. */
 import type { Conversation } from '../../behavior/capabilities/chat/entry.ts';
-import { rescueTask } from '../../behavior/capabilities/chat/prompt.ts';
+import {
+  rescueLabel,
+  rescueTask,
+} from '../../behavior/capabilities/chat/prompt.ts';
 import {
   check,
   type Fixture,
@@ -26,7 +29,7 @@ import {
 
 /** A rescue: the handler hands the unanswered conversation over as a task of its own, as `laterHandlers` does. */
 const rescue = (unanswered: Conversation, root: string | undefined) =>
-  handedOver('answer a conversation a reply run left unanswered', () => ({
+  handedOver(rescueLabel, () => ({
     task: rescueTask(unanswered, 'failed'),
     channelId: unanswered.channelId,
     ...(root === undefined ? {} : { root }),

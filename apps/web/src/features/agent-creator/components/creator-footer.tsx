@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { Button } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { Show } from 'solid-js';
 import { CREATOR_STEPS, type CreatorStep, stepNumber } from '../core/steps';
 
@@ -62,7 +62,7 @@ export function CreatorFooter(props: {
             when={props.busy}
             fallback={last() ? t('agentCreator.add') : t('agentCreator.next')}
           >
-            <SpinnerIcon class="size-4 animate-spin" />
+            <Spinner decorative class="size-4" />
             {last() ? t('agentCreator.adding') : t('agentCreator.saving')}
           </Show>
         </Button>

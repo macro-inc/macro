@@ -1,4 +1,4 @@
-//! Native half of the cache engine benchmark (`crates/client/cache-bench`).
+//! Native half of the cache engine benchmark (`crates/local_cache/cache_bench`).
 //! Replays a generated dataset through the same `EngineHandle` the desktop
 //! app uses, on a file-backed Turso database, and prints per-step timings as
 //! JSON. The browser half is `graphql-cache/worker/browser-test/bench-runner.ts`;

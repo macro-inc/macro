@@ -1,8 +1,12 @@
 use crate::cognition::model::stream::ToolSet;
-use ai_tools::{AiToolSet, ToolServiceContext};
-use connectors::{McpConnectionsService, McpHandle, UserMcpTools};
+use agent_tools::{AiToolSet, ToolServiceContext};
+use connectors_outbound::composition::McpHandle;
 use macro_user_id::user_id::MacroUserIdStr;
+use mcp_toolset::McpServer;
 use std::sync::{Arc, LazyLock};
+use {
+    connectors_core::service::McpConnectionsService, connectors_outbound::mcp_runtime::UserMcpTools,
+};
 
 #[cfg(test)]
 mod test;
@@ -15,8 +19,8 @@ pub(crate) type SelectedTools<Context> = Arc<dyn ai_toolset::ToolSet<Context> + 
 static DATABASE_TOOL_USE_PROMPT: LazyLock<String> = LazyLock::new(|| {
     format!(
         "{}# Macro databases\n{}\n",
-        prompt::BASE_PROMPT,
-        agent_code_mode::domain::entity_guide("databases").unwrap_or_default()
+        agent_prompts::BASE_PROMPT,
+        agent_code_mode_core::entity_guide("databases").unwrap_or_default()
     )
 });
 
@@ -25,7 +29,7 @@ static DATABASE_TOOL_USE_PROMPT: LazyLock<String> = LazyLock::new(|| {
 /// none: tools run here with the person's full access, past the scope its
 /// credential carries.
 pub(crate) fn tools_refused_to_current_session(selection: &ToolSet) -> bool {
-    agent_correlation::context::current_scope().is_some() && !matches!(selection, ToolSet::None)
+    agent_attribution::context::current_scope().is_some() && !matches!(selection, ToolSet::None)
 }
 
 /// The system prompt that describes the tools `selection` grants.
@@ -35,8 +39,8 @@ pub(crate) fn choose_tools_prompt<'a>(
 ) -> &'a (dyn std::fmt::Display + Sync) {
     match selection {
         ToolSet::All => all_tools_prompt,
-        ToolSet::None => &prompt::BASE_PROMPT,
-        ToolSet::DatabasesReadOnly => &prompt::DATABASE_READ_ONLY_TOOL_USE_PROMPT,
+        ToolSet::None => &agent_prompts::BASE_PROMPT,
+        ToolSet::DatabasesReadOnly => &agent_prompts::DATABASE_READ_ONLY_TOOL_USE_PROMPT,
         ToolSet::Databases => &*DATABASE_TOOL_USE_PROMPT,
     }
 }
@@ -70,7 +74,9 @@ pub(crate) fn structured_completion_prompt(
 
 /// The service's tools for `selection`: a database toolset, or every static
 /// tool plus the user's connectors.
-pub(crate) async fn service_tools<S: McpConnectionsService>(
+pub(crate) async fn service_tools<
+    S: McpConnectionsService<Server = McpServer, Tools = UserMcpTools>,
+>(
     selection: &ToolSet,
     static_tools: Arc<AiToolSet>,
     connectors: &S,
@@ -79,12 +85,12 @@ pub(crate) async fn service_tools<S: McpConnectionsService>(
     select_tools(
         selection,
         async {
-            let tools: SelectedTools<ToolServiceContext> = Arc::new(ai_tools::database_tools());
+            let tools: SelectedTools<ToolServiceContext> = Arc::new(agent_tools::database_tools());
             tools
         },
         async {
             let tools: SelectedTools<ToolServiceContext> =
-                Arc::new(ai_tools::database_read_only_tools());
+                Arc::new(agent_tools::database_read_only_tools());
             tools
         },
         async {
@@ -99,7 +105,9 @@ pub(crate) async fn service_tools<S: McpConnectionsService>(
 
 /// The tools of every connection the rules leave usable for `user_id`. A
 /// failed listing loads none: chat still answers, without connectors.
-pub(crate) async fn user_mcp_tools<S: McpConnectionsService>(
+pub(crate) async fn user_mcp_tools<
+    S: McpConnectionsService<Server = McpServer, Tools = UserMcpTools>,
+>(
     connectors: &S,
     user_id: &MacroUserIdStr<'static>,
 ) -> UserMcpTools {

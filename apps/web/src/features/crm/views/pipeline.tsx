@@ -36,7 +36,10 @@ export function PipelineView(props: {
   onCopyLink(): Promise<boolean>;
   /** After the pipeline moves to trash, leave its page. */
   onTrashed(): void;
-  onOpenRecord?(record: { type: 'company' | 'contact'; id: string }): void;
+  onOpenRecord?(
+    record: { type: 'company' | 'contact'; id: string },
+    event?: MouseEvent | KeyboardEvent
+  ): void;
   /** CSV export and import of the pipeline's entries, when the host offers them. */
   transfer?: {
     source: PipelineTransfer;

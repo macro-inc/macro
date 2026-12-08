@@ -18,6 +18,7 @@ import {
   Switch,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import { MenuRowsSkeleton } from '../components/menu-rows-skeleton';
 import {
   filterBranches,
   filterRepositories,
@@ -318,9 +319,7 @@ export function RepositoryPicker(props: {
               </div>
             </Match>
             <Match when={props.repositoriesLoading && offered().length === 0}>
-              <div class="px-2 py-2 text-xs text-ink-muted">
-                Loading your repositories…
-              </div>
+              <MenuRowsSkeleton label="Loading your repositories" />
             </Match>
             <Match when={nothingReachable()}>
               <div class="flex flex-col gap-2 px-2 py-2 text-xs text-ink-muted">
@@ -487,9 +486,7 @@ export function RepositoryPicker(props: {
               <Match
                 when={props.branchesLoading && props.branches.length === 0}
               >
-                <div class="px-2 py-2 text-xs text-ink-muted">
-                  Loading branches…
-                </div>
+                <MenuRowsSkeleton label="Loading branches" />
               </Match>
               <Match when={nothingListed()}>
                 <div class="px-2 py-2 text-xs text-ink-muted">

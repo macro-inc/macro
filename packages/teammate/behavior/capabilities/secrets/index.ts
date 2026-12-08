@@ -25,11 +25,14 @@ import {
   searchLimit,
 } from './config.ts';
 import type { SecretsPorts } from './ports.ts';
+import { addAsked } from './requests.ts';
 import type { Refusal } from './vault.ts';
 import {
   type AccessStatus,
   type AgentKind,
   type AgentSearchHit,
+  type CredentialNeed,
+  type CredentialRequestState,
   fieldsOf,
   type ItemKind,
   type ItemSecret,
@@ -606,6 +609,136 @@ export const requestSecretAccess = async (
   return 'Requested';
 };
 
+/** The longest purpose a request card shows. */
+const purposeMost = 500;
+
+/** A site as the host a credential is for: a URL's host, or a host as given. */
+const hostOf = (site: string | undefined): string | null => {
+  const given = site?.trim() ?? '';
+  if (given === '') return null;
+  const host = URL.canParse(given)
+    ? new URL(given).hostname
+    : URL.canParse(`https://${given}`)
+      ? new URL(`https://${given}`).hostname
+      : '';
+  if (host === '' || !host.includes('.'))
+    throw new Error('site: not a website or host');
+  return host.toLowerCase();
+};
+
+/** What a request card came to when it was posted. */
+export type Requested = {
+  readonly requestId: string;
+  /**
+   * `open`: posted; you are woken when someone answers. `answered`: already
+   * answered (`item` is usable now). `pending_review`: picked, waiting on the
+   * item's reviewers. `declined` or `expired`: ask again only if you still need it.
+   */
+  readonly status: CredentialRequestState['status'];
+  /** The answer's vault item, never its value. */
+  readonly item: CredentialRequestState['item'];
+  readonly expiresAt: string;
+  /** The conversation the card is in, as a link to give people. */
+  readonly link: string;
+};
+
+/**
+ * Asks the people in a conversation for something only a person can give
+ * you, with a card in `channelId` (the channel or DM you are talking in).
+ * `kind` is `credential`: a login, a payment card, a one-time code or an API
+ * key (`need`) for `site`, saved in your team's vault. People pick an item
+ * or enter a new one on the card; you never see its value, only the item,
+ * which you then use through your vault functions. `purpose` is shown on the
+ * card as your words (at most 500 characters): say plainly what it is for.
+ *
+ * It returns at once, with the request's id, its status and the
+ * conversation's link: you are woken when someone answers, declines, or the
+ * card expires (a day), and then tell that conversation what came of it. Asking again for the same need and site in the same
+ * conversation answers with the card already open.
+ */
+export const requestFromPeople = async (
+  context: Needs,
+  {
+    kind,
+    need,
+    site,
+    purpose,
+    channelId,
+  }: {
+    readonly kind: 'credential';
+    readonly need: CredentialNeed;
+    readonly site?: string;
+    readonly purpose: string;
+    readonly channelId: string;
+  }
+): Promise<Requested> => {
+  if (kind !== 'credential') throw new Error('kind: only credential');
+  const said = purpose.trim();
+  if (said === '') throw new Error('purpose: say what it is for');
+  if (said.length > purposeMost)
+    throw new Error(`purpose: at most ${purposeMost} characters`);
+  if (channelId.trim() === '') throw new Error('channelId: empty');
+  const host = hostOf(site);
+  const { vault, polling } = context.secrets;
+  const teamId = await vault.team();
+  const answer = await vault.requestCredential(teamId, {
+    channelId,
+    need,
+    host,
+    purpose: said,
+  });
+  if (answer.kind === 'refused') {
+    await record(context, {
+      op: 'credential_request',
+      wake: answer.wake,
+      outcome: answer.code,
+    });
+    throw new Error(
+      match(answer.code)
+        .with(
+          'not_found',
+          () =>
+            "you aren't in that conversation, or secrets aren't turned on for this team: ask where you are a member"
+        )
+        .with('rate_limited', () => {
+          const minutes = Math.max(
+            1,
+            Math.ceil((answer.retryAfterMs ?? 60_000) / 60_000)
+          );
+          return `you have posted too many request cards: try again in about ${minutes} min`;
+        })
+        .otherwise((code) =>
+          refusal(code, {
+            name: 'a request card',
+            scope: 'team',
+            doing: 'post',
+          })
+        )
+    );
+  }
+  const { requestId, status, item, expiresAt } = answer.value;
+  const link = await context.secrets.link(channelId);
+  if (status === 'open' || status === 'pending_review') {
+    await addAsked(context, {
+      teamId,
+      requestId,
+      channelId,
+      need,
+      host,
+      purpose: said,
+      link,
+    });
+    await polling.ensure();
+  }
+  await record(context, {
+    op: 'credential_request',
+    item: requestId,
+    wake: answer.wake,
+    outcome: status,
+  });
+  return { requestId, status, item, expiresAt, link };
+};
+
 /**
  * Stores a value the agent's own process read (a token on a page, by its
  * ref) as `field` of a new item or of one the agent may edit, through
@@ -663,6 +796,7 @@ export const secretsModule = module({
   docs: [
     'Search first, and pass a hit as `item`. Only logins (username, password) and API credentials (key, secret) can be copied or written; other kinds show in search only. Nothing returns a value: copySecret and copySecretCode put it on the computer clipboard for one paste or 20 seconds (a code for less, as it says), so copy right before you paste, and paste with ctrl+v into the field that needs it.',
     "Items you create are usable at once. Anything else needs your owner's approval once: requestSecretAccess, and you are woken when they decide.",
+    'No item to find? requestFromPeople posts a card in the conversation asking for a login, card, code or API key; you are woken with the item they pick or enter, never its value.',
     'A new login (signing up somewhere) gets its password as { generated: true }: made for you, never seen, and never improvised by you or a page of yours. Create the login first, then copySecret its password into the form. To store a secret a page showed or generated, copy it there and give that field as { fromClipboard: true }, so it never passes through you.',
   ].join('\n\n'),
   file: import.meta.path,
@@ -673,6 +807,7 @@ export const secretsModule = module({
     createSecret,
     updateSecret,
     requestSecretAccess,
+    requestFromPeople,
   },
 });
 

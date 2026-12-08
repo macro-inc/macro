@@ -1,8 +1,8 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import Database from '@icon/system/regular/database.svg';
 import Plus from '@icon/system/regular/plus.svg';
 import { Button, cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import type { QuestionTypeId } from '../../core/question-types';
 import { QuestionTypeIcon } from '../question-type-icon';
@@ -11,24 +11,19 @@ import { DraftTextarea } from './draft-input';
 /** Holds the editor's layout while its shared document opens. */
 export function BuilderSkeleton() {
   return (
-    <div
-      role="status"
-      aria-label="Loading form editor"
-      aria-busy="true"
+    <Skeleton.Root
+      label="Loading form editor"
       class="@container/builder h-full overflow-hidden"
     >
-      <div
-        aria-hidden="true"
-        class="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-12 px-6"
-      >
-        <ListSkeleton.Bar class="h-8 w-2/5 rounded-lg" />
-        <ListSkeleton.Bar class="h-4 w-1/4" />
-        <ListSkeleton.Bar class="h-4 w-3/5" />
+      <span class="mx-auto flex w-full max-w-3xl flex-col gap-6 pt-12 px-6">
+        <Skeleton.Line size="title" width="2/5" />
+        <Skeleton.Line size="sm" width="1/4" />
+        <Skeleton.Line size="sm" width="3/5" />
         <For each={[0, 1]}>
-          {() => <ListSkeleton.Bar class="h-56 w-full rounded-xl" />}
+          {() => <Skeleton.Box radius="xl" class="h-56 w-full" />}
         </For>
-      </div>
-    </div>
+      </span>
+    </Skeleton.Root>
   );
 }
 

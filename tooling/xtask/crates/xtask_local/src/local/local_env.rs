@@ -143,6 +143,11 @@ impl LocalEnv {
         env.insert("RUST_MIN_STACK".into(), "67108864".into());
         env.insert("OPENBAO_ADDRESS".into(), "http://openbao:8200".into());
         env.insert("PASSWORDS_JWT_ISSUER".into(), PASSWORDS_JWT_ISSUER.into());
+        // LocalStack's signing key, by alias: its key id changes every run.
+        env.insert(
+            "PASSWORDS_JWT_KMS_KEY_ID".into(),
+            resources::PASSWORDS_JWT_KMS_ALIAS.into(),
+        );
         env.insert("COMPOSE_PROJECT_NAME".into(), self.project_name.clone());
         env.insert("PORT".into(), "8080".into());
         env.insert("FRONTEND_PORT".into(), self.frontend_port.to_string());
@@ -230,6 +235,8 @@ impl LocalEnv {
     pub fn boot_stub_env(&self) -> BTreeMap<String, String> {
         let mut env = BTreeMap::new();
         self.boot_stubs.write(&mut env);
+        // Blank, so a developer's process env can turn the connector on.
+        env.extend(super::connector::defaults());
         env
     }
 }
@@ -324,7 +331,7 @@ impl InfraEnv {
         // the calling container. Callers like the authentication service's
         // signup hook (starter docs) then fail with a connection error.
         // `DOCUMENT_STORAGE_SERVICE_URL` (from Doppler) only covers the older
-        // call sites that read that var directly, not `macro_service_urls`.
+        // call sites that read that var directly, not `service_urls`.
         env.insert(
             "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL".into(),
             "http://document-storage-service:8080".into(),
@@ -378,7 +385,7 @@ impl InfraEnv {
         // first-inbox provisioning (auth-service → `/email/init`) and Gmail
         // token fetches (email-service → `/internal/google_access_token`)
         // fail with connection errors. (Plain `EMAIL_SERVICE_URL` in Doppler
-        // is ignored — macro_service_urls only honors the `OVERRIDE_` prefix.)
+        // is ignored — service_urls only honors the `OVERRIDE_` prefix.)
         env.insert(
             "OVERRIDE_EMAIL_SERVICE_URL".into(),
             "http://email-service:8080".into(),
@@ -504,7 +511,7 @@ impl QueueEnv {
                 env.insert(key.into(), form.value(queue.name));
             }
         }
-        // Without these the `ai_tools` SQS client is built with no queue name
+        // Without these the `agent_tools` SQS client is built with no queue name
         // and every enqueue fails, so an agent session can neither send email
         // nor sync thread labels. Deployed environments set them in Doppler.
         env.insert("ENABLE_EMAIL_SCHEDULED_QUEUE".into(), "true".into());
@@ -556,7 +563,7 @@ struct AgentHarnessEnv {
     bot_id: &'static str,
     snapshot: &'static str,
     /// Image the local provider runs. `run_local` / `stack up` `docker build`
-    /// `crates/agent_harness/container` to this tag (BuildKit cache is the
+    /// `crates/ai/sessions/agent_harness/container` to this tag (BuildKit cache is the
     /// freshness check).
     image: &'static str,
     /// Network sandboxes join, so this service can dial their sidecars and a
@@ -817,7 +824,7 @@ impl BootStubEnv {
             "DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PRIVATE_KEY".into(),
             "local".into(),
         );
-        // The `ai_tools` tool-context env (document_storage_service builds one
+        // The `agent_tools` tool-context env (document_storage_service builds one
         // at boot) reads this as a separate secret-name var.
         env.insert(
             "DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PRIVATE_KEY_SECRET_NAME".into(),
@@ -826,6 +833,7 @@ impl BootStubEnv {
         // Local stacks run a computer fleet, so the agents worker that takes
         // back agent teammates of released computers is on.
         env.insert("COMPUTERS_AGENT_EFFECTS".into(), "true".into());
+        env.insert("TEAM_JOIN_NOTIFICATION_DELIVERY".into(), "false".into());
         // authentication_service's third-party OAuth/Stripe config. The Google
         // pair is the client the stack's Gmail emulator is given (see
         // google_emulator.rs); the FusionAuth kickstart only creates the
@@ -854,7 +862,7 @@ impl BootStubEnv {
             "STRIPE_WEBHOOK_SECRET_KEY".into(),
             "local-stripe-webhook-secret".into(),
         );
-        // ai_billing's mandatory pricing (crates/ai_billing/src/config.rs). Every
+        // ai_billing's mandatory pricing (crates/billing/ai_billing/outbound/src/config.rs). Every
         // host that composes billing refuses to boot without all five; these
         // mirror the published plan table ($5 free cap, $15 Pro, $45 Business,
         // $150 Max, list price + 25%). Doppler's shared_ai configs are authoritative.
@@ -918,16 +926,6 @@ impl BootStubEnv {
         // (`anthropic::Config::dangrously_try_from_env`); a dummy satisfies the
         // loader, real model calls just fail.
         env.insert("ANTHROPIC_API_KEY".into(), "local-anthropic-key".into());
-        // the harness cognition module's MCP provider registry requires the
-        // pre-registered OAuth creds (Slack + GitHub) at boot.
-        env.insert(
-            "SLACK_MCP_CLIENT_ID".into(),
-            "local-slack-mcp-client".into(),
-        );
-        env.insert(
-            "SLACK_MCP_CLIENT_SECRET".into(),
-            "local-slack-mcp-secret".into(),
-        );
         // agent_harness_service serves this at `/.well-known/openai-apps-challenge`;
         // only OpenAI's verifier reads it.
         env.insert(
@@ -1003,6 +1001,16 @@ impl BootStubEnv {
         // the pixel is inert locally.
         env.insert("META_PIXEL_ID".into(), "local-meta-pixel".into());
         env.insert("META_ACCESS_TOKEN".into(), "local-meta-access-token".into());
+        // Internal-RPC credentials. The stack issues each service its own
+        // leaf at stack-up and sets it on that container (`internal_rpc`),
+        // which wins over these; they only satisfy the loaders' presence.
+        for var in [
+            super::internal_rpc::CERTIFICATE_VAR,
+            super::internal_rpc::PRIVATE_KEY_VAR,
+            super::internal_rpc::CA_BUNDLE_VAR,
+        ] {
+            env.insert(var.into(), "local-internal-rpc-issued-per-container".into());
+        }
     }
 }
 

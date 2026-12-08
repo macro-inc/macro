@@ -20,7 +20,7 @@ let
     mkdir -p $out
     cat > $out/upload.html <<'HTML'
     <!doctype html>
-    <title>waiting</title>
+    <title>Desktop upload proof</title>
     <input id="file" type="file" aria-label="Proof file"
       onchange="document.title = 'picked ' + this.files[0].name + ' ' + this.files[0].size">
     HTML
@@ -54,6 +54,7 @@ pkgs.testers.runNixOSTest {
     { nodes, ... }:
     let
       server = nodes.agent.macro.box.agent.mcpServers.computer-use-linux;
+      openboxConfigDirs = nodes.agent.systemd.services.macro-agent-openbox.environment.XDG_CONFIG_DIRS;
       serverEnv = lib.concatStringsSep " " (
         lib.mapAttrsToList (name: value: "${name}=${lib.escapeShellArg value}") server.env
       );
@@ -79,9 +80,7 @@ pkgs.testers.runNixOSTest {
       agent.wait_until_succeeds(f"{as_agent} ${pkgs.systemd}/bin/busctl --user get-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled | grep -Fx 'b true'")
 
       with subtest("the desktop server's doctor finds the agent's desktop ready"):
-          # As the server runs: its configured command and environment. The
-          # desktop units only start in order, so Openbox may not manage
-          # windows yet on the first ask.
+          # Use the configured command and environment from the agent sandbox.
           import time
           for attempt in range(30):
               report = json.loads(agent.succeed(f"{as_agent} env ${serverEnv} ${server.command} doctor"))
@@ -93,6 +92,20 @@ pkgs.testers.runNixOSTest {
           for able in ["can_build_accessibility_tree", "can_query_windows", "can_focus_windows", "can_send_development_input"]:
               assert readiness[able], (able, readiness)
           assert readiness["blockers"] == [], readiness
+
+      with subtest("Openbox's menu lists only apps the agent's desktop ships"):
+          import shlex
+          import xml.etree.ElementTree as ElementTree
+          config_dirs = "${openboxConfigDirs}"
+          openbox_pid = agent.succeed("systemctl show macro-agent-openbox.service --property=MainPID --value").strip()
+          environ = agent.succeed(f"tr '\\0' '\\n' < /proc/{openbox_pid}/environ").splitlines()
+          assert f"XDG_CONFIG_DIRS={config_dirs}" in environ, "Openbox runs without the agent's menu"
+          menu = ElementTree.fromstring(agent.succeed(f"cat {config_dirs.split(':')[0]}/openbox/menu.xml"))
+          commands = [(element.text or "").strip() for element in menu.iter("{http://openbox.org/3.4/menu}execute")]
+          assert commands, "Openbox's menu lists no apps"
+          assert all(commands), f"an Openbox menu item starts nothing: {commands}"
+          for command in commands:
+              agent.succeed(f"{as_agent} sh -c {shlex.quote('command -v ' + command.split()[0])}")
 
       with subtest("the desktop tools drive the browser's address bar and the system file picker"):
           # The file to upload, in a small directory the browser's /tmp shares.

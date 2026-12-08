@@ -4,26 +4,25 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { EditOpOneOfTwothreezeroInitials } from './editOpOneOfTwothreezeroInitials';
 import type { EditOpOneOfTwothreezeroOp } from './editOpOneOfTwothreezeroOp';
 
 /**
- * Replies to a comment thread.
+ * Gives a slide, slide master, or layout one of the theme's background
+styles (PowerPoint's Background Styles gallery), which follow the
+theme's colors and background fills. Styles 1-4 are the theme's
+first background fill (usually solid) in Light 1, Dark 1, Light 2,
+and Dark 2; 5-8 its second and 9-12 its third, in the same colors.
  */
 export type EditOpOneOfTwothreezero = {
-  /** The author's name. */
-  author: string;
-  /** Thread id (a comment's `id` in the outline). Legacy comments
-(`legacy-…` ids) cannot be replied to. */
-  comment: string;
-  /** The author's initials (omit or null: derived from `author`). */
-  initials?: EditOpOneOfTwothreezeroInitials;
   op: EditOpOneOfTwothreezeroOp;
   /**
-   * Slide id.
+   * Slide, master, or layout id.
    * @minimum 0
    */
   slide: number;
-  /** The reply (`\n` separates paragraphs). */
-  text: string;
+  /**
+   * Style number, 1-12.
+   * @minimum 0
+   */
+  style: number;
 };

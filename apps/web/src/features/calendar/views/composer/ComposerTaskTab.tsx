@@ -17,8 +17,12 @@ import {
   Show,
   Switch,
 } from 'solid-js';
-import { ComposerFieldRow } from '../../components/composer/parts/ComposerFieldRow';
+import {
+  ComposerFieldRow,
+  composerFieldButtonClasses,
+} from '../../components/composer/parts/ComposerFieldRow';
 import { ComposerKind } from '../../components/composer/parts/ComposerKind';
+import { ComposerRow } from '../../components/composer/rows/ComposerRow';
 import { ComposerTaskResults } from '../../components/composer/task-tab/ComposerTaskResults';
 import { useCalendarComposer } from '../../context/calendar-composer-context';
 import { useComposerTaskTab } from '../../context/composer-task-tab-context';
@@ -113,9 +117,9 @@ export function ComposerTaskTab(props: {
 
   return (
     <>
-      <div class="flex min-h-0 flex-1 flex-col gap-2.5 px-6 pt-1 pb-3">
+      <div class="flex min-h-0 flex-1 flex-col gap-2 px-6 pt-1 pb-3">
         <div class="flex flex-col gap-1">
-          <div class="pl-8 pt-0.5">
+          <ComposerRow heading inset>
             <TextField
               class="min-w-0 w-full"
               value={props.query}
@@ -158,10 +162,10 @@ export function ComposerTaskTab(props: {
                 }}
               />
             </TextField>
-          </div>
-          <div class="pl-8 pt-1">
+          </ComposerRow>
+          <ComposerRow inset class="pt-1">
             <ComposerKind f3 disabled={pending()} />
-          </div>
+          </ComposerRow>
         </div>
         <div
           class="flex min-h-0 flex-1 flex-col pl-6"
@@ -208,13 +212,19 @@ export function ComposerTaskTab(props: {
           </span>
         </ComposerFieldRow>
         <Show when={refusal()}>
-          {(reason) => <p class="pl-8 text-sm text-ink-muted">{reason()}</p>}
+          {(reason) => (
+            <ComposerRow inset>
+              <p class="text-sm text-ink-muted">{reason()}</p>
+            </ComposerRow>
+          )}
         </Show>
         <Show when={error()}>
           {(message) => (
-            <p role="alert" class="pl-8 text-sm text-failure">
-              {message()}
-            </p>
+            <ComposerRow inset>
+              <p role="alert" class="text-sm text-failure">
+                {message()}
+              </p>
+            </ComposerRow>
           )}
         </Show>
       </div>
@@ -223,7 +233,8 @@ export function ComposerTaskTab(props: {
         <div class="flex items-center gap-1">
           <Button
             variant="ghost"
-            size="field"
+            size="md"
+            class={composerFieldButtonClasses()}
             disabled={pending()}
             onClick={props.onCancel}
           >
@@ -231,7 +242,8 @@ export function ComposerTaskTab(props: {
           </Button>
           <Button
             variant="primary"
-            size="field"
+            size="md"
+            class={composerFieldButtonClasses()}
             disabled={pending() || !selected() || !slot() || !!refusal()}
             onClick={() => {
               const task = selected();

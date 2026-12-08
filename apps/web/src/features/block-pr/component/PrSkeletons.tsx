@@ -1,82 +1,85 @@
-import { cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For } from 'solid-js';
-
-import type { PrRef } from '../util/prKey';
-import { prDisplayName } from '../util/prKey';
-
-export function SkeletonBar(props: { class?: string }) {
-  return (
-    <div class={cn('skeleton-shimmer rounded-full bg-skeleton', props.class)} />
-  );
-}
 
 function MessageSkeleton() {
   return (
-    <div class="flex gap-2 py-3">
-      <div class="skeleton-shimmer size-6 shrink-0 rounded-full bg-skeleton" />
-      <div class="flex flex-col gap-2 grow min-w-0 pt-1">
-        <SkeletonBar class="h-2.5 w-32" />
-        <SkeletonBar class="h-2 w-full max-w-md" />
-        <SkeletonBar class="h-2 w-3/4 max-w-sm" />
-      </div>
-    </div>
+    <span class="flex gap-2 py-3">
+      <Skeleton.Circle size={6} />
+      <span class="flex min-w-0 grow flex-col">
+        <Skeleton.Line size="sm" width={128} />
+        <Skeleton.Text
+          lines={2}
+          size="sm"
+          widths={['full', '3/4']}
+          class="max-w-md"
+        />
+      </span>
+    </span>
   );
 }
 
 export function PrTitleSkeleton() {
-  return <SkeletonBar class="h-8 w-full max-w-xl" />;
+  return <Skeleton.Line size="title" width="full" class="max-w-xl" />;
 }
 
 export function PrMetadataSkeleton() {
   return (
-    <div class="mb-6 flex flex-row flex-wrap items-center gap-2">
-      <SkeletonBar class="h-6 w-20" />
-      <SkeletonBar class="h-6 w-28" />
-      <SkeletonBar class="h-6 w-36" />
-      <SkeletonBar class="h-6 w-24" />
-    </div>
+    <span class="mb-6 flex flex-row flex-wrap items-center gap-2">
+      <Skeleton.Box radius="full" class="h-6 w-20" />
+      <Skeleton.Box radius="full" class="h-6 w-28" />
+      <Skeleton.Box radius="full" class="h-6 w-36" />
+      <Skeleton.Box radius="full" class="h-6 w-24" />
+    </span>
   );
 }
 
 export function PrDescriptionSkeleton() {
   return (
-    <div class="flex flex-col gap-2">
-      <SkeletonBar class="h-2 w-full max-w-lg" />
-      <SkeletonBar class="h-2 w-full max-w-md" />
-      <SkeletonBar class="h-2 w-2/3 max-w-sm" />
-    </div>
+    <Skeleton.Text
+      lines={3}
+      size="sm"
+      widths={['full', '4/5', '2/3']}
+      class="max-w-lg"
+    />
   );
 }
 
+/** The Discussion divider and three comment placeholders; joins an open Root. */
 export function PrTimelineSkeleton() {
   return (
-    <section class="mt-8">
-      <div class="flex items-center gap-2 pt-2">
-        <div class="w-6 border-t border-edge-muted" />
+    <Skeleton.Root label="Loading discussion" class="mt-8">
+      <span class="flex items-center gap-2 pt-2">
+        <span class="w-6 border-t border-edge-muted" />
         <span class="px-2 text-xs">Discussion</span>
-        <div class="flex-1 border-t border-edge-muted" />
-      </div>
-      <div class="py-2">
+        <span class="flex-1 border-t border-edge-muted" />
+      </span>
+      <span class="block py-2">
         <For each={[0, 1, 2]}>{() => <MessageSkeleton />}</For>
-      </div>
-    </section>
+      </span>
+    </Skeleton.Root>
   );
 }
 
-/**
- * Loading shell for the PR content column: the real title (derived from the
- * URL, no fetch needed) over pulsing pill and comment placeholders.
- */
-export function PrContentSkeleton(props: { prRef: PrRef }) {
+/** The pull request body before it loads: title, pills, description, discussion. */
+export function PrDetailSkeleton() {
   return (
-    <>
-      <h1 class="ph-no-capture text-2xl font-semibold">
-        {prDisplayName(props.prRef)}
-      </h1>
-      <div class="spacer h-3" />
+    <Skeleton.Root label="Loading pull request">
+      <PrTitleSkeleton />
+      <span class="spacer block h-3" />
       <PrMetadataSkeleton />
       <PrDescriptionSkeleton />
       <PrTimelineSkeleton />
-    </>
+    </Skeleton.Root>
+  );
+}
+
+/** The pull request page while its code loads, in the body's reading column. */
+export function PrPageSkeleton() {
+  return (
+    <span class="block size-full overflow-hidden">
+      <span class="mx-auto block min-w-0 max-w-3xl px-6 pt-12 pb-12 touch:pt-[calc(var(--mobile-content-inset-top,0px)+1.5rem)]">
+        <PrDetailSkeleton />
+      </span>
+    </span>
   );
 }

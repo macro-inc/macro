@@ -104,7 +104,7 @@ entire cache in browser memory. With 10s of thousands of cached objects
     open under another schema keeps every record it can still read: additive
     changes keep all of them, a changed type drops only its own records and
     rows derived from them, and a renamed operation root drops every record
-    (`crates/client/README.md#schema-changes`). Manually bump the schema
+    (`docs/architecture/graphql-cache.md#schema-changes`). Manually bump the schema
     compatibility epoch only for cache semantics the schema cannot show.
     Discard records on compatibility-epoch/format mismatch (cache is
     disposable, rebuild from network). Every schema change keeps queued
@@ -375,8 +375,14 @@ coordinator admission order, except that a typed search (a `search` with a
 query) reaches a new engine first and, inside the engine worker, runs ahead of
 list rereads and past generation checks and operation teardowns. It registers
 nothing and writes nothing, so those fences do not order it; it never passes
-`init` or `clear`. It can run before a write queued ahead of it, returning rows
-that are only older; that write's cache change then refreshes the list.
+`init` or `clear`, nor a change made on this device queued ahead of it, nor a
+permission transition (`transition-authority`) that could retire records. A
+transition that repeats the policy the engine last reported as settled, at the
+generation it expects, changes nothing (a generation keeps a set policy, and
+any other change issues a new one), so a search passes it like a generation
+check: every booting tab sends one. It can
+run before a network write queued ahead of it, returning rows that are only
+older; that write's cache change then refreshes the list.
 The record reads that load the rows a typed search named (`read-records-by-keys`
 with `priority: 'typed-search'`, set by Quick Access through `searchRowHost`)
 rank with it: they run ahead of list rereads and past the same fences, since the
@@ -471,7 +477,11 @@ idempotency protections. Parking never reports an unpersisted enqueue as durable
 
 The read budget never kills an owner, steals a lock, wipes storage, or replays a
 write. A write still queued in the coordinator after 30 s in which some page is
-visible is refused with `write-not-admitted`: no engine ever got it. The exchange
+visible is refused with `write-not-admitted`: no engine ever got it. So is one
+its page has held for 30 s of its own visible time while its host waits for a
+handshake (a first owner, or an owner change that blocks reads): the page never
+sent it (`QUEUED_WRITE_TIMEOUT_MS`, `isRefusableWrite`). A write already sent
+to a coordinator that stops running waits until it runs again. The exchange
 returns that as the mutation's error, whatever else changed meanwhile, and never
 sends it to the API, where it would overtake writes made since. Settlements,
 removals and the queue's own bookkeeping keep waiting. Owner telemetry adds `park-started`, `parked`,
@@ -711,8 +721,9 @@ draining it, answers:
   newer, and the requester's tabs are superseded.
 
 A superseded page offers a persistent reload prompt. It reloads by itself only
-while hidden, online, not holding work (a call or an upload, via
-`holdAutomaticReload`), and not focused on a text field that holds text.
+while hidden, online, not holding work (a call, an upload or a message being
+sent, via `holdAutomaticReload`), and not focused on a text field that holds
+text.
 Otherwise it retries the next time it is hidden or comes back online. A page
 that registers with a superseded coordinator later, for example after a
 rollback or from stale HTML, is told the same. Its reload could land on the same
@@ -846,7 +857,7 @@ native reset still drops the queue.
 
 Both hosts use the same `Storage` implementation and compound entity keys.
 Wasm futures are not `Send`, so the `Storage` trait's futures are bound by
-`MaybeSend` (`crates/maybe_send`): `Send` on native targets, where Tauri drives
+`MaybeSend` (`crates/types/primitives/maybe_send`): `Send` on native targets, where Tauri drives
 the engine directly from its multi-threaded runtime, and unbounded on wasm.
 
 ### 4.4 Data model
@@ -892,16 +903,16 @@ it through `createSoupLiveQuery`; no TanStack-level normalizer mirrors it.
 ## 5. Repo layout
 
 ```
-crates/client/            # members of the root cargo workspace
-  cache-core/                  # pure engine, native tests (schema codegen in build.rs)
-  cache-turso/                 # Turso Storage (browser OPFS + Tauri filesystem)
-  turso-opfs/                  # browser OPFS adapter for Turso
-  cache-wasm/                  # wasm-bindgen shell (web)
+crates/clients/            # members of the root cargo workspace
+  cache_core/                  # pure engine, native tests (schema codegen in build.rs)
+  cache_turso/                 # Turso Storage (browser OPFS + Tauri filesystem)
+  turso_opfs/                  # browser OPFS adapter for Turso
+  cache_wasm/                  # wasm-bindgen shell (web)
 apps/web/tauri/graphql_cache_plugin/ # tauri commands + engine thread wrapping
                                      # cache-core over cache-turso. Lives in the
-                                     # tauri workspace (not crates/client): it
+                                     # tauri workspace (not crates/clients): it
                                      # depends on the patched tauri fork pinned
-                                     # there, path-deps back to crates/client.
+                                     # there, path-deps back to crates/clients.
 apps/web/src/lib/graphql-cache/ # JS glue
   host/                        # CacheHost interface + worker & tauri transports
   exchange/                    # urql normalizedCacheExchange
@@ -922,7 +933,7 @@ apps/web/src/lib/graphql-cache/ # JS glue
   after the decisions landed — recover them from history (`jj`/git) if
   re-measurement is ever needed; the results live in Appendix A.
 
-**Phase 1 — cache-core (native, no wasm)** *(done — `crates/client/cache-core`)*
+**Phase 1 — cache-core (native, no wasm)** *(done — `crates/local_cache/cache_core`)*
 - Schema metadata codegen from `static_assets/schema.graphql`
   (`build.rs`; key policy derived via the presence-of-id convention, build
   fails on malformed shapes).
@@ -965,7 +976,7 @@ apps/web/src/lib/graphql-cache/ # JS glue
   4 exchange integration.
 - ~~Tauri host~~ (`apps/web/tauri/graphql_cache_plugin`, in the *tauri*
   workspace — it needs the patched tauri fork pinned there; path-deps on
-  `crates/client/{cache-core,cache-turso}`): engine behind an async mutex
+  `crates/clients/{cache-core,cache-turso}`): engine behind an async mutex
   on the tauri runtime (`Storage` futures are `MaybeSend` → `Send` native;
   Turso uses its synchronous native IO driver), commands mirroring the worker protocol
   registered app-level in `src-tauri` (bundle-updater pattern, no
@@ -1417,12 +1428,14 @@ path: CRM email lists can restore independently from native Soup persistence
 before the owner finishes interrupted cleanup. A ready allowed local owner still opens
 native CRM without waiting for a network proof.
 
-The shared owner persists the new policy and generation before selective
-retirement. The application adapter removes CRM records, derived email and
-property content, mixed viewer lists and projection-only orphans. An interrupted
-retirement resumes before cached content is returned. Initial allowed/team-less
-proofs preserve both legacy offline data and the existing generation. Denial or
-a team change retires old content; an unchanged ready policy needs no owner
+A proven denial or change away from a known team clears every cached record and derived table in
+one durable transaction with the new ready policy and generation. Identity
+metadata and queued commands survive; copied overlays retire without decoding
+queued request or normalized-update blobs. A definite rollback leaves the prior cache and authority intact. An uncertain
+COMMIT or durable WAL flush outcome requires storage recovery. Legacy incomplete markers from selective retirement
+finish through this clear before cached content is returned. Initial allowed or
+team-less proofs preserve offline data and the existing generation. A same-team
+regrant keeps data fetched while denied; an unchanged ready policy needs no owner
 transition. Client snapshots may still need cleanup after an earlier failure.
 
 Every request and subscription source captures one owner-issued generation.
@@ -1439,6 +1452,31 @@ and removes its queue entry without publishing copied content, projections or
 link recipes, then revalidates active queries. The draft journal sees the full
 server result before content is discarded. A confirmed local settlement retry
 keeps its original generation; a new HTTP attempt captures the current one.
+
+Task dependency optimism persists an optional `TaskDependencyRecipe` containing
+the edited task ID and authored add/remove IDs or a Status assignment. Legacy
+full-set recipes remain decodable. Both hosts register the Soup task adapter
+through cache-core's generic demand-driven replay hook; the generic engine has
+no task UUIDs, GraphQL field paths, typenames, or display names. The adapter
+replays against committed records plus surviving earlier layers before ordinary
+normalization. Teammate links survive delta rebase, rejection, and engine reload.
+Completed and Canceled prerequisites resolve blockers. An uncached task root
+never creates reciprocal records; canonical visibility keeps private facts opaque.
+
+Replay preserves the authored property assignment ID so record-rooted parent
+links and canonical identity bindings address the same normalized record.
+`UpsertByField` prefers its declared assignment ID among response records;
+only an absent ID requires unique-definition discovery. The task adapter opts
+its own mutation into missing-parent repair without inventing cached data;
+generic explicit record-rooted patches retain strict missing-parent rejection.
+Durable patches remain available for later hydration and targeted settlement repair.
+
+Generation retirement removes task recipes alongside copied optimism, while
+preserving authored commands, identity bindings, client metadata and fresh
+query revalidations. Stale-generation enqueue drops the recipe immediately;
+stale settlement consumes the command without restoring its task neighborhood.
+`cache-core/tests/task_dependency_optimistic.rs` exercises these paths through
+the real engine, including reload, rejection and canonical assignment IDs.
 
 Initial access stays pending until proof succeeds. Network failures and stale
 proof generations retry once; network retries wait 250 ms and use a 3-second
@@ -2252,7 +2290,7 @@ place through the registered 11 to 12 storage step, keeping queued mutations;
 browsers open a fresh `s4.v4.t12` file and do not replay older files' queues.
 Existing cleanup safeguards for those older files remain. That streaming-search
 cutover did not change the record format or schema epoch. See
-[streaming text search](../../../crates/client/README.md#streaming-text-search)
+[streaming text search](../../../docs/architecture/graphql-cache.md#streaming-text-search)
 for the memory boundary and native/OPFS verification.
 
 ## Contact cache foundation
@@ -2475,10 +2513,10 @@ row, an `incomplete` or `unsupported` answer and a failed read all keep the
 thread out (`quick_access.shared_mail` span). A revoked share is known only
 once the thread's record is rewritten without it or the Shared backfill's full
 scan invalidates it, which `shared_threads` in
-`crates/soup_filter_cache_adapter/src/mail/test/` covers; the web tests only
+`crates/local_cache/soup_filter_cache_adapter/src/mail/test/` covers; the web tests only
 check that each evaluation asks again. That test and the web builder's read one
 fixture of the filters the web sends
-(`crates/soup_filter_cache_adapter/fixtures/web-shared-threads-email-filter.json`),
+(`crates/local_cache/soup_filter_cache_adapter/fixtures/web-shared-threads-email-filter.json`),
 so either side changing alone fails a test. Until the links read answers (a cold
 start, or offline), the viewer's links are the ones the cache holds for the
 signed-in account: the `GraphqlUser:<id>` record's `emailLinks`, which the
@@ -2493,7 +2531,7 @@ read; one that fails or finds none is made again by the next query, because
 other buckets never wait on it: the email rows join as a late completion when
 it answers. `viewer_inboxes` in the crate's Mail tests checks that what
 `MailAccounts` writes answers this read, against the fixture
-`crates/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json`, which a
+`crates/local_cache/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json`, which a
 web test keeps equal to the generated documents. With neither it lists no
 cached thread, and a change of links replays the search.
 This needs no new persistence: the record lives and retires with the cache. The share read never
@@ -2540,12 +2578,39 @@ whose epoch is superseded returns an error before touching storage. The worker
 owner applies the same rule by rejecting earlier queued hydration within the
 current lifecycle segment. Foreground write order is preserved. An already
 running storage transaction finishes atomically. The browser worker runs a
-hydrate in steps (`prepareHydrate`, one `stepHydrate` per projection pass,
-`stageHydrate`, then `commitHydrate`) and answers the read-only requests that
-arrived between them, the ones its queue would rank ahead of the hydrate's
-write; nothing that writes runs between them. The passes and the stage
-compute the write while they only read, so a read waits for one step and the
-commit that blocks reads is short.
+hydrate or a network query write in steps (`prepareHydrate` or
+`prepareWrite`, one `stepWrite` per projection pass, `stageWrite`, then
+`commitHydrate` or `commitWrite`) and answers the read-only requests that
+arrived between them, the ones its queue would rank ahead of the write were
+it still queued first. Nothing that writes runs between them, and neither
+does a read of an operation the write is about, which lends the write its
+priority, nor a read the queue ranks behind a request that writes (a local
+change queued meanwhile still shows in every read after it). A teardown
+can't run then either, and what waits for it lends only to the write. The reads between two steps run for at most 50 ms, and none runs once
+the WAL owes its 2 s flush, so a stream of reads can't hold the commit or
+the flush back. The passes and the stage compute the write while they only
+read, so a read waits for one step and the commit that blocks reads is
+short. The response itself is written only by the commit; the one write
+before it is the first pass finishing a pending Mail attachment backfill
+for a first page filtered by attachments, which the worker would otherwise
+write as idle work and which holds on its own. A crash, a close or a latched
+reset between steps leaves the cache without the response, and the commit
+writes whole when anything changed since the stage. A write that resets the
+cache for another account forgets the previous account's salvaged queue at
+its commit, not before.
+
+The worker queue ranks, from first to last: local changes (enqueue, claim,
+commit, rollback, `invalidate`, `delete-records`), typed searches and their
+row reads, user-visible reads, other reads, network writes (`write`,
+`calendar-commit`), then background hydration and sync. Authoritative writes
+(network writes, hydrates, sync pages, commits, deletions) keep arrival order
+with each other: one queued behind the first lends it its priority, so a
+local commit behind a network answer pulls that answer ahead of reads. An
+operation's reads never pass a network write about it (`operation-order.ts`):
+a read of X queued after the write waits for it and lends it its priority,
+and a read of X already queued when the write arrives moves behind it. Other
+reads may run before a network answer that arrived earlier; they see the
+cache as it was, and the write's change refreshes them.
 
 Soup backfill treats this supersession as flow control: it refetches the same
 cursor after a short interruptible delay, preserving its checkpoint. Ordinary

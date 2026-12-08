@@ -15,9 +15,10 @@ split has no room to divide. Its tooltip is “New split” and displays the
 registered new-split shortcut (`\`). The icon before it, “New split below”
 (`|`), opens the default page stacked below the active split.
 
-## Desktop tabs (macOS, `enable-desktop-tabs` flag)
+## Desktop tabs (macOS and Linux, `enable-desktop-tabs` flag)
 
-The title bar's center holds browser-style tabs; each tab is a whole split
+The title bar's center holds browser-style tabs on macOS; on Linux the same
+strip is its own row under the native title bar. Each tab is a whole split
 layout. Tabs you have visited stay mounted in the background: switching back
 is instant and keeps scroll, selection, and editor state, each split keeps
 its back/forward history, and stacked splits come back stacked at the sizes
@@ -31,7 +32,10 @@ the only tab, as in a browser; `Shift+Cmd+W` also closes the active tab but
 never the window. `Ctrl+Tab` / `Ctrl+Shift+Tab` cycle, as do
 `Opt+Cmd+→` / `Opt+Cmd+←`, also from text fields and editors;
 `Cmd+1`–`Cmd+8` jump to that tab and `Cmd+9` to the last. The AI and PSD editors
-keep their own `Cmd+1` and `Cmd+7` while they have focus.
+keep their own `Cmd+1` and `Cmd+7` while they have focus. On Linux, Ctrl
+replaces Cmd (`Ctrl+Alt+←/→` for the arrows, which some window managers keep
+for workspaces); `Ctrl+W` closes the active tab but never the window, since
+there is no app menu, and does nothing with one tab.
 Labels truncate at about 288px.
 Cmd+click (Ctrl elsewhere) on anything that navigates opens the destination in
 a background tab; adding Shift also switches to it. Every menu that offers
@@ -41,14 +45,20 @@ a new tab and switches to it; in Cmd+K, `Cmd+Enter` does the same for the
 selected item. Tabs are not draggable.
 Tabs persist per user and restore on launch. Call pages (`/app/meet/...`) keep
 the strip although they hide the rest of the app chrome; switching tabs there
-leaves the call running in the background. In the browser and on other
-platforms the strip does not render.
+leaves the call running in the background. In the browser and on Windows
+the strip does not render.
 
 The same entity can be open in several tabs. Selecting or opening something a
 background tab shows opens it in the current tab, with no toast and no switch,
 and each tab keeps its own instance, scroll, and history. Within one tab an
 entity still has one split: opening it again focuses that split, while
 Cmd+click or **Open in new tab** on it opens another instance in a new tab.
+
+Deleting a project, document, or task removes it from Back and Forward in
+parked tabs as well as the active tab. A parked split currently showing the
+deleted item returns to its preceding page, or its list when nothing came
+before it; it stays in its tab. The active tab and its focus stay unchanged.
+Browser Back and Forward also skip the deleted item.
 
 Reference captures (browser fixture with the desktop gates forced):
 [a three-split tab beside a second tab](media/desktop-tabs/three-split-tab.png)
@@ -255,12 +265,12 @@ successfully rather than hashing the empty JavaScript placeholder.
 
 | Route | Surface |
 | --- | --- |
-| `/app` | Redirects to the default page (Home unless the person moved another app above it in the sidebar) |
+| `/app` | Redirects to the default page (the first visible app in the sidebar, Home unless the person reordered or hid apps); on touch, an authenticated visit goes to `/app/notifications` |
 | `/app/welcome` | Login page (when unauthenticated) |
 | `/app/invite?token=<token>` | GTM invite welcome page ("Welcome, <first name>", Continue → signup). Links come from the staff portal, last 48h, and grant the first month of Premium free once the account is created |
 | `/app/internal/invite-links` | Macro staff only (`@macro.com`): create GTM invite links and track opens, signups, and subscriptions |
 | `/app/internal/status` | Macro staff only (`@macro.com`): set the system status (Operational, Degraded, Major outage + message), see its history and the `POST /auth/system-status` API. A non-operational status shows a banner across the top of the app for every user; open apps update over the connection gateway. Its close button hides that alert on this device, across reloads, remembered by the alert's id in localStorage; a new alert shows again and clears the stored id |
-| `/app/home` | Desktop: Home (notifications + recent activity); mobile: Notifications soup |
+| `/app/home` | Home (notifications + recent activity); the default page on desktop while it is the first visible app in the sidebar |
 | `/app/home/<block-type>/<uuid>` | Home with an item opened inline; `<block-type>` may be an alias such as `task`; a targeted channel message uses `sN.channels.messageId` (and optionally `sN.channels.threadId`) and a document comment `sN.drive.commentId`; a calendar row renders the Calendar view inline at `/app/home/calendar/<month-or-week-or-day>` with the event, occurrence, and locator range in `sN.calendar.*` |
 | `/app/mail` | Email client |
 | `/app/mail/<uuid>` | Email with a thread opened inline; a targeted message uses `sN.email-detail.messageId` |
@@ -293,7 +303,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 | `/app/companies/<company-or-contact>/<uuid>/<tasks-emails-or-calls>/<item-id>` | Customers with an item the tab lists (a task on Tasks, a thread on Emails, a call on Calls) selected inline; the section determines its type, with no redundant typed URL fallback. The same suffix works under a pipeline. Workspace activity keeps the item's type metadata (`/app/companies/<item-type>/<item-id>`), and any other record item keeps it after the tab it was opened from: Overview notes and Recent emails threads (`/company/<uuid>/email/<thread-id>`), Files, and a reference in the details on a tab that doesn't list its type (`/company/<uuid>/team/document/<id>/md/task`) |
 | `/app/activity` | Activity heatmap + feed |
 | `/app/for-you` | For you: the person’s suggestions in lists, Today, To do, Suggestions (work Macro can do) and Done, chosen in its sidebar (`sN.forYou.view`), or one section’s rows (`sN.forYou.topic=<key>`, which replaces the list; one that groups nothing shows Today) (`enable-suggestions`, desktop only); redirects to Home when the flag is off or on touch. `sN.forYou.suggestion=<id>` scrolls to that suggestion |
-| `/app/notifications` | Unified Notifications view (`enable-unified-notifications`); redirects to Home when the flag is off |
+| `/app/notifications` | Unified Notifications view |
 | `/app/notifications/calendar/<month-or-week-or-day>` | Notifications with a calendar notification's event open in the Calendar beside the list; the event uses `sN.calendar.*` |
 | `/app/calendar/<month-or-week-or-day>` | Calendar; the focused event, its occurrence, and the locator range use `sN.calendar.*` |
 | `/app/calendar` | Redirects to `/app/calendar/<month-or-week-or-day>` at the remembered period (Day on phones and Week on desktop by default), keeping an `eventId` |
@@ -312,7 +322,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 | `/app/settings/account` | Settings (also `/app/settings/api-keys`, `/mcp-server`, `/shortcuts`, etc.) |
 | `/app/debug/ui?ui=invert-util` | UI gallery, including the inverted Markdown demo on the InvertUtil page |
 | `/app/debug/create-menu-demo` | Inline create-menu comparison: classic list, minimal carousel, and details on the left. Each has independent search and selection; choosing an item only updates the preview status and creates no data. |
-| `/app/debug/data` | Contact snapshot inspector: search or browse one 50-row window, Next page replaces rather than appends, and Restart fetches from the server. Empty server pages can still have a continuation; offline/partial cache results are not authoritative absence. JSON export includes only the visible window. Desktop and phone coverage: `src/lib/core/internal/browser-test/playwright.config.ts` (stand-in data, not live-stack verification). |
+| `/app/debug/data` | Contact snapshot inspector: search or browse one 50-row window, Next page replaces rather than appends, and Restart fetches from the server. Empty server pages can still have a continuation; offline/partial cache results are not authoritative absence. JSON export includes only the visible window. |
 | `/app/debug/<component>` | Registered debug views (for example `icon-gallery`, `md`, or `agent-ui`); existing environment gates apply. `/app/component/<component>` remains a compatibility alias for these views |
 
 Each `~`-separated part of an app URL is a split (`/app/home/~/drive`). The
@@ -327,9 +337,10 @@ navigates to a page outside the app replaces every split; Back restores them.
 
 Search-result locations use pane-local namespaces: `channels` (message/thread),
 `email-detail` (message), `markdown-detail` (node), `pdf-detail` (page and highlight
-context), `agent-detail` (turn/author), and `call-detail` (transcript segment).
+context), `word-detail` (a Word document's paragraph and the term the find bar
+shows), `agent-detail` (turn/author), and `call-detail` (transcript segment).
 A `seek` value identifies each click so selecting the same hit again scrolls again.
-Markdown and PDF targets also name their document so navigation to another file in
+Markdown, PDF and Word targets also name their document so navigation to another file in
 the same workspace cannot apply the previous file's target.
 Channel-message @mentions and AI-generated channel mentions also preserve their
 message/thread target when opening a channel or reusing its existing pane.
@@ -444,7 +455,7 @@ cleared; a late cache answer still joins them. A picked
 category narrows the request with its `type:` names before the service's page
 limit (All asks for every kind; People and Projects don't ask), and nothing is
 asked with the search service off or for text it doesn't search (quotes alone). Selecting a
-project opens its overview; Shift-selection opens a new split. The global Create menu also offers `Project` (C, then P), including
+project opens its overview; Shift-selection opens a new split. The global Create menu also offers `Project` (C, then P with search mode off), including
 the full mobile Create sheet. Project opens the same popover host as task creation: a dialog
 on desktop and a bottom drawer on touch. It keeps focus in the project-name
 input, and `Continue editing in split` transfers the current draft. Existing
@@ -671,7 +682,7 @@ closing Settings when nothing came before it all open it. Home is the default
 page until the person changes the order, and again when every app is hidden. A
 flag that has not loaded yet counts as on. The preferences live in this
 browser's storage (`macro:sidebar:prefs`) and do not sync. Touch devices use the
-mobile dock and always open Home. Verify that hovering within a destination row keeps the drag
+mobile dock: an authenticated visit to `/app` opens Notifications (`TOUCH_LAUNCH_ROUTE`), and the other default-page entries open Home. Verify that hovering within a destination row keeps the drag
 preview stable, dropping saves the order, and reopening retains it. In short
 desktop windows, the rail shows only whole app buttons: apps that don't fit move
 to the top of More in rail order, and More and the footer remain reachable.
@@ -683,10 +694,8 @@ Showing Scheduling removes its duplicate from More; the choice survives reload.
 Activity appears in Customize sidebar only when the `enable-activity-feed` flag
 is on and, like Scheduling, starts hidden in More (also for existing preferences)
 until enabled on the rail.
-Notifications (bell, `g i`) appears directly below Home only when the
-`enable-unified-notifications` flag is on, and is shown on the rail by default.
-`g i` reaches Home while it is off; with it on, Home answers only `g h`. Its
-unread dot follows Home's unread dot.
+Notifications (bell, `g i`) follows Home in the default order and is shown on
+the rail by default; Home answers `g h`. Its unread dot follows Home's unread dot.
 
 External (plug icon, `g x`) appears on the rail only with the
 `enable-whatsapp-linked` flag; it starts shown and can be hidden like other apps.
@@ -697,7 +706,7 @@ External (plug icon, `g x`) appears on the rail only with the
   a new split, including when Search is already active. The command menu stays
   on ⌘K (Ctrl+K elsewhere).
 - Nav: `Home`, `Notifications`, `Drive`, `Email`, `Chat`, `Tasks`, `Calendar`,
-  `Agents`, `Customers`. Notifications follows its feature gate; Customers is
+  `Agents`, `Customers`. Customers is
   hidden only once CRM access is proven denied, including in More, customization,
   and the phone dock, and stays while that check is pending or has failed.
   Calendar shows a next-meeting badge (`Now`, or
@@ -764,38 +773,16 @@ revive an old highlight.
 
 Start a new AI chat from the Agents workspace; the rail has no separate
 new-chat-in-a-new-split button. Its tooltips
-use the standard 400 ms hover delay and 300 ms grace period between items. Home,
-Email, and Chat show a small accent dot when the loaded data contains an unread
-item. Home uses Signal; Email uses Important across all linked inboxes.
-Noise does not light either dot. These are presence indicators, not counts; they
-do not fetch additional pages to find every unread item. These dots and the
-unread checks described below are the rail's with `enable-unified-notifications`
-off; with it on, the buttons follow the Notifications inbox's unread rows
-instead (see [Notifications](notifications.md)).
-Home uses `HomeUnreadPresence` over its existing 100-item Signal/unread candidate
-page, with one state-only notification witness per entity (plus one reminder
-witness for email). It must not fetch full notification history just to draw the
-dot. Channel/thread scoping happens before the witness limit; seen thread reasons
-still affect that scoping. Reading or completing a witness refreshes the bounded
-edge so an older unread item can keep the dot lit. These witnesses must never be
-used as the complete mark-read/done input. The experimental notification-time
-sort does not move the dot: the dot keeps the updated-at `HomeUnreadPresence`
-page whatever Home's list sorts by, and never reads the notified list or the
-notification feed. Neither may construct an unsupported GraphQL input or blank
-the app shell.
-Cold offline launch must retain navigation even while notification preferences
-or badge queries are pending. Unknown preferences use the default enabled
-behavior; loaded disabled preferences still suppress Email's dot, including
-after a failed refresh. Verify both unreachable services while the OS reports
-online and a paused offline transport, then reconnect without remounting chrome.
+use the standard 400 ms hover delay and 300 ms grace period between items.
+Home, Notifications, Email, and Chat show a small accent dot from the
+Notifications inbox's unread rows (see [Notifications](notifications.md)).
+Cold offline launch must retain navigation even while badge queries are
+pending, and never blank the app shell. Verify both unreachable services while
+the OS reports online and a paused offline transport, then reconnect without
+remounting chrome.
 Opening a view alone does not clear its dot — reading or completing the represented
 items does. The button's
 accessible description is `Unread items` while its dot is active.
-The Home dot stops checking rows at the first eligible unread item, using the
-same Signal membership, channel/thread scoping, and local read/done overrides as
-the list. Check that reading that item keeps the dot lit if another loaded row
-is unread, and that completing the last one clears it. Query bounds and
-pagination are unchanged.
 
 Wide touch Agents keeps its conversation list left of the selected session or
 legacy chat; narrow touch opens the standalone conversation.
@@ -961,7 +948,9 @@ Markdown escapes (`in_progress`, not `in\_progress`), names and addresses in
 Type directly; predictions refresh while typing, at most once every 200 ms with
 separate classification and field-extraction queues. Each queue keeps one request
 in flight and coalesces updates to the latest text; field extraction never blocks
-type prediction. Formatting alone (bold, italic, inline code) refreshes nothing
+type prediction. Selecting text shows the formatting bar, whose buttons,
+**More** and text style menus and link editor take clicks inside the dialog.
+Formatting alone (bold, italic, inline code) refreshes nothing
 in a search, so **Search for** keeps its extracted operators; other forms predict
 again so their body keeps the formatting. The classifier chooses a form; extraction supplies its addressing
 and outgoing body. It recognizes AI, global Macro search, email,
@@ -1066,8 +1055,10 @@ result. Before Universal Input activates, Shift+Enter in the Command K search
 input opens the selected result in a new split. Multiline input hides the
 Macro logo and removes its reserved spacing so text uses the full width. **Escape** exits
 result navigation; a second Escape closes the menu. In the composer, Escape first
-closes an open editor menu (the formatting bar, a link, mention or skill menu),
-and the next one closes Command K, keeping the draft. The content type selector
+closes an open editor menu (the formatting bar or one of its menus, a link,
+mention or skill menu), and the next one closes Command K, keeping the draft. The
+link editor closes back to the formatting bar, so from it Command K closes on the
+third Escape. The content type selector
 uses the shared styled dropdown with a selection checkmark and platform-specific
 shortcut tooltip. Search navigation and type cycling use the app's scoped
 hotkey manager; inline editor menus take precedence.
@@ -1147,9 +1138,13 @@ Relative starts such as “in 30 minutes” do not set the event's duration;
 “in 30 minutes for 15 minutes” creates a 15-minute event. An ISO date such as
 “2026-10-10 at 7pm” still uses the default one-hour duration.
 
-Drafts are transient for the lifetime of the open Command K menu. Failed
+Drafts live in memory only. Dismissing Command K (Esc, a click outside, Cmd+K)
+keeps an unsent draft for its next opening on All, with its type, **Search for**
+and other fields as they were. Only what had not finished, or had failed, is
+predicted again. Once its words change it is predicted afresh, keeping a type
+chosen by hand and any field edited by hand. Failed
 inference allows manual type selection and field entry; failed submission keeps
-the open draft. Closing the menu discards it. Successful actions close the menu;
+the open draft. Successful actions close the menu;
 reopening starts with a blank query. AI and search navigate immediately. Attached
 AI context must be removed before submitting another type. Home, Agents, and
 mobile Home retain their usual composers and navigation behavior. Browser
@@ -1206,7 +1201,7 @@ entry open the detailed launcher at standard dialog width. Selecting **Create**
 closes the command menu and hands focus to the launcher; individual creation
 commands remain searchable in the command menu. The left side is one continuous
 list without section labels or gaps. Up to three recently used choices appear
-first, followed by the remaining choices in this order: **Docs** (Document, Snippet), **Organization**
+first, followed by the remaining choices in this order: **Docs** (Document, Snippet, PowerPoint), **Organization**
 (Folder), **Design** (Canvas, Design, Photoshop file, Illustrator file), **Data**
 (Database, Spreadsheet, Form), **Comms** (Email, Message, Channel, Call), **Tasks**
 (Task, Project, Reminder), **AI** (Agent, Routine, Skill), and **Other** (Code and
@@ -1240,11 +1235,10 @@ the default; the preference persists across opens. Search filters both Recents
 and categories; a recent choice appears only under Recents, not again in its
 category. Up/Down moves through the displayed order and scrolls the selected row into view; Left/Right
 edits the search input. Enter creates the selected item, Shift+Enter opens it in a
-new split where supported, and Escape closes the launcher. The first key after
-the **C** shortcut runs its entity shortcut in either mode, so **C then E**
-creates an email even with search on; after that key, and whenever the launcher
-was opened another way, typing in search mode only searches. Switching modes
-preserves selection and dimensions.
+new split where supported, and Escape closes the launcher. Typing in search mode
+never runs an entity shortcut, including the first key after **C**: **C then E**
+types `e` with search on and creates an email only with search off. Switching
+modes preserves selection and dimensions.
 
 The detailed layout replaces the old desktop launcher, including the onboarding
 Create lesson. The PostHog flag `enable-carousel-create-menu` opts into the
@@ -1463,18 +1457,22 @@ is refused with a note to start follow-up routines with
 `macro.routines.create` instead. A routine that already defines sub-routines
 saves its edits either way.
 
-The list's top bar has **Routines** with **All** / **On** tabs (each with a
-count) on the left and **Create routine** and search on the right;
+On desktop, the list's top bar has **Routines** on the left, with **All** and **Discover**
+when suggestions are enabled. **Create routine** and search are on the right.
 **Cmd/Ctrl+F** focuses search, which matches name, Trigger and Steps.
 
-With a pointer (not touch), routines are cards under **When something
-happens** and **On a schedule**, each heading with its count. The page body
-has Discover's padding, so switching tabs moves nothing. Cards have the
-surface and the width of Discover's cards (25rem, as many to a row as fit,
-narrower only in a pane too small for one) and are compact: every card is
-64px tall in every state. A card shows a tile with the routine's icon tinted
-by its colour (or its trigger's area; grey while off), its name with one line
-under it, its **…** menu and an on/off switch. The line says:
+With a pointer, **All** and **Discover** center their content in a
+width-constrained column. Use the **On only** switch at the right of **Your routines**
+to show enabled routines. The section groups cards under
+**When something happens** and **On a schedule**, each heading with its count.
+Above suggestions on **All**, the **Draft a routine** prompt rotates examples of
+what to draft while it is empty and unfocused. Enter a routine description
+and press Enter or choose **Draft it**, the arrow button. Background drafts
+show progress in **New routine**, then open for review before saving.
+The grid fits up to three cards per row and drops columns in narrower panes.
+A card shows a tile with the routine's icon tinted by its colour (or its
+trigger's area, grey while off), its name with room for two lines, its
+**…** menu and an on/off switch. The line below the name says:
 
 - what starts it and its last run, such as **Weekdays at 9:00 AM · Ran 9:00
   AM** after a green dot (grey for a skipped or stopped run), or **Not run
@@ -1498,39 +1496,34 @@ decides in deployed environments), **Templates** above the routines shows the
 catalog's first four available template cards (icon, name, one line and its
 trigger → first step, such as **New email → Label with AI**) with **All
 templates** at the right, which opens New routine's start screen. A card opens
-New routine already filled in from that template. The strip hides while
-searching and on **On**; on phones the cards scroll sideways. With
-`enable-routine-suggestions` on (not on touch devices), suggestions take the
-strip's place: **Suggested for you** (**Start with one of these** for someone
-with no routines) above the routines on **All** shows one row of Discover's
-cards, as many as fit, and after them a narrow **N more · In Discover**
-column, which opens a third tab, **Discover**. Discover
-replaces the list with every suggestion (AI's first, then Macro's) followed by
-the templates no suggestion already offers, as many cards to a row as fit, with
-**All** and one tab per area that has any (`Suggestion area`) and the hint
-**picked for you, then Macro's templates**. Discover's and the sidebar
-dialog's cards are 25rem wide (narrower only in a pane too small for one) and
-as tall as the tallest card in their row. The list's search narrows Discover
-too. Discover's tab carries a violet dot while it has AI picks this browser
-hasn't shown there; opening or leaving it marks them seen. The cards behave as
-in [setup cards](setup-cards.md#suggested-routines).
+New routine already filled in from that template. The desktop strip hides
+while searching. With `enable-routine-suggestions` on, suggestions take the
+desktop strip's place: **Suggested for you** (**Start with one of these** for someone
+with no routines) above the routines on **All** previews up to three
+suggestions. Each card has a short description and a labeled action.
+**Turn on** saves a ready-to-run suggestion and **Edit** opens its settings.
+**Use template** and **Review draft** open the editor before saving.
+**Browse Discover** opens **Discover**. Discover uses the same
+centered column and compact cards as **All**, with up to three cards per row.
+It shows every suggestion (AI's first, then Macro's), then the templates no
+suggestion already offers. **All** and the area tabs (`Suggestion area`) filter
+the library alongside the list's search. On desktop, Discover's tab carries a
+violet dot while it has AI picks this browser hasn't shown there. Opening or leaving it
+marks them seen. The [sidebar dialog cards](setup-cards.md#suggested-routines)
+show more details and support edits inside the cards.
 
-Touch devices keep the table. Its columns are **Name**, **Trigger**,
-**Steps** and **Last run**. Rows are grouped under **When something happens**
-and **On a schedule**, each a band like the tasks list's group headers, with a
-count. Each row has an icon for its trigger's kind, the name with its
-description below it when it has one, **Trigger** (its triggers in a line,
-such as **New email received** or **Weekdays at 9:00 AM**, with an AI check
-after " · "), **Steps** (an **AI picks** chip and the options for a choice, an
-**Ask AI** chip and the gist of the instructions for an agent, otherwise the
-actions, such as **Create task · Set priority**), **Last run**, and at the end
-an on/off switch (pause or resume without opening it; turned-off rows are
-dimmed). Last run is a dot (green for a run that acted, red for a failure,
-grey for a skipped run or one that changed nothing), the time (today) or day,
-and what it did or why it failed or was skipped (**Skipped: condition not
-met**), or **Not run yet**. Last run comes with the list. Tap a row to open it.
-Below 760px wide (a phone, or the Settings sheet) rows drop Trigger and Steps,
-and Last run shows only the dot and time.
+On touch devices, **All** and **Discover** use the same pill row as Inbox.
+**All** shows the saved cards in one column, grouped under **When something
+happens** and **On a schedule**. Tap a card to open it or use its switch to
+turn it on or off. **Discover** holds the template library and suggestions.
+It is available when starter templates or routine suggestions are enabled.
+
+Tap **Search routines** to replace the pills with a focused search field.
+It filters the current tab as you type. **Cancel** clears the query.
+Android Back or Escape returns to the pills and keeps the query for the next
+search. Opening a routine and going back restores the search results.
+In a draft, the floating **New** button hides so **Create routine** is
+available at the bottom.
 
 Right-clicking a row (a long press on a tablet) opens its menu, and the row
 stays highlighted while it is open: **Open in new split** (disabled without
@@ -1561,8 +1554,8 @@ The prompt's `@` menu also lists agents. Mentioning one only names it for the
 routine: it doesn't start the agent or notify anyone.
 
 **Create → Routine** (U), **New** in the list and **Create routine** open **New
-routine** in the same popover host as task and project creation. It never edits
-a routine itself: a **Describe your routine** box with **Draft it** (AI fills in
+routine** in the same popover host as task and project creation. The desktop
+popover offers a **Describe your routine** box with **Draft it** (AI fills in
 the name, triggers and steps from a sentence such as "When an invoice arrives,
 label it Finance and make a task to pay it", finding the labels, tags,
 channels, folders, people and agents it names with the user's access; one it
@@ -1571,18 +1564,18 @@ anything it had to create for the routine, such as a new database, is listed
 on the review; an **Ask AI** step it writes requires the connected apps it
 uses, and an app it needs that the user hasn't connected is listed under
 **Connections** as not connected, with **Connect**), **Templates** (with
-`enable-routine-starter-templates` on; the scheduler's routine catalog,
-`GET /scheduled-actions/catalog`, in its order: **Sort my inbox**, **Triage new
-tasks**, **Morning brief**, **Share updates** only where AI decisions are
-enabled, for its trigger condition, then **Chase stuck tasks**, **Tag new
-email**, **Tag new documents**, **Tasks from my calls**, **Weekly pipeline
-review**, **Catch up on mentions**, **Sum up new pull requests** and **Weekly
-agent digest**; each shows its icon, what it does and its trigger → first
-step. Routines with code start with it when the scheduler can save code, otherwise with an Ask AI step; schedules are
-in the browser's zone), and
-**Start fresh** beside the
-close button. Each choice closes it and opens the new routine's page at
-`/app/routines/new`, as do the list's template cards directly. That page is
+`enable-routine-starter-templates` on) shows the first four available
+templates as compact cards. **Browse Discover** opens the full library where
+Discover is available. Elsewhere, **Show all templates** expands the preview.
+**Use template** opens the editor with the template's
+steps and schedule. **Start fresh** opens a blank editor.
+
+On touch devices, the floating **Routine** button and the header's **Create
+routine** button open the same AI creation sheet. Describe what should happen
+and when, then choose **Draft it**. Templates are in **Discover**.
+
+Drafting, choosing a template, or setting it up manually opens the new
+routine's page at `/app/routines/new`, as do the list's template cards directly. That page is
 laid out like a saved routine's (**Routines → New routine**, no tabs): an
 editable name and description (a drafted routine starts with the
 sentence it came from, a template with its description), **Enabled**, then
@@ -1600,7 +1593,7 @@ whose only step is **Ask AI** saves in the original single-agent form.
 step. There are two kinds. **Code** steps run TypeScript against Macro's SDK;
 AI writes them (**Draft it**, the starter templates, or a conversation about
 the routine), and they run with the owner's access. Each shows the sentence
-of what it does, with its values to change; its code is in the step's ⋯ menu. Code, type-check problems, code changes, a paused routine's reason and proposed update, a run's step output and a failed run's errors can be selected and copied (`bunx playwright test --config src/features/routines/browser-test/playwright.config.ts` from `apps/web` checks each). **Ask AI** hands the run to a model or agent with instructions; it sees
+of what it does, with its values to change; its code is in the step's ⋯ menu. Code, type-check problems, code changes, a paused routine's reason and proposed update, a run's step output and a failed run's errors can be selected and copied. **Ask AI** hands the run to a model or agent with instructions; it sees
 the triggering event and what earlier steps returned, a routine has one, and
 its required apps go to it. The tray under the last step card (like the tray
 under Home's composer) holds **Then… say what should happen next**, where AI
@@ -1692,7 +1685,7 @@ on GitHub triggers, which have no Macro item.
 
 Presets and **Any GitHub event** only receive events selected on the installed
 GitHub App. Account linking alone does not enable delivery. The
-[registration guide](../../crates/github/README.md) lists the reviewed
+[registration guide](../../crates/integrations/github/README.md) lists the reviewed
 subscriptions and manual permission approval steps; changing its checked-in
 specification does not change the live app. After adding subscriptions, verify
 a controlled repository's delivery and matching routine history. Wildcard
@@ -1934,7 +1927,7 @@ and Cmd+K again (`CommandState.dismiss`) keep what was typed, with the
 composer's draft (Search for included); the next opening on All shows it again
 with its text selected (decided as it opens, `beginOpening`), so typing
 replaces it, and a composer draft typed over starts afresh instead of keeping
-its type and fields (`typesOverKeptText`). Choosing a row or finishing in the
+its type and fields (`restoringDraft`). Choosing a row or finishing in the
 composer (`close`) uses it up, as does closing while the composer sends; a
 category shortcut, entity actions and a command scope open without it and
 leave it for later. Enter and Shift+Enter
@@ -1962,8 +1955,9 @@ Before the composer opens, Shift+Enter opens the selected result in a new split
 Shift+Enter insert a newline and Cmd/Ctrl+Enter performs the displayed
 action; Tab moves through form controls. Escape closes the menu (or first leaves
 active inline search navigation). Successful actions close the menu and open their
-result when available; errors keep the form available for correction. Command K
-drafts last for the open menu only; closing or reloading discards an unsent draft.
+result when available; errors keep the form available for correction.
+Dismissing Command K keeps an unsent draft for its next opening on All;
+reloading discards it.
 
 In `Change theme`, Up/Down previews the highlighted palette across the open app,
 including channels and spreadsheets. Moving between rows preserves the original
@@ -2022,8 +2016,6 @@ history only orders people within those name tiers. Phones choose their two pinn
 people after this ranking. To verify, search for a person's first name when that
 person has no interaction history and other recently contacted participants match
 only scattered letters: the named person must lead and be selected by Enter or tap.
-The controlled composer regression is `people-ranking.browser.e2e.ts` in
-`apps/web/src/features/channel/Input/browser-test/`.
 People rows follow the assignee menus' rule (`@core/user/people-before-agents`)
 with Macro lifted to the top: browsing lists Macro, then you, then other people,
 then the other agents. While searching, Macro stays first while its name starts
@@ -2097,12 +2089,10 @@ them. Verify with a team member and
 outside contacts sharing a first name, a one-letter query, the empty **All**
 list, a full name a teammate and an outside contact share, and an outside email.
 
-Duplicate-row verification: [desktop](media/command/deduplicated-person-desktop.png)
-and [phone](media/command/deduplicated-person-mobile.png) use the real command and
-mobile search views in the backend-free universal-input fixture, with a synthetic
-person and a DM available only to typed searches. All/People each show one row;
-Enter and tap select that DM through recording-only navigation adapters. These
-captures verify result composition, not a live account's cache or backend.
+The [desktop](media/command/deduplicated-person-desktop.png) and
+[phone](media/command/deduplicated-person-mobile.png) captures show a sample
+person whose DM appears only in typed searches. All and People each show one
+row. Enter or tap selects that DM.
 
 Browser examples: [desktop](media/command/teammate-desktop.png) and
 [mobile](media/command/teammate-mobile.png), using a known-user fixture with no DM
@@ -2212,7 +2202,8 @@ restart rules still apply.
   navigation keys and `g` sequences included); `?` again closes it. Only the
   key opens it: the command menu does not list it, since run from there it
   would describe the menu. A view's `g` letters are listed under that view.
-- `c` then `d`/`t`/`e`/`m`/`a` — create doc / task / email / channel / AI chat.
+- `c` then `d`/`t`/`e`/`g`/`a` — create doc / task / email / channel / agent,
+  with the create menu's search mode off (with it on, the letter types into the search).
   Single-letter shortcuts only work when no editor has focus; press `Escape` first.
 - `/` — search everything, from every view including Email. `j`/`k` — move in
   lists. `e` — mark done.
@@ -2226,11 +2217,10 @@ restart rules still apply.
   only; other entity types keep Delete/Backspace and do not answer `#`.
 - `g` then a letter goes to a view, the same from every view (no view takes
   over an app-wide letter) and never while an editor or input has focus:
-  `h` Home (`i` too unless Notifications is on the rail), `a` Agents, `e` Email
-  on Signal, `s` Email on Sent, `f` Files, `d` Documents, `t` Tasks, `r`
-  Calendar, `c` Channels, `o` Customers, and with their flags `i`
-  Notifications, `n` Recent, `y` Activity, `l` Calls, `v` Reviews, `x`
-  External. A view may add letters the app doesn't use (`g g` jumps to the top
+  `h` Home, `i` Notifications, `a` Agents, `e` Email on Signal, `s` Email on
+  Sent, `f` Files, `d` Documents, `t` Tasks, `r` Calendar, `c` Channels, `o`
+  Customers, and with their flags `n` Recent, `y` Activity, `l` Calls, `v`
+  Reviews, `x` External. A view may add letters the app doesn't use (`g g` jumps to the top
   of a list).
 - In Email and Tasks search, `Escape` returns focus to the list and keeps the query.
   Use the search field's clear button to clear it.
@@ -2396,10 +2386,7 @@ item shows a compact name chip; multiple items show two chips and
 Selected-item chips in action dialogs show the live item preview, and the
 shared selection badge with the item's name while it loads; action command
 menus use the badge. Chips cap each name at 192px and reveal truncated names
-on hover. Overflow counts remain on one line. The backend-free regression for
-a Delete confirmation whose previews are still loading is
-`bunx playwright test --config src/features/entity/browser-test/playwright.config.ts delete-dialog`
-(from `apps/web`).
+on hover. Overflow counts remain on one line.
 
 Bulk Rename uses bubble tabs for Prepend, Append, Replace, and Total. It starts
 with the first item’s name and shows one before/after example. Replace

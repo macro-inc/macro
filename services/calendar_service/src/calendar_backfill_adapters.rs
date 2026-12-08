@@ -1,7 +1,7 @@
 //! Process-level adapters backing the calendar application services.
 
-use calendar_events::domain::ports::CalendarProviderError;
-use calendar_events::outbound::google::GoogleRequestGate;
+use calendar_events_core::ports::CalendarProviderError;
+use calendar_events_outbound::google::GoogleRequestGate;
 use uuid::Uuid;
 
 use crate::calendar_ratelimit::CalendarRateLimiter;

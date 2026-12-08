@@ -1,7 +1,7 @@
-// What a list longer than a page shows at its end: the Load More row, which
-// says Loading... and is busy while the next page is on its way, and offers
-// Load More again once that page failed; and what Next item says on the last
-// thread of a page whose next page fails.
+// What a list longer than a page shows at its end: the Load More row, whose
+// button is busy and cannot be pressed while the next page is on its way and
+// can be pressed again once that page failed; and what Next item says on the
+// last thread of a page whose next page fails.
 
 import { loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
@@ -39,10 +39,10 @@ test.describe('the end of a long list of a Gmail inbox', () => {
   test.use({ provider: 'GMAIL' });
   test.beforeEach(({ page }) => loadAppSteadily(page));
 
-  // When this fails, the row at the end of a list longer than a page does
-  // not say Loading... (or is not busy, or can be pressed again) while the
+  // When this fails, the row at the end of a list longer than a page is
+  // not busy (or its Load More can be pressed again) while the
   // next page is on its way, or offers no Load More once that page failed.
-  test('Load More says Loading... while the next page loads, and Load More once it failed', async ({
+  test('Load More is busy while the next page loads, and offered again once it failed', async ({
     page,
     mailbox,
   }) => {
@@ -59,7 +59,7 @@ test.describe('the end of a long list of a Gmail inbox', () => {
       .toBe(LONG_LIST);
     const list = page.getByRole('grid', { name: 'Email' });
     const more = list.getByRole('row').filter({
-      has: page.getByRole('button', { name: /^(Load More|Loading\.\.\.)$/ }),
+      has: page.getByRole('button', { name: 'Load More', exact: true }),
     });
     const button = more.getByRole('button');
 
@@ -70,8 +70,8 @@ test.describe('the end of a long list of a Gmail inbox', () => {
     );
     // The cursor near the end of the list asks for the next page.
     await page.keyboard.press('End');
-    await expect.poll(() => nextPage.count()).toBeGreaterThan(0);
-    await expect(button).toHaveText('Loading...');
+    await nextPage.arrived;
+    await expect(button).toHaveAttribute('aria-busy', 'true');
     await expect(button).toBeDisabled();
     await expect(more.getByRole('gridcell')).toHaveAttribute(
       'aria-busy',
@@ -79,7 +79,7 @@ test.describe('the end of a long list of a Gmail inbox', () => {
     );
     saw('STL-024');
     await nextPage.fail();
-    await expect(button).toHaveText('Load More');
+    await expect(button).not.toHaveAttribute('aria-busy');
     await expect(button).toBeEnabled();
     await expect(more.getByRole('gridcell')).toHaveAttribute(
       'aria-busy',

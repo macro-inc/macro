@@ -33,7 +33,7 @@ pub const DOCKER_IMAGE: &str = "macro-box:latest";
 /// agent teammates' computers run.
 pub const DOCKER_AGENT_IMAGE: &str = "macro-box-agent:latest";
 pub const DOCKER_HOST_NAME: &str = "local-docker";
-/// Label `hosted_runtimes::outbound::docker_fleet` puts on every computer.
+/// Label `hosted_runtimes_outbound::docker_fleet` puts on every computer.
 pub const COMPUTER_ID_LABEL: &str = "macro.computer_id";
 
 /// The `OVERRIDE_*` service URLs macrod's enrollment needs.
@@ -140,8 +140,14 @@ impl Computers {
         let overrides = MACROD_SERVICES
             .iter()
             .map(|name| {
+                let gateway = format!("http://proxy:{}", self.instance.port(Port::ComputerGateway));
                 let url = if *name == "OVERRIDE_API_GATEWAY_URL" {
-                    format!("http://proxy:{}", self.instance.port(Port::ComputerGateway))
+                    gateway
+                } else if *name == "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL" {
+                    // Through the gateway, as hosted: its `/dss` routes send the
+                    // live event streams (macrod's trigger stream) to
+                    // event_stream_service and the rest to the storage service.
+                    format!("{gateway}/dss")
                 } else {
                     in_network(env, name)?
                 };

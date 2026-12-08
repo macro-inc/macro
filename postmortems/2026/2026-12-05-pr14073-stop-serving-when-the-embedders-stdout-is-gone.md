@@ -6,9 +6,9 @@ area: "macrod"
 crates:
   - "coding_agent_worker"
 paths:
-  - "crates/coding_agent_worker/src/main.rs"
-  - "crates/coding_agent_worker/src/service.rs"
-  - "crates/coding_agent_worker/src/service/test.rs"
+  - "crates/ai/teammates/macrod/src/main.rs"
+  - "crates/ai/teammates/macrod/src/service.rs"
+  - "crates/ai/teammates/macrod/src/service/test.rs"
   - "postmortems/2026/2026-12-05-pr14073-stop-serving-when-the-embedders-stdout-is-gone.md"
 severity: user-facing
 source: written

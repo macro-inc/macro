@@ -1,4 +1,6 @@
 //! Classify a thread whenever mail arrives in it or its owner sends a reply.
+//! A send also makes due the Focus checks of threads from the people written
+//! to, queued as its own work so nothing that comes after it replaces it.
 //!
 //! Every email event on the platform passes through here, so the consumer
 //! hands each thread to the Focus service, which drops inboxes whose owner is
@@ -12,7 +14,10 @@
 //! when a worker dies or a rebalance moves its partitions, the next reader
 //! replays at most the last second of events, and one in flight then is lost
 //! like any failed classification. The backfill and the sweep that run when
-//! the worker starts pick those up, newest first.
+//! the worker starts pick those up, newest first. A recheck runs to its end
+//! even then, on a task a stopping worker waits for, since nothing else makes
+//! its checks due before they expire; only a worker that dies mid-recheck
+//! loses one.
 //!
 //! A consumer that has held no partition for [`UNASSIGNED_LIMIT`] stops the
 //! worker, which then restarts with a new client. librdkafka revokes every
@@ -23,24 +28,25 @@
 use std::{future::Future, pin::pin, sync::Arc, time::Duration};
 
 use chrono::Utc;
-use email::domain::{
-    events::{EmailMacroEvent, EmailTopicEvent},
-    focus::{
-        ClassifyOutcome, DueDateExtractor, FocusClassifier, FocusEnrollment, FocusNotifier,
-        FocusService, FocusStore, ProfileSource,
-    },
-};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, Prefetch};
-use macro_event_broker::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
+use macro_event_broker_core::{
+    MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use macro_user_id::user_id::MacroUserIdStr;
 use rdkafka::{Message as _, Offset, TopicPartitionList, consumer::CommitMode};
 use rootcause::Report;
 use tokio::time::MissedTickBehavior;
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::{Instrument as _, field::Empty};
 use uuid::Uuid;
+use {
+    email_core::events::EmailMacroEvent, email_core::events::EmailTopicEvent,
+    email_core::focus::ClassifyOutcome, email_core::focus::DueDateExtractor,
+    email_core::focus::FocusClassifier, email_core::focus::FocusEnrollment,
+    email_core::focus::FocusNotifier, email_core::focus::FocusService,
+    email_core::focus::FocusStore, email_core::focus::ProfileSource,
+};
 
 use self::classifications::Classifications;
 use crate::metrics::{FocusMetrics, Metric};
@@ -50,7 +56,7 @@ mod classifications;
 #[cfg(test)]
 mod test;
 
-macro_event_broker::declare_topics!(FocusEvent: EmailMacroEvent);
+macro_event_broker_core::declare_topics!(FocusEvent: EmailMacroEvent);
 
 type FocusConsumer =
     MacroEventConsumerService<FocusEvent, KafkaConsumerAdapter<EmailFocusGroup, FocusEvent>>;
@@ -80,6 +86,42 @@ fn thread_to_classify(event: &EmailTopicEvent) -> Option<Uuid> {
         EmailTopicEvent::MessageSent(message) => Some(message.thread_id),
         _ => None,
     }
+}
+
+/// The owner's send: threads from the people written to can now be from a
+/// recent contact, so their checks are made due.
+#[derive(Debug, PartialEq, Eq)]
+struct Recheck {
+    /// The sent message. It keys the recheck in the queue, so a later event
+    /// for the same thread never takes its place.
+    message_id: Uuid,
+    thread_id: Uuid,
+    link_id: Uuid,
+    recipients: Vec<String>,
+}
+
+/// The recheck an event asks for, if any.
+fn recheck_for(event: &EmailTopicEvent) -> Option<Recheck> {
+    match event {
+        EmailTopicEvent::MessageSent(message) => Some(Recheck {
+            message_id: message.message_id,
+            thread_id: message.thread_id,
+            link_id: message.link_id,
+            recipients: message
+                .to_emails
+                .iter()
+                .chain(&message.cc_emails)
+                .cloned()
+                .collect(),
+        }),
+        _ => None,
+    }
+}
+
+/// What one queued unit of work does.
+enum FocusWork {
+    Classify(Uuid),
+    Recheck(Recheck),
 }
 
 /// The owner of the inbox an incoming message reached, for a draft written
@@ -272,11 +314,41 @@ async fn classify<S, P, C, N, D, E>(
     }
 }
 
-/// The work for one event: waiting for a slot, then classifying, in the event's
-/// trace. Nothing happens until it runs.
+/// The owner wrote to `recipients`: make due the checks of their threads.
+async fn recheck<S, P, C, N, D, E>(
+    service: &FocusService<S, P, C, N, D, E>,
+    Recheck {
+        thread_id,
+        link_id,
+        recipients,
+        ..
+    }: Recheck,
+) where
+    S: FocusStore,
+    P: ProfileSource,
+    C: FocusClassifier,
+    N: FocusNotifier,
+    D: DueDateExtractor,
+    E: FocusEnrollment,
+{
+    // A failure leaves those threads to their checks' expiry.
+    let _ = service
+        .owner_wrote(thread_id, link_id, &recipients)
+        .await
+        .inspect_err(|error| tracing::warn!(error = ?error, "focus recheck failed"));
+}
+
+/// The work for one event: waiting for a slot, then classifying or
+/// rechecking, in the event's trace. Nothing happens until it runs. A
+/// recheck runs on a task of `rechecks`, so dropping the work doesn't end it.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one event's work and what it runs on"
+)]
 fn classification<S, P, C, N, D, E>(
     service: Arc<FocusService<S, P, C, N, D, E>>,
-    thread_id: Uuid,
+    work: FocusWork,
+    rechecks: TaskTracker,
     owner: Option<MacroUserIdStr<'static>>,
     ahead: AheadDrafts,
     published_at_ms: Option<i64>,
@@ -294,26 +366,48 @@ where
     let queued = tracing::info_span!(
         parent: &event_span,
         "email_focus.queue",
-        %thread_id,
+        thread_id = Empty,
+        link_id = Empty,
         event_age_ms = event_age_ms(published_at_ms),
     );
+    match &work {
+        FocusWork::Classify(thread_id) => {
+            queued.record("thread_id", tracing::field::display(thread_id))
+        }
+        FocusWork::Recheck(recheck) => {
+            queued.record("link_id", tracing::field::display(recheck.link_id))
+        }
+    };
     async move {
         drop(queued);
-        classify(
-            &service,
-            thread_id,
-            owner,
-            &ahead,
-            published_at_ms,
-            &metrics,
-        )
-        .await;
+        match work {
+            FocusWork::Classify(thread_id) => {
+                classify(
+                    &service,
+                    thread_id,
+                    owner,
+                    &ahead,
+                    published_at_ms,
+                    &metrics,
+                )
+                .await;
+            }
+            // Holds its slot until done, so rechecks stay bounded too.
+            FocusWork::Recheck(work) => {
+                let _ = rechecks
+                    .spawn(async move { recheck(&service, work).await }.in_current_span())
+                    .await
+                    .inspect_err(
+                        |error| tracing::error!(error = ?error, "focus recheck task failed"),
+                    );
+            }
+        }
     }
     .instrument(event_span)
 }
 
 /// Consume `macro.email` under the `email-focus` group until `shutdown`, which
-/// drops the classifications in flight. Receive and commit failures are logged
+/// drops the classifications in flight and waits for the rechecks. Receive and commit failures are logged
 /// and skipped, as in the activity consumer: a restart would only re-run the
 /// startup sweep. Fails once the consumer has held no partition for
 /// [`UNASSIGNED_LIMIT`], so the worker restarts.
@@ -342,6 +436,7 @@ where
         "email focus consumer listening"
     );
     let mut classifications = Classifications::new(MAX_CONCURRENT_CLASSIFICATIONS);
+    let rechecks = TaskTracker::new();
     let mut commits = tokio::time::interval(COMMIT_INTERVAL);
     commits.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut uncommitted = false;
@@ -375,25 +470,47 @@ where
                 }
             };
             uncommitted = true;
-            let span = kafka_util::consumer_span(message.inner(), EmailFocusGroup::GROUP_NAME);
-            let (thread_id, owner) = match message.decode_payload() {
+            let span = kafka_util::consumer_span(&**message.inner(), EmailFocusGroup::GROUP_NAME);
+            let (thread_id, owner, wrote) = match message.decode_payload() {
                 Ok(FocusEvent::EmailMacroEvent(event)) => {
                     let event = &event.event().event;
-                    (thread_to_classify(event), owner_of_incoming(event))
+                    (
+                        thread_to_classify(event),
+                        owner_of_incoming(event),
+                        recheck_for(event),
+                    )
                 }
                 Err(_) => {
                     // Decode errors can echo payload text; log only that it happened.
                     tracing::warn!(parent: &span, "undecodable email event skipped");
-                    (None, None)
+                    (None, None, None)
                 }
             };
+            let published_at_ms = message.inner().timestamp().to_millis();
+            // Queued on its own, keyed by the sent message, so it never waits
+            // in a thread's place where a later event would replace it.
+            if let Some(wrote) = wrote {
+                classifications.submit(
+                    wrote.message_id,
+                    classification(
+                        Arc::clone(&service),
+                        FocusWork::Recheck(wrote),
+                        rechecks.clone(),
+                        None,
+                        ahead.clone(),
+                        published_at_ms,
+                        metrics.clone(),
+                        span.clone(),
+                    ),
+                );
+            }
             if let Some(thread_id) = thread_id {
-                let published_at_ms = message.inner().timestamp().to_millis();
                 classifications.submit(
                     thread_id,
                     classification(
                         Arc::clone(&service),
-                        thread_id,
+                        FocusWork::Classify(thread_id),
+                        rechecks.clone(),
                         owner,
                         ahead.clone(),
                         published_at_ms,
@@ -408,6 +525,8 @@ where
         commit_read(&consumer);
     }
     classifications.shutdown().await;
+    rechecks.close();
+    rechecks.wait().await;
     let Some(unassigned_for) = unassigned_for else {
         return Ok(());
     };

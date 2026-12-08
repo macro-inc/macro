@@ -2,7 +2,6 @@ import { ConnectedAppIcon } from '@core/connectors/ConnectedAppIcon';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { fireAndForget } from '@core/util/fireAndForget';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import {
   appConnectorKey,
@@ -11,6 +10,7 @@ import {
 } from '@queries/connectors';
 import type { AgentMcpServer } from '@service-storage/generated/schemas/agentMcpServer';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type Accessor, createMemo, For, Show } from 'solid-js';
 import {
   addMcpServer,
@@ -97,9 +97,7 @@ export function ConnectorAppPicker(props: {
             <Show
               when={catalog.query.isFetching && catalog.entries().length === 0}
             >
-              <div class="px-4 py-4 text-center text-sm text-ink-muted">
-                Loading connectors…
-              </div>
+              <Skeleton.List label="Loading connectors" count={5} />
             </Show>
             <Show
               when={
@@ -117,7 +115,7 @@ export function ConnectorAppPicker(props: {
                 <Button
                   variant="secondary"
                   size="sm"
-                  disabled={catalog.query.isFetchingNextPage}
+                  loading={catalog.query.isFetchingNextPage}
                   onClick={() =>
                     fireAndForget(
                       catalog.query.fetchNextPage(),
@@ -125,7 +123,7 @@ export function ConnectorAppPicker(props: {
                     )
                   }
                 >
-                  {catalog.query.isFetchingNextPage ? 'Loading…' : 'Load more'}
+                  Load more
                 </Button>
               </div>
             </Show>
@@ -223,7 +221,11 @@ function SelectedAppRow(props: {
       status={
         <Show
           when={props.connectionsReady()}
-          fallback={<SpinnerIcon class="size-3 animate-spin text-ink-muted" />}
+          fallback={
+            <Skeleton.Root label="Loading connection">
+              <Skeleton.Line size="xs" width={72} />
+            </Skeleton.Root>
+          }
         >
           <StatusDot
             state={state()}

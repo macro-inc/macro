@@ -2,34 +2,80 @@ import { TaskSidebarList } from '@app/features/calendar/components/tasks/TaskSid
 import { useCalendarTaskActions } from '@app/features/calendar/hooks/use-calendar-task-actions';
 import { useCalendarOpenTasks } from '@app/features/calendar/hooks/use-calendar-tasks';
 import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
+import { useSidebarTaskSearch } from '@app/features/calendar/hooks/use-sidebar-task-search';
+import { createSidebarTaskPreferences } from '@app/features/calendar/primitives/create-sidebar-task-preferences';
+import { createSidebarTasks } from '@app/features/calendar/primitives/create-sidebar-tasks';
 import { openPlanTime } from '@app/features/time-tracking/plan-time';
 import { TimeTrackingProvider } from '@app/features/time-tracking/time-tracking-provider';
 import { t } from '@app/lib/i18n';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import { useUserId } from '@core/context/user';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import { lazyNamed } from '@core/util/lazyNamed';
-import { createSignal, Show, Suspense } from 'solid-js';
+import { createSignal, type ParentProps, Show, Suspense } from 'solid-js';
 import { PlannedTasks, type PlannedTasksHandle } from './planned-tasks';
+import {
+  type SidebarTasks,
+  SidebarTasksContext,
+  useCalendarSidebarTasks,
+} from './sidebar-tasks-context';
 
 const TaskDragSource = lazyNamed(
   () => import('./task-drag-source'),
   'TaskDragSource'
 );
 
-/**
- * My open tasks, soonest due first. Both side panels list them; each gives the
- * list its own heading, which takes the keyboard when the last row leaves.
- * With `dragToPlan`, a row dragged onto the grid plans an hour of it there.
- */
+/** One membership and query owner for the header picker and its list. */
+export function CalendarSidebarTasksProvider(props: ParentProps) {
+  const userId = useUserId();
+  return (
+    <Show when={userId()} keyed>
+      {(viewer) => (
+        <UserSidebarTasksProvider userId={viewer}>
+          {props.children}
+        </UserSidebarTasksProvider>
+      )}
+    </Show>
+  );
+}
+
+function UserSidebarTasksProvider(props: ParentProps<{ userId: string }>) {
+  const preferences = createSidebarTaskPreferences(() => props.userId);
+  const sessionsEnabled = useCalendarSessionsFlag();
+  const [planning, setPlanning] = createSignal<PlannedTasksHandle>();
+  const state = createSidebarTasks(
+    preferences,
+    () => planning()?.ids() ?? [],
+    useCalendarOpenTasks
+  );
+  const value: SidebarTasks = {
+    ...state,
+    planning,
+    search: useSidebarTaskSearch,
+  };
+  return (
+    <SidebarTasksContext.Provider value={value}>
+      <Show when={sessionsEnabled()}>
+        <TimeTrackingProvider>
+          <PlannedTasks onHandle={setPlanning} />
+        </TimeTrackingProvider>
+      </Show>
+      {props.children}
+    </SidebarTasksContext.Provider>
+  );
+}
+
+/** The same dated and added task rows on desktop and in the phone menu. */
 export function CalendarTasksList(props: {
   heading: () => HTMLElement | undefined;
   dragToPlan?: boolean;
 }) {
-  const source = useCalendarOpenTasks();
+  const sidebar = useCalendarSidebarTasks();
+  const source = sidebar.source;
+  const planning = sidebar.planning;
   const actions = useCalendarTaskActions();
   const sessionsEnabled = useCalendarSessionsFlag();
-  const [planning, setPlanning] = createSignal<PlannedTasksHandle>();
   const [root, setRoot] = createSignal<HTMLDivElement>();
   const dragRoot = () =>
     props.dragToPlan && planning()?.canPlan ? root() : undefined;
@@ -61,14 +107,9 @@ export function CalendarTasksList(props: {
 
   return (
     <>
-      <Show when={sessionsEnabled()}>
-        <TimeTrackingProvider>
-          <PlannedTasks onHandle={setPlanning} />
-        </TimeTrackingProvider>
-      </Show>
       <Show when={dragRoot()} keyed>
         {(element) => (
-          <Suspense>
+          <Suspense fallback={null}>
             <TaskDragSource element={element} titleOf={titleOf} />
           </Suspense>
         )}
@@ -79,6 +120,13 @@ export function CalendarTasksList(props: {
         actions={actions}
         heading={props.heading}
         planned={(taskId) => planning()?.isPlanned(taskId) ?? false}
+        removable={(id) =>
+          sidebar.added().includes(id) &&
+          !source.tasks().find((task) => task.id === id)?.due &&
+          !planning()?.isPlanned(id)
+        }
+        onRemove={sidebar.remove}
+        emptyLabel={t('calendar.noSidebarTasks')}
       />
     </>
   );

@@ -1,6 +1,6 @@
 # Brain migrations
 
-A teammate's brain is its own git repository (`crates/agent_git`, seeded from
+A teammate's brain is its own git repository (`crates/ai/teammates/agent_git`, seeded from
 `packages/starter-agent`). The template only shapes new brains; existing ones
 keep whatever they were born with plus what the agent changed itself. A brain
 migration is a numbered change the teammate runtime suggests to its own
@@ -134,11 +134,15 @@ answered.
 
 ## CLI
 
-`brain-migrations` (`crates/agent_git`, `--features cli`, internal key, one
-environment), read only:
+Run the read-only commands through
+`teammates_admin --env <local|dev|prod> brain-migrations`. Pass
+`--internal-api-key-file <path>` to either verb with the selected
+environment's internal API key.
 
-- `status <agent>`: one teammate's answers.
-- `unanswered <NN> [--limit N]`: teammates that haven't answered.
+- `status <agent>` prints the migration number, status, decision time, decision maker and reason.
+- `unanswered <NN> [--limit N]` prints one ID per line for teammates who haven't answered.
+
+Pass `--json` for scripted output. See the [operator guide](../runbooks/teammates-admin.md#brain-migrations).
 
 There is no server-side request or remind: the runtime raises pending
 migrations itself.
@@ -161,7 +165,7 @@ migrations itself.
 
 - Each migration commit shows in the teammate's Activity with Revert, like a
   self-change; reverting is `git revert` of `commit` (when `reversible`).
-- The `brain-migrations` skill (`.agents/skills/`), and the first real
+- Guidance for brain migrations and the first real
   migration when a brain's layout next changes.
 
 ## Guardrails

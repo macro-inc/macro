@@ -1,11 +1,11 @@
-//! PostHog flags that switch Outlook sync behavior for the whole service,
+//! PostHog flags that switch email-service behavior for the whole service,
 //! each read about once a minute into a switch the domain reads.
 
 use crate::config::{Config, Environment};
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
-use feature_flags::{ServiceContext, ServiceFeatureFlags};
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
+use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags};
 
 #[cfg(test)]
 mod test;
@@ -19,7 +19,13 @@ pub const LIVE_IMPORT_PASS_FLAG: &str = "enable-outlook-import-live-pass";
 pub const NOTIFIED_MESSAGE_READS_FLAG: &str = "enable-outlook-notified-message-reads";
 
 /// The service identity every Outlook sync flag is evaluated for.
-const OUTLOOK_SYNC_CONTEXT: ServiceContext = ServiceContext::new("outlook-mailbox-sync");
+pub const OUTLOOK_SYNC_CONTEXT: ServiceContext = ServiceContext::new("outlook-mailbox-sync");
+
+/// Enables bounded subscription cleanup and durable recovery of stalled inbox removals.
+pub const REMOVAL_RECOVERY_FLAG: &str = "enable-email-link-removal-recovery";
+
+/// The service identity the inbox removal flag is evaluated for.
+pub const INBOX_LIFECYCLE_CONTEXT: ServiceContext = ServiceContext::new("email-inbox-lifecycle");
 
 /// PostHog's US ingestion origin, used when `POSTHOG_HOST` is unset.
 const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
@@ -56,31 +62,16 @@ pub fn posthog_client(
         .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))
 }
 
-/// One flag and the switch it sets. `name` reads as the subject of its log
-/// lines, such as "outlook import live pass switched".
-pub struct OutlookFlag<S> {
-    pub key: &'static str,
-    pub name: &'static str,
-    pub set: S,
-}
+/// A default-off service flag and the domain switch it controls.
+pub use feature_flags_core::polling::DefaultOffFlag as ServiceFlag;
 
 /// Sets the switch from its flag about once a minute. Without flags, or while
 /// a read fails, the switch is off, as the sync ran before the flag existed;
 /// a failing read warns once until one succeeds.
-pub async fn run<F, S>(flags: Option<F>, flag: OutlookFlag<S>, cancellation: CancellationToken)
+pub async fn run<F, S>(flags: Option<F>, flag: ServiceFlag<S>, cancellation: CancellationToken)
 where
     F: ServiceFeatureFlags,
     S: Fn(bool) -> bool + Send + Sync,
 {
-    feature_flags::polling::run(
-        flags,
-        feature_flags::polling::DefaultOffFlag {
-            key: flag.key,
-            name: flag.name,
-            context: OUTLOOK_SYNC_CONTEXT,
-            set: flag.set,
-        },
-        cancellation.cancelled_owned(),
-    )
-    .await;
+    feature_flags_core::polling::run(flags, flag, cancellation.cancelled_owned()).await;
 }

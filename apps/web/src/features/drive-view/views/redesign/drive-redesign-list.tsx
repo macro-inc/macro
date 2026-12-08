@@ -7,6 +7,7 @@ import {
 import { SoupEntityContextMenu } from '@app/features/soup';
 import { t } from '@app/lib/i18n';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { MenuItem } from '@core/component/ContextMenu';
 import { toast } from '@core/component/Toast/Toast';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -25,13 +26,13 @@ import {
 import ShareIcon from '@icon/share.svg';
 import StarFillIcon from '@icon/system/fill/star-fill.svg';
 import ArrowDownIcon from '@icon/system/regular/arrow-down.svg';
+import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CaretUpDownIcon from '@icon/system/regular/caret-up-down.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import UserIcon from '@icon/system/regular/user.svg';
@@ -51,6 +52,7 @@ import {
 } from 'solid-js';
 import {
   DriveContentSkeleton,
+  DriveLoadingMoreRows,
   DriveRedesignEmptyState,
 } from '../../components/redesign/drive-empty-state';
 import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
@@ -167,15 +169,7 @@ function InlineExpandedFolderChildren(props: {
       />
       <Show
         when={!childSource.isLoading() || childRows().length > 0}
-        fallback={
-          <div
-            class="flex h-9 items-center gap-2 text-xs text-ink-muted"
-            style={{ 'padding-left': `${indentPx() + 34}px` }}
-          >
-            <SpinnerIcon class="size-3 animate-spin" aria-hidden="true" />
-            <span>{t('drive.loadingMore')}</span>
-          </div>
-        }
+        fallback={<DriveLoadingMoreRows count={1} indent={indentPx() + 22} />}
       >
         <Show
           when={!childSource.error() || childRows().length > 0}
@@ -234,14 +228,7 @@ function InlineExpandedFolderChildren(props: {
             </Key>
           </Show>
           <Show when={childSource.isLoadingMore()}>
-            <div
-              role="status"
-              class="flex h-9 items-center gap-2 text-xs text-ink-muted"
-              style={{ 'padding-left': `${indentPx() + 34}px` }}
-            >
-              <SpinnerIcon class="size-3 animate-spin" aria-hidden="true" />
-              <span>{t('drive.loadingMore')}</span>
-            </div>
+            <DriveLoadingMoreRows indent={indentPx() + 22} />
           </Show>
           <Show when={childSource.hasMore() && !childSource.isLoadingMore()}>
             <div
@@ -316,6 +303,10 @@ function DriveListRowItem(props: {
   };
   const starred = () => host.isStarred(props.row.entity);
   const canMutate = () => host.canMutateEntity(props.row.entity);
+  const initiativeId = () =>
+    props.row.entity.type === 'project'
+      ? (props.row.entity.initiativeId ?? undefined)
+      : undefined;
   const kind = () => driveItemKind(props.row.entity);
   const ts = () =>
     entityTimestamp(props.row.entity, props.sort, props.isRecent);
@@ -611,6 +602,25 @@ function DriveListRowItem(props: {
                     : t('drive.openFullView')}
                 </span>
               </Dropdown.Item>
+              <Show
+                when={
+                  initiativeId() && host.openInProjects
+                    ? initiativeId()
+                    : undefined
+                }
+              >
+                {(initId) => (
+                  <Dropdown.Item
+                    onSelect={() => host.openInProjects?.(initId())}
+                  >
+                    <ArrowSquareOutIcon
+                      class="size-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>{t('drive.openInProjects')}</span>
+                  </Dropdown.Item>
+                )}
+              </Show>
               <Show when={canMutate()}>
                 <Dropdown.Item onSelect={startRename}>
                   <PencilIcon class="size-3.5 shrink-0" aria-hidden="true" />
@@ -629,29 +639,43 @@ function DriveListRowItem(props: {
                 <ShareIcon class="size-3.5 shrink-0" aria-hidden="true" />
                 <span>{t('drive.share')}</span>
               </Dropdown.Item>
-              <Dropdown.Item
-                onSelect={() =>
-                  fireAndForget(
-                    host.duplicateEntities([props.row.entity]),
-                    'drive-row-dup'
-                  )
-                }
-              >
-                <span>{t('drive.duplicate')}</span>
-              </Dropdown.Item>
+              <Show when={!initiativeId()}>
+                <Dropdown.Item
+                  onSelect={() =>
+                    fireAndForget(
+                      host.duplicateEntities([props.row.entity]),
+                      'drive-row-dup'
+                    )
+                  }
+                >
+                  <span>{t('drive.duplicate')}</span>
+                </Dropdown.Item>
+              </Show>
               <Show when={canMutate()}>
                 <Dropdown.Separator />
                 <Dropdown.Item
                   class="text-failure-ink"
-                  onSelect={() =>
+                  onSelect={() => {
+                    const initId = initiativeId();
+                    if (initId && host.deleteProject) {
+                      fireAndForget(
+                        host.deleteProject(initId, props.row.entity.name),
+                        'drive-row-delete-project'
+                      );
+                      return;
+                    }
                     fireAndForget(
                       host.trashEntitiesWithUndo([props.row.entity]),
                       'drive-row-trash'
-                    )
-                  }
+                    );
+                  }}
                 >
                   <TrashIcon class="size-3.5 shrink-0" aria-hidden="true" />
-                  <span>{t('drive.moveToTrash')}</span>
+                  <span>
+                    {initiativeId()
+                      ? t('drive.deleteProject')
+                      : t('drive.moveToTrash')}
+                  </span>
                 </Dropdown.Item>
               </Show>
             </Dropdown.Content>
@@ -683,7 +707,7 @@ function DriveListRowItem(props: {
 
 export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
   const { state, source, sidebar, actions } = useDriveView();
-  const { preferences, inlineEdit, host, shareProvenance, registerSelection } =
+  const { preferences, inlineEdit, host, registerSelection } =
     useDriveRedesign();
   const display = useDriveDisplayItems();
   const panel = useSplitPanelOrThrow();
@@ -996,6 +1020,35 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
       }
       viewContext={actionContext()}
       viewedProjectId={state.projectId()}
+      extraItems={(() => {
+        const entity = row().entity;
+        if (entity.type !== 'project' || !entity.initiativeId) return undefined;
+        const initId = entity.initiativeId;
+        return (
+          <>
+            <Show when={host.openInProjects}>
+              <MenuItem
+                text={t('drive.openInProjects')}
+                icon={ArrowSquareOutIcon}
+                onClick={() => host.openInProjects?.(initId)}
+              />
+            </Show>
+            <Show when={host.canMutateEntity(entity) && host.deleteProject}>
+              <MenuItem
+                text={t('drive.deleteProject')}
+                icon={TrashIcon}
+                class="text-failure-ink"
+                onClick={() =>
+                  fireAndForget(
+                    host.deleteProject!(initId, entity.name),
+                    'drive-list-context-delete-project'
+                  )
+                }
+              />
+            </Show>
+          </>
+        );
+      })()}
       onOpenChange={(open) => {
         if (!open) return;
         browse.focus(row().id);
@@ -1325,14 +1378,6 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                           : bucket === 'team_or_channel'
                             ? t('drive.sharedSectionTeamOrChannelTitle')
                             : t('drive.sharedSectionPendingTitle');
-                      const hint = () =>
-                        bucket === 'direct'
-                          ? t('drive.sharedSectionDirectHint')
-                          : bucket === 'team_or_channel'
-                            ? t('drive.sharedSectionTeamOrChannelHint')
-                            : shareProvenance?.isLoading()
-                              ? t('drive.sharedSectionPendingHint')
-                              : t('drive.sharedSectionOtherHint');
                       return (
                         <section
                           aria-label={title()}
@@ -1342,7 +1387,6 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                           <DriveGroupHeader
                             title={title()}
                             count={rows().length}
-                            hint={hint()}
                             icon={
                               bucket === 'direct' ? (
                                 <UserIcon class="size-3.5" aria-hidden="true" />
@@ -1389,16 +1433,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
               </Switch>
 
               <Show when={!display.pagesBySection() && source.isLoadingMore()}>
-                <div
-                  role="status"
-                  class="flex items-center justify-center gap-2 py-4 text-xs text-ink-muted"
-                >
-                  <SpinnerIcon
-                    class="size-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                  <span>{t('drive.loadingMore')}</span>
-                </div>
+                <DriveLoadingMoreRows />
               </Show>
               <Show
                 when={

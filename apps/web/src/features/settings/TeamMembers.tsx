@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { SearchBar } from '@app/components/view-shell/SearchBar';
 import { agentCreatorContent } from '@app/features/agent-creator/agent-creator-content';
 import { isUpgrade } from '@app/features/paywall/plans';
@@ -57,6 +56,7 @@ import {
 } from 'solid-js';
 import { AgentConnectionsDialog } from './components/agent-connections-dialog';
 import { AgentVoiceDialog } from './components/agent-voice-dialog';
+import { SettingsRowsSkeleton } from './components/settings-skeletons';
 import { TeamAgentRow } from './components/team-agent-row';
 import { TeamInviteRow } from './components/team-invite-row';
 import { TeamMemberRow } from './components/team-member-row';
@@ -609,7 +609,11 @@ export function TeamMembers(props: { team: TeamSummary }) {
             when={!teamQuery.isLoading}
             fallback={
               <SettingsCard>
-                <ListSkeleton.Bar class="m-4 h-16 rounded-xl" />
+                <SettingsRowsSkeleton
+                  label="Loading members"
+                  count={4}
+                  leading="avatar"
+                />
               </SettingsCard>
             }
           >

@@ -1,0 +1,122 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO agent_approval_requests(id,team_id,agent_user_id,channel_id,danger,purpose,screenshot_file_id,screenshot_width,screenshot_height,addressed_to,status,expires_at)\n            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'open',$11)\n            ON CONFLICT (agent_user_id,channel_id,danger,purpose) WHERE status='open' DO NOTHING\n            RETURNING id,team_id,agent_user_id,channel_id,danger,purpose,screenshot_file_id,screenshot_width,screenshot_height,addressed_to,status,answered_by,answered_at,created_at,expires_at,used_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "agent_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "channel_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "danger",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "purpose",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "screenshot_file_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "screenshot_width",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "screenshot_height",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 9,
+        "name": "addressed_to",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 10,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "answered_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "answered_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 15,
+        "name": "used_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Int4",
+        "TextArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "238bc1483cd231578415bc1622278b08bed0ba0e95bcd4646090c7f84869fed7"
+}

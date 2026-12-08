@@ -15,7 +15,10 @@ each time ([Rules](../../CLAUDE.md)).
   empty; any other swap (or zram with a writeback device) fails the agent's
   swap check and makes it forbid VMs swap altogether, so the host image must
   not bring its own swap file or partition.
-- **One durable disk** holding the ZFS pool `tank`. Everything lives under
+- **One durable disk** holding the ZFS pool `tank`, the whole disk as its vdev
+  with `autoexpand=on` so it grows online when the disk is resized
+  ([runbook](../runbooks/firecracker-computers.md#grow-a-hosts-storage-pool)).
+  Everything lives under
   `tank/firecracker` (lz4, ARC capped at 8 GiB): each golden is a dataset
   (`rootfs.ext4`, `mem`, `vmstate` and an empty `/home` of every size in the host limits),
   snapshotted once built and again when a size is added; each computer is a
@@ -53,7 +56,7 @@ a complete one without a tunnel; with one, it looks like this:
   imports = [ ./gcp.nix ./firecracker-host.nix ];      # gcp.nix on GCP only
   networking.hostName = "firecracker-dev-1";            # = the fleet's host name
   networking.hostId = "<8 hex digits>";                  # ZFS
-  disko.devices = { /* boot disk; zpool tank on /dev/disk/by-id/google-durable */ };
+  disko.devices = { /* boot disk; zpool tank on the durable disk, by its /dev/disk/by-id/nvme-eui.* link on metal */ };
   macro.firecrackerHost = {
     package = <flake>.packages.x86_64-linux.firecracker-host;
     listenAddress = "10.99.0.3";
@@ -67,7 +70,7 @@ a complete one without a tunnel; with one, it looks like this:
     datadog.apiKeyFile = "/var/lib/macro/datadog-api-key";
     # Host and per-computer metrics for the Grafana fleet dashboard.
     alloy = { enable = true; passwordFile = "/var/lib/macro/metrics-remote-write-password"; };
-    # ROOT_DISK_GIB in crates/hosted_runtimes/src/domain/image.rs.
+    # ROOT_DISK_GIB in crates/ai/teammates/hosted_runtimes/core/src/image.rs.
     storage.goldenRootDiskGib = 32;
     environment = "prod";
   };

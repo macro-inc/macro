@@ -1,0 +1,488 @@
+diff --git a/crates/calendar/calendar_events/Cargo.toml b/crates/calendar/calendar_events/Cargo.toml
+index 81f06d53ed6..a3ab62698b4 100644
+--- a/crates/calendar/calendar_events/Cargo.toml
++++ b/crates/calendar/calendar_events/Cargo.toml
+@@ -52,3 +52,13 @@ calendar_events_core = { workspace = true, default-features = false }
+ calendar_events_inbound = { workspace = true, default-features = false, optional = true }
+ calendar_events_outbound = { workspace = true, default-features = false, optional = true }
+ macro_event_broker = { workspace = true }
++
++[dev-dependencies]
++chrono = { workspace = true }
++reqwest = { workspace = true }
++serde_json = { workspace = true }
++uuid = { workspace = true }
++
++[package.metadata.cargo-shear]
++# Preserve the original facade dependency activation; the layer crates use the core crates.
++ignored = ["macro_event_broker"]
+diff --git a/crates/calendar/calendar_events/core/Cargo.toml b/crates/calendar/calendar_events/core/Cargo.toml
+index fcb5c86e00c..caafc69641f 100644
+--- a/crates/calendar/calendar_events/core/Cargo.toml
++++ b/crates/calendar/calendar_events/core/Cargo.toml
+@@ -5,6 +5,8 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
++# Exposes fixture helpers to the adapter crates' tests.
++test-utils = []
+ outlook = ["dep:tokio"]
+ ai_tools = ["dep:schemars", "dep:specta"]
+ dispatch = ["dep:tokio"]
+@@ -21,7 +23,7 @@ chrono = { workspace = true }
+ chrono-tz = { workspace = true }
+ email_utils = { workspace = true }
+ futures = { workspace = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ rootcause = { workspace = true }
+ schemars = { workspace = true, optional = true }
+diff --git a/crates/calendar/calendar_events/core/src/acting.rs b/crates/calendar/calendar_events/core/src/acting.rs
+index 9141137ad5e..1a38cce1212 100644
+--- a/crates/calendar/calendar_events/core/src/acting.rs
++++ b/crates/calendar/calendar_events/core/src/acting.rs
+@@ -61,7 +61,7 @@ impl ActorInboxes {
+     /// Returns `None` when the requester owns no connected inbox. RSVP
+     /// treats that as [`super::ports::CalendarMutationError::NotAttendee`].
+     /// Display leaves provider `is_self` flags untouched.
+-    pub(crate) fn from_owned(owned_inboxes: Vec<OwnedInbox>) -> Option<Self> {
++    pub fn from_owned(owned_inboxes: Vec<OwnedInbox>) -> Option<Self> {
+         let mut inboxes: Vec<OwnedInbox> = owned_inboxes
+             .into_iter()
+             .map(|inbox| OwnedInbox {
+@@ -81,8 +81,9 @@ impl ActorInboxes {
+     }
+ 
+     /// A single Google inbox for fixtures.
+-    #[cfg(test)]
+-    pub(crate) fn sole(email: impl Into<String>) -> Self {
++    #[cfg(any(test, feature = "test-utils"))]
++    #[doc(hidden)]
++    pub fn sole(email: impl Into<String>) -> Self {
+         Self {
+             inboxes: vec![OwnedInbox {
+                 link_id: Uuid::nil(),
+diff --git a/crates/calendar/calendar_events/core/src/events.rs b/crates/calendar/calendar_events/core/src/events.rs
+index 2e1ed5463f5..50fe429d818 100644
+--- a/crates/calendar/calendar_events/core/src/events.rs
++++ b/crates/calendar/calendar_events/core/src/events.rs
+@@ -1,6 +1,6 @@
+ //! Kafka event models for the `macro.calendar` topic.
+ 
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroCalendarTopic;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/calendar/calendar_events/core/src/mutations.rs b/crates/calendar/calendar_events/core/src/mutations.rs
+index ba6a6b92a7b..95bb71d6a0e 100644
+--- a/crates/calendar/calendar_events/core/src/mutations.rs
++++ b/crates/calendar/calendar_events/core/src/mutations.rs
+@@ -39,7 +39,7 @@ use super::{
+     },
+ };
+ use crate::events::{CalendarEventMetadata, CalendarMacroEvent, CalendarTopicEvent};
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ 
+ const EMPTY_PATCH: &str = "the patch changes nothing";
+ 
+diff --git a/crates/calendar/calendar_events/core/src/mutations/test.rs b/crates/calendar/calendar_events/core/src/mutations/test.rs
+index 138b9ba3906..5b51729998f 100644
+--- a/crates/calendar/calendar_events/core/src/mutations/test.rs
++++ b/crates/calendar/calendar_events/core/src/mutations/test.rs
+@@ -1063,16 +1063,16 @@ impl RecordingEventBroker {
+     }
+ }
+ 
+-impl macro_event_broker::MacroEventBroker for RecordingEventBroker {
+-    fn send_event<E: macro_event_broker::MacroEvent + ?Sized>(
++impl macro_event_broker_core::MacroEventBroker for RecordingEventBroker {
++    fn send_event<E: macro_event_broker_core::MacroEvent + ?Sized>(
+         &self,
+         event: &E,
+     ) -> Result<
+-        tokio::task::JoinHandle<Result<(), macro_event_broker::EventBrokerError>>,
+-        macro_event_broker::EventBrokerError,
++        tokio::task::JoinHandle<Result<(), macro_event_broker_core::EventBrokerError>>,
++        macro_event_broker_core::EventBrokerError,
+     > {
+         if self.fail {
+-            return Err(macro_event_broker::EventBrokerError::Publish(
++            return Err(macro_event_broker_core::EventBrokerError::Publish(
+                 "test failure".to_string(),
+             ));
+         }
+diff --git a/crates/calendar/calendar_events/core/src/outlook.rs b/crates/calendar/calendar_events/core/src/outlook.rs
+index 3becd3847fd..41b1eef31cb 100644
+--- a/crates/calendar/calendar_events/core/src/outlook.rs
++++ b/crates/calendar/calendar_events/core/src/outlook.rs
+@@ -306,14 +306,6 @@ pub trait OutlookCalendarRepository: CalendarRepository {
+         lease: &OutlookCalendarLease,
+         calendars: Vec<OutlookCalendar>,
+     ) -> impl Future<Output = Result<OutlookCalendarsChange, Report>> + Send;
+-    /// Whole-snapshot fixture helper; production uses staged checkpoints.
+-    #[cfg(test)]
+-    fn commit_outlook_calendar(
+-        &self,
+-        lease: &OutlookCalendarLease,
+-        observed: Option<Vec<String>>,
+-        cursor: Option<String>,
+-    ) -> impl Future<Output = Result<(), Report>> + Send;
+     /// Advance one exact leased step, preserving all pending work across
+     /// crashes, and report what the step completed.
+     fn checkpoint_outlook_calendar(
+@@ -778,7 +770,7 @@ pub struct CalendarProjectionRelay<R, B, N> {
+ }
+ impl<
+     R: CalendarProjectionOutbox,
+-    B: macro_event_broker::MacroEventBroker,
++    B: macro_event_broker_core::MacroEventBroker,
+     N: CalendarRefreshNotifier,
+ > CalendarProjectionRelay<R, B, N>
+ {
+diff --git a/crates/calendar/calendar_events/core/src/outlook/test.rs b/crates/calendar/calendar_events/core/src/outlook/test.rs
+index 77b7d799dc9..1a66122f735 100644
+--- a/crates/calendar/calendar_events/core/src/outlook/test.rs
++++ b/crates/calendar/calendar_events/core/src/outlook/test.rs
+@@ -103,18 +103,18 @@ struct Broker {
+     failing: Vec<Uuid>,
+ }
+ 
+-impl macro_event_broker::MacroEventBroker for Broker {
+-    fn send_event<E: macro_event_broker::MacroEvent + ?Sized>(
++impl macro_event_broker_core::MacroEventBroker for Broker {
++    fn send_event<E: macro_event_broker_core::MacroEvent + ?Sized>(
+         &self,
+         event: &E,
+     ) -> Result<
+-        tokio::task::JoinHandle<Result<(), macro_event_broker::EventBrokerError>>,
+-        macro_event_broker::EventBrokerError,
++        tokio::task::JoinHandle<Result<(), macro_event_broker_core::EventBrokerError>>,
++        macro_event_broker_core::EventBrokerError,
+     > {
+         let fails = self.failing.iter().any(|id| event.key() == id.to_string());
+         Ok(tokio::spawn(async move {
+             if fails {
+-                Err(macro_event_broker::EventBrokerError::MissingMessageKey)
++                Err(macro_event_broker_core::EventBrokerError::MissingMessageKey)
+             } else {
+                 Ok(())
+             }
+diff --git a/crates/calendar/calendar_events/core/src/ports.rs b/crates/calendar/calendar_events/core/src/ports.rs
+index c1572b7250e..989f2fbdf48 100644
+--- a/crates/calendar/calendar_events/core/src/ports.rs
++++ b/crates/calendar/calendar_events/core/src/ports.rs
+@@ -182,8 +182,9 @@ pub enum CalendarEventWrite {
+     /// authorized. Unfenced: Google acknowledged the write, so persisting
+     /// its response races sync only through the per-event advisory lock.
+     UserMutation(CalendarEventUpsert),
+-    /// Unfenced persistence used only by PostgreSQL adapter fixtures.
+-    #[cfg(test)]
++    /// Unfenced persistence used only by PostgreSQL adapter fixtures; no
++    /// production path constructs it.
++    #[doc(hidden)]
+     Fixture(CalendarEventUpsert),
+ }
+ 
+diff --git a/crates/calendar/calendar_events/core/src/service.rs b/crates/calendar/calendar_events/core/src/service.rs
+index 1a6c2d0fed8..435e13bf6a9 100644
+--- a/crates/calendar/calendar_events/core/src/service.rs
++++ b/crates/calendar/calendar_events/core/src/service.rs
+@@ -9,7 +9,7 @@ use rootcause::Report;
+ use uuid::Uuid;
+ 
+ use crate::events::{CalendarEventMetadata, CalendarMacroEvent, CalendarTopicEvent};
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ 
+ use super::{
+     ics::{
+diff --git a/crates/calendar/calendar_events/core/src/service/test.rs b/crates/calendar/calendar_events/core/src/service/test.rs
+index 18d8afd7fc8..da197d8dd11 100644
+--- a/crates/calendar/calendar_events/core/src/service/test.rs
++++ b/crates/calendar/calendar_events/core/src/service/test.rs
+@@ -17,7 +17,7 @@ use crate::{
+     },
+ };
+ use chrono::{Duration, TimeZone, Utc};
+-use macro_event_broker::NoopMacroEventBroker;
++use macro_event_broker_core::NoopMacroEventBroker;
+ use std::sync::{Arc, Mutex};
+ 
+ /// Stored Google calendars keyed by provider calendar id.
+@@ -1636,13 +1636,13 @@ struct RecordingEventBroker {
+     published: Arc<Mutex<Vec<(String, serde_json::Value)>>>,
+ }
+ 
+-impl macro_event_broker::MacroEventBroker for RecordingEventBroker {
+-    fn send_event<E: macro_event_broker::MacroEvent + ?Sized>(
++impl macro_event_broker_core::MacroEventBroker for RecordingEventBroker {
++    fn send_event<E: macro_event_broker_core::MacroEvent + ?Sized>(
+         &self,
+         event: &E,
+     ) -> Result<
+-        tokio::task::JoinHandle<Result<(), macro_event_broker::EventBrokerError>>,
+-        macro_event_broker::EventBrokerError,
++        tokio::task::JoinHandle<Result<(), macro_event_broker_core::EventBrokerError>>,
++        macro_event_broker_core::EventBrokerError,
+     > {
+         self.published.lock().unwrap().push((
+             event.key().to_string(),
+diff --git a/crates/calendar/calendar_events/outbound/Cargo.toml b/crates/calendar/calendar_events/outbound/Cargo.toml
+index d7a0d72c350..6360c65c7e4 100644
+--- a/crates/calendar/calendar_events/outbound/Cargo.toml
++++ b/crates/calendar/calendar_events/outbound/Cargo.toml
+@@ -29,7 +29,6 @@ postgres = ["dep:sqlx", "dep:tokio", "calendar_events_core/postgres"]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ aws-sdk-sqs = { workspace = true, optional = true }
+ calendar_events_core = { workspace = true, default-features = false }
+-calendar_events_inbound = { workspace = true, default-features = false }
+ chrono = { workspace = true }
+ connection_gateway_client = { workspace = true, optional = true }
+ entity_kind = { workspace = true, optional = true }
+@@ -50,6 +49,7 @@ urlencoding = { workspace = true, optional = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++calendar_events_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ axum = { workspace = true }
+ calendar_event_id = { workspace = true }
+ chrono-tz = { workspace = true }
+diff --git a/crates/calendar/calendar_events/outbound/src/calendar_service_mutations.rs b/crates/calendar/calendar_events/outbound/src/calendar_service_mutations.rs
+index c36ce4c5b46..2120304becf 100644
+--- a/crates/calendar/calendar_events/outbound/src/calendar_service_mutations.rs
++++ b/crates/calendar/calendar_events/outbound/src/calendar_service_mutations.rs
+@@ -9,12 +9,9 @@
+ //!
+ //! The base URL points at the calendar service's `/calendar` gateway prefix,
+ //! so the request paths here are exactly the routes
+-//! [`calendar_events_inbound::mutation_router::calendar_mutation_router`] serves
++//! `calendar_events_inbound::mutation_router::calendar_mutation_router` serves
+ //! (`/calendars`, `/events`, `/events/{id}`, `/events/{id}/rsvp`).
+ 
+-#[cfg(all(test, feature = "inbound"))]
+-mod test;
+-
+ use reqwest::StatusCode;
+ use serde::Deserialize;
+ use uuid::Uuid;
+@@ -126,7 +123,8 @@ async fn parse_event(response: reqwest::Response) -> Result<CalendarEvent, Calen
+ }
+ 
+ /// Body of a calendar color write; `null` clears it.
+-fn color_body(color: Option<&CalendarColor>) -> serde_json::Value {
++#[doc(hidden)]
++pub fn color_body(color: Option<&CalendarColor>) -> serde_json::Value {
+     serde_json::json!({ "color": color.map(CalendarColor::as_str) })
+ }
+ 
+@@ -144,7 +142,8 @@ struct MutationErrorWire {
+ }
+ 
+ /// Map an error response to the domain failure its code encodes.
+-fn error_from_response(status: StatusCode, body: Option<String>) -> CalendarMutationError {
++#[doc(hidden)]
++pub fn error_from_response(status: StatusCode, body: Option<String>) -> CalendarMutationError {
+     let parsed = body
+         .as_deref()
+         .and_then(|body| serde_json::from_str::<MutationErrorWire>(body).ok());
+@@ -198,7 +197,11 @@ fn fallback_error(status: StatusCode, message: String) -> CalendarMutationError
+ /// Map an error response of a create carrying a Macro call. The calendar
+ /// service reports a meeting it could not mint under its own code; every
+ /// other failure is the calendar write's.
+-fn macro_call_error_from_response(status: StatusCode, body: Option<String>) -> MacroCallEventError {
++#[doc(hidden)]
++pub fn macro_call_error_from_response(
++    status: StatusCode,
++    body: Option<String>,
++) -> MacroCallEventError {
+     let parsed = body
+         .as_deref()
+         .and_then(|body| serde_json::from_str::<MutationErrorWire>(body).ok());
+@@ -211,7 +214,8 @@ fn macro_call_error_from_response(status: StatusCode, body: Option<String>) -> M
+ }
+ 
+ /// Wire body for event creation, matching `CreateCalendarEventRequest`.
+-fn create_body(
++#[doc(hidden)]
++pub fn create_body(
+     email_link_id: Option<Uuid>,
+     calendar_id: Option<Uuid>,
+     draft: &CalendarEventDraft,
+@@ -238,7 +242,8 @@ fn create_body(
+ }
+ 
+ /// Wire body for an event patch, matching `UpdateCalendarEventRequest`.
+-fn update_body(
++#[doc(hidden)]
++pub fn update_body(
+     calendar_id: Option<Uuid>,
+     patch: &CalendarEventPatch,
+     scope: &CalendarUpdateScope,
+@@ -286,7 +291,8 @@ fn attendees_body(attendees: &[CalendarAttendeeInput]) -> Vec<serde_json::Value>
+ }
+ 
+ /// Wire query for a deletion scope, matching `DeleteCalendarEventQuery`.
+-fn delete_query(
++#[doc(hidden)]
++pub fn delete_query(
+     calendar_id: Option<Uuid>,
+     scope: &CalendarDeletionScope,
+ ) -> Vec<(&'static str, String)> {
+@@ -308,7 +314,8 @@ fn delete_query(
+ }
+ 
+ /// Wire body adding guests, matching `InviteCalendarEventGuestsRequest`.
+-fn invite_body(
++#[doc(hidden)]
++pub fn invite_body(
+     calendar_id: Option<Uuid>,
+     guests: &[CalendarAttendeeInput],
+     scope: &CalendarUpdateScope,
+@@ -337,7 +344,8 @@ fn invite_body(
+ }
+ 
+ /// Wire body for an RSVP, matching `RsvpCalendarEventRequest`.
+-fn rsvp_body(
++#[doc(hidden)]
++pub fn rsvp_body(
+     calendar_id: Option<Uuid>,
+     response: AttendeeResponseStatus,
+     scope: &CalendarRsvpScope,
+diff --git a/crates/calendar/calendar_events/outbound/src/pg.rs b/crates/calendar/calendar_events/outbound/src/pg.rs
+index 4971b20be9d..0d3dde03dd5 100644
+--- a/crates/calendar/calendar_events/outbound/src/pg.rs
++++ b/crates/calendar/calendar_events/outbound/src/pg.rs
+@@ -875,7 +875,6 @@ impl CalendarRepository for PgCalendarRepository {
+                 }
+                 upsert
+             }
+-            #[cfg(test)]
+             CalendarEventWrite::Fixture(upsert) => upsert,
+         };
+         nul_characters::remove_from_upsert(&mut upsert);
+diff --git a/crates/calendar/calendar_events/outbound/src/pg/outlook.rs b/crates/calendar/calendar_events/outbound/src/pg/outlook.rs
+index 915e4b098b9..1bcb1a4026b 100644
+--- a/crates/calendar/calendar_events/outbound/src/pg/outlook.rs
++++ b/crates/calendar/calendar_events/outbound/src/pg/outlook.rs
+@@ -588,31 +588,6 @@ impl OutlookCalendarRepository for PgCalendarRepository {
+         log.commit(tx).await?;
+         Ok(change)
+     }
+-    #[cfg(test)]
+-    async fn commit_outlook_calendar(
+-        &self,
+-        lease: &OutlookCalendarLease,
+-        observed: Option<Vec<String>>,
+-        cursor: Option<String>,
+-    ) -> Result<(), Report> {
+-        let target = lease
+-            .target
+-            .as_ref()
+-            .ok_or_else(|| rootcause::report!("event synchronization requires a calendar"))?;
+-        let mut tx = self.pool.begin().await.map_err(report)?;
+-        let mut log = ChangeLogBatch::default();
+-        fence(&mut tx, lease).await?;
+-        if let Some(observed) = observed {
+-            retire_sources(&mut tx, &mut log, target.calendar_id, &observed).await?;
+-        }
+-        sqlx::query!("UPDATE calendar_outlook_work SET cursor=$2,lease_id=NULL,lease_until=NULL,next_run_at=now()+interval '2 minutes',last_error=NULL,attempts=0 WHERE id=$1",lease.id,cursor).execute(&mut *tx).await.map_err(report)?;
+-        sqlx::query!(r#"UPDATE calendars SET synced_at=now(),last_sync_error=NULL,last_sync_error_at=NULL,last_sync_error_kind=NULL,consecutive_sync_failures=0,
+-            materialized_starts_at=$2,materialized_ends_at=$3,materialized_start_date=$4,materialized_end_date=$5 WHERE id=$1"#,
+-            target.calendar_id,target.range.starts_at,target.range.ends_at,target.range.start_date,target.range.end_date).execute(&mut *tx).await.map_err(report)?;
+-        sqlx::query!(r#"UPDATE calendar_accounts a SET sync_status=CASE WHEN EXISTS(SELECT 1 FROM calendars c WHERE c.account_id=a.id AND NOT c.is_deleted AND c.synced_at IS NULL) THEN 'syncing' ELSE 'ready' END,
+-            last_synced_at=now(),last_sync_error=NULL WHERE a.id=$1"#,lease.account_id).execute(&mut *tx).await.map_err(report)?;
+-        log.commit(tx).await
+-    }
+     async fn fail_outlook_calendar(
+         &self,
+         lease: &OutlookCalendarLease,
+@@ -702,6 +677,35 @@ impl OutlookCalendarRepository for PgCalendarRepository {
+     }
+ }
+ 
++#[cfg(test)]
++impl PgCalendarRepository {
++    /// Whole-snapshot fixture helper; production uses staged checkpoints.
++    pub(crate) async fn commit_outlook_calendar(
++        &self,
++        lease: &OutlookCalendarLease,
++        observed: Option<Vec<String>>,
++        cursor: Option<String>,
++    ) -> Result<(), Report> {
++        let target = lease
++            .target
++            .as_ref()
++            .ok_or_else(|| rootcause::report!("event synchronization requires a calendar"))?;
++        let mut tx = self.pool.begin().await.map_err(report)?;
++        let mut log = ChangeLogBatch::default();
++        fence(&mut tx, lease).await?;
++        if let Some(observed) = observed {
++            retire_sources(&mut tx, &mut log, target.calendar_id, &observed).await?;
++        }
++        sqlx::query!("UPDATE calendar_outlook_work SET cursor=$2,lease_id=NULL,lease_until=NULL,next_run_at=now()+interval '2 minutes',last_error=NULL,attempts=0 WHERE id=$1",lease.id,cursor).execute(&mut *tx).await.map_err(report)?;
++        sqlx::query!(r#"UPDATE calendars SET synced_at=now(),last_sync_error=NULL,last_sync_error_at=NULL,last_sync_error_kind=NULL,consecutive_sync_failures=0,
++            materialized_starts_at=$2,materialized_ends_at=$3,materialized_start_date=$4,materialized_end_date=$5 WHERE id=$1"#,
++            target.calendar_id,target.range.starts_at,target.range.ends_at,target.range.start_date,target.range.end_date).execute(&mut *tx).await.map_err(report)?;
++        sqlx::query!(r#"UPDATE calendar_accounts a SET sync_status=CASE WHEN EXISTS(SELECT 1 FROM calendars c WHERE c.account_id=a.id AND NOT c.is_deleted AND c.synced_at IS NULL) THEN 'syncing' ELSE 'ready' END,
++            last_synced_at=now(),last_sync_error=NULL WHERE a.id=$1"#,lease.account_id).execute(&mut *tx).await.map_err(report)?;
++        log.commit(tx).await
++    }
++}
++
+ fn acknowledge_event(pending_ids: &[String], page_loaded: bool, id: &str) -> Result<(), Report> {
+     if pending_ids.first().map(String::as_str) != Some(id) || !page_loaded {
+         return Err(rootcause::report!(
+diff --git a/crates/calendar/calendar_events/outbound/src/calendar_service_mutations/test.rs b/crates/calendar/calendar_events/tests/calendar_mutation_wire.rs
+similarity index 95%
+rename from crates/calendar/calendar_events/outbound/src/calendar_service_mutations/test.rs
+rename to crates/calendar/calendar_events/tests/calendar_mutation_wire.rs
+index 08647e0434f..3dff945570e 100644
+--- a/crates/calendar/calendar_events/outbound/src/calendar_service_mutations/test.rs
++++ b/crates/calendar/calendar_events/tests/calendar_mutation_wire.rs
+@@ -1,21 +1,27 @@
+ //! Wire-contract tests: the client's bodies and queries must deserialize
+ //! into the mutation router's request DTOs, and the router's error bodies
+ //! must map back to the domain failures they encode.
++#![cfg(all(feature = "mutation-client", feature = "inbound"))]
+ 
+ use chrono::{TimeZone, Utc};
+ use reqwest::StatusCode;
+ use uuid::Uuid;
+ 
+-use super::*;
++use calendar_events_core::calendar_color::CalendarColor;
++use calendar_events_core::meeting_links::{MacroCallEventError, MeetingLinkError};
+ use calendar_events_core::models::{
+-    CalendarAttendeeInput, EventReminders, EventTime, OutOfOfficeAutoDeclineMode,
+-    OutOfOfficeProperties,
++    AttendeeResponseStatus, CalendarAttendeeInput, CalendarEventDraft, CalendarEventPatch,
++    EventReminders, EventTime, OutOfOfficeAutoDeclineMode, OutOfOfficeProperties,
++};
++use calendar_events_core::ports::{
++    CalendarDeletionScope, CalendarMutationError, CalendarRsvpScope, CalendarUpdateScope,
+ };
+ use calendar_events_inbound::mutation_router::{
+     CalendarMutationApiError, CalendarUpdateScopeParam, CreateCalendarEventRequest,
+     DeleteCalendarEventQuery, InviteCalendarEventGuestsRequest, RsvpCalendarEventRequest,
+     SetCalendarColorBody, UpdateCalendarEventRequest,
+ };
++use calendar_events_outbound::calendar_service_mutations::*;
+ 
+ fn sample_draft() -> CalendarEventDraft {
+     CalendarEventDraft {
+diff --git a/docs/guides/add-notification-kind.md b/docs/guides/add-notification-kind.md
+index 9a31532350e..472ff63808b 100644
+--- a/docs/guides/add-notification-kind.md
++++ b/docs/guides/add-notification-kind.md
+@@ -16,7 +16,7 @@ If the notification is about an entity type that has never carried notifications
+ | --- | --- | --- |
+ | A kind on an existing entity, sent from a domain service | `ChannelMessageReaction` (`crates/comms/channels/outbound/src/notification_sender.rs`) | Newest end-to-end kind: push, realtime, GraphQL, inbox stacking, settings toggle |
+ | Kinds planned from domain events, with derived ids | `AgentSession*` (`crates/agents/agent_harness/src/domain/notifications.rs`) | Pure planner function, audience rules, idempotent ids, port + ingress adapter |
+-| A scheduled kind | `CalendarEventReminder` (`crates/calendar/calendar_events/src/outbound/notification_notifier.rs`) | Fired by a poller, collapse key per occurrence |
++| A scheduled kind | `CalendarEventReminder` (`crates/calendar/calendar_events/outbound/src/notification_notifier.rs`) | Fired by a poller, collapse key per occurrence |
+ 
+ Names: the variant is `PascalCase`; `Notification::TYPE_NAME`, the serde tag, the
+ `notification_event_type` column, and the web `tag` are all its `snake_case`

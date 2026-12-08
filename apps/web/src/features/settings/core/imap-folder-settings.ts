@@ -3,7 +3,8 @@ import type {
   AccountMailSettings,
   FolderRole,
   FolderSetting,
-  UpdateFolderSettings,
+  ImapMailboxSettings,
+  UpdateImapMailboxSettings,
 } from '@service-email/generated/schemas';
 import { ImapConnectionErrorCode } from '@service-email/generated/schemas/imapConnectionErrorCode';
 
@@ -74,12 +75,64 @@ export function withIncluded(
   };
 }
 
-export function folderChange(draft: FolderDraft): UpdateFolderSettings {
+export function folderChange(draft: FolderDraft): UpdateImapMailboxSettings {
   return {
     expectedRevision: draft.revision,
     roleOverrides: draft.roles,
     excludedFolderIds: draft.excluded,
   };
+}
+
+/** Whether the draft differs from the saved folder routing. */
+export function foldersChanged(
+  saved: AccountMailSettings,
+  draft: FolderDraft
+): boolean {
+  const before = draftFrom(saved);
+  const sameRoles =
+    Object.keys(before.roles).length === Object.keys(draft.roles).length &&
+    Object.entries(draft.roles).every(
+      ([folderId, role]) => before.roles[folderId] === role
+    );
+  const sameExcluded =
+    before.excluded.length === draft.excluded.length &&
+    draft.excluded.every((folderId) => before.excluded.includes(folderId));
+  return draft.revision !== saved.revision || !sameRoles || !sameExcluded;
+}
+
+/** The longest sender name the server accepts, in characters. */
+export const MAX_SENDER_NAME_LENGTH = 100;
+
+/** Trimmed; blank is no name. */
+export function normalizeSenderName(name: string): string | undefined {
+  return name.trim() || undefined;
+}
+
+/** How the From header reads with this name: `Name <address>`, or the bare address. */
+export function senderPreview(name: string, address: string): string {
+  const normalized = normalizeSenderName(name);
+  return normalized ? `${normalized} <${address}>` : address;
+}
+
+/**
+ * The partial save for the person's edits: folder routing only when it
+ * changed, the name only when it changed (`null` clears it). With no edits it
+ * saves the folders as they are, as the dialog always has.
+ */
+export function settingsChange(
+  saved: ImapMailboxSettings,
+  folders: FolderDraft,
+  editedName: string | undefined
+): UpdateImapMailboxSettings {
+  const savedName = saved.displayName ?? undefined;
+  const name =
+    editedName === undefined ? savedName : normalizeSenderName(editedName);
+  const nameChanged = name !== savedName;
+  if (!nameChanged) return folderChange(folders);
+  const displayName = { displayName: name ?? null };
+  return foldersChanged(saved, folders)
+    ? { ...folderChange(folders), ...displayName }
+    : displayName;
 }
 
 /** A conflict means the settings changed since they were read. */

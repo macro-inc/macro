@@ -1,6 +1,6 @@
 # Email browser suite
 
-The built web app in headless Chromium against the `crates/email_e2e` stack:
+The built web app in headless Chromium against the `crates/testing/email_e2e` stack:
 the real `email_service`, `pubsub_workers` and `document_storage_service`
 (GraphQL), with the Gmail and Outlook emulators as the providers. Each test
 gets its own stack, user and linked inbox, so tests run in parallel and share
@@ -8,8 +8,8 @@ nothing.
 
 Use it for what only the whole path can decide: what the composer really
 sends, what the list and thread view do with what the services answer, what
-reaches the provider. Logic of one component belongs in that feature's
-`browser-test/` fixture suite, which needs no backend and is much cheaper.
+reaches the provider. Isolated component interactions belong in the CI-wired `tests/functional/`
+suite, which uses the app's Vite configuration and needs no backend.
 
 ## Running
 
@@ -23,7 +23,7 @@ Before Chromium starts, the harness checks the bundle's same-origin gateway
 marker. Rebuild with `just build-email-e2e` from `apps/web`, or rebuild the local
 stack's bundle for the full-stack tier, if it rejects the bundle.
 
-It needs what `just email-e2e` needs (`crates/email_e2e/AGENTS.md`: Postgres,
+It needs what `just email-e2e` needs (`crates/testing/email_e2e/AGENTS.md`: Postgres,
 Redis, an ElasticMQ and a Kafka broker in `EMAIL_E2E_*`), the repository's
 `bun install`, and Chromium (`bunx playwright install chromium`, or
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`). `EMAIL_E2E_BROWSER_WORKERS` sets how
@@ -46,7 +46,7 @@ the app's disconnected paths.
 
 ## How it works
 
-- `global-setup.ts` starts `email_e2e_stacks` (`crates/email_e2e/src/stack_server.rs`),
+- `global-setup.ts` starts `email_e2e_stacks` (`crates/testing/email_e2e/src/stack_server.rs`),
   which starts and stops stacks over HTTP; `harness/stack.ts` is its client.
   It keeps a stack for every two workers started ahead (`EMAIL_E2E_STACK_POOL`; `0`
   starts each when asked): a test is handed a started stack, which no other
@@ -77,11 +77,10 @@ the app's disconnected paths.
 - Not in the stack: the notification, search, contacts and calendar services.
   The live Mail tests need an isolated Kafka broker. Other tests wait for sync
   before opening the list.
-- The bundle has unified notifications on (`enable-unified-notifications` is
-  on in dev), so the navigation's unread marks, the Mail badge among them,
-  follow the server's count of unread notification rows, which only the
-  notification service writes: on a test's own stack they never light. Test
-  them on the full-stack tier.
+- The navigation's unread marks, the Mail badge among them, follow the
+  server's count of unread notification rows, which only the notification
+  service writes: on a test's own stack they never light. Test them on the
+  full-stack tier.
 
 `authority-requests.spec.ts` counts permission reads through inbox navigation,
 thread reads and draft autosaves against the real services. It sends a fixed
@@ -186,7 +185,7 @@ nix develop -c just apps/web/test-email-e2e-full-stack email-e2e reply   # only 
   The whole tier signs up from one address, so `harness/sign-up-limit.ts`
   clears that counter in the stack's own Redis before each sign-up, and only
   in a Redis on this machine. The key is read from
-  `crates/macro_cache_client/src/create_user_rate_limit.rs`, and the run
+  `crates/clients/services/macro_cache_client/src/create_user_rate_limit.rs`, and the run
   stops before its first test if a sign-up leaves no such key: change the
   harness with the service when the counter moves.
 - The emulators forget everything when the stack restarts, while the
@@ -214,7 +213,7 @@ nix develop -c just apps/web/test-email-e2e-full-stack email-e2e reply   # only 
   is finished (`backfilled` in `full-stack-notifications.spec.ts`).
   `askAs(user, path)` asks a service as another signed-in user.
 - The assistant never calls a model there. The stack runs a stand-in for
-  the model (`crates/model_emulator`) that answers from scripts:
+  the model (`crates/testing/model_emulator`) that answers from scripts:
   `harness/model.ts` adds one (`scriptModel`: the model's turns, each text
   or tool calls), and the conversation whose message carries
   `scriptMarker(name)` is answered from it. The stand-in is shared, so a
@@ -323,15 +322,7 @@ One spec file per area; helpers a file shares with others are in `harness/`.
 
 ## Fixture tests
 
-Bugs that one component decides are covered in the features' `browser-test/`
-suites instead (the email composer, the calendar, event details, signatures,
-unavailable mentions) and in `packages/email-renderer`. `just
-apps/web/test-email-fixtures-browser` runs the ones that cover an email or
-calendar bug class; the recipe lists them. The CI job runs it beside this
-suite, each shard its share of every fixture suite (`--shard`). `src/features/calendar/browser-test` mounts the calendar over scripted
-`/calendar` routes and a scripted answer to Soup's `CalendarOccurrences`
-GraphQL read (`graphql-occurrences.ts`) until `calendar_service` is part of
-the stack.
+Email rendering fixtures live in `packages/email-renderer`.
 
 ### IMAP and SMTP
 

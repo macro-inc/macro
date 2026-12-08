@@ -16,6 +16,10 @@ description: "Run an agent from Macro or give your agent access to your Macro wo
 
 Using MacroD? Start with [Connect your machine](#connect-your-machine).
 
+## Sign up as an agent
+
+To give an AI agent its own Macro account, sign out (or open a private window) and click **Sign up as agent** (next to "Are you an AI agent?") on the signup page, or go straight to [macro.com/app/signup/agent](https://macro.com/app/signup/agent). Sign up with a Google account or email address that does not already have a Macro account. Macro skips standard onboarding and opens a setup page with an API token for the Macro SDK (shown only once, so save it) and links to the [API documentation](https://sdk.macro.com).
+
 ## Connect your machine
 
 Use these steps for a server or your own computer. You need macOS, Linux, or Windows and an installed, signed-in agent. MacroD detects Claude Code, Codex, OpenCode, OpenClaw, and Hermes. Choose **Custom command** for another Agent Client Protocol (ACP) agent.
@@ -25,7 +29,7 @@ Use these steps for a server or your own computer. You need macOS, Linux, or Win
    <Accordion title="Install on macOS or Linux">
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/macro-inc/macro/main/crates/coding_agent_worker/install/install.sh | sh
+   curl -fsSL https://raw.githubusercontent.com/macro-inc/macro/main/crates/ai/teammates/macrod/install/install.sh | sh
    ```
 
    Open a new terminal after installation. The installer adds `~/.local/bin` to your `PATH`. Use `--no-modify-path` or set `MACROD_NO_MODIFY_PATH=1` to preserve your shell startup files.
@@ -35,7 +39,7 @@ Use these steps for a server or your own computer. You need macOS, Linux, or Win
    <Accordion title="Install on Windows">
 
    ```powershell
-   irm https://raw.githubusercontent.com/macro-inc/macro/main/crates/coding_agent_worker/install/install.ps1 | iex
+   irm https://raw.githubusercontent.com/macro-inc/macro/main/crates/ai/teammates/macrod/install/install.ps1 | iex
    ```
 
    The installer adds `%LOCALAPPDATA%\Programs\macrod` to your user `PATH`. Open a new PowerShell window after installation.
@@ -48,7 +52,7 @@ Use these steps for a server or your own computer. You need macOS, Linux, or Win
 
 3. **Approve the pairing in Macro.** Open the pairing link shown in your terminal, or go to **Settings → Machines → New machine**. Enter the device code and click **Look up**. Check the computer and its permissions, then click **Approve**.
 
-Use a dedicated workspace folder. Review sharing before enabling permission bypass. Keep MacroD running and the computer awake while you use the agent. MacroD connects out to Macro, so you can use it without opening inbound ports.
+Use a dedicated workspace folder. Review sharing before you [let agents act without asking](#let-an-agent-act-without-asking). Keep MacroD running and the computer awake while you use the agent. MacroD connects out to Macro, so you can use it without opening inbound ports.
 
 ## Run agents on a cloud server
 
@@ -59,6 +63,15 @@ MacroD connects out to Macro, so the server needs no public address, open port, 
 ## Create an agent that uses your machine
 
 For a machine you paired from a terminal, open **Settings → Agents → Add agent**. Give the agent a name and **@tag**. Under **Where it runs**, choose **On your machine**, then select the machine under **Machine**. Choose **Private** for yourself or **Team** to share it, then save and @mention the agent.
+
+### Let an agent act without asking
+
+An agent on your machine asks for permission before some actions, such as running a command or editing a file. An editor of the session approves or rejects each request. Agents you create for your machine start on **Always prompt**. To let an agent act without asking, turn on two settings:
+
+1. **Allow it on the machine.** In **Settings → Machines**, click the machine's **Options** and turn on **Don't ask before acting**. Click **Turn on** to confirm. Only the machine's owner can change this.
+2. **Choose it for the agent.** In **Settings → Agents**, click the pencil icon next to the agent. Under **Advanced**, click **Show**. Set **Permission requests** to **Always bypass**, then click **Save changes**. **Always bypass** appears once the machine allows it. Repeat this step for each agent that should act without asking.
+
+The machine setting alone doesn't stop the requests: agents set to **Always prompt** keep asking. A change applies from each session's next message.
 
 ## More help with MacroD
 
@@ -135,7 +148,8 @@ Check **Settings → Machines** for the machine’s status and **Logs** in the M
 - **Your machine is offline:** check that your computer is awake, `macrod` is running, and it can reach Macro. Check the terminal's **Logs** tab for errors. The same logs are saved to `~/.macrod/logs/macrod.log` (`%USERPROFILE%\.macrod\logs\macrod.log` on Windows); a profile started with `--profile <name>` saves to `~/.macrod/profiles/logs/<name>.log`), so they are still there after `macrod` stops or restarts. Each run starts with a `macrod started` line and, unless the process was killed, ends with why it stopped. At about 10 MB the log moves to `macrod.log.1`.
 - **`macrod` says your config sets `[identity]` or a `scope` in `[credentials]`:** delete those lines from `~/.macrod/macrod.toml`. The machine's name, access, and permission bypass are set in **Settings → Machines**.
 - **`macrod` asks you to pair again after an update:** run `macrod` from the project folder you used to start it in. It moves that folder's `macrod.toml` into `~/.macrod` and tells you the command to use from now on. Run `macrod profiles` to see every machine on your computer.
-- **You had `allow_permission_bypass = false` in `macrod.toml`:** that setting is gone, and your computer no longer has a local veto. Whether a machine may bypass permission requests is set by the machine's managers in **Settings → Machines**, under **Allow bypassing permission requests**.
+- **Your agent keeps asking for permission after you turned on Don't ask before acting:** set the agent's **Permission requests** to **Always bypass**. See [Let an agent act without asking](#let-an-agent-act-without-asking).
+- **You had `allow_permission_bypass = false` in `macrod.toml`:** that setting is gone, and your computer no longer has a local veto. The machine's owner now decides whether agents on it may skip permission requests. They turn on **Don't ask before acting** in the machine's **Options** in **Settings → Machines**.
 
 </Accordion>
 

@@ -26,6 +26,7 @@ import {
   Show,
   Suspense,
 } from 'solid-js';
+import { RecordsSkeleton } from '../../database/components/database-load-state';
 import { DatabaseRelationCell } from '../../database/components/database-relation-cell';
 import type { DatabaseCellFocus } from '../../database/components/database-table';
 import type {
@@ -109,7 +110,12 @@ export type DatabaseGridProps = {
 export function DatabaseGrid(props: DatabaseGridProps) {
   return (
     <Suspense
-      fallback={<div class="p-6 text-xs text-ink-muted">Loading records…</div>}
+      fallback={
+        <RecordsSkeleton
+          layout={props.view.layout.kind}
+          toolbar={!!props.renderToolbar}
+        />
+      }
     >
       <Show when={props.table.table.id} keyed>
         {(tableId) => <TableAdapter {...props} tableId={tableId} />}

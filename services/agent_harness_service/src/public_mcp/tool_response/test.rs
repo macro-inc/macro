@@ -480,3 +480,30 @@ async fn scene_media_is_not_promoted_by_unrelated_or_nested_tool_data() {
     );
     assert!(resolver.urls.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn transient_images_become_image_blocks_and_leave_the_json() {
+    let result = render(
+        &RecordingResolver::default(),
+        "RenderPresentation",
+        json!({
+            "slides": [1, 2],
+            "transientModelMedia": [
+                { "type": "image", "mediaType": "image/png", "data": "iVBORw0KGgoA" },
+                { "type": "image", "mediaType": "image/png", "data": "iVBORw0KGgoB" },
+            ],
+        }),
+    )
+    .await;
+
+    let structured = assert_matching_json(&result);
+    assert_eq!(
+        *structured,
+        json!({ "slides": [1, 2], "imagesShownOnce": 2 })
+    );
+    let images: Vec<_> = result.content[1..]
+        .iter()
+        .map(|block| block.as_image().expect("an image block").data.clone())
+        .collect();
+    assert_eq!(images, vec!["iVBORw0KGgoA", "iVBORw0KGgoB"]);
+}

@@ -3,17 +3,46 @@
 use super::context::{ApiContext, AuthorizationService};
 use axum::{
     Json,
-    extract::{Path, State},
+    body::{Body, Bytes},
+    extract::{FromRequest, Path, Request, State},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
 use chrono::Utc;
-use email::domain::draft_reply::{
-    DraftReplyError, DraftReplyOrigin, DraftReplyOutcome, DraftReplySettings, DraftReplyTrigger,
+use email_core::draft_reply::{
+    DraftReplyError, DraftReplyInput, DraftReplyOrigin, DraftReplyOutcome, DraftReplySettings,
+    DraftReplyTrigger,
 };
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor, UserOrInternal};
+use macro_authorization_inbound::{InternalOnly, MacroAuthorizationExtractor, UserOrInternal};
 use utoipa::ToSchema;
 use uuid::Uuid;
+
+#[cfg(test)]
+mod test;
+
+/// Older clients send a JSON content type even when the request has no body.
+pub(crate) struct DraftReplyBody(DraftReplyInput);
+
+impl<S: Send + Sync> FromRequest<S> for DraftReplyBody {
+    type Rejection = Response;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let (parts, body) = request.into_parts();
+        let body = Bytes::from_request(Request::from_parts(parts.clone(), body), state)
+            .await
+            .map_err(IntoResponse::into_response)?;
+        if body.is_empty() {
+            return Ok(Self(DraftReplyInput::default()));
+        }
+        Json::<Option<DraftReplyInput>>::from_request(
+            Request::from_parts(parts, Body::from(body)),
+            state,
+        )
+        .await
+        .map(|Json(input)| Self(input.unwrap_or_default()))
+        .map_err(IntoResponse::into_response)
+    }
+}
 
 /// What a draft request did.
 #[derive(Debug, serde::Serialize, ToSchema)]
@@ -21,6 +50,8 @@ use uuid::Uuid;
 pub(crate) enum DraftReplyResult {
     /// A new reply draft was saved.
     Created,
+    /// Replacement text was generated for the existing composer.
+    Rewritten,
     /// The latest message already had a reply draft, kept as it is, or
     /// another request is writing one.
     Existing,
@@ -38,25 +69,37 @@ pub(crate) struct DraftReplyResponse {
     pub draft_id: Option<Uuid>,
     /// Why nothing was written ahead of time.
     pub reason: Option<&'static str>,
+    /// Replacement body for an inline rewrite; absent for older servers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 impl From<DraftReplyOutcome> for DraftReplyResponse {
     fn from(outcome: DraftReplyOutcome) -> Self {
         match outcome {
+            DraftReplyOutcome::Rewritten(text) => Self {
+                outcome: DraftReplyResult::Rewritten,
+                draft_id: None,
+                reason: None,
+                text: Some(text),
+            },
             DraftReplyOutcome::Created(saved) => Self {
                 outcome: DraftReplyResult::Created,
                 draft_id: Some(saved.draft_id),
                 reason: None,
+                text: None,
             },
             DraftReplyOutcome::Existing { draft_id } => Self {
                 outcome: DraftReplyResult::Existing,
                 draft_id,
                 reason: None,
+                text: None,
             },
             DraftReplyOutcome::Skipped(reason) => Self {
                 outcome: DraftReplyResult::Skipped,
                 draft_id: None,
                 reason: Some(reason.into()),
+                text: None,
             },
         }
     }
@@ -92,6 +135,7 @@ impl IntoResponse for DraftReplyApiError {
         let error = self.0;
         let message = error.to_string();
         let (status, code) = match error {
+            DraftReplyError::InvalidInput => (StatusCode::BAD_REQUEST, "invalid_input".to_owned()),
             DraftReplyError::Disabled => (StatusCode::FORBIDDEN, ROLLOUT_DISABLED.to_owned()),
             DraftReplyError::ThreadNotFound => (StatusCode::NOT_FOUND, THREAD_NOT_FOUND.to_owned()),
             DraftReplyError::NothingToReply => (
@@ -133,6 +177,7 @@ impl IntoResponse for DraftReplyApiError {
 /// a reply draft.
 #[utoipa::path(post, path = "/email/threads/{thread_id}/draft-reply", tag = "email",
     operation_id = "draft_reply",
+    request_body = Option<DraftReplyInput>,
     params(("thread_id" = Uuid, Path, description = "A thread in one of the caller's own inboxes")),
     responses(
         (status = 200, body = DraftReplyResponse),
@@ -147,11 +192,12 @@ pub(crate) async fn draft(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
     Path(thread_id): Path<Uuid>,
+    DraftReplyBody(input): DraftReplyBody,
 ) -> Result<Json<DraftReplyResponse>, DraftReplyApiError> {
     let user = authorization.authorization.user.macro_user_id.clone();
     let outcome = ctx
         .draft_replies
-        .draft(user, thread_id, DraftReplyTrigger::Click, Utc::now())
+        .draft(user, thread_id, DraftReplyTrigger::Click, Utc::now(), input)
         .await
         .map_err(DraftReplyApiError)?;
     Ok(Json(outcome.into()))
@@ -228,6 +274,7 @@ pub(crate) async fn draft_ahead(
             thread_id,
             DraftReplyTrigger::Ahead,
             Utc::now(),
+            DraftReplyInput::default(),
         )
         .await
         .map_err(|error| DraftReplyApiError(error).into_response())?;

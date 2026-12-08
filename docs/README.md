@@ -22,7 +22,7 @@ Email: [frontend architecture](architecture/email.md) and
 the [private IMAP/SMTP engine](architecture/imap-engine.md) and its [port coverage](design/imap-smtp-port-ledger.md).
 
 Public events (webhooks, live streams, SDK): [event streams](architecture/event-streams.md)
-and the [access model](../crates/event_access/ACCESS_MODEL.md).
+and the [access model](../crates/platform/events/event_access/ACCESS_MODEL.md).
 
 Billing: the [Stripe event inbox](architecture/stripe-event-inbox.md).
 
@@ -59,3 +59,5 @@ Agent screens: [watch and take over an agent teammate's desktop](design/agent-sc
 CAPTCHA vision lab: [Kimi vision smoke test on loopback challenge families](design/kimi-vision-captcha-lab.md) (lab only).
 
 CRM: [selective email contribution design](design/crm-selective-email-contribution.md).
+
+Artifacts: [platform design](design/artifacts-platform.md) (concept agreed; implementation in progress).

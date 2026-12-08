@@ -46,6 +46,7 @@ ignores:
   - apps/web/src/features/block-canvas/component/Block.tsx
   - apps/web/src/features/block-chat/component/Chat.tsx
   - apps/web/src/features/block-code/component/Block.tsx
+  - apps/web/src/features/usage/chat-usage.tsx
   # The regions of the database page: its header, view toolbar, records and no-tables state.
   - apps/web/src/features/block-database/database-page-controls.tsx
   - apps/web/src/features/block-database/database-project-picker.tsx
@@ -57,6 +58,8 @@ ignores:
   - apps/web/src/features/block-pdf/component/Block.tsx
   - apps/web/src/features/block-pptx/pptx-block.tsx
   - apps/web/src/features/block-project/component/Block.tsx
+  - apps/web/src/features/block-pr/pr-page.tsx
+  - apps/web/src/features/block-pr/pr-checks-dialog.tsx
   - apps/web/src/features/block-psd/psd-block.tsx
   - apps/web/src/features/block-spreadsheet/SpreadsheetBlock.tsx
   - apps/web/src/features/block-unknown/component/Block.tsx
@@ -65,14 +68,15 @@ ignores:
   - apps/web/src/features/block-write/DocxBlock.tsx
   - apps/web/src/features/crm/add-to-pipeline.tsx
   - apps/web/src/features/crm/mailbox-removal-settings.tsx
+  - apps/web/src/features/crm/pipeline-add-entry.tsx
   - apps/web/src/features/drive-view/drive-redesign-entry.tsx
   - apps/web/src/features/email-view/components/EmailComposeRouteView.tsx
   - apps/web/src/features/email-view/components/EmailDetailView.tsx
   - apps/web/src/features/entity-appearance/appearance-menu.tsx
   - apps/web/src/features/meetings/incoming-meeting-invitations.tsx
+  - apps/web/src/features/routines/routine-creator.tsx
   - apps/web/src/features/projects/add-project-tasks.tsx
   - apps/web/src/features/projects/new-project-task.tsx
-  - apps/web/src/features/projects/project-top-bar.tsx
   - apps/web/src/features/task-composer/compose-task.tsx
   - apps/web/src/features/projects/add-project-tasks.tsx
   - apps/web/src/features/projects/project-title-menu.tsx
@@ -82,10 +86,13 @@ ignores:
   - apps/web/src/features/block-md/component/DocumentDiscussion.tsx
   - apps/web/src/features/tasks-view/components/TasksDetailView.tsx
   - apps/web/src/features/settings/TeamMembers.tsx
+  - apps/web/src/features/property/views/task-property-editor-view.tsx
   - apps/web/src/features/time-tracking/task-time-pill.tsx
   - apps/web/src/features/time-tracking/tasks-time.tsx
   # A Start Date or Due Date picker: a popover on desktop, a sheet on touch.
   - apps/web/src/features/property/editors/popover/StartDueEditor.tsx
+  # Phone country picker: a searchable combobox on desktop, a PickerSheet on touch.
+  - apps/web/src/features/crm/components/phone-country-picker.tsx
   # Not yet split.
   - apps/web/src/features/activity/views/my-activity-view.tsx
   - apps/web/src/features/agent-session-activity/components/activity-row.tsx
@@ -203,7 +210,6 @@ ignores:
   - apps/web/src/features/external-view/route-views.tsx
   - apps/web/src/features/home/components/HomeList.tsx
   - apps/web/src/features/home/components/HomeListLayout.tsx
-  - apps/web/src/features/home/components/HomeListSkeleton.tsx
   - apps/web/src/features/home/components/HomeTabs.tsx
   - apps/web/src/features/home/home-view.tsx
   - apps/web/src/features/meetings/components/meeting-copy-button.tsx
@@ -211,6 +217,7 @@ ignores:
   - apps/web/src/features/next-soup/route-views.tsx
   - apps/web/src/features/next-soup/soup-view/FolderDropZone.tsx
   - apps/web/src/features/next-soup/soup-view/filters-bar/soup-filters-bar.tsx
+  - apps/web/src/features/next-soup/soup-view/soup-list-skeleton.tsx
   - apps/web/src/features/next-soup/soup-view/soup-view.tsx
   - apps/web/src/features/next-soup/soup-view/views/inbox/InboxCard.tsx
   - apps/web/src/features/next-soup/soup-view/views/inbox/InboxListEntity.tsx

@@ -1,0 +1,16 @@
+[package]
+name = "routines_inbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+ai_toolset = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+routines_core = { workspace = true, default-features = false }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }

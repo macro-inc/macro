@@ -300,6 +300,48 @@ export class DocumentNamespace {
   }
 
   /**
+   * Create an empty PowerPoint deck.
+   *
+   * It is 16:9, with the Office theme, the standard layouts (Title Slide,
+   * Title and Content, Section Header, Two Content, Comparison, Title Only,
+   * Blank and more) and one empty Title Slide. It is saved before this returns: keep it even when
+   * filling it fails. Fill it with `editPresentation` (read its ids with
+   * `readPresentation` first) and check it with `renderPresentation`.
+   *
+   * @example Create a deck and fill its title slide.
+   * ```js
+   * const deck = await macro.documents.createPresentation({ name: 'Q4 review' });
+   * const outline = await deck.readPresentation();
+   * // "Slide 1 (id 256) ... shape 2 ... ctrTitle ... shape 3 ... subTitle"
+   * await deck.editPresentation([
+   *   { op: 'setText', slide: 256, shape: 2, text: 'Q4 review' },
+   *   { op: 'setText', slide: 256, shape: 3, text: 'Results and plans' },
+   *   { op: 'addSlide', layout: 'Title and Content', title: 'Highlights' },
+   * ]);
+   * const { images } = await deck.renderPresentation();
+   * return { data: { deck, outline }, images: images.map(({ image }) => image) };
+   * ```
+   *
+   * @write
+   */
+  async createPresentation(opts: {
+    name: string;
+    project?: Project;
+  }): Promise<Document> {
+    rejectUnknownOptions('documents.createPresentation', opts, {
+      name: true,
+      project: true,
+    });
+
+    const result = unwrap(
+      await this.client.storage.createPresentation({
+        body: { documentName: opts.name, projectId: opts.project?.id },
+      }),
+    );
+    return Document.byId(this.client, result.documentId);
+  }
+
+  /**
    * Read, calculate and edit a document as a native spreadsheet, such as a
    * search result or mention. Its methods refuse a document of another type.
    *

@@ -4,6 +4,8 @@ fragment DriveFolderFields on GraphqlSoupProject {
   name
   ownerId
   parentId
+  initiativeId
+  appearance
   createdAt
   updatedAt
   viewedAt

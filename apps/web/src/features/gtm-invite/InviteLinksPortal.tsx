@@ -15,6 +15,7 @@ import {
 } from '@queries/gtm-invite/links';
 import { useNavigate } from '@solidjs/router';
 import { Button, CopyButton, cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createMemo,
   createSignal,
@@ -142,7 +143,13 @@ function PortalBody() {
         </div>
         <Switch>
           <Match when={linksQuery.isPending}>
-            <p class="py-6 text-sm text-ink-muted">Loading…</p>
+            <Skeleton.Table
+              label="Loading invite links"
+              rows={5}
+              columns={4}
+              toolbar={false}
+              class="py-2"
+            />
           </Match>
           <Match when={linksQuery.isError}>
             <p class="py-6 text-sm text-failure">

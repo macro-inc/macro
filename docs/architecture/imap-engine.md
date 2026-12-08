@@ -9,11 +9,11 @@ commands. See [email backend](email-backend.md) for the shared mailbox workers.
 
 ## Boundaries and credentials
 
-`imap_engine::domain` owns the closed operations, identity and journal rules,
+`imap_engine_core` owns the closed operations, identity and journal rules,
 credential binding, draft versions and submission admission. Its ports describe
 persistence, credential encryption, provider transport, discovery, settings,
 host notifications and configuration changes. Its inbound ports are typed
-traits in `domain/inbound.rs`: `ImapAccounts`, `ImapMailbox`, `ImapCommands`,
+traits in `core/src/inbound_ports.rs`: `ImapAccounts`, `ImapMailbox`, `ImapCommands`,
 `ImapDrafts` and `ImapRuntime`. Every account call takes the exact binding (link
 and both generations) and its admission class; errors are the engine's closed
 `Error`, passed to the email gateway as is. PostgreSQL, KMS, DNS and mail
@@ -22,7 +22,7 @@ engine per process; `pubsub_workers` runs its scheduler, account actors and
 IDLE on the workers' task tracker and shutdown token, and the API builds the
 engine without running it.
 
-Identifiers and counters are distinct types in `domain/ids.rs`, from the ports
+Identifiers and counters are distinct types in `core/src/ids.rs`, from the ports
 through `sync_core` to the adapters. `Uid`, `UidValidity` and `UidNext` are
 nonzero (RFC 3501), `ModSeq` is nonzero and fits PostgreSQL's `bigint`
 (RFC 7162), and `PartPath` is a one-based MIME section path of bounded depth.
@@ -35,9 +35,13 @@ email gateway treats a provider id the engine could not have issued as naming
 nothing.
 
 The public connect route requires a personal session cookie or the signed-in
-app's personal access token. The email domain
-authorizes connect and reconnect against the signed-in owner's verified
-address before credentials reach the engine. Verification produces an
+app's personal access token. A user may connect any number of IMAP inboxes at
+any address. Credentials for hosts the user picked prove access to that
+account, not ownership of the address, so an IMAP link is its owner's private,
+non-exclusive claim: connect checks conflicts only against links the owner
+holds or can access, another user's link at the same address is invisible to
+it, and that link never blocks anyone's Gmail or Outlook connect. A reconnect
+reads its link by id and keeps the stored address. Verification produces an
 expiring owner-bound token; promotion binds it to exactly one link. Concurrent
 or retried public connections use durable reservations and provider conflicts
 cannot silently replace an existing Gmail or Outlook inbox. Generation changes
@@ -56,15 +60,19 @@ link and the credential purpose. They are absent from ordinary email link
 models, settings responses and logs. Disconnect removes credentials and provider state;
 old notifications and receipts cannot revive the link.
 
-Verification admission retains three limits per fifteen-minute window: ten
-per owner, one thousand per host and ten per host/login across owners. Owner
-and login pseudonyms use separate HMAC-SHA256 purpose labels. The login input
-is an unambiguous tuple of lower-case host and exact username. At startup, HMAC-SHA256 derives its subkey
+Verification admission counts two fifteen-minute windows. Each owner may try
+ten verifications. Each provider host has a cap of one thousand rejected
+logins across owners: only a login the server rejects counts against it, and
+verification for that host is refused while it is at the cap. Nothing one
+owner does counts against another owner's attempts, so trying someone's
+username cannot lock them out. Discovery, which accepts any typed domain, has
+its own window of thirty per owner. Owner and discovery pseudonyms use
+separate HMAC-SHA256 purpose labels. At startup, HMAC-SHA256 derives its subkey
 from email_service's `INTERNAL_API_KEY` with the context
 `macro/imap/verification-scope/v1`;
 Engine retains only the zeroized, redacted subkey. No new secret is configured.
-The first keyed rollout and any auth-key rotation reset owner and login buckets
-once, while host buckets remain unchanged. Earlier rows are left to the
+Any auth-key rotation resets owner buckets once, while host buckets remain
+unchanged. Earlier rows are left to the
 existing bounded age-based cleanup.
 
 ## Move identity
@@ -227,6 +235,17 @@ show the monitoring choice from the latest completed pass alongside the owner's
 current exclusions. Changes
 use optimistic revision checks. INBOX cannot be excluded or reassigned. Another
 account's opaque folder identifier cannot be used as a routing destination.
+
+The owner can also set a sender name, kept by the email domain in
+`email_imap_link_state.sender_name` (not the engine). It is given at connect
+(`displayName`, carried on the attempt until activation; a reconnect without one
+keeps it) or edited through the partial settings PATCH, where folder fields
+travel together and `displayName` is set by a string, cleared by `null` or a
+blank string, and kept when absent. `SenderDisplayName` trims it, refuses
+control and line-breaking characters and caps it at 100 characters. Sends and
+the draft copy put it in `From: "Name" <address>` (`SendRequest::build_mime`
+writes a quoted-string for printable ASCII and unquoted RFC 2047 encoded-words
+otherwise); the engine still requires the From address to equal the login.
 
 The web enrollment and settings dialogs propagate the user interaction's trace
 through discovery, verification and folder configuration requests. Span
@@ -503,7 +522,7 @@ Lifetime accounting is not a daily transfer budget or recent-first backfill.
 ### Incremental folder synchronization
 
 Synchronization is a port of EmailEngine 2.89.0's per-folder state machine
-([provenance](../../crates/imap_engine/PROVENANCE.md)). `domain/sync_core` is pure:
+([provenance](../../crates/email/imap_engine/PROVENANCE.md)). `core/src/sync_core` is pure:
 `precheck` (syncOnce) decides from STATUS whether to SELECT, `plan` (onOpen) picks
 Skip, NewOnly, ChangedSince, FullScan, Resume or Rebuild from SELECT's counters,
 `get_fetch_range` sizes UID windows, and `reconcile_page` (syncFetchedChunk,
@@ -511,9 +530,9 @@ gapDeletions, expungeTrailing) compares one page with the same UID range of the
 index. `service/folder_sync.rs` is the driver, split by responsibility under
 `service/folder_sync/` (catalog, maintenance, folder, scan, headers, arrivals,
 departures, changes, gmail_feeds, page_write), over two ports: `FolderReader`
-(STATUS, SELECT, UID FETCH, implemented by `outbound/protocol/folder_reader.rs`)
+(STATUS, SELECT, UID FETCH, implemented by `outbound/src/protocol/folder_reader.rs`)
 and `FolderIndex` (range reads and fenced page writes, implemented by
-`outbound/postgres/folder_index.rs`).
+`outbound/src/postgres/folder_index.rs`).
 
 | Case | IMAP commands |
 | --- | --- |
@@ -609,7 +628,7 @@ that cannot be parsed remain transient. This includes key/alias configuration
 mistakes and rollback to a binary that does not understand a newer document.
 InvalidCiphertext qualifies as `credentials_unreadable` only if this process has
 recently decrypted this binding with the identical context and a known-good
-ciphertext still decrypts through the current alias to the same returned key ARN.
+ciphertext still decrypts through the current configured key.
 The cached proof contains ciphertext only, never plaintext, and is bounded to
 2048 accounts with a ten-minute lifetime.
 
@@ -810,8 +829,8 @@ its existing backoff, rather than retried early by a quiet walk.
 optional Stalwart server for the engine's protocol tests. After preparing the
 CA, `python3 docker/imap-lab/stalwart.py` starts the pinned Stalwart profile and
 configures its local domain, TLS certificate and two disposable mailboxes
-through its JMAP configuration API. IMAPS is on loopback 36993, SMTPS on 36465
-and the configuration API on 36880. Use hostname `maillab.example.net` with the
+through its JMAP configuration API. IMAPS is on loopback 17993, SMTPS on 17465
+and the configuration API on 17880. Use hostname `maillab.example.net` with the
 generated CA for TLS verification. The test users `stalwart-alice@example.net`
 and `stalwart-bob@example.net` use `lab-mail-pass`; these are synthetic local
 fixtures. No ACME or public DNS changes are requested. Configuration and mail
@@ -878,8 +897,10 @@ persist in task-owned volumes; rerunning setup preserves them.
   callback to `components/EmailEmptyState.tsx`, which uses the authenticated
   inbox suggestion and the shared picker in `@core/email-link`; IMAP opens the
   credential form directly, with the same validation on desktop and phone.
-- Discover IMAP settings for the signed-in address, or load the bound link on
-  reconnect; use the signed-in address as the OAuth hint.
+- A new connection starts with an editable address (the sign-in address
+  unless it is connected) and discovers settings for it, again whenever it
+  changes; a reconnect loads the bound link and keeps its address read-only.
+  The typed address is the OAuth hint.
 - Keep credentials in the capture-excluded form and clear them after attempts.
   Preserve confirmed endpoints and match generated refusal codes for retry
   guidance.
@@ -896,7 +917,7 @@ persist in task-owned volumes; rerunning setup preserves them.
 
 ## End-to-end tests
 
-Real IMAP scenarios in `crates/email_e2e` set `StackOptions { imap: true, .. }`.
+Real IMAP scenarios in `crates/testing/email_e2e` set `StackOptions { imap: true, .. }`.
 Prepare and start `docker/imap-lab` first; `email_service` and `pubsub_workers`
 run the engine in process with the lab's endpoints, trust root and KMS.
 `Stack::stop_workers` kills the engine with the workers, and
@@ -912,22 +933,22 @@ oracle. Each unique user has a separate real mailbox, and the existing
 
 ## Engine invariants
 
-The rules below were the engine's agent guide; `crates/imap_engine/AGENTS.md`
+The rules below were the engine's agent guide; `crates/email/imap_engine/AGENTS.md`
 keeps only the gotchas most likely to be broken. Read this section before
 changing sync claims, budgets, IDLE, moves, submission or Sent-copy handling.
-[Upstream provenance](../../crates/imap_engine/PROVENANCE.md) records the port
+[Upstream provenance](../../crates/email/imap_engine/PROVENANCE.md) records the port
 source.
 
 ### Checks and test fixtures
 - SMTP reconnect tests generate ephemeral TLS identities with OpenSSL from the dev shell/CI.
-- `cargo test -p imap_engine` with SQLX_OFFLINE unset and a migrated local database.
-- `cargo check -p imap_engine`.
-- Run `cargo test -p imap_engine real_tls_incremental_sync -- --ignored --nocapture`
+- `cargo test -p 'imap_engine_*'` with SQLX_OFFLINE unset and a migrated local database.
+- `cargo check -p 'imap_engine_*'`.
+- Run `cargo test -p imap_engine_outbound real_tls_incremental_sync -- --ignored --nocapture`
   for scale evidence against the docker/imap-lab Dovecot server. Each test seeds a new
   unique 1,000/100,000/300,000-message mailbox with MULTIAPPEND, preserves it, and
   reports per-pass time, IMAP round trips and peak RSS for the initial, unchanged,
   one-flag and one-expunge passes through the real driver and PostgreSQL index.
-- `crates/imap_engine/src/domain/bounce/corpus.rs` exercises synthetic DSN, complaint and automated-reply MIME
+- `crates/email/imap_engine/core/src/bounce/corpus.rs` exercises synthetic DSN, complaint and automated-reply MIME
   shapes offline. The per-host IDLE and folder-health tests run in the same crate.
 - Read the [port coverage ledger](../design/imap-smtp-port-ledger.md) when
   comparing an upstream behavior or changing a recorded compatibility assumption.
@@ -993,7 +1014,7 @@ source.
   published path other than the indexed one while rows exist is a rebuild with a
   new projection generation, and monitoring changes alone never retire rows.
   Commit a reset with the progress it owes. The address-space property test in
-  `crates/imap_engine/src/domain/service/test/folder_sync/address_space.rs` covers catalog
+  `crates/email/imap_engine/core/src/service/test/folder_sync/address_space.rs` covers catalog
   transitions; extend it when adding one. Readers treat only a folder's current, unqueued
   incarnation as membership. Decide identity and membership from exact-key reads; capped sets
   (`locations_of`, `candidates`) are heuristics only. Engine tests shrink budgets with
@@ -1005,6 +1026,14 @@ source.
 - Gmail scans All Mail, Spam and Trash and derives label feeds with shared header
   storage. Keep virtual feed locators on the physical All Mail path, preserve native
   ids and hash label membership in organization versions.
+- Tags are user keywords only (`is_user_keyword`): `\\` system flags and `$`
+  keywords (RFC 5788 `$Forwarded`, `$Junk`, `$MDNSent`, Apple `$MailFlagBit*`,
+  Fastmail `$X-ME-*`, `$HasAttachment`, Thunderbird `$label1`) stay flags. A tag
+  edit sends +FLAGS/-FLAGS deltas of user keywords, or a guarded FLAGS
+  replacement that carries the server's system flags and `$` keywords back, and
+  drops `$` names it is given. Gmail labels keep their own rules, `$` or not.
+  Each IMAP folder-catalog pass removes `$` tags an older build imported (local
+  rows only, batched, skipped for Gmail servers).
 - Pass committed physical folder state into every IDLE watch. Compare SELECT's
   UIDVALIDITY, UIDNEXT, EXISTS and CONDSTORE watermark; consume unsolicited changes
   queued before the IDLE continuation. Use an absolute deadline independent of

@@ -70,7 +70,7 @@ async fn read_only_never_loads_mutation_tools_or_connectors() {
 
 #[test]
 fn database_formatter_retains_the_registered_sql_reference() {
-    let tools = ai_tools::database_read_only_tools();
+    let tools = agent_tools::database_read_only_tools();
     let schemas = tools.request_schemas().unwrap();
     let prompt = structured_completion_prompt(
         &ToolSet::DatabasesReadOnly,
@@ -98,7 +98,7 @@ fn database_formatter_retains_the_registered_sql_reference() {
 
 #[test]
 fn tool_free_completions_do_not_receive_a_database_catalog() {
-    let tools = ai_tools::database_read_only_tools();
+    let tools = agent_tools::database_read_only_tools();
     let prompt = structured_completion_prompt(
         &ToolSet::None,
         &"Unrelated tools",
@@ -112,7 +112,7 @@ fn tool_free_completions_do_not_receive_a_database_catalog() {
 #[test]
 fn the_database_host_carries_how_databases_work_and_no_other_area() {
     let prompt = choose_tools_prompt(&ToolSet::Databases, &"Unrelated tools").to_string();
-    assert!(prompt.starts_with(&prompt::BASE_PROMPT.to_string()));
+    assert!(prompt.starts_with(&agent_prompts::BASE_PROMPT.to_string()));
     assert!(prompt.contains("check every database's tables"));
     assert!(prompt.contains("Never invent a person or an id"));
     assert!(!prompt.contains("How CRM pipelines work"));
@@ -125,7 +125,7 @@ fn chat_user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("chat@example.com").unwrap()
 }
 
-fn tool_names(tools: &connectors::UserMcpTools) -> Vec<String> {
+fn tool_names(tools: &connectors_outbound::mcp_runtime::UserMcpTools) -> Vec<String> {
     let mut names: Vec<String> = tools.catalog().into_iter().map(|tool| tool.name).collect();
     names.sort();
     names
@@ -136,7 +136,7 @@ fn tool_names(tools: &connectors::UserMcpTools) -> Vec<String> {
 /// or one whose grant needs authorizing again.
 #[tokio::test]
 async fn chat_loads_the_tools_of_usable_connections_only() {
-    use connectors::fake::{FakeConnection, FakeConnectors};
+    use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
     let connectors = FakeConnectors::new()
         .with_connection(
             &chat_user(),
@@ -179,22 +179,12 @@ async fn chat_loads_the_tools_of_usable_connections_only() {
     );
 }
 
-/// A flagged user's app that Macro Connect serves loads through Connect; an
-/// unflagged user holding the same app through Pipedream loads it too. Each
-/// gets the connection the rules count for them, and nothing else.
+/// A user's app loads through the connection the rules count for them,
+/// and nothing else.
 #[tokio::test]
 async fn chat_loads_the_connection_that_counts_for_the_user() {
-    use connectors::fake::{FakeConnection, FakeConnectors};
-    let flagged = MacroUserIdStr::try_from_email("flagged@example.com").unwrap();
+    use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
     let connectors = FakeConnectors::new()
-        .with_connect_app("linear", true)
-        .with_macro_connect_enabled(&flagged)
-        .with_connection(
-            &flagged,
-            FakeConnection::app("linear")
-                .named("Linear")
-                .with_tools(&["create_issue"]),
-        )
         .with_connection(
             &chat_user(),
             FakeConnection::app("linear")
@@ -203,15 +193,13 @@ async fn chat_loads_the_connection_that_counts_for_the_user() {
         )
         .build();
 
-    for user in [flagged, chat_user()] {
-        let names = tool_names(&user_mcp_tools(&connectors, &user).await);
-        assert_eq!(names.len(), 1, "{names:?}");
-    }
+    let names = tool_names(&user_mcp_tools(&connectors, &chat_user()).await);
+    assert_eq!(names.len(), 1, "{names:?}");
 }
 
 #[tokio::test]
 async fn a_user_with_no_connections_gets_no_mcp_tools() {
-    let connectors = connectors::fake::FakeConnectors::new().build();
+    let connectors = connectors_outbound::fake::FakeConnectors::new().build();
 
     assert!(user_mcp_tools(&connectors, &chat_user()).await.is_empty());
 }

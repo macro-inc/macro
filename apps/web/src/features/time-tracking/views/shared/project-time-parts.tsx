@@ -1,8 +1,8 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { formatLocale, t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import { Button, EmptyStatePanel } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, type JSX } from 'solid-js';
 import { match } from 'ts-pattern';
 import { periodName } from '../../core/time-period';
@@ -42,19 +42,22 @@ export function reportExport(outcome: ExportOutcome): void {
 /** Placeholder rows where a breakdown will appear. */
 export function BreakdownSkeleton(): JSX.Element {
   return (
-    <ListSkeleton.Root label={t('timeTracking.loadingEntries')}>
+    <Skeleton.Root label={t('timeTracking.loadingEntries')}>
       <div class="flex flex-col gap-4 px-2 py-3">
         <For each={[0, 1, 2, 3]}>
           {() => (
             <div class="flex items-center gap-3">
-              <ListSkeleton.Bar class="size-5 shrink-0 rounded-full" />
-              <ListSkeleton.Bar class="h-3 w-2/5" />
-              <ListSkeleton.Bar class="ml-auto h-3 w-14" />
+              <Skeleton.Box
+                radius="full"
+                class="size-5 shrink-0 rounded-full"
+              />
+              <Skeleton.Box radius="full" class="h-3 w-2/5" />
+              <Skeleton.Box radius="full" class="ml-auto h-3 w-14" />
             </div>
           )}
         </For>
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 

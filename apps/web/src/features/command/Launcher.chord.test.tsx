@@ -1,14 +1,16 @@
+import { CREATE_MENU_COMMAND_SCOPE } from '@app/constants/hotkeys';
 import { setHotkeyRoot } from '@app/signal/hotkeyRoot';
 import {
   attachGlobalDOMScope,
   registerHotkey,
   useHotKeyRoot,
+  useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
 import { setActiveScope } from '@core/hotkey/state';
 import { TOKENS } from '@core/hotkey/tokens';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { cleanup, render } from '@solidjs/testing-library';
-import { Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 
 vi.mock('@components/app/split-layout/layout', () => ({
@@ -31,6 +33,7 @@ vi.mock(
 vi.mock('@app/features/block-ai/queries/create-ai', () => ({}));
 vi.mock('@app/features/block-psd/queries/create-psd', () => ({}));
 vi.mock('@app/features/block-fig/queries/create-fig', () => ({}));
+vi.mock('@app/features/block-pptx/queries/create-presentation', () => ({}));
 vi.mock('@app/features/block-spreadsheet/queries/spreadsheet-access', () => ({
   isSpreadsheetEnabledForCurrentUser: () => false,
 }));
@@ -49,12 +52,8 @@ vi.mock('./DetailsLauncher', () => ({}));
 vi.mock('./CarouselLauncher', () => ({}));
 
 import { CreateContextProvider } from './context/create-context';
-import {
-  createMenuOpen,
-  LauncherShell,
-  openCreateMenuFromShortcut,
-  setCreateMenuOpen,
-} from './Launcher';
+import { useCreateMenuCommands } from './create-menu-commands';
+import { createMenuOpen, LauncherShell, setCreateMenuOpen } from './Launcher';
 import type { CreatableBlock } from './types';
 
 afterEach(() => {
@@ -63,28 +62,42 @@ afterEach(() => {
   setActiveScope('global');
 });
 
-function press(key: string, repeat = false) {
+/** Returns false when a handler cancelled the key. */
+function keyDown(key: string, shiftKey = false) {
   const target = document.activeElement ?? document.body;
-  target.dispatchEvent(
-    new KeyboardEvent('keydown', { key, repeat, bubbles: true })
+  return target.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key,
+      shiftKey,
+      bubbles: true,
+      cancelable: true,
+    })
   );
-  target.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
 }
 
-function type(key: string) {
-  press(key);
+function keyUp(key: string, shiftKey = false) {
+  const target = document.activeElement ?? document.body;
+  target.dispatchEvent(
+    new KeyboardEvent('keyup', { key, shiftKey, bubbles: true })
+  );
+}
+
+function press(key: string, shiftKey = false) {
+  keyDown(key, shiftKey);
+  keyUp(key, shiftKey);
+}
+
+function type(key: string, shiftKey = false) {
+  const typed = keyDown(key, shiftKey);
+  keyUp(key, shiftKey);
   const input = document.activeElement;
-  if (input instanceof HTMLInputElement) {
+  if (typed && input instanceof HTMLInputElement) {
     input.value += key;
     input.dispatchEvent(new InputEvent('input', { bubbles: true }));
   }
 }
 
-async function openWithC() {
-  return openLauncher(() => press('c'));
-}
-
-async function openLauncher(open: () => void) {
+function renderHarness() {
   const createEmail = vi.fn(() => {
     setCreateMenuOpen(false);
     return true;
@@ -95,33 +108,68 @@ async function openLauncher(open: () => void) {
       label: 'Email',
       blockName: 'email',
       hotkeyToken: TOKENS.create.email,
+      altHotkeyToken: TOKENS.create.emailNewSplit,
       hotkey: 'e',
       description: 'Create email',
       keyDownHandler: createEmail,
     },
   ];
+  // The launcher layout is loaded lazily; until it mounts, keys after `c`
+  // reach the `c` shortcut's command scope.
+  const [layoutLoaded, setLayoutLoaded] = createSignal(true);
+  const markDone = vi.fn();
+  const goTo = vi.fn();
   function Harness() {
     setHotkeyRoot(useHotKeyRoot());
-    // The global `c` shortcut, as GlobalHotkeys registers it.
+    // The global `c` shortcut and its command scope, as GlobalHotkeys
+    // registers them.
     registerHotkey({
       hotkey: 'c',
       scopeId: 'global',
       description: 'Create',
       keyDownHandler: () => {
-        openCreateMenuFromShortcut();
+        setCreateMenuOpen((prev) => !prev);
+        return true;
+      },
+      activateCommandScopeId: CREATE_MENU_COMMAND_SCOPE,
+    });
+    registerHotkey({
+      hotkey: 'g',
+      scopeId: 'global',
+      description: 'Go to',
+      keyDownHandler: () => {
+        goTo();
+        return true;
+      },
+    });
+    useCreateMenuCommands(blocks);
+    // The view the menu opens over, with a letter of its own (lists mark the
+    // focused item done with `e`).
+    const [attachPageScope, pageScope] = useHotkeyDOMScope('page');
+    registerHotkey({
+      hotkey: 'e',
+      scopeId: pageScope,
+      description: 'Mark done',
+      keyDownHandler: () => {
+        markDone();
         return true;
       },
     });
     return (
       <div ref={(element) => attachGlobalDOMScope(element)}>
-        <div tabIndex={0} data-testid="page" />
+        <div tabIndex={0} data-testid="page" ref={attachPageScope} />
         <Show when={createMenuOpen()}>
-          <LauncherShell
-            blocks={blocks}
-            onClose={() => setCreateMenuOpen(false)}
-          >
-            {() => null}
-          </LauncherShell>
+          {/* The dialog the menu opens in focuses itself while the layout loads. */}
+          <div tabIndex={-1} data-testid="dialog">
+            <Show when={layoutLoaded()}>
+              <LauncherShell
+                blocks={blocks}
+                onClose={() => setCreateMenuOpen(false)}
+              >
+                {() => null}
+              </LauncherShell>
+            </Show>
+          </div>
         </Show>
       </div>
     );
@@ -133,57 +181,124 @@ async function openLauncher(open: () => void) {
       </MemoryRouter>
     </CreateContextProvider>
   ));
-  view.getByTestId('page').focus();
-  open();
+  return {
+    createEmail,
+    goTo,
+    markDone,
+    page: view.getByTestId('page'),
+    dialog: () => view.getByTestId('dialog'),
+    setLayoutLoaded,
+  };
+}
+
+async function openWithC() {
+  const harness = renderHarness();
+  harness.page.focus();
+  press('c');
   expect(createMenuOpen()).toBe(true);
   // The launcher focuses its search box (search mode is the default).
   await vi.waitFor(() =>
     expect(document.activeElement).toBeInstanceOf(HTMLInputElement)
   );
-  return { createEmail };
+  return harness;
 }
 
-it('runs a create shortcut pressed right after c, even in search mode', async () => {
+it('types the key pressed right after c into the search box in search mode', async () => {
   const { createEmail } = await openWithC();
   type('e');
-  expect(createEmail).toHaveBeenCalledOnce();
-  expect(createMenuOpen()).toBe(false);
-});
-
-it('keeps typing into the search box after the first key', async () => {
-  const { createEmail } = await openWithC();
-  type('x');
-  type('e');
+  type('m');
   expect(createEmail).not.toHaveBeenCalled();
   expect(createMenuOpen()).toBe(true);
   const input = document.activeElement;
-  expect(input instanceof HTMLInputElement && input.value).toBe('xe');
+  expect(input instanceof HTMLInputElement && input.value).toBe('em');
 });
 
-it('types into the search box when the menu was not opened with c', async () => {
-  const { createEmail } = await openLauncher(() => setCreateMenuOpen(true));
-  type('e');
+it('types shift and a letter after c into the search box in search mode', async () => {
+  const { createEmail } = await openWithC();
+  type('E', true);
   expect(createEmail).not.toHaveBeenCalled();
   expect(createMenuOpen()).toBe(true);
   const input = document.activeElement;
-  expect(input instanceof HTMLInputElement && input.value).toBe('e');
+  expect(input instanceof HTMLInputElement && input.value).toBe('E');
 });
 
-it('runs the chord again after a menu closed without a key', async () => {
-  const { createEmail } = await openWithC();
-  setCreateMenuOpen(false, false);
+it('runs no shortcut for a key pressed before the launcher has mounted, in search mode', async () => {
+  const { createEmail, dialog, goTo, markDone, page, setLayoutLoaded } =
+    renderHarness();
+  setLayoutLoaded(false);
+  const reopen = () => {
+    setCreateMenuOpen(false);
+    page.focus();
+  };
+  const expectNothingRan = () => {
+    expect(createEmail).not.toHaveBeenCalled();
+    expect(markDone).not.toHaveBeenCalled();
+    expect(goTo).not.toHaveBeenCalled();
+    expect(createMenuOpen()).toBe(true);
+  };
+
+  // Right after c, while the c shortcut's scope is active.
+  reopen();
   press('c');
-  expect(createMenuOpen()).toBe(true);
+  press('e');
+  press('g');
+  expectNothingRan();
+
+  // Rolling from c into the letter releases c while the letter is held.
+  reopen();
+  keyDown('c');
+  keyDown('e');
+  keyUp('c');
+  keyUp('e');
+  press('e');
+  press('g');
+  expectNothingRan();
+
+  // After the dialog has focused itself.
+  reopen();
+  press('c');
+  dialog().focus();
+  press('e');
+  press('g');
+  expectNothingRan();
+
+  // Once the layout mounts, letters type into its search box.
+  setLayoutLoaded(true);
   await vi.waitFor(() =>
     expect(document.activeElement).toBeInstanceOf(HTMLInputElement)
   );
   type('e');
-  expect(createEmail).toHaveBeenCalledOnce();
+  const input = document.activeElement;
+  expect(input instanceof HTMLInputElement && input.value).toBe('e');
+  expect(createEmail).not.toHaveBeenCalled();
 });
 
-it('does not treat an auto-repeated key as the chord', async () => {
-  const { createEmail } = await openWithC();
-  press('e', true);
-  expect(createEmail).not.toHaveBeenCalled();
-  expect(createMenuOpen()).toBe(true);
+it('runs the create shortcut after c with search mode off', async () => {
+  const { createEmail, markDone, page, setLayoutLoaded } = await openWithC();
+  press('/');
+  await vi.waitFor(() =>
+    expect(document.activeElement).not.toBeInstanceOf(HTMLInputElement)
+  );
+  press('e');
+  expect(createEmail).toHaveBeenCalledOnce();
+  expect(createMenuOpen()).toBe(false);
+
+  // Before the launcher has mounted too.
+  setLayoutLoaded(false);
+  page.focus();
+  press('c');
+  press('e');
+  expect(createEmail).toHaveBeenCalledTimes(2);
+  expect(markDone).not.toHaveBeenCalled();
+  expect(createMenuOpen()).toBe(false);
+
+  // Search mode is a persisted preference: turn it back on.
+  setLayoutLoaded(true);
+  page.focus();
+  press('c');
+  await vi.waitFor(() => expect(document.activeElement).not.toBe(page));
+  press('/');
+  await vi.waitFor(() =>
+    expect(document.activeElement).toBeInstanceOf(HTMLInputElement)
+  );
 });

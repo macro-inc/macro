@@ -1,15 +1,14 @@
 id: tsx-test-no-module-mocking
 language: tsx
 severity: warning
-message: Do not mock modules in .test.tsx unit tests. Extract pure logic to .test.ts or cover view interactions in Playwright browser-test/.
+message: Do not mock modules in .test.tsx unit tests. Extract pure logic to .test.ts or cover view interactions in CI-wired suites under apps/web/tests/.
 note: |-
   Rule FE-55 in .agents/rules/web/testing.md and the writing-typescript-unit-tests
   skill. .test.tsx is reserved for unmocked shared @ui primitives or stateful DOM
   controls. Mocking contexts, hooks, routers, or sibling components in jsdom tests
   synthetic wiring instead of real user behavior.
 files:
-  - apps/web/**/*.test.tsx
-  - packages/**/*.test.tsx
+  - '{apps/web,packages}/**/*.test.tsx'
 rule:
   any:
     - pattern: vi.mock($$$)

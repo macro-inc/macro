@@ -531,6 +531,34 @@ it('uses the captured inbox for attachment upload when a sender switch queues be
   root.dispose();
 });
 
+it('finishes scheduling without opening the thread after the composer closes', async () => {
+  const saved = Promise.withResolvers<PersistedEmailIdentity>();
+  const composeContext = createComposeContext();
+  vi.mocked(composeContext.drafts.saveDraft).mockReturnValueOnce(saved.promise);
+  const showThread = vi.fn();
+  const root = mountEmailComposer(composeContext, { showThread });
+  const sendTime = new Date('2026-12-01T12:00:00Z');
+  root.edit('Schedule this');
+  root.state.context.schedule.onSelect(sendTime);
+  root.state.context.onSend();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(composeContext.drafts.saveDraft).toHaveBeenCalledOnce();
+  expect(composeContext.delivery.schedule).not.toHaveBeenCalled();
+
+  root.dispose();
+  saved.resolve(response);
+  await vi.advanceTimersByTimeAsync(1);
+
+  expect(composeContext.delivery.schedule).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      draftId: response.draftId,
+      sendTime: sendTime.toISOString(),
+    }),
+    response.inboxId
+  );
+  expect(showThread).not.toHaveBeenCalled();
+});
+
 it('keeps a selected or cleared time inert while ordinary autosave continues', async () => {
   const composeContext = createComposeContext();
   const root = mountEmailComposer(composeContext);

@@ -7,7 +7,7 @@ import X from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import CheckCircle from '@phosphor-icons/core/assets/fill/check-circle-fill.svg?component-solid';
 import XCircle from '@phosphor-icons/core/assets/fill/x-circle-fill.svg?component-solid';
-import { Button, cn, Layer, Surface } from '@ui';
+import { Button, cn, Layer, Spinner, Surface } from '@ui';
 import {
   createSignal,
   For,
@@ -42,6 +42,7 @@ function checkFailed(conclusion: string | null | undefined): boolean {
     conclusion === 'failure' ||
     conclusion === 'timed_out' ||
     conclusion === 'cancelled' ||
+    conclusion === 'startup_failure' ||
     conclusion === 'action_required'
   );
 }
@@ -74,7 +75,11 @@ function checkCounts(entity: GithubPullRequestEntity): CheckCounts {
       successful += 1;
     }
 
-    if (check.status !== 'completed' || check.conclusion == null) {
+    if (
+      !check.conclusion &&
+      !check.completedAt &&
+      check.status !== 'completed'
+    ) {
       pending += 1;
     }
   }
@@ -136,7 +141,13 @@ const CHECK_RUN_STATE_LABELS: Record<string, string> = {
   waiting: 'Waiting',
 };
 
-type CheckVisualState = 'success' | 'failure' | 'pending' | 'skipped' | 'none';
+type CheckVisualState =
+  | 'success'
+  | 'failure'
+  | 'pending'
+  | 'running'
+  | 'skipped'
+  | 'none';
 
 function checkState(entity: GithubPullRequestEntity): CheckVisualState {
   const counts = checkCounts(entity);
@@ -154,7 +165,7 @@ function checkRunState(
 
   if (checkFailed(check.conclusion)) return 'failure';
 
-  if (check.status !== 'completed' || check.conclusion == null) {
+  if (!check.conclusion && !check.completedAt && check.status !== 'completed') {
     return 'pending';
   }
 
@@ -177,6 +188,7 @@ function formatDuration(milliseconds: number): string | undefined {
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
+  if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 
   if (hours > 0) return `${hours}h ${minutes}m`;
 
@@ -185,7 +197,7 @@ function formatDuration(milliseconds: number): string | undefined {
   return `${seconds}s`;
 }
 
-function checkDurationText(
+export function checkDurationText(
   check: GithubPullRequestEntity['metadata']['checks'][number],
   now: number
 ): string | undefined {
@@ -194,7 +206,7 @@ function checkDurationText(
   const started = Date.parse(check.startedAt);
   if (!Number.isFinite(started)) return undefined;
 
-  if (check.status === 'completed') {
+  if (check.status === 'completed' || check.conclusion || check.completedAt) {
     if (!check.completedAt) return undefined;
 
     const completed = Date.parse(check.completedAt);
@@ -203,15 +215,26 @@ function checkDurationText(
     return formatDuration(completed - started);
   }
 
+  // Queued/waiting runs can carry a creation timestamp, not an active start.
+  if (check.status !== 'in_progress') return undefined;
   return formatDuration(now - started);
 }
 
-function CheckStateIcon(props: {
+export function CheckStateIcon(props: {
   state: CheckVisualState;
   circle?: boolean;
-  size?: 'md';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  /** Running indicators animate by default; filter tabs use a static state marker. */
+  animated?: boolean;
   class?: string;
 }) {
+  const iconSize = (normal: string) => {
+    if (props.size === 'lg') return 'size-4.5';
+    if (props.size === 'md') return 'size-4';
+    if (props.size === 'sm') return 'size-3.5';
+    if (props.size === 'xs') return 'size-3';
+    return normal;
+  };
   return (
     <span
       class={cn(
@@ -222,42 +245,25 @@ function CheckStateIcon(props: {
       <Show when={props.state === 'success'}>
         <Show
           when={props.circle}
-          fallback={
-            <Check
-              class={cn(
-                props.size === 'md' ? 'size-4' : 'size-3',
-                'text-success'
-              )}
-            />
-          }
+          fallback={<Check class={cn(iconSize('size-3'), 'text-success')} />}
         >
-          <CheckCircle
-            class={cn(
-              props.size === 'md' ? 'size-4' : 'size-5',
-              'text-success'
-            )}
-          />
+          <CheckCircle class={cn(iconSize('size-5'), 'text-success')} />
         </Show>
       </Show>
       <Show when={props.state === 'failure'}>
         <Show
           when={props.circle}
-          fallback={
-            <X
-              class={cn(
-                props.size === 'md' ? 'size-4' : 'size-3',
-                'text-failure'
-              )}
-            />
-          }
+          fallback={<X class={cn(iconSize('size-3'), 'text-failure')} />}
         >
-          <XCircle
-            class={cn(
-              props.size === 'md' ? 'size-4' : 'size-5',
-              'text-failure'
-            )}
-          />
+          <XCircle class={cn(iconSize('size-5'), 'text-failure')} />
         </Show>
+      </Show>
+      <Show when={props.state === 'running'}>
+        <Spinner
+          decorative
+          animated={props.animated}
+          class={cn(iconSize('size-5'), 'text-alert-ink')}
+        />
       </Show>
       <Show when={props.state === 'pending'}>
         <div class="relative size-full inline-flex items-center justify-center">
@@ -283,14 +289,16 @@ function CheckStateIcon(props: {
       </Show>
       <Show when={props.state === 'skipped'}>
         <MinusCircle
-          class={cn(
-            props.size === 'md' ? 'size-4' : 'size-5',
-            'text-ink-extra-muted/50'
-          )}
+          class={cn(iconSize('size-5'), 'text-ink-extra-muted/50')}
         />
       </Show>
       <Show when={props.state === 'none'}>
-        <div class="relative size-4 inline-flex items-center justify-center">
+        <div
+          class={cn(
+            'relative inline-flex items-center justify-center',
+            iconSize('size-4')
+          )}
+        >
           <span class="size-1.5 rounded-full bg-ink-muted/40" />
         </div>
       </Show>

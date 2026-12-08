@@ -4,17 +4,18 @@ import {
 } from '@app/features/agent-cards/core/message-card-route';
 import { pollBodyHeight } from '@app/features/block-form/core/poll-card-layout';
 import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
+import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
 import { isInBlock, type PreviewState, useMaybeBlockName } from '@core/block';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { useItemPreviewData } from '@core/component/ItemPreview';
+import { PreviewAuthorName } from '@core/component/PreviewAuthorName';
 import { toast } from '@core/component/Toast/Toast';
 import { resolveBlockAlias, verifyBlockName } from '@core/constant/allBlocks';
 import { ENABLE_BLOCK_IN_BLOCK } from '@core/constant/featureFlags';
 import { canNestBlock, createBlockInstance } from '@core/orchestrator';
 import { blockElementSignal } from '@core/signal/blockElement';
-import { getDisplayName, tryMacroId } from '@core/user';
 import { copyBranchNameToClipboard } from '@core/util/branchName';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
@@ -25,7 +26,6 @@ import DotsThree from '@icon/system/regular/dots-three.svg';
 import GitBranchIcon from '@icon/system/regular/git-branch.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import Sparkle from '@icon/system/regular/sparkle.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
 import {
   $convertCardToMention,
@@ -46,7 +46,7 @@ import {
 import { blockNameToItemType } from '@service-storage/client';
 import { createCallback } from '@solid-primitives/rootless';
 import { debounce } from '@solid-primitives/scheduled';
-import { Button, Card, cn, Dropdown, Item } from '@ui';
+import { Button, Card, cn, Dropdown, Item, Skeleton } from '@ui';
 import {
   $addUpdateTag,
   $createNodeSelection,
@@ -119,7 +119,7 @@ function CardHeaderRow(props: {
           <Item.Title>{props.title}</Item.Title>
           <Show when={props.description}>
             {(description) => (
-              <Item.Description class="text-left wrap-anywhere">
+              <Item.Description class="text-left truncate">
                 {description()}
               </Item.Description>
             )}
@@ -163,14 +163,45 @@ function PollCardPlaceholder(props: { name: string; bodyHeight: string }) {
         <Card
           variant="filled"
           offset={1}
-          role="status"
-          class="w-full items-center justify-center overflow-hidden rounded-lg text-sm text-ink-muted"
+          class="w-full overflow-hidden rounded-lg"
           style={{ 'min-height': props.bodyHeight }}
         >
-          Loading poll…
+          <Skeleton.Root
+            label={t('documentLoading.preview')}
+            class="flex flex-col gap-2 p-3"
+          >
+            <Skeleton.Box radius="md" class="h-8 w-full" />
+            <Skeleton.Box radius="md" class="h-8 w-full" />
+            <Skeleton.Box radius="md" class="h-8 w-3/4" />
+          </Skeleton.Root>
         </Card>
       </Card.Body>
     </>
+  );
+}
+
+/** A card's header row before its preview loads: icon, title, description. */
+function CardHeaderPlaceholder() {
+  return (
+    <Skeleton.Root
+      label={t('documentLoading.preview')}
+      class="flex shrink-0 items-start gap-2 px-3 py-2.5"
+    >
+      <Skeleton.Box radius="sm" class="mt-0.5 size-4" />
+      <span class="flex min-w-0 flex-1 flex-col">
+        <Skeleton.Line size="sm" width="1/2" />
+        <Skeleton.Line size="xs" width="1/3" />
+      </span>
+    </Skeleton.Root>
+  );
+}
+
+/** A whole card before its chunk or preview loads. */
+function DocumentCardPlaceholder() {
+  return (
+    <Card variant="raised" depth={2} class="my-2 overflow-hidden">
+      <CardHeaderPlaceholder />
+    </Card>
   );
 }
 
@@ -195,7 +226,7 @@ export function DocumentCard(props: DocumentCardDecoratorProps) {
   return (
     <Show when={messageRoute()} fallback={<DocumentCardFrame {...props} />}>
       {(route) => (
-        <Suspense>
+        <Suspense fallback={<DocumentCardPlaceholder />}>
           <MessageEntityCard route={route()} />
         </Suspense>
       )}
@@ -209,6 +240,7 @@ function DocumentCardFrame(props: DocumentCardDecoratorProps) {
       fallback={
         <Show
           when={props.blockName === 'form' && pollBodyHeight(props.previewData)}
+          fallback={<DocumentCardPlaceholder />}
         >
           {(height) => (
             <Card variant="raised" depth={2} class="my-2 overflow-hidden">
@@ -379,7 +411,15 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
     } else {
       getElement = () => (
         <div class="p-2">
-          <Suspense>
+          <Suspense
+            fallback={
+              <Skeleton.List
+                label={t('documentLoading.message')}
+                variant="message"
+                count={1}
+              />
+            }
+          >
             <ChannelMessageThreadCard
               channelId={props.documentId}
               messageId={msgId!}
@@ -554,6 +594,9 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
     blockName: string;
     blockParams: DocumentCardDecoratorProps['blockParams'];
   }) => {
+    const hasDescription = createMemo(() =>
+      Boolean(props.item.owner || props.item.updatedAt)
+    );
     return (
       <CardHeaderRow
         icon={
@@ -563,7 +606,9 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
           >
             <Suspense
               fallback={
-                <LoadingSpinner class="size-4 animate-spin text-ink-muted" />
+                <Skeleton.Root label={t('documentLoading.preview')}>
+                  <Skeleton.Circle size={4} />
+                </Skeleton.Root>
               }
             >
               <TaskPropertiesPreview
@@ -597,13 +642,10 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
           </BlockLink>
         }
         description={
-          props.item.owner || props.item.updatedAt ? (
+          hasDescription() ? (
             <>
               <Show when={props.item.owner}>
-                {(owner) =>
-                  getDisplayName(tryMacroId(owner())) ||
-                  owner().replace('macro|', '')
-                }
+                {(owner) => <PreviewAuthorName owner={owner()} />}
               </Show>
               <Show when={props.item.owner && props.item.updatedAt}>
                 {' - '}
@@ -710,14 +752,7 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
     >
       <Switch>
         <Match when={item().loading}>
-          <Show
-            when={pollBody()}
-            fallback={
-              <div class="flex flex-1 items-center justify-center p-4 text-ink-muted">
-                <LoadingSpinner class="size-6 animate-spin" />
-              </div>
-            }
-          >
+          <Show when={pollBody()} fallback={<CardHeaderPlaceholder />}>
             {(height) => (
               <PollCardPlaceholder
                 name={props.documentName}
@@ -742,7 +777,18 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
                   class="shrink-0 pt-2 pl-9 [&>div]:px-0 [&>div]:pb-0"
                   data-document-card-controls
                 >
-                  <Suspense fallback={<div class="w-full bg-active h-4 m-2" />}>
+                  <Suspense
+                    fallback={
+                      <Skeleton.Root
+                        label={t('documentLoading.properties')}
+                        class="flex gap-1.5 py-1"
+                      >
+                        <Skeleton.Box radius="full" class="h-5 w-16" />
+                        <Skeleton.Box radius="full" class="h-5 w-20" />
+                        <Skeleton.Box radius="full" class="h-5 w-14" />
+                      </Skeleton.Root>
+                    }
+                  >
                     <TaskPropertiesPreview
                       taskId={item().id}
                       previewProperties={documentProperties()}

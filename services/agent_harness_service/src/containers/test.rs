@@ -1,20 +1,19 @@
 use super::*;
-use agent_fold::domain::service::FoldedMessageService;
-use agent_harness::domain::model::SandboxEgress;
-use agent_harness::outbound::daytona::AnthropicApiKey;
-use agent_harness::outbound::local::{LocalContainerManager, LocalSettings};
-use agent_harness::testing::helpers::egress::test_egress;
-use agent_inmem::domain::engine::{TurnEngine, TurnRequest};
-use agent_inmem::domain::mcp::NoMcpServers;
-use agent_inmem::domain::model_access::{InMemModelAccess, ModelAccess, ModelAccessError};
-use agent_inmem::outbound::log_frames::LogFrameSource;
-use agent_session::domain::model::{ClaimOutcome, ReplicaId};
-use agent_session::domain::ports::{AgentSessionRepo, NoOpRealtime, SessionOwnership};
-use agent_session::domain::ports::{
+use agent_fold_core::service::FoldedMessageService;
+use agent_harness_core::model::SandboxEgress;
+use agent_harness_core::testing::helpers::egress::test_egress;
+use agent_harness_outbound::local::{LocalContainerManager, LocalSettings};
+use agent_inmem_core::engine::{TurnEngine, TurnRequest};
+use agent_inmem_core::mcp::NoMcpServers;
+use agent_inmem_core::model_access::{InMemModelAccess, ModelAccess, ModelAccessError};
+use agent_inmem_outbound::log_frames::LogFrameSource;
+use agent_session_core::model::{ClaimOutcome, ReplicaId};
+use agent_session_core::ports::{AgentSessionRepo, NoOpRealtime, SessionOwnership};
+use agent_session_core::ports::{
     NoOpAgentSessionNameGenerator, NoOpTurnObserver, NoopLifecyclePublisher,
 };
-use agent_session::domain::service::AgentSessionServiceImpl;
-use agent_session::testing::{InMemoryAgentSessionRepo, test_agent_session};
+use agent_session_core::service::AgentSessionServiceImpl;
+use agent_session_core::testing::{InMemoryAgentSessionRepo, test_agent_session};
 use bot_id::BotId;
 use std::sync::Arc;
 
@@ -25,7 +24,6 @@ fn unreachable_sandbox() -> HarnessContainers {
         docker_binary: "false".to_owned(),
         image: "unused".to_owned(),
         network: "unused".to_owned(),
-        anthropic_api_key: AnthropicApiKey::new(String::new()),
     }))
 }
 
@@ -74,7 +72,7 @@ impl TurnEngine for IdleEngine {
     fn run_turn(
         &self,
         _request: TurnRequest,
-    ) -> tokio::sync::mpsc::Receiver<Result<agent::StreamPart, agent::AgentError>> {
+    ) -> tokio::sync::mpsc::Receiver<Result<agent_loop::StreamPart, agent_loop::AgentError>> {
         tokio::sync::mpsc::channel(1).1
     }
 }
@@ -284,12 +282,12 @@ async fn resuming_a_session_a_live_peer_manages_is_refused_without_rotating() {
 #[test]
 fn the_in_process_runtime_and_the_harness_agree_on_macros_server_names() {
     assert_eq!(
-        agent_inmem::domain::mcp::MACRO_MCP_NAME,
-        agent_harness::domain::model::MACRO_MCP_NAME
+        agent_inmem_core::mcp::MACRO_MCP_NAME,
+        agent_harness_core::model::MACRO_MCP_NAME
     );
     assert_eq!(
-        agent_inmem::domain::mcp::MACRO_INTERNAL_MCP_NAME,
-        agent_harness::domain::model::INTERNAL_MCP_NAME
+        agent_inmem_core::mcp::MACRO_INTERNAL_MCP_NAME,
+        agent_harness_core::model::INTERNAL_MCP_NAME
     );
 }
 
@@ -330,13 +328,13 @@ async fn an_in_process_session_releases_only_while_its_log_rebuilds_it() {
             },
         }))
         .expect("a prompt frame");
-    agent_session::domain::ports::AgentSessionLogRepo::create(
+    agent_session_core::ports::AgentSessionLogRepo::create(
         &repo,
-        agent_session::domain::model::AgentSessionLog {
+        agent_session_core::model::AgentSessionLog {
             agent_session_id: id,
             user_id: None,
-            content: agent_session::domain::model::Message::ToRuntime(ToRuntimeMessage::Acp(
-                agent_runtime_protocol::domain::schema::v0::AcpMessage(prompt),
+            content: agent_session_core::model::Message::ToRuntime(ToRuntimeMessage::Acp(
+                agent_runtime_protocol_core::schema::v0::AcpMessage(prompt),
             )),
             logged_at: None,
         },
@@ -370,7 +368,7 @@ async fn an_in_process_session_whose_row_is_gone_releases() {
     let containers = in_process_containers(&repo);
     let _attachment = containers.resume(id).await.expect("resumes");
 
-    agent_session::domain::ports::AgentSessionRepo::delete(&repo, id)
+    agent_session_core::ports::AgentSessionRepo::delete(&repo, id)
         .await
         .expect("the row is deleted");
 
@@ -392,8 +390,8 @@ fn only_a_background_session_with_instructions_goes_unread() {
         .expect("a user id");
     let mut session = test_agent_session(AgentSessionId::new());
     session.owner_id = model_owner::Owner::User(owner.clone());
-    session.source = agent_session::domain::model::SessionSource::User;
-    session.visibility = agent_session::domain::model::SessionVisibility::Hidden;
+    session.source = agent_session_core::model::SessionSource::User;
+    session.visibility = agent_session_core::model::SessionVisibility::Hidden;
     session.origin = trigger_context::TriggerOrigin::Requested { by: owner };
     assert!(session.is_background());
     assert_eq!(reply_delivery(&session), ReplyDelivery::Streamed);
@@ -401,6 +399,6 @@ fn only_a_background_session_with_instructions_goes_unread() {
     session.instructions = Some("Draft a routine".to_owned());
     assert_eq!(reply_delivery(&session), ReplyDelivery::Unseen);
 
-    session.visibility = agent_session::domain::model::SessionVisibility::Listed;
+    session.visibility = agent_session_core::model::SessionVisibility::Listed;
     assert_eq!(reply_delivery(&session), ReplyDelivery::Streamed);
 }

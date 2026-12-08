@@ -1,0 +1,34 @@
+[package]
+name = "universal_input_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+# Span capture other crates of this family test with.
+test-utils = ["dep:tracing-subscriber"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+ai_billing_core = { workspace = true }
+ai_usage_core = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+futures = { workspace = true }
+jev_classifier_core = { workspace = true }
+macro_user_id = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, optional = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tracing-subscriber = { workspace = true }
+
+[build-dependencies]
+sha2 = { workspace = true }

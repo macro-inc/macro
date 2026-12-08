@@ -1,9 +1,9 @@
 //! The owner's stored Macro memory and calendar time zone as Focus context.
 
-use calendar_events::domain::ports::CalendarOccurrenceService;
-use email::domain::focus::ProfileSource;
+use calendar_events_core::ports::CalendarOccurrenceService;
+use email_core::focus::ProfileSource;
 use macro_user_id::user_id::MacroUserIdStr;
-use memory::domain::MemoryRepo;
+use memory_core::MemoryRepo;
 use rootcause::Report;
 
 /// Reads the stored memory and never generates one: generation is a full

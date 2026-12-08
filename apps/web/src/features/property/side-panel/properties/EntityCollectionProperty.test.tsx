@@ -39,7 +39,11 @@ vi.mock('@property/context/PropertiesContext', () => ({
 }));
 vi.mock('@property/hooks/usePropertyEntityLink', () => ({
   usePropertyEntityLink: (reference: () => { entity_id: string }) => ({
-    display: { name: () => reference().entity_id, icon: () => null },
+    display: {
+      name: () => reference().entity_id,
+      icon: () => null,
+      isLoading: () => false,
+    },
     canOpen: () => true,
     open: vi.fn(),
   }),

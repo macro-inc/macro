@@ -1,15 +1,12 @@
 //! `agent.deliver` and `agent.remove`: the daemon installs the agent's
-//! environment itself, as root:
+//! environment itself, as root: `agent.env`, macro's and 0600, which the
+//! agent loads as a credential.
 //!
-//! - `agent.env`, macro's and 0600, which the agent loads as a credential;
-//! - `browser-network.env`, root's and 0600, which only the browser network
-//!   loads, written first and removed when there is no browser network.
-//!
-//! Each is replaced whole (a staged file renamed over it) and only when it
-//! changes. The image's path units restart the agent and the browser network
-//! on a changed file and leave them stopped once it is gone, so the daemon
-//! restarts nothing itself; `remove` stops the agent too, so it is stopped
-//! when the outcome says so. Values are never logged or echoed.
+//! It is replaced whole (a staged file renamed over it) and only when it
+//! changes. The image's path unit restarts the agent on a changed file and
+//! leaves it stopped once it is gone, so the daemon restarts nothing itself;
+//! `remove` stops the agent too, so it is stopped when the outcome says so.
+//! Values are never logged or echoed.
 //!
 //! The first delivery of a boot also leaves its envelope's `traceparent`
 //! for `start-agent`, so the agent's first start joins the setup trace.
@@ -23,9 +20,7 @@ use std::process::Stdio;
 use std::sync::Mutex;
 
 use serde::Deserialize;
-use teammate_guest_protocol::command::{
-    AgentCommand, AgentOutcome, AgentRefusal, BROWSER_NETWORK_KEY, Environment,
-};
+use teammate_guest_protocol::command::{AgentCommand, AgentOutcome, AgentRefusal, Environment};
 use zeroize::Zeroizing;
 
 #[cfg(test)]
@@ -44,8 +39,6 @@ pub(crate) struct AgentConfig {
     pub agent_unit: String,
     /// `agent.env`.
     pub environment: PathBuf,
-    /// `browser-network.env`.
-    pub browser_network: PathBuf,
     /// The agent's user and group (macro's), which own `agent.env`.
     pub user: u32,
     pub group: u32,
@@ -81,7 +74,7 @@ impl AgentUnit for SystemctlUnit {
     }
 }
 
-/// The agent's environment files and service.
+/// The agent's environment file and service.
 pub(crate) struct AgentEnvironment {
     config: AgentConfig,
     unit: Box<dyn AgentUnit>,
@@ -108,7 +101,7 @@ impl AgentEnvironment {
 
     /// Run an agent command to its outcome, blocking: call it off the
     /// runtime. It records on the current span, which declares
-    /// `environment_change` and `browser_network_change`.
+    /// `environment_change`.
     pub fn run(&self, command: &AgentCommand) -> AgentOutcome {
         // A panic while holding it leaves no state behind the lock.
         let _held = self
@@ -116,41 +109,19 @@ impl AgentEnvironment {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         match command {
-            AgentCommand::Deliver {
-                environment,
-                browser_network,
-            } => self.deliver(environment, browser_network),
+            AgentCommand::Deliver { environment } => self.deliver(environment),
             AgentCommand::Remove {} => self.remove(),
         }
     }
 
-    fn deliver(&self, environment: &Environment, browser_network: &Environment) -> AgentOutcome {
-        let files = match files(environment, browser_network) {
-            Ok(files) => files,
+    fn deliver(&self, environment: &Environment) -> AgentOutcome {
+        let contents = match file(environment) {
+            Ok(contents) => contents,
             Err(reason) => return AgentOutcome::Refused { reason },
         };
         let span = tracing::Span::current();
-
-        // The browser network's first, so the
-        // browser network restarts onto it.
-        let browser_network_change = match &files.browser_network {
-            Some(contents) => install(&self.config.browser_network, contents, None),
-            None => remove(&self.config.browser_network),
-        };
-        let browser_network_change = match browser_network_change {
-            Ok(change) => change,
-            Err(error) => {
-                tracing::error!(error = %error, "browser-network.env could not be installed");
-                return AgentOutcome::Failed {};
-            }
-        };
-        span.record(
-            "browser_network_change",
-            tracing::field::debug(browser_network_change),
-        );
-
         let owner = Some((self.config.user, self.config.group));
-        match install(&self.config.environment, &files.agent, owner) {
+        match install(&self.config.environment, &contents, owner) {
             Ok(change) => {
                 span.record("environment_change", tracing::field::debug(change));
                 AgentOutcome::Delivered {}
@@ -204,14 +175,12 @@ impl AgentEnvironment {
         }
     }
 
-    /// Both files go first, so nothing starts the agent again once it is
+    /// The file goes first, so nothing starts the agent again once it is
     /// stopped: its unit's condition needs `agent.env`.
     fn remove(&self) -> AgentOutcome {
-        for path in [&self.config.environment, &self.config.browser_network] {
-            if let Err(error) = remove(path) {
-                tracing::error!(error = %error, path = %path.display(), "an agent file could not be removed");
-                return AgentOutcome::Failed {};
-            }
+        if let Err(error) = remove(&self.config.environment) {
+            tracing::error!(error = %error, "agent.env could not be removed");
+            return AgentOutcome::Failed {};
         }
         if !self.unit.stop() {
             tracing::error!("the agent could not be stopped");
@@ -221,42 +190,20 @@ impl AgentEnvironment {
     }
 }
 
-/// What a deliver writes.
-struct Files {
-    agent: Zeroizing<String>,
-    /// None without a browser network.
-    browser_network: Option<Zeroizing<String>>,
-}
-
-/// The files for a deliver, or why it is refused.
-fn files(environment: &Environment, browser_network: &Environment) -> Result<Files, AgentRefusal> {
-    if environment.0.is_empty() || !environment.well_formed() || !browser_network.well_formed() {
+/// The file a deliver writes, or why it is refused.
+fn file(environment: &Environment) -> Result<Zeroizing<String>, AgentRefusal> {
+    if environment.0.is_empty() || !environment.well_formed() {
         return Err(AgentRefusal::Malformed);
     }
-    if environment.0.contains_key(BROWSER_NETWORK_KEY) {
-        return Err(AgentRefusal::BrowserNetworkKeyInEnvironment);
-    }
-    if !browser_network.0.is_empty() && !browser_network.0.contains_key(BROWSER_NETWORK_KEY) {
-        return Err(AgentRefusal::BrowserNetworkWithoutKey);
-    }
-
-    let files = Files {
-        agent: env_file(environment),
-        browser_network: (!browser_network.0.is_empty()).then(|| env_file(browser_network)),
-    };
-    let too_large = files.agent.len() > MAX_BYTES
-        || files
-            .browser_network
-            .as_ref()
-            .is_some_and(|contents| contents.len() > MAX_BYTES);
-    if too_large {
+    let contents = env_file(environment);
+    if contents.len() > MAX_BYTES {
         return Err(AgentRefusal::TooLarge);
     }
-    Ok(files)
+    Ok(contents)
 }
 
 /// `KEY="value"` lines, with `\` and `"` escaped as systemd expects, as
-/// macrod writes them (`crates/coding_agent_worker/src/agent_env.rs`).
+/// macrod writes them (`crates/ai/teammates/macrod/src/agent_env.rs`).
 fn env_file(environment: &Environment) -> Zeroizing<String> {
     let mut contents = Zeroizing::new(String::new());
     for (name, value) in &environment.0 {

@@ -1,6 +1,7 @@
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
 import { queryReadyGate } from '@queries/gate';
-import { type Accessor, ErrorBoundary, Suspense } from 'solid-js';
+import { Skeleton } from '@ui/components/Skeleton';
+import { type Accessor, ErrorBoundary, Show, Suspense } from 'solid-js';
 import {
   DatabaseMentionLabel,
   DatabaseMentionPlaceholder,
@@ -49,11 +50,18 @@ function ResolvedPipelineRecord(props: PipelineRecordProps) {
     () => props.entityType
   );
   return (
-    <DatabaseMentionLabel
-      entityType={props.entityType}
-      name={record.name() ?? 'Loading...'}
-      icon={record.icon()}
-    />
+    <Show
+      when={record.name()}
+      fallback={<Skeleton.Chip label="Loading record" />}
+    >
+      {(name) => (
+        <DatabaseMentionLabel
+          entityType={props.entityType}
+          name={name()}
+          icon={record.icon()}
+        />
+      )}
+    </Show>
   );
 }
 

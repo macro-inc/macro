@@ -16,7 +16,7 @@ test('opening preserves canvas geometry without a thumbnail pop', async ({
     const opening = page.getByTestId('fig-opening');
     await expect(opening).toBeVisible();
     await expect(opening.locator('img')).toHaveCount(0);
-    await expect(opening.getByRole('status')).toHaveText('Opening design…');
+    await expect(opening.getByRole('status')).toHaveText('Opening design');
     const before = await page.getByTestId('fig-opening-canvas').boundingBox();
     expect(before).not.toBeNull();
     release();

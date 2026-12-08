@@ -10,6 +10,7 @@ import type { GetDocumentResponseDataViewLocation } from '@service-storage/gener
 import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { err, ok } from 'neverthrow';
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
+import { PdfSkeleton } from './component/PdfSkeleton';
 import PdfJsWorker from './PdfViewer/pdfjs-worker?worker';
 import { parsePdfDocument } from './util/parse-pdf-document';
 
@@ -21,6 +22,7 @@ export const definition = defineBlock({
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   },
   component: lazy(() => import('./component/Block')),
+  loading: PdfSkeleton,
   liveTrackingEnabled: true,
   async load(source, intent, span) {
     if (source.type === 'dss') {

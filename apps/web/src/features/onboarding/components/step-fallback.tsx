@@ -1,14 +1,20 @@
-import LogoIcon from '@icon/macro-logo.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 
-/** The quiet placeholder while a step's data is still on its way. */
+/** A step while its data is on its way: heading, a sentence, and the CTA. */
 export function StepFallback(props: { label?: string }) {
   return (
-    <div
-      role="status"
-      aria-label={props.label ?? 'Loading setup'}
-      class="flex justify-center py-10"
+    <Skeleton.Root
+      label={props.label ?? 'Loading setup'}
+      class="flex flex-col items-center gap-3 py-10"
     >
-      <LogoIcon class="size-6 animate-pulse text-ink/30" />
-    </div>
+      <Skeleton.Line size="title" width={240} class="max-w-full" />
+      <Skeleton.Text
+        lines={2}
+        size="sm"
+        widths={[320, 220]}
+        class="max-w-full items-center"
+      />
+      <Skeleton.Box radius="full" class="mt-3 h-10 w-48" />
+    </Skeleton.Root>
   );
 }

@@ -6,9 +6,9 @@ area: "properties"
 crates:
   - "properties"
 paths:
-  - "crates/properties/src/domain/service_impl.rs"
-  - "crates/properties/src/domain/service_impl/visibility.rs"
-  - "crates/properties/src/inbound/axum_router/test/crm_contact_access.rs"
+  - "crates/databases/properties/core/src/service_impl.rs"
+  - "crates/databases/properties/core/src/service_impl/visibility.rs"
+  - "crates/databases/properties/inbound/src/axum_router/test/crm_contact_access.rs"
 severity: user-facing
 source: written
 ---

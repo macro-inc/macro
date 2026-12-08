@@ -4,16 +4,25 @@ use std::time::Duration;
 
 use bot_id::BotId;
 use chrono::{DateTime, TimeDelta, Utc};
-use feature_flags::{FeatureFlags, FlagSnapshot, FlagValue};
+use entity_kind::{Entity, EntityType};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::{Entity, EntityType};
 use model_notifications::PingAgent;
-use notification::domain::models::{Notification, NotificationResult, SendNotificationRequest};
-use notification::domain::service::{NotificationIngress, SendNotificationError};
 use rootcause::Report;
 use serde::Serialize;
 use uuid::Uuid;
+use {
+    feature_flags_core::FeatureFlags, feature_flags_core::FlagSnapshot,
+    feature_flags_core::FlagValue,
+};
+use {
+    notification_core::models::Notification, notification_core::models::NotificationResult,
+    notification_core::models::SendNotificationRequest,
+};
+use {
+    notification_core::service::NotificationIngress,
+    notification_core::service::SendNotificationError,
+};
 
 use super::{
     AGENT_NOTIFICATIONS_FLAG, AgentProfiles, AllowanceExceeded, ChannelMessages, DEDUPE_WINDOW,

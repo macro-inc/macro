@@ -258,10 +258,10 @@ export function ReviewsBoard(props: {
           <Button
             variant="secondary"
             size="sm"
-            disabled={props.isLoadingMore}
+            loading={props.isLoadingMore}
             onClick={props.onLoadMore}
           >
-            {props.isLoadingMore ? 'Loading…' : 'Load more pull requests'}
+            Load more pull requests
           </Button>
         </div>
       </Show>

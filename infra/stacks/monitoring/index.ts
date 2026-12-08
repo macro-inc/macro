@@ -19,6 +19,7 @@ import './synthetics';
 // Declared here first.
 import './goalert';
 import './monitors/agent-browser-proxies';
+import './monitors/agent-model-call-traces';
 import { agentSessionsDashboard } from './monitors/agent-sessions';
 import './monitors/ai-editing';
 import './monitors/ai-providers';
@@ -40,6 +41,7 @@ import './monitors/outlook-sync';
 import './monitors/queues';
 import './monitors/redis';
 import './monitors/regressions';
+import './monitors/rpc-certificates';
 import './monitors/routine-suggestions';
 import './monitors/soup-sync-stream';
 import './monitors/storage-pool';

@@ -23,11 +23,11 @@ its name, optional loopback tunnel via `--connect`);
   role before the namespace, so every namespace can be erased. Teams from the
   earlier per-team script keep their own role (`user_claim=sub`, policy
   `passwords-lifecycle-<team>`) and count as ready.
-- `crates/passwords/src/outbound/vault_setup/openbao.rs` ports `provision_team`
+- `crates/passwords/passwords/outbound/src/vault_setup/openbao.rs` ports `provision_team`
   to Rust for the document storage service: change the two together and keep
   what it sends inside `render_provisioner_policy`'s pins. It signs
-  provisioner JWTs with its Passwords key and issuer, so bootstrap with
-  `provisioner_algorithms=["RS256"]`.
+  provisioner JWTs with DSS's KMS ES256 key and issuer, so bootstrap with
+  `provisioner_algorithms=["ES256"]` (`--provisioner-alg ES256`).
 - The provisioner policy pins every parameter. OpenBao 2.7.2 matches a list
   only against a whole allowed list (pin `[["a", "b"]]`) and never matches
   JSON numbers (send `"100"`, `"-1"`). A key or issuer change re-renders it.

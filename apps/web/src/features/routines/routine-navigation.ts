@@ -2,10 +2,19 @@ import type { SplitLocation } from '@app/lib/split-router';
 import { isRecord } from '@app/lib/split-router';
 import { paneRoute } from '@app/routes/app-route';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import { z } from 'zod';
 
 export const ROUTINES_ROUTE_ID = 'view-routines';
 export const ROUTINE_DETAIL_ROUTE_ID = 'routine-detail';
 export const ROUTINE_CREATE_ROUTE_ID = 'routine-create';
+
+export type RoutineListTab = 'all' | 'discover';
+
+export const routineListSearch = {
+  namespace: 'routines',
+  schema: z.object({ tab: z.enum(['all', 'discover']) }),
+  defaults: { tab: 'all' as RoutineListTab },
+};
 
 export function routineLocation(routineId?: string): SplitLocation {
   return {

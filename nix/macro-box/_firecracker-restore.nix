@@ -104,15 +104,18 @@ in
     };
     systemd.services.macrod-enroll = {
       wantedBy = lib.mkForce [ "macro-person.target" ];
+      partOf = [ "macro-person.target" ];
       requires = [ "macro-home-setup.service" ];
       unitConfig.RequiresMountsFor = "/home";
     };
     systemd.services.macrod = {
       wantedBy = lib.mkForce [ "macro-person.target" ];
+      partOf = [ "macro-person.target" ];
       unitConfig.RequiresMountsFor = "/home";
     };
     systemd.services.harnessd = {
       wantedBy = lib.mkForce [ "macro-person.target" ];
+      partOf = [ "macro-person.target" ];
       requires = [ "macro-home-setup.service" ];
       unitConfig.RequiresMountsFor = "/home";
     };
@@ -316,7 +319,6 @@ in
       after = [ "macro-home-setup.service" ];
     };
     systemd.paths.macro-agent-browser-network.wantedBy = lib.mkForce [ "macro-agent.target" ];
-    systemd.services.macro-agent-browser-net.wantedBy = lib.mkForce [ "macro-agent.target" ];
     systemd.services.macro-agent-browser-switch = {
       wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];

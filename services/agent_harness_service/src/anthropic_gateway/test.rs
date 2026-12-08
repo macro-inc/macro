@@ -1,13 +1,14 @@
 use std::sync::Mutex;
 
-use agent_session::{
-    domain::{model::AgentSessionId, ports::AgentSessionRepo},
-    testing::{InMemoryAgentSessionRepo, test_agent_session},
-};
-use ai_billing::DisabledAiAdmissionService;
-use ai_usage::{UsageAmount, UsageEvent};
+use ai_billing_core::DisabledAiAdmissionService;
 use axum::{body::to_bytes, http::Request as HttpRequest};
 use tower::ServiceExt;
+use {
+    agent_session_core::model::AgentSessionId, agent_session_core::ports::AgentSessionRepo,
+    agent_session_core::testing::InMemoryAgentSessionRepo,
+    agent_session_core::testing::test_agent_session,
+};
+use {ai_usage_core::UsageAmount, ai_usage_core::UsageEvent};
 
 use super::*;
 
@@ -210,9 +211,18 @@ async fn gateway_with(
     upstream_url: &str,
     computer: Option<ComputerId>,
 ) -> (Router, AgentSession, Arc<RecordingUsage>) {
-    let repo = InMemoryAgentSessionRepo::new();
     let mut session = test_agent_session(AgentSessionId::new());
     session.harness = "macrod".into();
+    gateway_for(upstream_url, computer, session).await
+}
+
+/// A gateway serving `session`, whose bot runs on `computer`.
+async fn gateway_for(
+    upstream_url: &str,
+    computer: Option<ComputerId>,
+    session: AgentSession,
+) -> (Router, AgentSession, Arc<RecordingUsage>) {
+    let repo = InMemoryAgentSessionRepo::new();
     repo.insert_session(session.clone());
     repo.set_egress_token_hash(session.id, &SessionToken::new("session-secret").hash())
         .await
@@ -277,6 +287,63 @@ async fn a_session_off_a_macro_computer_is_refused_before_anthropic_is_called() 
     assert_eq!(body["error"]["type"], "permission_error");
     assert!(seen.lock().unwrap().is_empty());
     assert!(usage.0.lock().unwrap().is_empty());
+}
+
+/// opencode in a managed sandbox sends its session token as its Anthropic API
+/// key and names Haiku by its undated alias; the sandbox is Macro's, so no
+/// computer is asked for.
+#[tokio::test]
+async fn a_sandboxed_coder_session_is_forwarded_on_its_token_as_api_key() {
+    let (upstream_url, seen) = fake_anthropic().await;
+    let mut session = test_agent_session(AgentSessionId::new());
+    session.bot_id = bot_id::MACRO_CODER_BOT_ID;
+    session.harness = "opencode".into();
+    let (app, session, usage) = gateway_for(&upstream_url, None, session).await;
+
+    let response = app
+        .oneshot(
+            HttpRequest::post("/anthropic/v1/messages")
+                .header("x-api-key", "session-secret")
+                .body(Body::from(
+                    r#"{"model":"claude-haiku-4-5","max_tokens":16,"messages":[]}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].headers["x-api-key"], "upstream-key");
+    let events = usage.0.lock().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].model, "claude-haiku-4-5");
+    assert_eq!(&events[0].user, session.owner_user().unwrap());
+}
+
+/// A token in `x-api-key` opens nothing a bearer would not: off a computer and
+/// outside Macro's sandbox, the session is still refused.
+#[tokio::test]
+async fn a_token_as_api_key_off_a_computer_is_still_refused() {
+    let (upstream_url, seen) = fake_anthropic().await;
+    let (app, _session, _usage) = gateway_with(&upstream_url, None).await;
+
+    let response = app
+        .oneshot(
+            HttpRequest::post("/anthropic/v1/messages")
+                .header("x-api-key", "session-secret")
+                .body(Body::from(
+                    r#"{"model":"claude-sonnet-5","max_tokens":16,"messages":[]}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert!(seen.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -493,7 +560,7 @@ async fn a_model_off_the_allowlist_is_refused_before_anthropic_is_called() {
             HttpRequest::post("/anthropic/v1/messages")
                 .header("authorization", "Bearer session-secret")
                 .body(Body::from(
-                    r#"{"model":"claude-3-opus-20240229","max_tokens":16,"messages":[]}"#,
+                    r#"{"model":"claude-opus-4-6","max_tokens":16,"messages":[]}"#,
                 ))
                 .unwrap(),
         )
@@ -509,10 +576,54 @@ async fn a_model_off_the_allowlist_is_refused_before_anthropic_is_called() {
             "type": "error",
             "error": {
                 "type": "invalid_request_error",
-                "message": "model `claude-3-opus-20240229` is not available on Macro credits; use one of: claude-opus-4-8, claude-sonnet-4-6, claude-opus-5-5, claude-sonnet-5-5, claude-sonnet-5, claude-haiku-4-5-20251001, claude-fable-5-1",
+                "message": "model `claude-opus-4-6` is not available on Macro credits; use one of: claude-opus-4-8, claude-sonnet-4-6, claude-opus-5-5, claude-opus-5, claude-sonnet-5-5, claude-sonnet-5, claude-haiku-4-5-20251001, claude-haiku-4-5, claude-fable-5-1",
             },
         })
     );
+    assert!(seen.lock().unwrap().is_empty());
+    assert!(usage.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_retired_model_is_refused_with_its_replacement() {
+    let (upstream_url, seen) = fake_anthropic().await;
+    let (app, _session, usage) = gateway(&upstream_url).await;
+
+    for (model, message) in [
+        (
+            "claude-sonnet-4-5",
+            "model `claude-sonnet-4-5` is retired; use `claude-sonnet-5-5`",
+        ),
+        (
+            "claude-3-opus-20240229",
+            "model `claude-3-opus-20240229` is retired; use `claude-opus-5-5`",
+        ),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                HttpRequest::post("/anthropic/v1/messages")
+                    .header("authorization", "Bearer session-secret")
+                    .body(Body::from(format!(
+                        r#"{{"model":"{model}","max_tokens":16,"messages":[]}}"#
+                    )))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{model}");
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({
+                "type": "error",
+                "error": { "type": "invalid_request_error", "message": message },
+            })
+        );
+    }
     assert!(seen.lock().unwrap().is_empty());
     assert!(usage.0.lock().unwrap().is_empty());
 }
@@ -571,8 +682,11 @@ mod brain_route {
     use crate::anthropic_gateway::brain::{
         BrainAuthenticator, BrainCaller, BrainLookup, BrainRollout,
     };
-    use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
     use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+    use {
+        feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+        feature_flags_core::fake::FakeFeatureFlags,
+    };
 
     const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
     const CREATOR: &str = "macro|admin@macro.com";
@@ -597,12 +711,12 @@ mod brain_route {
 
     /// Every stamp the gateway made.
     #[derive(Default)]
-    struct Stamps(Mutex<Vec<teammate_billing::domain::models::WakeStamp>>);
+    struct Stamps(Mutex<Vec<teammate_billing_core::models::WakeStamp>>);
 
     impl crate::teammates::WakeStamper for Stamps {
         fn stamp(
             &self,
-            stamp: teammate_billing::domain::models::WakeStamp,
+            stamp: teammate_billing_core::models::WakeStamp,
         ) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
             self.0.lock().unwrap().push(stamp);
             Box::pin(async {})
@@ -633,10 +747,10 @@ mod brain_route {
             &'a self,
             _user: &'a MacroUserIdStr<'_>,
             _feature: AiFeature,
-        ) -> ai_billing::AdmissionFuture<'a> {
+        ) -> ai_billing_core::AdmissionFuture<'a> {
             Box::pin(async {
                 Err(AiAdmissionError::Denied(
-                    ai_billing::DenyReason::AllowanceExhausted,
+                    ai_billing_core::DenyReason::AllowanceExhausted,
                 ))
             })
         }
@@ -677,7 +791,7 @@ mod brain_route {
         assert_eq!(body["error"]["type"], "permission_error");
         // The refusal contract the teammate runtime reads.
         let contract: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../crates/brain_gateway/contract/refusals.json"
+            "../../../../crates/ai/teammates/brain_gateway/contract/refusals.json"
         ))
         .unwrap();
         assert_eq!(body, contract["outOfAiCredits"]["bodies"]["anthropic"]);
@@ -687,7 +801,7 @@ mod brain_route {
             vec![(
                 AGENT.to_string(),
                 CREATOR.to_string(),
-                ai_billing::DenyReason::AllowanceExhausted
+                ai_billing_core::DenyReason::AllowanceExhausted
             )]
         );
     }
@@ -945,7 +1059,10 @@ mod brain_route {
 
     /// The agent's computer was driven and handed back: a notice waits.
     async fn handed_back(screens: &crate::computers::screen::Screens) {
-        use computer_screen::domain::models::{Mode, ScreenGrant, Surface, Transport};
+        use {
+            computer_screen_core::models::Mode, computer_screen_core::models::ScreenGrant,
+            computer_screen_core::models::Surface, computer_screen_core::models::Transport,
+        };
         let grant = ScreenGrant {
             harness_id: harness_id::HarnessId::TEST_A,
             computer_id: COMPUTER,

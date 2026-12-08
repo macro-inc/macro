@@ -121,6 +121,10 @@ type UndoReplySnapshot = {
 const replyUndo = createEmailUndoStore<UndoReplySnapshot>();
 
 export type ReplyComposerOptions = {
+  /** An inline rewrite temporarily locks all draft edits and delivery. */
+  generating?: Accessor<boolean>;
+  /** An inline host input owns the keyboard instead of the body. */
+  suppressAutofocus?: Accessor<boolean>;
   operations?: MessageOperationSourceFactory;
   drafts: EmailDraftStorage;
   attachmentStorage: EmailAttachmentStorage;
@@ -357,6 +361,7 @@ export function createReplyComposer(
     onChange: scheduleDraftSave,
     container: dom.container,
     disabled: () =>
+      !!props.generating?.() ||
       operationBlocked() ||
       !!draftTransfer?.pending() ||
       restoring() ||
@@ -627,9 +632,9 @@ export function createReplyComposer(
     untrack(() => {
       setComposerExpanded(false);
       if (rt === 'forward') {
-        if (takeFocus) focus.forward();
+        if (takeFocus) focus.forward(() => !props.suppressAutofocus?.());
       } else if (takeFocus) {
-        focus.reply();
+        focus.reply(() => !props.suppressAutofocus?.());
       }
       const message = replyTarget;
       const currentEditor = editor();
@@ -790,7 +795,8 @@ export function createReplyComposer(
     completingThread,
     generation,
     revision,
-  }: ReturnType<typeof captureSave>) {
+    waitForCommit,
+  }: ReturnType<typeof captureSave> & { waitForCommit?: boolean }) {
     if (generation !== identityVersion) return;
     try {
       if (!draft) {
@@ -814,6 +820,7 @@ export function createReplyComposer(
           thread_db_id: session.threadId() ?? currentThread.db_id,
         },
         inboxId,
+        waitForCommit,
       });
       if (generation !== identityVersion || !saved) return;
       if (saved.persistence !== 'queued') persistence.saved(revision);
@@ -825,7 +832,10 @@ export function createReplyComposer(
     }
   }
 
-  const autosave = createDraftAutosave({
+  const autosave = createDraftAutosave<
+    Parameters<typeof persistDraft>[0],
+    string | undefined
+  >({
     ...createDraftSaveNotice(props.notices.feedback),
     capture: captureSave,
     persist: persistDraft,
@@ -950,6 +960,7 @@ export function createReplyComposer(
   });
   const saveSelectedInbox = async (inboxId: string, senderEmail?: string) => {
     if (
+      props.generating?.() ||
       restoring() ||
       (!draftTransfer?.pending() && inboxSwitchBlocked()) ||
       submitting() ||
@@ -1019,7 +1030,10 @@ export function createReplyComposer(
     );
     try {
       return persistence.confirmed(
-        await autosave.save(captureSave(false, true))
+        await autosave.save({
+          ...captureSave(false, true),
+          waitForCommit: true,
+        })
       );
     } finally {
       cleanupWatermark();
@@ -1085,6 +1099,7 @@ export function createReplyComposer(
       return;
     }
     if (
+      props.generating?.() ||
       restoring() ||
       submitting() ||
       pendingDeletion() ||
@@ -1126,6 +1141,7 @@ export function createReplyComposer(
   const hasPaidAccess = props.hasPaidAccess;
 
   const sendEmail = async (markDone = false) => {
+    if (props.generating?.()) return;
     if (sendLocked() || restoring()) return;
     if (deliveryBlocked()) return;
     if (scheduling() || movingInbox() || terminalState()) return;
@@ -1574,6 +1590,7 @@ export function createReplyComposer(
   };
 
   const deleteDraftAndReset = async () => {
+    if (props.generating?.()) return;
     if (sendLocked() || restoring()) return;
     if (schedule.state().type === 'scheduled') {
       props.notices.feedback.alert(
@@ -1691,6 +1708,7 @@ export function createReplyComposer(
 
   const scheduling = schedule.pending;
   const scheduleBlocked = () =>
+    !!props.generating?.() ||
     restoring() ||
     deliveryBlocked() ||
     attachmentPersistence.removing() ||
@@ -1928,6 +1946,7 @@ export function createReplyComposer(
 
   const hasBodyText = () => bodyMacro().trim().length > 0;
   const editingDisabled = () =>
+    !!props.generating?.() ||
     restoring() ||
     operationBlocked() ||
     submitting() ||
@@ -1962,6 +1981,7 @@ export function createReplyComposer(
     return undefined;
   };
   const sendActionDisabled = () =>
+    !!props.generating?.() ||
     restoring() ||
     deliveryBlocked() ||
     submitting() ||
@@ -2053,6 +2073,7 @@ export function createReplyComposer(
     schedulePickerDisabled: () =>
       scheduleBlocked() || schedule.pickerDisabled(),
     editingDisabled,
+    rewriteDisabled: () => editingDisabled() || attachmentLinks.uploading(),
     sendUnavailableReason,
     recipientError,
     hasBodyText,

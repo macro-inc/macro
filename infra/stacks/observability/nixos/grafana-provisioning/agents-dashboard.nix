@@ -533,7 +533,7 @@ in
     from = "now-6h";
     to = "now";
   };
-  description = "Model calls, agent turns, prompt cache and tools, counted from every span before trace sampling. Fields: crates/agent_session/README.md; metric definitions: infra/k8s/observability/cluster/modules/derived-metrics.";
+  description = "Model calls, agent turns, prompt cache and tools, counted from every span before trace sampling. Fields: crates/ai/sessions/agent_session/README.md; metric definitions: infra/k8s/observability/cluster/modules/derived-metrics.";
   templating.list = [
     (
       variable "env" "Environment" "label_values(ml_obs_span_duration_seconds, deployment_environment)"

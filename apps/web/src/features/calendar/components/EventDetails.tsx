@@ -1,6 +1,5 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
-import { toast } from '@core/component/Toast/Toast';
 import { UserIcon, type UserIconProps } from '@core/component/UserIcon';
 import { ScrollIndicators } from '@core/component/VerticalScrollIndicators';
 import { isMobile } from '@core/mobile/isMobile';
@@ -9,14 +8,11 @@ import {
   getDisplayName,
   getInitialsFromName,
 } from '@core/user';
-import { writeClipboardData } from '@core/util/dataTransfer';
 import { openExternalUrl } from '@core/util/url';
-import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import BellSimpleIcon from '@icon/system/regular/bell-simple.svg';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
-import CopyIcon from '@icon/system/regular/copy.svg';
 import GlobeIcon from '@icon/system/regular/globe.svg';
 import MapPinIcon from '@icon/system/regular/map-pin.svg';
 import PhoneIcon from '@icon/system/regular/phone.svg';
@@ -24,14 +20,13 @@ import QuestionMarkIcon from '@icon/system/regular/question-mark.svg';
 import TextAlignLeftIcon from '@icon/system/regular/text-align-left.svg';
 import PersonIcon from '@icon/system/regular/user.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
-import VideoCameraIcon from '@icon/system/regular/video-camera.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Collapsible } from '@kobalte/core/collapsible';
 import type { AttendeeResponseStatus } from '@service-storage/generated/schemas/attendeeResponseStatus';
 import type { CalendarAttendee } from '@service-storage/generated/schemas/calendarAttendee';
 import type { EventReminderOverride } from '@service-storage/generated/schemas/eventReminderOverride';
 import { createCallback } from '@solid-primitives/rootless';
-import { Avatar, Button, CopyButton, cn } from '@ui';
+import { Avatar, cn } from '@ui';
 import {
   type Accessor,
   createMemo,
@@ -41,12 +36,12 @@ import {
   Show,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { getCalendarCall } from '../core/calendar-call';
 import type { CalendarEvent, CalendarTimeFormat } from '../types';
 import {
   parseMacroAppLink,
   sanitizeCalendarDescription,
 } from '../utils/calendar-description';
-import { conferenceJoinUrl, safeConferenceUrl } from '../utils/conference-link';
 import {
   type CalendarPerson,
   eventAttribution,
@@ -65,7 +60,7 @@ import {
   parseCalendarDate,
 } from '../utils/event-schedule';
 import {
-  calendarMacroCallUrl,
+  calendarGeneratedMacroCallUrl as calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from '../utils/macro-call-link';
 import {
@@ -73,6 +68,7 @@ import {
   zoneReadsReaderClock,
 } from '../utils/recurrence';
 import { CALENDAR_TIME_FORMAT_OPTIONS } from '../utils/time-format';
+import { CalendarCallSummary, CallMark } from './call/CalendarCallPresentation';
 
 const ATTENDEE_RESPONSE = {
   accepted: {
@@ -511,17 +507,7 @@ export function EventDetails(props: {
   defaultReminders?: EventReminderOverride[];
 }) {
   const macroMeetingUrl = () => calendarMacroCallUrl(props.event);
-  const conferenceUrl = createMemo(
-    () => macroMeetingUrl() ?? safeConferenceUrl(props.event.conferenceUrl)
-  );
-  const conferenceLabel = () =>
-    macroMeetingUrl()
-      ? t('calendar.joinMacroCall')
-      : props.event.conferenceProvider === 'google_meet'
-        ? t('calendar.joinGoogleMeet')
-        : props.event.conferenceProvider === 'microsoft_teams'
-          ? t('calendar.joinMicrosoftTeams')
-          : t('calendar.joinMeeting');
+  const call = createMemo(() => getCalendarCall(props.event));
   const attribution = createMemo(() => eventAttribution(props.event));
   const originalTimeZone = createMemo(() =>
     formatOriginalTimeZone(props.event, props.timeFormat)
@@ -571,7 +557,7 @@ export function EventDetails(props: {
       </span>
       <div class="flex min-w-0 flex-col gap-1">
         <div class="select-text text-lg font-semibold leading-snug text-ink sm:text-base">
-          {props.event.title}
+          {props.event.title || t('calendar.agendaUntitled')}
         </div>
         <div class="select-text text-sm text-ink-muted sm:text-xs">
           {formatEventSchedule(props.event, props.timeFormat)}
@@ -595,37 +581,20 @@ export function EventDetails(props: {
         </Show>
       </div>
 
-      <Show when={conferenceUrl()}>
-        {(url) => (
+      <Show when={call()}>
+        {(meeting) => (
           <div class="contents">
-            <VideoCameraIcon class="mt-2 size-5 text-ink-extra-muted sm:size-4" />
-            <div class="flex min-w-0 items-center gap-1.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                class="h-8 min-w-0 bg-hover text-ink not-touch:not-disabled:hover:bg-active"
-                onClick={() =>
-                  openExternalUrl(
-                    conferenceJoinUrl(url(), props.event.calendar.emailAddress)
-                  )
-                }
-              >
-                {conferenceLabel()}
-                <ArrowSquareOutIcon class="size-3.5 shrink-0" />
-              </Button>
-              <CopyButton
-                aria-label={t('calendar.copyCallLink')}
-                tooltip={t('calendar.copyCallLink')}
-                variant="ghost"
-                size="icon-sm"
-                class="shrink-0"
-                onClick={async () => {
-                  if (await writeClipboardData({ 'text/plain': url() }))
-                    return true;
-                  toast.failure(t('calendar.copyCallLinkFailed'));
-                  return false;
-                }}
-                icon={<CopyIcon class="size-3.5" />}
+            <span class="flex h-8 items-center justify-center">
+              <CallMark kind={meeting().kind} />
+            </span>
+            <div class="-my-1.5 min-w-0">
+              <CalendarCallSummary
+                flush
+                choice={meeting().kind}
+                call={meeting()}
+                start={props.event.start}
+                end={props.event.end}
+                accountEmail={props.event.calendar.emailAddress}
               />
             </div>
           </div>
@@ -680,21 +649,19 @@ export function EventDetails(props: {
  * are icon buttons for the header row's trailing edge — the copy-emails and
  * email-guests pair Google Calendar puts there — rendered beside the
  * disclosure trigger rather than inside it, since a button cannot nest one.
- * `notice` is a muted line above the list, such as why it cannot grow.
  * `guestListHidden` replaces the count, which would only count the guests
  * the organizer lets the viewer see.
  */
 export function EventAttendeesSection(props: {
   attendees: CalendarAttendee[];
   actions?: JSX.Element;
-  notice?: string;
   guestListHidden?: boolean;
 }) {
   return (
     <Show when={props.attendees.length > 0}>
       <Collapsible
         defaultOpen
-        class="border-edge-muted text-sm text-ink-muted sm:border-t sm:text-xs"
+        class="border-edge-divider text-sm text-ink-muted sm:border-t sm:text-xs"
       >
         <div class="flex items-center pr-2">
           <Collapsible.Trigger class="group flex min-w-0 flex-1 items-center gap-4 py-4 pl-4 pr-2 text-left hover:bg-hover hover:text-ink sm:gap-3">
@@ -714,14 +681,6 @@ export function EventAttendeesSection(props: {
           <div class="flex shrink-0 items-center gap-1">{props.actions}</div>
         </div>
         <Collapsible.Content class="data-closed:hidden">
-          <Show when={props.notice}>
-            {(notice) => (
-              <div class="flex gap-4 pl-4 pr-4 pt-1.5 sm:gap-3">
-                <span aria-hidden="true" class="size-5 shrink-0 sm:size-4" />
-                <p class="text-ink-extra-muted">{notice()}</p>
-              </div>
-            )}
-          </Show>
           <div class="flex gap-4 pb-3 pl-4 pt-1.5 sm:gap-3">
             <span aria-hidden="true" class="size-5 shrink-0 sm:size-4" />
             <ScrollableAttendeeList attendees={props.attendees} />

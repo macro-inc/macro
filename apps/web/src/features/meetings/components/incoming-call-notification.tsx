@@ -2,7 +2,8 @@ import { t } from '@app/lib/i18n';
 import PhoneIcon from '@icon/system/regular/phone.svg';
 import PhoneDisconnectIcon from '@icon/system/regular/phone-disconnect.svg';
 import { Button, cn, Tooltip } from '@ui';
-import type { JSX } from 'solid-js';
+import { type JSX, Show } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 
 /**
  * One ringing call in the app-wide incoming call stack: who is calling and
@@ -22,10 +23,37 @@ export function IncomingCallNotification(props: {
    * blank sheet peeking out, and its controls are out of reach.
    */
   concealed?: boolean;
+  /**
+   * Opens the call's conversation without answering, so the call keeps
+   * ringing there; `label` names the action. Absent when there is nothing to
+   * open (a meeting invitation).
+   */
+  open?: { label: string; onOpen: () => void };
   onJoin: () => void;
   onDecline: () => void;
 }) {
   const remainingSeconds = () => Math.ceil(props.remainingMs / 1000);
+  const callerInfo = () => (
+    <>
+      <span class="flex size-12 shrink-0 items-center justify-center rounded-full">
+        {props.avatar}
+      </span>
+      <span class="block min-w-0 flex-1">
+        <TruncatedLine
+          text={props.callerName}
+          as="span"
+          class="block text-base font-semibold text-ink"
+          withTooltip={!props.open}
+        />
+        <TruncatedLine
+          text={props.detail}
+          as="span"
+          class="block text-sm text-ink-muted"
+          withTooltip={!props.open}
+        />
+      </span>
+    </>
+  );
 
   return (
     <section
@@ -58,21 +86,34 @@ export function IncomingCallNotification(props: {
           props.concealed && 'opacity-0'
         )}
       >
-        <div class="flex min-w-0 flex-1 items-center gap-3">
-          <div class="flex size-12 shrink-0 items-center justify-center rounded-full">
-            {props.avatar}
-          </div>
-          <div class="min-w-0 flex-1">
-            <Tooltip label={props.callerName} class="block">
-              <h2 class="truncate text-base font-semibold text-ink">
-                {props.callerName}
-              </h2>
-            </Tooltip>
-            <Tooltip label={props.detail} class="block">
-              <p class="truncate text-sm text-ink-muted">{props.detail}</p>
-            </Tooltip>
-          </div>
-        </div>
+        <Show
+          when={props.open}
+          fallback={
+            <div class="flex min-w-0 flex-1 items-center gap-3">
+              {callerInfo()}
+            </div>
+          }
+        >
+          {(open) => (
+            <Tooltip.Root>
+              <Tooltip.Trigger
+                as="button"
+                type="button"
+                aria-label={open().label}
+                class="-m-1.5 flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 text-left outline-hidden not-touch:hover:bg-hover focus-visible:ring-2 focus-visible:ring-edge-focus"
+                onClick={() => open().onOpen()}
+              >
+                {callerInfo()}
+              </Tooltip.Trigger>
+              <Tooltip.Portal>
+                {/* Above the toast-region surface this card sits on. */}
+                <Tooltip.Content class="z-toast-tooltip!">
+                  <div class="text-xs">{open().label}</div>
+                </Tooltip.Content>
+              </Tooltip.Portal>
+            </Tooltip.Root>
+          )}
+        </Show>
         <div class="grid shrink-0 grid-cols-2 gap-2">
           <Button
             variant="danger"
@@ -95,5 +136,45 @@ export function IncomingCallNotification(props: {
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * One line of the caller's details, cut off with an ellipsis when too long.
+ * The full text shows in a tooltip only while it is cut off, and not when the
+ * line sits inside the open button, whose own tooltip is the card's one hint.
+ */
+function TruncatedLine(props: {
+  text: string;
+  as: 'span';
+  class: string;
+  withTooltip: boolean;
+}) {
+  let line: HTMLElement | undefined;
+  const content = () => (
+    <Dynamic
+      component={props.as}
+      ref={(element: HTMLElement) => {
+        line = element;
+      }}
+      class={cn('truncate', props.class)}
+    >
+      {props.text}
+    </Dynamic>
+  );
+  return (
+    <Show when={props.withTooltip} fallback={content()}>
+      <Tooltip.Root measureTarget={() => line}>
+        <Tooltip.Trigger as="div" class="block">
+          {content()}
+        </Tooltip.Trigger>
+        <Tooltip.Portal>
+          {/* Above the toast-region surface this card sits on. */}
+          <Tooltip.Content class="z-toast-tooltip!">
+            <div class="text-xs">{props.text}</div>
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
+    </Show>
   );
 }

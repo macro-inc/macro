@@ -308,15 +308,28 @@ const commitAndSync = async (
   return syncMain(repository, local);
 };
 
+/**
+ * The library's commit under the git lock. `afterward` runs once it is
+ * done, with the lock still held, so HEAD stands still for it (the agent's
+ * process checks HEAD against its boot there: `restartOnHeadMove`); one
+ * that fails is logged, and the commit's result stands.
+ */
 export const commit = async (
   repository: Repository,
   message: string,
-  waitMs: number
+  waitMs: number,
+  afterward?: () => Promise<unknown>
 ): Promise<CommitResult> => {
   const held = await repository.hold(waitMs);
   if (held === undefined) return 'locked';
   try {
-    return await commitLocked(repository, message);
+    const result = await commitLocked(repository, message);
+    await afterward?.().catch((error: unknown) =>
+      repository.log(
+        `commit: couldn't check HEAD against the boot: ${firstLine(String(error))}`
+      )
+    );
+    return result;
   } finally {
     held.release();
   }

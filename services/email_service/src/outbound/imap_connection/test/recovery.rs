@@ -9,7 +9,7 @@ async fn fresh_reservation_and_live_interactive_lease_stay_out_of_recovery(db: P
         expires_at: chrono::Utc::now() + chrono::Duration::minutes(15),
     };
     let attempt = repo
-        .reserve(&actor, "owner", &input(2), &verification)
+        .reserve(&actor, "owner", &input(2), &owner_email(), &verification)
         .await
         .unwrap();
     assert!(repo.claim_pending().await.unwrap().is_none());
@@ -40,7 +40,7 @@ async fn an_expired_nonce_cannot_activate_abandon_or_defer_the_new_owner(db: PgP
         expires_at: chrono::Utc::now() + chrono::Duration::minutes(15),
     };
     let attempt = repo
-        .reserve(&actor, "owner", &input(2), &verification)
+        .reserve(&actor, "owner", &input(2), &owner_email(), &verification)
         .await
         .unwrap();
     let stale = repo.lease(&attempt).await.unwrap();
@@ -86,7 +86,7 @@ async fn recovery_skips_a_locked_attempt_and_claims_the_next_without_waiting(db:
         expires_at: chrono::Utc::now() + chrono::Duration::minutes(15),
     };
     let attempt = repo
-        .reserve(&actor, "owner", &input(2), &verification)
+        .reserve(&actor, "owner", &input(2), &owner_email(), &verification)
         .await
         .unwrap();
     // A second pending link models an unrelated account; this table deliberately

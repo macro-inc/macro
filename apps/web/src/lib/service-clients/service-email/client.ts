@@ -35,7 +35,6 @@ import {
   readAiUsageLimitError,
 } from '../ai-usage-limit';
 import type {
-  AccountMailSettings,
   AddDraftAttachmentRequest,
   AddDraftAttachmentResponse,
   ApiMessageOperation,
@@ -43,6 +42,7 @@ import type {
   CreateDraftRequest,
   CreateDraftResponse,
   Discovery,
+  DraftReplyInput,
   DraftReplyOrigins,
   DraftReplyResponse,
   DraftReplySettings,
@@ -53,6 +53,8 @@ import type {
   GetThreadResponse,
   ImapConnectRequest,
   ImapConnectResponse,
+  ImapDiscoverRequest,
+  ImapMailboxSettings,
   ImapSuggestion,
   InitConflictResponse,
   InitResponse,
@@ -73,7 +75,7 @@ import type {
   TransferDraftRequest,
   TransferDraftResponse,
   TransferRecoveryResponse,
-  UpdateFolderSettings,
+  UpdateImapMailboxSettings,
   UpdateLabelBatchRequest,
   UpdateLabelBatchResponse,
   UpdateThreadLabelRequest,
@@ -633,12 +635,17 @@ export const emailClient = {
     return emailFetch<ImapSuggestion>('/email/links/suggestion', { signal });
   },
 
-  imapDiscover(signal: AbortSignal, parentSpan?: Span) {
+  imapDiscover(
+    request: ImapDiscoverRequest,
+    signal: AbortSignal,
+    parentSpan?: Span
+  ) {
     return fetchWithToken<Discovery, ImapConnectionErrorCode>(
       `${emailHost}/email/links/imap/discover`,
       {
         errorResponseHandler: imapConnectionError,
         method: 'POST',
+        body: JSON.stringify(request),
         signal,
         trace: { parentSpan },
       }
@@ -650,7 +657,7 @@ export const emailClient = {
     signal: AbortSignal,
     parentSpan?: Span
   ) {
-    return fetchWithToken<AccountMailSettings, ImapConnectionErrorCode>(
+    return fetchWithToken<ImapMailboxSettings, ImapConnectionErrorCode>(
       `${emailHost}/email/links/${encodeURIComponent(linkId)}/imap/settings`,
       {
         signal,
@@ -662,11 +669,11 @@ export const emailClient = {
 
   updateImapMailboxSettings(
     linkId: string,
-    change: UpdateFolderSettings,
+    change: UpdateImapMailboxSettings,
     signal: AbortSignal,
     parentSpan?: Span
   ) {
-    return fetchWithToken<AccountMailSettings, ImapConnectionErrorCode>(
+    return fetchWithToken<ImapMailboxSettings, ImapConnectionErrorCode>(
       `${emailHost}/email/links/${encodeURIComponent(linkId)}/imap/settings`,
       {
         method: 'PATCH',
@@ -750,7 +757,11 @@ export const emailClient = {
   },
 
   /** Write a reply draft to the thread's latest message, unless it has one. */
-  async draftReply(threadId: string, parentSpan?: Span) {
+  async draftReply(
+    threadId: string,
+    input: DraftReplyInput = {},
+    parentSpan?: Span
+  ) {
     return fetchWithToken<
       DraftReplyResponse,
       typeof AI_USAGE_LIMIT_ERROR | DraftReplyErrorCode
@@ -758,6 +769,8 @@ export const emailClient = {
       `${emailHost}/email/threads/${encodeURIComponent(threadId)}/draft-reply`,
       {
         method: 'POST',
+        body: JSON.stringify(input),
+        headers: { 'Content-Type': 'application/json' },
         trace: { parentSpan },
         errorResponseHandler: draftReplyErrorResponseHandler,
       }

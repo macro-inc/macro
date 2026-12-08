@@ -13,17 +13,11 @@ import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import { Button, cn, Dropdown, ToggleSwitch, Tooltip } from '@ui';
 import type { ComponentProps } from 'solid-js';
-import {
-  type Accessor,
-  createSignal,
-  type JSX,
-  Match,
-  Show,
-  Switch,
-} from 'solid-js';
+import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
 import { CodeReviewNotice } from '../components/routine-code-review';
 import { RoutineEditor } from '../components/routine-editor';
 import { RoutineRunButton } from '../components/routine-run-button';
+import { RoutineDetailSkeleton } from '../components/routine-skeletons';
 import {
   RoutineSubRoutines,
   type SubRoutineItem,
@@ -195,14 +189,19 @@ export function RoutineDetailView(props: {
     <Show
       when={schedule()}
       fallback={
-        <div class="flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-sm text-ink-muted">
-          <Switch fallback={<>Routine not found.</>}>
-            <Match when={props.source.error() && !schedule()}>
+        <Show
+          when={!props.source.loading() || props.source.error()}
+          fallback={<RoutineDetailSkeleton />}
+        >
+          <div class="flex size-full flex-col items-center justify-center gap-2 p-3 text-center text-sm text-ink-muted">
+            <Show
+              when={props.source.error()}
+              fallback={<>Routine not found.</>}
+            >
               Unable to load routine. Please try again.
-            </Match>
-            <Match when={props.source.loading()}>Loading…</Match>
-          </Switch>
-        </div>
+            </Show>
+          </div>
+        </Show>
       }
     >
       {(routine) => (

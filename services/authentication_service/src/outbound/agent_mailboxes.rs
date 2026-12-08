@@ -1,14 +1,14 @@
 //! Agent teammates' email mailboxes through email_service's internal routes:
 //! made when an agent is, and deleted when an agent is removed or its account
 //! deleted. Team admins read them through
-//! `team_agents::outbound::email_service_mail`.
+//! `team_agents_outbound::email_service_mail`.
 
 use std::time::Duration;
 
-use macro_service_urls::EmailServiceUrl;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
-use team_agents::domain::{models::TeamAgentError, ports::AgentMailboxes};
+use service_urls::EmailServiceUrl;
+use team_agents_core::{models::TeamAgentError, ports::AgentMailboxes};
 
 use crate::outbound::internal_cleanup::InternalCleanup;
 

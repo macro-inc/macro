@@ -39,6 +39,10 @@ def big_request(opcode, body, order="<"):
 
 FAKE_INPUT = request(XTEST, xgate.XTEST_FAKE_INPUT, b"\x02\x26\0\0" + b"\0" * 32)
 SEND_EVENT = request(xgate.SEND_EVENT, 0, b"\0" * 40)
+# What a selection's owner sends the requestor (here Xvnc) after a copy: a
+# SelectionNotify, at byte 12 of the request (byte 8 of its body).
+SELECTION_NOTIFY = request(xgate.SEND_EVENT, 0, b"\0" * 8 + bytes([31]) + b"\0" * 31)
+SENT_KEY_PRESS = request(xgate.SEND_EVENT, 0, b"\0" * 8 + bytes([2]) + b"\0" * 31)
 WARP = request(xgate.WARP_POINTER, 0, b"\0" * 20)
 GET_IMAGE = request(73, 2, b"\0" * 16)
 XI_WARP = request(XINPUT, xgate.XI_WARP_POINTER, b"\0" * 32)
@@ -72,6 +76,18 @@ class Framing(unittest.TestCase):
             opcodes(passed, len(head)),
             [xgate.NO_OPERATION, 73, xgate.NO_OPERATION, xgate.NO_OPERATION],
         )
+
+    def test_while_a_person_drives_a_copy_still_reaches_the_display(self):
+        # The person's Ctrl+C makes the browser own the clipboard; Xvnc asks
+        # it for the text and the browser answers with a sent SelectionNotify,
+        # which must pass for the copy to reach the person. A sent key press
+        # is still held.
+        requests = xgate.Requests(XTEST)
+        head = setup()
+        stream = head + SELECTION_NOTIFY + SENT_KEY_PRESS
+        passed = requests.feed(stream, True)
+        self.assertEqual(passed[len(head) : len(head) + len(SELECTION_NOTIFY)], SELECTION_NOTIFY)
+        self.assertEqual(opcodes(passed, len(head)), [xgate.SEND_EVENT, xgate.NO_OPERATION])
 
     def test_other_xtest_requests_and_screenshots_still_pass(self):
         requests = xgate.Requests(XTEST)

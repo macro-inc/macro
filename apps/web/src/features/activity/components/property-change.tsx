@@ -61,8 +61,11 @@ function changeSides(
  * wording. `from` is rendered only when the source event carried it (most
  * producers don't yet). Stays on one line and never wraps: when it runs out
  * of room the property name truncates first (down to 3ch), then the values
- * (down to 6ch). With `valuesBelow` it stops at the name, for a caller that
- * lists the values under the line with `PropertyChangeValues`. `class`
+ * (down to 6ch). "a property" is not a name and keeps its words; it, like a
+ * name's first letters, shortens only once the record is down to its icon
+ * and an ellipsis (`createRecordFit`). With
+ * `valuesBelow` it stops at the name, for a caller that lists the values
+ * under the line with `PropertyChangeValues`. `class`
  * restyles its box: `contents` puts its words in the caller's flex line, so
  * the line clips them at its edge instead of one drawing over the next.
  */
@@ -75,7 +78,6 @@ export function PropertyChangeText(props: {
   valuesBelow?: boolean;
 }) {
   const definition = () => props.definition;
-  const name = () => definition()?.displayName ?? 'a property';
   const sides = () => changeSides(props.action, definition(), props.valueLabel);
   const cleared = () => sides().cleared;
   const hasFrom = () => !props.valuesBelow && sides().from;
@@ -105,9 +107,26 @@ export function PropertyChangeText(props: {
             ? 'Changed'
             : 'changed'}
       </span>
-      <span class="min-w-[3ch] shrink-[1000] truncate font-medium text-ink">
-        {name()}
-      </span>
+      <Show
+        when={definition()?.displayName}
+        fallback={
+          <span
+            class="shrink-0 truncate font-medium text-ink"
+            data-activity-gives-way-last
+          >
+            a property
+          </span>
+        }
+      >
+        {(name) => (
+          <span
+            class="min-w-[3ch] shrink-[1000] truncate font-medium text-ink"
+            data-activity-gives-way-last
+          >
+            {name()}
+          </span>
+        )}
+      </Show>
       <Show when={hasFrom()}>
         <span class="shrink-0">from</span>
         <PropertyValueDisplay

@@ -121,7 +121,7 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   dm}`, where `screen` is an open socket on its computer and `dm` someone other
   than the agent tracking one of its 1:1 DMs in the connection gateway. A
   changed line is stored once per agent (`team_agent_activity`, in
-  `crates/team_agents`), whose `pg_notify` reaches every replica's screen
+  `crates/ai/teammates/team_agents`), whose `pg_notify` reaches every replica's screen
   sockets: each `state` carries `activity: {line, kind, at} | null`, sent
   again when it changes (and re-read after the listener reconnects). The same report pushes `team_agent_activity`
   (`{team_agent_id, channel_id, activity}`) to the people viewing each 1:1

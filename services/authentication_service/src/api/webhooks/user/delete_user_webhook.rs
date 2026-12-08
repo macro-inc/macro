@@ -7,16 +7,22 @@ use comms_db_client::{
     channels::get_channels::get_org_channels,
     participants::remove_participant::{RemoveParticipantOptions, remove_participant},
 };
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
 use macro_user_id::user_id::MacroUserIdStr;
-use model::{authentication::webhooks::FusionAuthUserWebhook, user::UserInfo};
-use notification::domain::ports::NotificationRepository;
-use notification::outbound::repository::DbNotificationRepository;
+use notification_core::ports::NotificationRepository;
+use notification_outbound::repository::DbNotificationRepository;
+use shared_types::{authentication::webhooks::FusionAuthUserWebhook, user::UserInfo};
 use sqlx::{Pool, Postgres};
 use tracing::Instrument;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
-use crate::api::context::{ApiContext, AuthorizationService};
-use models_email::email::service::pubsub::LinkManagerSender;
+use crate::{
+    api::context::{ApiContext, AuthorizationService},
+    outbound::signup_recovery::{AccountDeletionGuard, AccountDeletionLockError},
+};
+use email_types::email::service::pubsub::LinkManagerSender;
 use sqs_client::email::LinkManagerMessage;
 
 /// Delete user webhook
@@ -57,55 +63,83 @@ pub async fn handler(
         return Ok(StatusCode::OK.into_response());
     }
 
-    let macro_user = match macro_db_client::macro_user::get_macro_user(&ctx.db, &fusionauth_user_id)
-        .await
-    {
-        Ok(user) => user,
-        // A retry after the final delete has nothing left to clean up.
-        Err(error)
-            if matches!(
-                error.downcast_ref::<sqlx::Error>(),
-                Some(sqlx::Error::RowNotFound)
-            ) =>
-        {
-            tracing::info!(
-                "macro user not found; nothing left to delete (already deleted or retried after completion)"
-            );
-            return Ok(StatusCode::OK.into_response());
-        }
-        Err(error) => {
-            tracing::error!(error=?error, "unable to get macro user");
-            return Err(StatusCode::INTERNAL_SERVER_ERROR.into_response());
-        }
-    };
+    let fusionauth_user_uuid = macro_uuid::string_to_uuid(&fusionauth_user_id).map_err(|e| {
+        tracing::error!(error=?e, "invalid FusionAuth user id in delete webhook");
+        (StatusCode::BAD_REQUEST, e.to_string()).into_response()
+    })?;
 
-    let user_ids: Vec<String> =
-        macro_db_client::user::get::get_user_profiles_by_fusionauth_user_id(
-            &ctx.db,
-            &fusionauth_user_id,
-        )
+    // Share the per-account exclusion guard with signup recovery before reading
+    // profile IDs so an in-flight deletion and a replacement signup cannot race
+    // on shared `macro|<email>` profile IDs. Awaits a replica concurrency permit
+    // (holding no DB connection while queued) so overflow deletions are queued
+    // rather than discarded with 503, since FusionAuth does not redeliver.
+    let deletion_guard = AccountDeletionGuard::acquire(&ctx.db, fusionauth_user_uuid)
         .await
         .map_err(|e| {
-            tracing::error!(error=?e, "unable to get user profiles for FusionAuth user");
-            (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
+            let status = match &e {
+                AccountDeletionLockError::AlreadyInProgress => StatusCode::CONFLICT,
+                AccountDeletionLockError::SemaphoreClosed
+                | AccountDeletionLockError::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            };
+            tracing::warn!(error=?e, "unable to acquire account deletion guard");
+            (status, e.to_string()).into_response()
         })?;
 
-    // FusionAuth does not redeliver this event: `user.delete.complete` is
-    // non-transactional, so a failure here is reported but never retried.
-    // Inbox removal has its own sweep in `email_refresh_handler`.
-    delete_user(ctx, macro_user, fusionauth_user_id, user_ids)
-        .await
-        .map_err(|error| {
-            tracing::error!(error=?error, "unable to complete user deletion; FusionAuth does not retry");
-            StatusCode::INTERNAL_SERVER_ERROR.into_response()
-        })?;
+    let result = async {
+        let macro_user =
+            match macro_db_client::macro_user::get_macro_user(&ctx.db, &fusionauth_user_id).await {
+                Ok(user) => user,
+                // A retry after the final delete has nothing left to clean up.
+                Err(error)
+                    if matches!(
+                        error.downcast_ref::<sqlx::Error>(),
+                        Some(sqlx::Error::RowNotFound)
+                    ) =>
+                {
+                    tracing::info!(
+                        "macro user not found; nothing left to delete (already deleted or retried after completion)"
+                    );
+                    return Ok(StatusCode::OK.into_response());
+                }
+                Err(error) => {
+                    tracing::error!(error=?error, "unable to get macro user");
+                    return Err(StatusCode::INTERNAL_SERVER_ERROR.into_response());
+                }
+            };
 
-    tracing::info!(
-        elapsed_ms = start_time.elapsed().as_millis() as u64,
-        "completed FusionAuth delete user webhook"
-    );
+        let user_ids: Vec<String> =
+            macro_db_client::user::get::get_user_profiles_by_fusionauth_user_id(
+                &ctx.db,
+                &fusionauth_user_id,
+            )
+            .await
+            .map_err(|e| {
+                tracing::error!(error=?e, "unable to get user profiles for FusionAuth user");
+                (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
+            })?;
 
-    Ok(StatusCode::OK.into_response())
+        // FusionAuth does not redeliver this event: `user.delete.complete` is
+        // non-transactional, so a failure here is reported but never retried.
+        // Inbox removal has its own sweep in `email_refresh_handler`.
+        delete_user(ctx, macro_user, fusionauth_user_id, user_ids)
+            .await
+            .map_err(|error| {
+                tracing::error!(error=?error, "unable to complete user deletion; FusionAuth does not retry");
+                StatusCode::INTERNAL_SERVER_ERROR.into_response()
+            })?;
+
+        tracing::info!(
+            elapsed_ms = start_time.elapsed().as_millis() as u64,
+            "completed FusionAuth delete user webhook"
+        );
+
+        Ok(StatusCode::OK.into_response())
+    }
+    .await;
+
+    deletion_guard.release().await;
+
+    result
 }
 
 #[tracing::instrument(

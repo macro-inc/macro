@@ -14,16 +14,21 @@ export function MobileModelSelector() {
   const state = useUnifiedModelSelector();
   let trigger: HTMLButtonElement | undefined;
   const [sheetPresent, setSheetPresent] = createSignal(false);
+  // See DesktopModelSelector: a cleanup never reads `state`.
+  let releaseOnCleanup: (() => void) | undefined;
   const nav = createModelSelectorNavigation(
     (open) => {
       if (open) {
         if (untrack(nav.page) !== 'card') setSheetPresent(true);
-        state.onFocusScopeChange?.(true);
+        const changeFocusScope = state.onFocusScopeChange;
+        changeFocusScope?.(true);
+        releaseOnCleanup = () => changeFocusScope?.(false);
       }
       state.onOpenChange?.(open);
     },
     () => trigger,
-    () => state.model
+    () => state.model,
+    () => state.openOnList
   );
   let disposed = false;
   const releaseFocusScope = () =>
@@ -32,7 +37,7 @@ export function MobileModelSelector() {
     });
   onCleanup(() => {
     disposed = true;
-    state.onFocusScopeChange?.(false);
+    releaseOnCleanup?.();
   });
   const sheetOpen = () => nav.open() && nav.page() !== 'card';
   const openSheet = (page: 'list' | 'agentModels') => {

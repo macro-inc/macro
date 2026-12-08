@@ -4,21 +4,23 @@
 
 use std::sync::Arc;
 
-use channels::domain::dm::OneToOneDms;
-use computer_screen::domain::ports::ScreenRepo as _;
-use computer_screen::domain::service::SESSION_FRESH_FOR;
-use computer_screen::outbound::pg::PgScreenRepo;
+use channels_core::dm::OneToOneDms;
+use computer_screen_core::ports::ScreenRepo as _;
+use computer_screen_core::service::SESSION_FRESH_FOR;
+use computer_screen_outbound::pg::PgScreenRepo;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use connection_gateway_client::models::UniqueMessage;
-use hosted_runtimes::domain::agent::ComputerAgents as _;
-use hosted_runtimes::outbound::pg::PgComputerAgents;
+use entity_kind::EntityType;
+use hosted_runtimes_core::agent::ComputerAgents as _;
+use hosted_runtimes_outbound::pg::PgComputerAgents;
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::EntityType;
 use serde::Serialize;
 use sqlx::PgPool;
-use team_agents::domain::activity::{ActivityAudience, DirectMessageViewers, DmPush};
-use team_agents::domain::tasks_changed::{DmTasksPush, TasksAudience};
+use team_agents_core::activity::DirectMessageViewers;
+use team_agents_core::tasks_changed::DmTasksPush;
+use team_agents_core::tasks_changed::TasksAudience;
 use uuid::Uuid;
+use {team_agents_core::activity::ActivityAudience, team_agents_core::activity::DmPush};
 
 #[cfg(test)]
 mod test;
@@ -37,9 +39,9 @@ const MAX_DIRECT_MESSAGES: u16 = 64;
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum AudienceError {
     #[error("could not read the agent's computer")]
-    Computer(#[source] hosted_runtimes::outbound::pg::PgComputerError),
+    Computer(#[source] hosted_runtimes_outbound::pg::PgComputerError),
     #[error("could not read the computer's screens")]
-    Screens(#[source] computer_screen::outbound::pg::PgScreenError),
+    Screens(#[source] computer_screen_outbound::pg::PgScreenError),
     #[error("could not read the agent's direct messages: {0:?}")]
     DirectMessages(rootcause::Report),
     #[error("could not encode the pushed message")]

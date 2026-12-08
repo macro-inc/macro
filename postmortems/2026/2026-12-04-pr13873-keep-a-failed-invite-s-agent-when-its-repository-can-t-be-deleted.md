@@ -6,9 +6,9 @@ area: "team_agents"
 crates:
   - "team_agents"
 paths:
-  - "crates/team_agents/AGENTS.md"
-  - "crates/team_agents/src/domain/service.rs"
-  - "crates/team_agents/src/domain/service/test.rs"
+  - "crates/ai/teammates/team_agents/AGENTS.md"
+  - "crates/ai/teammates/team_agents/core/src/service.rs"
+  - "crates/ai/teammates/team_agents/core/src/service/test.rs"
   - "postmortems/2026/2026-12-04-pr13873-keep-a-failed-invite-s-agent-when-its-repository-can-t-be-deleted.md"
 severity: internal
 source: written

@@ -8,7 +8,9 @@ import { useEmail } from '@core/context/user';
 import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult } from '@core/util/result';
-import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import GoogleIcon from '@icon/macro-google.svg';
+import MicrosoftIcon from '@icon/microsoft-color.svg';
+import CaretUpIcon from '@icon/system/regular/caret-up.svg';
 import { Collapsible } from '@kobalte/core/collapsible';
 import { createSolidMachine } from '@macro-inc/machine/solid';
 import { type Span, Telemetry } from '@macro-inc/observability';
@@ -23,20 +25,23 @@ import {
   imapDiscover,
   imapRefusalCode,
 } from '@queries/email/imap';
+import { useEmailLinksQuery } from '@queries/email/link';
+import { queryReadyGate } from '@queries/gate';
 import type { Discovery, Endpoint } from '@service-email/generated/schemas';
 import { ImapConnectionErrorCode } from '@service-email/generated/schemas/imapConnectionErrorCode';
 import { UserProvider } from '@service-email/generated/schemas/userProvider';
 import {
   Button,
+  Card,
   Checkbox,
   Dialog,
   Input,
+  Item,
   type ManagedDialogProps,
   openDialog,
   Panel,
   SecretInput,
   Select,
-  Spinner,
 } from '@ui';
 import {
   createEffect,
@@ -126,56 +131,64 @@ function EndpointFields(props: {
     <div
       role="group"
       aria-labelledby={headingId}
-      class="flex min-w-0 flex-col gap-2"
+      class="flex min-w-0 flex-col gap-3"
     >
       <span id={headingId} class="text-sm font-semibold">
         {props.protocol === 'IMAP' ? t('imap.incoming') : t('imap.outgoing')}
       </span>
-      <label class="grid gap-1 text-sm">
-        {t('imap.serverName')}
-        <Input
-          required
-          autocapitalize="none"
-          spellcheck={false}
-          value={props.endpoint.host}
-          onInput={(event) =>
-            props.onChange({
-              ...props.endpoint,
-              host: event.currentTarget.value.trim(),
-            })
-          }
-        />
-      </label>
-      <Select<{ port: number; tls: Endpoint['tls']; label: string }>
-        class="grid gap-1 text-sm"
-        options={ports()}
-        value={ports().find((option) => option.port === props.endpoint.port)}
-        optionValue="port"
-        optionTextValue="label"
-        disabled={props.disabled}
-        disallowEmptySelection
-        onChange={(option) => {
-          if (!option) return;
-          const { port, tls } = option;
-          // Kobalte can re-emit a controlled selection when options change.
-          if (port === props.endpoint.port && tls === props.endpoint.tls)
-            return;
-          props.onChange({ ...props.endpoint, port, tls });
-        }}
-      >
-        <Select.Label>{t('imap.connection')}</Select.Label>
-        <Select.Trigger>
-          <Select.Value<{ port: number; tls: Endpoint['tls']; label: string }>>
-            {(state) => state.selectedOption().label}
-          </Select.Value>
-          <Select.Icon />
-        </Select.Trigger>
-        <Select.Content portalScope="local">
-          <Select.Listbox />
-        </Select.Content>
-      </Select>
-      <label class="grid gap-1 text-sm">
-        {t('imap.username')}
+      <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+        <label class="grid gap-1.5 text-sm">
+          <span class="font-medium">{t('imap.serverName')}</span>
+          <Input
+            required
+            autocapitalize="none"
+            spellcheck={false}
+            value={props.endpoint.host}
+            onInput={(event) =>
+              props.onChange({
+                ...props.endpoint,
+                host: event.currentTarget.value.trim(),
+              })
+            }
+          />
+        </label>
+        <Select<{ port: number; tls: Endpoint['tls']; label: string }>
+          class="grid gap-1.5 text-sm"
+          options={ports()}
+          value={ports().find((option) => option.port === props.endpoint.port)}
+          optionValue="port"
+          optionTextValue="label"
+          disabled={props.disabled}
+          disallowEmptySelection
+          onChange={(option) => {
+            if (!option) return;
+            const { port, tls } = option;
+            // Kobalte can re-emit a controlled selection when options change.
+            if (port === props.endpoint.port && tls === props.endpoint.tls)
+              return;
+            props.onChange({ ...props.endpoint, port, tls });
+          }}
+        >
+          <Select.Label class="font-medium">
+            {t('imap.connection')}
+          </Select.Label>
+          <Select.Trigger>
+            <Select.Value<{
+              port: number;
+              tls: Endpoint['tls'];
+              label: string;
+            }>>
+              {(state) => state.selectedOption().label}
+            </Select.Value>
+            <Select.Icon />
+          </Select.Trigger>
+          <Select.Content portalScope="local">
+            <Select.Listbox />
+          </Select.Content>
+        </Select>
+      </div>
+      <label class="grid gap-1.5 text-sm">
+        <span class="font-medium">{t('imap.username')}</span>
         <Input
           required
           autocapitalize="none"
@@ -263,6 +276,8 @@ function connectionRefusal(code?: ImapConnectionErrorCode) {
     .exhaustive();
 }
 
+// The connect request's limit for a sender name.
+const SENDER_NAME_LIMIT = 100;
 const DISCOVERY_BUDGET_MS = 20_000;
 // The internal client caps verification at 90 seconds.
 const VERIFICATION_BUDGET_MS = 95_000;
@@ -275,8 +290,11 @@ const INACCESSIBLE_SETTINGS: readonly string[] = [
 ];
 
 type ImapConnectProps = ManagedDialogProps & {
+  /** A reconnect's link address, fixed; else the editable starting address. */
   emailAddress?: string;
   linkId?: string;
+  /** Seeds the name shown to recipients; the person can change or clear it. */
+  senderName?: string;
   onSetupFlow?: (span: Span) => void;
   onResult: (value: ConnectOutcome) => void;
 };
@@ -296,16 +314,34 @@ function ConnectForm(props: ImapConnectProps) {
   const flow = useFlow();
   const viewer = currentQueryAccount();
   const viewerEmail = useEmail();
-  const email =
-    (props.linkId ? props.emailAddress : undefined) ?? viewerEmail() ?? '';
+  const links = useEmailLinksQuery();
+  // A new connection starts at the sign-in address once the connected
+  // inboxes show it is not one of them, and follows them until edited.
+  const startAddress = () => {
+    if (props.emailAddress !== undefined) return props.emailAddress;
+    if (!queryReadyGate(links)) return '';
+    const login = viewerEmail() ?? '';
+    const connected = links.data.links.some(
+      (link) => link.email_address.toLowerCase() === login.toLowerCase()
+    );
+    return connected ? '' : login;
+  };
+  const [typed, setTyped] = createSignal<string>();
+  const address = () => typed() ?? startAddress();
   const [passwordSelected, setPasswordSelected] = createSignal(false);
-  const [imap, setImap] = createSignal(blankEndpoint(email, 993));
-  const [smtp, setSmtp] = createSignal(blankEndpoint(email, 465));
+  const [imap, setImap] = createSignal(blankEndpoint(address(), 993));
+  const [smtp, setSmtp] = createSignal(blankEndpoint(address(), 465));
   const [separatePassword, setSeparatePassword] = createSignal(false);
   const [manual, setManual] = createSignal(false);
   const formId = createUniqueId();
+  const addressId = createUniqueId();
   const passwordId = createUniqueId();
+  const passwordHelpId = createUniqueId();
+  const nameId = createUniqueId();
+  const nameHintId = createUniqueId();
   const smtpPasswordId = createUniqueId();
+  // The name on sent mail starts as the profile name until edited.
+  const [senderName, setSenderName] = createSignal(props.senderName ?? '');
   const [password, setPassword] = createSignal('');
   const [smtpPassword, setSmtpPassword] = createSignal('');
 
@@ -315,6 +351,7 @@ function ConnectForm(props: ImapConnectProps) {
   }
 
   async function readSettings(
+    email: string,
     signal: AbortSignal,
     parent: Span
   ): Promise<ImapConnectEvent<UiOperation> | undefined> {
@@ -328,7 +365,7 @@ function ConnectForm(props: ImapConnectProps) {
             hostConfirmationRequired: true,
           })
         )
-      : await imapDiscover(signal, parent);
+      : await imapDiscover({ emailAddress: email }, signal, parent);
     if (signal.aborted) return;
     if (result.isErr()) {
       parent.error('discovery_failed');
@@ -368,10 +405,12 @@ function ConnectForm(props: ImapConnectProps) {
     ImapConnectEvent<UiOperation>,
     ImapConnectCommand<UiOperation>
   >({
-    initial: { t: 'discovering', requestId: crypto.randomUUID() },
-    def: imapConnectDef<UiOperation>(),
+    initial: props.linkId
+      ? { t: 'discovering', requestId: crypto.randomUUID(), email: address() }
+      : { t: 'addressing', requestId: crypto.randomUUID() },
+    def: imapConnectDef<UiOperation>({ reconnect: !!props.linkId }),
     scopes: {
-      discovering: (_state, dispatch) => {
+      discovering: (state, dispatch) => {
         const request = new AbortController();
         const timer = setTimeout(() => {
           request.abort();
@@ -384,7 +423,7 @@ function ConnectForm(props: ImapConnectProps) {
         }, DISCOVERY_BUDGET_MS);
         const discover = async () => {
           const event = await flow.task('email.imap.discover', (span) =>
-            readSettings(request.signal, span)
+            readSettings(state.email, request.signal, span)
           );
           if (event && !request.signal.aborted) dispatch(event);
         };
@@ -408,6 +447,7 @@ function ConnectForm(props: ImapConnectProps) {
               {
                 requestId: state.requestId,
                 linkId: props.linkId,
+                emailAddress: state.email,
                 ...state.submission,
               },
               request.signal,
@@ -435,7 +475,7 @@ function ConnectForm(props: ImapConnectProps) {
     },
     execute: (command) =>
       match(command)
-        .with({ t: 'fill' }, ({ discovery }) => {
+        .with({ t: 'fill' }, ({ email, discovery }) => {
           setPasswordSelected(false);
           setImap(discovery?.imap ?? blankEndpoint(email, 993));
           setSmtp(discovery?.smtp ?? blankEndpoint(email, 465));
@@ -476,6 +516,12 @@ function ConnectForm(props: ImapConnectProps) {
       ? state.error
       : undefined;
   };
+  const discoveredEmail = () => {
+    const state = machine.state();
+    return state.t === 'editing' || state.t === 'verifying'
+      ? state.email
+      : address();
+  };
   const discovery = () => servers()?.discovery;
   const steer = () => discovery()?.steer;
   const oauthProvider = () => {
@@ -487,13 +533,33 @@ function ConnectForm(props: ImapConnectProps) {
     steer() !== 'none' &&
     (!oauthProvider() || passwordSelected());
   const hosts = () => [...new Set([imap().host, smtp().host])];
+  // Shown on the password field, so only while that field is.
+  const passwordRejected = () =>
+    !!machine.matches('editing') &&
+    canUsePassword() &&
+    error() === 'imap.credentialsRejected';
+  // A new connection keeps its primary button through the lookup.
+  const continuing = () =>
+    !!machine.matches('addressing') ||
+    (!props.linkId && !!machine.matches('discovering'));
 
   function changeSettings() {
     machine.dispatch({ t: 'edit', requestId: crypto.randomUUID() });
   }
 
+  function changeAddress(value: string) {
+    setTyped(value);
+    if (!machine.matches('addressing'))
+      machine.dispatch({ t: 'readdress', requestId: crypto.randomUUID() });
+  }
+
   function submit(event: SubmitEvent) {
-    if (!machine.matches('editing') || !isCurrentQueryAccount(viewer)) return;
+    if (!isCurrentQueryAccount(viewer)) return;
+    if (machine.matches('addressing')) {
+      machine.dispatch({ t: 'discover', email: address().trim() });
+      return;
+    }
+    if (!machine.matches('editing')) return;
     const operation = flow.span.run(() =>
       startUiOperation('email.imap.connect', {
         event,
@@ -513,6 +579,9 @@ function ConnectForm(props: ImapConnectProps) {
         },
         // Submitting with the hosts shown confirms them.
         confirmedHosts: hosts(),
+        displayName: props.linkId
+          ? undefined
+          : senderName().trim() || undefined,
       },
     });
   }
@@ -526,13 +595,14 @@ function ConnectForm(props: ImapConnectProps) {
       >
         {t('common.cancel')}
       </Button>
-      <Show when={machine.matches('unavailable')}>
+      <Show when={continuing()}>
         <Button
-          type="button"
-          variant="secondary"
-          onClick={() => machine.dispatch({ t: 'retry' })}
+          type="submit"
+          form={formId}
+          variant="primary"
+          loading={!!machine.matches('discovering')}
         >
-          {t('emailConnect.retry')}
+          {t('imap.continue')}
         </Button>
       </Show>
       <Show when={canUsePassword()}>
@@ -555,200 +625,310 @@ function ConnectForm(props: ImapConnectProps) {
         if (open || !busy()) props.onOpenChange(open);
       }}
       position="center"
-      class={isMobile() ? undefined : 'w-128 max-w-[calc(100vw-2rem)]'}
+      class={isMobile() ? undefined : 'w-110 max-w-[calc(100vw-2rem)]'}
     >
       <Panel
         depth={2}
         class={isMobile() ? undefined : 'max-h-[85dvh] rounded-xl'}
       >
         <Panel.Header class="px-5">
-          <Dialog.Title class="font-semibold">
+          <Dialog.Title class="text-ink text-sm font-semibold">
             {props.linkId
               ? t('imap.reconnect')
               : t('emailConnect.connectEmail')}
           </Dialog.Title>
         </Panel.Header>
-        <Panel.Body scroll={!isMobile()} class="p-5">
+        <Panel.Body scroll={!isMobile()} class="p-5 font-sans">
           <form
             id={formId}
-            class="ph-no-capture flex flex-col gap-4"
+            class="ph-no-capture flex flex-col"
             onSubmit={(event) => {
               event.preventDefault();
               submit(event);
             }}
           >
             <fieldset disabled={busy()} class="flex flex-col gap-4">
-              <label class="grid gap-1 text-sm">
-                {t('imap.emailAddress')}
-                <Input type="email" readOnly value={email} />
-              </label>
-              <Show when={machine.matches('discovering')}>
-                <div
-                  role="status"
-                  class="flex items-center gap-2 text-sm text-ink-muted"
-                >
-                  <Spinner decorative />
-                  {t('imap.discovering')}
-                </div>
+              <Show when={machine.matches('addressing')}>
+                <Dialog.Description class="text-ink-muted text-sm/5">
+                  {t('imap.addressHint')}
+                </Dialog.Description>
+              </Show>
+              <div class="grid gap-1.5">
+                <label for={addressId} class="text-sm font-medium">
+                  {t('imap.emailAddress')}
+                </label>
+                <Input
+                  id={addressId}
+                  type="email"
+                  required
+                  autocomplete="email"
+                  autocapitalize="none"
+                  spellcheck={false}
+                  readOnly={!!props.linkId}
+                  value={address()}
+                  onInput={(event) => changeAddress(event.currentTarget.value)}
+                />
+                <Show when={machine.matches('discovering')}>
+                  <div role="status" class="text-xs/4 text-ink-subtle">
+                    {t('imap.discovering')}
+                  </div>
+                </Show>
+              </div>
+              <Show when={machine.matches('unavailable') && error()}>
+                {(key) => (
+                  <FormAlert
+                    action={
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => machine.dispatch({ t: 'retry' })}
+                      >
+                        {t('emailConnect.retry')}
+                      </Button>
+                    }
+                  >
+                    {t(key())}
+                  </FormAlert>
+                )}
               </Show>
               <Show when={servers()}>
                 <Show when={oauthProvider()}>
                   {(provider) => (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      onClick={() =>
-                        props.onResult({
-                          type: 'oauth',
-                          provider: provider().code,
-                          emailAddress: email,
-                        })
-                      }
-                    >
-                      {t('imap.continueWith', { provider: provider().name })}
-                    </Button>
+                    <div class="flex flex-col gap-2">
+                      <Show when={steer() === 'gmail'}>
+                        <p class="pb-1 text-sm/5 text-ink-muted">
+                          {t('imap.googlePermissions')}
+                        </p>
+                      </Show>
+                      <Button
+                        type="button"
+                        variant={passwordSelected() ? 'secondary' : 'primary'}
+                        size="lg"
+                        fullWidth
+                        onClick={() =>
+                          props.onResult({
+                            type: 'oauth',
+                            provider: provider().code,
+                            emailAddress: discoveredEmail(),
+                          })
+                        }
+                      >
+                        <Show
+                          when={provider().code === UserProvider.GMAIL}
+                          fallback={
+                            <MicrosoftIcon
+                              class="size-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                          }
+                        >
+                          <GoogleIcon
+                            viewBox="0 0 24 24"
+                            class="size-4 shrink-0"
+                            fill="currentColor"
+                            stroke="none"
+                            aria-hidden="true"
+                          />
+                        </Show>
+                        {t('imap.continueWith', { provider: provider().name })}
+                      </Button>
+                      <Show when={!passwordSelected()}>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="lg"
+                          fullWidth
+                          onClick={() => {
+                            changeSettings();
+                            setPasswordSelected(true);
+                          }}
+                        >
+                          {t('imap.useAppPassword')}
+                        </Button>
+                      </Show>
+                    </div>
                   )}
                 </Show>
-                <Show when={oauthProvider() && !passwordSelected()}>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      changeSettings();
-                      setPasswordSelected(true);
-                    }}
-                  >
-                    {t('imap.useAppPassword')}
-                  </Button>
-                </Show>
-                <Show when={steer() === 'gmail' && !!oauthProvider()}>
-                  <p class="text-sm text-ink-muted">
-                    {t('imap.googlePermissions')}
-                  </p>
-                </Show>
                 <Show when={steer() === 'none'}>
-                  <p class="text-sm text-ink-muted">
+                  <p class="text-sm/5 text-ink-muted">
                     {t('imap.noMailbox', {
                       provider: discovery()?.provider ?? '',
                     })}
                   </p>
                 </Show>
                 <Show when={canUsePassword()}>
-                  <Show when={!!discovery()?.provider}>
-                    <span class="text-sm font-medium">
-                      {discovery()?.provider}
-                    </span>
-                  </Show>
-                  <div class="grid gap-1 text-sm">
-                    <label for={passwordId}>{t('imap.password')}</label>
+                  <Collapsible
+                    forceMount
+                    open={manual()}
+                    onOpenChange={setManual}
+                  >
+                    <Card variant="filled" offset={1}>
+                      <Card.Header>
+                        <Item class="p-0">
+                          <Item.Content class="gap-0.5">
+                            <Item.Title class="font-medium">
+                              {discovery()?.provider ?? t('imap.mailServers')}
+                            </Item.Title>
+                            <Show when={imap().host && smtp().host}>
+                              <Item.Description class="text-xs/4 text-ink-subtle wrap-anywhere">
+                                <Show
+                                  when={hosts().length > 1}
+                                  fallback={imap().host}
+                                >
+                                  <span class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5">
+                                    <span>{t('imap.incomingShort')}</span>
+                                    <span class="text-ink-muted">
+                                      {imap().host}
+                                    </span>
+                                    <span>{t('imap.outgoingShort')}</span>
+                                    <span class="text-ink-muted">
+                                      {smtp().host}
+                                    </span>
+                                  </span>
+                                </Show>
+                              </Item.Description>
+                            </Show>
+                          </Item.Content>
+                          <Item.Actions>
+                            <Collapsible.Trigger
+                              as={Button}
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              class="group"
+                              aria-label={t('imap.serverSettings')}
+                              tooltip={t('imap.serverSettings')}
+                            >
+                              <CaretUpIcon
+                                class="size-3.5 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none"
+                                aria-hidden="true"
+                              />
+                            </Collapsible.Trigger>
+                          </Item.Actions>
+                        </Item>
+                      </Card.Header>
+                      <Collapsible.Content class="data-closed:hidden">
+                        <div class="grid gap-5 border-t border-edge-muted p-3">
+                          <EndpointFields
+                            disabled={busy()}
+                            protocol="IMAP"
+                            discoveredEndpoint={discovery()?.imap ?? undefined}
+                            endpoint={imap()}
+                            onChange={(value) => {
+                              changeSettings();
+                              setImap(value);
+                            }}
+                          />
+                          <EndpointFields
+                            disabled={busy()}
+                            protocol="SMTP"
+                            discoveredEndpoint={discovery()?.smtp ?? undefined}
+                            endpoint={smtp()}
+                            onChange={(value) => {
+                              changeSettings();
+                              setSmtp(value);
+                            }}
+                          >
+                            <Checkbox
+                              disabled={busy()}
+                              checked={separatePassword()}
+                              onChange={(checked) => {
+                                setSmtpPassword('');
+                                setSeparatePassword(checked);
+                              }}
+                              class="text-sm"
+                            >
+                              <Checkbox.Control />
+                              <Checkbox.Label>
+                                {t('imap.separatePassword')}
+                              </Checkbox.Label>
+                            </Checkbox>
+                            <Show when={separatePassword()}>
+                              <div class="grid gap-1.5">
+                                <label
+                                  for={smtpPasswordId}
+                                  class="text-sm font-medium"
+                                >
+                                  {t('imap.outgoingPassword')}
+                                </label>
+                                <SecretInput
+                                  id={smtpPasswordId}
+                                  required
+                                  disabled={busy()}
+                                  autocomplete="off"
+                                  value={smtpPassword()}
+                                  onValueChange={setSmtpPassword}
+                                />
+                              </div>
+                            </Show>
+                          </EndpointFields>
+                        </div>
+                      </Collapsible.Content>
+                    </Card>
+                  </Collapsible>
+                  <div class="grid gap-1.5">
+                    <label for={passwordId} class="text-sm font-medium">
+                      {t('imap.password')}
+                    </label>
                     <SecretInput
                       id={passwordId}
                       required
                       disabled={busy()}
                       autocomplete="off"
+                      aria-invalid={passwordRejected() || undefined}
+                      aria-describedby={passwordHelpId}
                       value={password()}
                       onValueChange={setPassword}
                     />
+                    <div id={passwordHelpId} class="grid gap-1 text-xs/4">
+                      <Show when={passwordRejected() && error()}>
+                        {(key) => (
+                          <p role="alert" class="text-failure">
+                            {t(key())}
+                          </p>
+                        )}
+                      </Show>
+                      <Show when={imapHelpUrl(discovery()?.helpUrl)}>
+                        {(url) => (
+                          <ExternalHelpLink
+                            url={url()}
+                            label={t('imap.appPasswordHelp')}
+                            size="xs"
+                          />
+                        )}
+                      </Show>
+                    </div>
                   </div>
-                  <Show when={imapHelpUrl(discovery()?.helpUrl)}>
-                    {(url) => (
-                      <ExternalHelpLink
-                        url={url()}
-                        label={t('imap.appPasswordHelp')}
+                  <Show when={!props.linkId}>
+                    <div class="grid gap-1.5">
+                      <label for={nameId} class="text-sm font-medium">
+                        {t('imap.yourName')}
+                      </label>
+                      <Input
+                        id={nameId}
+                        autocomplete="name"
+                        maxLength={SENDER_NAME_LIMIT}
+                        aria-describedby={nameHintId}
+                        value={senderName()}
+                        onInput={(event) =>
+                          setSenderName(event.currentTarget.value)
+                        }
                       />
-                    )}
+                      <p id={nameHintId} class="text-xs/4 text-ink-subtle">
+                        {t('imap.yourNameHint')}
+                      </p>
+                    </div>
                   </Show>
-                  <Show when={imap().host && smtp().host}>
-                    <p class="text-sm text-ink-muted">
-                      {hosts().length === 1
-                        ? t('imap.connectsToServer', { server: imap().host })
-                        : t('imap.connectsToServers', {
-                            incoming: imap().host,
-                            outgoing: smtp().host,
-                          })}
-                    </p>
-                  </Show>
-                  <Collapsible
-                    forceMount
-                    open={manual()}
-                    onOpenChange={setManual}
-                    class="flex flex-col gap-3"
-                  >
-                    <Collapsible.Trigger
-                      as={Button}
-                      type="button"
-                      variant="ghost"
-                      class="group -ml-2 self-start"
-                    >
-                      {t('imap.serverSettings')}
-                      <CaretDownIcon class="size-3 group-data-expanded:rotate-180" />
-                    </Collapsible.Trigger>
-                    <Collapsible.Content class="data-closed:hidden">
-                      <div class="grid gap-4">
-                        <EndpointFields
-                          disabled={busy()}
-                          protocol="IMAP"
-                          discoveredEndpoint={discovery()?.imap ?? undefined}
-                          endpoint={imap()}
-                          onChange={(value) => {
-                            changeSettings();
-                            setImap(value);
-                          }}
-                        />
-                        <EndpointFields
-                          disabled={busy()}
-                          protocol="SMTP"
-                          discoveredEndpoint={discovery()?.smtp ?? undefined}
-                          endpoint={smtp()}
-                          onChange={(value) => {
-                            changeSettings();
-                            setSmtp(value);
-                          }}
-                        >
-                          <Checkbox
-                            disabled={busy()}
-                            checked={separatePassword()}
-                            onChange={(checked) => {
-                              setSmtpPassword('');
-                              setSeparatePassword(checked);
-                            }}
-                            class="text-sm"
-                          >
-                            <Checkbox.Control />
-                            <Checkbox.Label>
-                              {t('imap.separatePassword')}
-                            </Checkbox.Label>
-                          </Checkbox>
-                          <Show when={separatePassword()}>
-                            <div class="grid gap-1 text-sm">
-                              <label for={smtpPasswordId}>
-                                {t('imap.outgoingPassword')}
-                              </label>
-                              <SecretInput
-                                id={smtpPasswordId}
-                                required
-                                disabled={busy()}
-                                autocomplete="off"
-                                value={smtpPassword()}
-                                onValueChange={setSmtpPassword}
-                              />
-                            </div>
-                          </Show>
-                        </EndpointFields>
-                      </div>
-                    </Collapsible.Content>
-                  </Collapsible>
                 </Show>
               </Show>
-              <div class="min-h-[3lh] text-sm">
-                <Show when={error()}>
-                  {(key) => (
-                    <p role="alert" class="text-failure">
-                      {t(key())}
-                    </p>
-                  )}
-                </Show>
-              </div>
+              <Show
+                when={
+                  machine.matches('editing') && !passwordRejected() && error()
+                }
+              >
+                {(key) => <FormAlert>{t(key())}</FormAlert>}
+              </Show>
             </fieldset>
           </form>
         </Panel.Body>
@@ -758,10 +938,23 @@ function ConnectForm(props: ImapConnectProps) {
   );
 }
 
+/** A failure for the whole step, with its recovery beside the message. */
+function FormAlert(props: { children: JSX.Element; action?: JSX.Element }) {
+  return (
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-failure/8 px-3 py-2 text-sm/5 text-failure">
+      <span role="alert" class="min-w-0 flex-1 basis-40">
+        {props.children}
+      </span>
+      {props.action}
+    </div>
+  );
+}
+
 export async function openImapConnection(
   owner: Owner | null,
   emailAddress?: string,
-  linkId?: string
+  linkId?: string,
+  senderName?: string
 ) {
   let flowSpan: Span | undefined;
   let outcome: ConnectOutcome | undefined;
@@ -770,6 +963,7 @@ export async function openImapConnection(
     {
       emailAddress,
       linkId,
+      senderName,
       onSetupFlow(span) {
         flowSpan = span;
       },

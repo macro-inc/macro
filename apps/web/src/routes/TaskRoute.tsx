@@ -1,12 +1,12 @@
 import { isValidTeamTaskSlug } from '@app/features/settings/teamSlug';
 import { useIsAuthenticated } from '@core/auth';
-import { LoadingBlock } from '@core/component/LoadingBlock';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { setPostLoginRedirect } from '@core/util/postLoginRedirect';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { useTeamTaskQuery } from '@queries/storage/team-task';
 import { Navigate, useNavigate } from '@solidjs/router';
 import { Button } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createEffect, createMemo, Match, on, Show, Switch } from 'solid-js';
 
 /** Resolves a team-scoped task slug to the existing canonical task route. */
@@ -37,9 +37,9 @@ export function TaskRoute(props: { taskSlug: string }) {
   );
 
   return (
-    <Switch fallback={<LoadingBlock />}>
+    <Switch fallback={<TaskRouteSpinner />}>
       <Match when={isAuthenticated() !== true}>
-        <LoadingBlock />
+        <TaskRouteSpinner />
       </Match>
       <Match when={!isValidSlug()}>
         <TaskRouteError notFound />
@@ -94,6 +94,15 @@ function TaskRouteError(props: { notFound: boolean; onRetry?: () => void }) {
           </Show>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Resolving the task to redirect to: a navigation in progress, not content. */
+function TaskRouteSpinner() {
+  return (
+    <div class="flex size-full items-center justify-center text-ink-muted">
+      <Spinner size="lg" />
     </div>
   );
 }

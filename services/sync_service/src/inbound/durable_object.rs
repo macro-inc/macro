@@ -498,7 +498,17 @@ impl SyncSession {
             Some(serde_json::from_slice(&bytes)?)
         };
 
-        let frontiers = match body.and_then(|request| request.version_id) {
+        let (version, mode) = body
+            .map(|request| (request.version_id, request.mode))
+            .unwrap_or_default();
+        if version.is_none() && mode == Some(SnapshotMode::State) {
+            let (out, version) = maybe_404!(self.document_state().await)?.export_current_state()?;
+            return Ok(ResponseBuilder::new()
+                .with_header(DOCUMENT_VERSION_HEADER, &version)?
+                .body(ResponseBody::Body(out)));
+        }
+
+        let frontiers = match version {
             Some(version) => {
                 let Ok(peer) = version.peer.parse::<u64>() else {
                     return Ok(response(400));
@@ -843,7 +853,8 @@ impl SyncSession {
 }
 
 pub use crate::domain::models::{
-    CopyDocumentRequest, DocumentMetadata, GetSnapshotRequest, PeerResponse,
+    CopyDocumentRequest, DOCUMENT_VERSION_HEADER, DocumentMetadata, GetSnapshotRequest,
+    PeerResponse, SnapshotMode,
 };
 
 /// Cloudflare callback adapter. The shared session is confined to one isolate.

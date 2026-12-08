@@ -202,6 +202,17 @@ const KEPT_OWNER: ScriptStep[] = [
 ];
 
 export const SCRIPTS: ScriptedScenario[] = [
+  // A draft sent just before the coordinator stops running code waits with it.
+  {
+    name: 'the coordinator hangs as a tab sends a draft',
+    pages: [1],
+    script: [
+      { waitMs: 5_000 },
+      { draft: 'tab1' },
+      { kind: 'hang-coordinator' },
+      { waitMs: 300_000 },
+    ],
+  },
   // The server answers a head `SERVER_MS` after it was sent, long after the
   // newer build asked for the database.
   {

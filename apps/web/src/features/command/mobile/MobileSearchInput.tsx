@@ -129,7 +129,7 @@ export function MobileSearchInput() {
     <>
       <Show when={composing() && SearchState.session()} keyed>
         {(session) => (
-          <Suspense>
+          <Suspense fallback={null}>
             <MobileUniversalInput
               text={session.query()}
               editor={null}

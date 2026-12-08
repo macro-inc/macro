@@ -18,6 +18,8 @@ export type ImapSubmission = {
   imap: { endpoint: Endpoint; password: string };
   smtp: { endpoint: Endpoint; password: string };
   confirmedHosts: string[];
+  /** The name on sent mail; absent leaves a reconnect's saved name alone. */
+  displayName?: string;
 };
 
 /** What discovery found, fixed until the dialog discovers again. */
@@ -37,20 +39,30 @@ export type ConnectRefusal = {
 /**
  * The request id survives an ambiguous failure so a retry can recover a
  * completed connect, and changes when the settings or a definitive refusal
- * make the next submit a new verification.
+ * make the next submit a new verification. `email` is the address discovery
+ * ran for; editing it discovers again.
  */
 export type ImapConnectState<Operation> =
-  | { t: 'discovering'; requestId: string }
-  | { t: 'unavailable'; requestId: string; error: TranslationKey }
+  /** A new connection's address, before discovery. */
+  | { t: 'addressing'; requestId: string }
+  | { t: 'discovering'; requestId: string; email: string }
+  | {
+      t: 'unavailable';
+      requestId: string;
+      email: string;
+      error: TranslationKey;
+    }
   | {
       t: 'editing';
       requestId: string;
+      email: string;
       servers: DiscoveredServers;
       error?: TranslationKey;
     }
   | {
       t: 'verifying';
       requestId: string;
+      email: string;
       servers: DiscoveredServers;
       submission: ImapSubmission;
       operation: Operation;
@@ -59,6 +71,10 @@ export type ImapConnectState<Operation> =
   | { t: 'finished'; servers?: DiscoveredServers };
 
 export type ImapConnectEvent<Operation> =
+  /** Continue with this address. */
+  | { t: 'discover'; email: string }
+  /** The address changed; a reconnect's address never does. */
+  | { t: 'readdress'; requestId: string }
   | { t: 'discovered'; servers: DiscoveredServers }
   /** `manual` opens empty server fields instead of a dead end. */
   | { t: 'discovery-failed'; error: TranslationKey; manual: boolean }
@@ -73,8 +89,8 @@ export type ImapConnectEvent<Operation> =
   | { t: 'cancel' };
 
 export type ImapConnectCommand<Operation> =
-  /** Puts discovered endpoints, or blank ones, in the fields. */
-  | { t: 'fill'; discovery?: Discovery }
+  /** Puts discovered endpoints, or blank ones for `email`, in the fields. */
+  | { t: 'fill'; email: string; discovery?: Discovery }
   | { t: 'clear-passwords' }
   | {
       t: 'settle';
@@ -98,13 +114,40 @@ function close<Operation>(
   };
 }
 
-/** Discovery, the password form, and verification of IMAP / SMTP settings. */
-export function imapConnectDef<Operation>(): MachineDef<
+/**
+ * The address, discovery, the password form, and verification of IMAP / SMTP
+ * settings. A reconnect starts discovering its link's address and keeps it.
+ */
+export function imapConnectDef<Operation>(options: {
+  reconnect: boolean;
+}): MachineDef<
   ImapConnectState<Operation>,
   ImapConnectEvent<Operation>,
   ImapConnectCommand<Operation>
 > {
+  const readdress = (
+    event: ImapConnectEvent<Operation>
+  ): Step<Operation> | false => {
+    if (event.t !== 'readdress' || options.reconnect) return false;
+    return {
+      state: { t: 'addressing', requestId: event.requestId },
+      commands: [{ t: 'clear-passwords' }],
+    };
+  };
   return {
+    addressing: {
+      on: (state, event): Step<Operation> => {
+        if (event.t === 'cancel') return close(undefined);
+        if (event.t === 'discover' && !options.reconnect)
+          return {
+            state: {
+              t: 'discovering',
+              requestId: state.requestId,
+              email: event.email,
+            },
+          };
+      },
+    },
     discovering: {
       on: (state, event): Step<Operation> => {
         if (event.t === 'cancel') return close(undefined);
@@ -113,9 +156,16 @@ export function imapConnectDef<Operation>(): MachineDef<
             state: {
               t: 'editing',
               requestId: state.requestId,
+              email: state.email,
               servers: event.servers,
             },
-            commands: [{ t: 'fill', discovery: event.servers.discovery }],
+            commands: [
+              {
+                t: 'fill',
+                email: state.email,
+                discovery: event.servers.discovery,
+              },
+            ],
           };
         if (event.t !== 'discovery-failed') return;
         if (!event.manual)
@@ -123,6 +173,7 @@ export function imapConnectDef<Operation>(): MachineDef<
             state: {
               t: 'unavailable',
               requestId: state.requestId,
+              email: state.email,
               error: event.error,
             },
           };
@@ -130,28 +181,40 @@ export function imapConnectDef<Operation>(): MachineDef<
           state: {
             t: 'editing',
             requestId: state.requestId,
+            email: state.email,
             servers: { oauthAvailable: false },
             error: event.error,
           },
-          commands: [{ t: 'fill' }],
+          commands: [{ t: 'fill', email: state.email }],
         };
       },
     },
     unavailable: {
       on: (state, event): Step<Operation> => {
         if (event.t === 'cancel') return close(undefined);
+        const changed = readdress(event);
+        if (changed) return changed;
         if (event.t === 'retry')
-          return { state: { t: 'discovering', requestId: state.requestId } };
+          return {
+            state: {
+              t: 'discovering',
+              requestId: state.requestId,
+              email: state.email,
+            },
+          };
       },
     },
     editing: {
       on: (state, event): Step<Operation> => {
         if (event.t === 'cancel') return close(state.servers);
+        const changed = readdress(event);
+        if (changed) return changed;
         if (event.t === 'edit')
           return {
             state: {
               t: 'editing',
               requestId: event.requestId,
+              email: state.email,
               servers: state.servers,
             },
             commands: [{ t: 'clear-passwords' }],
@@ -161,6 +224,7 @@ export function imapConnectDef<Operation>(): MachineDef<
             state: {
               t: 'verifying',
               requestId: state.requestId,
+              email: state.email,
               servers: state.servers,
               submission: event.submission,
               operation: event.operation,
@@ -208,7 +272,13 @@ export function imapConnectDef<Operation>(): MachineDef<
             ? event.requestId
             : state.requestId;
         return {
-          state: { t: 'editing', requestId, servers: state.servers, error },
+          state: {
+            t: 'editing',
+            requestId,
+            email: state.email,
+            servers: state.servers,
+            error,
+          },
           commands: [{ t: 'clear-passwords' }, settle('error')],
         };
       },

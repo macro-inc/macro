@@ -245,6 +245,7 @@ test('mail that wakes the agent makes its sender an entry and counts it, with no
     receivedAt: ago(0),
     injectionRisk: 'none' as const,
     traceparent: undefined,
+    expected: undefined,
   };
   await seeSender(arrival, { mailbox, people, clock });
   await until(async () => (await store.load(ada)) !== undefined);

@@ -1,14 +1,13 @@
 id: tsx-test-no-style-or-class-assert
 language: tsx
 severity: warning
-message: Do not assert CSS classes or inline styles in .test.tsx unit tests. Verify visual/layout behavior in Playwright browser-test/ or assert accessible roles/state.
+message: Do not assert CSS classes or inline styles in .test.tsx unit tests. Assert accessible roles and state or verify layout in the running app or a CI-wired suite under apps/web/tests/.
 note: |-
   Rule FE-55 in .agents/rules/web/testing.md and the writing-typescript-unit-tests
   skill. jsdom does not run real CSS layout or computed styling, so class/style
   assertions couple tests to Tailwind markup without proving rendered appearance.
 files:
-  - apps/web/**/*.test.tsx
-  - packages/**/*.test.tsx
+  - '{apps/web,packages}/**/*.test.tsx'
 rule:
   any:
     - pattern: expect($$$).toHaveClass($$$)

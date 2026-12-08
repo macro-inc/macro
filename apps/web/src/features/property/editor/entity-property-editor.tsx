@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { useUserId } from '@core/context/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { ListNavActions } from '@core/util/useListKeyBindings';
 import CircleDashedEmpty from '@icon/system/regular/circle-dashed.svg';
 import { copyEntityReferences } from '@property/utils/copy-entity-references';
@@ -18,14 +19,19 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
+  getOwner,
   Match,
   type Setter,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import { isAgentAssigneeId } from '../agent-assignee/agent-assignee';
+import { useProjectAgentGuard } from '../agent-assignee/project-agent-guard';
 import { SYSTEM_PROPERTY_IDS } from '../constants';
 import { useMaybePropertiesContext } from '../context/PropertiesContext';
+import { PickerRowsSkeleton } from '../editors/picker-skeleton';
 import {
   assigneeOptions,
   assigneeSections,
@@ -40,7 +46,7 @@ import {
 import { OptionCheckBox } from '../editors/selectors/OptionCheckBox';
 import { useOutsideAssignees } from '../editors/selectors/outside-assignees';
 import { usePropertyEntityDisplay } from '../hooks/usePropertyEntityDisplay';
-import { useAgentAssignees } from '../queries/agent-assignees';
+import { useAssignableAgents } from '../queries/agent-assignees';
 import type {
   Property,
   PropertyApiValues,
@@ -59,6 +65,11 @@ type EntityPropertyRow =
       /** A section's heading above the row. */
       heading?: string;
     };
+
+/** Saves once the person confirms; a declined pick saves nothing. */
+async function saveOnceConfirmed(answer: Promise<boolean>, save: () => void) {
+  if (await answer) save();
+}
 
 function selectedEntityRefs(
   property: Property | PropertyDefinitionDomain
@@ -95,7 +106,7 @@ export function EntityPropertyEditor(props: {
     return property.id;
   };
   const isAssignees = () => definitionId() === SYSTEM_PROPERTY_IDS.ASSIGNEES;
-  const agents = useAgentAssignees(isAssignees);
+  const agents = useAssignableAgents(isAssignees).agents;
   const team = useTeamMembers(isAssignees);
   const [localSelectedRefs, setLocalSelectedRefs] = createSignal(
     props.property ? selectedEntityRefs(props.property) : []
@@ -155,7 +166,18 @@ export function EntityPropertyEditor(props: {
       entity_id: entity.id,
       entity_type: entityType,
     };
-    props.onSubmit(entityRef);
+    const ask = projectAgentGuard();
+    if (!ask) {
+      props.onSubmit(entityRef);
+      return;
+    }
+    const before = localSelectedRefs();
+    fireAndForget(
+      saveOnceConfirmed(ask(before, [...before, entityRef]), () =>
+        props.onSubmit(entityRef)
+      ),
+      'property-editor'
+    );
   };
 
   const canGroupMultiValues = () => {
@@ -325,8 +347,13 @@ export function EntityPropertyEditor(props: {
     if (!entityType) return;
     const selectedIds = localSelectedIds();
     setOpenOrderFrozen(true);
-    const nextRefs = localSelectedRefs().filter(
-      (ref) => ref.entity_id !== entity.id
+    // Picking an agent for Assignees replaces the agent there.
+    const replacesAgent = isAssignees() && isAgentAssigneeId(entity.id);
+    const savedRefs = localSelectedRefs();
+    const nextRefs = savedRefs.filter(
+      (ref) =>
+        ref.entity_id !== entity.id &&
+        !(replacesAgent && isAgentAssigneeId(ref.entity_id))
     );
     if (!selectedIds.includes(entity.id)) {
       nextRefs.push({ entity_id: entity.id, entity_type: entityType });
@@ -341,15 +368,48 @@ export function EntityPropertyEditor(props: {
       }
     }
 
-    setLocalSelectedRefs(nextRefs);
-    props.onSave(
-      {
-        valueType: 'ENTITY',
-        refs: nextRefs.length > 0 ? nextRefs : null,
-      },
-      event
+    const save = () => {
+      setLocalSelectedRefs(nextRefs);
+      props.onSave(
+        {
+          valueType: 'ENTITY',
+          refs: nextRefs.length > 0 ? nextRefs : null,
+        },
+        event
+      );
+    };
+    const ask = projectAgentGuard();
+    if (!ask) {
+      save();
+      return;
+    }
+    fireAndForget(
+      saveOnceConfirmed(ask(savedRefs, nextRefs), save),
+      'property-editor'
     );
   };
+
+  // A project asks before a new agent joins it while tasks are already in
+  // it, as its Assignees menu does.
+  const editorOwner = getOwner();
+  const guardedProjectId = createMemo(() => {
+    const entity = props.outsideTeamEntity;
+    return isAssignees() && entity?.entityType === 'initiative'
+      ? entity.id
+      : undefined;
+  });
+  const projectAgentGuard = createMemo(() => {
+    const projectId = guardedProjectId();
+    if (!projectId) return undefined;
+    return untrack(() =>
+      useProjectAgentGuard({
+        projectId,
+        agentName: (id) =>
+          users()?.find((user) => user.id === id)?.name || 'Agent',
+        owner: editorOwner,
+      })
+    );
+  });
 
   const clearAllEntities = (event?: KeyboardEvent | MouseEvent) => {
     if (!showClearAllRow()) return;
@@ -402,23 +462,30 @@ export function EntityPropertyEditor(props: {
           <Show
             when={waitsForSavedValue()}
             fallback={
-              <CommandMenuEmptyState>
-                <Switch
-                  fallback={
-                    props.searchValue().trim()
-                      ? 'No matching entities found'
-                      : 'No entities available'
-                  }
-                >
-                  <Match when={isAssignees() && team.isLoading()}>
-                    {t('viewMenus.loadingTeamMembers')}
-                  </Match>
-                  <Match when={isAssignees() && team.isError()}>
-                    {t('viewMenus.teamMembersUnavailable')}
-                  </Match>
-                  <Match when={addressStatus()}>{addressStatus()}</Match>
-                </Switch>
-              </CommandMenuEmptyState>
+              <Show
+                when={!(isAssignees() && team.isLoading())}
+                fallback={
+                  <PickerRowsSkeleton
+                    label={t('viewMenus.loadingTeamMembers')}
+                    leading="avatar"
+                  />
+                }
+              >
+                <CommandMenuEmptyState>
+                  <Switch
+                    fallback={
+                      props.searchValue().trim()
+                        ? 'No matching entities found'
+                        : 'No entities available'
+                    }
+                  >
+                    <Match when={isAssignees() && team.isError()}>
+                      {t('viewMenus.teamMembersUnavailable')}
+                    </Match>
+                    <Match when={addressStatus()}>{addressStatus()}</Match>
+                  </Switch>
+                </CommandMenuEmptyState>
+              </Show>
             }
           >
             <SavedValueStatus
@@ -430,11 +497,16 @@ export function EntityPropertyEditor(props: {
           </Show>
         }
       >
-        <Show when={isAssignees() && (team.isLoading() || team.isError())}>
+        <Show when={isAssignees() && team.isLoading()}>
+          <PickerRowsSkeleton
+            label={t('viewMenus.loadingTeamMembers')}
+            leading="avatar"
+            count={2}
+          />
+        </Show>
+        <Show when={isAssignees() && team.isError()}>
           <div role="status" class="px-3 py-2 text-sm text-ink-muted">
-            {team.isLoading()
-              ? t('viewMenus.loadingTeamMembers')
-              : t('viewMenus.teamMembersUnavailable')}
+            {t('viewMenus.teamMembersUnavailable')}
           </div>
         </Show>
         {/* Only Clear all is left, so the typed address needs its answer. */}

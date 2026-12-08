@@ -82,6 +82,8 @@ import type { CreateEntityMentionRequest } from './generated/schemas/createEntit
 import type { CreateEntityMentionResponse } from './generated/schemas/createEntityMentionResponse';
 import type { CreateMarkdownDocumentRequest } from './generated/schemas/createMarkdownDocumentRequest';
 import type { CreateMarkdownHandler200 } from './generated/schemas/createMarkdownHandler200';
+import type { CreatePresentationRequest } from './generated/schemas/createPresentationRequest';
+import type { CreatePresentationResponse } from './generated/schemas/createPresentationResponse';
 import type { CreateProjectResponse } from './generated/schemas/createProjectResponse';
 import type { CreateSkillHandler200 } from './generated/schemas/createSkillHandler200';
 import type { CreateSkillRequest } from './generated/schemas/createSkillRequest';
@@ -168,6 +170,7 @@ import type { SetContactCompanyRequest } from './generated/schemas/setContactCom
 import type { SetContactEmailRequest } from './generated/schemas/setContactEmailRequest';
 import type { SetContactLinkedinRequest } from './generated/schemas/setContactLinkedinRequest';
 import type { SetContactNameRequest } from './generated/schemas/setContactNameRequest';
+import type { SetContactPhonesRequest } from './generated/schemas/setContactPhonesRequest';
 import type { SharePermissionV2 } from './generated/schemas/sharePermissionV2';
 import type { SkillDescriptionBody } from './generated/schemas/skillDescriptionBody';
 import type { SlackCompleteRequest } from './generated/schemas/slackCompleteRequest';
@@ -697,14 +700,15 @@ export const storageServiceClient = {
 
   async getTeamAvailability(
     body: TeamAvailabilityRequest,
-    signal?: AbortSignal
+    options?: Pick<FetchWithTokenInit, 'signal' | 'trace'>
   ) {
     return await dssFetch<TeamAvailability>(
       '/calendar-events/team/availability',
       {
         method: 'POST',
         body: JSON.stringify(body),
-        signal,
+        signal: options?.signal,
+        trace: options?.trace,
       }
     );
   },
@@ -1563,6 +1567,13 @@ export const storageServiceClient = {
     });
   },
 
+  async createPresentation(request: CreatePresentationRequest) {
+    return await dssFetch<CreatePresentationResponse>(
+      '/documents/create_presentation',
+      { method: 'POST', body: JSON.stringify(request) }
+    );
+  },
+
   async createSpreadsheetDocument(request: {
     documentName: string;
     projectId?: string;
@@ -1867,6 +1878,17 @@ export const storageServiceClient = {
       return err(result.error);
     }
     return result;
+  },
+
+  /** A PNG an AI tool rendered from this deck, read with the viewer's access. */
+  async getPresentationRender(args: {
+    documentId: string;
+    fileId: string;
+  }): Promise<Result<Uint8Array, ResultError<FetchWithTokenErrorCode>[]>> {
+    return dssFetch<Uint8Array>(
+      `/documents/${encodeURIComponent(args.documentId)}/presentation/renders/${encodeURIComponent(args.fileId)}`,
+      { method: 'GET' }
+    );
   },
 
   async fetchCachedSnapshot(
@@ -2846,6 +2868,19 @@ export const storageServiceClient = {
       method: 'PUT',
       body: JSON.stringify(body),
     });
+  },
+  async setContactPhones({
+    contactId,
+    ...body
+  }: { contactId: string } & SetContactPhonesRequest) {
+    return await fetchWithToken<CrmContactResponse, 'BAD_REQUEST'>(
+      `${dssHost}/crm/contacts/${contactId}/phones`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+        errorResponseHandler: contactEditErrorHandler,
+      }
+    );
   },
   async setContactLinkedin({
     contactId,

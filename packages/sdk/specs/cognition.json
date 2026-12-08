@@ -1211,6 +1211,75 @@
         }
       }
     },
+    "/connectors/callback": {
+      "post": {
+        "tags": ["connectors"],
+        "summary": "Finish a connect flow with the redirect the connector sent the browser\nback with: the web app's callback page posts it as received. Only the\naccount the flow was started for, or the person managing it, finishes\nit; anyone else's flow is answered as unknown.",
+        "operationId": "finish_connector_callback",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishConnectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The connect was refused or its redirect does not check out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No connect flow of the caller's has this state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/connectors/catalog": {
       "get": {
         "tags": ["connectors"],
@@ -1307,8 +1376,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": ""
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedConnector"
+                }
+              }
+            }
           },
           "400": {
             "description": "",
@@ -3402,8 +3478,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": ""
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedConnector"
+                }
+              }
+            }
           },
           "400": {
             "description": "",
@@ -4160,7 +4243,7 @@
             }
           }
         ],
-        "description": "A structured part within an assistant message.\n\nWhen the model responds with tool calls the full turn is persisted as a\nflat sequence of these parts.  [`crate::convert::to_rig_messages`]\nreconstructs the turn boundaries that providers expect."
+        "description": "A structured part within an assistant message.\n\nWhen the model responds with tool calls the full turn is persisted as a\nflat sequence of these parts. `agent`'s `to_rig_messages` reconstructs the\nturn boundaries that providers expect."
       },
       "AttachmentMetadata": {
         "oneOf": [
@@ -4984,6 +5067,10 @@
           "name": {
             "type": "string",
             "description": "The display name."
+          },
+          "needsMoreAccess": {
+            "type": "boolean",
+            "description": "Set when a call was refused for a scope the connection's grant lacks:\nconnecting it again grants that access (a step-up merged into the\nsame grant). It stays usable meanwhile. Absent when false."
           },
           "status": {
             "$ref": "#/components/schemas/ConnectorStatus",
@@ -6092,6 +6179,29 @@
           "img",
           "swf"
         ]
+      },
+      "FinishConnectRequest": {
+        "type": "object",
+        "description": "Where the connector sent the browser back after a connect, as the web\napp's callback page received it (RFC 6749 §4.1.2, RFC 9207).",
+        "required": ["state"],
+        "properties": {
+          "code": {
+            "type": ["string", "null"],
+            "description": "The authorization code, on success."
+          },
+          "error": {
+            "type": ["string", "null"],
+            "description": "The error code, on failure."
+          },
+          "iss": {
+            "type": ["string", "null"],
+            "description": "The issuer that answered (`iss`)."
+          },
+          "state": {
+            "type": "string",
+            "description": "The flow's `state`."
+          }
+        }
       },
       "FreeTierModel": {
         "type": "string",
@@ -7754,6 +7864,23 @@
           }
         }
       },
+      "RemovedConnector": {
+        "type": "object",
+        "description": "A removed connection.",
+        "properties": {
+          "vendorRevoke": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VendorRevoke",
+                "description": "What happened at the vendor, where its source can tell."
+              }
+            ]
+          }
+        }
+      },
       "Role": {
         "type": "string",
         "description": "The role of a message participant.",
@@ -9020,6 +9147,11 @@
           }
         ],
         "description": "User tools are pending until a user executes them"
+      },
+      "VendorRevoke": {
+        "type": "string",
+        "description": "What removing a connection did at the vendor. Removing Macro's\nconnection never revokes access by itself; this says whether the vendor\ndid.",
+        "enum": ["revoked", "notRevocable", "failed"]
       },
       "WebCitation": {
         "type": "object",

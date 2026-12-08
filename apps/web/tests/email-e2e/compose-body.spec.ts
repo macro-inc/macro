@@ -192,9 +192,9 @@ for (const provider of PROVIDERS) {
       const { html } = await sentCopy(mailbox, 'Agenda');
       expect(inside(html, 'strong', 'heavy'), html).toBe(true);
       expect(inside(html, 'em', 'slanted'), html).toBe(true);
-      // The checklist goes out as a list marked as one, its item inside.
+      // The unchecked item keeps its visible marker in the sent checklist.
       expect(html).toMatch(
-        /<ul\b[^>]*\bmd-check\b[^>]*>\s*<li\b[^>]*>(?:\s*<(?!\/)[^>]*>)*book the room/
+        /<ul\b[^>]*\bmd-check\b[^>]*>\s*<li\b[^>]*>\s*<span\b[^>]*data-email-checkbox="unchecked"[^>]*>☐ <\/span>(?:\s*<(?!\/)[^>]*>)*book the room/
       );
       confirmed('F-103');
     });

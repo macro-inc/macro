@@ -1,0 +1,8 @@
+# crates/ai/code_mode
+
+Code mode (`agent_code_mode`), code execution and its bundled assets
+(`code_mode_assets`), skills and system skills.
+
+Crates: [`agent_code_mode`](agent_code_mode/AGENTS.md), [`code_execution`](code_execution/AGENTS.md), [`code_mode_assets`](code_mode_assets/AGENTS.md), [`skills`](skills/AGENTS.md), [`system_skills`](system_skills/AGENTS.md).
+
+Group notes and the full crate table: [`../README.md`](../README.md).

@@ -1,12 +1,9 @@
 //! Delivers the in-process engine's durable wakeups to the email domain.
-use email::{
-    domain::mailbox::{
-        MailboxError,
-        imap_notifications::{ImapNotificationRepository, ImapNotificationService},
-    },
-    outbound::mailbox_pg::PgMailboxSync,
-};
-use imap_engine::domain::{
+use email_core::mailbox::MailboxError;
+use email_core::mailbox::imap_notifications::ImapNotificationRepository;
+use email_core::mailbox::imap_notifications::ImapNotificationService;
+use email_outbound::mailbox_pg::PgMailboxSync;
+use imap_engine_core::{
     models::{Error, Notification},
     ports::Notifier,
 };
@@ -21,7 +18,7 @@ impl InProcessImapNotifier {
     pub fn new(db: sqlx::PgPool) -> Self {
         Self(ImapNotificationService(PgMailboxSync::new(
             db,
-            email::domain::models::UserProvider::Imap,
+            email_core::models::UserProvider::Imap,
         )))
     }
 }

@@ -6,6 +6,7 @@ import { fetchSyncDocumentOpenContext } from '@queries/storage/documentLoad/sync
 import { makeFileFromBlob } from '@service-storage/util/makeFileFromBlob';
 import { createSyncServiceSource } from '@service-sync/source';
 import { err, ok } from 'neverthrow';
+import { MarkdownSkeleton } from './component/MarkdownSkeleton';
 
 export const definition = defineBlock({
   name: 'md',
@@ -17,6 +18,7 @@ export const definition = defineBlock({
     { name: 'skill', defaultFileName: 'New Skill' },
   ],
   component: lazy(() => import('./component/Block')),
+  loading: MarkdownSkeleton,
   accepted: {
     md: 'text/markdown',
   },

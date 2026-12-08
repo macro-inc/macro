@@ -25,7 +25,7 @@ const TYPED_OPERATORS: TypedOperator[] = JSON.parse(
   readFileSync(
     resolve(
       repositoryRoot,
-      'crates/search_service/src/api/search/email_operators/typed_operators.json'
+      'crates/search/search_service/inbound/src/api/search/email_operators/typed_operators.json'
     ),
     'utf8'
   )

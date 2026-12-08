@@ -1,4 +1,6 @@
 import type { InputAttachmentData } from '@channel/Input/types';
+import { CURSOR_MODELS } from '@core/component/AI/constant/cursor-models.fixture';
+import { Model } from '@core/component/AI/constant/model';
 import {
   preferredSpeed,
   setPreferredSpeed,
@@ -25,7 +27,12 @@ import {
   onMount,
 } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ComposerMode } from '../core/mode';
+import {
+  type ConversationDefault,
+  type ConversationDefaults,
+  savedConversationDefault,
+} from '../core/conversation-defaults';
+import type { AgentsMode, ComposerMode } from '../core/mode';
 import {
   buildAgentRoster,
   type PersistedAgentLike,
@@ -50,6 +57,14 @@ const mocks = vi.hoisted(() => ({
     | undefined,
   freePlan: false,
   modelsPending: false,
+  /** Releases a test adds to the in-memory catalog, such as a newer Astra. */
+  newerInmemModels: [] as { id: string; name: string }[],
+  /** A harness whose model list fails to load. */
+  failedHarness: undefined as string | undefined,
+  /** Cursor's real model list in place of the two-model stand-in. */
+  cursorModels: undefined as
+    | { id: string; name: string; group?: string | null }[]
+    | undefined,
   tier: 'max',
   currentEffort: 'low',
   openSettings: vi.fn(),
@@ -65,6 +80,36 @@ const mocks = vi.hoisted(() => ({
   autoEnabled: true,
   setFlagsLoaded: (_loaded: boolean) => {},
   chooseAgentMode: vi.fn(async (_prompt: string) => 'chat' as 'chat' | 'code'),
+  defaultsEnabled: false,
+  setConversationDefaults: (_defaults: ConversationDefaults) => {},
+  savedDefaults: [] as {
+    mode: AgentsMode;
+    value: ConversationDefault | undefined;
+  }[],
+  openPaywall: vi.fn(),
+}));
+vi.mock('../queries/conversation-defaults', async () => {
+  const { createSignal } = await import('solid-js');
+  const [defaults, setDefaults] = createSignal<ConversationDefaults>({});
+  mocks.setConversationDefaults = setDefaults;
+  return {
+    createConversationDefaults: () => ({
+      enabled: () => mocks.defaultsEnabled,
+      loaded: () => true,
+      defaults: () => (mocks.defaultsEnabled ? defaults() : {}),
+      save: async (
+        mode: AgentsMode,
+        value: ConversationDefault | undefined
+      ) => {
+        mocks.savedDefaults.push({ mode, value });
+        setDefaults((current) => ({ ...current, [mode]: value }));
+        return true;
+      },
+    }),
+  };
+});
+vi.mock('@core/constant/PaywallState', () => ({
+  usePaywallState: () => ({ showPaywall: mocks.openPaywall }),
 }));
 vi.mock('@app/lib/analytics/posthog', async () => {
   const { createSignal } = await import('solid-js');
@@ -144,9 +189,15 @@ vi.mock('../components/AgentGlyph', async (importOriginal) => ({
 
 // AI usage reads the billing summary; it has its own browser coverage.
 vi.mock('../../usage/chat-usage', () => ({
-  createChatUsage: () => ({ meter: () => null, notice: () => null }),
+  createChatUsage: () => ({
+    meter: () => null,
+    notice: () => null,
+    open: () => false,
+  }),
 }));
 vi.mock('@queries/auth/ai-billing', () => ({
+  invalidateAiBillingSummary: async () => {},
+  setAiBillingSummary: async () => {},
   useAiBillingSummaryQuery: () => ({
     isSuccess: true,
     get data() {
@@ -190,17 +241,28 @@ vi.mock('@queries/agents/models', () => ({
     enabled: () => boolean
   ) => ({
     get isSuccess() {
-      return enabled() && !mocks.modelsPending;
+      return (
+        enabled() &&
+        !mocks.modelsPending &&
+        target().harness !== mocks.failedHarness
+      );
     },
     get isPending() {
       return mocks.modelsPending;
     },
     get isError() {
-      return false;
+      return target().harness === mocks.failedHarness;
     },
     get data() {
       if (!enabled()) throw new Error('Pending resource must not be read');
       const harness = target().harness;
+      if (harness === 'cursor' && mocks.cursorModels) {
+        return {
+          status: 'available',
+          currentModel: 'default',
+          models: mocks.cursorModels,
+        };
+      }
       if (harness === 'in-memory' && mocks.freePlan) {
         return {
           status: 'available',
@@ -226,7 +288,7 @@ vi.mock('@queries/agents/models', () => ({
                   id: 'anthropic/claude-sonnet-5-5',
                   name: 'anthropic/claude-sonnet-5-5',
                 },
-                { id: 'anthropic/claude-opus-5-5', name: 'Claude Opus 5.5' },
+                { id: 'anthropic/claude-opus-5-5', name: 'Opus 5.5' },
                 { id: 'openai/gpt-5.6', name: 'GPT-5.6' },
                 { id: 'openai/gpt-6-astra', name: 'GPT-6 Astra' },
                 { id: 'google/gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' },
@@ -239,6 +301,7 @@ vi.mock('@queries/agents/models', () => ({
                 { id: 'fireworks/qwen3p8-max', name: 'Qwen 3.8 Max' },
                 { id: 'fireworks/minimax-m3', name: 'MiniMax M3' },
                 { id: 'cerebras/gpt-oss-120b', name: 'GPT OSS 120B' },
+                ...mocks.newerInmemModels,
               ],
       };
     },
@@ -380,6 +443,9 @@ beforeEach(() => {
   mocks.chooseAgentMode.mockClear();
   mocks.autoEnabled = true;
   mocks.setFlagsLoaded(true);
+  mocks.defaultsEnabled = false;
+  mocks.setConversationDefaults({});
+  mocks.savedDefaults = [];
 });
 
 function page(
@@ -455,6 +521,9 @@ describe('agent-led new conversation', () => {
     mocks.capabilitiesPending = false;
     mocks.freePlan = false;
     mocks.modelsPending = false;
+    mocks.newerInmemModels = [];
+    mocks.failedHarness = undefined;
+    mocks.cursorModels = undefined;
     mocks.tier = 'max';
     mocks.currentEffort = 'low';
     mocks.touch = false;
@@ -552,7 +621,10 @@ describe('agent-led new conversation', () => {
         .queryAllByRole('button', { name: 'Chat Default' })
         .filter((button) => button.hasAttribute('data-model-choice'))
     ).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Sonnet 5.5' }));
+    fireEvent.click(
+      // A search lists the Sonnet channel first, then the release.
+      screen.getAllByRole('button', { name: 'Sonnet 5.5' })[0]!
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({ modelOverride: 'anthropic/claude-sonnet-5-5' })
@@ -602,7 +674,10 @@ describe('agent-led new conversation', () => {
       });
       await waitFor(() => expect(document.activeElement).toBe(search));
       fireEvent.input(search, { target: { value: 'Sonnet' } });
-      expect(screen.getByRole('button', { name: 'Sonnet 5.5' })).toBeTruthy();
+      expect(
+        // A search lists the Sonnet channel first, then the release.
+        screen.getAllByRole('button', { name: 'Sonnet 5.5' })[0]!
+      ).toBeTruthy();
       fireEvent.keyDown(search, { key: 'Escape' });
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     }
@@ -665,6 +740,9 @@ describe('agent-led new conversation', () => {
         expect(dialog.classList.contains('w-[400px]')).toBe(true);
         await waitFor(() => expect(document.activeElement).toBe(search));
       }
+      await user.click(
+        within(dialog).getByRole('button', { name: 'More models' })
+      );
       await user.click(within(dialog).getByRole('button', { name: 'GPT-5.6' }));
       expect(model()).toBe('openai/gpt-5.6');
       if (touch) {
@@ -950,6 +1028,287 @@ describe('agent-led new conversation', () => {
       modelOverride: 'chat-default',
     });
   });
+  describe('Cursor release channels', () => {
+    const keep = (selection: string) =>
+      localStorage.setItem(
+        'agents-view-kept-model-v2:user',
+        JSON.stringify({ [CURSOR_BOT_ID]: selection })
+      );
+
+    it('sends the Cursor model a kept channel stands for', () => {
+      mocks.cursorModels = CURSOR_MODELS.models;
+      keep('channel:opus');
+      const send = page(true, [], false, [], 'code');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          botId: CURSOR_BOT_ID,
+          modelOverride: 'claude-opus-5',
+          modelChannel: 'opus',
+        })
+      );
+    });
+
+    it('picks a channel from Cursor models and checks only its row', async () => {
+      mocks.cursorModels = CURSOR_MODELS.models;
+      const send = page(true, [], false, [], 'code');
+      const models = await openAgentModels('Cursor');
+      const suggested = within(
+        models.getByRole('group', { name: 'Suggested' })
+      );
+      expect(
+        suggested.getAllByRole('button').map((row) => row.textContent)
+      ).toEqual([
+        'Opus 5',
+        'Sonnet 5',
+        'GPT-5.6 Sol',
+        'Fable 5.1',
+        'Haiku 4.5',
+        'GPT-5.6 Luna',
+      ]);
+      fireEvent.click(suggested.getByRole('button', { name: 'GPT-5.6 Sol' }));
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Choose an agent or model' })
+      );
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'GPT-5.6 Sol' })
+      );
+      const reopened = within(await screen.findByRole('dialog'));
+      const checked = reopened
+        .getAllByRole('button', { name: 'GPT-5.6 Sol' })
+        .map((row) => Boolean(row.querySelector('.text-accent')));
+      // The channel row in Suggested, not the release under OpenAI.
+      expect(checked).toEqual([true, false]);
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          botId: CURSOR_BOT_ID,
+          modelOverride: 'gpt-5.6-sol',
+          modelChannel: 'sol',
+        })
+      );
+    });
+
+    it('reads a Cursor default that is its channel newest as the channel', async () => {
+      mocks.cursorModels = CURSOR_MODELS.models;
+      render(() => (
+        <NewChatPage
+          mode="code"
+          roster={buildAgentRoster({
+            agents: [],
+            runtimes: [],
+            cursorConnected: true,
+            cursorNeedsConnection: false,
+            cursorDefaultModel: 'claude-opus-5',
+          })}
+          rosterLoading={false}
+          onStart={vi.fn()}
+          onOpenRoster={vi.fn()}
+        />
+      ));
+      await selectAgent(/^Cursor/);
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Choose an agent or model' })
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Opus 5' }));
+      const models = within(await screen.findByRole('dialog'));
+      expect(
+        models
+          .getAllByRole('button', { name: 'Opus 5' })
+          .map((row) => Boolean(row.querySelector('.text-accent')))
+      ).toEqual([true, false]);
+    });
+
+    it('refuses to send a channel when Cursor models fail to load, until it is no longer kept', async () => {
+      mocks.failedHarness = 'cursor';
+      keep('channel:opus');
+      const send = page(true, [], false, [], 'code');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).not.toHaveBeenCalled();
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Choose an agent or model' })
+      );
+      fireEvent.click(
+        await screen.findByRole('button', { name: /^Stop keeping/ })
+      );
+      fireEvent.keyDown(document, { key: 'Escape' });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ botId: CURSOR_BOT_ID })
+      );
+      expect(send.mock.lastCall?.[0]).not.toHaveProperty('modelOverride');
+    });
+  });
+  describe('release channels', () => {
+    const newerAstra = { id: 'openai/gpt-6.1-astra', name: 'GPT-6.1 Astra' };
+
+    it('sends the newest Astra for a choice that follows the channel', () => {
+      mocks.newerInmemModels = [newerAstra];
+      mocks.preferredInmemModel = 'channel:astra';
+      const send = page();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          modelOverride: 'openai/gpt-6.1-astra',
+          modelChannel: 'astra',
+        })
+      );
+    });
+
+    it('keeps a pinned release on that release', () => {
+      mocks.newerInmemModels = [newerAstra];
+      mocks.preferredInmemModel = 'openai/gpt-6-astra';
+      const send = page();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const [start] = send.mock.calls[0] ?? [];
+      expect(start).toMatchObject({ modelOverride: 'openai/gpt-6-astra' });
+      expect(start).not.toHaveProperty('modelChannel');
+    });
+
+    it('waits for the catalog before sending a channel choice', () => {
+      mocks.modelsPending = true;
+      mocks.preferredInmemModel = 'channel:astra';
+      const send = page();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('suggests every channel in the in-memory catalog and finds channels by search', async () => {
+      mocks.newerInmemModels = [
+        Model.haiku55,
+        Model.gpt62Sol,
+        Model.gpt6Luna,
+      ].map((id) => ({ id, name: id }));
+      page();
+      openAgents();
+      const dialog = within(await screen.findByRole('dialog'));
+      const suggested = within(
+        dialog.getByRole('group', { name: 'Suggested' })
+      );
+      expect(
+        suggested.getAllByRole('button').map((row) => row.textContent)
+      ).toEqual([
+        'Opus 5.5',
+        'Sonnet 5.5',
+        'GPT-6 Astra',
+        'GPT-6.2 Sol',
+        'Gemini 4 Hydrogen',
+        'Haiku 5.5',
+        'GPT-6 Luna',
+      ]);
+      fireEvent.click(suggested.getByRole('button', { name: 'Haiku 5.5' }));
+      await waitFor(() =>
+        expect(mocks.rememberInmemModel).toHaveBeenLastCalledWith(
+          'channel:haiku'
+        )
+      );
+
+      openAgents();
+      fireEvent.input(
+        await screen.findByRole('textbox', {
+          name: 'Search agents and models',
+        }),
+        { target: { value: 'luna' } }
+      );
+      // The channel row, then the release itself.
+      const [channel, release] = screen.getAllByRole('button', {
+        name: 'GPT-6 Luna',
+      });
+      expect(release).toBeTruthy();
+      fireEvent.click(channel!);
+      await waitFor(() =>
+        expect(mocks.rememberInmemModel).toHaveBeenLastCalledWith(
+          'channel:luna'
+        )
+      );
+    });
+
+    describe('a model list that fails to load', () => {
+      const laptopAgent = [
+        {
+          bot: { id: 'local-agent', name: 'Laptop agent', handle: 'laptop' },
+          harness: 'macrod',
+          harness_id: 'laptop',
+          default_model: 'default',
+        },
+      ];
+      const keep = (selection: string) =>
+        localStorage.setItem(
+          'agents-view-kept-model-v2:user',
+          JSON.stringify({ 'local-agent': selection })
+        );
+      const start = async () => {
+        mocks.failedHarness = 'macrod';
+        const send = page(
+          true,
+          laptopAgent,
+          false,
+          [{ id: 'laptop', name: 'Laptop', connected: true }],
+          'code'
+        );
+        await selectAgent(/Laptop agent/);
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+        return send;
+      };
+
+      it("refuses a kept channel rather than run the machine's default", async () => {
+        keep('channel:opus');
+        const send = await start();
+        expect(send).not.toHaveBeenCalled();
+      });
+
+      it('still sends a pinned model', async () => {
+        keep('opus');
+        const send = await start();
+        expect(send).toHaveBeenCalledWith(
+          expect.objectContaining({
+            botId: 'local-agent',
+            modelOverride: 'opus',
+          })
+        );
+      });
+    });
+
+    it('suggests a channel under its newest name and pins a release from All models', async () => {
+      mocks.newerInmemModels = [newerAstra];
+      const send = page();
+      openAgents();
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(dialog.queryByRole('button', { name: 'GPT-6 Astra' })).toBeNull();
+      fireEvent.click(dialog.getByRole('button', { name: 'GPT-6.1 Astra' }));
+      await waitFor(() =>
+        expect(mocks.rememberInmemModel).toHaveBeenLastCalledWith(
+          'channel:astra'
+        )
+      );
+
+      openAgents();
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', {
+          name: 'More models',
+        })
+      );
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', {
+          name: 'GPT-6 Astra',
+        })
+      );
+      await waitFor(() =>
+        expect(mocks.rememberInmemModel).toHaveBeenLastCalledWith(
+          'openai/gpt-6-astra'
+        )
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modelOverride: 'openai/gpt-6-astra' })
+      );
+    });
+  });
+
   it('flags a send before the model catalog loads as a model fallback', () => {
     mocks.modelsPending = true;
     const send = page();
@@ -2442,7 +2801,7 @@ describe('agent-led new conversation', () => {
     (touch) => {
       mocks.touch = touch;
       localStorage.setItem(
-        'agents-view-kept-model-v1:user',
+        'agents-view-kept-model-v2:user',
         JSON.stringify({
           [CURSOR_BOT_ID]: 'gpt-5',
         })
@@ -2473,7 +2832,7 @@ describe('agent-led new conversation', () => {
     const [identity, setIdentity] = createSignal<string | undefined>('user-a');
     mocks.userId = identity;
     localStorage.setItem(
-      'agents-view-kept-model-v1:user-b',
+      'agents-view-kept-model-v2:user-b',
       JSON.stringify({ [CURSOR_BOT_ID]: 'cursor-default' })
     );
     const send = page(true, [], false, [], 'code');
@@ -2502,7 +2861,10 @@ describe('agent-led new conversation', () => {
       screen.getByRole('textbox', { name: 'Search agents and models' }),
       { target: { value: 'Sonnet 5.5' } }
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Sonnet 5.5' }));
+    fireEvent.click(
+      // A search lists the Sonnet channel first, then the release.
+      screen.getAllByRole('button', { name: 'Sonnet 5.5' })[0]!
+    );
     expect(preferredSpeed()).toBe('standard');
   });
 
@@ -2510,7 +2872,7 @@ describe('agent-led new conversation', () => {
     const [identity, setIdentity] = createSignal<string | undefined>('user-a');
     mocks.userId = identity;
     localStorage.setItem(
-      'agents-view-kept-model-v1:user-a',
+      'agents-view-kept-model-v2:user-a',
       JSON.stringify({
         [CURSOR_BOT_ID]: 'gpt-5',
       })
@@ -2534,7 +2896,7 @@ describe('agent-led new conversation', () => {
     mocks.modelsPending = true;
     mocks.recentIds = ['saved-agent'];
     localStorage.setItem(
-      'agents-view-kept-model-v1:user',
+      'agents-view-kept-model-v2:user',
       JSON.stringify({ 'saved-agent': 'openai/gpt-5.6' })
     );
     const send = page(
@@ -2563,14 +2925,14 @@ describe('agent-led new conversation', () => {
   it('forgets retired kept models only after a complete catalog arrives', () => {
     mocks.modelsPending = true;
     localStorage.setItem(
-      'agents-view-kept-model-v1:user',
+      'agents-view-kept-model-v2:user',
       JSON.stringify({
         [CURSOR_BOT_ID]: 'retired-model',
       })
     );
     page(true, [], false, [], 'code');
     expect(
-      JSON.parse(localStorage.getItem('agents-view-kept-model-v1:user')!)[
+      JSON.parse(localStorage.getItem('agents-view-kept-model-v2:user')!)[
         CURSOR_BOT_ID
       ]
     ).toBe('retired-model');
@@ -2578,7 +2940,7 @@ describe('agent-led new conversation', () => {
     mocks.modelsPending = false;
     const send = page(true, [], false, [], 'code');
     expect(
-      JSON.parse(localStorage.getItem('agents-view-kept-model-v1:user')!)[
+      JSON.parse(localStorage.getItem('agents-view-kept-model-v2:user')!)[
         CURSOR_BOT_ID
       ]
     ).toBeUndefined();
@@ -2588,14 +2950,14 @@ describe('agent-led new conversation', () => {
 
   it('clears a kept choice when it becomes the agent default', () => {
     localStorage.setItem(
-      'agents-view-kept-model-v1:user',
+      'agents-view-kept-model-v2:user',
       JSON.stringify({
         [CURSOR_BOT_ID]: 'cursor-default',
       })
     );
     page(true, [], false, [], 'code');
     expect(
-      JSON.parse(localStorage.getItem('agents-view-kept-model-v1:user')!)[
+      JSON.parse(localStorage.getItem('agents-view-kept-model-v2:user')!)[
         CURSOR_BOT_ID
       ]
     ).toBeUndefined();
@@ -2635,7 +2997,10 @@ describe('agent-led new conversation', () => {
     expect(screen.getByRole('button', { name: 'GLM 5.3' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'GLM 5.3 Flash' })).toBeTruthy();
     fireEvent.input(search, { target: { value: 'Sonnet 5.5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Sonnet 5.5' }));
+    fireEvent.click(
+      // A search lists the Sonnet channel first, then the release.
+      screen.getAllByRole('button', { name: 'Sonnet 5.5' })[0]!
+    );
     expect(mocks.rememberInmemModel).toHaveBeenCalledWith(
       'anthropic/claude-sonnet-5-5'
     );
@@ -2791,6 +3156,7 @@ describe('agent-led new conversation', () => {
   it('passes opaque Thinking choices while discovery refreshes', async () => {
     const send = page();
     openAgents();
+    fireEvent.click(screen.getByRole('button', { name: 'More models' }));
     fireEvent.click(screen.getByRole('button', { name: 'GPT-5.6' }));
     const slider = screen.getByRole('slider', { name: 'Thinking' });
     slider.focus();
@@ -2810,6 +3176,7 @@ describe('agent-led new conversation', () => {
       mocks.touch = touch;
       page();
       openAgents();
+      fireEvent.click(screen.getByRole('button', { name: 'More models' }));
       fireEvent.click(screen.getByRole('button', { name: 'GPT-5.6' }));
       const trigger = screen.getByRole('button', {
         name: 'Choose an agent or model',
@@ -2828,6 +3195,7 @@ describe('agent-led new conversation', () => {
   it('retains Thinking on reopen and resets it on a new model pick', async () => {
     const send = page();
     openAgents();
+    fireEvent.click(screen.getByRole('button', { name: 'More models' }));
     fireEvent.click(screen.getByRole('button', { name: 'GPT-5.6' }));
     const slider = screen.getByRole('slider', { name: 'Thinking' });
     slider.focus();
@@ -2857,13 +3225,190 @@ describe('agent-led new conversation', () => {
       screen.getByRole('textbox', { name: 'Search agents and models' }),
       { target: { value: 'Sonnet 5.5' } }
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Sonnet 5.5' }));
+    fireEvent.click(
+      // A search lists the Sonnet channel first, then the release.
+      screen.getAllByRole('button', { name: 'Sonnet 5.5' })[0]!
+    );
     openAgents();
+    fireEvent.click(screen.getByRole('button', { name: 'More models' }));
     fireEvent.click(screen.getByRole('button', { name: 'GPT-5.6' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(send).toHaveBeenLastCalledWith(
       expect.objectContaining({ effortOverride: undefined })
     );
+  });
+
+  describe('saved conversation defaults', () => {
+    beforeEach(() => {
+      mocks.defaultsEnabled = true;
+      mocks.preferredInmemModel = 'claude-sonnet-4';
+      mocks.recentIds = [];
+    });
+    afterEach(() => {
+      mocks.preferredInmemModel = undefined;
+    });
+    const trigger = () =>
+      screen.getByRole('button', { name: 'Choose an agent or model' });
+    const footer = () =>
+      within(screen.getByRole('dialog')).getByRole('group', {
+        name: 'Defaults',
+      });
+    async function openCard() {
+      fireEvent.click(trigger());
+      await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
+    }
+    async function pickModel(name: string) {
+      openAgents();
+      const row = within(screen.getByRole('dialog'))
+        .getAllByRole('button', { name })
+        .find((button) => button.hasAttribute('data-model-choice'));
+      if (!row) throw new Error(`No ${name} row`);
+      fireEvent.click(row);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() =>
+        expect(trigger().getAttribute('aria-expanded')).toBe('false')
+      );
+    }
+
+    it('starts every new chat on the saved default instead of the last model', () => {
+      mocks.setConversationDefaults({
+        chat: { agentId: 'macro', model: 'anthropic/claude-opus-5-5' },
+      });
+      const send = page();
+      expect(trigger().textContent).toBe('Opus 5.5');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modelOverride: 'anthropic/claude-opus-5-5' })
+      );
+    });
+
+    it('starts a channel default on the newest release when the chat is created', () => {
+      mocks.newerInmemModels = [
+        { id: 'openai/gpt-6.1-astra', name: 'GPT-6.1 Astra' },
+      ];
+      mocks.setConversationDefaults({
+        chat: { agentId: 'macro', model: 'channel:astra' },
+      });
+      const send = page();
+      expect(trigger().textContent).toBe('GPT-6.1 Astra');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          modelOverride: 'openai/gpt-6.1-astra',
+          modelChannel: 'astra',
+        })
+      );
+    });
+
+    it('reads a default saved as an older model id as its channel', () => {
+      mocks.newerInmemModels = [
+        { id: 'openai/gpt-6.1-astra', name: 'GPT-6.1 Astra' },
+      ];
+      // As the defaults query reads the stored row.
+      mocks.setConversationDefaults({
+        chat: savedConversationDefault('macro', 'openai/gpt-6-astra'),
+      });
+      const send = page();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modelOverride: 'openai/gpt-6.1-astra' })
+      );
+    });
+
+    it('swaps for one conversation without changing the default', async () => {
+      mocks.setConversationDefaults({
+        chat: { agentId: 'macro', model: 'anthropic/claude-opus-5-5' },
+      });
+      const send = page();
+      await pickModel('Sonnet 5.5');
+      await openCard();
+      expect(footer().textContent).toContain('Default: Opus 5.5');
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          modelOverride: 'anthropic/claude-sonnet-5-5',
+        })
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modelOverride: 'anthropic/claude-opus-5-5' })
+      );
+      expect(mocks.savedDefaults).toEqual([]);
+    });
+
+    it('goes back to the default from the card', async () => {
+      mocks.setConversationDefaults({
+        chat: { agentId: 'macro', model: 'anthropic/claude-opus-5-5' },
+      });
+      page();
+      await pickModel('Sonnet 5.5');
+      await openCard();
+      fireEvent.click(
+        within(footer()).getByRole('button', { name: 'Use default' })
+      );
+      expect(trigger().textContent).toBe('Opus 5.5');
+      expect(footer().textContent).toContain('Your default');
+    });
+
+    it('saves the conversation’s agent and model as the default from the card', async () => {
+      page();
+      await openCard();
+      expect(footer().textContent).toContain('Use this for every new chat?');
+      fireEvent.click(
+        within(footer()).getByRole('button', { name: 'Set as default' })
+      );
+      await waitFor(() =>
+        expect(mocks.savedDefaults).toEqual([
+          {
+            mode: 'chat',
+            // Saved as its channel, so the default follows newer releases.
+            value: { agentId: 'macro', model: 'channel:sonnet' },
+          },
+        ])
+      );
+      await waitFor(() =>
+        expect(footer().textContent).toContain('Your default')
+      );
+    });
+
+    it('says why a default that left the catalog isn’t the one starting', () => {
+      mocks.setConversationDefaults({
+        chat: { agentId: 'macro', model: 'retired/model' },
+      });
+      const send = page();
+      const notice = screen
+        .getAllByRole('status')
+        .find((status) => status.textContent?.includes('no longer available'));
+      expect(notice?.textContent).toMatch(
+        /^Your default, .+, is no longer available\.$/
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modelOverride: 'chat-default' })
+      );
+    });
+
+    it('starts Auto’s coding prompts on the saved coding default and model', async () => {
+      mocks.chooseAgentMode.mockResolvedValueOnce('code');
+      mocks.setConversationDefaults({
+        code: { agentId: CURSOR_BOT_ID, model: 'gpt-5' },
+      });
+      const send = page(true, [], false, [], undefined);
+      fireEvent.click(screen.getByRole('radio', { name: 'Auto' }));
+      fireEvent.input(screen.getByRole('textbox', { name: 'Draft' }), {
+        target: { value: 'Fix the login bug' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          botId: CURSOR_BOT_ID,
+          modelOverride: 'gpt-5',
+        })
+      );
+    });
   });
 });
 

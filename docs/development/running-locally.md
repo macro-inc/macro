@@ -204,14 +204,14 @@ inbox.
 
 A stack whose environment names no real Google OAuth client (`--no-doppler`
 without Google keys in `--env-file`) starts the Gmail emulator
-(`crates/gmail_emulator`) as the `gmail_emulator` service. FusionAuth's `google`
+(`crates/testing/gmail_emulator`) as the `gmail_emulator` service. FusionAuth's `google`
 and `google_gmail` identity providers and the services' Google URLs
 (`OVERRIDE_GMAIL_API_URL`, `OVERRIDE_GOOGLE_OAUTH_TOKEN_URL` and the rest, in
 `xtask_local`'s `google_emulator.rs`) point at it. Nothing talks to Google.
 
 - **Continue with Google** opens the emulator's page in place of Google's. Pick
   one of the seeded users (`ada@example.com`, `bob@example.com`,
-  `carol@example.com`, from `crates/gmail_emulator/seed.example.yaml`). A first
+  `carol@example.com`, from `crates/testing/gmail_emulator/seed.example.yaml`). A first
   sign-in creates the Macro account and connects that user's mailbox.
 - **Connect another account** in Email, and the email steps of onboarding, open
   the same page; pick another seeded user to add their mailbox.
@@ -243,7 +243,7 @@ With real Google keys the emulator does not start and Google is used as before.
 
 A stack whose environment names no real Microsoft OAuth client
 (`MICROSOFT_CLIENT_ID` absent from Doppler and `--env-file`) starts the Outlook
-emulator (`crates/outlook_emulator`) as the `outlook_emulator` service.
+emulator (`crates/testing/outlook_emulator`) as the `outlook_emulator` service.
 FusionAuth's `microsoft` identity provider and the services' Microsoft URLs
 (`OVERRIDE_MICROSOFT_GRAPH_URL`, `OVERRIDE_MICROSOFT_LOGIN_URL`,
 `OVERRIDE_MICROSOFT_LOGIN_PAGE_URL`, with the emulator's OAuth client and the
@@ -254,7 +254,7 @@ The authentication service runs without a PostHog key there, so
 
 - **Continue with Microsoft** opens the emulator's page in place of Microsoft's.
   Pick one of the seeded users (`ada@example.com`, `bob@example.com`,
-  `carol@example.com`, from `crates/outlook_emulator/seed.example.yaml`). A first
+  `carol@example.com`, from `crates/testing/outlook_emulator/seed.example.yaml`). A first
   sign-in creates the Macro account.
 - **Connect Outlook**, in onboarding and in Email, opens the same page; pick a
   seeded user to connect their mailbox. Sign-in and the mailbox are separate
@@ -286,12 +286,45 @@ With a real Microsoft client in the environment the emulator does not start.
 Sign in with Microsoft is then unavailable locally, as before: the stack defines
 no `microsoft` identity provider for a real client.
 
+### The connector service (ConnectV2)
+
+With a checkout of the connector service (macro-inc/connect, private), the
+stack runs it and is its OAuth client `macro-local`:
+
+```bash
+MACRO_LOCAL_CONNECTOR=~/connect just run_local --instance <name>
+```
+
+- `xtask_local` makes the instance's client key (P-256, in the instance's
+  artifact dir), registers `macro-local` with that key and the redirect URI
+  `<frontend origin>/app/connectors/callback` in a copy of the checkout's
+  `config/clients/local.toml`, builds the checkout's Docker image with that
+  copy and the `fake-vendor` feature (nothing in the checkout changes), and
+  runs it as `connector` with its own Postgres and LocalStack KMS. The
+  services get `CONNECTOR_CLIENT_ID`, the key, `CONNECTOR_GRANT_KMS_KEY_ID`
+  and the connector's URLs; `CONNECT_V2_LOCAL_ROLLOUT=true` puts every user
+  on the `connect-v2` flag (unset it to see the flag-off behaviour).
+- The connector's pages are `http://localhost:<connector port>` (the run's
+  summary prints it), so consent from a browser on this machine.
+- By default it serves its fake vendor: connect **Fake App** in Settings →
+  Integrations (no vendor login), then ask the assistant to use its `echo`
+  or `whoami` tool.
+- Real vendors: `MACRO_LOCAL_CONNECTOR_SECRETS=<plain secrets JSON outside
+  the repo>` and `MACRO_LOCAL_CONNECTOR_FORWARD=localhost` run it behind
+  dev's callback forward (the connector README's "Testing against real
+  vendors").
+- The local client's key is pinned in the connector's local config (the
+  stack publishes no `/connectors/jwks.json`); deployed environments publish
+  their keys instead ([connector client keys](../runbooks/connector-client-keys.md)).
+- The connector pushes no events to a local stack (its container can't
+  reach the stack's https proxy); grant status comes from its answers.
+
 ### The assistant without a model
 
 A stack whose environment names no real Gemini key
 (`GOOGLE_GENERATIVE_AI_API_KEY` absent from Doppler, `--env-file` and the
 environment the stack is started from) starts
-the model emulator (`crates/model_emulator`) as the `model_emulator` service,
+the model emulator (`crates/testing/model_emulator`) as the `model_emulator` service,
 and `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL` points the agent harness's Gemini
 client at it (`xtask_local`'s `model_emulator.rs`). A new local user is on
 the free plan, whose model is Gemini 4 Hydrogen, so the assistant's turns are answered by the
@@ -313,7 +346,7 @@ With a real Gemini key in the environment the emulator does not start.
 
 A stack whose environment names no real CapSolver key (`CAPSOLVER_API_KEY`
 absent, blank, or the `BootStubEnv` placeholder) starts the CapSolver emulator
-(`crates/capsolver_emulator`) as the `capsolver_emulator` service, and
+(`crates/testing/capsolver_emulator`) as the `capsolver_emulator` service, and
 `OVERRIDE_CAPSOLVER_API_URL` points the agent harness's CAPTCHA gateway at it
 (`xtask_local`'s `capsolver_emulator.rs`). No task reaches CapSolver.
 
@@ -713,7 +746,7 @@ missing values fail startup with the variable name. With no attached fleet, omit
 `COMPUTERS_FLEET` and every `COMPUTERS_*` setting. Local orchestration emits none when
 computers are off. Each enrollment carries a typed deployment (agent harness,
 document storage, app and egress URLs) that the harness resolves through
-`macro_service_urls` when it issues the enrollment; xtask sets the harness's
+`service_urls` when it issues the enrollment; xtask sets the harness's
 `OVERRIDE_*` values to the addresses the fleet's guests reach.
 
 Harness config required for a fleet:

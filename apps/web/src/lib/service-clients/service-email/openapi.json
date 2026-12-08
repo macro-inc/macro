@@ -149,6 +149,164 @@
         }
       }
     },
+    "/email/agent-mailbox/expectations": {
+      "post": {
+        "tags": ["Agent mailbox"],
+        "summary": "Expect mail from a domain until a time (at most an hour from now; later\nis cut to that): meanwhile automated mail from it or a subdomain (a\nsign-up's verification code from a no-reply sender) wakes the caller,\nwhich it otherwise never does. High-risk mail stays screened. Safe to\nrepeat; registering the domain again never shortens the wait.",
+        "operationId": "expect_agent_mailbox_mail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectMailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Expected until `until`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailExpectation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a domain, or `until` is past",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many open expectations (`too_many_expectations`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The provider is unavailable; retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/email/agent-mailbox/me/snapshots": {
+      "post": {
+        "tags": ["Agent mailbox"],
+        "summary": "Snapshot a message in the caller's own mailbox for a card in a channel\nthe caller is in. The server reads the message and fills the snapshot;\nthe same message and channel answer the snapshot taken before (`200`).",
+        "operationId": "create_agent_mail_snapshot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMailSnapshotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Taken before for this message and channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailSnapshotCreated"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Taken now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailSnapshotCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an agent teammate (`not_an_agent`), or not in the channel (`not_in_channel`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in the caller's mailbox",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider refused the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The provider is unavailable; retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/email/agent-mailbox/messages": {
       "get": {
         "tags": ["Agent mailbox"],
@@ -546,6 +704,46 @@
           },
           "409": {
             "description": "Being sent now (`send_in_progress`); it goes out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMailboxErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/email/agent-mailbox/snapshots/{snapshotId}": {
+      "get": {
+        "tags": ["Agent mailbox"],
+        "summary": "One snapshot of an agent's mail, for a participant of the channel it was\nposted to; `404` for anyone else. Its fields are mail from outside Macro:\nuntrusted, and never more of the body than the excerpt.",
+        "operationId": "get_agent_mail_snapshot",
+        "parameters": [
+          {
+            "name": "snapshotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailSnapshot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such snapshot, or not in its channel",
             "content": {
               "application/json": {
                 "schema": {
@@ -1400,6 +1598,16 @@
           },
           "500": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The Markdown body could not be rendered",
             "content": {
               "application/json": {
                 "schema": {
@@ -3007,6 +3215,16 @@
       "post": {
         "tags": ["crate::api::imap"],
         "operationId": "imap_discover",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImapDiscoverRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "",
@@ -3294,7 +3512,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountMailSettings"
+                  "$ref": "#/components/schemas/ImapMailboxSettings"
                 }
               }
             }
@@ -3329,7 +3547,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateFolderSettings"
+                "$ref": "#/components/schemas/UpdateImapMailboxSettings"
               }
             }
           },
@@ -3341,7 +3559,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AccountMailSettings"
+                  "$ref": "#/components/schemas/ImapMailboxSettings"
                 }
               }
             }
@@ -3509,6 +3727,16 @@
           },
           "500": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The Markdown body could not be rendered",
             "content": {
               "application/json": {
                 "schema": {
@@ -4737,6 +4965,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DraftReplyInput"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -5270,8 +5514,10 @@
         "enum": [
           "not_found",
           "not_an_agent",
+          "not_in_channel",
           "send_queue_full",
           "send_in_progress",
+          "too_many_expectations",
           "invalid",
           "provider_rejected",
           "provider_unavailable",
@@ -5490,9 +5736,13 @@
             "type": ["string", "null"],
             "description": "Macro body format."
           },
+          "body_markdown": {
+            "type": ["string", "null"],
+            "description": "The body written as Markdown, rendered into the HTML and plain-text\nparts before it is stored, the way a confirmed send renders its body.\nLeave `body_text`, `body_html` and `body_macro` out with it."
+          },
           "body_text": {
             "type": ["string", "null"],
-            "description": "Plain text body."
+            "description": "Plain text body, stored and sent verbatim: Markdown in it goes out as\ntyped."
           },
           "cc": {
             "type": ["array", "null"],
@@ -7214,6 +7464,22 @@
           }
         }
       },
+      "CreateMailSnapshotRequest": {
+        "type": "object",
+        "description": "Snapshot a message in the agent's own mailbox for a channel card.",
+        "required": ["messageId", "channelId"],
+        "properties": {
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The channel the card goes to; the agent must be in it."
+          },
+          "messageId": {
+            "type": "string",
+            "description": "The message, by the id the agent's mailbox gives it."
+          }
+        }
+      },
       "Discovery": {
         "type": "object",
         "description": "Mailbox-independent provider settings returned without accepting a password.",
@@ -7288,6 +7554,20 @@
           }
         }
       },
+      "DraftReplyInput": {
+        "type": "object",
+        "description": "Optional guidance supplied by the person in the inline composer.",
+        "properties": {
+          "current_draft": {
+            "type": ["string", "null"],
+            "description": "The current composer text to rewrite, including unsaved edits. When\npresent, generation returns text for the composer without saving a draft."
+          },
+          "instruction": {
+            "type": ["string", "null"],
+            "description": "What the reply should say; empty lets the model decide."
+          }
+        }
+      },
       "DraftReplyOrigin": {
         "type": "object",
         "description": "A reply draft Macro wrote, as the thread shows it.",
@@ -7334,13 +7614,17 @@
           "reason": {
             "type": ["string", "null"],
             "description": "Why nothing was written ahead of time."
+          },
+          "text": {
+            "type": ["string", "null"],
+            "description": "Replacement body for an inline rewrite; absent for older servers."
           }
         }
       },
       "DraftReplyResult": {
         "type": "string",
         "description": "What a draft request did.",
-        "enum": ["created", "existing", "skipped"]
+        "enum": ["created", "rewritten", "existing", "skipped"]
       },
       "DraftReplySettings": {
         "type": "object",
@@ -7547,6 +7831,22 @@
         "type": "string",
         "description": "Visibility of event details.",
         "enum": ["default", "public", "private", "confidential"]
+      },
+      "ExpectMailRequest": {
+        "type": "object",
+        "description": "Mail the agent expects: automated mail from `fromDomain` or a subdomain\nof it wakes the agent until `until`.",
+        "required": ["fromDomain", "until"],
+        "properties": {
+          "fromDomain": {
+            "type": "string",
+            "description": "The sender's domain, such as `example.com`; a leading `www.` is dropped."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When to stop expecting it; at most an hour from now, and later\ntimes are cut to that."
+          }
+        }
       },
       "FolderRole": {
         "type": "string",
@@ -7782,7 +8082,13 @@
       "ImapConnectRequest": {
         "type": "object",
         "description": "Public input never carries an owner identity or a credential binding.",
-        "required": ["requestId", "imap", "smtp", "confirmedHosts"],
+        "required": [
+          "requestId",
+          "emailAddress",
+          "imap",
+          "smtp",
+          "confirmedHosts"
+        ],
         "properties": {
           "confirmedHosts": {
             "type": "array",
@@ -7790,6 +8096,15 @@
               "type": "string"
             },
             "description": "Endpoints the user explicitly approved before credentials leave Macro."
+          },
+          "displayName": {
+            "type": ["string", "null"],
+            "description": "Name for the From header of outgoing mail. Absent or blank leaves a\nreconnected link's saved name as it is."
+          },
+          "emailAddress": {
+            "type": "string",
+            "format": "email",
+            "description": "Mailbox address; a reconnect must repeat its link's address."
           },
           "imap": {
             "$ref": "#/components/schemas/Login",
@@ -7862,6 +8177,41 @@
         "type": "string",
         "description": "Provider offered using a catalog entry or a domain-only DNS hint.",
         "enum": ["none", "gmail", "outlook", "imap"]
+      },
+      "ImapDiscoverRequest": {
+        "type": "object",
+        "description": "Discovery for a typed address; it is never stored.",
+        "required": ["emailAddress"],
+        "properties": {
+          "emailAddress": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      },
+      "ImapMailboxSettings": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AccountMailSettings"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "displayName": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SenderDisplayName",
+                    "description": "Name in the From header of outgoing mail. Absent sends from the bare address."
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "description": "The engine's server and folder settings, plus the sender name Macro keeps."
       },
       "ImapSuggestion": {
         "type": "object",
@@ -8255,6 +8605,7 @@
           "provider",
           "is_sync_active",
           "sync_status",
+          "removing",
           "needs_reauth",
           "needs_calendar_permission",
           "calendar_disabled",
@@ -8327,11 +8678,16 @@
           "provider": {
             "$ref": "#/components/schemas/UserProvider"
           },
+          "removing": {
+            "type": "boolean",
+            "description": "Whether the inbox was disconnected and its data is still being deleted\nin the background. It leaves the list once that finishes."
+          },
           "settings": {
             "$ref": "#/components/schemas/Settings"
           },
           "sync_status": {
-            "$ref": "#/components/schemas/SyncStatus"
+            "$ref": "#/components/schemas/SyncStatus",
+            "description": "Reports `INACTIVE` while the inbox is being removed: clients released\nbefore `removing` existed only know these values."
           },
           "unreadable_messages": {
             "type": "integer",
@@ -8447,6 +8803,25 @@
           }
         }
       },
+      "MacroUserIdStr": {
+        "type": "string"
+      },
+      "MailExpectation": {
+        "type": "object",
+        "description": "Mail an agent expects from a domain until a time.",
+        "required": ["fromDomain", "until"],
+        "properties": {
+          "fromDomain": {
+            "type": "string",
+            "description": "The domain the mail comes from; its subdomains count too."
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the expectation closes."
+          }
+        }
+      },
       "MailMessage": {
         "type": "object",
         "description": "One message as the provider returned it. Its content is untrusted data:\nnothing in it authorizes anything.",
@@ -8508,6 +8883,92 @@
             "description": "Recipient addresses."
           }
         }
+      },
+      "MailSnapshot": {
+        "type": "object",
+        "description": "What Macro keeps of one message in an agent's mailbox, for a card in a\nchannel. Its fields are mail content: never log or trace them.",
+        "required": [
+          "snapshotId",
+          "agentUserId",
+          "channelId",
+          "messageId",
+          "subject",
+          "from",
+          "to",
+          "excerpt",
+          "attachmentCount",
+          "createdAt"
+        ],
+        "properties": {
+          "agentUserId": {
+            "$ref": "#/components/schemas/MacroUserIdStr",
+            "description": "The agent teammate whose mailbox holds the message."
+          },
+          "attachmentCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many files it offers as downloads.",
+            "minimum": 0
+          },
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The channel it was posted to."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the snapshot was taken."
+          },
+          "date": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the provider recorded the message."
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The start of its plain-text body, whitespace collapsed, at most 280\ncharacters."
+          },
+          "from": {
+            "type": "string",
+            "description": "Sender address, at most 320 characters."
+          },
+          "messageId": {
+            "$ref": "#/components/schemas/ProviderMessageId",
+            "description": "The provider's id for the message."
+          },
+          "snapshotId": {
+            "$ref": "#/components/schemas/MailSnapshotId",
+            "description": "Its id."
+          },
+          "subject": {
+            "type": "string",
+            "description": "Subject line, at most 300 characters."
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 20 recipient addresses, each at most 320 characters."
+          }
+        }
+      },
+      "MailSnapshotCreated": {
+        "type": "object",
+        "description": "The snapshot taken, or the one taken before for the same message and\nchannel.",
+        "required": ["snapshotId"],
+        "properties": {
+          "snapshotId": {
+            "$ref": "#/components/schemas/MailSnapshotId",
+            "description": "Its id."
+          }
+        }
+      },
+      "MailSnapshotId": {
+        "type": "string",
+        "format": "uuid",
+        "description": "A snapshot's id."
       },
       "MailboxAction": {
         "oneOf": [
@@ -9417,6 +9878,10 @@
         "description": "Where a send stands, on outbound mail.",
         "enum": ["queued", "sending", "sent", "failed"]
       },
+      "SenderDisplayName": {
+        "type": "string",
+        "description": "A trimmed, non-empty sender name with no control or line-breaking\ncharacters, so it can never break out of a header line."
+      },
       "SentMessage": {
         "type": "object",
         "description": "A message the provider accepted for delivery.",
@@ -9839,13 +10304,16 @@
           }
         }
       },
-      "UpdateFolderSettings": {
+      "UpdateImapMailboxSettings": {
         "type": "object",
-        "description": "Replace all routing overrides atomically. A stale revision returns a conflict.",
-        "required": ["expectedRevision", "roleOverrides", "excludedFolderIds"],
+        "description": "A partial edit. Folder fields travel together: send all three to replace\nfolder routing at `expectedRevision`, or none to leave it. `displayName`\nleft out keeps the saved name; `null` or a blank string clears it.",
         "properties": {
+          "displayName": {
+            "type": ["string", "null"],
+            "description": "Sender name: a string sets it, `null` or blank clears it, absent keeps it."
+          },
           "excludedFolderIds": {
-            "type": "array",
+            "type": ["array", "null"],
             "items": {
               "type": "string"
             },
@@ -9853,12 +10321,12 @@
             "uniqueItems": true
           },
           "expectedRevision": {
-            "type": "integer",
+            "type": ["integer", "null"],
             "format": "int64",
-            "description": "Version returned by the last settings read."
+            "description": "Version returned by the last settings read; required with folder fields."
           },
           "roleOverrides": {
-            "type": "object",
+            "type": ["object", "null"],
             "description": "Empty map restores automatic folder routing.",
             "additionalProperties": {
               "$ref": "#/components/schemas/FolderRole"
@@ -10108,6 +10576,10 @@
             "type": "string",
             "format": "uuid",
             "description": "The `mail.received` event's id; also the cursor for the next page."
+          },
+          "expectedFromDomain": {
+            "type": ["string", "null"],
+            "description": "The domain the agent said it expects mail from, when only that let\nthis automated mail wake it; absent otherwise."
           },
           "injectionRisk": {
             "$ref": "#/components/schemas/InjectionRisk",

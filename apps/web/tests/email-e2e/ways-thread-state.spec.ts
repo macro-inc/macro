@@ -23,6 +23,7 @@ import {
   favorites,
   held,
   openFromList,
+  row,
   runThreadCommand,
   senderFilters,
 } from './harness/ways-thread';
@@ -51,16 +52,42 @@ for (const provider of PROVIDERS) {
       ]);
       await mailbox.open();
 
-      // s, and s again.
+      const favoriteReply = (favorite: boolean) =>
+        page.waitForResponse((response) => {
+          const request = response.request();
+          if (graphqlOperation(request) !== 'SetFavorite') return false;
+          const { variables } = request.postDataJSON();
+          return (
+            variables.entity.id === ids.Star && variables.favorite === favorite
+          );
+        });
+
+      // s stars the open thread.
       await openFromList(page, ids.Star, 'About Star.');
+      await keyboardInThread(page, 'Star');
+      const starred = favoriteReply(true);
       await page.keyboard.press('s');
       did('AL-144', 'F-073');
-      // An open thread shows no star: the favorite is checked where it is
-      // kept.
-      await expect.poll(() => favorites(mailbox)).toEqual([ids.Star]);
+      expect((await starred).ok()).toBe(true);
+      expect(await favorites(mailbox)).toEqual([ids.Star]);
+
+      // The service write can commit while the first shortcut is still
+      // refreshing the browser's favorites. Reopen the starred row to
+      // exercise unstar in a fresh thread view.
+      await page.keyboard.press('Escape');
+      await expect(page).toHaveURL(/\/app\/mail$/);
+      const starredRow = row(page, ids.Star);
+      await starredRow.hover();
+      await expect(
+        starredRow.getByRole('button', { name: 'Unstar email' })
+      ).toBeVisible();
+      await openFromList(page, ids.Star, 'About Star.');
+      await keyboardInThread(page, 'Star');
+      const unstarred = favoriteReply(false);
       await page.keyboard.press('s');
       did('AL-144', 'F-074');
-      await expect.poll(() => favorites(mailbox)).toEqual([]);
+      expect((await unstarred).ok()).toBe(true);
+      expect(await favorites(mailbox)).toEqual([]);
       await page.keyboard.press('Escape');
       await expect(page).toHaveURL(/\/app\/mail$/);
 

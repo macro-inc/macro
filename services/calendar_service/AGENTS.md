@@ -2,9 +2,9 @@
 
 Google and Outlook calendar sync, mutations and scheduling behind the gateway's
 `/calendar` prefix. Domain logic and adapters live in
-[`calendar_events`](../../crates/calendar_events/AGENTS.md) (which has the sync
-round's rules) and `crates/calendar_scheduling`. Without a Google account, use
-[`gmail_emulator`](../../crates/gmail_emulator/AGENTS.md).
+[`calendar_events`](../../crates/calendar/calendar_events/AGENTS.md) (which has the sync
+round's rules) and `crates/calendar/calendar_scheduling`. Without a Google account, use
+[`gmail_emulator`](../../crates/testing/gmail_emulator/AGENTS.md).
 
 ## Checks
 

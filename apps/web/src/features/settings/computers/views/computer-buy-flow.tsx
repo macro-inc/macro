@@ -3,13 +3,13 @@ import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserId } from '@core/context/user';
 import { getDisplayNameParts, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { useComputerOfferQuery } from '@queries/computers/computers';
 import { useHarnessesQuery } from '@queries/harnesses/harnesses';
 import { isTeamAgentComputer } from '@queries/harnesses/runnable';
 import type { ClaudeMode } from '@service-agent-harness/generated/schemas';
 import type { ComputerStatus } from '@service-auth/computers';
 import { ActionDialogShell, Button, Dialog } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { ComputerPurchaseStep } from '../components/computer-purchase-dialog';
@@ -68,7 +68,7 @@ function ResumingStep(props: {
           </ActionDialogShell.Title>
         </ActionDialogShell.Header>
         <p role="status" class="flex items-center gap-2 text-sm text-ink-muted">
-          <SpinnerIcon class="size-4 animate-spin" />
+          <Spinner size="sm" decorative />
           {t('common.loading')}
         </p>
       </ActionDialogShell.Body>

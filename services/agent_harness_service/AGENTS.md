@@ -3,7 +3,7 @@
 The single deployed agent backend: sessions, completions, public workspace
 MCP, routines, teammates' brain gateways, Macro computers and previews all run
 in this process, which only wires domain crates together (`src/lib.rs`
-`run()`). Domain logic lives in those crates; never query `crates/import`'s
+`run()`). Domain logic lives in those crates; never query `crates/importers/import`'s
 tables here.
 
 ## Gotchas
@@ -24,7 +24,7 @@ tables here.
   them off the shared pool, or a starved pool lapses live harnesses.
 - Routine code-step tokens carry the routine id, so their events never start
   routines; dry runs also sign `dry_run`, so every SDK host refuses writes.
-- `COMPUTERS_IMAGE`/`COMPUTERS_AGENT_IMAGE` apply to new computers only.
+- Firecracker boots `desired_image`; only Docker reads `COMPUTERS_*IMAGE`.
 - Keep two tasks, rolling replacement and preview self-ingress on TCP 8111:
   one replica owns each SSH tunnel and peers forward browser traffic to it.
 - The runtime update (10 s) and release rollout (30 s) passes run in every
@@ -37,7 +37,7 @@ tables here.
   audited) beside the internal-key runtime routes; never answer a presigned URL.
 - Span-reading tests share `test_spans::exported_spans()`, the one subscriber.
 - `computers/guest.rs`: the only way to an agent computer (no macrod): presence,
-  first runtime, `agent.deliver`, commands via the runtime bus.
+  first runtime, `agent.deliver`, browser lease, commands via the runtime bus.
 
 ## Checks
 

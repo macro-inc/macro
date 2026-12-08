@@ -16,6 +16,10 @@ fn inventory_only_changes_run_live_config_validation() {
         condition.contains("doppler_candidates == 'true'"),
         "{condition}"
     );
+    assert!(
+        condition.contains("github.event.pull_request.head.repo.full_name == github.repository"),
+        "fork pull requests get no DOPPLER_TOKEN: {condition}"
+    );
 }
 
 /// Every trigger `xtask doppler-bins` checks must open the gate, or a config
@@ -25,25 +29,55 @@ fn doppler_gate_covers_the_bin_triggers() {
     let filters = serde_json::to_string(&paths_filter("").step().value.with).unwrap();
     for glob in [
         "**/src/config.rs",
+        "**/src/**/config.rs",
         "**/src/doppler_config.rs",
         "**/Cargo.toml",
+        "Cargo.lock",
+        "infra/stacks/internal-pki/**",
     ] {
         assert!(filters.contains(glob), "missing {glob}: {filters}");
     }
 }
 
-/// path-check stays compile-free on a warm cache: the Doppler bins moved to
-/// their own job, and validation no longer rides on clippy.
+/// path-check stays compile-free on a warm cache: the live Doppler bins moved
+/// to their own job, and live Doppler validation no longer rides on clippy.
+/// The offline `--check-rpc-ownership` gate runs in `check` without secrets so
+/// fork PRs and `services/**/src/**`-only edits cannot bypass ownership checks.
 #[test]
 fn doppler_work_is_off_path_check_and_check() {
-    for job in [path_check(), check()] {
-        let job = serde_json::to_string(&job).unwrap();
-        assert!(!job.contains("doppler-bins"), "{job}");
-        assert!(!job.contains("validate Doppler configs"), "{job}");
-    }
+    let path_check_job = serde_json::to_string(&path_check()).unwrap();
+    assert!(!path_check_job.contains("doppler-bins"), "{path_check_job}");
+    assert!(
+        !path_check_job.contains("validate Doppler configs"),
+        "{path_check_job}"
+    );
+
+    let check_job = serde_json::to_string(&check()).unwrap();
+    assert!(
+        !check_job.contains("validate Doppler configs"),
+        "{check_job}"
+    );
+    assert!(!check_job.contains("DOPPLER_TOKEN"), "{check_job}");
+    assert!(
+        check_job.contains("doppler-bins --check-rpc-ownership"),
+        "{check_job}"
+    );
+
     let job = serde_json::to_string(&doppler_config()).unwrap();
     assert!(job.contains("doppler-bins") && job.contains("validate Doppler configs"));
     assert!(job.contains("steps.doppler-bins.outputs.doppler_config_bins"));
+}
+
+#[test]
+fn rpc_validation_runs_even_without_a_service_config_bin() {
+    let step = serde_json::to_value(validate_doppler_configs()).unwrap();
+    assert!(step.get("if").is_none());
+    let script = step["run"].as_str().unwrap();
+    let rpc_check = script.find("--validate-rpc").unwrap();
+    let no_bins = script
+        .find("No Doppler config binaries to validate")
+        .unwrap();
+    assert!(rpc_check < no_bins);
 }
 
 /// The shared binary cache is only mounted for same-repo PRs.
@@ -89,14 +123,12 @@ fn tests_continue_to_exclude_sync_service() {
     );
 }
 
-/// --all-features hides soup helpers that only the service or the Postgres
-/// repository call; most dependents build soup without `outbound`.
+/// Check that the Soup core compiles with its optional behavior disabled.
 #[test]
-fn clippy_lints_soup_without_outbound_whenever_soup_is_linted() {
+fn clippy_lints_soup_core_with_default_features_disabled() {
     let script = include_str!("../scripts/cargo_clippy.sh");
-    assert!(script.contains("cargo clippy -p soup --no-default-features\n"));
-    assert!(script.contains("cargo clippy -p soup --no-default-features --features ports"));
-    let calls = script.matches("\n  clippy_soup_without_outbound\n").count();
+    assert!(script.contains("cargo clippy -p soup_core --no-default-features\n"));
+    let calls = script.matches("\n  clippy_soup_core\n").count();
     assert_eq!(
         calls, 2,
         "both the full run and a targeted soup run lint it: {script}"
@@ -301,6 +333,27 @@ fn deno_tests_reuse_the_test_run_build() {
     let test_step = serde_json::to_value(run_tests()).unwrap();
     assert_eq!(deno_step["run"], test_step["run"]);
     assert_eq!(deno_step["env"]["NEXTEST_RUN_DENO_TESTS"], "true");
+}
+
+/// The documented code-mode examples type-check under Deno from
+/// backend_integration_tests, so a change selecting only that package must
+/// still set up the runtime and run the Deno step.
+#[test]
+fn deno_runs_when_only_the_integration_tests_are_selected() {
+    let condition = serde_json::to_value(setup_execution_runtime()).unwrap()["if"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        condition.contains("backend_integration_tests"),
+        "{condition}"
+    );
+    // The Deno run follows its setup whenever the setup succeeded.
+    let run = serde_json::to_value(test_execution_runtime()).unwrap();
+    assert_eq!(
+        run["if"].as_str().unwrap(),
+        "!cancelled() && steps.deno_setup.outcome == 'success'"
+    );
 }
 
 /// Per-test database creation is the bulk of the test run's time, and the

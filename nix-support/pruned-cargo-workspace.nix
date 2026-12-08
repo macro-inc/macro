@@ -34,14 +34,18 @@
   name,
   # The repository root, holding Cargo.toml and Cargo.lock.
   root,
-  # Workspace member dirs relative to root; may include hakariDir.
+  # Workspace member dirs relative to root; may include hakariDir and
+  # hexagonal family roots (dirs without a Cargo.toml, see familyRootSrc).
   memberDirs,
   # Real sources of one member dir.
   crateDirSrc,
+  # A family root's own files (without its layer crates), which its layer
+  # crates embed; merged into the real source.
+  familyRootSrc,
   # Workspace-root files the members read at build time (.sqlx, assets).
   rootDepsSrc,
   outputHashes,
-  hakariDir ? "crates/workspace-hack",
+  hakariDir ? "crates/workspace_hack",
 }:
 let
   inherit (pkgs) lib;
@@ -65,7 +69,10 @@ let
   hakariManifest = fromTOML (readFile (root + "/${hakariDir}/Cargo.toml"));
   hakariName = hakariManifest.package.name;
 
-  dirs = lib.sort lib.lessThan (lib.unique (filter (dir: dir != hakariDir) memberDirs));
+  listedDirs = lib.sort lib.lessThan (lib.unique (filter (dir: dir != hakariDir) memberDirs));
+  isCrateDir = dir: builtins.pathExists (root + "/${dir}/Cargo.toml");
+  dirs = filter isCrateDir listedDirs;
+  familyRoots = filter (dir: !(isCrateDir dir)) listedDirs;
 
   withoutDevDependencies =
     manifest:
@@ -471,6 +478,11 @@ in
       chmod -R +w "$out/${dir}"
       cp -f ${memberManifestFiles.${dir}} "$out/${dir}/Cargo.toml"
     '') dirs}
+    ${lib.concatMapStrings (dir: ''
+      mkdir -p "$out/${dir}"
+      cp -rT ${familyRootSrc dir} "$out/${dir}"
+      chmod -R +w "$out/${dir}"
+    '') familyRoots}
     ${writeRootFiles}
   '';
 }

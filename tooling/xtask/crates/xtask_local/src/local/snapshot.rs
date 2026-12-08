@@ -134,7 +134,7 @@ impl Plan {
         // Database schema.
         hash_dir(
             &mut h,
-            &workspace_root().join("crates/macro_db_client/migrations"),
+            &workspace_root().join("crates/macro_db/macro_db_client/migrations"),
             &[],
         )?;
         // Search index mappings (canonical TS helpers; node_modules excluded).

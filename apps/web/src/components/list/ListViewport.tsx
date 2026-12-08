@@ -1,5 +1,7 @@
+import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createElementSize } from '@solid-primitives/resize-observer';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, type JSX, Suspense } from 'solid-js';
 import type { VirtualizerHandle } from 'virtua/solid';
 import { StickyVirtualizer } from './StickyVirtualizer';
@@ -51,7 +53,7 @@ export function ListViewport<T>(props: {
         />
         {props.start}
       </div>
-      <Suspense>
+      <Suspense fallback={<Skeleton.List label={t('common.loading')} />}>
         <StickyVirtualizer
           ref={props.ref}
           data={props.items}

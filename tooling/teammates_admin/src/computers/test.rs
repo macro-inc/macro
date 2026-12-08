@@ -1,5 +1,5 @@
 use clap::Parser;
-use hosted_runtimes::domain::enrollment::EnrollmentGeneration;
+use hosted_runtimes_core::enrollment::EnrollmentGeneration;
 
 use super::*;
 
@@ -86,5 +86,89 @@ fn the_outcome_says_whether_it_was_handed_over_and_what_becomes_of_the_key() {
         vec![format!(
             "computer {COMPUTER} generation 3: environment not handed over; previous API key kept"
         )]
+    );
+}
+
+#[test]
+fn list_narrows_by_each_filter_and_asks_for_at_most_the_most_by_default() {
+    let ComputerCommandLine::List {
+        host,
+        team,
+        agent,
+        hibernated,
+        limit,
+    } = parse(&[
+        "list",
+        "--team",
+        "01930000-0000-7000-8000-0000000000e1",
+        "--agent",
+        "macro|ada@agents.macro.invalid",
+        "--hibernated",
+        "true",
+    ])
+    else {
+        panic!("not list");
+    };
+    assert_eq!(host, None);
+    assert_eq!(
+        team,
+        Some("01930000-0000-7000-8000-0000000000e1".parse().unwrap())
+    );
+    assert_eq!(agent.as_deref(), Some("macro|ada@agents.macro.invalid"));
+    assert_eq!(hibernated, Some(true));
+    assert_eq!(limit, MAX_LISTED_COMPUTERS);
+
+    assert!(
+        Root::try_parse_from(["computers", "list", "--limit", "101"]).is_err(),
+        "a list is at most {MAX_LISTED_COMPUTERS}"
+    );
+}
+
+#[test]
+fn show_prints_the_first_setups_milestones() {
+    use chrono::TimeZone;
+    use hosted_runtimes_core::models::ComputerStatusKind;
+    use hosted_runtimes_core::setup::SetupTimeline;
+
+    let at = |second: i64| {
+        chrono::Utc
+            .timestamp_opt(1_800_000_000 + second, 0)
+            .unwrap()
+    };
+    let outcome = ComputerOutcome::Computer {
+        computer: ComputerFacts {
+            id: computer(),
+            team_id: "01930000-0000-7000-8000-0000000000e1".parse().unwrap(),
+            host: None,
+            status: ComputerStatusKind::Ready,
+            image: None,
+            runtime_version: None,
+            runtime_bundle: None,
+            enrollment_generation: None,
+            hibernated: false,
+            enrolled_at: None,
+            created_at: Some(at(0)),
+            setup: Some(SetupTimeline {
+                reserved_at: at(0),
+                provisioned_at: Some(at(1)),
+                booting_at: Some(at(2)),
+                connected_at: Some(at(5)),
+                waited_for_capacity: false,
+                agent_delivered_at: Some(at(6)),
+                agent_online_at: None,
+            }),
+        },
+    };
+
+    assert_eq!(
+        lines(&outcome)[1..],
+        [
+            "  setup: reserved 2027-01-15 08:00:00 UTC",
+            "  provisioned: 2027-01-15 08:00:01 UTC",
+            "  booting: 2027-01-15 08:00:02 UTC",
+            "  connected: 2027-01-15 08:00:05 UTC",
+            "  agent delivered: 2027-01-15 08:00:06 UTC",
+            "  agent online: not yet",
+        ]
     );
 }

@@ -51,7 +51,10 @@ test("a call's voice is the one Macro committed since the checkout's last pull: 
   expect(spans).toEqual([
     {
       name: 'agent.voice_read',
-      attributes: { 'agent.voice.fetch': 'done', 'agent.voice.source': 'remote' },
+      attributes: {
+        'agent.voice.fetch': 'done',
+        'agent.voice.source': 'remote',
+      },
     },
   ]);
 });
@@ -69,7 +72,9 @@ test('settings read the remote main as last fetched, with no fetch', async () =>
     fetch: false,
   });
   expect(read).toEqual({ text: chosen });
-  expect(asked).toEqual([['show', 'refs/remotes/origin/main:config/voice.json']]);
+  expect(asked).toEqual([
+    ['show', 'refs/remotes/origin/main:config/voice.json'],
+  ]);
   expect(spans[0]?.attributes['agent.voice.fetch']).toBe('skipped');
 });
 
@@ -100,7 +105,10 @@ test('a failed fetch reads the remote main as last fetched, and says so on a fai
   expect(spans).toEqual([
     {
       name: 'agent.voice_read',
-      attributes: { 'agent.voice.fetch': 'failed', 'agent.voice.source': 'remote' },
+      attributes: {
+        'agent.voice.fetch': 'failed',
+        'agent.voice.source': 'remote',
+      },
       failed: 'fetch_failed',
     },
   ]);

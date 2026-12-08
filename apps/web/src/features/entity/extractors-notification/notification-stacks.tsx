@@ -100,7 +100,7 @@ export function NotificationStackRow(props: {
   };
 
   const handleCopyLink = () =>
-    copyNotificationLink(getMostRecentNotification(props.stack));
+    copyNotificationLink(getMostRecentNotification(props.stack), props.entity);
 
   return (
     <ContextMenu>

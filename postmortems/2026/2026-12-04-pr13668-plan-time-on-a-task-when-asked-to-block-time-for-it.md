@@ -15,11 +15,12 @@ paths:
   - "packages/sdk/src/entities/time/planned-session.ts"
   - "postmortems/2026/2026-12-04-pr13668-plan-time-on-a-task-when-asked-to-block-time-for-it.md"
 severity: user-facing
+source: written
 ---
 
 # fix(time-tracking): plan time on a task when asked to block time for it
 
-[#13668](https://github.com/macro-inc/macro/pull/13668), merged YYYY-MM-DD.
+[#13668](https://github.com/macro-inc/macro/pull/13668), merged 2026-12-04.
 
 ## Symptom
 

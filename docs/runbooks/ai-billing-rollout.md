@@ -27,9 +27,9 @@ Injection alone is **not** coverage: code bypassing those boundaries remains out
 this accounting view. `rig_engine` explicitly carries task-local context into its
 spawned turn; each session still binds its trusted owner/feature independently.
 
-Production composition roots use `ai_usage::pg_recorder_with_enforcement`, which
+Production composition roots use `ai_usage_outbound::composition::pg_recorder_with_enforcement`, which
 constructs configured prospective analytics counting alongside the owning-domain
-observation service and adapter, or `ai_billing::composition::pg_settling_recorder`,
+observation service and adapter, or `ai_billing_outbound::composition::pg_settling_recorder`,
 which wraps the same counting in the settling recorder. The default-disabled
 `pg_recorder` remains for internal/evaluation callers. DCS, the agent harness,
 MCP, and scheduled action wrap their configured settling recorder with
@@ -92,7 +92,7 @@ regressions, not live-provider or deployment verification.
 
 | Producer / host | Trusted attribution and injection site | Attempt vs aggregate coverage / evidence | Tests and remaining gaps |
 | --- | --- | --- | --- |
-| DCS chat, dynamic/structured completion, rename | Per-operation `UsageContext` from existing authenticated handlers; `services/agent_harness_service/src/cognition/main.rs` wraps its settling recorder | Rig HTTP attempts → journal, including failed parsing/retries; legacy final aggregates unchanged | `agent` metering/structured tests, DCS package tests; financial activation off |
+| DCS chat, dynamic/structured completion, rename | Per-operation `UsageContext` from existing authenticated handlers; `services/agent_harness_service/src/cognition/server.rs` wraps its settling recorder | Rig HTTP attempts → journal, including failed parsing/retries; legacy final aggregates unchanged | `agent` metering/structured tests, DCS package tests; financial activation off |
 | In-memory harness sessions | `services/agent_harness_service/src/lib.rs` settling recorder passed into the common context → `RigTurnEngine`; trusted `TurnRequest.owner`, AgentSession feature | Captured scope carried into spawned turn; AgentLoop binds immutable owner scope; Rig attempts → journal, final analytics retained | `agent` spawned scope/cancellation tests; `agent_inmem` package tests. Non-user owners remain rejected by existing behavior |
 | Harness session naming | The harness's settling recorder supplied to `HaikuAgentSessionNameGenerator` in harness `main.rs`; session owner, ChatRename feature/entity | One-shot model attempts → journal (feature classification unchanged) | Existing name-generator/host tests plus shared completion tests; not covered merely by common-context injection |
 | Harness repository selection | The harness's settling recorder passed to `CursorContainerManager` in harness `main.rs`; repository chooser's trusted owner, AgentRepositoryChoice feature | Rust selection completion attempts → journal | Shared completion tests and host tests. Does not cover Cursor's external agent runtime |

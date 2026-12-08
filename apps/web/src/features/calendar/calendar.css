@@ -47,19 +47,6 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	position: relative;
 }
 
-/* Neighboring pages keep static loading feedback, without offscreen animation. */
-	.snap-pager-page[aria-hidden="true"] :is(.calendar-view, .phone-month-card) [data-calendar-loading-placeholder] {
-	animation: none;
-}
-@keyframes calendar-skeleton-pulse {
-	0%,
-	100% {
-		opacity: 0.55;
-	}
-	50% {
-		opacity: 1;
-	}
-}
 /* Commit real event layout under the skeletons, then reveal both layers together. */
 .calendar-view-host[data-calendar-loading-state="visible"] .fc-event:not(.fc-event-mirror):not(.calendar-multi-day-selection-preview-event),
 .phone-month-card[data-calendar-loading-state="visible"] :is(.phone-month-bar, .phone-month-overflow) {
@@ -77,9 +64,6 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	:is(.calendar-view, .phone-month-card) [data-calendar-loading-placeholder] {
-		animation: calendar-skeleton-pulse 1.8s ease-in-out infinite;
-	}
 	.calendar-view-host[data-calendar-loading-state="revealing"] .fc-event:not(.fc-event-mirror),
 	.phone-month-card[data-calendar-loading-state="revealing"] :is(.phone-month-bar, .phone-month-overflow) {
 		animation: calendar-event-enter 180ms ease-out;
@@ -348,6 +332,11 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 .calendar-view .fc .fc-v-event .fc-event-resizer::after {
 	width: 1rem;
 	height: 2px;
+}
+
+/* The composer's preview of the event it is drafting. */
+.calendar-view .fc .calendar-composer-preview {
+	border-style: dashed;
 }
 
 /* The phone Day draft is a distinct, unsaved event with native resize ends. */
@@ -1288,5 +1277,23 @@ html[data-touch-device="true"] .calendar-view-content {
 		)
 		.calendar-more-short-text {
 		display: inline;
+	}
+}
+
+/* An event whose time can't change follows a drag a few pixels, dimmed
+   (`LockedEventDragFeedback`), then springs back to its slot. Last in the
+   file, so a selected event dims too. */
+.calendar-view .fc .fc-event[data-locked-drag="pulled"] {
+	opacity: 0.5;
+	translate: var(--calendar-locked-drag-x, 0) var(--calendar-locked-drag-y, 0);
+}
+
+.calendar-view .fc .fc-event[data-locked-drag="settling"] {
+	transition: filter 120ms ease-out, opacity 150ms ease-out, translate 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.calendar-view .fc .fc-event[data-locked-drag="settling"] {
+		transition: none;
 	}
 }

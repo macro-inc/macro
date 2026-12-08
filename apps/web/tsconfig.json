@@ -2,11 +2,12 @@
   "include": [
     "./src/**/*",
     "./src/lib/core/component/Emoji/cldr-tags.json",
-    "../../crates/agent_harness/sandbox_sizes.json",
+    "./tests/engines/**/*",
+    "./tests/ui/**/*",
+    "../../crates/ai/sessions/agent_harness/core/sandbox_sizes.json",
     "../marketing/seo/download-redirects.json"
   ],
   "exclude": [
-    "./tests/**/*",
     "./src/lib/core/**/*.spec.ts",
     "./src/features/block-code/scripts/**/*"
   ],
@@ -46,7 +47,7 @@
     ],
     "paths": {
       "@sandbox-sizes": [
-        "../../crates/agent_harness/sandbox_sizes.json"
+        "../../crates/ai/sessions/agent_harness/core/sandbox_sizes.json"
       ],
       "@download-redirects": [
         "../marketing/seo/download-redirects.json"

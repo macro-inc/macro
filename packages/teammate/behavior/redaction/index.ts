@@ -14,7 +14,7 @@ import shapesJson from './shapes.json';
  * base64 stay, so a page's snapshot is still readable and its links still
  * work.
  *
- * This is `crates/secret_masking`'s algorithm over a copy of its table
+ * This is `crates/platform/auth/secret_masking`'s algorithm over a copy of its table
  * (`shapes.json`, held equal by `test/redaction.test.ts`); both run the
  * crate's `fixtures.json`. Change the table there, then copy it here. Every
  * scan is linear, and masking is idempotent: a mask is never masked again.
@@ -278,18 +278,18 @@ const replaced = (
 };
 
 /**
- * Known token shapes, each keeping its hint. The scan walks the places a
- * hint could start. At each: a data URL that doesn't start inside a token
- * is skipped whole; a place inside a word or a token is passed by; otherwise
- * the shapes are tried there, anchored, in the table's order, and the first
- * that matches is masked, or, when its `holds` check fails, the scan goes on
- * after its hint. Right after a mask counts as a start, so masking the
- * masked text again finds nothing new. `crates/secret_masking` walks the
- * same way.
+ * The secrets of the shapes in `text` from `from` on, in order, each with its
+ * mask. `maskEnd` is where a mask ends in the text masked again, which is a
+ * start too.
  */
-const maskShapes = (text: string): Masked<string> => {
+const findShapes = (
+  text: string,
+  from: number,
+  maskEnd: number | undefined
+): Replacement[] => {
   const replacements: Replacement[] = [];
-  candidates.lastIndex = 0;
+  let lastMaskEnd = maskEnd;
+  candidates.lastIndex = from;
 
   for (
     let candidate = candidates.exec(text);
@@ -305,7 +305,7 @@ const maskShapes = (text: string): Masked<string> => {
     }
 
     // Right after a mask is a start too, as it is when this text is masked again.
-    const afterMask = replacements.at(-1)?.to === at;
+    const afterMask = lastMaskEnd === at;
     const matched = firstShape(
       text,
       at,
@@ -326,17 +326,61 @@ const maskShapes = (text: string): Masked<string> => {
       continue;
     }
 
+    replacements.push(...hintShapes(text, at, secretFrom, end, afterMask));
     replacements.push({
-      from: at,
+      from: secretFrom,
       to: end,
-      value: masked(text.slice(at, secretFrom), secret),
+      value: masked('', secret),
       count: 1,
     });
+    lastMaskEnd = end;
     candidates.lastIndex = end;
   }
 
-  return replaced(text, replacements);
+  return replacements;
 };
+
+/**
+ * The secrets of the shapes in the hint from `at` to `secretFrom`, found as
+ * a scan of the masked text finds them, once the shape's secret is a mask and
+ * the shape no longer matches there: in the hint followed by that mask, after
+ * the characters `startsAt` reads before it.
+ */
+const hintShapes = (
+  text: string,
+  at: number,
+  secretFrom: number,
+  end: number,
+  afterMask: boolean
+): Replacement[] => {
+  const from = Math.max(0, at - 2);
+  const hintEnd = secretFrom - from;
+  const local =
+    text.slice(from, secretFrom) + masked('', text.slice(secretFrom, end));
+  // No secret holds a mask's start, so none runs on into the mask.
+  return findShapes(local, at - from, afterMask ? at - from : undefined)
+    .filter((found) => found.to <= hintEnd)
+    .map((found) => ({
+      ...found,
+      from: found.from + from,
+      to: found.to + from,
+    }));
+};
+
+/**
+ * Known token shapes, each keeping its hint. The scan walks the places a
+ * hint could start. At each: a data URL that doesn't start inside a token
+ * is skipped whole; a place inside a word or a token is passed by; otherwise
+ * the shapes are tried there, anchored, in the table's order, and the first
+ * that matches is masked, or, when its `holds` check fails, the scan goes on
+ * after its hint. A masked shape's hint is kept, so it is scanned too, as the
+ * masked text is (a token in a URL's scheme, a key in a private key's label).
+ * Right after a mask counts as a start, so masking the masked text again
+ * finds nothing new. `crates/platform/auth/secret_masking` walks the same
+ * way.
+ */
+const maskShapes = (text: string): Masked<string> =>
+  replaced(text, findShapes(text, 0, undefined));
 
 /** Bits per character, from how often each character occurs. */
 export const entropy = (text: string): number => {
@@ -403,7 +447,9 @@ const labelled = (text: string, at: number): boolean => {
  * secret) only after a secret's label, on the line or in `labelledAll`. A
  * run with `/` in it is a path more often than base64: each piece between
  * the slashes is judged on its own, and the whole run is masked only when
- * it reads as base64 (a `+` or `=` padding, not starting at a `/`).
+ * it reads as base64 (a `+` or `=` padding, not starting at a `/`). Once a
+ * piece is masked, the pieces before it are a run of their own, as when the
+ * text is masked again, and are judged as one.
  */
 const maskRun = (
   run: string,
@@ -420,26 +466,39 @@ const maskRun = (
       (kind === 'hex' && (labelledAll || labelled(text, at)))
     );
   };
+  const base64 = (whole: string): boolean =>
+    !whole.startsWith('/') &&
+    !publicIds.test(whole) &&
+    (whole.includes('+') || whole.endsWith('=')) &&
+    kindOf(whole.replaceAll('/', '')) === 'random';
 
   if (!run.includes('/'))
     return secret(run) ? { value: masked('', run), count: 1 } : undefined;
 
   const pieces = run.split('/');
-  const count = pieces.filter(secret).length;
-  if (count > 0)
-    return {
-      value: pieces
-        .map((piece) => (secret(piece) ? masked('', piece) : piece))
-        .join('/'),
-      count,
-    };
+  const secrets = pieces.map(secret);
+  const firstSecret = secrets.indexOf(true);
+  if (firstSecret === -1)
+    return base64(run) ? { value: masked('', run), count: 1 } : undefined;
+  const maskedPieces = pieces.map((piece, index) =>
+    secrets[index] === true ? masked('', piece) : piece
+  );
+  const count = secrets.filter((isSecret) => isSecret).length;
 
-  const base64 =
-    !run.startsWith('/') &&
-    !publicIds.test(run) &&
-    (run.includes('+') || run.endsWith('=')) &&
-    kindOf(run.replaceAll('/', '')) === 'random';
-  return base64 ? { value: masked('', run), count: 1 } : undefined;
+  // The pieces before the first secret one, with the `/` after them, end at
+  // its mask: a run of their own when the text is masked again.
+  const head = run.slice(
+    0,
+    pieces
+      .slice(0, firstSecret)
+      .reduce((length, piece) => length + piece.length + 1, 0)
+  );
+  if (head.length >= table.random.shortest && base64(head))
+    return {
+      value: masked('', head) + maskedPieces.slice(firstSecret).join('/'),
+      count: count + 1,
+    };
+  return { value: maskedPieces.join('/'), count };
 };
 
 /**

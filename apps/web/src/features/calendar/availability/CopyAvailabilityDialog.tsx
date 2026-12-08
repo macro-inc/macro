@@ -4,7 +4,6 @@ import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CheckIcon from '@icon/system/regular/check.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import {
   ActionDialogShell,
@@ -15,6 +14,7 @@ import {
   ToggleSwitch,
   Tooltip,
 } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createSignal, For, onCleanup, Show } from 'solid-js';
 import {
   AVAILABILITY_RANGE_OPTIONS,
@@ -224,12 +224,9 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
                           isCopying() ? 'opacity-100' : 'opacity-0'
                         )}
                       >
-                        <SpinnerIcon
-                          class={cn(
-                            'size-4 motion-reduce:animate-none',
-                            isCopying() && 'animate-spin'
-                          )}
-                        />
+                        <Show when={isCopying()}>
+                          <Spinner decorative size="sm" />
+                        </Show>
                         {t('calendar.copyAvailabilityCopying')}
                       </span>
                       <span

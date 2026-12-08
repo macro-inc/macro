@@ -11,6 +11,7 @@
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 import type { Step, Stepped } from '../browser/browse.ts';
+import { isDangerous } from '../browser/danger.ts';
 import type { Ask } from '../people/appraise.ts';
 import type { Subgoal, SubgoalReason, SubgoalResult } from './kit.ts';
 import system from './subgoal.md' with { type: 'text' };
@@ -216,6 +217,12 @@ export const claudeSubgoal =
         page = await ports.step(action);
         failures = 0;
       } catch (error) {
+        if (isDangerous(error))
+          return result(
+            'handed_back',
+            'dangerous',
+            error instanceof Error ? error.message : String(error)
+          );
         failures += 1;
         recent.push(`${recentLine(choice)} (failed)`);
         const why = error instanceof Error ? error.message : String(error);

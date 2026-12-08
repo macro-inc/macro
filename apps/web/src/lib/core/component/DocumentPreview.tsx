@@ -46,7 +46,6 @@ import {
   resolveBlockAlias,
 } from '@core/constant/allBlocks';
 import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
-import { getDisplayName, tryMacroId } from '@core/user';
 import { copyBranchNameToClipboard } from '@core/util/branchName';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { parseLocalDate } from '@core/util/local-date';
@@ -68,7 +67,6 @@ import HighlightIcon from '@icon/system/regular/highlighter-circle.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import MapPinIcon from '@icon/system/regular/map-pin-simple.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import TextAlignLeftIcon from '@icon/system/regular/text-align-left.svg';
 import TextTIcon from '@icon/system/regular/text-t.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
@@ -87,6 +85,8 @@ import { fetchBinary } from '@service-storage/util/fetchBinary';
 import { createCallback } from '@solid-primitives/rootless';
 import { useNavigate } from '@solidjs/router';
 import { Button, Card, cn, Dropdown, Item } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import type { Component, JSX } from 'solid-js';
 import {
   createEffect,
@@ -104,11 +104,9 @@ import { formatDate } from '../util/date';
 import NotFound from './AccessErrorViews/NotFound';
 import Unauthorized from './AccessErrorViews/Unauthorized';
 import { DocumentDownloadButton } from './DocumentDownloadButton';
-import {
-  DocumentPreviewIconSkeleton,
-  DocumentPreviewSkeleton,
-} from './DocumentPreviewSkeleton';
 import { useItemPreviewData } from './ItemPreview';
+import { PreviewAuthorName } from './PreviewAuthorName';
+import { hasPreviewAuthor } from './preview-author';
 import {
   TaskPropertiesPreview,
   TaskPropertiesPreviewProvider,
@@ -304,7 +302,7 @@ function ImageCoverStrip(props: {
       <Suspense
         fallback={
           <div class="absolute inset-0 flex items-center justify-center">
-            <LoadingSpinner class="size-5 animate-spin text-ink-muted" />
+            <Spinner decorative class="size-5 text-ink-muted" />
           </div>
         }
       >
@@ -1047,6 +1045,13 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
             const item = accessibleItem();
             return isChannelPreviewItem(item) ? item.messageContext : undefined;
           };
+          const hasAuthor = () =>
+            hasPreviewAuthor({
+              messageContext: messageContext(),
+              owner: accessibleItem().owner,
+            });
+          const bylineTime = () =>
+            messageContext()?.created_at || accessibleItem().updatedAt;
 
           return (
             <TaskPropertiesPreviewProvider
@@ -1065,7 +1070,12 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
                       >
                         <Suspense
                           fallback={
-                            <DocumentPreviewIconSkeleton label="Loading task status" />
+                            <Skeleton.Root
+                              label="Loading task status"
+                              class="size-4 shrink-0"
+                            >
+                              <Skeleton.Circle size={4} />
+                            </Skeleton.Root>
                           }
                         >
                           <TaskPropertiesPreview
@@ -1086,40 +1096,20 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
                       <Show
                         when={
                           !isCalendarEventPreviewItem(accessibleItem()) &&
-                          (messageContext()?.sender_id ||
-                            accessibleItem().owner ||
-                            messageContext()?.created_at ||
-                            accessibleItem().updatedAt)
+                          (hasAuthor() || bylineTime())
                         }
                       >
                         <Item.Description class="text-left wrap-anywhere">
-                          <Show
-                            when={
-                              messageContext()?.sender_id ||
-                              accessibleItem().owner
-                            }
-                          >
-                            {(owner) =>
-                              getDisplayName(tryMacroId(owner())) ||
-                              owner().replace('macro|', '')
-                            }
+                          <Show when={hasAuthor()}>
+                            <PreviewAuthorName
+                              messageContext={messageContext()}
+                              owner={accessibleItem().owner}
+                            />
                           </Show>
-                          <Show
-                            when={
-                              (messageContext()?.sender_id ||
-                                accessibleItem().owner) &&
-                              (messageContext()?.created_at ||
-                                accessibleItem().updatedAt)
-                            }
-                          >
+                          <Show when={hasAuthor() && bylineTime()}>
                             {' - '}
                           </Show>
-                          <Show
-                            when={
-                              messageContext()?.created_at ||
-                              accessibleItem().updatedAt
-                            }
-                          >
+                          <Show when={bylineTime()}>
                             {(time) => formatDate(time())}
                           </Show>
                         </Item.Description>
@@ -1291,11 +1281,13 @@ export function PopupPreview(
   props: DocumentPreviewContentProps & {
     mouseEnter: () => void;
     mouseLeave: () => void;
+    /** Optional viewport constraints for previews beside a menu. */
+    class?: string;
   }
 ) {
   return (
     <div
-      class="select-none w-80 text-ink"
+      class={cn('select-none w-80 text-ink', props.class)}
       onMouseEnter={props.mouseEnter}
       onMouseLeave={props.mouseLeave}
     >
@@ -1318,5 +1310,22 @@ export function PopupPreview(
         </Suspense>
       </Card>
     </div>
+  );
+}
+
+/** A preview card's shape while its document loads: icon, title and a line. */
+export function DocumentPreviewSkeleton() {
+  return (
+    <Skeleton.Root label="Loading document preview" class="w-full px-3 py-2.5">
+      <span class="grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2">
+        <span class="pt-0.5">
+          <Skeleton.Circle size={4} />
+        </span>
+        <span class="flex min-w-0 flex-col">
+          <Skeleton.Line size="sm" width="3/4" />
+          <Skeleton.Line size="sm" width="1/2" />
+        </span>
+      </span>
+    </Skeleton.Root>
   );
 }

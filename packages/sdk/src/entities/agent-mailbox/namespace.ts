@@ -45,6 +45,11 @@ export type AgentMailArrival = {
   receivedAt: Date;
   /** The provider's prompt-injection verdict. */
   injectionRisk: 'none' | 'low' | 'medium' | 'high';
+  /**
+   * The domain the agent said it expects mail from (`expect`), when only that
+   * let this automated mail wake it; absent otherwise.
+   */
+  expectedFromDomain?: string;
 };
 
 /** One send cap's use. */
@@ -72,6 +77,14 @@ const capUse = (cap: CapUse): AgentMailCapUse => ({
   limit: cap.limit,
   resetsAt: cap.resetsAt ? new Date(cap.resetsAt) : undefined,
 });
+
+/** Mail the agent expects, as Macro recorded it. */
+export type AgentMailExpectation = {
+  /** The sender's domain, normalized: lowercase, without `www.`. */
+  fromDomain: string;
+  /** When the expectation closes: at most an hour after it was made. */
+  until: Date;
+};
 
 /** One page of the agent's messages, newest first. */
 export type AgentMailPage = {
@@ -127,6 +140,7 @@ export class AgentMailboxNamespace {
       message: AgentMailMessage.byId(this.client, arrival.messageId),
       receivedAt: new Date(arrival.receivedAt),
       injectionRisk: arrival.injectionRisk,
+      expectedFromDomain: arrival.expectedFromDomain ?? undefined,
     }));
   }
 
@@ -206,6 +220,38 @@ export class AgentMailboxNamespace {
    */
   async cancelQueued(queued: AgentMailQueued): Promise<void> {
     await queued.cancel();
+  }
+
+  /**
+   * Expect mail from a site's domain until `until` (at most an hour from
+   * now; later is cut to that). Macro normally leaves out automated mail
+   * (no-reply senders, lists, auto-replies), so a site's verification code
+   * would never wake the agent; while the expectation is open, automated mail
+   * from `fromDomain` or a subdomain of it (`tm.example.com` for
+   * `example.com`) wakes it and is listed among its arrivals. High-risk mail
+   * stays screened. Call it before submitting a form that sends a code or
+   * link. Safe to repeat: registering a domain again never shortens the wait.
+   *
+   * @example
+   * await macro.agentMailbox.expect({
+   *   fromDomain: 'example.com',
+   *   until: new Date(Date.now() + 30 * 60_000),
+   * });
+   * @write
+   */
+  async expect(options: {
+    fromDomain: string;
+    until: Date;
+  }): Promise<AgentMailExpectation> {
+    const expected = unwrap(
+      await this.client.email.expectAgentMailboxMail({
+        body: {
+          fromDomain: options.fromDomain,
+          until: options.until.toISOString(),
+        },
+      }),
+    );
+    return { fromDomain: expected.fromDomain, until: new Date(expected.until) };
   }
 
   /**

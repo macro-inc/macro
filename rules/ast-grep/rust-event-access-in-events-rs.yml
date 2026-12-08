@@ -7,14 +7,14 @@ note: |-
   `impl EventAccess` blocks, their public projection types and the helpers
   they use live in the crate's `events.rs` (usually `src/domain/events.rs`),
   even when the topic enum is defined elsewhere. Move this impl there. See
-  `crates/event_access/ACCESS_MODEL.md`, "Exposing a crate's events".
+  `crates/platform/events/event_access/ACCESS_MODEL.md`, "Exposing a crate's events".
 files:
   - crates/**
   - services/**
 ignores:
   - '**/events.rs'
   # The broker's own fixtures and example.
-  - crates/macro_event_broker/**
+  - crates/platform/events/macro_event_broker/**
 rule:
   kind: impl_item
   has:

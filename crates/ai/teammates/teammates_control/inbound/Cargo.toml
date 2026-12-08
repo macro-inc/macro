@@ -1,0 +1,23 @@
+[package]
+edition = "2024"
+name = "teammates_control_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+axum = { workspace = true }
+constant_time_eq = { workspace = true }
+teammates_control_core = { workspace = true }
+utoipa = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+macro_user_id = { workspace = true }
+hosted_runtimes_core = { workspace = true, default-features = false, features = ["schema"] }
+semver = { workspace = true }
+serde_json = { workspace = true }
+strum = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }
+uuid = { workspace = true }

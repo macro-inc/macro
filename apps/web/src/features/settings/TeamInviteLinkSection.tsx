@@ -13,6 +13,7 @@ import {
 } from '@queries/team/invite-link';
 import { Button, ConfirmDialog, CopyButton, Dropdown } from '@ui';
 import { createSignal, Show } from 'solid-js';
+import { SettingsActionSkeleton } from './components/settings-skeletons';
 
 /** The page a team invite link opens; see `TeamInviteLinkAcceptance`. */
 export function teamInviteLinkUrl(token: string) {
@@ -186,16 +187,21 @@ export function TeamInviteLinkSection(props: {
                 </Dropdown.Content>
               </Dropdown>
             </Show>
-            <CopyButton
-              variant="primary"
-              disabled={busy()}
-              onClick={handleCopyOrCreate}
-              icon={<LinkIcon class="size-4" />}
+            <Show
+              when={!linkQuery.isPending}
+              fallback={<SettingsActionSkeleton label="Loading invite link" />}
             >
-              <Show when={token()} fallback="Create link">
-                Copy link
-              </Show>
-            </CopyButton>
+              <CopyButton
+                variant="primary"
+                disabled={busy()}
+                onClick={handleCopyOrCreate}
+                icon={<LinkIcon class="size-4" />}
+              >
+                <Show when={token()} fallback="Create link">
+                  Copy link
+                </Show>
+              </CopyButton>
+            </Show>
           </div>
         </Show>
       </div>

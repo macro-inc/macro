@@ -3,10 +3,6 @@ use crate::{
     api::{ApiContext, context::AuthorizationService},
     service::project_templates::{self as application_service, service},
 };
-use ::project_templates::{
-    application::{ApplyRequest, ApplyResponse},
-    domain::{CreateProjectTemplateRequest, Error, ProjectTemplate, UpdateProjectTemplateRequest},
-};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -14,12 +10,22 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use entity_registry::CreationPrincipalExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
+use entity_registry_inbound::CreationPrincipalExtractor;
 use serde::Deserialize;
+use shared_types::response::ErrorResponse;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    ::project_templates_core::CreateProjectTemplateRequest, ::project_templates_core::Error,
+    ::project_templates_core::ProjectTemplate,
+    ::project_templates_core::UpdateProjectTemplateRequest,
+    ::project_templates_core::application::ApplyRequest,
+    ::project_templates_core::application::ApplyResponse,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 pub fn router() -> Router<ApiContext> {
     Router::new()
@@ -75,10 +81,14 @@ impl IntoResponse for ApplyApiError {
             application_service::ApplyError::Template(error) => ApiError(error).into_response(),
             application_service::ApplyError::Application(error) => {
                 let status = match error {
-                    ::project_templates::application::Error::Invalid => StatusCode::BAD_REQUEST,
-                    ::project_templates::application::Error::Conflict => StatusCode::CONFLICT,
-                    ::project_templates::application::Error::NotAdmitted => StatusCode::NOT_FOUND,
-                    ::project_templates::application::Error::Port(_) => {
+                    ::project_templates_core::application::Error::Invalid => {
+                        StatusCode::BAD_REQUEST
+                    }
+                    ::project_templates_core::application::Error::Conflict => StatusCode::CONFLICT,
+                    ::project_templates_core::application::Error::NotAdmitted => {
+                        StatusCode::NOT_FOUND
+                    }
+                    ::project_templates_core::application::Error::Port(_) => {
                         StatusCode::INTERNAL_SERVER_ERROR
                     }
                 };
@@ -220,17 +230,17 @@ pub struct CaptureProjectTemplateRequest {
     pub time_zone: String,
 }
 
-#[utoipa::path(post, path = "/project_templates/capture/{initiative_id}", tag = "project_templates", params(("initiative_id" = Uuid, Path)), request_body = CaptureProjectTemplateRequest, responses((status = 200, body = ::project_templates::domain::ProjectTemplateConfiguration), (status = 400, body = ErrorResponse), (status = 401, body = ErrorResponse), (status = 404, body = ErrorResponse)))]
+#[utoipa::path(post, path = "/project_templates/capture/{initiative_id}", tag = "project_templates", params(("initiative_id" = Uuid, Path)), request_body = CaptureProjectTemplateRequest, responses((status = 200, body = ::project_templates_core::ProjectTemplateConfiguration), (status = 400, body = ErrorResponse), (status = 401, body = ErrorResponse), (status = 404, body = ErrorResponse)))]
 #[tracing::instrument(skip_all, fields(initiative_id = %initiative_id), err)]
 pub(crate) async fn capture_project_template(
     State(ctx): State<ApiContext>,
     user: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
     Path(initiative_id): Path<Uuid>,
     Json(input): Json<CaptureProjectTemplateRequest>,
-) -> Result<Json<::project_templates::domain::ProjectTemplateConfiguration>, ApiError> {
-    use entity_access::domain::{
-        models::{EntityType, ViewAccessLevel},
-        ports::EntityAccessService,
+) -> Result<Json<::project_templates_core::ProjectTemplateConfiguration>, ApiError> {
+    use {
+        entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel,
+        entity_access_core::ports::EntityAccessService,
     };
     let receipt = ctx
         .entity_access_service
@@ -242,7 +252,7 @@ pub(crate) async fn capture_project_template(
         )
         .await
         .map_err(|error| match error {
-            entity_access::domain::models::AccessError::Unauthorized => Error::NotFound,
+            entity_access_core::models::AccessError::Unauthorized => Error::NotFound,
             other => Error::Internal(rootcause::Report::new(other).into_dynamic()),
         })?;
     let source = application_service::CaptureSource {
@@ -252,7 +262,7 @@ pub(crate) async fn capture_project_template(
         access: &ctx.entity_access_service,
     };
     Ok(Json(
-        ::project_templates::capture::Service(source)
+        ::project_templates_core::capture::Service(source)
             .capture(receipt, &input.time_zone)
             .await?,
     ))

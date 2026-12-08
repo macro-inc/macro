@@ -1,6 +1,6 @@
 ---
 name: query-writing
-description: Use when you are about to write or change SQL that runs in a service, before the first line and again before you commit it. Applies to any new or changed sqlx `query!`, `query_as!`, or `query_scalar!`, QueryBuilder or other assembled SQL, a Soup or GraphQL filter that becomes SQL, a SQL function, view, or trigger, and code that calls an existing query in a loop, from a new page or job, or with a wider scope (a team instead of a user, a list instead of one id). Covers how to write the query so it stays bounded and index-backed, and the required EXPLAIN (ANALYZE, BUFFERS) on a production-size local database before the commit. Reviewing a finished diff is query-review; macro and cache checks are sqlx-query-validator; SQL in the on-device cache engine (crates/client/cache-turso) is cache-query-review.
+description: Use when you are about to write or change SQL that runs in a service, before the first line and again before you commit it. Applies to any new or changed sqlx `query!`, `query_as!`, or `query_scalar!`, QueryBuilder or other assembled SQL, a Soup or GraphQL filter that becomes SQL, a SQL function, view, or trigger, and code that calls an existing query in a loop, from a new page or job, or with a wider scope (a team instead of a user, a list instead of one id). Covers how to write the query so it stays bounded and index-backed, and the required EXPLAIN (ANALYZE, BUFFERS) on a production-size local database before the commit. Reviewing a finished diff is query-review; macro and cache checks are sqlx-query-validator; SQL in the on-device cache engine (crates/local_cache/cache_turso) is cache-query-review.
 ---
 
 # Query writing
@@ -40,9 +40,9 @@ The plan must show all four, judged against [table sizes](../query-review/table-
    team, or the table.
 4. **A statement timeout covers it.** Any query whose cost depends on a
    tenant's data runs under `statement_timeout`: `SET LOCAL` in its
-   transaction (`crates/notification/src/outbound/retention.rs`,
-   `dynamic_email_thread_cursor` in `crates/email`) or a pool created with the
-   option (`crates/github/src/outbound/pg_github_repo.rs`). Most pools set no
+   transaction (`crates/notifications/notification/outbound/src/retention.rs`,
+   `dynamic_email_thread_cursor` in `crates/email/email`) or a pool created with the
+   option (`crates/integrations/github/outbound/src/pg_github_repo.rs`). Most pools set no
    default, so a slow query otherwise runs until it finishes, long after the
    client gave up and retried. A repository that is handed its pool does not
    know that pool's settings: find where the service builds it, and if it sets
@@ -95,7 +95,7 @@ ORDER BY e.occurred_at DESC, e.id DESC
 LIMIT $4
 ```
 
-That is `crates/activity/src/outbound/pg_activity_repo/team_feed.sql`. Two
+That is `crates/search/feeds/activity/outbound/src/pg_activity_repo/team_feed.sql`. Two
 details in it matter:
 
 - The `ORDER BY` matches an index, column for column and direction for
@@ -104,7 +104,7 @@ details in it matter:
 - The first page uses `COALESCE`, not `$2 IS NULL OR (…) < (…)`. The `OR` form
   stops being an index condition once the prepared statement gets a generic
   plan. Separate first-page and next-page queries
-  (`crates/activity/src/outbound/pg_activity_repo/timeline.rs`) work too.
+  (`crates/search/feeds/activity/outbound/src/pg_activity_repo/timeline.rs`) work too.
 
 The scope key, the sort columns, and the tiebreaker must sit in one index on
 one table. When the scope is on a parent (a channel's messages) and the sort
@@ -129,7 +129,7 @@ one entity's pending requests.
 - An expression index is used only when the query repeats its expression
   exactly: `idx_email_contacts_email_domain` is on
   `lower(split_part(email_address, '@', 2))`, and the domain filter in
-  `crates/email` writes that same expression.
+  `crates/email/email` writes that same expression.
 - A partial index is used only when the query repeats its `WHERE` predicate in
   a form the planner can prove.
 - An index without the tenant or parent key reads every tenant's matches and
@@ -164,7 +164,7 @@ CROSS JOIN LATERAL (
 ) m
 ```
 
-(`crates/email/src/outbound/email_pg_repo/preview/attachments_by_thread_ids.sql`),
+(`crates/email/email/outbound/src/email_pg_repo/preview/attachments_by_thread_ids.sql`),
 or `WHERE id = ANY($1)` for a plain lookup. Cap the array's length at the
 caller. For writes, insert from `unnest` in one statement and keep it
 idempotent with `ON CONFLICT` (CS-02).
@@ -178,7 +178,7 @@ after checking that no existing index already leads with those columns
 - Create it in its own migration, generated with the
   [`sqlx-migration`](../sqlx-migration/SKILL.md) skill: a single
   `CREATE INDEX CONCURRENTLY` in a `-- no-transaction` file, like
-  `crates/macro_db_client/migrations/20261006151520_email_threads_non_spam_link_sort.sql`.
+  `crates/macro_db/macro_db_client/migrations/20261006151520_email_threads_non_spam_link_sort.sql`.
 - Match the query: equality columns first, then the sort columns in the
   query's direction; make it partial when the query always filters on a
   constant.

@@ -11,10 +11,11 @@ vault"): a Raft cluster of EC2 nodes with EBS volumes, in its own VPC in
 differ only in stack config.
 
 Dev also still runs the **legacy vault** (`legacy-vault.ts`, the table below,
-`openbao:legacyVault: true`) in the main account's shared VPC. It serves DSS
-through `openbao-dev.macro-internal.com` until dev moves to the account vault,
-which starts empty; dev Passwords data is not carried over ("Moving the vault
-to the OpenBao account").
+`openbao:legacyVault: true`) in the main account's shared VPC. The first apply
+of the cutover revision adopts the `openbao-dev.macro-internal.com` record and
+points it at the account vault's PrivateLink endpoint. The legacy vault stays
+available through its internal ALB for rollback. The account vault starts
+empty ("Moving the vault to the OpenBao account").
 
 | Piece | Choice |
 | --- | --- |
@@ -77,11 +78,11 @@ config (`topology.ts`), and nothing branches on the stack name.
 | `openbao:deployRoleArn` | The bootstrap's deploy role, named as administrator in the key policies | `openbao-deploy-dev` | `openbao-deploy-prod` |
 | `openbao:hostname` | The name DSS calls; the ACM certificate covers it | `openbao-dev.macro-internal.com` | `openbao.macro-internal.com` |
 | `openbao:nodeCount` | Raft voters, one instance and volume each: 1, 3 or 5 | 3 | 3 |
-| `openbao:instanceType` | An x86_64 Nitro family from the allowlist in `topology.ts` (the image is `linux/amd64`; volumes are found as NVMe) | `t3.small` | `m7i.large` |
+| `openbao:instanceType` | An x86_64 Nitro family from the allowlist in `topology.ts` (the image is `linux/amd64`; volumes are found as NVMe) | `t3.small` | `t3.small` |
 | `openbao:vpcCidr` | A `10.x.0.0/16`, one `/24` per zone; never shared between environments | `10.89.0.0/16` | `10.90.0.0/16` |
 | `openbao:replicaRegion` | The disaster-recovery region: the seal and snapshot keys are multi-Region keys with a replica there, and snapshots replicate to a bucket there. Fixed at the first deploy | `us-west-2` | `us-west-2` |
 | `openbao:snapshotRetentionDays` | How long Object Lock keeps each Raft snapshot, 1 to 365 | 7 | 30 |
-| `openbao:legacyVault` | Whether the main-account legacy vault still runs and keeps `hostname`'s record; when `false`, the account vault points `hostname` at its PrivateLink endpoint | `true` | `false` |
+| `openbao:legacyVault` | Whether the main-account legacy vault still runs (without the hostname, which the account vault always serves) | `true` | `false` |
 
 | Piece | Choice |
 | --- | --- |
@@ -98,7 +99,7 @@ config (`topology.ts`), and nothing branches on the stack name.
 | Egress | Nodes reach only their peers (8200, 8201), those endpoints, the S3 prefix list and their own NLB; no `0.0.0.0/0` |
 | Access | AWS Systems Manager Session Manager; no SSH key, no port 22 |
 | Backup | Hourly Raft snapshots to S3, the primary backup ("Raft snapshots"). AWS Backup vault `openbao-<stack>` (`protect` + `retainOnDelete`): daily EBS snapshots of every node's volume at 05:00 UTC, kept 14 days |
-| DNS | With `legacyVault: false`, an alias record for `hostname` in the main account's `macro-internal.com` zone, pointing at the PrivateLink endpoint |
+| DNS | An alias record for `hostname` in the main account's `macro-internal.com` zone, pointing at the PrivateLink endpoint |
 | Logs | Docker's `awslogs` driver writes server and audit logs (one stream per node) to the log group `openbao-<stack>` (30 days), which subscribes to a CloudWatch Logs destination in the main account that writes into the same Datadog Firehose. Datadog names it `service:openbao-<stack>` |
 | Alarms | Fewer healthy NLB targets than `nodeCount` for 5 minutes, and any node group without an instance in service. EventBridge adds: `CreateGrant`, `PutKeyPolicy`, `ScheduleKeyDeletion`, `DisableKey` or `DisableKeyRotation` on the seal key (CloudTrail management events), and backup jobs that fail, abort or expire. All go to the SNS topic `openbao-alarms-<stack>` in this account. CloudWatch can't notify a topic in another account, and nothing subscribes to this one yet. Before init every node is unhealthy, so the first alarm is expected |
 
@@ -302,27 +303,61 @@ migrate from one AWS KMS seal to another. Dev Passwords data is disposable, so
 the replacement starts empty and nothing is copied: every dev team's items and
 TOTP enrollments are lost at the switch. Every step needs explicit permission.
 
-1. **Deploy** this stack (`deploy-openbao`, env `dev`, action `up`). It creates the
-   replacement and keeps the legacy service, storage and DNS record in place.
+1. **Prepare on the pre-cutover revision.** Use the account vault deployed by
+   the revision that kept `openbao-dns` on the legacy ALB. If it still needs
+   deployment, deploy that revision before merging the cutover, while it is on
+   `main`. The first apply of the cutover revision changes live DNS. Complete
+   the initialization, provisioning and smoke tests below before that apply.
 2. **Initialize** the replacement once, on any one node ("Initializing the
-   account vault"). Upload the values to Doppler `openbao/dev` as
+   account vault"). Store the new values in Doppler `openbao/dev` as
    `OPENBAO_ACCOUNT_ROOT_TOKEN` and `OPENBAO_ACCOUNT_RECOVERY_KEY`, next to the
-   legacy ones. The other nodes join it by themselves.
-3. **Provision** the dev teams on the replacement with
-   `infra/openbao/provision.py --connect 127.0.0.1:28443` and its root token
-   ([procedure](../../openbao/README.md)).
-4. **Switch traffic** in a follow-up change: make
-   `openbao-dev.macro-internal.com` an alias of `consumerEndpointDnsName`, and
-   check from DSS's network that the name resolves to the replacement.
-5. **Remove the legacy vault** in a follow-up change: drop
-   set `openbao:legacyVault: false` in `Pulumi.dev.yaml`, then delete
-   `legacy-vault.ts` and the setting. Its
-   seal key, EFS volume and backup vault are `protect` + `retainOnDelete`:
-   unprotect them in state first, and delete them by hand only when asked.
-   With it `false`, the account vault creates `hostname`'s record itself.
-   Pulumi creates it before deleting the legacy record of the same name, which
-   Route 53 refuses: give the new record an `aliases` entry for the legacy
-   one so Pulumi updates it in place, or remove the legacy record first.
+   legacy ones. Verify that Raft is initialized and unsealed, the expected
+   nodes have joined, the PrivateLink endpoint is accepted and `available`,
+   and the NLB targets are healthy. Through the account operator tunnel on
+   port 28443, verify TLS for the original hostname and confirm that the
+   `passwords` audit device is enabled with `log_raw = false`.
+3. **Provision** the replacement using its own `OPENBAO_ACCOUNT_ROOT_TOKEN`
+   as `BAO_TOKEN` and the account tunnel at `127.0.0.1:28443`. Use the public
+   key, issuer and algorithm of the **currently running DSS signer** for team,
+   lifecycle and provisioner JWT auth. Confirm which signer the running tasks
+   use before selecting the key. Follow the [provisioning procedure](../../openbao/README.md)
+   and pass `--provisioner-public-key`, `--provisioner-issuer` and
+   `--provisioner-alg` on the first run. Set `--jwt-alg` and `--provisioner-alg`
+   to match the running signer (ES256 for KMS, RS256 for RSA).
+   From the DSS network, smoke-test fresh authenticated operations
+   against `consumerEndpointDnsName` while preserving the original hostname
+   for TLS and HTTP, for example with `curl --connect-to` and the endpoint
+   DNS name as the destination. Verify team access, lifecycle login and scoped
+   provisioning before changing DNS.
+4. **Switch traffic by applying this revision** (`deploy-openbao`, env `dev`,
+   action `up` from `main`). Review the dev preview for the exact revision
+   before approving the apply. It must show the account vault adopting the
+   existing `openbao-dns` record and updating its alias target to
+   `consumerEndpointDnsName` in place, with no DNS create, delete or replace
+   and no unexpected legacy resource changes. After the apply, check from the
+   DSS network that the hostname resolves to the replacement and repeat the
+   authenticated smoke tests on fresh connections through the normal hostname.
+5. **Retire the legacy vault** in a follow-up change after verification is
+   complete and the rollback window closes. Set `openbao:legacyVault: false`
+   in `Pulumi.dev.yaml`, then delete `legacy-vault.ts` and the setting. Its
+   seal key, EFS volume and backup vault are `protect` + `retainOnDelete`.
+   Unprotect them in state first, and delete them by hand only when asked.
+
+### DNS rollback
+
+Keep the legacy service, ALB and storage running through verification. To
+roll back traffic, keep the adopted record under the account vault component
+and change its alias target and target zone ID to the retained legacy ALB's
+DNS name and hosted zone ID. Preview the rollback revision and require a
+single in-place DNS retarget with no DNS create, delete or replace before
+applying it. The pre-cutover program lacks a reverse Pulumi alias and cannot
+safely adopt the record back. Allow for cached DNS answers and existing
+connections to the replacement. Verify DNS and fresh authenticated requests
+to the legacy vault from the DSS network.
+
+DNS rollback restores routing only. Each vault has its own Raft data and
+service tokens. Writes made after cutover stay on the replacement, and DSS
+must obtain fresh tokens from the legacy vault after rollback.
 
 ## First deploy and init (once)
 
@@ -369,17 +404,19 @@ TOTP enrollments are lost at the switch. Every step needs explicit permission.
 
 ## Operator tunnel
 
-Operators reach the verified HTTPS origin through an SSM port-forward that runs
-inside the OpenBao task and connects to the internal ALB. The ALB admits the
-task's security group for exactly this. TLS is still checked against
+Operators reach the legacy vault's verified HTTPS origin through an SSM
+port-forward that runs inside the OpenBao task and connects to the retained
+ALB's DNS name. The ALB admits the task's security group for this connection.
+TLS is still checked against
 `openbao-dev.macro-internal.com`, so the client knows it is talking to this
 vault:
 
 ```sh
 target=<ecs:<cluster>_<task id>_<openbao container runtime id>, as in step 3 above>
+legacy_alb_dns_name=<DNS name of the retained internal ALB>
 aws ssm start-session --target "$target" \
   --document-name AWS-StartPortForwardingSessionToRemoteHost \
-  --parameters '{"host":["openbao-dev.macro-internal.com"],"portNumber":["443"],"localPortNumber":["18443"]}'
+  --parameters "host=$legacy_alb_dns_name,portNumber=443,localPortNumber=18443"
 # in another shell:
 curl --connect-to openbao-dev.macro-internal.com:443:127.0.0.1:18443 \
   https://openbao-dev.macro-internal.com/v1/sys/health
@@ -388,11 +425,17 @@ curl --connect-to openbao-dev.macro-internal.com:443:127.0.0.1:18443 \
 Only the TCP endpoint moves to the local port. The origin stays exactly
 `https://openbao-dev.macro-internal.com`, with no port, in both the Host header
 and the TLS name, so you don't need to bind local port 443. Hosted provisioning
-connects the same way, through its `--connect 127.0.0.1:18443` option. Use the
-tunnel for provisioning and any other administration. The plain
+connects the same way, through `--connect 127.0.0.1:18443` for the legacy vault
+or `--connect 127.0.0.1:28443` for the account vault. Use the target vault's
+tunnel and credentials for provisioning and any other administration. The plain
 port-forward to 8200 in step 3 is only for the one-time init.
 
 ## Provisioning
+
+For routine dev provisioning after cutover, open the [account vault
+tunnel](#reaching-a-node) on `127.0.0.1:28443` and pass
+`OPENBAO_ACCOUNT_ROOT_TOKEN` from Doppler `openbao/dev` as `BAO_TOKEN`.
+Port `18443` and `OPENBAO_ROOT_TOKEN` are legacy-only.
 
 `infra/openbao/provision.py` provisions a team's namespace, mounts, policies,
 and JWT roles through the operator tunnel, with the same logic as the local
@@ -403,12 +446,13 @@ leeway, so DSS and the vault must keep synchronized clocks (Fargate and the
 account vault's Amazon Linux nodes both use Amazon Time Sync).
 
 The document storage service's dev Doppler config holds `OPENBAO_ADDRESS`,
-`PASSWORDS_JWT_ISSUER`, and `PASSWORDS_JWT_SIGNING_KEY` together; it refuses a
+`PASSWORDS_JWT_ISSUER`, and `PASSWORDS_JWT_KMS_KEY_ID` together; it refuses a
 partial set.
 
 ## JWT signing key
 
-The asymmetric KMS key for the document storage service's ES256 login JWTs is
+The document storage service signs its ES256 login JWTs, the scoped
+provisioner's included, with the asymmetric KMS key
 `alias/passwords-jwt-dev` (`ECC_NIST_P256`, `SIGN_VERIFY`;
 `jwt-signing-key.ts`, output `passwordsJwtKmsKeyArn`). It lives in the
 dedicated OpenBao AWS account (`macro-openbao`, 169344408001), which holds dev
@@ -424,10 +468,10 @@ read the public key. Cross-account use also needs the matching IAM statement on
 that role. That statement is a static inline policy, `openbao-passwords-jwt-sign`,
 applied by hand from `infra/stacks/openbao-ci` (scoped by the key's alias). This
 stack writes nothing to the role, so the CI roles that deploy it can't change
-what the document storage service may do. Callers name the key by ARN,
-because aliases don't resolve across accounts. No service signs with it yet;
-the JWT mounts are to trust its public half, the stack output
-`passwordsJwtPublicKeyPem`. Pulumi reads it through the deploy role, because the
+what the document storage service may do. DSS names the key by ARN
+(`PASSWORDS_JWT_KMS_KEY_ID`), because aliases don't resolve across accounts.
+Each JWT mount, the provisioner's included, trusts the key's public half, the
+stack output `passwordsJwtPublicKeyPem`. Pulumi reads it through the deploy role, because the
 operators' view-only access lacks `kms:GetPublicKey`. The key is `protect` +
 `retainOnDelete`: replacing it changes the key every namespace trusts. A main-account administrator can
 still assume or change the DSS role, so CloudTrail `Sign` events in the OpenBao
@@ -473,7 +517,7 @@ The legacy vault's, from its EFS backups.
 
 ## Prod
 
-Prod is `Pulumi.prod.yaml`: the account vault with three `m7i.large` nodes,
+Prod is `Pulumi.prod.yaml`: the account vault with three `t3.small` nodes,
 one per zone, `10.90.0.0/16`, `openbao.macro-internal.com`, `us-west-2` as the
 replica region and 30 days of snapshots. It has no legacy vault. Its data
 starts in this account and is never migrated, because a vault's data can't
@@ -519,7 +563,7 @@ only an SNS topic nobody subscribes to.
   (`jwt_validation_pubkeys` takes a list), so rotation needs no outage.
 - **Account:** CloudTrail alarms on `Sign` volume and on any other caller of
   the JWT signing key.
-- **Service URL:** `OPENBAO_ADDRESS` becomes a typed `macro_service_urls` entry.
+- **Service URL:** `OPENBAO_ADDRESS` becomes a typed `service_urls` entry.
 - **Audit retention:** audit logs kept in immutable storage beyond the log
   group's 30 days.
 - **DR drill:** restore a snapshot into a scratch stack in the replica region

@@ -13,11 +13,14 @@ export type FakeMailbox = Mailbox & {
   }[];
   /** Messages in the inbox, by id; add to them to set a scene. */
   readonly inbox: Map<string, MailWithBody>;
+  /** Mail the agent said it expects, in order. */
+  readonly expected: { readonly fromDomain: string; readonly until: string }[];
 };
 
 /** The agent's mailbox, in memory: an inbox a test fills, and sends that are recorded, never delivered. */
 export const fakeMailbox = (address = 'agent@example.com'): FakeMailbox => {
   const sent: FakeMailbox['sent'] = [];
+  const expected: FakeMailbox['expected'] = [];
   const inbox = new Map<string, MailWithBody>();
   let next = 0;
   const made = (): Sent => {
@@ -27,6 +30,7 @@ export const fakeMailbox = (address = 'agent@example.com'): FakeMailbox => {
   return {
     sent,
     inbox,
+    expected,
     info: async () => ({ address, notice: undefined }),
     list: async () => ({
       messages: [...inbox.values()].map(({ id, direction, untrusted }) => ({
@@ -59,6 +63,9 @@ export const fakeMailbox = (address = 'agent@example.com'): FakeMailbox => {
         text,
       });
       return made();
+    },
+    expect: async (fromDomain, until) => {
+      expected.push({ fromDomain, until });
     },
     // Nothing is ever queued: every send is sent at once.
     cancelQueued: async (queuedId) => {

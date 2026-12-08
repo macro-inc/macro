@@ -39,7 +39,6 @@ import { useCall } from '@channel/Call/use-call';
 import { ChannelCallsTab } from '@channel/Calls/ChannelCallsTab';
 import { ChannelInviteButton } from '@channel/channel-invite-button';
 import { ChannelTitleIcon } from '@channel/components/ChannelTopIcon';
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { ChannelParticipantsTab } from '@channel/Participants/ChannelParticipantsTab';
 import { useGlobalBlockOrchestrator } from '@components/app/GlobalAppState';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
@@ -63,7 +62,7 @@ import { createMethodRegistration } from '@core/orchestrator';
 import { lazyNamed } from '@core/util/lazyNamed';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { ChannelType } from '@service-storage/generated/schemas/channelType';
-import { Tabs } from '@ui';
+import { Skeleton, Tabs } from '@ui';
 import {
   type Accessor,
   children,
@@ -75,6 +74,7 @@ import {
   onCleanup,
   onMount,
   Show,
+  Suspense,
   Switch,
   untrack,
 } from 'solid-js';
@@ -255,31 +255,31 @@ export function ChannelDetailActions(
       class="header-actions group/header-labels ml-auto flex shrink-0 items-center gap-2 touch:gap-1"
       data-labels-hidden={labelsHidden() ? '' : undefined}
     >
-      <DebugSuspense name="ChannelDetail.live-indicators">
+      <Suspense fallback={null}>
         <ChannelLiveIndicators channelId={props.channelId} />
-      </DebugSuspense>
+      </Suspense>
       <Show when={call.isInThisChannel()}>
-        <DebugSuspense name="ChannelDetail.active-call">
+        <Suspense fallback={null}>
           <ActiveCallHeader
             channelId={props.channelId}
             link={activeTab() === 'call'}
           />
-        </DebugSuspense>
+        </Suspense>
       </Show>
       <Show
         when={!call.isInThisChannel() && ENABLE_CALLS && !channel()?.agentDm}
       >
-        <DebugSuspense name="ChannelDetail.joinable-call">
+        <Suspense fallback={null}>
           <JoinableCallStatus channelId={props.channelId} />
-        </DebugSuspense>
+        </Suspense>
       </Show>
       <Show when={activeTab() !== 'call'}>
-        <DebugSuspense name="ChannelDetail.ask-macro">
+        <Suspense fallback={null}>
           <ChannelAskMacroButton
             channelId={props.channelId}
             fallbackName={props.fallbackName}
           />
-        </DebugSuspense>
+        </Suspense>
       </Show>
       {/* A teammate's DM has it in its sidebar's Access pane instead. */}
       <Show
@@ -288,35 +288,35 @@ export function ChannelDetailActions(
           !teammateSidebar?.teammate()
         }
       >
-        <DebugSuspense name="ChannelDetail.account-manager">
+        <Suspense fallback={null}>
           <AccountManagerRequestButton channelId={props.channelId} />
-        </DebugSuspense>
+        </Suspense>
       </Show>
       <Show
         when={!isMobile() || activeTab() !== 'call' || !call.isInThisChannel()}
       >
-        <DebugSuspense name="ChannelDetail.invite">
+        <Suspense fallback={null}>
           <ChannelInviteButton
             channelId={props.channelId}
             channelName={channelName() ?? 'New Channel'}
             channelType={channelType()}
           />
-        </DebugSuspense>
+        </Suspense>
       </Show>
       <HeaderActionGroup label="Conversation actions">
         <Show when={screenHarnessId()}>
           {(harnessId) => (
-            <DebugSuspense name="ChannelDetail.screen-button">
+            <Suspense fallback={null}>
               <DmScreenButton grouped harnessId={harnessId()} />
-            </DebugSuspense>
+            </Suspense>
           )}
         </Show>
         <Show
           when={ENABLE_CALLS && !channel()?.agentDm && !call.isInThisChannel()}
         >
-          <DebugSuspense name="ChannelDetail.call-button">
+          <Suspense fallback={null}>
             <ChannelCallButton grouped channelId={props.channelId} />
-          </DebugSuspense>
+          </Suspense>
         </Show>
       </HeaderActionGroup>
       {/* A teammate DM's side panel: its own button, framed like Call, right of it. */}
@@ -355,7 +355,9 @@ function DesktopChannelDetailTopBar(
         contentClass="flex h-full items-center gap-3 not-touch:pr-1"
       >
         <div class="flex min-w-0 shrink items-center gap-1">
-          <DebugSuspense name="ChannelDetail.title">
+          <Suspense
+            fallback={<Skeleton.Breadcrumb label="Loading conversation name" />}
+          >
             <Show
               when={props.leading}
               fallback={
@@ -367,34 +369,34 @@ function DesktopChannelDetailTopBar(
             >
               {props.leading}
             </Show>
-          </DebugSuspense>
-          <DebugSuspense name="ChannelDetail.title-menu">
+          </Suspense>
+          <Suspense fallback={null}>
             <ChannelTitleMenu channelId={props.channelId} onFind={find} />
-          </DebugSuspense>
+          </Suspense>
         </div>
-        <DebugSuspense name="ChannelDetail.tab-strip">
+        <Suspense fallback={null}>
           <ChannelDetailTabs
             channelId={props.channelId}
             collapser={collapse.collapser}
           />
-        </DebugSuspense>
+        </Suspense>
         {/* An agent teammate's status line, right after the tabs. */}
         <Show when={channelType() === ChannelType.direct_message}>
-          <DebugSuspense name="ChannelDetail.agent-status">
+          <Suspense fallback={null}>
             <TeamAgentDmStatusChip
               channelId={props.channelId}
               collapser={collapse.collapser}
             />
-          </DebugSuspense>
+          </Suspense>
         </Show>
       </PriorityCollapseOverflowSensor>
-      <DebugSuspense name="ChannelDetail.actions">
+      <Suspense fallback={null}>
         <ChannelDetailActions
           channelId={props.channelId}
           fallbackName={props.fallbackName}
           collapser={collapse.collapser}
         />
-      </DebugSuspense>
+      </Suspense>
     </ViewShell.TopBar>
   );
 }
@@ -416,7 +418,7 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
       class="gap-2 py-0 touch:flex touch:h-10 touch:px-0 touch:py-0"
     >
       <HeaderIsland class="min-w-0 shrink px-1">
-        <DebugSuspense name="ChannelDetail.touch-title-menu">
+        <Suspense fallback={null}>
           <ChannelTitleSheet
             channelId={props.channelId}
             onFind={find}
@@ -437,17 +439,17 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
                 fallbackName={props.fallbackName}
               />
               <Show when={channelType() === ChannelType.direct_message}>
-                <DebugSuspense name="ChannelDetail.touch-agent-activity">
+                <Suspense fallback={null}>
                   <TeamAgentDmActivityLine channelId={props.channelId} />
-                </DebugSuspense>
+                </Suspense>
               </Show>
             </span>
             <CaretDownIcon class="size-3 shrink-0" />
           </ChannelTitleSheet>
-        </DebugSuspense>
+        </Suspense>
       </HeaderIsland>
       <div class="ml-auto flex shrink-0 items-center gap-2">
-        <DebugSuspense name="ChannelDetail.touch-screen">
+        <Suspense fallback={null}>
           <Show when={screenHarnessId()}>
             {(harnessId) => (
               <HeaderIsland class="px-1">
@@ -455,14 +457,14 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
               </HeaderIsland>
             )}
           </Show>
-        </DebugSuspense>
+        </Suspense>
         <Show
           when={ENABLE_CALLS && !channel()?.agentDm && !call.isInThisChannel()}
         >
           <HeaderIsland class="px-1">
-            <DebugSuspense name="ChannelDetail.touch-call">
+            <Suspense fallback={null}>
               <ChannelCallButton channelId={props.channelId} />
-            </DebugSuspense>
+            </Suspense>
           </HeaderIsland>
         </Show>
         {/* A teammate DM's side panel: its own island, right of Call. */}
@@ -473,13 +475,13 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
         </Show>
         <Show when={activeTab() !== 'call' || !call.isInThisChannel()}>
           <HeaderIsland class="px-1">
-            <DebugSuspense name="ChannelDetail.touch-invite">
+            <Suspense fallback={null}>
               <ChannelInviteButton
                 channelId={props.channelId}
                 channelName={channelName() ?? 'New Channel'}
                 channelType={channelType()}
               />
-            </DebugSuspense>
+            </Suspense>
           </HeaderIsland>
         </Show>
       </div>
@@ -686,24 +688,30 @@ function ChannelDetailContent(props: ChannelDetailProps) {
         surfaceApi = api;
       }}
     >
-      <DebugSuspense name="ChannelDetail.call-event-sync">
+      <Suspense fallback={null}>
         <CallEventSync />
-      </DebugSuspense>
+      </Suspense>
       <ChannelTabProvider activeTab={activeTab} setActiveTab={setActiveTab}>
-        <DebugSuspense name="ChannelDetail.auto-join">
+        <Suspense fallback={null}>
           <ChannelCallAutoJoin
             canCall={canCall}
             channelId={channelId}
             pendingJoinCall={pendingJoinCall}
             onHandled={() => setPendingJoinCall(undefined)}
           />
-        </DebugSuspense>
+        </Suspense>
         <TeammateSidebarProvider channelId={channelId} teammate={teammate()}>
           <TeammateSidebarFrame>
             <ChannelDetailLayout
               scrollBehindHeader={activeTab() === 'messages'}
               header={
-                <DebugSuspense name="ChannelDetail.header">
+                <Suspense
+                  fallback={
+                    <div class="flex h-12 shrink-0 items-center px-3">
+                      <Skeleton.Breadcrumb label="Loading conversation name" />
+                    </div>
+                  }
+                >
                   <ChannelDetailHeader
                     render={props.children}
                     context={{
@@ -711,15 +719,12 @@ function ChannelDetailContent(props: ChannelDetailProps) {
                       name: () => channelName() ?? 'New Channel',
                     }}
                   />
-                </DebugSuspense>
+                </Suspense>
               }
             >
               <Switch>
                 <Match when={activeTab() === 'messages'}>
-                  <DebugSuspense
-                    name="ChannelDetail.messages"
-                    fallback={<ChannelLoading />}
-                  >
+                  <Suspense fallback={<ChannelLoading />}>
                     <TraceFlow name="channel.messages.view">
                       <ChannelMessages
                         autofocus={props.autofocus ?? false}
@@ -727,24 +732,51 @@ function ChannelDetailContent(props: ChannelDetailProps) {
                         onEscapeToList={props.onEscapeToList}
                       />
                     </TraceFlow>
-                  </DebugSuspense>
+                  </Suspense>
                 </Match>
                 <Match when={activeTab() === 'attachments'}>
-                  <DebugSuspense name="ChannelDetail.attachments">
+                  <Suspense
+                    fallback={
+                      <Skeleton.List
+                        label="Loading attachments"
+                        variant="entity"
+                        count={6}
+                        class="p-2"
+                      />
+                    }
+                  >
                     <TraceFlow name="channel.attachments.view">
                       <ChannelAttachmentsTab channelId={channelId} />
                     </TraceFlow>
-                  </DebugSuspense>
+                  </Suspense>
                 </Match>
                 <Match when={activeTab() === 'calls' && ENABLE_CALLS}>
-                  <DebugSuspense name="ChannelDetail.calls">
+                  <Suspense
+                    fallback={
+                      <Skeleton.List
+                        label="Loading calls"
+                        variant="entity"
+                        count={6}
+                        class="p-2"
+                      />
+                    }
+                  >
                     <TraceFlow name="channel.calls.view">
                       <ChannelCallsTab channelId={channelId} />
                     </TraceFlow>
-                  </DebugSuspense>
+                  </Suspense>
                 </Match>
                 <Match when={activeTab() === 'participants'}>
-                  <DebugSuspense name="ChannelDetail.participants">
+                  <Suspense
+                    fallback={
+                      <Skeleton.List
+                        label="Loading participants"
+                        variant="entity"
+                        count={6}
+                        class="p-2"
+                      />
+                    }
+                  >
                     <TraceFlow name="channel.participants.view">
                       <ChannelParticipantsTab
                         channelId={channelId}
@@ -753,7 +785,7 @@ function ChannelDetailContent(props: ChannelDetailProps) {
                         onOpenBot={botManagement.openBot}
                       />
                     </TraceFlow>
-                  </DebugSuspense>
+                  </Suspense>
                 </Match>
                 <Match
                   when={
@@ -761,7 +793,15 @@ function ChannelDetailContent(props: ChannelDetailProps) {
                     canUseInlineCallTab(!!prejoinCallId())
                   }
                 >
-                  <DebugSuspense name="ChannelDetail.call">
+                  <Suspense
+                    fallback={
+                      <Skeleton.Media
+                        label="Loading call"
+                        aspect="16/9"
+                        class="p-4"
+                      />
+                    }
+                  >
                     <TraceFlow name="channel.call.view">
                       <ChannelCallTab
                         channelId={channelId}
@@ -769,7 +809,7 @@ function ChannelDetailContent(props: ChannelDetailProps) {
                         pendingJoin={() => !!pendingJoinCall()}
                       />
                     </TraceFlow>
-                  </DebugSuspense>
+                  </Suspense>
                 </Match>
               </Switch>
             </ChannelDetailLayout>
@@ -791,9 +831,9 @@ export function ChannelDetail(props: ChannelDetailProps) {
   return (
     <Show when={props.channelId} keyed>
       {(channelId) => (
-        <DebugSuspense name="ChannelDetail.root">
+        <Suspense fallback={<ChannelLoading />}>
           <ChannelDetailContent {...props} channelId={channelId} />
-        </DebugSuspense>
+        </Suspense>
       )}
     </Show>
   );

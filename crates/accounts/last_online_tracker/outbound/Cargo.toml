@@ -1,0 +1,13 @@
+[package]
+edition = "2024"
+name = "last_online_tracker_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chrono = { workspace = true }
+last_online_tracker_core = { workspace = true, default-features = false }
+macro_user_id = { workspace = true }
+redis = { workspace = true, features = ["aio", "tokio-comp"] }
+rootcause = { workspace = true }

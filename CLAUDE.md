@@ -16,16 +16,20 @@ frontend). `AGENTS.md` symlinks to `CLAUDE.md`; edit `CLAUDE.md` only.
 | Path | Contents |
 | --- | --- |
 | `apps/web/` | Web & Tauri app ([web guide](apps/web/AGENTS.md)). Other apps/packages live under `apps/`, `packages/`. |
-| `services/`, `crates/` | Deployable services/workers (`Cargo.toml` package names) and reusable backend libraries; MacroDB migrations in `crates/macro_db_client/migrations/`. |
+| `services/`, `crates/` | Deployable services/workers (`Cargo.toml` package names) and reusable backend libraries grouped by feature (`crates/<group>/<crate>`, [index](crates/AGENTS.md)); MacroDB migrations in `crates/macro_db/macro_db_client/migrations/`. |
 | `packages/{muppet,teammate,starter-agent}/` | Hosted agent teammate runtime (`docs/design/agent-teammates.md`). |
 | `infra/`, `tooling/` | Pulumi/local infra and dev scripts / imported `just` recipes. |
 | `checks/`, `rules/ast-grep/` | Python repo checks and ast-grep code rules run by `just check` and CI. |
 | `.agents/{rules,skills,agents,templates}/` | Path-scoped rules, task skills, subagents (`auditor`, `browser-verifier`, `db-reviewer`, `prior-art`), and doc templates. |
 | `postmortems/`, `docs/` | Bug-fix postmortems ([format](postmortems/README.md)) and guides/architecture/runbooks ([index](docs/README.md)). |
 
+Hexagonal families live at `crates/<group>[/<subgroup>]/<name>/{core,inbound,outbound,cli}`:
+depend on the layer packages; guidance and shared assets stay at the family
+root. `python3 checks/run.py` verifies placement and boundaries.
+
 ## Read when relevant
 
-- **Backend & DB:** [Rust dev](docs/development/rust.md) · [Database dev](docs/development/database.md) · [New service](docs/guides/new-service.md) · Skills: `database-core`, `collab-surface-core`, `review`, `feature-flags`, `instrumentation`
+- **Backend & DB:** [Rust dev](docs/development/rust.md) · [Database dev](docs/development/database.md) · [New service](docs/guides/new-service.md) · [Rust CLI](docs/development/cli.md) · Skills: `database-core`, `collab-surface-core`, `review`, `feature-flags`, `instrumentation`
 - **Frontend & Mobile:** [Web guide](apps/web/AGENTS.md) · [Web testing rule](.agents/rules/web/testing.md) · [iOS releases](apps/web/docs/ios-releases.md) · [Android dev](docs/development/android.md) · [Email renderer](packages/email-renderer/README.md) · Skills: `writing-typescript-unit-tests`, `perf-investigation`
 - **Local, Cloud & Browser:** [Running locally](docs/development/running-locally.md) · [Cursor Cloud](docs/development/cursor-cloud.md) · [App agent guide](docs/agent-guide/README.md) · [MCP servers](docs/development/mcp-servers.md) · Skills: `local-preview`, `agent-session-analysis`
 - **CI, SDK & Infra:** [PR CI](docs/development/ci.md) (`run-ci` skill) · [SDK rule](.agents/rules/sdk.md) (`add-sdk-endpoint` skill) · [SDK release](packages/sdk/RELEASING.md) (`release-sdk` skill) · [Infrastructure](docs/development/infrastructure.md)

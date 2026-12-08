@@ -6,7 +6,7 @@ area: "macrod"
 crates:
   - "coding_agent_worker"
 paths:
-  - "crates/coding_agent_worker/src/herdr/repositories.rs"
+  - "crates/ai/teammates/macrod/src/herdr/repositories.rs"
   - "postmortems/2026/2026-12-05-pr14068-keep-git-output-out-of-the-worktree-span.md"
 severity: internal
 source: written

@@ -1,11 +1,8 @@
 import {
   CollapsibleSection,
-  createCollapsedSidebarSectionsStorage,
   SearchBar,
-  setSidebarSectionCollapsed,
   ViewSidebar,
 } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { closeMenuWithoutCreatingEvent } from '@app/features/calendar/utils/open-event-outside-press';
 import { useScheduling } from '@app/features/scheduling/context/scheduling-context';
 import { createSchedulingOwner } from '@app/features/scheduling/primitives/create-scheduling-owner';
@@ -13,7 +10,6 @@ import { SchedulingHost } from '@app/features/scheduling/scheduling';
 import { EventDetailsDialog } from '@app/features/scheduling/views/event-details-view';
 import { EventEditor } from '@app/features/scheduling/views/event-editor-view';
 import { t } from '@app/lib/i18n';
-import { makePersistedState } from '@app/lib/persistence';
 import { useNavigate } from '@app/lib/split-router';
 import { beginInteraction, usePending } from '@app/observability/flow';
 import { bookingLinksRoute } from '@app/routes/routes';
@@ -26,6 +22,7 @@ import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Button, CopyButton, MenuLayer } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createSignal,
@@ -35,7 +32,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
-import { createStore } from 'solid-js/store';
+import { createSidebarSectionOpen } from '../primitives/create-sidebar-section-open';
 
 const INLINE_LIMIT = 5;
 const SEARCH_THRESHOLD = 10;
@@ -58,24 +55,14 @@ function BookingLinksContent() {
   );
   const source = owner.source;
   usePending('calendar.booking_links', source.loading);
-  const storage = createCollapsedSidebarSectionsStorage({
+  const section = createSidebarSectionOpen({
     key: 'calendar-booking-links-sidebar',
-    userId,
-    restore: true,
+    sectionId: SECTION_ID,
   });
-  const [sections, setSections] = makePersistedState(
-    createStore({ collapsedSidebarSectionIds: [] as string[] }),
-    { storages: storage }
-  );
   createEffect(
     on(
       userId,
       () => {
-        const restored = storage.restore(sections);
-        setSections(
-          'collapsedSidebarSectionIds',
-          restored?.collapsedSidebarSectionIds ?? []
-        );
         owner.discardEditors();
         setDetails(undefined);
         setMoreOpen(false);
@@ -84,12 +71,6 @@ function BookingLinksContent() {
       { defer: true }
     )
   );
-  const open = () => !sections.collapsedSidebarSectionIds.includes(SECTION_ID);
-  const setOpen = (value: boolean) =>
-    setSections(
-      'collapsedSidebarSectionIds',
-      setSidebarSectionCollapsed(SECTION_ID, value)
-    );
   const [moreOpen, setMoreOpen] = createSignal(false);
   const [search, setSearch] = createSignal('');
   const [details, setDetails] = createSignal<{
@@ -201,8 +182,8 @@ function BookingLinksContent() {
       <CollapsibleSection.Root
         sectionId={SECTION_ID}
         sectionLabel={t('calendar.bookingLinks')}
-        open={open()}
-        onOpenChange={setOpen}
+        open={section.open()}
+        onOpenChange={section.setOpen}
       >
         <CollapsibleSection.Header>
           <CollapsibleSection.Trigger>
@@ -222,11 +203,19 @@ function BookingLinksContent() {
           <ViewSidebar.Nav aria-label={t('calendar.bookingLinks')}>
             <Switch>
               <Match when={source.loading()}>
-                <ListSkeleton.Root label={t('calendar.loadingBookingLinks')}>
-                  <ListSkeleton.Row>
-                    <ListSkeleton.Bar class="h-4 w-32" />
-                  </ListSkeleton.Row>
-                </ListSkeleton.Root>
+                <Skeleton.Root
+                  label={t('calendar.loadingBookingLinks')}
+                  class="flex flex-col gap-(--sidebar-row-gap)"
+                >
+                  <For each={[128, 104]}>
+                    {(width) => (
+                      <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
+                        <Skeleton.Box radius="sm" class="size-3.5" />
+                        <Skeleton.Line width={width} />
+                      </div>
+                    )}
+                  </For>
+                </Skeleton.Root>
               </Match>
               <Match when={source.error()}>
                 <ViewSidebar.Item onClick={source.reload}>

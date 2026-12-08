@@ -166,14 +166,23 @@ export async function refuseOperation(
 /**
  * Holds back the GraphQL requests of an operation whose body `matches`, from
  * now until `release()`, which lets the held ones and every later one through.
+ * `captured` resolves when the first matching request is held.
  */
 export async function holdOperation(
   page: Page,
   operation: string | readonly string[],
   matches: (body: string) => boolean = () => true
-): Promise<{ held: () => number; release: () => Promise<void> }> {
+): Promise<{
+  captured: Promise<void>;
+  held: () => number;
+  release: () => Promise<void>;
+}> {
   const held: Route[] = [];
   let holding = true;
+  let capture!: () => void;
+  const captured = new Promise<void>((resolve) => {
+    capture = resolve;
+  });
   await page.route(GRAPHQL, (route) => {
     const request = route.request();
     if (
@@ -183,8 +192,10 @@ export async function holdOperation(
     )
       return route.fallback();
     held.push(route);
+    capture();
   });
   return {
+    captured,
     held: () => held.length,
     release: async () => {
       holding = false;

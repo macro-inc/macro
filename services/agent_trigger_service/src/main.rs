@@ -6,57 +6,73 @@
 
 mod config;
 
-use agent_session::domain::lineage::SessionLineageRepo;
-use agent_session::outbound::postgres::PgAgentSessionRepo;
-use agent_trigger::domain::context::{DiscussionReader, PeopleDirectory};
-use agent_trigger::domain::fanout::{FanoutGuard, MAX_FANOUT_DEPTH};
-use agent_trigger::domain::processing::process_message_event;
-use agent_trigger::domain::project_assignment::ProjectAssignmentService;
-use agent_trigger::domain::service::AgentTriggerService;
-use agent_trigger::domain::sources::{MessageTriggerEvents, TriggerEvents};
-use agent_trigger::domain::task_assignment::{
-    ProjectTaskAssignmentContext, TaskAssignmentContext, process_task_assignment,
-};
-use agent_trigger::outbound::{
-    BotRepoAgentLookup, ChannelRepoTypeLookup, DssTaskAssignmentContext, JevTriggerJudge,
-    LexicalExplicitReplyExtractor, MessageDiscussionReader, MessageThreadHistory, ParentNameReader,
-    PgPeopleDirectory, VisionImageCaptioner,
-};
+use agent_session_core::lineage::SessionLineageRepo;
+use agent_session_outbound::postgres::PgAgentSessionRepo;
+use agent_trigger_core::processing::process_message_event;
+use agent_trigger_core::project_assignment::ProjectAssignmentService;
+use agent_trigger_core::service::AgentTriggerService;
 use anyhow::Context as _;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
-use channels::outbound::pg_channels_repo::PgChannelsRepo;
+use bots_core::assignee_agents::BotRepoAgentAssignees;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
+use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use config::Config;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use document_storage_service_client::DocumentStorageServiceClient;
-use entity_access::domain::{ports::EntityAccessService, service::EntityAccessServiceImpl};
-use entity_access::outbound::PgAccessRepository;
-use entity_registry::OwnerGrantPolicy;
+use entity_access_outbound::PgAccessRepository;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
-use jev::domain::JevClassifier;
-use jev::outbound::SystemOneJev;
+use jev_classifier_core::JevClassifier;
+use jev_classifier_outbound::SystemOneJev;
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, record_span_error};
 use lexical_client::LexicalClient;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
-use macro_event_broker::{
-    KafkaConsumerAdapter, KafkaEventPublisher, MacroEventBrokerService, MacroEventCollection,
-    MacroEventConsumerService,
+use macro_event_broker_core::{
+    MacroEventBrokerService, MacroEventCollection, MacroEventConsumerService,
 };
-use macro_service_urls::{
-    ConnectionGatewayUrl, DocumentStorageServiceUrl, LexicalServiceUrl, StaticFileServiceUrl,
-};
-use messages::domain::api::MessageCommands;
-use messages::outbound::pg_message_repo::PgMessageRepository;
-use properties::{
-    PermissionServiceImpl, PropertiesPgRepo, PropertiesService, PropertiesServiceImpl,
-};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
+use macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher;
+use messages_core::api::MessageCommands;
+use messages_outbound::pg_message_repo::PgMessageRepository;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
+use service_urls::{
+    ConnectionGatewayUrl, DocumentStorageServiceUrl, LexicalServiceUrl, StaticFileServiceUrl,
+};
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
-use system_properties::{
-    PgSystemPropertiesRepository, SystemPropertiesService, SystemPropertiesServiceImpl,
-};
 use tracing::Instrument as _;
+use {agent_trigger_core::context::DiscussionReader, agent_trigger_core::context::PeopleDirectory};
+use {agent_trigger_core::fanout::FanoutGuard, agent_trigger_core::fanout::MAX_FANOUT_DEPTH};
+use {
+    agent_trigger_core::sources::MessageTriggerEvents, agent_trigger_core::sources::TriggerEvents,
+};
+use {
+    agent_trigger_core::task_assignment::ProjectTaskAssignmentContext,
+    agent_trigger_core::task_assignment::TaskAssignmentContext,
+    agent_trigger_core::task_assignment::process_task_assignment,
+};
+use {
+    agent_trigger_outbound::BotRepoAgentLookup, agent_trigger_outbound::ChannelRepoTypeLookup,
+    agent_trigger_outbound::DssTaskAssignmentContext, agent_trigger_outbound::JevTriggerJudge,
+    agent_trigger_outbound::LexicalExplicitReplyExtractor,
+    agent_trigger_outbound::MessageDiscussionReader, agent_trigger_outbound::MessageThreadHistory,
+    agent_trigger_outbound::ParentNameReader, agent_trigger_outbound::PgPeopleDirectory,
+    agent_trigger_outbound::VisionImageCaptioner,
+};
+use {
+    entity_access_core::ports::EntityAccessService,
+    entity_access_core::service::EntityAccessServiceImpl,
+};
+use {
+    properties_core::PropertiesService, properties_core::PropertiesServiceImpl,
+    properties_outbound::permission_service::PermissionServiceImpl,
+    properties_outbound::properties_pg_repo::PropertiesPgRepo,
+};
+use {
+    system_properties_core::service::SystemPropertiesService,
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 struct AgentTriggerConsumerGroup;
 
@@ -76,13 +92,16 @@ type Trigger = AgentTriggerService<
     LexicalExplicitReplyExtractor,
     Option<JevTriggerJudge<JevClassifier<SystemOneJev>>>,
     MessageThreadHistory<
-        entity_access::domain::service::EntityAccessServiceImpl<
-            entity_access::outbound::PgAccessRepository,
+        entity_access_core::service::EntityAccessServiceImpl<
+            entity_access_outbound::PgAccessRepository,
         >,
         PgPeopleDirectory<PgBotsRepo>,
     >,
 >;
-type Publisher = MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::GlobalSpawner>;
+type Publisher = MacroEventBrokerService<
+    KafkaEventPublisher,
+    macro_event_broker_outbound::spawner::GlobalSpawner,
+>;
 type ChannelTypes = ChannelRepoTypeLookup<PgChannelsRepo>;
 
 type TriggerKafkaAdapter<M> = KafkaConsumerAdapter<AgentTriggerConsumerGroup, M>;
@@ -92,21 +111,21 @@ type TriggerConsumer<M> = MacroEventConsumerService<M, TriggerKafkaAdapter<M>>;
 // notifications are delivered by the harness's full message service.
 struct SilentAssignmentNotifications;
 
-impl messages::domain::delivery::DiscussionNotifier for SilentAssignmentNotifications {
+impl messages_core::delivery::DiscussionNotifier for SilentAssignmentNotifications {
     async fn send(
         &self,
-        _: messages::domain::delivery::DiscussionNotification<'_>,
+        _: messages_core::delivery::DiscussionNotification<'_>,
     ) -> Result<(), rootcause::Report> {
         Ok(())
     }
 }
 
-impl properties::NotificationService for SilentAssignmentNotifications {
+impl properties_core::NotificationService for SilentAssignmentNotifications {
     type Err = anyhow::Error;
 
     async fn send_task_assigned<'a>(
         &self,
-        _: properties::domain::model::TaskAssignedNotification<'a>,
+        _: properties_core::model::TaskAssignedNotification<'a>,
     ) -> Result<(), Self::Err> {
         Ok(())
     }
@@ -143,10 +162,13 @@ async fn run() -> anyhow::Result<()> {
         config.internal_api_key.clone(),
         LexicalServiceUrl::new()?.to_string(),
     );
-    let recorder =
-        ai_usage::pg_recorder_with_enforcement(pool.clone(), config.enable_ai_usage_enforcement);
-    let admission = ai_billing::composition::pg_admission_service(
+    let recorder = ai_usage_outbound::composition::pg_recorder_with_enforcement(
         pool.clone(),
+        config.enable_ai_usage_enforcement,
+    );
+    let admission = ai_billing_outbound::composition::pg_admission_service(
+        pool.clone(),
+        teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         config.enable_ai_usage_enforcement,
         config.ai_pricing(),
     );
@@ -167,21 +189,24 @@ async fn run() -> anyhow::Result<()> {
                     ))),
                 )),
                 None::<SilentAssignmentNotifications>,
-            ),
+            )
+            .with_agent_assignees(Arc::new(BotRepoAgentAssignees::new(
+                PgBotsRepo::new(pool.clone()),
+            ))),
         ),
         SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(pool.clone())),
         EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone())),
-        initiative::domain::lookup::InitiativeLookup::new(
-            initiative::outbound::PgInitiativeRepo::new(pool.clone()),
-        ),
+        project_core::lookup::InitiativeLookup::new(project_outbound::PgInitiativeRepo::new(
+            pool.clone(),
+        )),
     );
-    let message_reader = Arc::new(messages::domain::service::MessageService::new(
+    let message_reader = Arc::new(messages_core::service::MessageService::new(
         PgMessageRepository::new(pool.clone())
-            .with_initiatives(initiative::domain::lookup::InitiativeLookup::new(
-                initiative::outbound::PgInitiativeRepo::new(pool.clone()),
+            .with_initiatives(project_outbound::InitiativeMessageParentReader::new(
+                project_outbound::PgInitiativeRepo::new(pool.clone()),
             ))
-            .with_crm(crm::outbound::lookup::PgCrmParentReader::new(pool.clone())),
-        messages::domain::ports::NoMessageEventPublisher,
+            .with_crm(crm_outbound::lookup::PgCrmParentReader::new(pool.clone())),
+        messages_core::ports::NoMessageEventPublisher,
     ));
     let people = PgPeopleDirectory::new(pool.clone(), PgBotsRepo::new(pool.clone()));
     let discussions = MessageDiscussionReader::new(
@@ -190,16 +215,21 @@ async fn run() -> anyhow::Result<()> {
         ParentNameReader::new(
             PgChannelsRepo::new(pool.clone()),
             documents,
-            initiative::domain::lookup::InitiativeLookup::new(
-                initiative::outbound::PgInitiativeRepo::new(pool.clone()),
+            project_core::lookup::InitiativeLookup::new(project_outbound::PgInitiativeRepo::new(
+                pool.clone(),
+            )),
+            crm_outbound::lookup::PgCrmParentReader::new(pool.clone()),
+            call_outbound::pg_call_repo::PgCallRepo::new(
+                pool.clone(),
+                std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
+                    pool.clone(),
+                )),
             ),
-            crm::outbound::lookup::PgCrmParentReader::new(pool.clone()),
-            call::outbound::pg_call_repo::PgCallRepo::new(pool.clone()),
         ),
         lexical.clone(),
     );
     let images = VisionImageCaptioner::new(
-        static_file::outbound::CdnStaticFileRepo::new(StaticFileServiceUrl::new()?.to_string()),
+        static_file_outbound::CdnStaticFileRepo::new(StaticFileServiceUrl::new()?.to_string()),
         recorder.clone(),
     );
     let classifier = config
@@ -221,8 +251,8 @@ async fn run() -> anyhow::Result<()> {
         classifier.map(|classifier| JevTriggerJudge::new(classifier, images)),
         MessageThreadHistory::new(
             message_reader,
-            entity_access::domain::service::EntityAccessServiceImpl::new(
-                entity_access::outbound::PgAccessRepository::new(pool.clone()),
+            entity_access_core::service::EntityAccessServiceImpl::new(
+                entity_access_outbound::PgAccessRepository::new(pool.clone()),
             ),
             PgPeopleDirectory::new(pool.clone(), PgBotsRepo::new(pool.clone())),
         ),
@@ -231,7 +261,7 @@ async fn run() -> anyhow::Result<()> {
     let channel_types = ChannelRepoTypeLookup::new(PgChannelsRepo::new(pool.clone()));
     let publisher = MacroEventBrokerService::new(
         KafkaEventPublisher::new(config.kafka_brokers.as_ref())?,
-        macro_event_broker::GlobalSpawner,
+        macro_event_broker_outbound::spawner::GlobalSpawner,
     );
     let project_assignments = ProjectAssignmentService::new(
         PropertiesServiceImpl::new(
@@ -244,18 +274,21 @@ async fn run() -> anyhow::Result<()> {
             )),
             None::<SilentAssignmentNotifications>,
         )
+        .with_agent_assignees(Arc::new(BotRepoAgentAssignees::new(PgBotsRepo::new(
+            pool.clone(),
+        ))))
         .with_event_broker(publisher.clone()),
         SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(pool.clone())),
         EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone())),
     );
-    let discussion_delivery = messages::domain::delivery::DiscussionDelivery::new(
-        messages::outbound::pg_discussion_context::PgDiscussionContext(pool.clone()),
-        messages::outbound::entity_access_audience::EntityAccessMessageAudience(
-            entity_access::domain::service::EntityAccessServiceImpl::new(
-                entity_access::outbound::PgAccessRepository::new(pool.clone()),
+    let discussion_delivery = messages_core::delivery::DiscussionDelivery::new(
+        messages_outbound::pg_discussion_context::PgDiscussionContext(pool.clone()),
+        messages_outbound::entity_access_audience::EntityAccessMessageAudience(
+            entity_access_core::service::EntityAccessServiceImpl::new(
+                entity_access_outbound::PgAccessRepository::new(pool.clone()),
             ),
         ),
-        messages::outbound::connection_gateway::ConnectionGatewayMessages(Arc::new(
+        messages_outbound::connection_gateway::ConnectionGatewayMessages(Arc::new(
             ConnectionGatewayClient::new(
                 config.internal_api_key.clone(),
                 ConnectionGatewayUrl::new()?.to_string(),
@@ -264,7 +297,7 @@ async fn run() -> anyhow::Result<()> {
         SilentAssignmentNotifications,
     );
     let fanout = FanoutGuard::new(
-        std::sync::Arc::new(agent_correlation::outbound::PgCorrelationRepository(
+        std::sync::Arc::new(agent_correlation_outbound::PgCorrelationRepository(
             pool.clone(),
         )),
         PgAgentSessionRepo::new(
@@ -273,11 +306,11 @@ async fn run() -> anyhow::Result<()> {
         ),
         MAX_FANOUT_DEPTH,
     );
-    let messages = messages::domain::service::MessageService::new(
+    let messages = messages_core::service::MessageService::new(
         PgMessageRepository::new(pool),
-        messages::domain::effects::MessageEffects::new(
-            messages::outbound::broker::BrokerMessagePublisher::new(publisher.clone()),
-            messages::domain::ports::NoMessageEventPublisher,
+        messages_core::effects::MessageEffects::new(
+            messages_outbound::broker::BrokerMessagePublisher::new(publisher.clone()),
+            messages_core::ports::NoMessageEventPublisher,
             discussion_delivery,
         ),
     );
@@ -352,9 +385,9 @@ async fn consume<Events: TriggerEvents>(
                         continue;
                     }
                 };
-                let span = consumer_span(message.inner(), AgentTriggerConsumerGroup::GROUP_NAME);
+                let span = consumer_span(&**message.inner(), AgentTriggerConsumerGroup::GROUP_NAME);
                 let result = async {
-                    let kafka_message = message.inner();
+                    let kafka_message = &**message.inner();
                     let decoded = match message.decode_payload() {
                         Ok(decoded) => decoded.into_trigger(),
                         Err(error) => {

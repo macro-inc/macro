@@ -5,15 +5,15 @@ use std::sync::{Arc, Mutex};
 use agent_credentials::{AGENT_TEAMMATES_FLAG, FakeAgentCreators};
 use axum::body::{Body, to_bytes};
 use axum::http::{Request as HttpRequest, StatusCode};
-use feature_flags::outbound::fake::FakeFeatureFlags;
-use feature_flags::{FlagSnapshot, FlagValue};
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthorizationServiceImpl, NoBotAuthorizer, NoUserApiKeyAuthorizer,
-};
+use feature_flags_core::fake::FakeFeatureFlags;
+use feature_flags_core::{FlagSnapshot, FlagValue};
+use macro_authorization_core::models::InternalAuthConfig;
+use macro_authorization_core::ports::{NoBotAuthorizer, NoUserApiKeyAuthorizer};
+use macro_authorization_core::service::MacroAuthorizationServiceImpl;
 use macro_user_id::cowlike::CowLike;
-use team_agents::domain::models::TeamAgentManager;
-use team_agents::domain::people::{People, PeopleAnswer, TEAMMATE_PEOPLE_FLAG};
-use team_agents::domain::ports::TeamAgentManagers;
+use team_agents_core::models::TeamAgentManager;
+use team_agents_core::people::{People, PeopleAnswer, TEAMMATE_PEOPLE_FLAG};
+use team_agents_core::ports::TeamAgentManagers;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
 use tower::ServiceExt as _;
 
@@ -421,25 +421,26 @@ impl AgentComputers for Awake {
 #[derive(Clone)]
 struct Sessions;
 
-impl macro_authorization::JwtValidator for Sessions {
+impl macro_authorization_core::ports::JwtValidator for Sessions {
     fn validate_credential(
         &self,
         jwt: &str,
     ) -> Result<
-        macro_authorization::ValidatedCredential,
-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
+        macro_authorization_core::models::ValidatedCredential,
+        rootcause::Report<macro_authorization_core::models::MacroAuthorizationError>,
     > {
         if jwt != "owner" {
             return Err(rootcause::Report::new(
-                macro_authorization::MacroAuthorizationError::InvalidCredentials,
+                macro_authorization_core::models::MacroAuthorizationError::InvalidCredentials,
             ));
         }
-        Ok(macro_authorization::ValidatedCredential {
-            origin: macro_authorization::CredentialOrigin::Session,
-            identity: macro_authorization::ValidatedIdentity {
+        Ok(macro_authorization_core::models::ValidatedCredential {
+            origin: macro_authorization_core::models::CredentialOrigin::Session,
+            identity: macro_authorization_core::models::ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: OWNER.to_owned(),
                 fusion_user_id: "fusion".to_owned(),
                 permissions: None,

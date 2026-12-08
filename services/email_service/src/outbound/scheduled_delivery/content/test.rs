@@ -1,16 +1,16 @@
 use super::*;
-use email::domain::scheduled_delivery::state::claim_delivery;
-use email::domain::{
-    models::{
-        ContactInfo as DomainContact, CreateDraftInput, RecipientType, ResolvedDraftInput,
-        UpsertedContacts, UpsertedRecipient,
-    },
-    send_attempt::{EmailSendRepo, PreparedSend, SendAttemptId, SendSnapshot},
-};
-use email::outbound::EmailPgRepo;
+use email_core::scheduled_delivery::state::claim_delivery;
+use email_outbound::EmailPgRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
+use {
+    email_core::models::ContactInfo as DomainContact, email_core::models::CreateDraftInput,
+    email_core::models::RecipientType, email_core::models::ResolvedDraftInput,
+    email_core::models::UpsertedContacts, email_core::models::UpsertedRecipient,
+    email_core::send_attempt::EmailSendRepo, email_core::send_attempt::PreparedSend,
+    email_core::send_attempt::SendAttemptId, email_core::send_attempt::SendSnapshot,
+};
 
 fn link() -> Uuid {
     Uuid::parse_str("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa").unwrap()
@@ -63,6 +63,7 @@ async fn admit(pool: &PgPool) -> anyhow::Result<SendAttemptId> {
             body_text: Some("Approved body".into()),
             body_html: None,
             body_macro: None,
+            body_markdown: None,
             headers_json: None,
             send_time: None,
             include_signature: None,
@@ -77,7 +78,10 @@ async fn admit(pool: &PgPool) -> anyhow::Result<SendAttemptId> {
         restore_body_macro: None,
     };
     let attempt = SendAttemptId(macro_uuid::generate_uuid_v7());
-    EmailPgRepo::new(pool.clone())
+    let source_ids = std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+        pool.clone(),
+    ));
+    EmailPgRepo::new(pool.clone(), source_ids)
         .admit_send(
             &MacroUserIdStr::parse_from_str("macro|user1@test.com").unwrap(),
             link(),
@@ -111,7 +115,7 @@ async fn admit(pool: &PgPool) -> anyhow::Result<SendAttemptId> {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../crates/email/fixtures",
+        path = "../../../../../../crates/email/email/fixtures",
         scripts("email_draft")
     )
 )]
@@ -130,9 +134,14 @@ async fn provider_sync_cannot_replace_approved_body_envelope_or_sender(
     )
     .execute(&pool)
     .await?;
-    let claim = claim_delivery(&pool, link(), message(), 300)
-        .await?
-        .unwrap();
+    let claim = claim_delivery(
+        &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        link(),
+        message(),
+        300,
+    )
+    .await?
+    .unwrap();
     let (prepared, sender) = load_delivery_content(&pool, &claim).await?;
     assert_eq!(prepared.subject, "Approved subject");
     assert_eq!(
@@ -164,7 +173,7 @@ async fn provider_sync_cannot_replace_approved_body_envelope_or_sender(
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../crates/email/fixtures",
+        path = "../../../../../../crates/email/email/fixtures",
         scripts("email_draft")
     )
 )]
@@ -178,13 +187,18 @@ async fn older_graphql_attempt_without_prepared_content_requires_review(
     )
     .execute(&pool)
     .await?;
-    let claim = claim_delivery(&pool, link(), message(), 300)
-        .await?
-        .unwrap();
+    let claim = claim_delivery(
+        &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        link(),
+        message(),
+        300,
+    )
+    .await?
+    .unwrap();
     let error = load_delivery_content(&pool, &claim).await.unwrap_err();
     assert!(matches!(
         super::super::classify_preparation_error(error),
-        email::domain::scheduled_delivery::PreparationError::Failed(_)
+        email_core::scheduled_delivery::PreparationError::Failed(_)
     ));
     Ok(())
 }
@@ -192,14 +206,21 @@ async fn older_graphql_attempt_without_prepared_content_requires_review(
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../crates/email_db_client/fixtures",
+        path = "../../../../../../crates/email/email_db_client/fixtures",
         scripts("get_process_scheduled_messages")
     )
 )]
 async fn legacy_rest_delivery_still_loads_current_message(pool: PgPool) -> anyhow::Result<()> {
     let link = Uuid::parse_str("00000000-0000-0000-0000-000000000e01").unwrap();
     let message = Uuid::parse_str("00000000-0000-0000-0000-00000000e501").unwrap();
-    let claim = claim_delivery(&pool, link, message, 300).await?.unwrap();
+    let claim = claim_delivery(
+        &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        link,
+        message,
+        300,
+    )
+    .await?
+    .unwrap();
     assert!(claim.approved_snapshot.is_none());
     let (prepared, sender) = load_delivery_content(&pool, &claim).await?;
     assert_eq!(

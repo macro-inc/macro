@@ -1,11 +1,11 @@
 //! Read the caller's scheduled seat change without running usage settlement.
 
-use ai_billing::domain::{EntitlementSource, PlanTier, SubscriptionScope};
 use billing::BillingInterval;
 use chrono::{DateTime, Utc};
-use hosted_runtimes::domain::rollout::ComputerRollout;
+use hosted_runtimes_core::rollout::ComputerRollout;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use teams::domain::model::ScheduledSeatPlan;
+use teams_core::model::ScheduledSeatPlan;
+use {ai_billing_core::EntitlementSource, ai_billing_core::SubscriptionScope};
 
 use super::subscription_plan::PlanChangeError;
 
@@ -129,7 +129,7 @@ impl<E: EntitlementSource, G: SubscriptionStatusGateway> SubscriptionStatusServi
         // An applied phase or already-Pro seat is not a future downgrade, even
         // while entitlement webhooks or schedule acknowledgements are catching up.
         let scheduled_change = facts.scheduled_change.filter(|change| {
-            PlanTier::from(change.plan) < entitlement.tier
+            teams_outbound::billing_seats::plan_tier(change.plan) < entitlement.tier
                 && change.effective_at >= facts.period_end
         });
         Ok(SubscriptionStatus {

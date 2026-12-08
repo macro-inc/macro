@@ -22,7 +22,7 @@ export const workLogStream = 'work-log';
 
 /**
  * The entity types a row may link, as Macro names them (`EntityType` in
- * `crates/model-entity`, snake_case): the ones a teammate makes or changes.
+ * `crates/types/models/entity_kind`, snake_case): the ones a teammate makes or changes.
  */
 export type EntityType =
   | 'document'
@@ -32,7 +32,7 @@ export type EntityType =
   | 'project'
   | 'call';
 
-/** An entity a row touched (`EntityLink` in `crates/teammate_work_log`). */
+/** An entity a row touched (`EntityLink` in `crates/ai/teammates/teammate_work_log`). */
 export type Entity = {
   readonly entityType: EntityType;
   readonly entityId: string;
@@ -40,11 +40,11 @@ export type Entity = {
 
 /**
  * The most JSON bytes a row's detail may take (`MAX_DETAIL_BYTES` in
- * `crates/teammate_work_log`); the harness refuses more.
+ * `crates/ai/teammates/teammate_work_log`); the harness refuses more.
  */
 export const maxDetailBytes = 2048;
 
-/** A landing's tests (`TestsRun` in `crates/teammate_work_log`). */
+/** A landing's tests (`TestsRun` in `crates/ai/teammates/teammate_work_log`). */
 export type TestsRun = {
   readonly sha: string;
   readonly outcome: 'passed' | 'failed' | 'untested';

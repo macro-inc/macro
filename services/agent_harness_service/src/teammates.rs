@@ -1,5 +1,5 @@
-//! Agent teammates' wakes (`crates/teammate_billing`) and their work log
-//! (`crates/teammate_work_log`): the gateway's wake stamps, the runtime's
+//! Agent teammates' wakes (`crates/billing/teammate_billing`) and their work log
+//! (`crates/ai/teammates/teammate_work_log`): the gateway's wake stamps, the runtime's
 //! `/brain/teammate/*` calls, the people's read of the log, and the worker
 //! that turns take-overs into log rows.
 //!
@@ -48,8 +48,8 @@ use crate::anthropic_gateway::brain::{
 };
 
 /// The entity access the work log checks links and teams with.
-pub(crate) type Access = entity_access::domain::service::EntityAccessServiceImpl<
-    entity_access::outbound::PgAccessRepository,
+pub(crate) type Access = entity_access_core::service::EntityAccessServiceImpl<
+    entity_access_outbound::PgAccessRepository,
 >;
 
 /// What the `/brain/teammate/*` routes share.

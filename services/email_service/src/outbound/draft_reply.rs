@@ -1,11 +1,12 @@
 //! Draft reply's adapters: the agent harness writes the reply text, and
 //! `enable-email-draft-reply` decides who has the feature.
 use crate::config::Environment;
-use email::domain::draft_reply::{
+use email_core::draft_reply::{
     DraftReplyRollout, ReplyRequest, ReplyWriteError, ReplyWriter, WrittenReply,
 };
-use feature_flags::{FeatureFlags, outbound::posthog::PostHogFeatureFlags};
-use macro_authorization::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
+use feature_flags_core::FeatureFlags;
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
+use macro_authorization_inbound::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::{Client, StatusCode, Url, header::HeaderValue};
 use std::time::Duration;
@@ -19,7 +20,7 @@ pub const DRAFT_REPLY_FLAG: &str = "enable-email-draft-reply";
 /// The harness's internal reply route, under its service URL.
 const ROUTE: &str = "email_reply/draft";
 /// One completion over a thread; past this the person sees a timeout. The
-/// writer stops a write at 25 s (`email_reply_writer::MODEL_DEADLINE`), so
+/// writer stops a write at 25 s (`email_reply_writer_core::MODEL_DEADLINE`), so
 /// it answers first and nothing is written after this gives up.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
@@ -29,9 +30,11 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 struct WriteReplyBody<'a> {
     thread_id: uuid::Uuid,
     subject: Option<&'a str>,
-    messages: &'a [email::domain::draft_reply::ReplyContextMessage],
+    messages: &'a [email_core::draft_reply::ReplyContextMessage],
     model: Option<&'a str>,
-    trigger: email::domain::draft_reply::DraftReplyTrigger,
+    trigger: email_core::draft_reply::DraftReplyTrigger,
+    #[serde(flatten)]
+    input: &'a email_core::draft_reply::DraftReplyInput,
 }
 
 #[derive(serde::Deserialize)]
@@ -82,6 +85,7 @@ impl ReplyWriter for HarnessReplyWriter {
             messages: &request.messages,
             model: request.model.as_ref().map(|model| model.as_str()),
             trigger: request.trigger,
+            input: &request.input,
         };
         let mut headers = reqwest::header::HeaderMap::new();
         macro_tower_layers::inject_trace_headers(&mut headers);

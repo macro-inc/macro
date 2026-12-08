@@ -1,0 +1,20 @@
+[package]
+edition = "2024"
+name = "agent_approvals_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+agent_approval_events = { workspace = true, features = ["schema"] }
+agent_approvals_core = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+macro_event_broker_core = { workspace = true }
+macro_user_id = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }

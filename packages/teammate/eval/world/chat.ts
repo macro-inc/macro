@@ -15,6 +15,7 @@ import type {
   Line,
   Posted,
 } from '../../behavior/capabilities/chat/macro.ts';
+import { type Body, textOf } from '../../behavior/capabilities/chat/macro.ts';
 import { AlreadyAnswered } from '../../behavior/capabilities/chat/receipts.ts';
 import { parseUserId } from '../../behavior/context/user-id.ts';
 import { mirror } from './mirror.ts';
@@ -84,10 +85,12 @@ export const postMessage = async (
     screenshots,
   }: {
     readonly channelId: string;
-    readonly text: string;
+    readonly text: Body;
     readonly screenshots?: Screenshots;
+    /** Taken and ignored: the eval world has no one outside the team. */
+    readonly approval?: string;
   }
-): Promise<Posted> => posted(context, channelId, text, shown(screenshots));
+): Promise<Posted> => posted(context, channelId, textOf(text), shown(screenshots));
 
 /**
  * Reply in the thread of a Macro message.
@@ -104,11 +107,11 @@ export const replyInThread = async (
   }: {
     readonly channelId: string;
     readonly root: string;
-    readonly text: string;
+    readonly text: Body;
     readonly screenshots?: Screenshots;
   }
 ): Promise<Posted> =>
-  posted(context, channelId, text, { root, ...shown(screenshots) });
+  posted(context, channelId, textOf(text), { root, ...shown(screenshots) });
 
 /** React to a message with an emoji, e.g. `👍`; `remove` takes it back. */
 export const react = async (
@@ -141,9 +144,9 @@ export const dmOwner = async (
   {
     text,
     screenshots,
-  }: { readonly text: string; readonly screenshots?: Screenshots }
+  }: { readonly text: Body; readonly screenshots?: Screenshots }
 ): Promise<Posted> =>
-  posted(context, dmChannel(context.world.seed.owner), text, {
+  posted(context, dmChannel(context.world.seed.owner), textOf(text), {
     to: context.world.seed.owner,
     ...shown(screenshots),
   });
@@ -161,12 +164,14 @@ export const dmPerson = async (
     screenshots,
   }: {
     readonly userId: string;
-    readonly text: string;
+    readonly text: Body;
     readonly screenshots?: Screenshots;
+    /** Taken and ignored: the eval world has no one outside the team. */
+    readonly approval?: string;
   }
 ): Promise<Posted> => {
   const to = parseUserId(userId, 'userId');
-  return posted(context, dmChannel(to), text, {
+  return posted(context, dmChannel(to), textOf(text), {
     to,
     ...shown(screenshots),
   });
@@ -205,11 +210,17 @@ const noImages: Shrink = async () => {
   throw new Error('the eval world has no images');
 };
 
-/** One of a message's `attachments`: an email thread from the fixture; anything else isn't viewable here. */
+/**
+ * One of a message's `attachments`: an email thread from the fixture, or
+ * what the fixture says another attachment comes to when fetched; anything
+ * else isn't viewable here.
+ */
 export const viewAttachment = async (
   { world }: WorldContext,
   { type, id }: { readonly type: string; readonly id: string }
 ): Promise<Viewed> => {
+  const seeded = world.seed.attachments?.[id];
+  if (seeded !== undefined) return (await viewed(seeded, noImages)).viewed;
   if (type !== 'email_thread')
     return (await viewed({ kind: 'unsupported', type }, noImages)).viewed;
   const thread = world.seed.email[id];

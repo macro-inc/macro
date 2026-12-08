@@ -1,7 +1,7 @@
 use super::{attach_error, plan_approvable, refused, start_error};
-use agent_code_mode::domain::CodeModeError;
-use import::domain::models::{ImportSource, RunErrorKind};
-use import::domain::ports::{ImportError, UnreviewableRun};
+use agent_code_mode_core::CodeModeError;
+use {import_core::models::ImportSource, import_core::models::RunErrorKind};
+use {import_core::ports::ImportError, import_core::ports::UnreviewableRun};
 
 #[test]
 fn a_review_on_a_failed_plan_is_refused_with_its_kind_not_the_raw_error() {
@@ -110,7 +110,7 @@ fn an_approval_refused_by_the_rollout_is_approvable_again() {
 
 #[test]
 fn only_a_ready_plan_the_review_holds_can_be_approved() {
-    use import::domain::models::{NotionImportReport, RunStatus};
+    use {import_core::models::NotionImportReport, import_core::models::RunStatus};
 
     let review = uuid::Uuid::now_v7();
     let report = |status, review_id| NotionImportReport {
@@ -139,4 +139,38 @@ fn only_a_ready_plan_the_review_holds_can_be_approved() {
         review
     ));
     assert!(!plan_approvable(&NotionImportReport::default(), review));
+}
+
+/// Reviews persist their drafts and outcomes in their own types and hand them
+/// to the SendEmail and CreateCalendarEvent tools as JSON, so both sides must
+/// keep one wire shape.
+#[test]
+fn review_drafts_and_outcomes_share_the_tools_wire_shape() {
+    use {
+        agent_code_mode_core::reviews::CalendarDraft,
+        agent_code_mode_core::reviews::CalendarResult, agent_code_mode_core::reviews::EmailDraft,
+        agent_code_mode_core::reviews::EmailResult,
+    };
+    use {
+        calendar_events_inbound::toolset::CreateCalendarEvent,
+        calendar_events_inbound::toolset::ToolCalendarEvent,
+    };
+    use {email_inbound::toolset::SendEmail, email_inbound::toolset::SendEmailResponse};
+
+    assert_eq!(
+        schemars::schema_for!(EmailDraft),
+        schemars::schema_for!(SendEmail)
+    );
+    assert_eq!(
+        schemars::schema_for!(EmailResult),
+        schemars::schema_for!(SendEmailResponse)
+    );
+    assert_eq!(
+        schemars::schema_for!(CalendarDraft),
+        schemars::schema_for!(CreateCalendarEvent)
+    );
+    assert_eq!(
+        schemars::schema_for!(CalendarResult),
+        schemars::schema_for!(ToolCalendarEvent)
+    );
 }

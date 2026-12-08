@@ -1784,6 +1784,7 @@ export const SearchToolResponse = z.object({
                 name: z.union([z.string(), z.null()]).optional(),
                 nameHighlighted: z.union([z.string(), z.null()]).optional(),
                 description: z.union([z.string(), z.null()]).optional(),
+                iconUrl: z.union([z.string(), z.null()]).optional(),
                 hidden: z.boolean(),
                 createdAt: z.string().datetime({ offset: true }),
                 updatedAt: z.string().datetime({ offset: true }),
@@ -5315,12 +5316,15 @@ export const CreateInitiative = z.object({
   description: z.union([z.string(), z.null()]).optional(),
   memberIds: z.union([z.array(z.string()), z.null()]).optional(),
   shareWithTeam: z.union([z.boolean(), z.null()]).optional(),
+  parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
 });
 
 export const ProjectDetails = z.object({
   initiativeId: z.string().uuid(),
   name: z.string(),
   ownerId: z.string(),
+  folderId: z.union([z.string().uuid(), z.null()]).optional(),
+  parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
   memberIds: z.array(z.string()),
   taskIds: z.array(z.string()),
   taskCount: z.number().int().gte(0),
@@ -5429,6 +5433,41 @@ export const CreatePipelineResponse = z.object({
         required: z.boolean(),
         readOnly: z.boolean(),
         currencyField: z.union([z.string(), z.null()]).optional(),
+      })
+    ),
+    views: z.array(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string(),
+        sort: z.array(
+          z
+            .object({
+              field: z.string(),
+              direction: z.any().superRefine((x, ctx) => {
+                const schemas = [
+                  z.literal('ascending'),
+                  z.literal('descending'),
+                ];
+                const errors = schemas.reduce<z.ZodError[]>(
+                  (errors, schema) =>
+                    ((result) =>
+                      result.error ? [...errors, result.error] : errors)(
+                      schema.safeParse(x)
+                    ),
+                  []
+                );
+                if (schemas.length - errors.length !== 1) {
+                  ctx.addIssue({
+                    path: ctx.path,
+                    code: 'invalid_union',
+                    unionErrors: errors,
+                    message: 'Invalid input: Should pass single schema',
+                  });
+                }
+              }),
+            })
+            .strict()
+        ),
       })
     ),
     version: z.number().int(),
@@ -8041,6 +8080,45 @@ export const EditPipeline = z.object({
   removeOptions: z
     .array(z.object({ field: z.string(), label: z.string() }))
     .optional(),
+  viewSort: z
+    .union([
+      z
+        .object({
+          viewId: z.union([z.string().uuid(), z.null()]).optional(),
+          sort: z.array(
+            z
+              .object({
+                field: z.string(),
+                direction: z.any().superRefine((x, ctx) => {
+                  const schemas = [
+                    z.literal('ascending'),
+                    z.literal('descending'),
+                  ];
+                  const errors = schemas.reduce<z.ZodError[]>(
+                    (errors, schema) =>
+                      ((result) =>
+                        result.error ? [...errors, result.error] : errors)(
+                        schema.safeParse(x)
+                      ),
+                    []
+                  );
+                  if (schemas.length - errors.length !== 1) {
+                    ctx.addIssue({
+                      path: ctx.path,
+                      code: 'invalid_union',
+                      unionErrors: errors,
+                      message: 'Invalid input: Should pass single schema',
+                    });
+                  }
+                }),
+              })
+              .strict()
+          ),
+        })
+        .strict(),
+      z.null(),
+    ])
+    .optional(),
 });
 
 export const EditPipelineResponse = z.object({
@@ -8112,6 +8190,41 @@ export const EditPipelineResponse = z.object({
         required: z.boolean(),
         readOnly: z.boolean(),
         currencyField: z.union([z.string(), z.null()]).optional(),
+      })
+    ),
+    views: z.array(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string(),
+        sort: z.array(
+          z
+            .object({
+              field: z.string(),
+              direction: z.any().superRefine((x, ctx) => {
+                const schemas = [
+                  z.literal('ascending'),
+                  z.literal('descending'),
+                ];
+                const errors = schemas.reduce<z.ZodError[]>(
+                  (errors, schema) =>
+                    ((result) =>
+                      result.error ? [...errors, result.error] : errors)(
+                      schema.safeParse(x)
+                    ),
+                  []
+                );
+                if (schemas.length - errors.length !== 1) {
+                  ctx.addIssue({
+                    path: ctx.path,
+                    code: 'invalid_union',
+                    unionErrors: errors,
+                    message: 'Invalid input: Should pass single schema',
+                  });
+                }
+              }),
+            })
+            .strict()
+        ),
       })
     ),
     version: z.number().int(),
@@ -8579,6 +8692,21 @@ export const EditPresentation = z.object({
                           .object({
                             name: z.string(),
                             values: z.array(z.union([z.number(), z.null()])),
+                            x: z
+                              .union([
+                                z.array(z.union([z.number(), z.null()])),
+                                z.null(),
+                              ])
+                              .optional(),
+                            sizes: z
+                              .union([
+                                z.array(z.union([z.number(), z.null()])),
+                                z.null(),
+                              ])
+                              .optional(),
+                            plot: z
+                              .union([z.number().int().gte(0), z.null()])
+                              .optional(),
                           })
                           .strict()
                       ),
@@ -8996,6 +9124,21 @@ export const EditPresentation = z.object({
                   .object({
                     name: z.string(),
                     values: z.array(z.union([z.number(), z.null()])),
+                    x: z
+                      .union([
+                        z.array(z.union([z.number(), z.null()])),
+                        z.null(),
+                      ])
+                      .optional(),
+                    sizes: z
+                      .union([
+                        z.array(z.union([z.number(), z.null()])),
+                        z.null(),
+                      ])
+                      .optional(),
+                    plot: z
+                      .union([z.number().int().gte(0), z.null()])
+                      .optional(),
                   })
                   .strict()
               ),
@@ -9006,9 +9149,126 @@ export const EditPresentation = z.object({
             .object({
               slide: z.number().int().gte(0),
               shape: z.number().int().gte(0),
+              cells: z.array(
+                z
+                  .object({
+                    cell: z.string(),
+                    value: z.any().superRefine((x, ctx) => {
+                      const schemas = [
+                        z.object({ type: z.literal('empty') }),
+                        z.object({
+                          value: z.number(),
+                          type: z.literal('number'),
+                        }),
+                        z.object({ text: z.string(), type: z.literal('text') }),
+                        z.object({
+                          formula: z.string(),
+                          result: z.any().superRefine((x, ctx) => {
+                            const schemas = [
+                              z.object({ type: z.literal('empty') }),
+                              z.object({
+                                value: z.number(),
+                                type: z.literal('number'),
+                              }),
+                              z.object({
+                                text: z.string(),
+                                type: z.literal('text'),
+                              }),
+                              z.object({
+                                value: z.boolean(),
+                                type: z.literal('bool'),
+                              }),
+                              z.object({
+                                code: z.string(),
+                                type: z.literal('error'),
+                              }),
+                            ];
+                            const errors = schemas.reduce<z.ZodError[]>(
+                              (errors, schema) =>
+                                ((result) =>
+                                  result.error
+                                    ? [...errors, result.error]
+                                    : errors)(schema.safeParse(x)),
+                              []
+                            );
+                            if (schemas.length - errors.length !== 1) {
+                              ctx.addIssue({
+                                path: ctx.path,
+                                code: 'invalid_union',
+                                unionErrors: errors,
+                                message:
+                                  'Invalid input: Should pass single schema',
+                              });
+                            }
+                          }),
+                          type: z.literal('formula'),
+                        }),
+                      ];
+                      const errors = schemas.reduce<z.ZodError[]>(
+                        (errors, schema) =>
+                          ((result) =>
+                            result.error ? [...errors, result.error] : errors)(
+                            schema.safeParse(x)
+                          ),
+                        []
+                      );
+                      if (schemas.length - errors.length !== 1) {
+                        ctx.addIssue({
+                          path: ctx.path,
+                          code: 'invalid_union',
+                          unionErrors: errors,
+                          message: 'Invalid input: Should pass single schema',
+                        });
+                      }
+                    }),
+                  })
+                  .strict()
+              ),
+              ranges: z
+                .union([
+                  z
+                    .object({
+                      categories: z.union([z.string(), z.null()]).optional(),
+                      series: z.array(
+                        z
+                          .object({
+                            name: z.union([z.string(), z.null()]).optional(),
+                            values: z.string(),
+                            x: z.union([z.string(), z.null()]).optional(),
+                            sizes: z.union([z.string(), z.null()]).optional(),
+                            series: z
+                              .union([z.number().int().gte(0), z.null()])
+                              .optional(),
+                          })
+                          .strict()
+                      ),
+                    })
+                    .strict(),
+                  z.null(),
+                ])
+                .optional(),
+              op: z.literal('setChartCells'),
+            })
+            .strict(),
+          z
+            .object({
+              slide: z.number().int().gte(0),
+              shape: z.number().int().gte(0),
               kind: z.string(),
               grouping: z.union([z.string(), z.null()]).optional(),
+              style: z.union([z.string(), z.null()]).optional(),
               op: z.literal('setChartType'),
+            })
+            .strict(),
+          z
+            .object({
+              slide: z.number().int().gte(0),
+              shape: z.number().int().gte(0),
+              series: z.number().int().gte(0),
+              kind: z.string(),
+              grouping: z.union([z.string(), z.null()]).optional(),
+              secondaryAxis: z.union([z.boolean(), z.null()]).optional(),
+              op: z.literal('setSeriesChartType'),
             })
             .strict(),
           z
@@ -10133,7 +10393,7 @@ export const EditPresentation = z.object({
     .optional(),
 });
 
-export const PresentationEditOutcome = z.object({
+export const EditPresentationResponse = z.object({
   documentId: z.string(),
   created: z.array(
     z.object({
@@ -10144,6 +10404,23 @@ export const PresentationEditOutcome = z.object({
   ),
   structureChanged: z.boolean(),
   changedSlides: z.string(),
+  preview: z
+    .union([
+      z.object({
+        slideCount: z.number().int().gte(0),
+        images: z.array(
+          z.object({
+            fileId: z.string(),
+            slides: z.array(z.number().int().gte(0)),
+            width: z.number().int().gte(0),
+            height: z.number().int().gte(0),
+          })
+        ),
+        omitted: z.array(z.number().int().gte(0)),
+      }),
+      z.null(),
+    ])
+    .optional(),
 });
 
 export const EditSpreadsheet = z.object({
@@ -11034,6 +11311,7 @@ export const GetCompanyResponse = z.object({
       email: z.union([z.string(), z.null()]).optional(),
       name: z.union([z.string(), z.null()]).optional(),
       linkedinUrl: z.union([z.string(), z.null()]).optional(),
+      phones: z.array(z.string()).optional(),
       lastInteraction: z.string().datetime({ offset: true }),
     })
   ),
@@ -11286,6 +11564,7 @@ export const ImportCompaniesCsvResponse = z.object({
         invalidCount: z.number().int().gte(0),
         invalid: z.array(z.object({ key: z.string(), reason: z.string() })),
         skippedRows: z.number().int().gte(0),
+        invalidCells: z.number().int().gte(0).optional(),
         filledFields: z.array(z.string()),
         ignoredColumns: z.array(z.string()),
         addedOptions: z.array(
@@ -14878,6 +15157,7 @@ export const ImportPipelineCsvResponse = z.object({
   invalidCount: z.number().int().gte(0),
   invalid: z.array(z.object({ key: z.string(), reason: z.string() })),
   skippedRows: z.number().int().gte(0),
+  invalidCells: z.number().int().gte(0).optional(),
   filledFields: z.array(z.string()),
   ignoredColumns: z.array(z.string()),
   addedOptions: z.array(
@@ -16546,6 +16826,41 @@ export const ListPipelinesResponse = z.object({
           required: z.boolean(),
           readOnly: z.boolean(),
           currencyField: z.union([z.string(), z.null()]).optional(),
+        })
+      ),
+      views: z.array(
+        z.object({
+          id: z.string().uuid(),
+          name: z.string(),
+          sort: z.array(
+            z
+              .object({
+                field: z.string(),
+                direction: z.any().superRefine((x, ctx) => {
+                  const schemas = [
+                    z.literal('ascending'),
+                    z.literal('descending'),
+                  ];
+                  const errors = schemas.reduce<z.ZodError[]>(
+                    (errors, schema) =>
+                      ((result) =>
+                        result.error ? [...errors, result.error] : errors)(
+                        schema.safeParse(x)
+                      ),
+                    []
+                  );
+                  if (schemas.length - errors.length !== 1) {
+                    ctx.addIssue({
+                      path: ctx.path,
+                      code: 'invalid_union',
+                      unionErrors: errors,
+                      message: 'Invalid input: Should pass single schema',
+                    });
+                  }
+                }),
+              })
+              .strict()
+          ),
         })
       ),
       version: z.number().int(),
@@ -21224,6 +21539,8 @@ export const ProjectReadResult = z.object({
     initiativeId: z.string().uuid(),
     name: z.string(),
     ownerId: z.string(),
+    folderId: z.union([z.string().uuid(), z.null()]).optional(),
+    parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
     memberIds: z.array(z.string()),
     taskIds: z.array(z.string()),
     taskCount: z.number().int().gte(0),
@@ -21893,6 +22210,25 @@ export const CanvasRender = z.object({
   modelMedia: z.array(
     z.object({ type: z.string(), mediaType: z.string(), data: z.string() })
   ),
+});
+
+export const RenderPresentation = z.object({
+  documentId: z.string(),
+  slides: z.union([z.array(z.number().int().gte(0)), z.null()]).optional(),
+});
+
+export const RenderPresentationResponse = z.object({
+  documentId: z.string(),
+  slideCount: z.number().int().gte(0),
+  images: z.array(
+    z.object({
+      fileId: z.string(),
+      slides: z.array(z.number().int().gte(0)),
+      width: z.number().int().gte(0),
+      height: z.number().int().gte(0),
+    })
+  ),
+  omitted: z.array(z.number().int().gte(0)),
 });
 
 export const ResolveComment = z.object({
@@ -22676,6 +23012,8 @@ export const SetEntityProperty = z.object({
       z.null(),
     ])
     .optional(),
+  add_entity_ids: z.union([z.array(z.string().uuid()), z.null()]).optional(),
+  remove_entity_ids: z.union([z.array(z.string().uuid()), z.null()]).optional(),
   link_url: z.union([z.string(), z.null()]).optional(),
   link_urls: z.union([z.array(z.string()), z.null()]).optional(),
 });
@@ -23396,6 +23734,8 @@ export const UpdateInitiative = z.object({
   initiativeId: z.string().uuid(),
   name: z.union([z.string(), z.null()]).optional(),
   memberIds: z.union([z.array(z.string()), z.null()]).optional(),
+  parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
+  moveToRoot: z.union([z.boolean(), z.null()]).optional(),
 });
 
 export const UpdateInitiativeSharing = z.object({

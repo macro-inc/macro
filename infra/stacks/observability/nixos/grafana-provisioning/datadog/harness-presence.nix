@@ -18,7 +18,7 @@ let
     window = 900;
     comparator = ">";
     critical = 5;
-    translation = "Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/harnesses' router, and in Datadog's last week).${
+    translation = "Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/ai/cloud_agents/harnesses' router, and in Datadog's last week).${
       if environment == "prod" then
         " Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data."
       else

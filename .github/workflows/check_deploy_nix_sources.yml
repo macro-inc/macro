@@ -28,6 +28,10 @@ jobs:
         uses: ./.github/actions/setup-nix
       - name: Check vendored patches in the deploy sources
         run: nix build --no-link -L .#checks.x86_64-linux.pruned-deploy-src-vendored-patches
+      - name: Check the starter agent in the deploy sources
+        run: nix build --no-link -L .#checks.x86_64-linux.pruned-deploy-src-starter-agent
+      - name: Check family-root files in the deploy sources
+        run: nix build --no-link -L .#checks.x86_64-linux.pruned-deploy-src-family-roots
       - name: Teardown Nix
         if: always()
         uses: ./.github/actions/teardown-nix

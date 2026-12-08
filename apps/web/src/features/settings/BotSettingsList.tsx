@@ -1,12 +1,13 @@
 import { BotAvatar } from '@channel/Bots/BotAvatar';
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import BotIcon from '@icon/system/regular/robot.svg';
 import { useBotChannelsQuery } from '@queries/bots/bots';
 import type { Bot } from '@service-storage/generated/schemas/bot';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Show } from 'solid-js';
+import { SettingsRowsSkeleton } from './components/settings-skeletons';
 import { SettingsCard, SettingsPage, SettingsSection } from './primitives';
 
 function BotSettingsRow(props: { bot: Bot; onOpen: (botId: string) => void }) {
@@ -16,13 +17,25 @@ function BotSettingsRow(props: { bot: Bot; onOpen: (botId: string) => void }) {
     props.bot.owner?.type === 'team' ? 'Team' : 'Personal';
 
   const channelSummary = () => {
-    if (channelsQuery.isLoading) return 'Loading channels…';
     if (channels().length === 0) return 'Not in any channels yet';
     if (channels().length === 1) {
       return `In ${channels()[0]?.name ?? '1 channel'}`;
     }
     return `In ${channels().length} channels`;
   };
+
+  const summary = () => (
+    <Show
+      when={!channelsQuery.isLoading}
+      fallback={
+        <Skeleton.Root label="Loading channels" class="inline-flex">
+          <Skeleton.Line size="xs" width={96} />
+        </Skeleton.Root>
+      }
+    >
+      {channelSummary()}
+    </Show>
+  );
 
   return (
     <button
@@ -44,12 +57,10 @@ function BotSettingsRow(props: { bot: Bot; onOpen: (botId: string) => void }) {
           </span>
         </div>
         <div class="mt-0.5 truncate text-xs text-ink-muted">
-          {props.bot.description || channelSummary()}
+          {props.bot.description || summary()}
         </div>
         <Show when={props.bot.description}>
-          <div class="mt-1 text-xs text-ink-extra-muted">
-            {channelSummary()}
-          </div>
+          <div class="mt-1 text-xs text-ink-extra-muted">{summary()}</div>
         </Show>
       </div>
       <CaretRightIcon class="size-4 shrink-0 text-ink-extra-muted" />
@@ -82,9 +93,7 @@ export function BotSettingsList(props: {
           <Show
             when={!props.loading}
             fallback={
-              <div class="flex min-h-36 items-center justify-center">
-                <LoadingSpinner class="size-10 p-2" />
-              </div>
+              <SettingsRowsSkeleton label="Loading bots" leading="avatar" />
             }
           >
             <Show

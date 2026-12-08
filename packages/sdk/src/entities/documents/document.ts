@@ -34,6 +34,7 @@ import { Canvas } from '../canvases/canvas';
 import type { Channel } from '../channels/channel';
 import { shareWithChannel } from '../channels/share';
 import { PropertiedEntity } from '../entity';
+import { StaticImage } from '../images/image';
 import {
   MessageThread,
   type TimelineOptions,
@@ -65,6 +66,7 @@ import type {
   PresentationCopy,
   PresentationEditOperation,
   PresentationEditResult,
+  PresentationRender,
   WordEditOperation,
   WordEditOptions,
 } from './office-files';
@@ -335,9 +337,9 @@ export class Document
   }
 
   /**
-   * Create a skill: a markdown document containing instructions that AI reads
-   * and follows when the skill is referenced in an AI input, or when a request
-   * matches its `description`.
+   * Create a skill: markdown instructions that AI reads and follows. AI
+   * follows them when the skill is referenced in an AI input, or when a
+   * request matches its `description`.
    */
   static async createSkill(
     client: MacroClient,
@@ -718,8 +720,10 @@ export class Document
   }
 
   /**
-   * Read a PowerPoint (.pptx) deck as text: slide size, layouts, theme
-   * colors, and every slide's id, layout and shapes (ids, kinds, positions
+   * Read a PowerPoint (.pptx) deck as text.
+   *
+   * The text has the slide size, layouts, theme colors, and every slide's
+   * id, layout and shapes (ids, kinds, positions
    * and sizes in points, text by paragraph, tables, charts, pictures,
    * effects, links, animations), plus sections, masters and layouts, SmartArt,
    * equations, comment threads and speaker notes.
@@ -742,9 +746,10 @@ export class Document
   }
 
   /**
-   * Edit a PowerPoint (.pptx) deck with an ordered batch of 1 to 100
-   * operations, applied atomically and saved as a new version: if any
-   * operation fails, nothing is saved.
+   * Edit a PowerPoint (.pptx) deck with a batch of operations.
+   *
+   * The 1 to 100 operations apply in order, atomically, and are saved as a
+   * new version: if any operation fails, nothing is saved.
    *
    * Call {@link readPresentation} first and address slides and shapes by its
    * ids. Positions and sizes are in points from the slide's top-left corner;
@@ -782,8 +787,10 @@ export class Document
   }
 
   /**
-   * Create a new presentation from this deck with `operations` (at most 100,
-   * none for a plain copy) applied to the copy; this deck is left unchanged.
+   * Copy this deck as a new presentation, optionally edited.
+   *
+   * `operations` (at most 100, none for a plain copy) apply to the copy;
+   * this deck is left unchanged.
    * Use it for a translation, a variant or a copy to rework: when
    * translating, cover every text shape, table cell, chart title and speaker
    * note.
@@ -816,6 +823,48 @@ export class Document
       created,
       structureChanged,
       changedSlides,
+    };
+  }
+
+  /**
+   * Render slides of a PowerPoint (.pptx) deck as PNGs.
+   *
+   * The same engine as the editor draws them, to check layout, overflowing
+   * or overlapping text, alignment and contrast, which
+   * {@link readPresentation} cannot show.
+   *
+   * Pass 1-based `slides` (at most 8 are rendered; omit for the first 8).
+   * One or two slides get an image each; three to eight share sheets of up
+   * to four slides in two columns, left to right then top to bottom. The
+   * images are the caller's static files.
+   *
+   * @example Look at the slides you just edited, in an agent session's ExecuteCode.
+   * ```js
+   * const { images } = await document.renderPresentation({ slides: [2, 3] });
+   * return {
+   *   data: { slides: images.map(({ slides }) => slides) },
+   *   images: images.map(({ image }) => image),
+   * };
+   * ```
+   *
+   * @write
+   */
+  async renderPresentation(
+    options: { slides?: number[] } = {},
+  ): Promise<PresentationRender> {
+    const { slideCount, images, omitted } = unwrap(
+      await this.client.storage.renderPresentation({
+        path: { document_id: this.id },
+        body: { slides: options.slides },
+      }),
+    );
+    return {
+      slideCount,
+      images: images.map(({ fileId, width, height, slides }) => ({
+        image: StaticImage.byId(this.client, fileId, { width, height }),
+        slides,
+      })),
+      omitted,
     };
   }
 
@@ -1061,22 +1110,35 @@ export class Document
   }
 
   /**
-   * Add a comment. Starts a new unanchored thread, or replies to an existing
-   * one when `threadId` (the thread's root comment id) is given.
+   * Add a comment; `silent: true` notifies nobody. Starts a new unanchored
+   * thread, or replies to an existing one when `threadId` (the thread's root
+   * comment id) is given.
    *
    * @param body - Plain text, or a rich body composed with {@link msg}.
+   * @param opts.silent - Send no push, email or inbox entry to anyone, owner,
+   *   assignees and mentioned people included; the comment still appears in
+   *   the discussion. Needs the same access as any comment.
    * @returns The created comment.
+   *
+   * @example Link a worker session from its task without notifying anyone.
+   * ```js
+   * await task.comment(msg`Worker session: ${session}`, { silent: true });
+   * ```
    *
    * @write
    */
   async comment(
     body: string | RichMessage,
-    opts?: { threadId?: string },
+    opts?: { threadId?: string; silent?: boolean },
   ): Promise<Comment> {
     const created = await this.mutate((c) =>
       c.storage.entityMessageCreate({
         path: { parent_type: 'document', parent_id: this.id },
-        body: { ...toBody(body), thread_id: opts?.threadId ?? null },
+        body: {
+          ...toBody(body),
+          thread_id: opts?.threadId ?? null,
+          notification_policy: opts?.silent ? 'Silent' : 'Default',
+        },
       }),
     );
     return Comment.from(this.client, this.id, created);

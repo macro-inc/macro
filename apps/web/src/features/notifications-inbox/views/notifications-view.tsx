@@ -45,6 +45,7 @@ import { useMutationUndoContext } from '@queries/undo';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { debounce } from '@solid-primitives/scheduled';
 import { Button, EmptyStatePanel } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createComputed,
@@ -646,6 +647,22 @@ export function NotificationsView(props: NotificationsViewProps) {
     fireAndForget(afterFolding(leaving, remove), 'notifications-inbox');
   };
 
+  /**
+   * A done chosen inside the preview, such as an email's checkmark, is the
+   * shown row's Mark done: it archives an email's thread, and the preview and
+   * the list's focus move on from the row.
+   */
+  const markShownDone = () => {
+    const row = selection.selected();
+    if (!row) return false;
+    dropMove();
+    // The list's focus may have moved off the shown row with the pointer; it
+    // moves on from the row the done takes, as the preview does.
+    if (rowsById().has(row.id)) list.focus.set(row.id);
+    markDone([row]);
+    return true;
+  };
+
   /** What a card's menu does, on the card it was opened on. */
   const menuActions: InboxMenuActions = {
     markDone: ({ row, notification }) => {
@@ -847,6 +864,7 @@ export function NotificationsView(props: NotificationsViewProps) {
             id={card.row().id}
             icon={<InboxRowAvatar row={card.row()} />}
             who={display().who}
+            plainTextTitle={card.row().type === 'team_member_joined'}
             what={display().what}
             body={display().body}
             time={formatTimestamp(new Date(card.row().latestAt))}
@@ -1000,7 +1018,7 @@ export function NotificationsView(props: NotificationsViewProps) {
             aria-hidden="true"
             class="h-0 touch:h-(--mobile-content-inset-top)"
           />
-          <Suspense>
+          <Suspense fallback={<InboxListSkeleton />}>
             <Virtualizer
               ref={setVirtualizer}
               data={listItems()}
@@ -1269,7 +1287,9 @@ export function NotificationsView(props: NotificationsViewProps) {
                     {/* A calendar event shows under the view's calendar route,
                       which loads lazily: suspend only this pane, so the list
                       keeps its place. */}
-                    <Suspense>
+                    <Suspense
+                      fallback={<Skeleton.Pane label={t('common.loading')} />}
+                    >
                       <SplitRouter.Outlet
                         fallback={() => (
                           <Switch fallback={<NotificationsNoneSelected />}>
@@ -1294,6 +1314,7 @@ export function NotificationsView(props: NotificationsViewProps) {
                                 navigationRequest={selection.navigationRequest()}
                                 focusRequest={previewComposerFocus()}
                                 onEscapeToList={focusList}
+                                onMarkDone={markShownDone}
                                 orchestrator={orchestrator}
                                 splitPanelContext={panel}
                               />

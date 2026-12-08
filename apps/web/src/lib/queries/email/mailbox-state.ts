@@ -3,6 +3,7 @@ import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-excha
 import { fireAndForget } from '@core/util/fireAndForget';
 import { withinBudget } from '@core/util/within-budget';
 import {
+  type OptimisticMutationEnqueued,
   optimisticMutationContext,
   optimisticMutationDispositionOf,
 } from '@graphql-cache/exchange/optimistic';
@@ -11,6 +12,7 @@ import {
   selectRecords,
 } from '@graphql-cache/exchange/record-selection';
 import type { CacheHost } from '@graphql-cache/host/types';
+import type { EmailTrashRestoreSnapshot } from '@graphql-cache/protocol';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { onEmailTrashAcknowledged } from '@service-storage/email-mailbox-effects-exchange';
@@ -30,6 +32,7 @@ import {
   getGraphqlCacheHost,
   getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
+import { createComputed, createRoot } from 'solid-js';
 import { queryAccountSession } from '../auth/account-scope';
 import { shownGraphqlSoupRecord } from '../soup/graphql/active-queries';
 import {
@@ -158,6 +161,8 @@ type FolderStateOptions = {
   restorePoint?: EmailTrashRestorePoint;
   /** A restore the queue admitted was refused later, wholly or in part. */
   onRestoreRefused?: () => void;
+  /** Lets a list wait for replay before moving its cursor to an optimistic row. */
+  onQueuedRestore?: (settled: Promise<boolean>) => void;
   /** An Undo: each batch Trash queued takes its restore under the Trash's
    * own uuid, so the queue drops the Trash if it has not sent it yet. */
   replaceTrash?: boolean;
@@ -324,6 +329,7 @@ async function setEmailMailboxFolderState(
     restorePoint,
     onDispatched,
     onRestoreRefused,
+    onQueuedRestore,
     heldUntilAnswered,
     releaseHeld: releaseFromHolds,
     onPredictionQueued,
@@ -333,6 +339,7 @@ async function setEmailMailboxFolderState(
   }: BatchOptions
 ): Promise<PromiseSettledResult<void>[]> {
   const trashing = input.field === 'TRASHED' && input.value;
+  const session = queryAccountSession();
   const restoring = input.field === 'TRASHED' && !input.value;
   const write =
     trashing || restoring
@@ -360,7 +367,7 @@ async function setEmailMailboxFolderState(
         ));
   // Listen before sending: a fast replay can settle before "queued" returns.
   const refusal =
-    restoring && write && host && onRestoreRefused
+    restoring && write && host && (onRestoreRefused || onQueuedRestore)
       ? observeRestoreRefusal(host, write, input.threadIds)
       : undefined;
   // The Trashes it undoes leave their re-read of Mail lists after they
@@ -395,7 +402,25 @@ async function setEmailMailboxFolderState(
     // side by side: it is this client's host that must still be enabled.
     const onEnqueued =
       write || onDispatched || onPredictionQueued
-        ? ({ transactionId }: { transactionId?: string }) => {
+        ? ({
+            transactionId,
+            emailTrashRestore,
+          }: OptimisticMutationEnqueued) => {
+            // Dispatch can immediately start Undo; its snapshot must be ready
+            // before the enqueue receipt releases that wait.
+            if (
+              trashing &&
+              restorePoint &&
+              emailTrashRestore &&
+              session === queryAccountSession()
+            )
+              trace.run(() =>
+                keepQueuedTrashRestorePoint(
+                  restorePoint,
+                  input.threadIds,
+                  emailTrashRestore
+                )
+              );
             write?.enqueued(transactionId);
             onPredictionQueued?.();
             if (onDispatched && host && !host.disabled) onDispatched();
@@ -422,11 +447,11 @@ async function setEmailMailboxFolderState(
     queued = disposition?.kind === 'queued';
     // Admission is the caller's receipt. Replay settles each thread independently.
     if (queued) {
-      if (refusal && onRestoreRefused)
-        fireAndForget(
-          reportRestoreRefusal(refusal.refused, onRestoreRefused),
-          'email.trash.restore_refusal'
-        );
+      if (refusal) {
+        const settled = reportRestoreRefusal(refusal.refused, onRestoreRefused);
+        onQueuedRestore?.(settled);
+        fireAndForget(settled, 'email.trash.restore_refusal');
+      }
       return input.threadIds.map(() => ({
         status: 'fulfilled',
         value: undefined,
@@ -469,9 +494,7 @@ async function setEmailMailboxFolderState(
   }
 }
 
-/** Which threads a queued restore's answer refused: all of them when the
- * write failed for good, none when it is unknown (the queue was reset, a
- * newer write replaced it, or the account changed). */
+/** Which threads a queued restore refused. An interrupted write has no answer. */
 function observeRestoreRefusal(
   host: CacheHost,
   write: EmailFolderWrite,
@@ -480,33 +503,46 @@ function observeRestoreRefusal(
   const session = queryAccountSession();
   const ids = threadIds.map(String);
   let accepted: ReadonlySet<string> | undefined;
-  let finish!: (refused: readonly string[]) => void;
-  const refused = new Promise<readonly string[]>((resolve) => {
-    finish = (result) => {
+  let resolve!: (refused: readonly string[] | undefined) => void;
+  const refused = new Promise<readonly string[] | undefined>((finish) => {
+    resolve = finish;
+  });
+  return createRoot((dispose) => {
+    const finish = (result?: readonly string[]) => {
       unsubscribeSettlement();
       unsubscribeGeneration();
       unsubscribeAcknowledged();
-      resolve(queryAccountSession() === session ? result : []);
+      dispose();
+      resolve(queryAccountSession() === session ? result : undefined);
     };
+    // The answer names the threads it accepted; the settlement follows it.
+    const unsubscribeAcknowledged = onEmailTrashAcknowledged(
+      (acknowledgement) =>
+        write.own(acknowledgement, (answer) => {
+          accepted = new Set(answer.threadIds);
+        })
+    );
+    const unsubscribeSettlement = host.onMutationSettled((settlement) =>
+      write.own(settlement, ({ status }) => {
+        if (status === 'permanently-failed') finish(ids);
+        else if (status === 'committed')
+          finish(accepted ? ids.filter((id) => !accepted?.has(id)) : []);
+        else finish();
+      })
+    );
+    const unsubscribeGeneration = host.onCacheGenerationChanged((change) => {
+      if (change.queue === 'reset') finish();
+    });
+    createComputed(() => {
+      const currentHost = getGraphqlCacheHost();
+      if (
+        queryAccountSession() !== session ||
+        (currentHost !== host && !host.paused)
+      )
+        finish();
+    });
+    return { refused, stop: () => finish() };
   });
-  // The answer names the threads it accepted; the settlement follows it.
-  const unsubscribeAcknowledged = onEmailTrashAcknowledged((acknowledgement) =>
-    write.own(acknowledgement, (answer) => {
-      accepted = new Set(answer.threadIds);
-    })
-  );
-  const unsubscribeSettlement = host.onMutationSettled((settlement) =>
-    write.own(settlement, ({ status }) => {
-      if (status === 'permanently-failed') finish(ids);
-      else if (status === 'committed')
-        finish(accepted ? ids.filter((id) => !accepted?.has(id)) : []);
-      else finish([]);
-    })
-  );
-  const unsubscribeGeneration = host.onCacheGenerationChanged((change) => {
-    if (change.queue === 'reset') finish([]);
-  });
-  return { refused, stop: () => finish([]) };
 }
 
 /** Runs `answered` once the restore is answered, however it ends, if the
@@ -540,10 +576,12 @@ function onceAnswered(
 }
 
 async function reportRestoreRefusal(
-  refused: Promise<readonly string[]>,
-  onRefused: () => void
-): Promise<void> {
-  if ((await refused).length > 0) onRefused();
+  refused: Promise<readonly string[] | undefined>,
+  onRefused: (() => void) | undefined
+): Promise<boolean> {
+  const result = await refused;
+  if (result?.length) onRefused?.();
+  return result?.length === 0;
 }
 
 /** Each thread a mounted Mail list shows from the cache, as the list renders
@@ -595,6 +633,48 @@ function restoreFieldsOf(
     mailDraftPreview: preview(thread.mailDraftPreview),
     mailSentPreview: preview(thread.mailSentPreview),
   };
+}
+
+/** The enqueue turn can read a row whose earlier bounded read timed out.
+ * Its owner generation is evidence; never restamp previously copied fields,
+ * or call it a pre-Trash rendered row for the immediate-Undo shortcut. */
+function keepQueuedTrashRestorePoint(
+  restorePoint: EmailTrashRestorePoint,
+  threadIds: readonly (string | number)[],
+  snapshot: EmailTrashRestoreSnapshot
+): void {
+  const authority = crmSnapshotAuthorization();
+  if (
+    !cacheSessionGeneration.confirmed() ||
+    authority.paused ||
+    snapshot.generation !== authority.epoch
+  )
+    return;
+  if (restorePoint.threads.size === 0)
+    restorePoint.authorizationEpoch = snapshot.generation;
+  if (restorePoint.authorizationEpoch !== snapshot.generation) return;
+  const wanted = new Set(threadIds.map(String));
+  const span = Telemetry.span('email.trash.restore_point.enqueue');
+  try {
+    let kept = 0;
+    for (const { record, recordKey } of snapshot.records) {
+      if (
+        !record ||
+        typeof record !== 'object' ||
+        !carriesRestoreFields(record) ||
+        !wanted.has(String(record.id)) ||
+        recordKey !== `GraphqlSoupEmailThread:${record.id}` ||
+        restorePoint.threads.has(String(record.id))
+      )
+        continue;
+      restorePoint.threads.set(String(record.id), restoreFieldsOf(record));
+      kept += 1;
+    }
+    span.setAttr('email.thread_count', threadIds.length);
+    span.setAttr('email.restore_point.from_enqueue', kept);
+  } finally {
+    span.end();
+  }
 }
 
 /** Keeps the threads a list shows as it shows them, and reads the others

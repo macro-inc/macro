@@ -2,7 +2,9 @@ import {
   type FacetSelection,
   TAG_FACET_ID,
 } from '@app/features/soup/filters/facets';
-import type OpenAI from 'openai';
+import { FREE_DEFAULT_MODEL } from '@core/component/AI/constant/model';
+import type { DynamicSchema } from '@service-cognition/generated/schemas/dynamicSchema';
+import type { StructuredCompletionRequest } from '@service-cognition/generated/schemas/structuredCompletionRequest';
 import { z } from 'zod';
 import {
   TASK_PRIORITY_OPTIONS,
@@ -27,7 +29,8 @@ export type AiTaskFilterPlan = {
   unresolved?: string;
 };
 
-const AI_TASK_FILTER_MODEL = 'gpt-4o-mini';
+/** Every user's plan may use it; the call counts against their AI allowance. */
+const AI_TASK_FILTER_MODEL = FREE_DEFAULT_MODEL;
 
 /** Keep scoped tag prompts bounded. People never enter the prompt. */
 const MAX_CHOICES_PER_GROUP = 400;
@@ -96,43 +99,31 @@ export type AiTaskFilterReply = z.infer<typeof AiTaskFilterReply>;
 
 /** Decode without resolving names against a truncated prompt or suggestion page. */
 export function parseAiTaskFilterResponse(
-  content: string | null | undefined
+  result: unknown
 ): AiTaskFilterReply | undefined {
-  if (!content) return;
-  let json: unknown;
-  try {
-    json = JSON.parse(content);
-  } catch {
-    return;
-  }
-  const parsed = AiTaskFilterReply.safeParse(json);
+  const parsed = AiTaskFilterReply.safeParse(result);
   return parsed.success ? parsed.data : undefined;
 }
 
-export function buildAiTaskFilterResponseFormat(): OpenAI.ResponseFormatJSONSchema {
+export function buildAiTaskFilterOutputSchema(): DynamicSchema {
   const { $schema: _, ...schema } = z.toJSONSchema(AiTaskFilterReply, {
     target: 'draft-07',
     unrepresentable: 'throw',
   });
-  return {
-    type: 'json_schema',
-    json_schema: { name: RESPONSE_SCHEMA_NAME, strict: true, schema },
-  };
+  return { name: RESPONSE_SCHEMA_NAME, schema };
 }
 
 export function buildAiTaskFilterRequest(
   query: string,
   catalog: AiTaskFilterCatalog
-): Omit<OpenAI.ChatCompletionCreateParamsNonStreaming, 'stream'> {
+): StructuredCompletionRequest {
   return {
     model: AI_TASK_FILTER_MODEL,
-    temperature: 0,
-    max_tokens: 400,
-    response_format: buildAiTaskFilterResponseFormat(),
-    messages: [
-      { role: 'system', content: buildAiTaskFilterSystemPrompt(catalog) },
-      { role: 'user', content: query.trim() },
-    ],
+    prompt: query.trim(),
+    additional_instructions: buildAiTaskFilterSystemPrompt(catalog),
+    output_schema: buildAiTaskFilterOutputSchema(),
+    toolset: { type: 'none' },
+    thinking: 'low',
   };
 }
 

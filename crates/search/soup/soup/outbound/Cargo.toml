@@ -1,0 +1,47 @@
+[package]
+edition = "2024"
+name = "soup_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["email_core/ai_tools", "soup_types/schema", "soup_core/ai_tools"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+bot_id = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+cowlike = { workspace = true }
+document_sub_type = { workspace = true, default-features = true }
+entity_kind = { workspace = true }
+filter_ast = { workspace = true }
+grouping_types = { workspace = true }
+item_filters = {workspace = true, default-features = true, features = ["schema"]}
+macro_user_id = { workspace = true }
+model_owner = { workspace = true }
+pagination_types = {workspace = true, features = ["axum"]}
+properties_types = { workspace = true }
+readonly_pool = { workspace = true }
+recursion = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+soup_core = { workspace = true, default-features = false  }
+soup_types = {workspace = true, features = ["schema"]}
+sqlx = { workspace = true }
+strum = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+activity_core = {workspace = true, default-features = false}
+email_core = {workspace = true,  default-features = false}
+foreign_entity_core = {workspace = true,  default-features = false}
+properties_outbound = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+anyhow = { workspace = true }
+filter_ast = { workspace = true }
+item_filters = {workspace = true, default-features = true, features = ["mock", "schema"]}
+macro_db_migrator = { workspace = true }
+source_items = { workspace = true }
+tokio = { workspace = true }

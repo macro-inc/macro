@@ -1,5 +1,9 @@
 import { UnifiedModelSelector } from '@app/features/agents-view/model-selector';
 import {
+  resolveSelection,
+  selectionForModel,
+} from '@core/component/AI/constant/model-channels';
+import {
   catalogModelLabel,
   modelLabel,
 } from '@core/component/AI/constant/model-label';
@@ -109,8 +113,14 @@ export function AgentComposer(props: {
   };
 
   const [configuring, setConfiguring] = createSignal(false);
-  const chooseModel = async (model: string, selection?: EffortSelection) => {
+  /**
+   * A running session moves only when someone picks: a channel row moves it
+   * to that channel's newest model in the runtime's catalog, never later.
+   */
+  const chooseModel = async (choice: string, selection?: EffortSelection) => {
     if (readOnly() || configuring()) return false;
+    const model = resolveSelection(choice, runtimeModels());
+    if (!model) return false;
     const resetSpeed = !selection && isMacroHarness(session()?.harness);
     const speedRevision = preferredSpeedRevision();
     setConfiguring(true);
@@ -191,6 +201,13 @@ export function AgentComposer(props: {
     }))
   );
 
+  /** An older release checks its own row, so its channel's row offers the newer one. */
+  const shownModelSelection = () => {
+    const model =
+      changingModel(messages(), metadata()?.model ?? null) ?? sessionModel();
+    return model ? selectionForModel(model, catalog()) : undefined;
+  };
+
   // A turn is open in some form: the send button becomes a stop square and
   // prompts sent now wait in the server queue behind it. A stop the fold has
   // speculated already reads as done - the button goes back to send with the
@@ -214,8 +231,7 @@ export function AgentComposer(props: {
     turn() === 'disconnected' &&
     messages().some((message) => message.pending) &&
     !hasPendingStop(messages());
-  // Usage is read again when each reply ends.
-  const usage = createChatUsage({ busy });
+  const usage = createChatUsage();
 
   const pendingPermissions = () =>
     interactions.pending().filter((request) => request.kind === 'permission');
@@ -424,6 +440,7 @@ export function AgentComposer(props: {
                   model:
                     changingModel(messages(), metadata()?.model ?? null) ??
                     sessionModel(),
+                  selection: shownModelSelection(),
                   models: catalog(),
                   suggestedModels: catalog(),
                   effort: effort(),

@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { withKnobValue } from '../../routines/core/knobs';
 import { context, drafted, forYou, TAGS, template } from '../tests/fixtures';
-import { hasUnseenPicks, parseSeenPicks, seenAfterShowing } from './discover';
+import {
+  forYouPicks,
+  hasUnseenPicks,
+  parseSeenPicks,
+  seenAfterShowing,
+} from './discover';
 import {
   discoverItems,
   draftWithEdits,
@@ -216,6 +221,16 @@ describe('the Discover dot', () => {
     expect(hasUnseenPicks(['a', 'b'], ['a'])).toBe(true);
     expect(hasUnseenPicks(['a'], ['a', 'gone'])).toBe(false);
     expect(hasUnseenPicks([], [])).toBe(false);
+  });
+
+  it('is about AI picks only, not other suggestions', () => {
+    expect(
+      forYouPicks([
+        { id: 'a', from: 'for_you' },
+        { id: 'b', from: 'macro' },
+        { id: 'c', from: 'for_you' },
+      ])
+    ).toEqual(['a', 'c']);
   });
 
   it('stays off until it is known what the person saw', () => {

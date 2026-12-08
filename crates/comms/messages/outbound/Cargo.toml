@@ -1,0 +1,56 @@
+[package]
+edition = "2024"
+name = "messages_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["messages_core/ai_tools"]
+annotations = ["dep:shared_types", "messages_core/annotations"]
+broker = ["dep:macro_event_broker_core", "messages_core/broker"]
+delivery = ["dep:properties_core", "dep:properties_types", "dep:connection_gateway_client", "dep:entity_kind", "dep:model_notifications", "dep:model_owner", "dep:notification_core", "dep:system_properties_core"]
+schema = ["channel_sender/schema", "messages_core/schema"]
+static_media = ["dep:async-trait", "dep:media_shape", "dep:static_file_service_client", "dep:tokio"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+async-trait = { workspace = true, optional = true }
+bot_id = { workspace = true }
+channel_sender = { workspace = true }
+chrono = { workspace = true }
+connection_gateway_client = { workspace = true, optional = true }
+entity_kind = { workspace = true, optional = true }
+macro_user_id = { workspace = true }
+macro_uuid = {workspace = true}
+media_shape = { workspace = true, optional = true }
+message_id = { workspace = true }
+messages_core = {workspace = true, default-features = false, features = ["schema"]}
+model_notifications = { workspace = true, optional = true }
+model_owner = { workspace = true, optional = true }
+properties_types = { workspace = true, optional = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+shared_types = { workspace = true, default-features = true, optional = true }
+sqlx = {workspace = true}
+static_file_service_client = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["time"], optional = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+entity_access_core = {workspace = true,  default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false, optional = true}
+notification_core = {workspace = true, default-features = false, optional = true}
+properties_core = {workspace = true, default-features = false, optional = true}
+system_properties_core = {workspace = true, default-features = false, optional = true}
+
+[dev-dependencies]
+async-trait = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
+image = { workspace = true }
+macro_db_client = { workspace = true, default-features = true }
+macro_db_migrator = { workspace = true }
+macro_uuid = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+wiremock = { workspace = true }
+project_core = {workspace = true,  default-features = false}
+project_outbound = {workspace = true, features = ["postgres"], default-features = false}

@@ -20,13 +20,13 @@ house crates (`macro_auth`, `macro_cors`, `sqs_worker`, ...) over generic ones.
   caller-meaningful variants plus `Internal(rootcause::Report)`. Ports expose
   `type Err: std::error::Error + Send + Sync + 'static`; services map adapter
   errors with `rootcause::Report::new(e).into_dynamic()`; binaries return
-  `Result<(), rootcause::Report>`. Model: `crates/user_api_key`.
+  `Result<(), rootcause::Report>`. Model: `crates/accounts/user_api_key`.
 - **CS-57** No panics outside tests and startup: no `.unwrap()`, `.expect()`,
   `unreachable!`, `panic!`, `todo!`, or unchecked indexing a request, tool call,
   or message can reach; return a typed error, even for "impossible" states. No
   `catch_unwind`, `JoinError` recovery, `Box<dyn Error>`, or `Result<_, String>`.
 - **CS-58** Parse text with `nom` (`logos` to tokenize a grammar, as
-  `crates/database_sql` does), not `split_once` / `strip_prefix` / index scans.
+  `crates/databases/database_sql/database_sql_engine` does), not `split_once` / `strip_prefix` / index scans.
 - **CS-59** Enum string forms (CS-11) use `strum` derives (`EnumString`,
   `Display`, `AsRefStr`, `IntoStaticStr`, `EnumIter`) from `strum`, not
   `strum_macros`, with `serialize_all` matching serde's `rename_all`. API DTOs

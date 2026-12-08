@@ -24,6 +24,8 @@ import { newNodeId, nodeAt } from '../core/smartart';
 
 export interface SmartArtDeps {
   apply: (ops: EditOp[], group?: string) => Promise<EditResult | null>;
+  /** Text still on its way to the engine; undo waits for it (see the session). */
+  registerPending?: (flush: () => Promise<unknown>) => () => void;
   slide: Accessor<SlideOutline | undefined>;
   /** The selected shapes. */
   selection: Accessor<ShapeOutline[]>;
@@ -201,7 +203,7 @@ export function createSmartArt(deps: SmartArtDeps) {
         h,
       },
     ]);
-    const id = result?.created[0]?.shape;
+    const id = result?.created[0]?.shape ?? undefined;
     if (id !== undefined) {
       deps.select(id);
       setActiveNode(undefined);
@@ -217,7 +219,7 @@ export function createSmartArt(deps: SmartArtDeps) {
     const result = await deps.apply([
       { op: 'convertSmartArt', slide: s.id, shape: f.id, to },
     ]);
-    const id = result?.created[0]?.shape;
+    const id = result?.created[0]?.shape ?? undefined;
     setActiveNode(undefined);
     openPane(false);
     if (id !== undefined) deps.select(id);
@@ -289,6 +291,9 @@ export function createSmartArt(deps: SmartArtDeps) {
     reset: () => edit({ action: 'reset' }),
     convert,
     pointerDown,
+    /** Registers text still on its way, so undo and redo wait for it. */
+    registerPending: (flush: () => Promise<unknown>) =>
+      deps.registerPending?.(flush) ?? (() => {}),
   };
 }
 

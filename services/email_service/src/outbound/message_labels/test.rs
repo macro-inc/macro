@@ -1,11 +1,11 @@
 use super::*;
-use email::outbound::EmailPgRepo;
+use email_outbound::EmailPgRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn label_batches_follow_the_shared_chunking_snapshot(pool: PgPool) {
-    use email::domain::models::mailbox_action::{MailboxActionChunking, PendingMailboxState};
+    use email_core::models::mailbox_action::{MailboxActionChunking, PendingMailboxState};
 
     let link = Uuid::now_v7();
     let thread = Uuid::now_v7();
@@ -38,7 +38,13 @@ async fn label_batches_follow_the_shared_chunking_snapshot(pool: PgPool) {
     let switch = MailboxActionChunking::default();
     let repository = PgMessageLabels(
         pool.clone(),
-        EmailPgRepo::new(pool.clone()).with_action_chunking(switch.clone()),
+        EmailPgRepo::new(
+            pool.clone(),
+            std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+                pool.clone(),
+            )),
+        )
+        .with_action_chunking(switch.clone()),
     );
     let action = MailboxAction::Category {
         name: "Projects".into(),
@@ -70,15 +76,23 @@ async fn label_batches_follow_the_shared_chunking_snapshot(pool: PgPool) {
 async fn a_write_that_can_be_neither_queued_nor_undone_fails_the_request(pool: PgPool) {
     pool.close().await;
 
-    let error = PgMessageLabels(pool.clone(), EmailPgRepo::new(pool))
-        .revert_unsent(
-            Uuid::now_v7(),
-            &[Uuid::now_v7()],
-            &[Uuid::now_v7()],
-            Uuid::now_v7(),
-        )
-        .await
-        .unwrap_err();
+    let error = PgMessageLabels(
+        pool.clone(),
+        EmailPgRepo::new(
+            pool.clone(),
+            std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+                pool.clone(),
+            )),
+        ),
+    )
+    .revert_unsent(
+        Uuid::now_v7(),
+        &[Uuid::now_v7()],
+        &[Uuid::now_v7()],
+        Uuid::now_v7(),
+    )
+    .await
+    .unwrap_err();
 
     assert!(matches!(error, MessageLabelPersistenceError::Database(_)));
 }

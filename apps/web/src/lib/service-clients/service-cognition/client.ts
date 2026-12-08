@@ -1,15 +1,14 @@
+import { FREE_DEFAULT_MODEL } from '@core/component/AI/constant/model';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { cache } from '@core/util/cache';
 import {
   type FetchWithTokenErrorCode,
   fetchWithToken,
 } from '@core/util/fetchWithToken';
-import { platformFetch } from '@core/util/platformFetch';
 import type { ObjectLike, ResultError } from '@core/util/result';
 import type { SafeFetchInit } from '@core/util/safeFetch';
 import type { DocumentTextPart } from '@service-cognition/generated/schemas/documentTextPart';
-import { err, ok, type Result } from 'neverthrow';
-import type OpenAI from 'openai';
+import type { Result } from 'neverthrow';
 import {
   type AI_USAGE_LIMIT_ERROR,
   aiUsageErrorResponseHandler,
@@ -20,11 +19,13 @@ import type { Connector } from './generated/schemas/connector';
 import type { ConnectStep } from './generated/schemas/connectStep';
 import type { DatabaseQueryAnswer } from './generated/schemas/databaseQueryAnswer';
 import type { DatabaseQueryRequest } from './generated/schemas/databaseQueryRequest';
+import type { FinishConnectRequest } from './generated/schemas/finishConnectRequest';
 import type { GetBatchPreviewRequest } from './generated/schemas/getBatchPreviewRequest';
 import type { GetBatchPreviewResponse } from './generated/schemas/getBatchPreviewResponse';
 import type { GetChatPermissionsResponse } from './generated/schemas/getChatPermissionsResponse';
 import type { GetChatResponse } from './generated/schemas/getChatResponse';
 import type { GetChatsForAttachmentResponse } from './generated/schemas/getChatsForAttachmentResponse';
+import type { RemovedConnector } from './generated/schemas/removedConnector';
 import type { StopChatStreamRequest } from './generated/schemas/stopChatStreamRequest';
 import type { StopChatStreamResponse } from './generated/schemas/stopChatStreamResponse';
 import type { StructuredCompletionRequest } from './generated/schemas/structuredCompletionRequest';
@@ -217,6 +218,18 @@ export const cognitionApiServiceClient = {
     ).map((result) => result);
   },
 
+  /**
+   * Finish a connect with the redirect the connector service sent the
+   * browser back with. Only the user who started it (or who manages its
+   * account) finishes it.
+   */
+  async finishConnectorCallback(body: FinishConnectRequest) {
+    return await dcsFetch<Connector>('/connectors/callback', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  },
+
   /** Turn a connection on or off, or rename it. */
   async updateConnector(args: ConnectorArgs & UpdateConnectorRequest) {
     const { key, account, ...body } = args;
@@ -227,13 +240,15 @@ export const cognitionApiServiceClient = {
   },
 
   /**
-   * Remove a connection, revoking its grant; removing the user's own GitHub
+   * Remove a connection, revoking its grant where its source can, and
+   * answer what happened at the vendor; removing the user's own GitHub
    * unlinks the account.
    */
   async removeConnector(args: ConnectorArgs) {
-    return await dcsFetch(`${connectorsPath(args.account)}/${args.key}`, {
-      method: 'DELETE',
-    });
+    return await dcsFetch<RemovedConnector>(
+      `${connectorsPath(args.account)}/${args.key}`,
+      { method: 'DELETE' }
+    );
   },
 
   async databaseQuery(args: DatabaseQueryRequest) {
@@ -261,57 +276,35 @@ export const cognitionApiServiceClient = {
   },
 };
 
+/** A title of at most four words for `text`, or none when the model gave none. */
 export async function generateTitle(text: string): Promise<string | undefined> {
-  const result = await dcsCompletion({
-    model: 'gpt-4o-mini',
-    messages: [
-      {
-        role: 'user',
-        content: `Generate a concise and informative title that describes the following text. A title should never be longer than 4 words. Respond with only the title, nothing else.\n\n${text}`,
+  const result = await cognitionApiServiceClient.structuredCompletion({
+    model: FREE_DEFAULT_MODEL,
+    prompt: text,
+    additional_instructions:
+      'Generate a concise and informative title that describes the text above. A title is never longer than 4 words.',
+    output_schema: {
+      name: 'title',
+      schema: {
+        type: 'object',
+        properties: { title: { type: 'string' } },
+        required: ['title'],
+        additionalProperties: false,
       },
-    ],
-    max_tokens: 100,
+    },
+    toolset: { type: 'none' },
+    thinking: 'low',
   });
-
   if (result.isErr()) {
     console.error('Error generating title');
     return undefined;
   }
-
-  return result.value.choices[0]?.message?.content?.trim() || undefined;
-}
-
-type DcsCompletionErrorCode = 'NETWORK_ERROR' | 'OPENAI_ERROR';
-
-export async function dcsCompletion(
-  body: Omit<OpenAI.ChatCompletionCreateParamsNonStreaming, 'stream'>
-): Promise<
-  Result<
-    OpenAI.ChatCompletion,
-    ResultError<FetchWithTokenErrorCode | DcsCompletionErrorCode>[]
-  >
-> {
-  let response: Response;
-  try {
-    response = await platformFetch(`${dcsHost}/chat/completions`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, stream: false }),
-    });
-  } catch {
-    return err([
-      { code: 'NETWORK_ERROR', message: 'Failed to reach completions proxy' },
-    ]);
-  }
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    const message =
-      data?.error?.message ??
-      `Completion failed with status ${response.status}`;
-    return err([{ code: 'OPENAI_ERROR', message: message }]);
-  }
-  return ok(data as OpenAI.ChatCompletion);
+  const { outcome } = result.value;
+  if (outcome.status !== 'completed') return undefined;
+  const { result: answer } = outcome;
+  const title =
+    typeof answer === 'object' && answer !== null && 'title' in answer
+      ? answer.title
+      : undefined;
+  return typeof title === 'string' ? title.trim() || undefined : undefined;
 }

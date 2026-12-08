@@ -14,6 +14,7 @@ import { UserIcon } from '@core/component/UserIcon';
 import { normalizeLinkUrl } from '@macro-inc/lexical-core/utils/auto-link';
 import { encodeCellMention } from '@macro-inc/spreadsheet/cell-mentions';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
+import { Skeleton } from '@ui/components/Skeleton';
 import { ErrorBoundary, Show, Suspense } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
@@ -125,14 +126,16 @@ export function DatabaseTextEditor(props: DatabaseTextEditorProps) {
         <MentionsMenu
           menu={menu}
           anchor={anchor}
-          sources={['users', 'documents', 'channels', 'emails']}
+          sources={['users', 'documents', 'channels', 'emails', 'crm']}
+          searchContactsOnly
           includeGroups={false}
           showOpenTabs={false}
           onPick={(item) => {
             const mention = databaseMentionFromItem(item);
+            // Inference replaces the whole draft, so the active search must span it.
             if (
               props.inferType &&
-              props.value.startsWith('@') &&
+              props.value === `@${menu.searchTerm()}` &&
               mention &&
               props.onInferMention
             ) {
@@ -236,15 +239,25 @@ function ResolvedMentionValue(props: {
     () => props.entityType
   );
   return (
-    <DatabaseMentionLabel
-      entityType={props.entityType}
-      name={display.name()}
-      icon={
-        <Show when={props.entityType === 'USER'} fallback={display.icon()}>
-          <UserIcon id={props.id} size="sm" suppressClick showTooltip={false} />
-        </Show>
-      }
-    />
+    <Show
+      when={!display.isLoading() || display.name()}
+      fallback={<DatabaseMentionPlaceholder entityType={props.entityType} />}
+    >
+      <DatabaseMentionLabel
+        entityType={props.entityType}
+        name={display.name()}
+        icon={
+          <Show when={props.entityType === 'USER'} fallback={display.icon()}>
+            <UserIcon
+              id={props.id}
+              size="sm"
+              suppressClick
+              showTooltip={false}
+            />
+          </Show>
+        }
+      />
+    </Show>
   );
 }
 
@@ -258,7 +271,7 @@ export function DatabaseMentionValue(props: {
   );
   return (
     <ErrorBoundary fallback={fallback()}>
-      <Suspense fallback={fallback()}>
+      <Suspense fallback={<Skeleton.Chip label="Loading mention" />}>
         <ResolvedMentionValue {...props} />
       </Suspense>
     </ErrorBoundary>

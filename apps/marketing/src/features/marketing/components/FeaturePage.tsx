@@ -226,7 +226,7 @@ export function FeaturePageFaq(props: {
   id: string;
   eyebrow?: string;
   title: string;
-  items: readonly { q: string; a: JSX.Element }[];
+  items: readonly { q: string; a: JSX.Element; block?: boolean }[];
   guide?: { href: string; label: string };
   children?: JSX.Element;
 }) {
@@ -245,7 +245,11 @@ export function FeaturePageFaq(props: {
                 <span>{item.q}</span>
                 <CaretDown aria-hidden="true" />
               </summary>
-              <p class="feature-page-faq__answer">{item.a}</p>
+              {item.block ? (
+                <div class="feature-page-faq__answer">{item.a}</div>
+              ) : (
+                <p class="feature-page-faq__answer">{item.a}</p>
+              )}
             </details>
           )}
         </For>

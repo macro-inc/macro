@@ -54,7 +54,7 @@ width. Contracts and examples: [mobile UI patterns](../../../apps/web/docs/mobil
 - Headers use `MobileHeader`, never `SplitHeaderLeft` or `HeaderIsland`; actions: FE-75.
 - Keep mobile views minimal: a control appears only when the mobile view adds it.
   Selection is `ink`, never `accent`. Phones show one pane, never a new split.
-- Suspense wraps content, never the router or chrome. Build Web Workers on first use;
-  virtual rows reserve media size up front.
+- Suspense wraps content with a `Skeleton` fallback, never the router or chrome. Build
+  Web Workers on first use; virtual rows reserve media size up front.
 
 Check: 390px with touch emulation, a touch tablet, and the iOS Simulator.

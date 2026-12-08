@@ -10,13 +10,13 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
 
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::runtime_admin::{
+use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_core::runtime_admin::{
     AbandonedBy, DesiredRuntime, RuntimeChoice, RuntimeCommand, RuntimeOutcome,
 };
-use hosted_runtimes::domain::runtime_update::{AbandonReason, RuntimeBundle, RuntimeUpdateOutcome};
+use hosted_runtimes_core::runtime_update::{AbandonReason, RuntimeBundle, RuntimeUpdateOutcome};
 use semver::Version;
-use teammates_control::domain::{AdminCommand, AdminOutcome};
+use teammates_control_core::{AdminCommand, AdminOutcome};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -79,6 +79,16 @@ pub enum RuntimeCommandLine {
         /// Why, for the audit log: a closed set, never free text.
         #[arg(long, value_enum)]
         reason: Reason,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Clear the hold of an update that ended `needs_operator`, once you
+    /// settled its computer by hand (the guest reports the selected runtime
+    /// and no transaction left), so it no longer holds that computer.
+    ClearHold {
+        /// The update.
+        id: Uuid,
         /// Skip the typed confirmation.
         #[arg(long)]
         yes: bool,
@@ -246,6 +256,19 @@ pub async fn run(command: RuntimeCommandLine, context: Context) -> Outcome {
             .await?;
             context.print(&outcome, human)
         }
+        RuntimeCommandLine::ClearHold { id, yes } => {
+            confirm::confirmed(
+                yes,
+                &format!("Clear the operator hold of runtime update {id}"),
+                &id.to_string(),
+            )?;
+            let outcome = runtime(
+                &control_plane,
+                RuntimeCommand::ClearHold { id, confirm: id },
+            )
+            .await?;
+            context.print(&outcome, human)
+        }
         // `main` runs it before choosing an environment.
         #[cfg(feature = "release")]
         RuntimeCommandLine::Publish(_) => Err(Failure::new(
@@ -350,6 +373,9 @@ pub fn human(outcome: &RuntimeOutcome) -> String {
         }
         RuntimeOutcome::Abandoned { id } => {
             format!("runtime update {id} abandoned: it no longer holds its computer")
+        }
+        RuntimeOutcome::HoldCleared { id } => {
+            format!("runtime update {id}: its hold is cleared, so it no longer holds its computer")
         }
     }
 }

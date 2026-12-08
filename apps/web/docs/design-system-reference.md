@@ -25,11 +25,50 @@ documented exceptions. Browse the components at `/app/component/ui`
 | Dialog or modal card | `Dialog`, or `elevated-surface` for a custom dialog root | `bg-dialog`/`bg-surface` with its own radius and shadow |
 | A card on a page, in a message, or in a document (routines, template and document cards, agent session cards) | `Card variant="raised"`, the Discover cards' surface, composed of `Card.Header`, `Card.Body`, `Card.Footer`; its main action is `secondary`, the rest `ghost` | The default `outlined` Card, a `rounded-xl border bg-panel` frame, a border or fill of its own, or a `primary` button inside the card |
 | A card in an agent chat or dialog (agent tool cards, approvals) | `Card` (`variant="filled" depth={3}`) composed of `Card.Header` with an `Item`, `Card.Body`, `Card.Footer`; a block nested in any card is `Card variant="filled" offset={1}` | A hand-built frame, tiles or pills, or a `primary` button inside the card |
-| Loading placeholder, view skeleton | `ListSkeleton` (`Root`, `Row`, `Bar`); `ViewSkeleton` with the view's tabs and `controls` | `animate-pulse` boxes with their own fill |
+| Content loading, view skeleton | `Skeleton` from `@ui` (`Root`, atoms, presets); `ViewSkeleton` with the view's tabs and `controls` | `animate-pulse` boxes, own fills, "Loading…" text, content spinners |
+| Action pending | `Button loading`, `Spinner` | ad-hoc `animate-spin` glyphs |
 | Transient notification or persistent notice | `toast` from `@core/component/Toast/Toast` | A second toast service or hand-built global notification overlay |
 
 Documented FE-60 exceptions: the Fig editor's panel tabs and the mobile share
 sheet's `UnderlineTabs`.
+
+## Loading states (FE-68)
+
+**Content** is anything rendered in place of data the user is about to read or
+act on: views, panes, lists, details, blocks, previews, popover and menu
+bodies, chips, side-panel sections, paginated tails. It uses `Skeleton`
+composed to the loaded layout, at the same height:
+
+- `Skeleton.Root` is the only live region (`role="status"`, `aria-busy`,
+  required `label`). It reserves layout from the first frame, stays invisible
+  for 150 ms (`delay`; `0` only for route frames with real chrome), then fades
+  in. A Root that mounts while another shown Root is mounted, or within
+  100 ms of one unmounting, appears at once, so chained fallbacks never
+  blink. Under reduced motion it is a static fill with no fade.
+- Atoms (`Line`, `Text`, `Circle`, `Box`) are `aria-hidden` and must render
+  inside a Root (a dev error otherwise). `Line` heights follow the type scale.
+- Presets (`Row`, `List`, `Pane`, `Table`, `Board`, `DocPage`, `EditorFrame`,
+  `Media`, `Chip`, `Section`, `Breadcrumb`, `CalendarGrid`) open their own
+  Root when given a `label`, or join an enclosing one. When none fits, compose
+  atoms in a thin local `*-skeleton.tsx`; never add a fill or animation.
+- `<Suspense fallback={<Skeleton.X label="…" />}>` around the content that
+  changes, never around chrome; `fallback={null}` only for invisible
+  backstops. Nested boundaries must not re-skeleton an area already drawn.
+- A loading feature flag is not "off": show the skeleton while it resolves.
+
+The lint rules `tsx-suspense-needs-fallback`, `tsx-no-loading-text`,
+`tsx-no-content-spinner`, `tsx-skeleton-shimmer` and
+`tsx-animate-spin-only-in-spinner` are errors; a file that needs an exception
+is listed in the rule's `ignores` with the reason.
+
+**Action** states are the only other loading treatments: `Button loading` /
+`Spinner` for pending buttons (verb labels such as "Saving…" only on that
+button), `TextShimmer` / `WorkingLine` for AI streaming, determinate progress
+for uploads and imports, and sync indicators (pull-to-refresh, the touch tab
+loading bar).
+
+Unit tests that `vi.mock('@ui')` and render a skeleton need `Skeleton` in the
+mock; prefer not mocking `@ui`.
 
 ## Bars and headers
 
@@ -79,13 +118,19 @@ sheet's `UnderlineTabs`.
   submenu advances again, clamped at depth 4. An explicit `depth` overrides the
   offset; without any enclosing Layer, preserve the normal depth-2 menu fallback.
   The menu's glass and raised controls derive from the resulting surface.
+  A host whose depth varies by where it opens pins its own Layer, as the
+  calendar composer does (3). `LayerScope` sets the depth nested layers
+  inside measure from without the data-depth marker, recolouring nothing:
+  composers in a popover split or a dialog pass `EntityComposer.Root
+  depth={1}`, so every menu in them is depth 2.
 - Use shared `createMenuStack`/`MenuStack` for portaled submenus: inherit the
   parent's portal host outside its painted content and stack above its effective
   z-index, independently of surface depth; never patch z-order per caller.
 - **FE-66** Filter chips use the input frame: pill, `edge-button` border, and
   control fill, with `overlay-*` hovers.
-- **FE-68** `ListSkeleton.Bar` is a pill; pass its size and radius. A view's
-  skeleton shows its title, view tabs, and header controls as placeholders.
+- **FE-68** Compose `Skeleton` atoms and presets to the loaded layout (see
+  Loading states). A view's skeleton shows its title, view tabs, and header
+  controls as placeholders.
 - Reuse the same styled items and padded groups for dropdown and context
   menus; vary only their root, trigger, and content composition.
 
@@ -206,6 +251,7 @@ sheet's `UnderlineTabs`.
   toast. Toast "Link copied to clipboard" only for a keyboard shortcut or
   command-menu copy. Copy helpers report failures and resolve to whether they
   copied.
+  Set `CopyButton.copiedTooltip` when the tooltip must show temporary success text.
 - Top-level More-menu actions take one shared interface icon, the same glyph
   for the same action in header, context, and mobile menus, per the
   [canonical action icons](../src/components/icon/system/README.md#menu-action-icons);
@@ -227,10 +273,9 @@ sheet's `UnderlineTabs`.
   20px desktop and 24px touch glyphs. Group labels use `aria-label`;
   `CopyButton` joins a group with `as={ButtonGroup.Button}`. The group frame
   owns its material once, without a whole-group hover treatment.
-- Button highlights an open popup only when the same trigger has
-  `aria-haspopup`. Its visible focus outline stays suppressed in ordinary color
-  modes, with the forced-colors indicator kept; don't remove other controls'
-  focus styling.
+- Button highlights an open popup only when the same trigger has `aria-haspopup`.
+  Reset native pointer/touch outlines in shared controls, show keyboard focus with
+  canonical focus-visible edge-focus styling, and retain forced-colors indicators.
 - Tooltip's assembled and compound APIs share one implementation and clean up
   closed or detached popups; no document-wide mutation observers per trigger.
 - Materials live in `src/index.css`; JavaScript only derives accent text

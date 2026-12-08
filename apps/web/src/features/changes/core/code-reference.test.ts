@@ -25,7 +25,7 @@ const files: ChangedFile[] = [
     patchOmitted: false,
   },
   {
-    path: 'crates/agent/src/lib.rs',
+    path: 'crates/ai/primitives/agent_loop/src/lib.rs',
     kind: 'modified',
     additions: 2,
     deletions: 2,
@@ -128,8 +128,8 @@ describe('findChangedFile', () => {
   });
 
   it('matches a path written from a subdirectory only when one file ends in it', () => {
-    expect(findChangedFile('agent/src/lib.rs', files)?.path).toBe(
-      'crates/agent/src/lib.rs'
+    expect(findChangedFile('agent_loop/src/lib.rs', files)?.path).toBe(
+      'crates/ai/primitives/agent_loop/src/lib.rs'
     );
     expect(findChangedFile('pane.tsx', files)).toBe(undefined);
   });
@@ -172,7 +172,7 @@ describe('linkCodeReferences', () => {
         files
       )
     ).toBe(
-      'Fixed in [`apps/web/src/pane.tsx:12-14`](apps/web/src/pane.tsx#L12-L14) and [`Makefile`](Makefile), see [`lib.rs`](crates/agent/src/lib.rs).'
+      'Fixed in [`apps/web/src/pane.tsx:12-14`](apps/web/src/pane.tsx#L12-L14) and [`Makefile`](Makefile), see [`lib.rs`](crates/ai/primitives/agent_loop/src/lib.rs).'
     );
   });
 

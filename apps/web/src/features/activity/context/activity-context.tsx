@@ -148,7 +148,7 @@ function formEntityDisplay(entityId: Accessor<string>): EntityDisplay {
   const detail = useFormDetailQuery(entityId);
   return {
     name: () => {
-      if (detail.isPending) return 'Loading...';
+      if (detail.isPending) return '';
       return detail.isSuccess ? detail.data.form.name : 'Form unavailable';
     },
     icon: () => <CoreEntityIcon targetType="form" size="xs" />,
@@ -168,7 +168,7 @@ function databaseEntityDisplay(
   return {
     name: () => {
       const list = databasesQuery();
-      if (!list || list.isPending) return 'Loading...';
+      if (!list || list.isPending) return '';
       const id = entityId();
       const listed = list.isSuccess
         ? list.data.find((entry) => entry.database.id === id)

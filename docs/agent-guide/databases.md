@@ -153,9 +153,12 @@ The reference column and table are protected against removal or type changes. Se
 Teams migrated from the legacy CRM have a team-shared **Sales** pipeline with
 their visible companies and copied Stage, Owner and Revenue values, including
 closed and unstaged companies. Hidden companies are excluded. The migration is
-a one-time copy, and companies no longer have those properties. A second copy
-put the Stage, Owner and Revenue companies still held in a **Company deals**
-pipeline per team. The pipeline can be renamed, customized or trashed normally.
+a one-time copy. A second copy records remaining visible-company values in an
+existing matching entry in any live team-shared company pipeline, or appends to
+**Company deals** when none matches. Uncopied legacy values remain readable; archived values stay
+private on the company until restore copies them transactionally. Pipeline rows
+and their other cells are not hidden when a Company reference becomes inaccessible.
+The pipeline can be renamed, customized or trashed normally.
 
 Pipeline primary columns use the shared database column protections: their header
 must disable deletion and type changes. Renaming and reordering remain allowed.
@@ -168,11 +171,7 @@ pipeline sharing does not grant access to the referenced record's details.
 Pipelines use the shared database editor. Verify that column-menu sorting orders
 all records, including records beyond the first page, and that opening a record
 keeps it available when a view filter excludes it. Cell edits and **Add column**
-use pipeline authorization. Viewer grants hide editing controls. The CRM editor
-fixture (`features/crm/browser-test/editor.html`) covers the real pipeline API
-adapter and shared provider against local test responses, including wrapped and
-multi-line notes; the plain-database counterpart is
-`features/block-database/browser-test/records.html?multiline`.
+use pipeline authorization. Viewer grants hide editing controls.
 Pipelines poll every five seconds. A poll that returns unchanged data must not
 remount company previews or request them again.
 
@@ -270,17 +269,17 @@ or right edge to scroll to other columns. Drops move immediately while saves are
 queued, so another drag does not need to wait for the previous save.
 
 The first nonempty entry in a new default Text column, including a new database's
-or table's Name column, sets its type. A plain number
-becomes Number; starting with `@` and choosing an item makes it the corresponding
-reference type. Other entries keep Text, and identifiers with leading zeros stay
-text. Choosing Text explicitly disables inference. Populated columns never infer a
-new type. Reference cells use Macro’s native mention menu, limited to the selected
-kind (for example, People shows users, Tasks shows tasks). Arrow keys navigate and
-Enter chooses; Escape returns without changing the value. Delete clears a selected
-reference cell. A Projects cell (Task Projects, entity `INITIATIVE`; `PROJECT` is a
-Drive folder) picks with a task's Project field picker instead, opening straight
-into its search with nothing typed in the cell (a key typed on the cell starts the
-search); a phone opens it as a picker sheet. Choosing a project saves at once,
+or table's Name column, sets its type. A plain number becomes Number. Choosing an
+item from a standalone `@` search makes the column the corresponding reference
+type, such as Contact. Other entries keep Text, including identifiers with leading
+zeros. Choosing Text explicitly disables inference. Populated columns never infer
+a new type. Single-value reference cells use Macro’s native mention menu, limited
+to the selected kind (for example, People shows users and Tasks shows tasks).
+Arrow keys navigate, Enter chooses, and Escape returns without changing the value.
+Delete clears a selected reference cell. A Projects cell (Task Projects, entity
+`INITIATIVE`; `PROJECT` is a Drive folder) opens the task Project field picker
+directly. Typing on the cell starts the search, and a phone opens the picker as a
+sheet. Choosing a project saves at once,
 choosing the current one again keeps it, and it cannot create a project. A project
 the viewer cannot open reads `Project unavailable`. No database or pipeline gets a
 Projects column by itself: someone adds it. Click a populated document/file or
@@ -289,9 +288,17 @@ database open; nothing opens for a project the viewer cannot open. On touch, tap
 app's normal forward navigation. Right-click a populated editable reference to
 choose a replacement; F2 also opens the picker, and Escape cancels. Empty
 references still open the picker on click. Read-only references can be opened but
-not changed. Text supports markdown and inline native mentions such as
-`Say hi to @Maya`, stored using the same mention encoding as documents. A mention
-inside a sentence preserves Text.
+not changed.
+
+Multi-value entity columns such as Contacts show a named chip for each stored
+reference in the grid and record details. These fields are read-only in both
+views. Linked-record relation fields have their own picker for records in the
+related table.
+
+Text supports Markdown and inline native mentions, including CRM contacts when
+contact search is enabled. Type `@` followed by part of a contact’s name, then
+choose the contact to save the surrounding text and the mention together. The
+cell uses the same mention encoding as documents.
 
 ### Select options
 

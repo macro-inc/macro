@@ -1,0 +1,13 @@
+[package]
+edition = "2024"
+name = "unfurl_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+axum = {workspace = true}
+serde = { workspace = true }
+tracing = { workspace = true }
+unfurl_core = { workspace = true, default-features = false  }
+utoipa = {workspace = true}

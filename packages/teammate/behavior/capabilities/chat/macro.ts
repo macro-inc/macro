@@ -3,7 +3,7 @@
  * everything that talks can be run against a fake. `sdkChat` is the thin adapter over
  * Macro's SDK.
  */
-import type { Macro } from '@macro-inc/sdk';
+import type { Macro, RichMessage } from '@macro-inc/sdk';
 import { passthrough, type Trace } from '../../agent/trace.ts';
 import { pushed } from '../../context/stream.ts';
 import { emailOf } from '../../context/user-id.ts';
@@ -39,6 +39,24 @@ export type Picture = {
   readonly height: number;
 };
 
+/**
+ * What a message says: Macro markdown, or a `msg` template's content with
+ * the mentions its chips and cards carry (`@macro-inc/sdk`'s `msg` and
+ * `card`).
+ */
+export type Body = string | RichMessage;
+
+/** A body's text, as people read it. */
+export const textOf = (body: Body): string =>
+  typeof body === 'string' ? body : body.content;
+
+/**
+ * A body with its Macro app links turned into mentions (`mentionLinks`). A
+ * rich message's mentions come typed from the SDK, so it goes as it is.
+ */
+const linked = (body: Body, appOrigin: string): Body =>
+  typeof body === 'string' ? mentionLinks(body, appOrigin) : body;
+
 export type Chat = {
   /** The agent's own Macro id. */
   readonly me: () => Promise<string>;
@@ -52,13 +70,13 @@ export type Chat = {
   /** Posts in a channel, with `pictures` shown below the text. */
   readonly send: (
     channelId: string,
-    text: string,
+    text: Body,
     pictures?: readonly Picture[]
   ) => Promise<Posted>;
   /** Posts in the DM with a user, opening it if needed. */
   readonly dm: (
     userId: string,
-    text: string,
+    text: Body,
     pictures?: readonly Picture[]
   ) => Promise<Posted>;
   /** The DM channel with a user, opened if needed. */
@@ -67,7 +85,7 @@ export type Chat = {
   readonly reply: (
     channelId: string,
     root: string,
-    text: string,
+    text: Body,
     pictures?: readonly Picture[]
   ) => Promise<Posted>;
   readonly react: (
@@ -320,14 +338,14 @@ export const sdkChat = ({
       const images = await uploaded(macro, pictures);
       const message = await macro.channels
         .byId(channelId)
-        .send(mentionLinks(text, macro.webAppUrl), { images });
+        .send(linked(text, macro.webAppUrl), { images });
       return { channelId, messageId: message.id };
     },
     dm: async (userId, text, pictures = []) => {
       const macro = await connect();
       const images = await uploaded(macro, pictures);
       const channel = await macro.channels.dm(macro.users.byId(userId));
-      const message = await channel.send(mentionLinks(text, macro.webAppUrl), {
+      const message = await channel.send(linked(text, macro.webAppUrl), {
         images,
       });
       return { channelId: channel.id, messageId: message.id };
@@ -343,7 +361,7 @@ export const sdkChat = ({
         .byId(channelId)
         .message(root)
         .thread()
-        .reply(mentionLinks(text, macro.webAppUrl), { images });
+        .reply(linked(text, macro.webAppUrl), { images });
       return { channelId, messageId: message.id };
     },
     react: async (channelId, messageId, emoji, on) => {
@@ -377,8 +395,9 @@ export const sdkChat = ({
       return Promise.all(found.reverse().map(line));
     },
     email,
+    // Each way it tries is a span of its own, under the script's.
     attachment: async (attachment) =>
-      fetchAttachment(await connect(), attachment, email),
+      fetchAttachment(await connect(), attachment, email, undefined, trace),
     typing: async (channelId, action, root) => {
       const macro = await connect();
       const channel = macro.channels.byId(channelId);

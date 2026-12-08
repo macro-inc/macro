@@ -1,11 +1,17 @@
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { getDisplayName, idToEmail, tryMacroId } from '@core/user';
+import {
+  getDisplayName,
+  idToEmail,
+  isAgentAccount,
+  tryMacroId,
+} from '@core/user';
 import { useSendMessageToPeople } from '@core/util/channels';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import { DirectMessageEmptyState } from '../Channel/DirectMessageEmptyState';
 import { ChannelIcon } from '../channel-icon';
+import { directMessageComposerName } from '../core/composer-name';
 import { DraftComposer } from '../Input/DraftComposer';
 import { buildPostMessageRequest } from '../Input/message-payload';
 import type { InputSnapshot } from '../Input/types';
@@ -19,12 +25,6 @@ type PendingDirectMessageProps = {
 
 function recipientName(recipientId: string) {
   return getDisplayName(tryMacroId(recipientId)) || idToEmail(recipientId);
-}
-
-/** As a created DM's composer names them: "First Last" shortens to "First". */
-function placeholderName(name: string) {
-  const parts = name.split(' ');
-  return parts.length === 2 ? parts[0] : name;
 }
 
 /** The DM's avatar and name, as a created DM's header shows them. */
@@ -96,7 +96,10 @@ export function PendingDirectMessage(props: PendingDirectMessageProps) {
         <DirectMessageEmptyState />
       </div>
       <DraftComposer
-        placeholder={`Type @ to share with ${placeholderName(recipientName(props.recipientId))}`}
+        placeholder={`Type @ to share with ${directMessageComposerName(
+          recipientName(props.recipientId),
+          { agent: isAgentAccount(tryMacroId(props.recipientId)) }
+        )}`}
         autofocus={!isTouchDevice()}
         onSend={send}
       />

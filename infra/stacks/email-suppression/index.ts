@@ -8,7 +8,7 @@ import {
 } from './email-suppression';
 
 // The SES identity notification emails are sent from
-// (`crates/email_utils/src/macro_sender.rs`).
+// (`crates/email/email_utils/src/macro_sender.rs`).
 const MACRO_NOTIFICATION_SENDER_DOMAIN = 'notification.macro.com';
 
 let emailSuppression: EmailSuppressionLambda | undefined;

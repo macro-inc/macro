@@ -771,9 +771,10 @@ describe('routine history integration', () => {
         screen.getByRole('textbox', { name: 'Instructions' })
       ).toBeTruthy();
       fireEvent.click(screen.getByRole('tab', { name: 'Runs' }));
-      const labels = screen.getAllByText(
-        status === 'pending' ? 'Loading…' : 'Run unavailable'
-      );
+      const labels =
+        status === 'pending'
+          ? screen.getAllByRole('status', { name: 'Loading run' })
+          : screen.getAllByText('Run unavailable');
       expect(labels).toHaveLength(2);
       for (const label of labels) fireEvent.click(label);
       expect(mocks.openWithSplit).not.toHaveBeenCalled();
@@ -1041,7 +1042,9 @@ describe('routine editor triggers', () => {
       throw new Error('Pending data read');
     };
     render(() => <Routine />);
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(
+      screen.getByRole('status', { name: 'Loading routine' })
+    ).toBeTruthy();
   });
 
   it('renders a load error rather than spinning forever', () => {

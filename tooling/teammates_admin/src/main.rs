@@ -1,6 +1,6 @@
 //! `teammates_admin`: the one operator CLI for agent teammates:
-//! `teammates_admin --env <local|dev|prod> <area> <verb>`. Every area but
-//! `channels` is a thin client of the control plane's one endpoint. Output
+//! `teammates_admin --env <local|dev|prod> <area> <verb>`. Most areas call
+//! the harness control plane. Output
 //! is a table, or JSON with `--json`; the exit code says how a run ended
 //! ([`cli::Exit`]). See `AGENTS.md` for the rules every subcommand keeps.
 
@@ -8,6 +8,8 @@
 
 #[cfg(feature = "operator")]
 mod agents;
+#[cfg(feature = "operator")]
+mod brain_migrations;
 #[cfg(feature = "operator")]
 mod channels;
 #[cfg(feature = "operator")]
@@ -23,6 +25,8 @@ mod guest;
 mod harness;
 #[cfg(feature = "operator")]
 mod hosts;
+#[cfg(feature = "operator")]
+mod images;
 #[cfg(feature = "operator")]
 mod mail;
 #[cfg(feature = "operator")]
@@ -75,6 +79,9 @@ enum OperatorCommand {
     /// Agent teammates: list, show, remove on the owner's behalf, restart.
     #[command(subcommand)]
     Agents(agents::AgentCommandLine),
+    /// Read teammates' brain migration answers.
+    #[command(subcommand)]
+    BrainMigrations(brain_migrations::BrainMigrationCommand),
     /// Firecracker hosts: list, show, register, edit.
     #[command(subcommand)]
     Hosts(hosts::HostCommandLine),
@@ -87,6 +94,9 @@ enum OperatorCommand {
     /// The runtime every teammate runs, and one computer's update.
     #[command(subcommand)]
     Runtime(runtime::RuntimeCommandLine),
+    /// Published images, and the image each family of computers runs.
+    #[command(subcommand)]
+    Images(images::ImagesCommandLine),
     /// Agent teammates' mailboxes at the mail provider.
     #[command(subcommand)]
     Mail(mail::MailCommandLine),
@@ -131,10 +141,12 @@ async fn operate(env: Option<Env>, json: bool, command: OperatorCommand) -> Exit
     let outcome = match command {
         OperatorCommand::Status => status::run(context).await,
         OperatorCommand::Agents(command) => agents::run(command, context).await,
+        OperatorCommand::BrainMigrations(command) => brain_migrations::run(command, context).await,
         OperatorCommand::Hosts(command) => hosts::run(command, context).await,
         OperatorCommand::Computers(command) => computers::run(command, context).await,
         OperatorCommand::Proxies(command) => proxies::run(command, context).await,
         OperatorCommand::Runtime(command) => runtime::run(command, context).await,
+        OperatorCommand::Images(command) => images::run(command, context).await,
         OperatorCommand::Mail(command) => mail::run(command, context).await,
         OperatorCommand::Channels(command) => channels::run(command, context.env)
             .await

@@ -50,6 +50,7 @@ export type ConsolidatedFilter = {
 
   // Searchable filter props (for In/From style filters)
   searchableOptions?: Accessor<SearchableOption[]>;
+  searchableOptionsLoading?: Accessor<boolean>;
   createSource?: SearchableOptionSourceFactory;
   activeSearchableIds?: Accessor<string[]>;
   onSearchableChange?: (ids: string[]) => void;
@@ -267,6 +268,7 @@ const SearchableValueSegment = (props: {
     <SearchableMultiSelect
       source={source}
       options={options}
+      optionsLoading={props.filter.searchableOptionsLoading}
       activeIds={activeIds}
       onChange={handleChange}
       placeholder={placeholder()}

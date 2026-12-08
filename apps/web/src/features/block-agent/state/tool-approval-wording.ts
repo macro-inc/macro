@@ -168,6 +168,7 @@ const MACRO_TOOLS: Record<MacroToolName, Wording | null> = {
   ReadMetadata: (whose) => `look up details in ${whose} workspace`,
   ReadPhotoshopDocument: (whose) => `read ${whose} Photoshop files`,
   ReadPresentation: (whose) => `read ${whose} presentations`,
+  RenderPresentation: (whose) => `view ${whose} presentations`,
   ReadProject: (whose) => `read ${whose} projects`,
   ReadRoutine: (whose) => `read ${whose} routines`,
   ReadSkill: (whose) => `read ${whose} skills`,

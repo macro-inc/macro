@@ -48,7 +48,7 @@ test('a secret this teammate holds is replaced by its name wherever it appears',
   expect(scrubbed.redactions).toBe(2);
 });
 
-// Which shapes are masked, and how, is `crates/secret_masking`'s corpus,
+// Which shapes are masked, and how, is `crates/platform/auth/secret_masking`'s corpus,
 // run by `redaction/test/redaction.test.ts`.
 
 test('an image leaves the transcript as a blob, named by its hash', () => {

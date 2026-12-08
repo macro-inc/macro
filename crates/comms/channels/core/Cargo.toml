@@ -1,0 +1,62 @@
+[package]
+edition = "2024"
+name = "channels_core"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["dep:schemars"]
+attachment = []
+list = ["dep:soup_types", "dep:entity_kind", "dep:frecency_core"]
+entity_mutation = ["dep:entity_mutation_core", "dep:entity_kind"]
+schema = [
+  "channel_sender/schema",
+  "channel_types/schema",
+  "dep:utoipa",
+  "item_filters/schema",
+  "macro_user_id/schema",
+  "messages_core/schema",
+]
+
+[dependencies]
+agent_approval_events = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+activity_core = { workspace = true, default-features = false }
+agent_attribution = { workspace = true }
+anyhow = { workspace = true }
+async-trait = {workspace = true}
+bot_id = { workspace = true }
+channel_id = { workspace = true }
+channel_sender = { workspace = true }
+channel_types = { workspace = true }
+chrono = { workspace = true }
+entity_access_core = {workspace = true}
+entity_kind = { workspace = true, optional = true }
+entity_mutation_core = { workspace = true, optional = true }
+frecency_core = { workspace = true, optional = true }
+id_newtype = { workspace = true }
+item_filters = { workspace = true }
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_event_topics = { workspace = true }
+macro_user_id = { workspace = true }
+messages_core = { workspace = true, default-features = false, features = ["broker"] }
+model_file_type = { workspace = true }
+pagination_types = { workspace = true }
+password_events = { workspace = true }
+rootcause = {workspace = true}
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+soup_types = { workspace = true, optional = true }
+thiserror = { workspace = true }
+tokio = {workspace = true, features = ["macros", "sync", "time"]}
+tracing = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true, features = ["test-utils"] }
+mockall = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }
+macro_event_broker_core = {workspace = true, default-features = false}

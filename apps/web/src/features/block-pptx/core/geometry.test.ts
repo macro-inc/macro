@@ -8,6 +8,7 @@ import {
   hitTest,
   invertAffine,
   resizeBox,
+  rotateBoxAbout,
   rotationToward,
 } from './geometry';
 
@@ -101,6 +102,16 @@ describe('rotation', () => {
     expect(rotationToward(b, { x: 50, y: 200 })).toBe(180);
     expect(rotationToward(b, { x: -100, y: 50 })).toBe(270);
     expect(rotationToward(b, { x: 150, y: 46 }, 0)).toBeCloseTo(87.7, 1);
+  });
+
+  it('turns a box with its group about the group center', () => {
+    // A 20×10 box right of the pivot goes below it after a quarter turn.
+    const b: Box = { x: 40, y: -5, w: 20, h: 10, rotation: 30 };
+    const r = rotateBoxAbout(b, { x: 0, y: 0 }, 90);
+    expect(r.x + r.w / 2).toBeCloseTo(0, 6);
+    expect(r.y + r.h / 2).toBeCloseTo(50, 6);
+    expect(r).toMatchObject({ w: 20, h: 10, rotation: 120 });
+    expect(rotateBoxAbout(b, { x: 0, y: 0 }, 345).rotation).toBe(15);
   });
 
   it('inverts affine transforms', () => {

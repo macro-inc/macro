@@ -1,13 +1,13 @@
 //! Link-scoped gateway over the in-process IMAP engine.
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use email::domain::mailbox::{
+use email_api_client_core::models::*;
+use email_core::mailbox::{
     MailboxGateway, MailboxKey,
     credentials::{CredentialHealth, MailboxCredentialHealthRepository},
     projection::MailboxAttachmentAccess,
 };
-use email_api_client::domain::models::*;
-use imap_engine::domain::{inbound::ImapEngine, models};
+use imap_engine_core::{inbound_ports::ImapEngine, models};
 use std::sync::Arc;
 
 mod drafts;
@@ -25,16 +25,61 @@ pub struct ImapMailboxGateway {
     pub engine: Arc<dyn ImapEngine>,
     /// Admission class of every call this gateway makes.
     pub class: models::OperationClass,
-    pub health: email::outbound::mailbox_pg::PgMailboxSync,
+    pub health: email_outbound::mailbox_pg::PgMailboxSync,
+}
+
+/// Inbox credentials whose `$` tags stay, so their server is read only once.
+static KEYWORD_CLEANUP_SKIPPED: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashSet<(uuid::Uuid, i64)>>,
+> = std::sync::LazyLock::new(Default::default);
+
+impl ImapMailboxGateway {
+    /// Drop the `$` keywords this inbox imported as tags before they were
+    /// recognized as the server's. Gmail labels are tags even when they start
+    /// with `$`, so a Gmail account, or one whose server is unknown, is left as is.
+    #[tracing::instrument(skip_all, fields(mailbox.link_id = %mailbox.link_id), err)]
+    async fn prune_internal_keyword_tags(&self, mailbox: MailboxKey) -> Result<(), EmailApiError> {
+        let unavailable = |_| EmailApiError::Transient {
+            message: "IMAP keyword cleanup unavailable".into(),
+        };
+        let credentials = (mailbox.link_id, mailbox.grant_generation);
+        if KEYWORD_CLEANUP_SKIPPED
+            .lock()
+            .is_ok_and(|set| set.contains(&credentials))
+        {
+            return Ok(());
+        }
+        if !self
+            .health
+            .has_internal_keyword_labels(mailbox.link_id)
+            .await
+            .map_err(unavailable)?
+        {
+            return Ok(());
+        }
+        let settings = self.engine.mail_settings(binding(mailbox)).await;
+        let settings = self.record(mailbox, settings).await?;
+        if settings
+            .features
+            .is_none_or(|features| features.gmail_extensions)
+        {
+            if let Ok(mut set) = KEYWORD_CLEANUP_SKIPPED.lock() {
+                set.insert(credentials);
+            }
+            return Ok(());
+        }
+        self.health
+            .prune_internal_keyword_labels(mailbox)
+            .await
+            .map_err(unavailable)
+    }
 }
 
 pub(super) fn binding(mailbox: MailboxKey) -> models::Binding {
     models::Binding {
         link_id: mailbox.link_id,
-        sync_generation: imap_engine::domain::models::SyncGeneration::new(mailbox.sync_generation),
-        grant_generation: imap_engine::domain::models::GrantGeneration::new(
-            mailbox.grant_generation,
-        ),
+        sync_generation: imap_engine_core::models::SyncGeneration::new(mailbox.sync_generation),
+        grant_generation: imap_engine_core::models::GrantGeneration::new(mailbox.grant_generation),
     }
 }
 
@@ -88,7 +133,7 @@ impl ImapMailboxGateway {
         &self,
         mailbox: MailboxKey,
         limit: u16,
-    ) -> Result<Vec<models_email::service::message::Message>, EmailApiError> {
+    ) -> Result<Vec<email_types::service::message::Message>, EmailApiError> {
         let result = self
             .engine
             .recent_inbox(binding(mailbox), self.class, u32::from(limit))
@@ -218,9 +263,13 @@ impl MailboxGateway for ImapMailboxGateway {
     async fn admitted_requests(&self, _mailbox: MailboxKey) -> Option<u64> {
         None
     }
+    async fn after_catalog(&self, mailbox: MailboxKey) {
+        // Convergent cleanup; a failure is retried by the next catalog pass.
+        let _ = self.prune_internal_keyword_tags(mailbox).await;
+    }
 }
 
-impl email::domain::mailbox::commands::MailboxCommandGateway for ImapMailboxGateway {
+impl email_core::mailbox::commands::MailboxCommandGateway for ImapMailboxGateway {
     async fn organization(
         &self,
         mailbox: MailboxKey,
@@ -283,13 +332,13 @@ impl email::domain::mailbox::commands::MailboxCommandGateway for ImapMailboxGate
 impl MailboxAttachmentAccess for ImapMailboxGateway {
     async fn download(
         &self,
-        provider: models_email::service::link::UserProvider,
+        provider: email_types::service::link::UserProvider,
         mailbox: MailboxKey,
         message_id: &str,
         attachment_id: &str,
-    ) -> Result<Vec<u8>, email::domain::mailbox::MailboxError> {
-        if provider != models_email::service::link::UserProvider::Imap {
-            return Err(email::domain::mailbox::MailboxError::Stale);
+    ) -> Result<Vec<u8>, email_core::mailbox::MailboxError> {
+        if provider != email_types::service::link::UserProvider::Imap {
+            return Err(email_core::mailbox::MailboxError::Stale);
         }
         let id = self::message_id(message_id)?;
         let part = attachment_id

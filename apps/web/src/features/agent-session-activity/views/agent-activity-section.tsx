@@ -234,7 +234,7 @@ export function AgentActivitySection() {
               list = element;
               queueMicrotask(updateEdges);
             }}
-            class="h-[300px] overflow-y-auto overscroll-contain [overflow-anchor:none]"
+            class="max-h-[300px] overflow-y-auto overscroll-contain [overflow-anchor:none]"
             style={{
               'mask-image': edgeMask(awayFromTop(), awayFromBottom()),
               '-webkit-mask-image': edgeMask(awayFromTop(), awayFromBottom()),
@@ -334,6 +334,7 @@ function AgentActivityItemRow(props: {
     <ActivityRow
       ref={props.ref}
       name={name()}
+      nameLoading={entityDisplay.isLoading()}
       icon={icon()}
       latest={props.item.steps[0] ? stepText(props.item.steps[0]) : ''}
       time={time(props.item.latest.occurredAt)}

@@ -8,10 +8,10 @@ sends its saved lane state, the server plans the stream's lanes from it and
 declares each one before its pages, and cache-core decodes and writes them. So
 lanes change with a server deploy, without an app release.
 
-- Server: `crates/soup_sync_stream` (lane catalog, planning, lane loop,
+- Server: `crates/graphql/soup_sync_stream` (lane catalog, planning, lane loop,
   frames) mounted by
   `services/document_storage_service/src/api/graphql_soup/stream.rs`.
-- Cache: `crates/client/cache-core/src/sync.rs` and the hosts that drive it.
+- Cache: `crates/local_cache/cache_core/src/sync.rs` and the hosts that drive it.
 - App: the passes, retries and pacing in
   `apps/web/src/lib/queries/soup/sync/` (`stream.ts` runs them), started from
   `apps/web/src/lib/queries/soup/backfill.ts`.
@@ -87,7 +87,7 @@ Request body:
 ### Planning
 
 The server plans a stream's lanes from the pass's lane catalog
-(`crates/soup_sync_stream/src/catalog.rs`), in load order:
+(`crates/graphql/soup_sync_stream/src/catalog.rs`), in load order:
 
 - A lane with a `resume` continues its pass from that cursor, counting its
   `maxItems` over the whole pass.
@@ -146,7 +146,7 @@ Pages run like this:
   is not a 5xx.
 - 429 with `Retry-After` when the user's budget across streams and tasks is
   spent (`stream/budget.rs` in DSS, counted in Redis through
-  `crates/rate_limit`, one shared Redis connection): 30 stream starts a
+  `crates/platform/http/rate_limit`, one shared Redis connection): 30 stream starts a
   minute, and 30 minutes of page execution time an hour, waits for a turn
   excluded. Only a stream that can run counts a start (a 409 or a full table
   costs nothing). Each page's time is charged once, from when it got its turn
@@ -492,7 +492,7 @@ Rules:
 
 The first pass selects minimal rows: what a row renders plus every field lists
 filter, sort or group by. Rows must stay complete for the local filter index
-(`crates/soup_filter_cache_adapter`): a document-kind record is indexed only
+(`crates/local_cache/soup_filter_cache_adapter`): a document-kind record is indexed only
 when it has `cacheProjection`, `ownerId`, `fileType`, `projectId`,
 `createdAt`, `updatedAt`, `subType`, `properties`, `notifications` and
 `isFavorited`. Without one of them, rows are written but silently stay out of
@@ -507,14 +507,14 @@ adding there; the other lanes run the app's own backfill operations and
 fragments. The server's catalog tests plan and validate every lane with the
 documents the app sends, from a fixture its
 `src/lib/queries/soup/sync/lane-queries.test.ts` writes
-(`crates/soup_sync_stream/src/catalog/test/client_queries.json`). A
+(`crates/graphql/soup_sync_stream/src/catalog/test/client_queries.json`). A
 channel row carries what the channel list renders plus what the filter index
 needs. Property definitions are not sent with
 every item.
 
 ## Load order
 
-The server's catalog (`crates/soup_sync_stream/src/catalog.rs`) holds each
+The server's catalog (`crates/graphql/soup_sync_stream/src/catalog.rs`) holds each
 pass's lanes in this order; the app runs the passes and paces their streams.
 
 A pass's lanes write in order within its stream, so the order decides what

@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { beginInteraction } from '@app/observability/flow';
 import { Tabs } from '@ui';
 import { onMount, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
@@ -33,14 +34,19 @@ export function ComposerKind(props: { f3?: boolean; disabled?: boolean } = {}) {
   const value = (): ComposerKindValue =>
     taskTab?.active() ? 'task' : model.controller.eventKind();
   const choose = (next: ComposerKindValue) => {
-    const byKeys = !pointer;
-    if (next === 'task') {
-      taskTab?.setActive(true, byKeys);
-      return;
+    const interaction = beginInteraction('calendar.composer.kind.select');
+    try {
+      const byKeys = !pointer;
+      if (next === 'task') {
+        taskTab?.setActive(true, byKeys);
+        return;
+      }
+      // The kind first: the fields mount with it chosen, so it takes the focus.
+      model.controller.setEventKind(next);
+      taskTab?.setActive(false, byKeys);
+    } finally {
+      interaction.end();
     }
-    // The kind first: the fields mount with it chosen, so it takes the focus.
-    model.controller.setEventKind(next);
-    taskTab?.setActive(false, byKeys);
   };
   return (
     <Show when={!model.isEdit()}>
@@ -61,6 +67,7 @@ export function ComposerKind(props: { f3?: boolean; disabled?: boolean } = {}) {
         disabled={
           props.disabled || model.formIsDisabled() || model.detailsLocked()
         }
+        // The chosen kind is a value: accent, like other form choices.
         variant={props.f3 ? 'choices-filled' : 'choices'}
         wrap
         touch="pills"

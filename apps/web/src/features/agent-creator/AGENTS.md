@@ -26,7 +26,8 @@ agent's DM, where setup shows (`features/settings/views/team-agent-dm-status.tsx
 - Add never waits for the agent: it hands over to the DM once the server
   answers.
 - Until Add, the draft is UI state in this tab's memory, never stored: closing
-  the creator (`dismissAgentDraft`), its row's X, or a reload ends it.
+  the creator (`dismissAgentDraft`), its row's X, or a reload ends it; a
+  draft URL this tab doesn't know opens a fresh creator in its place.
 - Leaving Face stores the portrait as a static file; a failure stays on Face
   with Retry or going on without a picture, never a silent drop. The server
   refuses a picture that isn't `https://`.
@@ -40,6 +41,5 @@ agent's DM, where setup shows (`features/settings/views/team-agent-dm-status.tsx
 From `apps/web`:
 
 - `bun run test src/features/agent-creator src/features/settings`
-- `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`
 
 Docs: `docs/agent-guide/settings.md` (Agent teammates).

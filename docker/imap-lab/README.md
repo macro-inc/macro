@@ -18,14 +18,16 @@ by this lab. Remove the generated directory to issue a new local certificate.
 
 | Listener | Host port | Container port |
 | --- | --- | --- |
-| IMAP implicit TLS | 35993 | 31993 |
-| IMAP STARTTLS | 35143 | 31143 |
-| SMTP implicit TLS | 35465 | 31465 |
-| SMTP STARTTLS | 35587 | 31587 |
-| Mailpit HTTP | 35825 | 8025 |
-| LocalStack KMS | 35456 | 4566 |
+| IMAP implicit TLS | 19993 | 31993 |
+| IMAP STARTTLS | 19143 | 31143 |
+| SMTP implicit TLS | 19465 | 31465 |
+| SMTP STARTTLS | 19587 | 31587 |
+| Mailpit HTTP | 19825 | 8025 |
+| LocalStack KMS | 19456 | 4566 |
 
-All host listeners bind loopback. Set the `IMAP_LAB_*_PORT` Compose variables
+All host listeners bind loopback, below Linux's ephemeral range (32768-60999)
+and clear of the local stack windows (20000-31999), so no outbound connection
+can hold one when Compose binds it. Set the `IMAP_LAB_*_PORT` Compose variables
 and matching check arguments when another lab occupies these ports. SMTP
 submission passes through Dovecot authentication to Mailpit, which captures
 mail without external delivery. The server certificate covers
@@ -43,12 +45,14 @@ docker compose -p macro-imap-lab -f docker/imap-lab/compose.yaml stop
 Run `bash docker/imap-lab/prepare.sh` and supply `--env-file
 docker/imap-lab/browser-profile` to `just run_local --no-doppler --instance imap-mail`.
 This explicit local profile starts Dovecot on the instance's services network,
-relays submission to a dedicated Mailpit, and serves the connection enrollment and Outlook flags on an
-internal Caddy listener. The ordinary application Mailpit retains its authentication
-settings for sign-up mail. No other local stack needs to turn on the profile.
-Connect your verified sign-in address in Email. For manual settings, use
-`maillab.example.net` for both hosts, implicit TLS on 993 and 465, the sign-in
-address as both usernames, and the lab password `pass`.
+relays submission to a dedicated Mailpit, and serves connection enrollment,
+Outlook and CRM phone rollout flags on an internal Caddy listener. Authentication,
+email, document storage and the agent harness use that listener in this profile.
+The ordinary application Mailpit retains its authentication settings for sign-up
+mail. No other local stack needs to turn on the profile.
+Connect your sign-in address in Email (any lab mailbox address works too). For
+manual settings, use `maillab.example.net` for both hosts, implicit TLS on 993
+and 465, the mailbox address as both usernames, and the lab password `pass`.
 
 Run `just imap-e2e-browser` to exercise this setup with desktop and phone
 Chromium. The test signs into Macro, connects its mailbox, reads a message
@@ -63,8 +67,8 @@ and credentials. The setup is safe to rerun against its existing fixture data.
 
 For task-owned SQS and Kafka listeners, start
 `docker compose -p macro-imap-lab -f docker/imap-lab/compose.yaml --profile e2e up -d sqs kafka`.
-Use `EMAIL_E2E_SQS_URL=http://127.0.0.1:37924` and
-`EMAIL_E2E_KAFKA_BROKERS=127.0.0.1:37992` with the Rust email E2E harness.
+Use `EMAIL_E2E_SQS_URL=http://127.0.0.1:16924` and
+`EMAIL_E2E_KAFKA_BROKERS=127.0.0.1:16992` with the Rust email E2E harness.
 Each scenario leases its own database, Redis database and queues.
 
 With an owner-only shell umask, FusionAuth may report that its mounted

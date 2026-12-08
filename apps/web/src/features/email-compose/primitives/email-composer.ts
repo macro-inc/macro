@@ -19,6 +19,7 @@ import {
   createSignal,
   on,
   onCleanup,
+  untrack,
 } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import type { MessageOperationSourceFactory } from '../../email-message/context/message-operation-source';
@@ -198,7 +199,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
   const link = createMemo(() => {
     const inboxes = props.accounts.inboxes();
     if (inboxes.length === 0) return undefined;
-    // An explicit sender must resolve before sending from that account.
+    // An explicit or captured sender must resolve before sending from that account.
     const selectedInboxId = form.selectedInboxId();
     if (selectedInboxId !== undefined) {
       return inboxes.find((inbox) => inbox.id === selectedInboxId);
@@ -382,8 +383,17 @@ export function createEmailComposer(props: EmailComposerOptions) {
     ) {
       return null;
     }
+    // Retain the inbox and address together on the first draft capture, before
+    // either can disappear from the usable catalog. Explicit sender changes
+    // replace this same form identity before capturing their next draft.
+    const currentLink = link();
+    if (currentLink)
+      form.retainSender(
+        currentLink.id,
+        form.senderEmail() ?? currentLink.email_address
+      );
     return {
-      sender_email: form.senderEmail() ?? link()?.email_address,
+      sender_email: form.senderEmail(),
       bcc: form.recipients().bcc.map(convertEmailRecipientToContactInfo),
       body_html: prepared.bodyHtml,
       cc: form.recipients().cc.map(convertEmailRecipientToContactInfo),
@@ -461,12 +471,14 @@ export function createEmailComposer(props: EmailComposerOptions) {
     inboxId,
     generation,
     revision,
+    waitForCommit,
   }: {
     draft: ReturnType<typeof collectDraft>;
     inboxId: string | undefined;
     generation: number;
     revision: number;
     attachments: readonly DraftFormAttachment[];
+    waitForCommit?: boolean;
   }) {
     if (generation !== identityVersion) return;
     try {
@@ -475,7 +487,11 @@ export function createEmailComposer(props: EmailComposerOptions) {
         if (generation === identityVersion) persistence.saved(revision);
         return;
       }
-      const saved = await persistence.save({ draft: draftToSave, inboxId });
+      const saved = await persistence.save({
+        draft: draftToSave,
+        inboxId,
+        waitForCommit,
+      });
       if (generation !== identityVersion || !saved) return;
       if (saved.persistence !== 'queued') persistence.saved(revision);
       return saved.draftId;
@@ -541,15 +557,23 @@ export function createEmailComposer(props: EmailComposerOptions) {
     !!operationSource?.needsReload?.() ||
     operationBlocksDiscard(currentOperation());
 
-  const autosave = createDraftAutosave({
+  const autosave = createDraftAutosave<
+    Parameters<typeof persistDraft>[0],
+    string | undefined
+  >({
     ...createDraftSaveNotice(props.notices.feedback),
-    capture: () => ({
-      draft: collectDraft(),
-      inboxId: activeInboxId(),
-      generation: identityVersion,
-      revision: editVersion,
-      attachments: [...form.attachments.list()],
-    }),
+    // Capturing must not subscribe the provider that mounted this composer;
+    // retaining the sender would otherwise reenter that mount.
+    capture: () =>
+      untrack(() => ({
+        draft: collectDraft(),
+        // Losing access pauses sending, but must not move later local edits to
+        // the adapter's primary inbox under the same saved draft identity.
+        inboxId: form.selectedInboxId() ?? persistedInboxId(),
+        generation: identityVersion,
+        revision: editVersion,
+        attachments: [...form.attachments.list()],
+      })),
     persist: persistDraft,
     saveLocalSnapshot: async (snapshot) => {
       if (snapshot.generation !== identityVersion) return;
@@ -616,6 +640,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
       return persistence.confirmed(
         await autosave.save({
           draft: collectDraft(true),
+          waitForCommit: true,
           inboxId: activeInboxId(),
           generation: identityVersion,
           revision: editVersion,
@@ -970,6 +995,10 @@ export function createEmailComposer(props: EmailComposerOptions) {
     const currentLink = link();
     const recipients = form.recipients();
     if (refused || !currentLink) return;
+    // A send commits to the displayed sender, including an implicit primary.
+    // Keep that choice if its inbox disappears while the draft is being saved.
+    if (form.selectedInboxId() === undefined)
+      form.setSelectedInbox(currentLink.id, form.senderEmail());
 
     const offline = sendRefusalBeforeSave(
       props.connectivity,
@@ -1001,11 +1030,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
         if (scheduledDraftId) rememberForUndo(scheduledDraftId, currentLink.id);
         setCompleted(true);
         const threadId = currentThreadId();
-        try {
-          if (threadId) props.host?.showThread?.(threadId);
-        } catch (error) {
-          props.notices.reportError(error);
-        }
+        if (threadId) showSentThread(threadId);
       }
       return;
     }
@@ -1060,6 +1085,10 @@ export function createEmailComposer(props: EmailComposerOptions) {
       }
       // Already sent from another device: the composer was reset mid-save.
       if (session.isStale(epochBeforeSave)) return;
+      // An inbox can leave the usable catalog while persistence is pending.
+      // Never let a missing sender become the delivery adapter's default inbox.
+      if (activeInboxId() !== currentLink.id)
+        return refuseSend(props.notices, 'inbox-changed');
       const expectedLocalVersion = props.delivery.queueActive?.(activeInboxId())
         ? persistence.localVersion()
         : undefined;
@@ -1127,7 +1156,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
           restoreBodyText: restoration?.bodyText,
           restoreBodyMacro: restoreMacro,
           message: {
-            sender_email: form.senderEmail() ?? link()?.email_address,
+            sender_email: form.senderEmail() ?? currentLink.email_address,
             to: convertToContactInfoArray(recipients.to),
             cc:
               recipients.cc.length > 0
@@ -1147,7 +1176,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
             include_signature: includeSignature() ? undefined : false,
             draft_generation: draftGeneration(),
           },
-          inboxId: activeInboxId(),
+          inboxId: currentLink.id,
         });
 
         if (

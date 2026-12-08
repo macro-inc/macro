@@ -5,7 +5,7 @@ import { Button, Dialog, Panel } from '@ui';
 import { createSignal, type ParentProps, Show } from 'solid-js';
 import { RequestCard } from '../components/request-card';
 import { useAgentRequestsContext } from '../context/agent-requests-context';
-import type { AgentRequestEvent } from '../core/request';
+import type { CredentialRequestEvent } from '../core/request';
 import { createRequestCard } from '../primitives/request-card';
 import { NewItemPart } from './shared/new-item-part';
 import { VaultPickerPart } from './shared/vault-picker-part';
@@ -62,7 +62,7 @@ function SheetFrame(
  */
 export function AgentRequestCard(props: {
   eventId: string;
-  request: AgentRequestEvent;
+  request: CredentialRequestEvent;
 }) {
   const context = useAgentRequestsContext();
   const card = createRequestCard(context, () => props.request);

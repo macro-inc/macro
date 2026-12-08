@@ -14,6 +14,7 @@ import {
   withStartDateBeforeDue,
 } from '@property/utils/start-due';
 import { Button, EntityComposer, ToggleSwitch } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { $getRoot } from 'lexical';
 import { createMemo, For, onMount, Show } from 'solid-js';
 import type { ProjectTemplateEditorSession } from '../../project-templates/context/project-templates';
@@ -25,6 +26,7 @@ import { TemplateNameStrip } from '../../templates/components/template-name-stri
 import { TemplateOwnershipToggle } from '../../templates/components/template-ownership-toggle';
 import { TemplateDeleteAction } from '../../templates/template-delete-action';
 import { ProjectDescriptionComposer } from '../components/project-description-composer';
+import { ProjectLocationField } from '../components/project-location-picker';
 import { useProjectsContext } from '../context/projects-context';
 import { PROJECT_NAME_ATTRIBUTE } from '../new-project-name-focus';
 import {
@@ -200,7 +202,8 @@ export function CreateProject(props: {
         }
       }}
     >
-      <EntityComposer.Root>
+      {/* Often opened from a pill menu: nested layers measure from a split's depth. */}
+      <EntityComposer.Root depth={1}>
         <EntityComposer.Header>
           <div class="min-w-0 flex-1 flex items-center gap-2">
             <Show
@@ -313,6 +316,13 @@ export function CreateProject(props: {
           </EntityComposer.Body>
           <div>
             <EntityComposer.Properties>
+              <Show when={!props.templateEditor}>
+                <ProjectLocationField
+                  parentFolderId={composer.parentFolderId()}
+                  disabled={fieldsDisabled()}
+                  onChange={composer.setParentFolderId}
+                />
+              </Show>
               <For each={pills()}>
                 {(property) => {
                   const templateDate = () => {
@@ -368,9 +378,15 @@ export function CreateProject(props: {
               </For>
             </EntityComposer.Properties>
             <Show when={definitions.loading()}>
-              <p role="status" class="text-xs text-ink-muted">
-                Loading properties…
-              </p>
+              <Skeleton.Root
+                label="Loading properties"
+                class="flex flex-wrap gap-2"
+              >
+                <Skeleton.Box radius="full" class="h-6 w-24" />
+                <Skeleton.Box radius="full" class="h-6 w-24" />
+                <Skeleton.Box radius="full" class="h-6 w-20" />
+                <Skeleton.Box radius="full" class="h-6 w-28" />
+              </Skeleton.Root>
             </Show>
             <Show when={definitions.error()}>
               <p role="status" class="text-xs text-ink-muted">

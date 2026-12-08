@@ -24,6 +24,11 @@ import { splitContentFromLocation } from '@components/app/split-layout/split-rou
 import { cleanup, render, waitFor } from '@solidjs/testing-library';
 import { createEffect, onCleanup, Suspense } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+  agentDraft,
+  openAgentDraftId,
+} from '../agent-creator/primitives/agent-drafts';
+import { parseAgentDmRoute } from './core/route';
 import { AgentsRouteView as RouteView } from './route-views';
 
 function AgentsRouteView() {
@@ -50,6 +55,7 @@ const state = vi.hoisted(() => ({
   content: undefined as (() => { type: string; id: string }) | undefined,
   selected: vi.fn(),
   dm: vi.fn(),
+  replace: vi.fn(),
 }));
 
 vi.mock('@app/lib/split-router', async (importOriginal) => ({
@@ -59,6 +65,7 @@ vi.mock('@app/lib/split-router', async (importOriginal) => ({
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({
     handle: {
+      replace: state.replace,
       content: () =>
         state.content?.() ?? {
           type: 'component',
@@ -103,6 +110,36 @@ beforeEach(() => {
   state.content = undefined;
 });
 afterEach(cleanup);
+
+// Agents being invited live in their tab's memory; a reload names one it
+// doesn't know.
+it('opens a fresh agent being invited in place of one this tab never knew', () => {
+  state.width = 1000;
+  state.routeId = 'agents-session~agent-dms~agent-draft-from-before-a-reload';
+  render(() => (
+    <Suspense fallback={null}>
+      <AgentsRouteView />
+    </Suspense>
+  ));
+  expect(state.replace).toHaveBeenCalledTimes(1);
+  const [{ next, mergeHistory }] = state.replace.mock.calls[0];
+  expect(mergeHistory).toBe(true);
+  const draftId = parseAgentDmRoute(next.id)?.channelId;
+  expect(draftId).toMatch(/^agent-draft-/);
+  expect(draftId).not.toBe('agent-draft-from-before-a-reload');
+  expect(agentDraft(draftId)).toBeDefined();
+});
+
+it('leaves an agent being invited that this tab knows open', () => {
+  state.width = 1000;
+  state.routeId = `agents-session~agent-dms~${openAgentDraftId()}`;
+  render(() => (
+    <Suspense fallback={null}>
+      <AgentsRouteView />
+    </Suspense>
+  ));
+  expect(state.replace).not.toHaveBeenCalled();
+});
 
 it('replaces the mobile conversation alias instead of trapping Back in a redirect', () => {
   state.touch = true;

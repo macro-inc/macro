@@ -6,7 +6,7 @@
 
 use std::num::NonZeroUsize;
 
-use ai_usage::UsageAmount;
+use ai_usage_core::UsageAmount;
 use serde::Deserialize;
 use sse_core::{SseDecoder, SseEvent};
 

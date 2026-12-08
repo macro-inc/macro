@@ -43,6 +43,7 @@ import {
   createCommandListController,
   Dialog,
   Hotkey,
+  Skeleton,
   Tabs,
 } from '@ui';
 import {
@@ -349,7 +350,9 @@ export function CommandMenuInner(props: CommandMenuInnerProps) {
             >
               <Suspense
                 fallback={
-                  <p class="text-sm text-ink-muted">Opening composer…</p>
+                  <Skeleton.Root label="Opening composer">
+                    <Skeleton.Box radius="lg" class="h-20 w-full" />
+                  </Skeleton.Root>
                 }
               >
                 <CommandUniversalInput

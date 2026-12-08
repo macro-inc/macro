@@ -43,8 +43,7 @@ let
     };
   };
   # A fake agent environment as the harness issues it (systemd's quoted
-  # KEY="value" lines). Macro itself is unreachable but for the gateway and
-  # the agent harness service's browser network
+  # KEY="value" lines). Macro itself is unreachable but for the gateway
   # (files/test-browser-network.py); the repo is the in-VM git server.
   agentEnvironment =
     repoUrl:
@@ -65,57 +64,8 @@ let
       MACRO_REPO_TOKEN="test-token"
       MACRO_AGENT_USER_ID="macro|ada@example.com"
       MACRO_AGENT_NAME="Ada"
-      MACRO_BROWSER_NETWORK_KEY="mbn_test"
     '';
-  # What the service would send an agent's computer, sent to a person's.
-  refusedAgentEnvironment = pkgs.writeText "agent-environment.json" (
-    builtins.toJSON { MACRO_AGENT_NAME = "Refused"; }
-  );
   goodAgentEnvironment = agentEnvironment "http://127.0.0.1:8080/repo.git";
-  # The residential network the stand-in Macro answers, as the agent harness
-  # service fills it: the leased proxy `proxyId` on the stand-in pool at `poolPort`,
-  # its lease `generation`, Macro's own host bypassed.
-  residentialSetting = proxyId: poolPort: generation: {
-    mode = "residential";
-    inherit proxyId generation;
-    country = "DE";
-    timeZone = "Europe/Berlin";
-    locale = "de-DE";
-    upstream = {
-      scheme = "http";
-      host = "127.0.0.1";
-      port = poolPort;
-      username = "pool-user";
-      password = "pool-pass";
-    };
-    bypass = [ "macro.test" ];
-  };
-  residentialNetwork =
-    proxyId: poolPort: generation:
-    pkgs.writeText "browser-network.json" (
-      builtins.toJSON (residentialSetting proxyId poolPort generation)
-    );
-  # A lease in another country, as `residentialNetwork`.
-  foreignNetwork =
-    proxyId: poolPort: generation:
-    pkgs.writeText "browser-network.json" (
-      builtins.toJSON (
-        residentialSetting proxyId poolPort generation
-        // {
-          country = "FR";
-          timeZone = "Europe/Paris";
-          locale = "fr-FR";
-        }
-      )
-    );
-  # One Macro should never send: no bypass list.
-  malformedNetwork = pkgs.writeText "browser-network.json" (
-    builtins.toJSON (builtins.removeAttrs (residentialSetting proxyB 3130 7) [ "bypass" ])
-  );
-  # Proxies the stand-in leases: two that work, one whose pool is down.
-  proxyA = "00000000-0000-4000-8000-00000000000a";
-  proxyB = "00000000-0000-4000-8000-00000000000b";
-  proxyC = "00000000-0000-4000-8000-00000000000c";
   credentialedAgentEnvironment = agentEnvironment "http://agent:test-token@127.0.0.1:8080/repo.git";
   # The repo agent_git renders: the starter agent without its packages.
   starterAgent = pkgs.lib.fileset.toSource {
@@ -191,39 +141,28 @@ pkgs.testers.runNixOSTest {
       path = [ pkgs.git ];
       serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-git-server.py}";
     };
-    # Macro's gateway (gateway.test) and agent harness service
-    # (harness.test), Macro's own host (macro.test) and any other site
-    # (site.test), and the residential pool.
+    # Macro's gateway (gateway.test), Macro's own host (macro.test) and
+    # any other site (site.test), and the residential pools.
     networking.hosts."127.0.0.1" = [
       "gateway.test"
-      "harness.test"
       "macro.test"
       "site.test"
     ];
-    systemd.services.test-macro = {
+    systemd.services.test-site = {
       wantedBy = [ "multi-user.target" ];
-      serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-browser-network.py} macro 8091";
+      serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-browser-network.py} site 8091";
     };
     systemd.services.test-pool = {
       wantedBy = [ "multi-user.target" ];
       serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-browser-network.py} pool 3128";
     };
-    # A second residential proxy, for a lease that moves (3129 is a pool
-    # that is down).
+    # A second residential proxy, for a lease that moves.
     systemd.services.test-pool-other = {
       wantedBy = [ "multi-user.target" ];
       serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-browser-network.py} pool 3130";
     };
-    # The browser network's rhythm, seconds instead of minutes; the busy
-    # marker's staleness and limit stay as they ship.
-    systemd.services.macro-agent-browser-net.environment = {
-      RESIDENTIAL_SECONDS = pkgs.lib.mkForce "4";
-      DIRECT_SECONDS = pkgs.lib.mkForce "3";
-      LEASE_EXPIRY_SECONDS = pkgs.lib.mkForce "12";
-      RESIDENTIAL_RETRY_SECONDS = pkgs.lib.mkForce "30";
-      FETCH_BACKOFF_SECONDS = pkgs.lib.mkForce "6";
-      POLL_SECONDS = pkgs.lib.mkForce "1";
-    };
+    # The switcher's rhythm, seconds instead of minutes; the busy marker's
+    # staleness and limit stay as they ship.
     systemd.services.macro-agent-browser-switch.environment = {
       BUSY_POLL_SECONDS = pkgs.lib.mkForce "1";
       BUSY_DIRECT_LIMIT_SECONDS = pkgs.lib.mkForce "5";
@@ -254,6 +193,7 @@ pkgs.testers.runNixOSTest {
       name = "Boot path";
       role = "person";
       deployment = {
+        environment = "local";
         agent_harness_url = "http://127.0.0.1:41009/agent-harness/";
         document_storage_url = "http://127.0.0.1:41009/dss";
         app_url = "http://127.0.0.1:41009";
@@ -262,9 +202,7 @@ pkgs.testers.runNixOSTest {
     };
     systemd.services.fake-macro = {
       wantedBy = [ "multi-user.target" ];
-      # It hands this person's computer an agent environment, which macrod
-      # must refuse.
-      serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-fake-macro.py} 41009 ${refusedAgentEnvironment}";
+      serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-fake-macro.py} 41009";
     };
     # network-online.target is never reached.
     systemd.services.systemd-networkd-wait-online.serviceConfig = {
@@ -426,18 +364,11 @@ pkgs.testers.runNixOSTest {
           agent.wait_until_succeeds("test -e /home/.macro-agent-runtime/image-system")
           agent.fail("test -e /home/.macro-agent-runtime/current")
 
-      # What `agent.deliver` writes: the browser network's file (root's, with
-      # the computer's key) first, then agent.env without the key. Always
-      # rewritten here, as the daemon writes a changed environment.
+      # What `agent.deliver` writes: agent.env. Always rewritten here, as the
+      # daemon writes a changed environment.
       def deliver(environment):
           agent.succeed(
-              "grep -E '^(MACRO_BROWSER_NETWORK_KEY|OVERRIDE_AGENT_HARNESS_SERVICE_URL|MACRO_GATEWAY|OVERRIDE_AGENT_HARNESS_EGRESS_URL|MACRO_API_KEY)=' "
-              + f"{environment} > /var/lib/macrod/browser-network.env.staged"
-              + " && chmod 0600 /var/lib/macrod/browser-network.env.staged"
-              + " && mv /var/lib/macrod/browser-network.env.staged /var/lib/macrod/browser-network.env"
-          )
-          agent.succeed(
-              f"grep -v '^MACRO_BROWSER_NETWORK_KEY=' {environment} > /var/lib/macrod/agent.env.staged"
+              f"cat {environment} > /var/lib/macrod/agent.env.staged"
               + " && chown macro:macro /var/lib/macrod/agent.env.staged && chmod 0600 /var/lib/macrod/agent.env.staged"
               + " && mv /var/lib/macrod/agent.env.staged /var/lib/macrod/agent.env"
           )
@@ -512,6 +443,12 @@ pkgs.testers.runNixOSTest {
           assert where() == ["X=100", "Y=100"], where()
           # It still sees its screen.
           agent.succeed(f"{on_desktop} sh -c '${pkgs.ffmpeg-full}/bin/ffmpeg -loglevel error -f x11grab -video_size 1920x1080 -i :1 -frames:v 1 -y /tmp/frame-driven.png && test -s /tmp/frame-driven.png'")
+          # A copy still reaches the person driving: the clipboard's owner, behind
+          # the gate, answers a reader on Xvnc itself (as Xvnc's own request for
+          # the person) with a sent SelectionNotify, which the gate lets through.
+          xclip = "${pkgs.lib.getExe pkgs.xclip}"
+          agent.succeed(f"{on_desktop} sh -c 'printf copied-while-driven | {xclip} -selection clipboard -loops 1' >/dev/null 2>&1 &")
+          agent.wait_until_succeeds(f"[ \"$(timeout 5 {xclip} -display 127.0.0.1:11 -selection clipboard -o)\" = copied-while-driven ]", timeout=30)
           agent.succeed("rm /run/macro-agent-screen/driver")
           agent.succeed("sleep 0.5")
           agent.succeed(f"{on_desktop} {xdotool} mousemove 300 300")
@@ -528,7 +465,8 @@ pkgs.testers.runNixOSTest {
           agent.succeed("sleep 0.5")
           assert agent.succeed(devtools).strip() == "input=refused evaluate=ok screenshot=ok", "while a person drives"
           # Nothing freezes the agent: its slice isn't frozen, and its display (in it) answers.
-          agent.succeed("grep -qx 'frozen 0' /sys/fs/cgroup/macro-agent.slice/cgroup.events")
+          # A dash nests a slice (macro.slice/macro-agent.slice): ask systemd where it is.
+          agent.succeed("grep -qx 'frozen 0' /sys/fs/cgroup$(systemctl show -P ControlGroup macro-agent.slice)/cgroup.events")
           agent.succeed(f"timeout 5 {on_desktop} ${pkgs.lib.getExe pkgs.xdotool} getmouselocation")
           agent.succeed("rm /run/macro-agent-screen/driver")
           agent.succeed("sleep 0.5")
@@ -573,14 +511,6 @@ pkgs.testers.runNixOSTest {
       with subtest("a delivered environment restarts the agent, which clones and runs"):
           deliver("${goodAgentEnvironment}")
           agent.succeed("stat -c '%U %a' /var/lib/macrod/agent.env | grep -x 'macro 600'")
-          # The computer's browser network key never reaches agent.env: it
-          # is in the browser network's own credential, root's alone.
-          agent.fail("grep -F MACRO_BROWSER_NETWORK_KEY /var/lib/macrod/agent.env")
-          agent.succeed("stat -c '%U %a' /var/lib/macrod/browser-network.env | grep -x 'root 600'")
-          agent.succeed("grep -Fx 'MACRO_BROWSER_NETWORK_KEY=\"mbn_test\"' /var/lib/macrod/browser-network.env")
-          agent.succeed("grep -Fx 'OVERRIDE_AGENT_HARNESS_SERVICE_URL=\"http://harness.test:8091\"' /var/lib/macrod/browser-network.env")
-          # The agent's own key too, for the browser network's usage reports.
-          agent.succeed("grep -Fx 'MACRO_API_KEY=\"mak_test\"' /var/lib/macrod/browser-network.env")
           agent.wait_until_succeeds("journalctl -u macro-agent.service | grep -F 'starting the runtime at'")
           # With muppet's maintenance hooks preloaded.
           agent.wait_until_succeeds("pgrep -u macro -f 'bun --preload [^ ]+/node_modules/@macro-inc/muppet/host/maintenance.ts /home/macro/agent/workspace/cli.ts run'")
@@ -695,16 +625,57 @@ pkgs.testers.runNixOSTest {
           agent.succeed("su - macro -c 'touch /home/macro/agent/.restart'")
           agent.wait_until_succeeds(f"[ $(systemctl show macro-agent.service --property=InvocationID --value) != {before} ]")
 
-      # The browser's journal since it last started, the browser network's,
-      # the switcher's, and what the stand-in Macro was told.
+      # The browser network as the guest daemon runs it from the harness's
+      # `browser.lease` (`teammates_admin guest`, guest/browser.rs, and
+      # `macro-box-guest`, which tests the daemon's own decisions): gost's
+      # configuration written root-only, its unit started, its probed socket
+      # moved where Chromium's relay connects, and what the browser runs on
+      # published. Here the test does those steps, to test the image's half:
+      # the unit, the switcher, root's check and the browser on each network.
       current_browser = "journalctl -o cat _SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID macro-agent-browser.service)"
-      net = "journalctl -o cat -u macro-agent-browser-net.service"
       switcher = "journalctl -o cat -u macro-agent-browser-switch.service"
-      told = "journalctl -o cat -u test-macro.service"
-      renewals = f"{told} | grep -c '^renew '"
+      site = "journalctl -o cat -u test-site.service"
       invocation = "systemctl show macro-agent-browser.service --property=InvocationID --value"
       devtools = "curl --fail --silent http://127.0.0.1:9223/json/version"
       tunnels = "journalctl -o cat -u test-pool.service -u test-pool-other.service | grep -c 'tunnel site.test' || true"
+      published = "/run/macro-browser-net-public/browser.json"
+      forwarder_configuration = "/run/macro-browser-net-config/forwarder.json"
+      fallback_id = "00000000-0000-4000-8000-0000000000f1"
+
+      def publish(part):
+          staged = f"{published}.guest-staged"
+          agent.succeed(f"echo {shlex.quote(json.dumps(part))} > {staged} && chmod 0644 {staged} && mv -fT {staged} {published}")
+
+      def stop_forwarder():
+          agent.succeed(f"systemctl stop macro-browser-net.service && rm -f {forwarder_configuration} /run/macro-browser-net/candidate.sock /run/macro-browser-net/forwarder.sock")
+
+      def lease(port, country="DE", time_zone="Europe/Berlin", locale="de-DE"):
+          stop_forwarder()
+          gost = {
+              "log": {"level": "fatal"},
+              "metrics": {"addr": "127.0.0.1:18119", "path": "/metrics"},
+              "services": [{
+                  "name": "browser",
+                  "addr": "/run/macro-browser-net/candidate.sock",
+                  "handler": {"type": "http", "chain": "pool"},
+                  "listener": {"type": "unix"},
+              }],
+              "chains": [{"name": "pool", "hops": [{"name": "pool", "nodes": [{
+                  "name": "pool",
+                  "addr": f"127.0.0.1:{port}",
+                  "connector": {"type": "http", "auth": {"username": "pool-user", "password": "pool-pass"}},
+                  "dialer": {"type": "tcp"},
+              }]}]}],
+          }
+          agent.succeed(f"install -m 0600 /dev/null {forwarder_configuration} && echo {shlex.quote(json.dumps(gost))} > {forwarder_configuration}")
+          agent.succeed("systemctl start macro-browser-net.service")
+          agent.wait_until_succeeds("test -S /run/macro-browser-net/candidate.sock")
+          agent.succeed("mv -fT /run/macro-browser-net/candidate.sock /run/macro-browser-net/forwarder.sock")
+          publish({"mode": "residential", "country": country, "timeZone": time_zone, "locale": locale, "bypass": ["macro.test"]})
+
+      def direct(reason="noResidentialIp", failure=None, fallback=None):
+          stop_forwarder()
+          publish({"mode": "direct", "reason": reason, "failure": failure, "fallback": fallback})
 
       # The browser is up, browsing directly: silently (no page of its own
       # on the agent's screen; the journal and Macro's events say why), with
@@ -731,77 +702,62 @@ pkgs.testers.runNixOSTest {
           assert "where: Europe/Berlin de" in agent.succeed(f"{browse} http://site.test:8091/")
           agent.succeed(f"[ $({count}) -gt {before} ]")
 
-      with subtest("Macro answering direct starts the browser direct, in en-US, without the pool"):
-          # Macro had no residential IP for the agent when agent.env arrived.
+      with subtest("with no residential IP the browser runs direct, in en-US, without the pool"):
+          direct()
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: direct (no residential IP)'")
-          agent.succeed(f"{net} | grep -Fx 'browser network: direct (no residential IP)'")
           browsing_directly()
-          agent.succeed(f"{told} | grep -F 'page site.test:8091/'")
+          agent.succeed(f"{site} | grep -F 'page site.test:8091/'")
           agent.fail("journalctl -u test-pool.service -u test-pool-other.service | grep -F tunnel")
           agent.fail("pgrep -x gost")
-          # Renewed, naming no proxy and no fallback.
-          agent.wait_until_succeeds(f"{told} | grep -F 'renew None None fallback=None: kept'")
 
-      with subtest("agent.env arriving reads a residential lease: the site goes through the pool, Macro's hosts don't, and the agent can't read the proxy's credentials"):
-          agent.succeed("install -m 0644 ${residentialNetwork proxyA 3128 1} /run/test-browser-network.json")
-          # A redelivery rewrites agent.env, which restarts the browser
-          # network and the browser on it.
-          deliver("${goodAgentEnvironment}")
+      with subtest("a residential lease: the site goes through the pool, Macro's hosts don't, and the agent can't read the proxy's credentials"):
+          lease(3128)
           browsing_residential(3128)
-          agent.succeed(f"{net} | grep -F 'browser network: residential (DE), pool reachable'")
           assert "where:" in agent.succeed(f"{browse} http://macro.test:8091/")
-          agent.succeed(f"{told} | grep -F 'page macro.test:8091/'")
+          agent.succeed(f"{site} | grep -F 'page macro.test:8091/'")
           agent.fail("journalctl -u test-pool.service | grep -F macro.test")
           agent.fail("journalctl -u test-pool.service | grep -F refused")
-          agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyA} 1 fallback=None: kept'")
-          # The credentials are the browser network's user's alone: gost
-          # runs as it, its files are in its 0700 directory, and what the
-          # agent can read (what the browser runs on, root's snapshot, its
-          # own runtime directory) has none of them.
+          # The credentials are root's and gost's alone: gost runs as its own
+          # user and reads them as a credential of its unit; its sockets are
+          # in that user's 0700 directory; what the agent can read (what the
+          # browser runs on, root's snapshot, its own runtime directory) has
+          # none of them.
           agent.succeed("stat -c '%U %a' /run/macro-browser-net | grep -x 'macro-browser-net 700'")
-          agent.succeed("grep -q 'pool-pas[s]' /run/macro-browser-net/setting.json")
+          agent.succeed("stat -c '%U %a' /run/macro-browser-net-config | grep -x 'root 700'")
+          agent.succeed("stat -c '%U %a' /run/macro-browser-net-public | grep -x 'root 755'")
           gost = agent.succeed("pgrep -x gost").strip()
           agent.succeed(f"[ $(stat -c %U /proc/{gost}) = macro-browser-net ]")
-          agent.fail(f"{sandboxed} cat /run/macro-browser-net/setting.json")
+          agent.fail(f"{sandboxed} cat {forwarder_configuration}")
           agent.fail(f"{sandboxed} ls /run/macro-browser-net")
+          agent.fail(f"{sandboxed} ls /run/credentials/macro-browser-net.service")
           agent.fail(f"{sandboxed} cat /proc/{gost}/environ")
           # Chromium's port is systemd's, held from boot; gost is on a unix
-          # socket only the browser network's user reaches.
+          # socket only its user reaches.
           agent.succeed("ss -ltnpH 'sport = :18118' | grep -F 'pid=1,'")
           agent.succeed("test -S /run/macro-browser-net/forwarder.sock")
           agent.fail(f"{sandboxed} grep -rqs 'pool-pas[s]' /run/macro-agent /run/macro-browser-net-public /run/macro-agent-browser-applied.json")
           # Nor can it rewrite what the browser starts on.
-          agent.fail(f"{sandboxed} sh -c 'echo {{}} > /run/macro-browser-net-public/browser.json'")
+          agent.fail(f"{sandboxed} sh -c 'echo {{}} > {published}'")
           agent.fail(f"{sandboxed} sh -c 'echo {{}} > /run/macro-agent-browser-applied.json'")
           # The pool's password is in no process's arguments and no log.
           # (The bracket keeps grep's own arguments from matching.)
           agent.fail("grep -l 'pool-pas[s]' /proc/[0-9]*/cmdline")
           agent.fail("journalctl -b | grep 'pool-pas[s]'")
-          # Nor can it ask Macro for them: it can't read the computer's
-          # browser network key, and the routes refuse its own Macro key.
-          agent.fail(f"{sandboxed} cat /var/lib/macrod/browser-network.env")
-          agent.fail(f"{sandboxed} ls /run/credentials/macro-agent-browser-net.service")
-          own_key = agent.succeed("sed -n 's/^MACRO_API_KEY=\"\\(.*\\)\"$/\\1/p' /var/lib/macrod/agent.env").strip()
-          assert own_key == "mak_test", own_key
-          refused = int(agent.succeed(f"{told} | grep -c '^refused key' || true").strip())
-          agent.succeed(f"[ $({sandboxed} curl --silent --output /dev/null --write-out '%{{http_code}}' --header 'x-macro-user-api-key: {own_key}' http://harness.test:8091/team_agents/me/browser_network) = 403 ]")
-          agent.succeed(f"[ $({told} | grep -c '^refused key') -gt {refused} ]")
-          # The bytes gost moved reach Macro as telemetry within a minute.
-          agent.wait_until_succeeds(f"{told} | grep -E '^usage [0-9a-f-]+ [1-9][0-9]*$'", timeout=120)
+          # gost is bound to the guest daemon: it never runs without it.
+          agent.succeed("systemctl show -P BindsTo macro-browser-net.service | grep -Fw teammate-guest.service")
 
-      with subtest("a lease Macro moves to another proxy in the same country moves the forwarder, not the browser"):
+      with subtest("a lease moved to another proxy in the same country moves the forwarder, not the browser"):
           before = agent.succeed(invocation).strip()
-          agent.succeed("install -m 0644 ${residentialNetwork proxyB 3130 2} /run/test-browser-network.json")
-          agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyB} 2 fallback=None: kept'")
+          lease(3130)
           browsing_residential(3130)
           agent.succeed(f"[ $({invocation}) = {before} ]")
 
-      with subtest("a lease Macro moves to another country restarts the browser on its time zone and locale at once, busy or not"):
+      with subtest("a lease in another country restarts the browser on its time zone and locale at once, busy or not"):
           agent.succeed("runuser -u macro -- sh -c 'mkdir -p /run/macro-agent/browser-busy && touch /run/macro-agent/browser-busy/test-job'")
           quiet = f"{switcher} | grep -cFx 'browser network: switching to residential when the browser is quiet' || true"
           waits = int(agent.succeed(quiet).strip())
           before = agent.succeed(invocation).strip()
-          agent.succeed("install -m 0644 ${foreignNetwork proxyA 3128 40} /run/test-browser-network.json")
+          lease(3128, country="FR", time_zone="Europe/Paris", locale="fr-FR")
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: residential (FR)'", timeout=60)
           agent.succeed(f"[ $({invocation}) != {before} ]")
           agent.succeed(f"[ $({quiet}) -eq {waits} ]")
@@ -809,31 +765,24 @@ pkgs.testers.runNixOSTest {
           assert "where: Europe/Paris fr" in agent.succeed(f"{browse} http://site.test:8091/")
           agent.succeed("rm /run/macro-agent/browser-busy/test-job")
           # Back in Germany, as the subtests after expect.
-          agent.succeed("install -m 0644 ${residentialNetwork proxyB 3130 41} /run/test-browser-network.json")
+          lease(3130)
           browsing_residential(3130)
 
-      with subtest("a residential lease Macro takes back switches the browser to direct at once"):
-          agent.succeed("rm /run/test-browser-network.json")
-          agent.wait_until_succeeds(f"{net} | grep -Fx 'browser network: Macro took the residential IP back'")
+      with subtest("no residential IP any more switches the browser to direct at once"):
+          direct()
           agent.wait_until_succeeds(f"{switcher} | grep -Fx 'browser network: switching to direct (no residential IP)'")
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: direct (no residential IP)'")
           browsing_directly()
-          # gost and its config, with the proxy's credentials, went with it.
           agent.fail("pgrep -x gost")
-          agent.fail("test -e /run/macro-browser-net/forwarder.json")
 
-      with subtest("while direct, a residential IP Macro leases waits for the browser to be quiet, or past its limit, for a moment between steps"):
+      with subtest("while direct, a residential IP waits for the browser to be quiet, or past its limit, for a moment between steps"):
           agent.succeed("runuser -u macro -- sh -c 'mkdir -p /run/macro-agent/browser-busy && touch /run/macro-agent/browser-busy/test-job'")
-          direct = agent.succeed(invocation).strip()
-          agent.succeed("install -m 0644 ${residentialNetwork proxyA 3128 3} /run/test-browser-network.json")
+          before = agent.succeed(invocation).strip()
+          lease(3128)
           agent.wait_until_succeeds(f"{switcher} | grep -Fx 'browser network: switching to residential when the browser is quiet'")
-          # Renewals go on while it waits, and the browser stays as it is.
-          waiting = int(agent.succeed(renewals).strip())
-          agent.wait_until_succeeds(f"[ $({renewals}) -ge {waiting + 2} ]")
-          agent.succeed(f"[ $({invocation}) = {direct} ]")
-          agent.succeed(f"{told} | grep -F 'renew ${proxyA} 3 fallback=None: kept'")
           # Past the (shortened) direct limit, a step in flight still holds it.
-          agent.succeed(f"[ $({invocation}) = {direct} ]")
+          agent.succeed("sleep 7")
+          agent.succeed(f"[ $({invocation}) = {before} ]")
           # The step ends and lingers: the browser switches between steps,
           # though the linger is still fresh.
           agent.succeed("runuser -u macro -- sh -c 'touch /run/macro-agent/browser-busy/test-job.linger && rm /run/macro-agent/browser-busy/test-job'")
@@ -842,144 +791,63 @@ pkgs.testers.runNixOSTest {
           browsing_residential(3128)
           agent.succeed("rm /run/macro-agent/browser-busy/test-job.linger")
 
-      with subtest("a pool that stops mid-session falls back to direct at once, busy or not; its report is kept until Macro takes it; it is tried again"):
+      with subtest("a fallback from a residential IP switches the browser to direct at once, busy or not"):
           agent.succeed("runuser -u macro -- sh -c 'touch /run/macro-agent/browser-busy/test-job'")
           before = agent.succeed(invocation).strip()
-          agent.succeed("touch /run/test-browser-network-failed-down")
-          agent.succeed("systemctl stop test-pool.service")
-          agent.wait_until_succeeds(f"{net} | grep -F 'browser network: direct fallback reason=probeFailed failure='")
+          direct("probeFailed", "tunnel_refused", {"id": fallback_id, "proxyId": "00000000-0000-4000-8000-00000000000a", "generation": 3})
           agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
+          agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: browsing directly (probeFailed)'")
           browsing_directly()
-          agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyA} 3 fallback=probeFailed'")
-          # The report Macro didn't take is sent again until it does.
-          agent.wait_until_succeeds(f"{net} | grep -F 'Macro answered 503 to the proxy failing; trying again'")
-          agent.fail(f"{told} | grep -F 'failed ${proxyA} 3 probeFailed'")
-          agent.succeed("test -f /run/macro-browser-net/failed-${proxyA}-3.json")
-          agent.succeed("rm /run/test-browser-network-failed-down")
-          agent.wait_until_succeeds(f"{told} | grep -F 'failed ${proxyA} 3 probeFailed'")
-          agent.wait_until_fails("test -e /run/macro-browser-net/failed-${proxyA}-3.json")
-          # One fallback, one id: on every renewal while it lasts, and on its report.
-          agent.wait_until_succeeds(f"[ $({told} | grep -cF 'renew ${proxyA} 3 fallback=probeFailed') -ge 2 ]")
-          ids = agent.succeed(f"{told} | grep -F 'renew ${proxyA} 3 fallback=probeFailed' | grep -o ' id=[0-9a-f-]*' | sort -u").split()
-          assert len(ids) == 1, ids
-          agent.succeed(f"{told} | grep -F 'failed ${proxyA} 3 probeFailed fallback={ids[0][3:]}'")
-          agent.succeed(f"{told} | grep -F 'renew ${proxyA} 3 fallback=probeFailed {ids[0]} from=${proxyA} 3: kept'")
+          # Root's snapshot keeps the fallback, which a restarted daemon reads back.
+          applied = json.loads(agent.succeed("cat /run/macro-agent-browser-applied.json"))
+          assert applied["fallback"]["id"] == fallback_id, applied
           agent.succeed("rm /run/macro-agent/browser-busy/test-job")
-          # The pool is back: after the retry interval, at a quiet point.
-          agent.succeed("systemctl start test-pool.service")
-          agent.wait_until_succeeds(f"{net} | grep -Fx 'browser network: trying the residential IP again'", timeout=90)
-          browsing_residential(3128)
-          agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyA} 3 fallback=None: kept'")
-
-      with subtest("a leased proxy whose pool is unreachable keeps the browser direct, and Macro's next lease brings it back"):
-          agent.succeed("install -m 0644 ${residentialNetwork proxyC 3129 5} /run/test-browser-network.json")
-          agent.wait_until_succeeds(f"{told} | grep -F 'failed ${proxyC} 5 probeFailed'", timeout=90)
-          browsing_directly()
-          agent.wait_until_succeeds(f"{net} | grep -F 'browser network: reported proxy ${proxyC} failing (probeFailed)'")
-          agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyC} 5 fallback=probeFailed'")
-          agent.fail("pgrep -x gost")
-          # Macro moves the lease to a proxy that works.
-          agent.succeed("install -m 0644 ${residentialNetwork proxyA 3128 6} /run/test-browser-network.json")
-          browsing_residential(3128)
-          agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyA} 6 fallback=None: kept'")
-
-      with subtest("a forwarder that exits, even cleanly, falls back to direct, is reported, and is tried again"):
-          before = agent.succeed(invocation).strip()
-          agent.succeed("pkill -TERM -x gost")
-          agent.wait_until_succeeds(f"{net} | grep -F 'browser network: direct fallback reason=forwarderExited failure=exited id='")
-          agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
-          browsing_directly()
-          agent.wait_until_succeeds(f"{told} | grep -F 'failed ${proxyA} 6 forwarderExited'")
-          agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyA} 6 fallback=forwarderExited'")
-          agent.wait_until_succeeds(f"{net} | grep -Fx 'browser network: trying the residential IP again'", timeout=90)
-          browsing_residential(3128)
-
-      with subtest("a lease Macro moves while its GET fails leaves the old proxy at once, and switches once"):
-          requests = f"{switcher} | grep -c '^browser network: switching' || true"
-          asked = int(agent.succeed(requests).strip())
-          agent.succeed("touch /run/test-browser-network-get-down")
-          agent.succeed("install -m 0644 ${residentialNetwork proxyB 3130 7} /run/test-browser-network.json")
-          agent.wait_until_succeeds(f"{net} | grep -F 'browser network: Macro moved the lease; leaving the old proxy'")
-          agent.wait_until_succeeds(f"{net} | grep -E '^browser network: direct fallback reason=unreachable failure=status id='")
-          # No forwarder is left on the old proxy, and the browser is direct.
-          agent.fail("pgrep -x gost")
-          browsing_directly()
-          # The agent can't listen on Chromium's port while gost is down.
-          agent.fail(f"{sandboxed} ${pkgs.python3}/bin/python3 -c 'import socket; socket.socket().bind((\"127.0.0.1\", 18118))'")
-          agent.succeed("ss -ltnpH 'sport = :18118' | grep -F 'pid=1,'")
-          # Renewals naming the old lease keep answering changed; the GET
-          # backs off and nothing switches again.
-          switched = int(agent.succeed(requests).strip())
-          assert switched == asked + 1, (asked, switched)
-          waiting = int(agent.succeed(renewals).strip())
-          agent.wait_until_succeeds(f"[ $({renewals}) -ge {waiting + 4} ]")
-          agent.succeed(f"[ $({requests}) -eq {switched} ]")
-          agent.succeed(f"{told} | grep -F 'renew ${proxyA} 6 fallback=unreachable'")
-          # Macro answers again, with a setting missing its bypass list: never used.
-          agent.succeed("install -m 0644 ${malformedNetwork} /run/test-browser-network.json")
-          agent.succeed("rm /run/test-browser-network-get-down")
-          agent.wait_until_succeeds(f"{net} | grep -F \"browser network: Macro answered a residential browser network that can't be used; keeping the browser as it is\"", timeout=60)
-          agent.fail("pgrep -x gost")
-          agent.succeed(f"[ $({requests}) -eq {switched} ]")
-          # Then a good one.
-          agent.succeed("install -m 0644 ${residentialNetwork proxyB 3130 7} /run/test-browser-network.json")
+          lease(3130)
           browsing_residential(3130)
 
-      with subtest("a residential IP whose provider validity runs out falls back to direct on time"):
-          expiries = f"{net} | grep -c '^browser network: direct fallback reason=unreachable failure=expired' || true"
-          expired = int(agent.succeed(expiries).strip())
-          agent.succeed("${pkgs.jq}/bin/jq --argjson until $(( $(date +%s) + 15 )) '.generation = 8 | .validUntilEpoch = $until' ${residentialNetwork proxyB 3130 7} > /run/test-browser-network.json.new && mv /run/test-browser-network.json.new /run/test-browser-network.json")
-          agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyB} 8 fallback=None: kept'", timeout=60)
-          agent.wait_until_succeeds(f"[ $({expiries}) -gt {expired} ]", timeout=60)
-          agent.fail("pgrep -x gost")
-          browsing_directly()
-          # Macro's next lease brings it back.
-          agent.succeed("install -m 0644 ${residentialNetwork proxyB 3130 9} /run/test-browser-network.json")
-          browsing_residential(3130)
-
-      with subtest("Macro unreachable when the browser network starts starts the browser direct, and its answer brings it back"):
-          statuses = f"{net} | grep -c '^browser network: direct fallback reason=unreachable failure=status' || true"
-          fell = int(agent.succeed(statuses).strip())
-          agent.succeed("touch /run/test-browser-network-down")
+      with subtest("nothing published (the daemon restarting) browses directly, Macro unreachable"):
           before = agent.succeed(invocation).strip()
-          deliver("${goodAgentEnvironment}")
-          agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
-          agent.wait_until_succeeds(f"[ $({statuses}) -gt {fell} ]")
-          browsing_directly()
-          agent.wait_until_succeeds(f"{net} | grep -F 'Macro answered 503 to the lease renewal'")
-          # Macro answers again: told in the first renewal that gets through.
-          agent.succeed("rm /run/test-browser-network-down")
-          # (The GET may come first and give it the lease it then names.)
-          agent.wait_until_succeeds(f"{told} | grep -F ' fallback=unreachable id=' | grep -F 'from=None None: '")
-          browsing_residential(3130)
-
-      with subtest("the browser network dying stops gost and leaves the browser direct until it is back"):
-          before = agent.succeed(invocation).strip()
-          # Macro stays unreachable while it is down, so its restart (5 s
-          # later) comes back direct rather than racing the browser's
-          # restart back onto the same lease.
-          agent.succeed("touch /run/test-browser-network-down")
-          # Its process dies, as in a crash: only the main process, so the
-          # unit's ExecStopPost (which unpublishes the network) still runs.
-          agent.succeed("systemctl kill --kill-whom=main --signal=KILL macro-agent-browser-net.service")
+          stop_forwarder()
+          agent.succeed(f"rm {published}")
           agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: browsing directly (unreachable)'")
           browsing_directly()
-          agent.succeed("rm /run/test-browser-network-down")
+          lease(3130)
           browsing_residential(3130)
 
-      with subtest("a browser network that can't start, and an apply that fails, still leave the browser up"):
-          # Its credential past systemd's size limit: LoadCredential fails,
-          # so the browser network doesn't start, and the apply is retried.
-          retries = "journalctl -u macro-agent-browser-network-restart.service | grep -cF \"couldn't apply the browser network; trying again\" || true"
-          tries = int(agent.succeed(retries).strip())
-          agent.succeed("cp /var/lib/macrod/browser-network.env /tmp/browser-network.env && head -c 2000000 /dev/zero | tr '\\0' '#' >> /tmp/browser-network.env && echo >> /tmp/browser-network.env")
-          agent.succeed("install -m 0600 /tmp/browser-network.env /var/lib/macrod/browser-network.env")
-          agent.wait_until_succeeds(f"[ $({retries}) -ge {tries + 2} ]", timeout=60)
-          agent.fail("systemctl is-active --quiet macro-agent-browser-net.service")
-          agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: browsing directly (unreachable)'", timeout=60)
-          browsing_directly()
-          deliver("${goodAgentEnvironment}")
+      with subtest("a switch before the agent's desktop starts leaves the browser to it, which opens maximized under Openbox"):
+          # A restored computer starts the agent's desktop once the agent has
+          # (macro-agent-desktop), and the daemon publishes the lease before:
+          # the switcher's request comes while the browser hasn't started.
+          agent.succeed("systemctl stop macro-agent-display.service")
+          agent.fail("systemctl is-active --quiet macro-agent-browser.service")
+          restart = "systemctl show macro-agent-browser-restart.service --property=InvocationID --value"
+          before = agent.succeed(restart).strip()
+          agent.succeed("runuser -u macro -- sh -c 'date +%s%N > /run/macro-agent/browser-network-switch'")
+          agent.wait_until_succeeds(f"[ \"$({restart})\" != '{before}' ] && systemctl show macro-agent-browser-restart.service --property=ActiveState --value | grep -Fx inactive")
+          agent.succeed("systemctl show macro-agent-browser-restart.service --property=Result --value | grep -Fx success")
+          # Not started ahead of its desktop: Chromium without Openbox comes
+          # up half the display wide, and Openbox adopts it at that size.
+          for unit in ["macro-agent-browser", "macro-agent-openbox", "macro-agent-display"]:
+              agent.fail(f"systemctl is-active --quiet {unit}.service")
+          agent.succeed("systemctl start macro-agent-desktop.target")
+          agent.wait_for_unit("macro-agent-browser.service")
+          display_pid = agent.succeed("systemctl show macro-agent-display.service --property=MainPID --value").strip()
+          on_desktop = f"nsenter -t {display_pid} -m -- {sandboxed}"
+          xdotool = "${pkgs.lib.getExe pkgs.xdotool}"
+          xprop = "${pkgs.lib.getExe pkgs.xprop}"
+          window = agent.wait_until_succeeds(f"{on_desktop} {xdotool} search --onlyvisible --class chromium", timeout=120).split()[0]
+          agent.wait_until_succeeds(
+              f"{on_desktop} {xprop} -id {window} _NET_WM_STATE | grep -q _NET_WM_STATE_MAXIMIZED_HORZ"
+          )
+          geometry = agent.succeed(f"{on_desktop} {xdotool} getwindowgeometry --shell {window}").splitlines()
+          assert "X=0" in geometry and "Y=0" in geometry and "WIDTH=1920" in geometry, geometry
+          # It started on what is published.
+          browsing_residential(3130)
+          # A request while the browser runs restarts it.
+          before = agent.succeed(invocation).strip()
+          agent.succeed("runuser -u macro -- sh -c 'date +%s%N > /run/macro-agent/browser-network-switch'")
+          agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
           browsing_residential(3130)
 
       with subtest("the switcher's request is only a signal: root never writes, moves or removes what the agent puts there"):
@@ -996,62 +864,33 @@ pkgs.testers.runNixOSTest {
 
       with subtest("root's check browses directly on a published file that is missing, linked, someone else's or invalid"):
           check = agent.succeed("systemctl show macro-agent-browser.service --property=ExecStartPre --value | grep -o '/nix/store/[^ ;]*/bin/agent-browser-check' | head -n 1").strip()
-          agent.succeed("cp /run/macro-browser-net-public/browser.json /tmp/published.json && chown macro-browser-net /tmp/published.json")
-          snapshot = lambda published: agent.succeed(f"{check} /var/lib/macrod/agent.env {published} macro-browser-net /tmp/applied.json 2>&1; cat /tmp/applied.json")
+          agent.succeed(f"cp {published} /tmp/published.json")
+          snapshot = lambda candidate: agent.succeed(f"{check} /var/lib/macrod/agent.env {candidate} root /tmp/applied.json 2>&1; cat /tmp/applied.json")
           assert '"mode":"residential"' in snapshot("/tmp/published.json")
-          agent.succeed("ln -sfn /tmp/published.json /tmp/linked.json && chown -h macro-browser-net /tmp/linked.json")
-          agent.succeed("cp /tmp/published.json /tmp/foreign.json")
-          agent.succeed("echo '{\"mode\":\"residential\",\"country\":\"DE\",\"timeZone\":\"Europe/Berlin\",\"locale\":\"de-DE\"}' > /tmp/invalid.json && chown macro-browser-net /tmp/invalid.json")
-          for published in ["/tmp/missing.json", "/tmp/linked.json", "/tmp/foreign.json", "/tmp/invalid.json"]:
-              said = snapshot(published)
+          agent.succeed("ln -sfn /tmp/published.json /tmp/linked.json")
+          agent.succeed("cp /tmp/published.json /tmp/foreign.json && chown macro /tmp/foreign.json")
+          agent.succeed("echo '{\"mode\":\"residential\",\"country\":\"DE\",\"timeZone\":\"Europe/Berlin\",\"locale\":\"de-DE\"}' > /tmp/invalid.json")
+          for candidate in ["/tmp/missing.json", "/tmp/linked.json", "/tmp/foreign.json", "/tmp/invalid.json"]:
+              said = snapshot(candidate)
               assert "the agent's browser network isn't published or is invalid; it browses directly" in said, said
               assert '{"mode":"direct","reason":"unreachable","failure":"setting","agent":true}' in said, said
 
-      with subtest("a lease Macro can't renew past the local expiry falls back to direct, still naming the lease"):
-          agent.succeed("install -m 0644 ${residentialNetwork proxyA 3128 10} /run/test-browser-network.json")
-          agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyA} 10 fallback=None: kept'", timeout=60)
-          browsing_residential(3128)
-          expiries = f"{net} | grep -c '^browser network: direct fallback reason=unreachable failure=expired' || true"
-          expired = int(agent.succeed(expiries).strip())
-          # Macro unreachable for the lease, while the pool still works.
-          agent.succeed("touch /run/test-browser-network-down")
-          agent.wait_until_succeeds(f"[ $({expiries}) -gt {expired} ]", timeout=60)
-          browsing_directly()
-          agent.fail("pgrep -x gost")
-          # Macro answers again: told the lease it fell back from, and back on it.
-          agent.succeed("rm /run/test-browser-network-down")
-          agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyA} 10 fallback=unreachable' | grep -F 'from=${proxyA} 10: kept'")
-          browsing_residential(3128)
-
-      with subtest("the wall clock stepping back or forward doesn't expire the lease or restart the browser"):
-          before = agent.succeed(invocation).strip()
-          expiries = f"{net} | grep -c 'failure=expired' || true"
-          expired = int(agent.succeed(expiries).strip())
-          for step in ["-30 min", "+60 min", "-30 min"]:
-              count = int(agent.succeed(renewals).strip())
-              agent.succeed(f"date -s '{step}'")
-              agent.wait_until_succeeds(f"[ $({renewals}) -ge {count + 2} ]")
-          agent.succeed(f"[ $({invocation}) = {before} ]")
-          agent.succeed(f"[ $({expiries}) -eq {expired} ]")
-          agent.succeed(devtools)
-
-      with subtest("removing the agent environment stops the agent"):
+      with subtest("removing the agent stops the agent"):
+          # `agent.remove`: the daemon stops gost and unpublishes, then
+          # removes agent.env.
+          stop_forwarder()
+          agent.succeed(f"rm {published}")
           agent.succeed("rm /var/lib/macrod/agent.env")
           agent.wait_until_fails("systemctl is-active --quiet macro-agent.service")
-          # No agent, no setting: its browser runs direct again.
+          # No agent: its browser runs plain again.
           agent.wait_until_succeeds("curl --fail --silent http://127.0.0.1:9223/json/version")
           agent.wait_until_succeeds("grep -Fx '{\"agent\":false}' /run/macro-agent-browser-applied.json")
-          agent.fail("test -e /run/macro-browser-net-public/browser.json")
-          agent.fail("test -e /run/macro-browser-net/setting.json")
-          agent.fail("test -e /run/macro-browser-net/forwarder.json")
           agent.fail("pgrep -x gost")
           agent.fail(f"{current_browser} | grep -F 'browser network:'")
-          # No journal of the browser network names Macro's hosts or a pool,
-          # and none has the pool's password.
-          agent.fail("journalctl -b -u 'macro-agent-browser*' | grep -E 'gateway\\.test|harness\\.test|127\\.0\\.0\\.1:31(28|29|30)'")
+          # No journal names a pool, and none has the pool's password.
+          agent.fail("journalctl -b -u 'macro-agent-browser*' -u macro-browser-net.service | grep -E '127\\.0\\.0\\.1:31(28|29|30)'")
           agent.fail("journalctl -b | grep 'pool-pas[s]'")
-          # No agent, no browser network or switcher.
-          agent.fail("systemctl is-active --quiet macro-agent-browser-net.service")
+          # No agent, no switcher.
           agent.fail("systemctl is-active --quiet macro-agent-browser-switch.service")
           agent.shutdown()
 
@@ -1065,11 +904,11 @@ pkgs.testers.runNixOSTest {
               assert "network-online.target" not in ordering, f"{unit}: {ordering}"
           enrolled.succeed("[ \"$(sed -n 2p /var/lib/macrod/enrolled)\" = 1 ]")
 
-      with subtest("a person's computer refuses an agent environment"):
-          enrolled.wait_until_succeeds("journalctl -u fake-macro -o cat | grep -F 'sent applyAgent'")
-          enrolled.wait_until_succeeds("journalctl -u macrod.service -o cat | grep -F '/run/macro-agent-inbox is absent: this computer runs no agent'")
+      with subtest("a person's computer has no agent inbox, environment or runtime bucket"):
           enrolled.fail("test -e /run/macro-agent-inbox")
           enrolled.fail("test -e /var/lib/macrod/agent.env")
+          enrolled.fail("test -e /var/lib/macrod/runtime-bucket-url")
+          enrolled.fail("systemctl cat macro-agent-apply.service macro-agent-apply.path")
           print(enrolled.succeed("journalctl -b -o short-monotonic -u fake-macro"))
     '';
 }

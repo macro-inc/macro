@@ -14,10 +14,10 @@ import {
 } from '@app/features/database/core/cell-date-range';
 import { percentagePointsText } from '@app/features/database/core/column-inference';
 import Paperclip from '@icon/system/regular/paperclip.svg';
-import Spinner from '@icon/system/regular/spinner.svg';
 import UploadSimple from '@icon/system/regular/upload-simple.svg';
 import X from '@icon/system/regular/x.svg';
 import { Button, Checkbox, cn, RadioGroup } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import {
   dateInputFromInstant,
@@ -261,7 +261,7 @@ function FileField(props: {
               when={uploading()}
               fallback={<UploadSimple class="size-4" aria-hidden="true" />}
             >
-              <Spinner class="size-4 animate-spin" aria-hidden="true" />
+              <Spinner size="sm" decorative />
             </Show>
             {uploading() ? 'Uploading…' : 'Add file'}
           </button>

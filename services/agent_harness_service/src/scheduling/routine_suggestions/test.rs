@@ -1,6 +1,6 @@
 use super::*;
-use crm::outbound::companies_repo::CompaniesRepositoryImpl;
-use entity_access::outbound::PgAccessRepository;
+use crm_outbound::companies_repo::CompaniesRepositoryImpl;
+use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{PgPool, types::Uuid};
 
@@ -75,7 +75,7 @@ async fn only_a_team_member_with_crm_access_may_add_companies(pool: PgPool) -> a
 
 #[test]
 fn partial_mail_context_records_typed_reason_counts() {
-    use models_email::email::service::message::{UnreadableMailbox, UnreadableMailboxReason};
+    use email_types::email::service::message::{UnreadableMailbox, UnreadableMailboxReason};
     let spans = crate::test_spans::exported_spans();
     let parent = tracing::info_span!(
         "partial_mail_context_test",

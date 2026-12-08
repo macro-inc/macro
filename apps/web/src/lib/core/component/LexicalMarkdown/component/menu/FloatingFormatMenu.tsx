@@ -5,6 +5,7 @@
  * block-specific actions, so lightweight editors like the email composer can
  * opt in via MarkdownTextarea.
  */
+import { t } from '@app/lib/i18n';
 import { type PortalScope, ScopedPortal } from '@core/component/ScopedPortal';
 import { isMobile } from '@core/mobile/isMobile';
 import { debouncedDependent } from '@core/util/debounce';
@@ -254,6 +255,11 @@ export function FloatingFormatMenu(props: {
     editor.dispatchCommand(TRY_INSERT_LINK_COMMAND, undefined);
   };
 
+  const linkLabel = () =>
+    selection()?.hasLinks
+      ? t('markdownEditor.removeLink')
+      : t('markdownEditor.insertLink');
+
   const domSelection = () => {
     const info = selectionInfo();
     return info?.type === 'range' ? info.domSelection : undefined;
@@ -387,7 +393,8 @@ export function FloatingFormatMenu(props: {
                 size="icon-sm"
                 onPointerDown={(e: PointerEvent) => e.preventDefault()}
                 onClick={handleLink}
-                tooltip={selection()?.hasLinks ? 'Remove Link' : 'Insert Link'}
+                aria-label={linkLabel()}
+                tooltip={linkLabel()}
               >
                 <Dynamic
                   component={selection()?.hasLinks ? BrokenLinkIcon : LinkIcon}

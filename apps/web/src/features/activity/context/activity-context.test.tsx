@@ -161,7 +161,7 @@ describe('appActivityContext.entityDisplay', () => {
     });
   });
 
-  it('reads `Loading...` while the list loads and `Database unavailable` once it has failed', () => {
+  it('reads no name while the list loads and `Database unavailable` once it has failed', () => {
     useDatabasesQuery.mockReturnValue({
       isPending: true,
       isSuccess: false,
@@ -173,7 +173,7 @@ describe('appActivityContext.entityDisplay', () => {
         () => 'database-1',
         () => 'DATABASE'
       );
-      expect(display.name()).toBe('Loading...');
+      expect(display.name()).toBe('');
       expect(display.isLoading()).toBe(true);
       dispose();
     });

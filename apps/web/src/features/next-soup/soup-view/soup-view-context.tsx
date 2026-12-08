@@ -86,7 +86,6 @@ import {
   ENABLE_FEATURED_SEARCH_RESULTS,
   enableInboxNotifiedSort,
   enableSearchOperators,
-  enableSupportedSoupForeignEntities,
 } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -1116,9 +1115,6 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     )
   );
 
-  const showSupportedForeignEntitiesFF = useFeatureFlag(
-    enableSupportedSoupForeignEntities
-  );
   // Create filter context for context-aware filter predicates
   const getFilterContext = (): FilterContext => ({
     userId: userId(),
@@ -1192,7 +1188,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           !search.isSearching() &&
           !searchAwaitingInput() &&
           !operatorNamesPending(),
-        showSupportedForeignEntities: showSupportedForeignEntitiesFF().enabled,
+        showSupportedForeignEntities: true,
         onBeforeGraphqlRefresh: () => groupQueries.resetToInitialPage(),
         meta: {
           itemFilter: createSoupViewEntityFilter(filterSnapshot(view)),
@@ -2022,7 +2018,7 @@ export const SoupViewStateProvider: FlowComponent<{
 }> = (props) => (
   <SoupViewContext.Provider value={props.state.context}>
     {props.children}
-    <Suspense>
+    <Suspense fallback={null}>
       <SyncWithSoup soup={props.state.context.soup} rows={props.state.rows()} />
     </Suspense>
   </SoupViewContext.Provider>

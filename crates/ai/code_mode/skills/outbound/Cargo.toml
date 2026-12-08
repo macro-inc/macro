@@ -1,0 +1,25 @@
+[package]
+edition = "2024"
+name = "skills_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+cowlike = { workspace = true }
+document_sub_type = { workspace = true, default-features = true }
+filter_ast = { workspace = true }
+item_filters = { workspace = true, default-features = true }
+lexical_client = { workspace = true }
+macro_user_id = { workspace = true }
+pagination_types = { workspace = true }
+search_service_client = { workspace = true }
+search_types = { workspace = true }
+skills_core = { workspace = true, default-features = false }
+soup_types = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+email_core = {workspace = true, default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+soup_core = {workspace = true,  default-features = false}
+documents_core = {workspace = true,  default-features = false}

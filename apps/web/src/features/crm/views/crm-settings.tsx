@@ -1,5 +1,4 @@
 import type { ItemDragOverlayData } from '@app/components/app/ItemDragAndDrop';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -8,7 +7,6 @@ import CaretUpIcon from '@icon/system/regular/caret-up.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import DotsSixVerticalIcon from '@icon/system/regular/dots-six-vertical.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import {
@@ -19,6 +17,7 @@ import {
   useSortableContext,
 } from '@thisbeyond/solid-dnd';
 import { Button, ConfirmDialog, cn, Tooltip } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createSignal,
   For,
@@ -223,15 +222,11 @@ function StageEditorRow(props: {
               aria-label="Save stage name"
               variant="primary"
               size="icon-sm"
-              disabled={props.pending || !hasChanged()}
+              disabled={!hasChanged()}
+              loading={props.pending}
               onClick={commit}
             >
-              <Show
-                when={props.pending}
-                fallback={<CheckIcon class="size-4" />}
-              >
-                <SpinnerIcon class="size-4 animate-spin" />
-              </Show>
+              <CheckIcon class="size-4" />
             </Button>
           </Tooltip>
           <Tooltip label="Cancel">
@@ -391,12 +386,10 @@ export function StagesSection() {
                 ref={customizeButton}
                 variant="secondary"
                 size="sm"
-                disabled={pending()}
+                loading={pending()}
                 onClick={handleCustomize}
               >
-                <Show when={pending()} fallback="Customize">
-                  <SpinnerIcon class="size-4 animate-spin" />
-                </Show>
+                Customize
               </Button>
             }
           >
@@ -437,9 +430,19 @@ export function StagesSection() {
             </SettingsRow>
           </Match>
           <Match when={loading()}>
-            <div class="px-4 py-4">
-              <ListSkeleton.Bar class="h-4 w-32" />
-            </div>
+            <Skeleton.Root
+              label="Loading stages"
+              class="flex flex-col px-4 py-2"
+            >
+              <For each={[96, 120, 80, 104]}>
+                {(width) => (
+                  <span class="flex h-9 items-center gap-2">
+                    <Skeleton.Circle size={4} class="size-2.5" />
+                    <Skeleton.Line size="sm" width={width} />
+                  </span>
+                )}
+              </For>
+            </Skeleton.Root>
           </Match>
           <Match when={editing()}>
             <StageList ids={stageIds()}>
@@ -591,7 +594,13 @@ function CrmContent(props: { onOpenThread?: () => void }) {
               title="CRM"
               description={t('crm.policySettingsDescription')}
             >
-              <Suspense>
+              <Suspense
+                fallback={
+                  <Skeleton.Root label="Loading member access">
+                    <Skeleton.Box radius="xl" class="h-24 w-full" />
+                  </Skeleton.Root>
+                }
+              >
                 <MemberAccess />
               </Suspense>
               {content}
@@ -632,7 +641,18 @@ function CrmContent(props: { onOpenThread?: () => void }) {
 
 export function Crm(props: { onOpenThread?: () => void }) {
   return (
-    <Suspense fallback={<ListSkeleton.Bar class="m-6 h-4 w-32" />}>
+    <Suspense
+      fallback={
+        <Skeleton.Root
+          label="Loading CRM settings"
+          class="flex flex-col gap-4 p-6"
+        >
+          <Skeleton.Line size="lg" width={120} />
+          <Skeleton.Box radius="xl" class="h-32 w-full" />
+          <Skeleton.Box radius="xl" class="h-48 w-full" />
+        </Skeleton.Root>
+      }
+    >
       <CrmContent onOpenThread={props.onOpenThread} />
     </Suspense>
   );

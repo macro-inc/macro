@@ -1,7 +1,7 @@
 // The list's shape (badge, one line, fold after five, newest activity first)
 // follows the personified agents list of #12978.
 import { teamAgentRunState } from '@app/features/settings/core/team-agent-setup';
-import { markdownToPlainText } from '@macro-inc/lexical-core/utils/parsers';
+import { plainMessageLine } from '@core/util/plain-message-line';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { match } from 'ts-pattern';
 
@@ -84,29 +84,6 @@ export function teammatePresence(
 }
 
 /**
- * A message's Markdown as one line of plain text for a row: mentions read as
- * their names; inline formatting, list and heading markers, and link targets
- * are dropped.
- */
-export function plainMessageLine(markdown: string): string {
-  return markdownToPlainText(markdown)
-    .split('\n')
-    .map((line) =>
-      line
-        .trim()
-        .replace(/^(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '')
-        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/(\*\*|__|~~)(\S(?:.*?\S)?)\1/g, '$2')
-        .replace(/(^|[^\w*])\*(\S(?:.*?\S)?)\*(?![\w*])/g, '$1$2')
-        .replace(/(^|\W)_(\S(?:.*?\S)?)_(?!\w)/g, '$1$2')
-        .replace(/`([^`]*)`/g, '$1')
-    )
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/**
  * The row's second line: the live status line while working, else the
  * newest DM message (either side's), else what the teammate does.
  * `fallback` names the state when nothing else has words.
@@ -130,6 +107,19 @@ function epoch(value: string | undefined | null): number {
   if (!value) return 0;
   const at = Date.parse(value);
   return Number.isFinite(at) ? at : 0;
+}
+
+/**
+ * Only the agent teammates owned by `viewerId`. When `viewerId` is absent,
+ * no teammates are returned.
+ */
+export function ownedTeammates(
+  agents: readonly TeamAgent[],
+  viewerId: string | undefined,
+  ownerOf: (agent: TeamAgent) => string | undefined
+): TeamAgent[] {
+  if (!viewerId) return [];
+  return agents.filter((agent) => ownerOf(agent) === viewerId);
 }
 
 /** Each teammate as a row, the most recently active first. */
@@ -207,4 +197,37 @@ export function teammateListState(
     .with('error', () => 'failed')
     .with('success', () => 'ready')
     .exhaustive();
+}
+
+/** What the Agents tab's teammates section displays. */
+export type TeammateSectionState =
+  | 'hidden'
+  | 'loading'
+  | 'failed'
+  | 'empty'
+  | 'list';
+
+/**
+ * Whether the teammates section is shown and which body it renders.
+ * Hidden while disabled, while searching with no matching owned teammates,
+ * or when the viewer owns no teammates (and has no drafts) and cannot invite.
+ */
+export function teammateSectionState(input: {
+  enabled: boolean;
+  listState: TeammateListState;
+  searching: boolean;
+  rowCount: number;
+  matchingCount: number;
+  draftCount: number;
+  canInvite: boolean;
+}): TeammateSectionState {
+  if (!input.enabled) return 'hidden';
+  if (input.listState === 'loading')
+    return input.searching ? 'hidden' : 'loading';
+  if (input.listState === 'failed' && input.rowCount === 0)
+    return input.searching ? 'hidden' : 'failed';
+  if (input.searching) return input.matchingCount > 0 ? 'list' : 'hidden';
+  if (input.rowCount === 0 && input.draftCount === 0)
+    return input.canInvite ? 'empty' : 'hidden';
+  return 'list';
 }

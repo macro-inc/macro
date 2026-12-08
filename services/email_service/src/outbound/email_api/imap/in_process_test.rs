@@ -1,18 +1,17 @@
 //! The gateway over a real engine, in one process: the email domain's draft
 //! port reaches the engine's typed inbound ports and its PostgreSQL state.
 use super::*;
-use email::domain::mailbox::drafts::ports::DraftGateway;
-use email_api_client::domain::models::{DraftRequest, SendRequest};
-use imap_engine::{
-    domain::service::{Engine, RuntimePorts, VerificationScopeKey},
-    outbound::{
-        crypto::KmsCipher,
-        discovery::MailDiscovery,
-        network::Connector,
-        postgres::{PgConfigurationFeed, PgRepository},
-        protocol::ProtocolTransport,
-    },
-};
+use email_api_client_core::models::{DraftRequest, SendRequest};
+use email_core::mailbox::drafts::ports::DraftGateway;
+use imap_engine_core::service::Engine;
+use imap_engine_core::service::RuntimePorts;
+use imap_engine_core::service::VerificationScopeKey;
+use imap_engine_outbound::crypto::KmsCipher;
+use imap_engine_outbound::discovery::MailDiscovery;
+use imap_engine_outbound::network::Connector;
+use imap_engine_outbound::postgres::PgConfigurationFeed;
+use imap_engine_outbound::postgres::PgRepository;
+use imap_engine_outbound::protocol::ProtocolTransport;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -22,17 +21,12 @@ use uuid::Uuid;
 /// or open a provider connection, so KMS and the network stay unused.
 fn engine(db: &PgPool) -> Arc<Engine> {
     let repository = Arc::new(PgRepository::new(db.clone()));
-    let kms = aws_sdk_kms::Config::builder()
-        .behavior_version(aws_sdk_kms::config::BehaviorVersion::latest())
-        .region(aws_sdk_kms::config::Region::new("us-east-1"))
-        .build();
     Arc::new(Engine::new(
         VerificationScopeKey::derive("synthetic-internal-key").unwrap(),
         repository.clone(),
-        Arc::new(KmsCipher::new(
-            aws_sdk_kms::Client::from_conf(kms),
-            "alias/unused".into(),
-        )),
+        Arc::new(
+            KmsCipher::new(macro_kms::FakeKms::new(), "alias/unused".parse().unwrap()).unwrap(),
+        ),
         Arc::new(ProtocolTransport::new(
             Connector::new(Default::default()).unwrap(),
         )),
@@ -44,7 +38,7 @@ fn engine(db: &PgPool) -> Arc<Engine> {
                 db.clone(),
             )),
             discovery: Arc::new(MailDiscovery::new(
-                macro_service_urls::ThunderbirdAutoconfigUrl::new_for_environment(
+                service_urls::ThunderbirdAutoconfigUrl::new_for_environment(
                     macro_env::Environment::Local,
                 )
                 .unwrap(),
@@ -73,7 +67,7 @@ async fn the_draft_port_creates_and_finds_drafts_through_the_in_process_engine(d
             VALUES ($1, 'macro|imap@example.com', 1, 1, decode('01', 'hex'), $2)
         "#,
         link,
-        serde_json::to_value(imap_engine::domain::models::AccountState::default()).unwrap(),
+        serde_json::to_value(imap_engine_core::models::AccountState::default()).unwrap(),
     )
     .execute(&db)
     .await
@@ -81,9 +75,9 @@ async fn the_draft_port_creates_and_finds_drafts_through_the_in_process_engine(d
     let gateway = ImapMailboxGateway {
         engine: engine(&db),
         class: models::OperationClass::Interactive,
-        health: email::outbound::mailbox_pg::PgMailboxSync::new(
+        health: email_outbound::mailbox_pg::PgMailboxSync::new(
             db.clone(),
-            email::domain::models::UserProvider::Imap,
+            email_core::models::UserProvider::Imap,
         ),
     };
     let mailbox = MailboxKey {

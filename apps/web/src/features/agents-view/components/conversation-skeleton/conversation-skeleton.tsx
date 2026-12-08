@@ -1,23 +1,20 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For } from 'solid-js';
 
 export function ConversationSkeleton(props: { rows?: number }) {
   return (
-    <ListSkeleton.Root
-      label={t('agentWork.loadingConversations')}
-      class="shrink-0"
-    >
+    <Skeleton.Root label={t('agentWork.loadingConversations')} class="shrink-0">
       <For each={Array.from({ length: props.rows ?? 6 })}>
         {() => (
-          <ListSkeleton.Row>
+          <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
             <span class="flex size-(--sidebar-icon-slot) items-center justify-center">
-              <ListSkeleton.Bar class="size-2" />
+              <Skeleton.Circle size={4} class="size-2" />
             </span>
-            <ListSkeleton.Bar class="h-2.5 w-2/3" />
-          </ListSkeleton.Row>
+            <Skeleton.Line size="sm" width="2/3" />
+          </div>
         )}
       </For>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }

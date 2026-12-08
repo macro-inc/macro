@@ -13,11 +13,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ai_usage::financial::{
-    FinalizeInvocation, InvocationId, ProviderModel, ProviderOutcome, ProviderRequestId, RunId,
-    TrustedTokenUsage, UnresolvedReason, UsageEvidence,
-};
-use ai_usage::{AiFeature, TrackedInvocation, UsageContext, UsageRecorder};
 use axum::{
     Json, Router,
     body::{Body, Bytes},
@@ -26,11 +21,22 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{any, post},
 };
-use brain_gateway::domain::rejection::{REFUSAL_HEADER, RefusalCode};
 use chrono::Utc;
 use futures::StreamExt;
 use serde_json::{Map, Value};
 use tracing::{Instrument, Span, field::Empty};
+use {
+    ai_usage_core::AiFeature, ai_usage_core::TrackedInvocation, ai_usage_core::UsageContext,
+    ai_usage_core::UsageRecorder,
+};
+use {
+    ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::InvocationId,
+    ai_usage_core::financial::ProviderModel, ai_usage_core::financial::ProviderOutcome,
+    ai_usage_core::financial::ProviderRequestId, ai_usage_core::financial::RunId,
+    ai_usage_core::financial::TrustedTokenUsage, ai_usage_core::financial::UnresolvedReason,
+    ai_usage_core::financial::UsageEvidence,
+};
+use {brain_gateway_core::rejection::REFUSAL_HEADER, brain_gateway_core::rejection::RefusalCode};
 
 use crate::anthropic_gateway::{
     brain::{BrainAccess, BrainRefusal},
@@ -317,7 +323,7 @@ async fn track_begin(
     recorder: &Arc<dyn UsageRecorder>,
     run: SolverRunId,
     agent: &macro_user_id::user_id::MacroUserIdStr<'static>,
-) -> Option<(Arc<dyn ai_usage::UsageTracking>, TrackedInvocation)> {
+) -> Option<(Arc<dyn ai_usage_core::UsageTracking>, TrackedInvocation)> {
     let tracking = recorder.tracking()?;
     let (Ok(run_id), Ok(model)) = (
         RunId::try_from(run.0),
@@ -457,7 +463,7 @@ struct UsageMeter {
     tasks: tokio_util::task::TaskTracker,
     recorder: Arc<dyn UsageRecorder>,
     context: UsageContext,
-    tracked: Option<(Arc<dyn ai_usage::UsageTracking>, TrackedInvocation)>,
+    tracked: Option<(Arc<dyn ai_usage_core::UsageTracking>, TrackedInvocation)>,
     runs: Arc<dyn SolverRuns>,
     run: SolverRunId,
     /// Fireworks' status, once it answered.

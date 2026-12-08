@@ -7,31 +7,40 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use email_formatting::EmailDigestNotification;
+use entity_kind::EntityType;
 use hmac::{Hmac, Mac};
 use macro_env::Environment;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::EntityType;
 use model_notifications::ChannelMessageSendMetadata;
-use notification::domain::models::email_notification_digest::ports::MessageId;
-use notification::domain::models::email_notification_digest::{
-    EmailBlockList, NotificationSetBuilder, StateMachineDecisionC, StateMachineDriverA,
-    StateMachineDriverB, StateMachineDriverC,
-};
-use notification::domain::models::{DeviceEndpoint, SendNotificationRequestBuilder};
-use notification::domain::ports::NotificationEgress;
-use notification::domain::service::{
-    NotificationEgressService, NotificationIngress, NotificationIngressService,
-};
-use notification::outbound::digest_batcher::RedisDigestBatcher;
-use notification::outbound::email::EmailAdapter;
-use notification::outbound::message_receipt_repository::DbMessageReceiptRepository;
-use notification::outbound::mobile::MobilePushAdapter;
-use notification::outbound::repository::DbNotificationRepository;
+use notification_core::models::email_notification_digest::ports::MessageId;
+use notification_core::ports::NotificationEgress;
+use notification_outbound::digest_batcher::RedisDigestBatcher;
+use notification_outbound::email::EmailAdapter;
+use notification_outbound::message_receipt_repository::DbMessageReceiptRepository;
+use notification_outbound::mobile::MobilePushAdapter;
+use notification_outbound::repository::DbNotificationRepository;
 use rootcause::Report;
 use sandbox_notification::{NeverMatchNotification, SandboxNotification};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use {
+    notification_core::models::DeviceEndpoint,
+    notification_core::models::SendNotificationRequestBuilder,
+};
+use {
+    notification_core::models::email_notification_digest::EmailBlockList,
+    notification_core::models::email_notification_digest::NotificationSetBuilder,
+    notification_core::models::email_notification_digest::StateMachineDecisionC,
+    notification_core::models::email_notification_digest::StateMachineDriverA,
+    notification_core::models::email_notification_digest::StateMachineDriverB,
+    notification_core::models::email_notification_digest::StateMachineDriverC,
+};
+use {
+    notification_core::service::NotificationEgressService,
+    notification_core::service::NotificationIngress,
+    notification_core::service::NotificationIngressService,
+};
 
 use adapters::interactive_mobile::{
     InteractiveMobileSender, PushPromptRequest, SandboxMobileSender,
@@ -158,7 +167,7 @@ async fn main() -> Result<(), Report> {
         realtime: LoggingRealtimeSender,
         mobile: mobile_sender,
         email: email_adapter,
-        rate_limiter: rate_limit::RateLimitServiceImpl {
+        rate_limiter: rate_limit_core::RateLimitServiceImpl {
             repo: NoOpRateLimitPort,
         },
         state_machine: StateMachineDriverB {
@@ -379,7 +388,7 @@ async fn poll_email_digests(egress: &impl NotificationEgress) -> Result<(), Repo
     println!("\n--- Poll Email Digests ---\n");
 
     fn digest_to_sandbox(
-        batch: notification::domain::models::email_notification_digest::ports::DigestBatch,
+        batch: notification_core::models::email_notification_digest::ports::DigestBatch,
     ) -> Result<SandboxNotification, Report> {
         #[expect(clippy::disallowed_methods, reason = "Only used when running locally")]
         let secret = std::env::var("URL_SIGNING_HMAC")

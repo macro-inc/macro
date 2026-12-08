@@ -2,7 +2,7 @@
 
 Native Tauri IPC adapter for the normalized GraphQL cache: one locked
 `cache-core` engine shared across webviews. Cache policy lives in
-`crates/client/cache-core`, storage in `crates/client/cache-turso`. The web
+`crates/local_cache/cache_core`, storage in `crates/local_cache/cache_turso`. The web
 side is `src/lib/graphql-cache/host/tauri-host.ts`.
 
 ## Start here
@@ -17,6 +17,8 @@ side is `src/lib/graphql-cache/host/tauri-host.ts`.
   (`SUPERSEDED`) and abandoning timed-out reads.
 
 ## Gotchas
+
+- Apply denial through the shared durable clear with queued commands retained; keep the existing transition IPC shape for older bundles.
 
 - OTA bundles can't add native commands. Register each new command in
   `../src-tauri/src/lib.rs` and `apps/web/native-commands.json`, or make
@@ -33,6 +35,8 @@ side is `src/lib/graphql-cache/host/tauri-host.ts`.
   no response generation.
 - Keep `apps/web/tauri/Cargo.lock` in sync when shared client crates change,
   and run `cargo fmt` against the Tauri workspace manifest.
+- Register the Soup task replay adapter when constructing the shared engine.
+  Keep native and browser dependency-delta and cancellation policy identical.
 
 ## Checks
 
@@ -40,4 +44,4 @@ From the repository root, with `SQLX_OFFLINE` unset:
 
 - `nix develop .#tauri-linux --command cargo test --manifest-path apps/web/tauri/Cargo.toml -p graphql_cache_plugin`
 
-Docs: `crates/client/README.md`, `docs/architecture/streamed-cache-sync.md`.
+Docs: `crates/clients/AGENTS.md`, `docs/architecture/streamed-cache-sync.md`.

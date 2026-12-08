@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT version FROM desired_image WHERE family = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        {
+          "Custom": {
+            "name": "image_family",
+            "kind": {
+              "Enum": [
+                "regular",
+                "agent"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "51a162003ba82ab61dc4e6d04ec30985154ab89b32a4c32ce71303dc3151368a"
+}

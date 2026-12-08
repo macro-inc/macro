@@ -5,6 +5,7 @@ import {
   Tooltip as KobalteTooltip,
   type TooltipTriggerProps as KobalteTooltipTriggerProps,
 } from '@kobalte/core/tooltip';
+import { mergeRefs } from '@solid-primitives/refs';
 import {
   type Accessor,
   type ComponentProps,
@@ -41,6 +42,9 @@ const TooltipContext = createContext<{
   visible: Accessor<boolean>;
   close: () => void;
   dismiss: () => void;
+  /** The trigger was pressed: no tooltip until the pointer leaves it. */
+  press: () => void;
+  release: () => void;
 }>();
 
 type TooltipRootProps = ComponentProps<typeof KobalteTooltip> & {
@@ -67,6 +71,9 @@ function TooltipRoot(props: TooltipRootProps) {
   const dismissed = () => held() && dismissedHold() === holds();
   const [mounted, setMounted] = createSignal(false);
   onMount(() => setMounted(true));
+  // A press means the control is in use: its tooltip would only cover what
+  // it opens, so it stays hidden until the pointer leaves, as on desktops.
+  const [pressed, setPressed] = createSignal(false);
   const allowsOpen = () => {
     if (!local.measureTarget) return true;
     const target = local.measureTarget();
@@ -81,9 +88,10 @@ function TooltipRoot(props: TooltipRootProps) {
     enabled() &&
     (local.open ?? open()) &&
     !dismissed() &&
+    !pressed() &&
     (!local.measureTarget || (mounted() && allowsOpen()));
   const changeOpen = (value: boolean) => {
-    const next = value && enabled() && allowsOpen();
+    const next = value && enabled() && allowsOpen() && !pressed();
     if (next) setDismissedHold(undefined);
     setOpen(next);
     local.onOpenChange?.(next);
@@ -98,6 +106,11 @@ function TooltipRoot(props: TooltipRootProps) {
           setDismissedHold(holds());
           changeOpen(false);
         },
+        press: () => {
+          setPressed(true);
+          changeOpen(false);
+        },
+        release: () => setPressed(false),
       }}
     >
       <KobalteTooltip
@@ -128,7 +141,22 @@ function TooltipTrigger<T extends ValidComponent = 'button'>(
   // A removed trigger retires its popup through Solid's lifecycle, not a
   // document-wide observer. Disposing the root also disposes its portal.
   onCleanup(() => context?.close());
-  return <KobalteTooltip.Trigger<T> {...props} />;
+  const watchPresses = (element: HTMLElement) => {
+    const press = () => context?.press();
+    const release = () => context?.release();
+    element.addEventListener('pointerdown', press);
+    element.addEventListener('pointerleave', release);
+    onCleanup(() => {
+      element.removeEventListener('pointerdown', press);
+      element.removeEventListener('pointerleave', release);
+    });
+  };
+  return (
+    <KobalteTooltip.Trigger<T>
+      {...props}
+      ref={mergeRefs(props.ref as (el: HTMLElement) => void, watchPresses)}
+    />
+  );
 }
 
 function TooltipContent(props: ComponentProps<typeof KobalteTooltip.Content>) {

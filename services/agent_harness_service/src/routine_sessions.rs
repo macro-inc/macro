@@ -1,50 +1,185 @@
 //! Compose routine operations from the same session, harness, and persona capabilities.
 
-use std::sync::Arc;
+use std::{future::Future, io, sync::Arc, time::Duration};
 
-use agent_session::domain::ports::{
-    AgentSessionNotificationRecipient, AgentSessionRepo, BotDirectory, SessionOpener,
-};
-use agent_session::domain::routines::{ConnectedApps, RoutineSessionsService};
-use agent_session::domain::service::AgentSessionService;
-use agent_session::inbound::routine_sessions::{RoutineSessionsState, routine_sessions_router};
-use axum::Router;
-use bots::domain::models::AgentMcpServer;
-use connectors::{ConnectionManagementService, ConnectorId, ConnectorKey, McpConnectionsService};
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
-use macro_event_broker::MacroEventBroker;
+use bots_core::models::AgentMcpServer;
 use macro_user_id::user_id::MacroUserIdStr;
-use scheduled_action::domain::ports::DraftApps;
+use scheduled_action_core::ports::DraftApps;
+use tracing::Instrument as _;
+use {
+    agent_session_core::routines::ConnectedApps,
+    agent_session_core::routines::PrepareRoutineSession,
+    agent_session_core::routines::PreparedRoutineSession,
+    agent_session_core::routines::PromptRoutineSession,
+    agent_session_core::routines::RoutineActionStatus,
+    agent_session_core::routines::RoutineActivity,
+    agent_session_core::routines::RoutinePromptAccepted,
+    agent_session_core::routines::RoutineSessionAction,
+    agent_session_core::routines::RoutineSessionError,
+    agent_session_core::routines::RoutineSessions,
+    agent_session_core::routines::ValidateRoutineSession,
+    agent_session_core::routines::ValidatedRoutineSession,
+};
+use {
+    connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey,
+    connectors_core::service::ConnectionManagementService,
+    connectors_core::service::McpConnectionsService,
+};
 
-use crate::external_session_requests::BrokerExternalSessionRequests;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_COMMAND_BYTES: usize = 1024 * 1024;
 
-/// Reuse live harness/session instances and the existing external-request adapter.
-pub fn router<Bots, Harness, Sessions, Broker, Repo, S, Auth>(
-    bots: Bots,
-    harness: Harness,
-    sessions: Sessions,
-    external_requests: BrokerExternalSessionRequests<Broker, Repo>,
-    apps: RoutineConnectedApps<S>,
-    authorization: MacroAuthorizationState<Auth>,
-) -> Router
-where
-    Bots: BotDirectory,
-    Harness: SessionOpener + AgentSessionNotificationRecipient + Clone,
-    Sessions: AgentSessionService,
-    Broker: MacroEventBroker,
-    Repo: AgentSessionRepo,
-    S: McpConnectionsService + ConnectionManagementService,
-    Auth: MacroAuthorizationService,
-{
-    let service = RoutineSessionsService::new(
-        bots,
-        harness.clone(),
-        external_requests,
-        sessions,
-        harness,
-        apps,
-    );
-    routine_sessions_router(RoutineSessionsState::new(Arc::new(service), authorization))
+/// Counting sink that stops once serialized JSON exceeds `limit` bytes,
+/// avoiding allocating a buffer for oversized commands.
+struct BoundedCounter {
+    len: usize,
+    limit: usize,
+}
+
+impl io::Write for BoundedCounter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.len = self.len.saturating_add(buf.len());
+        if self.len > self.limit {
+            return Err(io::Error::other("command exceeds size limit"));
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn exceeds_command_limit(command: &impl serde::Serialize) -> bool {
+    let mut counter = BoundedCounter {
+        len: 0,
+        limit: MAX_COMMAND_BYTES,
+    };
+    serde_json::to_writer(&mut counter, command).is_err()
+}
+
+/// In-process wrapper over [`RoutineSessions`] that enforces per-operation
+/// deadlines, rejects oversized prompt commands before dispatch, maps prompt
+/// timeouts to [`RoutineSessionError::PromptDeliveryUnknown`], and continues
+/// the caller's trace under a content-free `routine_session` child span
+/// (without the removed loopback HTTP span or headers).
+#[derive(Clone)]
+pub struct BoundedRoutineSessions<S> {
+    inner: S,
+}
+
+impl<S> BoundedRoutineSessions<S> {
+    pub fn new(inner: S) -> Self {
+        Self { inner }
+    }
+
+    async fn run<T>(
+        operation: &'static str,
+        timeout: Duration,
+        on_timeout: RoutineSessionError,
+        fut: impl Future<Output = Result<T, RoutineSessionError>>,
+    ) -> Result<T, RoutineSessionError> {
+        let span = tracing::info_span!("routine_session", operation);
+        tokio::time::timeout(timeout, fut)
+            .instrument(span)
+            .await
+            .unwrap_or(Err(on_timeout))
+    }
+}
+
+impl<S: RoutineSessions> RoutineSessions for BoundedRoutineSessions<S> {
+    async fn validate(
+        &self,
+        command: ValidateRoutineSession,
+    ) -> Result<ValidatedRoutineSession, RoutineSessionError> {
+        Self::run(
+            "validate",
+            REQUEST_TIMEOUT,
+            RoutineSessionError::OperationFailed,
+            self.inner.validate(command),
+        )
+        .await
+    }
+
+    async fn prepare(
+        &self,
+        command: PrepareRoutineSession,
+    ) -> Result<PreparedRoutineSession, RoutineSessionError> {
+        Self::run(
+            "prepare",
+            REQUEST_TIMEOUT,
+            RoutineSessionError::OperationFailed,
+            self.inner.prepare(command),
+        )
+        .await
+    }
+
+    async fn prompt(
+        &self,
+        command: PromptRoutineSession,
+    ) -> Result<RoutinePromptAccepted, RoutineSessionError> {
+        // Reject oversized commands before dispatching so huge saved task
+        // instructions or trigger context never reach runtime admission.
+        if command.prompt.len() >= MAX_COMMAND_BYTES || exceeds_command_limit(&command) {
+            return Err(RoutineSessionError::InvalidCommand);
+        }
+        // Cancellation of a timed-out future cannot undo already-admitted work:
+        // report delivery as unknown so callers never replay the prompt.
+        Self::run(
+            "prompt",
+            REQUEST_TIMEOUT,
+            RoutineSessionError::PromptDeliveryUnknown,
+            self.inner.prompt(command),
+        )
+        .await
+    }
+
+    async fn status(
+        &self,
+        command: RoutineSessionAction,
+    ) -> Result<RoutineActionStatus, RoutineSessionError> {
+        Self::run(
+            "status",
+            SNAPSHOT_TIMEOUT,
+            RoutineSessionError::OperationFailed,
+            self.inner.status(command),
+        )
+        .await
+    }
+
+    async fn cancel(&self, command: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+        Self::run(
+            "cancel",
+            SNAPSHOT_TIMEOUT,
+            RoutineSessionError::OperationFailed,
+            self.inner.cancel(command),
+        )
+        .await
+    }
+
+    async fn activity(
+        &self,
+        command: RoutineSessionAction,
+    ) -> Result<RoutineActivity, RoutineSessionError> {
+        Self::run(
+            "activity",
+            SNAPSHOT_TIMEOUT,
+            RoutineSessionError::OperationFailed,
+            self.inner.activity(command),
+        )
+        .await
+    }
+
+    async fn delete(&self, command: RoutineSessionAction) -> Result<(), RoutineSessionError> {
+        Self::run(
+            "delete",
+            SNAPSHOT_TIMEOUT,
+            RoutineSessionError::OperationFailed,
+            self.inner.delete(command),
+        )
+        .await
+    }
 }
 
 /// The apps a user has connected, counted as chat and the egress proxy

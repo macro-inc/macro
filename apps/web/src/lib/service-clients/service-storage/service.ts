@@ -383,6 +383,13 @@ export const StorageService = new Svc('Document++ Storage Service API')
     modifies: true,
     throws: withFetchErrors('INVALID_RESPONSE'),
   })
+  .fn('createPresentation', {
+    description: schemas.createPresentationBody.description!,
+    args: schemas.createPresentationBody.shape,
+    result: schemas.createPresentationResponse.shape,
+    modifies: true,
+    throws: withFetchErrors(),
+  })
   .fn('createSpreadsheetDocument', {
     description: 'Create a native spreadsheet with content in sync-service.',
     args: {

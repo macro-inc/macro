@@ -1,0 +1,23 @@
+id: tsx-no-content-spinner
+language: tsx
+severity: error
+message: Content loading uses `Skeleton` from `@ui`; spinners are only for actions (`Spinner`, `Button loading`).
+note: |-
+  Rule FE-68 in .agents/rules/web/design-system.md. `LoadingSpinner`,
+  `LoadingPanel`, `LoadingBlock`, `CircleSpinner`, `ContentLoading`,
+  `ListSkeleton`, and `DebugSuspense` are being deleted; spinner glyphs live
+  only inside `@ui` `Spinner`.
+files:
+  - apps/web/src/**
+ignores:
+  - apps/web/src/components/ui/components/Spinner.tsx
+  - apps/web/src/**/*.test.tsx
+  - apps/web/src/**/*.docs.tsx
+  - apps/web/src/**/browser-test/**
+  # The pull-to-refresh glyph rotates with the pull distance (sync indicator).
+  - apps/web/src/components/app/mobile/PullToRefresh.tsx
+rule:
+  kind: import_statement
+  has:
+    field: source
+    regex: ((/|^['"])(LoadingSpinner|LoadingBlock|CircleSpinner|ContentLoading|ListSkeleton|DebugSuspense)['"]$)|(/(spinner|spinner-gap|circle-notch)(-bold)?\.svg(\?[^'"]*)?['"]$)

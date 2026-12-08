@@ -141,7 +141,7 @@ export function ProjectRow(props: ProjectRowProps) {
           <MobileProjectRow {...props} />
         </Show>
       </div>
-      <Suspense>
+      <Suspense fallback={null}>
         <Modals />
       </Suspense>
     </PropertiesProvider>

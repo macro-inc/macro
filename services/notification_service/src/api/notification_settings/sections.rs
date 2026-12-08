@@ -6,16 +6,23 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
-use notification::domain::channel_settings::ChannelNotificationKind;
-use notification::domain::section_settings::{
-    ChannelSection, SectionMute, SectionNotificationSettings, SectionNotificationSettingsChange,
-    SectionNotificationSettingsError, SectionSettingsWriteError,
-};
+use notification_core::channel_settings::ChannelNotificationKind;
 use serde::{Deserialize, Serialize};
+use shared_types::response::ErrorResponse;
 use std::collections::BTreeSet;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
+use {
+    notification_core::section_settings::ChannelSection,
+    notification_core::section_settings::SectionMute,
+    notification_core::section_settings::SectionNotificationSettings,
+    notification_core::section_settings::SectionNotificationSettingsChange,
+    notification_core::section_settings::SectionNotificationSettingsError,
+    notification_core::section_settings::SectionSettingsWriteError,
+};
 
 use super::internal_error;
 use crate::api::context::{ApiContext, AuthorizationService};

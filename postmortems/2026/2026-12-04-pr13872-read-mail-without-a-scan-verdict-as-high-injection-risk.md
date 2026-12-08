@@ -6,8 +6,8 @@ area: "agent_mailbox"
 crates:
   - "agent_mailbox"
 paths:
-  - "crates/agent_mailbox/src/outbound/deadsimple.rs"
-  - "crates/agent_mailbox/src/outbound/deadsimple/test.rs"
+  - "crates/ai/teammates/agent_mailbox/outbound/src/deadsimple.rs"
+  - "crates/ai/teammates/agent_mailbox/outbound/src/deadsimple/test.rs"
   - "docs/design/agent-mailboxes.md"
   - "postmortems/2026/2026-12-04-pr13872-read-mail-without-a-scan-verdict-as-high-injection-risk.md"
 severity: user-facing

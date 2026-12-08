@@ -3,28 +3,37 @@
     "agent-harness-service": {
       "source_paths": [
         "services/agent_harness_service/**",
-        "crates/agent_harness/**",
-        "crates/folds/agent_fold/**",
-        "crates/agent_session/**",
-        "crates/agent_trigger/**",
-        "crates/agent_runtime_protocol/**",
-        "crates/agent_preview/**",
-        "crates/agent_egress/**",
-        "crates/scheduled_action/**",
-        "crates/agent_git/**",
-        "crates/agent_credentials/**",
+        "crates/ai/sessions/agent_harness/**",
+        "crates/ai/folds/agent_fold/**",
+        "crates/ai/sessions/agent_session/**",
+        "crates/ai/sessions/agent_trigger/**",
+        "crates/ai/sessions/agent_runtime_protocol/**",
+        "crates/ai/sessions/agent_preview/**",
+        "crates/ai/teammates/agent_egress/**",
+        "crates/ai/routines/scheduled_action/**",
+        "crates/ai/teammates/agent_git/**",
+        "crates/ai/teammates/agent_credentials/**",
         "packages/starter-agent/**"
       ],
       "stack_path": "infra/stacks/agent-harness-service/**",
       "deploy_binaries": [
         "agent_harness_service"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "agent-harness-service",
+          "doppler_project": "agent-harness-service",
+          "binaries": [
+            "agent_harness_service"
+          ]
+        }
       ]
     },
     "authentication-service": {
       "source_paths": [
         "services/authentication_service/**",
-        "crates/referral/**",
-        "crates/teams/**",
+        "crates/billing/referral/**",
+        "crates/accounts/teams/**",
         "services/user_link_cleanup_service/**"
       ],
       "stack_path": "infra/stacks/authentication-service/**",
@@ -33,6 +42,15 @@
       ],
       "deploy_lambdas": [
         "user_link_cleanup_handler"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "authentication-service",
+          "doppler_project": "authentication-service",
+          "binaries": [
+            "authentication_service"
+          ]
+        }
       ]
     },
     "bulk-upload": {
@@ -62,6 +80,15 @@
       "stack_path": "infra/stacks/calendar-service/**",
       "deploy_binaries": [
         "calendar_service"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "calendar-service",
+          "doppler_project": "calendar-service",
+          "binaries": [
+            "calendar_service"
+          ]
+        }
       ]
     },
     "connection-gateway": {
@@ -109,20 +136,24 @@
       "source_paths": [
         "services/document_storage_service/**",
         "services/slack_import_service/**",
-        "crates/slack_integration/**",
-        "crates/channels/**",
-        "crates/messages/**",
-        "crates/import/**",
-        "crates/macro_queues/**",
-        "crates/macro_service_urls/**",
-        "crates/teams/**",
-        "crates/invite_email/**",
-        "crates/notification/**",
-        "crates/model_notifications/**",
-        "crates/call/**",
-        "crates/github/**",
-        "crates/initiative/**",
-        "crates/reminders/**",
+        "crates/comms/slack_integration/**",
+        "crates/comms/channels/**",
+        "crates/comms/channels/inbound/**",
+        "crates/comms/channels/outbound/**",
+        "crates/comms/messages/**",
+        "crates/importers/import/**",
+        "crates/platform/events/macro_queues/**",
+        "crates/platform/config/service_urls/**",
+        "crates/accounts/teams/**",
+        "crates/email/invite_email/**",
+        "crates/notifications/notification/**",
+        "crates/notifications/notification/inbound/**",
+        "crates/notifications/notification/outbound/**",
+        "crates/notifications/model_notifications/**",
+        "crates/comms/call/**",
+        "crates/integrations/github/**",
+        "crates/projects/project/**",
+        "crates/email/reminders/**",
         "services/delete_chat_service/**",
         "services/docx_unzip_service/**",
         "services/document_upload_finalizer_service/**"
@@ -136,6 +167,15 @@
         "delete_chat_handler",
         "docx_unzip_handler",
         "document_upload_finalizer_handler"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "document-storage-service",
+          "doppler_project": "cloud-storage-service",
+          "binaries": [
+            "document_storage_service"
+          ]
+        }
       ]
     },
     "document-storage": {
@@ -169,6 +209,17 @@
       "deploy_lambdas": [
         "email_refresh_handler",
         "email_scheduled_handler"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "email-service",
+          "doppler_project": "email-service",
+          "binaries": [
+            "email_service",
+            "pubsub_workers",
+            "email_focus_worker"
+          ]
+        }
       ]
     },
     "notification-service": {
@@ -198,12 +249,12 @@
     "search-freshness-probe": {
       "source_paths": [
         "services/search_freshness_probe_service/**",
-        "crates/channels/**",
-        "crates/item_filters/**",
-        "crates/messages/**",
-        "crates/model/**",
-        "crates/models_properties/**",
-        "crates/models_search/**"
+        "crates/comms/channels/**",
+        "crates/search/item_filters/**",
+        "crates/comms/messages/**",
+        "crates/types/models/shared_types/**",
+        "crates/types/models/properties_types/**",
+        "crates/search/search_types/**"
       ],
       "stack_path": "infra/stacks/search-freshness-probe/**",
       "deploy_binaries": [
@@ -213,10 +264,10 @@
     "search-processing-service": {
       "source_paths": [
         "services/search_processing_service/**",
-        "crates/models_search/**",
-        "crates/models_opensearch/**",
-        "crates/opensearch_client/**",
-        "crates/comms_db_client/**"
+        "crates/search/search_types/**",
+        "crates/types/models/opensearch_types/**",
+        "crates/clients/vendors/opensearch_client/**",
+        "crates/comms/comms_db_client/**"
       ],
       "stack_path": "infra/stacks/search-processing-service/**",
       "deploy_binaries": [
@@ -315,7 +366,7 @@
     },
     "kafka-cluster": {
       "source_paths": [
-        "crates/macro_event_topics/**"
+        "crates/platform/events/macro_event_topics/**"
       ],
       "stack_path": "infra/stacks/kafka-cluster/**"
     },
@@ -326,15 +377,24 @@
     "whatsapp-session-service": {
       "source_paths": [
         "services/whatsapp_session_service/**",
-        "crates/whatsapp_linked/**",
-        "crates/whatsapp_store_pg/**",
-        "crates/whatsmeow/**",
-        "crates/whatsmeow_proto/**",
-        "crates/whatsmeow_signal/**"
+        "crates/comms/whatsapp/whatsapp_linked/**",
+        "crates/comms/whatsapp/whatsapp_store_pg/**",
+        "crates/comms/whatsapp/whatsmeow/**",
+        "crates/comms/whatsapp/whatsmeow_proto/**",
+        "crates/comms/whatsapp/whatsmeow_signal/**"
       ],
       "stack_path": "infra/stacks/whatsapp-session-service/**",
       "deploy_binaries": [
         "whatsapp_session_service"
+      ]
+    },
+    "event-stream-service": {
+      "source_paths": [
+        "services/event_stream_service/**"
+      ],
+      "stack_path": "infra/stacks/event-stream-service/**",
+      "deploy_binaries": [
+        "event_stream_service"
       ]
     }
   }

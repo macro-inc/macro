@@ -1,3 +1,4 @@
+import type { TaskDependencyRecipe } from '../authority.generated';
 import type {
   ContactReconcile,
   ContactSnapshot,
@@ -19,7 +20,7 @@ import type { IdentityBindingWire, MutationInspection } from '../protocol';
  *
  * Build the package with:
  *   just build-cache-wasm
- * which runs wasm-pack over crates/client/cache-wasm into
+ * which runs wasm-pack over crates/local_cache/cache_wasm into
  * src/lib/graphql-cache/wasm/ (gitignored).
  */
 
@@ -169,6 +170,15 @@ export type CacheEngineHydrationResult = WriteResult &
     projectionsReread?: true;
   };
 
+/** The operations a `writeQuery` is about. */
+export type WriteContext = {
+  originOpId?: string;
+  registration?: {
+    opId: string;
+    entityResolvers?: readonly EntityResolverWire[];
+  };
+};
+
 export interface CacheEngine extends SyncEngine {
   /** Keeps the sync run in progress, if any, from writing these records
    * back. */
@@ -240,19 +250,29 @@ export interface CacheEngine extends SyncEngine {
   /** Resolves like `writeQuery`: deleted records are reported as `changed`. */
   calendarCommit(commit: CalendarCommitArgs): Promise<WriteResult>;
   writeQuery(
-    context: {
-      originOpId?: string;
-      registration?: {
-        opId: string;
-        entityResolvers?: readonly EntityResolverWire[];
-      };
-    },
+    context: WriteContext,
     query: string,
     operationName: string | undefined,
     variables: Record<string, unknown> | undefined,
     data: unknown,
     identity: string | undefined
   ): Promise<WriteResult>;
+  /**
+   * `writeQuery` in slices, as `prepareHydrate` is for `hydrateQuery`:
+   * `prepareWrite` reads what the response changes and writes nothing,
+   * `stepWrite` and `stageWrite` go on reading, and `commitWrite` writes it
+   * as `writeQuery` issued then would. Between them the worker runs only
+   * requests that read. Optional for compatibility engines.
+   */
+  prepareWrite?(
+    context: WriteContext,
+    query: string,
+    operationName: string | undefined,
+    variables: Record<string, unknown> | undefined,
+    data: unknown,
+    identity: string | undefined
+  ): Promise<void>;
+  commitWrite?(): Promise<WriteResult>;
   hydrateQuery(
     query: string,
     operationName: string | undefined,
@@ -275,18 +295,19 @@ export interface CacheEngine extends SyncEngine {
     hydrationScope?: HydrationScope
   ): Promise<void>;
   /**
-   * Optional, after `prepareHydrate`: runs the kept hydrate's next projection
-   * pass without writing, and resolves whether one ran. Reads may run after
-   * each; `stageHydrate` and `commitHydrate` run the passes left.
+   * Optional, after `prepareHydrate` or `prepareWrite`: runs the kept
+   * write's next projection pass without writing, and resolves whether one
+   * ran. Reads may run after each; `stageWrite` and the commit run the
+   * passes left.
    */
-  stepHydrate?(): Promise<boolean>;
+  stepWrite?(): Promise<boolean>;
   /**
-   * Optional, between the halves: computes the kept hydrate's write without
-   * writing, so `commitHydrate` only writes. Reads may run before and after.
-   * Rejects when staging fails, keeping nothing to commit: the hydrate fails
-   * with that error.
+   * Optional, between the prepare and the commit: computes the kept write
+   * without writing, so the commit only writes. Reads may run before and
+   * after. Rejects when staging fails, keeping nothing to commit: the write
+   * fails with that error.
    */
-  stageHydrate?(): Promise<void>;
+  stageWrite?(): Promise<void>;
   commitHydrate?(): Promise<CacheEngineHydrationResult>;
   inspectMutations(): Promise<MutationInspection[]>;
   enqueueOptimisticMutation(
@@ -305,7 +326,8 @@ export interface CacheEngine extends SyncEngine {
     leaseExpiresAtMs: number,
     clientMetadata: Record<string, unknown> | undefined,
     uncertainCalendarEventKeys: string[] | undefined,
-    generation: string | undefined
+    generation: string | undefined,
+    taskDependencyRecipe?: TaskDependencyRecipe
   ): Promise<EnqueueOptimisticMutationResult>;
   inspectQueryVariants(
     query: string,

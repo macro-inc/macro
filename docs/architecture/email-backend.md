@@ -8,10 +8,10 @@ composer, and rendering boundaries.
 
 | Layer | Location | Responsibility |
 | --- | --- | --- |
-| Inbound | [HTTP API](../../services/email_service/src/api.rs), [queue workers](../../services/email_service/src/pubsub/mod.rs), [email routes and tools](../../crates/email/src/inbound.rs) | Extract identity and requests, decode messages, call a domain service, render errors, acknowledge or retain deliveries. |
-| Domain | [email domain](../../crates/email/src/domain.rs) | Authorization and workflow decisions, retry/disposition policy, state transitions, and ports for effects. |
-| Outbound | [service adapters](../../services/email_service/src/outbound.rs), [email adapters](../../crates/email/src/outbound.rs) | Implement ports using PostgreSQL, provider APIs, Redis, queues, storage and notifications. |
-| SQL access | [email_db_client](../../crates/email_db_client/AGENTS.md) | Existing statements, relational predicates, locks, and legacy storage helpers that remain to be separated. |
+| Inbound | [HTTP API](../../services/email_service/src/api.rs), [queue workers](../../services/email_service/src/pubsub/mod.rs), [email routes and tools](../../crates/email/email/inbound/src/lib.rs) | Extract identity and requests, decode messages, call a domain service, render errors, acknowledge or retain deliveries. |
+| Domain | [email domain](../../crates/email/email/core/src/lib.rs) | Authorization and workflow decisions, retry/disposition policy, state transitions, and ports for effects. |
+| Outbound | [service adapters](../../services/email_service/src/outbound.rs), [email adapters](../../crates/email/email/outbound/src/lib.rs) | Implement ports using PostgreSQL, provider APIs, Redis, queues, storage and notifications. |
+| SQL access | [email_db_client](../../crates/email/email_db_client/AGENTS.md) | Existing statements, relational predicates, locks, and legacy storage helpers that remain to be separated. |
 | Composition | [API composition](../../services/email_service/src/composition/api.rs), [shared composition](../../services/email_service/src/composition.rs), [worker types](../../services/email_service/src/composition/workers.rs) | Build clients and adapters, then inject them into services. Worker-specific composition stays beside each worker in `worker::context`. |
 
 HTTP handlers obtain identity or typed access receipts at the edge. The domain
@@ -295,19 +295,24 @@ These rules came from the email crate's agent guide; the guide now links here.
 
 | Worker | Domain owner | Service adapter |
 | --- | --- | --- |
-| Gmail operations | [message_labels/gmail_ops](../../crates/email/src/domain/message_labels/gmail_ops.rs): pending-write ordering, partial settlement, retry and terminal outcomes | [message_labels/gmail_ops](../../services/email_service/src/outbound/message_labels/gmail_ops.rs) |
-| Inbox sync | [mailbox/inbox_sync](../../crates/email/src/domain/mailbox/inbox_sync.rs): history, catalog, recovery, deletion, upsert and follow-up policy | [inbox_lifecycle/inbox_sync](../../services/email_service/src/outbound/inbox_lifecycle/inbox_sync.rs) |
-| Backfill | [backfill_jobs/worker](../../crates/email/src/domain/backfill_jobs/worker.rs): admission, deferral, import, initialization, completion and effect leases | [backfill_jobs/worker](../../services/email_service/src/outbound/backfill_jobs/worker.rs) |
-| Link manager | [mailbox/link_manager](../../crates/email/src/domain/mailbox/link_manager.rs): probes, reauthentication recipients and link deletion, on an interactive and a maintenance queue (`LinkManagerMessage::lane`) | [link_manager](../../services/email_service/src/outbound/link_manager.rs) |
-| Scheduled delivery | [scheduled_delivery](../../crates/email/src/domain/scheduled_delivery.rs): claims, delivery fences, reconciliation and retained deletion | [scheduled_delivery](../../services/email_service/src/outbound/scheduled_delivery.rs) |
-| CRM cleanup | [crm_cleanup](../../crates/email/src/domain/crm_cleanup.rs): jobs, pruning, dispatch, teardown and retry | [crm_cleanup](../../services/email_service/src/outbound/crm_cleanup.rs) |
-| Contact-photo upload | [mailbox/contacts/sfs_upload](../../crates/email/src/domain/mailbox/contacts/sfs_upload.rs): mapping reuse, best-effort writes and refresh | [sfs_upload](../../services/email_service/src/outbound/sfs_upload.rs) |
-| Stored-file deletion | [attachment_cleanup/sfs_deletion](../../crates/email/src/domain/attachment_cleanup/sfs_deletion.rs): file/row deletion order and already-missing files | [sfs_deletion](../../services/email_service/src/outbound/sfs_deletion.rs) |
+| Gmail operations | [message_labels/gmail_ops](../../crates/email/email/core/src/message_labels/gmail_ops.rs): pending-write ordering, partial settlement, retry and terminal outcomes | [message_labels/gmail_ops](../../services/email_service/src/outbound/message_labels/gmail_ops.rs) |
+| Inbox sync | [mailbox/inbox_sync](../../crates/email/email/core/src/mailbox/inbox_sync.rs): history, catalog, recovery, deletion, upsert and follow-up policy | [inbox_lifecycle/inbox_sync](../../services/email_service/src/outbound/inbox_lifecycle/inbox_sync.rs) |
+| Backfill | [backfill_jobs/worker](../../crates/email/email/core/src/backfill_jobs/worker.rs): admission, deferral, import, initialization, completion and effect leases | [backfill_jobs/worker](../../services/email_service/src/outbound/backfill_jobs/worker.rs) |
+| Link manager | [mailbox/link_manager](../../crates/email/email/core/src/mailbox/link_manager.rs): probes, reauthentication recipients and link deletion, on an interactive and a maintenance queue (`LinkManagerMessage::lane`) | [link_manager](../../services/email_service/src/outbound/link_manager.rs) |
+| Scheduled delivery | [scheduled_delivery](../../crates/email/email/core/src/scheduled_delivery.rs): claims, delivery fences, reconciliation and retained deletion | [scheduled_delivery](../../services/email_service/src/outbound/scheduled_delivery.rs) |
+| CRM population | [crm_population](../../crates/email/email/core/src/crm_population.rs): coalescing, team admission and bounded retries | [crm_population](../../services/email_service/src/outbound/crm_population.rs) |
+| CRM cleanup | [crm_cleanup](../../crates/email/email/core/src/crm_cleanup.rs): jobs, pruning, dispatch, teardown and retry | [crm_cleanup](../../services/email_service/src/outbound/crm_cleanup.rs) |
+| Contact-photo upload | [mailbox/contacts/sfs_upload](../../crates/email/email/core/src/mailbox/contacts/sfs_upload.rs): mapping reuse, best-effort writes and refresh | [sfs_upload](../../services/email_service/src/outbound/sfs_upload.rs) |
+| Stored-file deletion | [attachment_cleanup/sfs_deletion](../../crates/email/email/core/src/attachment_cleanup/sfs_deletion.rs): file/row deletion order and already-missing files | [sfs_deletion](../../services/email_service/src/outbound/sfs_deletion.rs) |
 
 Backfill and inbox sync share the domain's catalog, contact and pending-label
 rules; inbox sync and link manager share notification-recipient selection.
+Inbox sync, backfill and the mailbox projection ask for CRM populations through
+the population domain's requests; none of them populates the CRM itself. The
+population workers have their own FIFO queue, grouped by mailbox, and their
+own database pool.
 Backfill's durable publication is a separate
-[domain outbox](../../crates/email/src/domain/backfill_jobs/outbox.rs), with the
+[domain outbox](../../crates/email/email/core/src/backfill_jobs/outbox.rs), with the
 service's `backfill_outbox` facade retaining polling and cancellation.
 
 ## Persistent state
@@ -316,9 +321,24 @@ Pending-label folding, fallback restoration, batch validation and catalog policy
 live in `domain/message_labels/state.rs`. `PgLabelState` and `PgLabelCatalog`
 adapt the caller's transaction or pool to the existing database statements.
 
-Incremental mailbox purge policy lives in `domain/mailbox/link_manager/purge.rs`.
-`outbound/mailbox_pg/purge.rs` supplies transaction operations; the statement text
-and relational guards remain in `email_db_client::links::delete`.
+Incremental mailbox purge policy lives in `core/src/mailbox/link_manager/purge.rs`.
+`outbound/src/mailbox_pg/purge.rs` supplies transaction operations; the statement text
+and relational guards remain in `email_db_client::links::delete`. Deleting the
+link's row also deletes its queued `delete_mailbox` lifecycle effect, which
+removal recovery keeps until then
+(`core/src/mailbox/lifecycle/recovery.rs`). The default-off service flag
+`enable-email-link-removal-recovery`, evaluated for `email-inbox-lifecycle`,
+also lets failing Microsoft subscription cleanup end after 30 minutes, bounding
+each recovery-enabled cleanup attempt at two minutes inside the three-minute
+claim lease. Effect
+attempts are traced regardless of the flag. Each lifecycle publisher scans for
+orphaned removals every 10 minutes, using bounded pages and a process-local cursor.
+An advisory lock prevents overlapping sweeps, but replicas can sweep sequentially
+within that interval. Each sweep queues at most 100 deletes whose removal began
+over an hour ago. Queued deletes
+are resent after one hour, doubling to 24 hours, until purge removes them. A restart
+revisits pages safely. The publisher owns recovery because the refresh Lambda has
+no PostHog reader.
 
 Scheduled delivery's claim classification, sent-identity adoption and retained
 deletion live in `domain/scheduled_delivery/{state,identity,deletion}.rs`.
@@ -353,9 +373,9 @@ clean scan does not prove that every outbound helper is free of workflow policy.
 | Gmail credential health | [token_source.rs](../../services/email_service/src/outbound/email_api/token_source.rs) still selects health transitions and reauthentication notification behavior around token I/O. |
 | Address-book and photo storage | [sync_contacts.rs](../../services/email_service/src/util/sync_contacts.rs) retains cursor recovery, contact filtering, persistence and fan-out orchestration; [contact_photos.rs](../../services/email_service/src/outbound/contact_photos.rs) combines mapping reuse, upload and persistence. |
 | Attachment and projection effects | [inbox import effects](../../services/email_service/src/outbound/inbox_lifecycle/inbox_sync/import_effects.rs), [mailbox_projection.rs](../../services/email_service/src/outbound/mailbox_projection.rs) and [upload_attachment.rs](../../services/email_service/src/util/upload_attachment.rs) retain eligibility and multi-effect decisions. |
-| Invitation selection and legacy helpers | [invitation_extraction.rs](../../services/email_service/src/outbound/invitation_extraction.rs) selects inline versus attachment parts; [pubsub/util.rs](../../services/email_service/src/pubsub/util.rs) hosts legacy adapter helpers. Calendar refresh recipients are chosen by `calendar_events`' [gateway_refresh.rs](../../crates/calendar_events/src/outbound/gateway_refresh.rs). |
+| Invitation selection and legacy helpers | [invitation_extraction.rs](../../services/email_service/src/outbound/invitation_extraction.rs) selects inline versus attachment parts; [pubsub/util.rs](../../services/email_service/src/pubsub/util.rs) hosts legacy adapter helpers. Calendar refresh recipients are chosen by `calendar_events`' [gateway_refresh.rs](../../crates/calendar/calendar_events/outbound/src/gateway_refresh.rs). |
 | Legacy database composites | `email_db_client` retains message ingestion/savepoints, label mapping during ingestion, parsed-read assembly, contact normalization and backfill lease/completion helpers. Moving label state, purge and delivery policy did not remove these. |
-| Other persistence-adapter decisions | [draft_transfer.rs](../../crates/email/src/outbound/email_pg_repo/draft_transfer.rs), [scheduled.rs](../../crates/email/src/outbound/email_pg_repo/scheduled.rs) and [focus_pg.rs](../../crates/email/src/outbound/focus_pg.rs) still need review of eligibility, authorization and read selection versus atomic storage guards. |
+| Other persistence-adapter decisions | [draft_transfer.rs](../../crates/email/email/outbound/src/email_pg_repo/draft_transfer.rs), [scheduled.rs](../../crates/email/email/outbound/src/email_pg_repo/scheduled.rs) and [focus_pg.rs](../../crates/email/email/outbound/src/focus_pg.rs) still need review of eligibility, authorization and read selection versus atomic storage guards. |
 | Adapter composition | [inbox import repository](../../services/email_service/src/outbound/inbox_lifecycle/inbox_sync/import_repository.rs) still constructs email-crate repositories; scheduled delivery embeds a concrete read-receipt repository. Prefer host composition when separating these dependencies. |
 | Scheduled content preparation | [scheduled content](../../services/email_service/src/outbound/scheduled_delivery/content.rs) and [Gmail send helpers](../../services/email_service/src/util/gmail/send.rs) retain content selection, attachment reconciliation and provider draft cleanup. |
 
@@ -384,3 +404,41 @@ retained messages. The provider's `syncEnabled` admission flag is persisted in
 `email_mailbox_folders.sync_enabled`; catalog commits create streams only for
 enabled folders and retire paused streams without queuing message rechecks.
 Re-enabling a folder creates a new stream while retaining its known messages.
+
+## CRM population
+
+- `pubsub::crm_population` consumes `EmailCrmPopulationQueue` separately from
+  backfill, using its own pool (one connection per worker,
+  `application_name=email-crm-population`). `CRM_POPULATION_QUEUE_WORKERS`
+  defaults to 2 per task. With healthy lease renewals, six fleet slots bound
+  active population work; each team's four slots are tried once, never waited
+  for. The existing Redis leases last 120 s and renew every 30 s. Lost
+  renewal does not cancel running work, so an expired lease can let work
+  overlap after a prolonged outage; the per-process pool remains capped.
+- FIFO groups serialize a mailbox while visibility holds. Team refusal hides
+  the message for 5 s doubling to 1 h. Population failures back off from 30 s
+  to 15 min and stop after six attempts; history pages, direct requests and
+  missing or failed pending counts use 30 deliveries. This fallback counts
+  lookup failures, pending reads and slot refusals too, but is checked only
+  when population fails; slot errors use the team-busy backoff. Failed
+  pending cleanup leaves the message for redelivery. These paths may reach the
+  queue's 100-receive redrive limit. The durable outbox republishes unfinished pages.
+- `util::redis::crm_population` merges hints per mailbox, address and
+  `live_mail`. Unconfirmed sends retain their publication ID for producer retries;
+  only confirmed queue acceptance absorbs another request. Requests during a run hand off to one new claim; failed handoff sends
+  restore the current claim. The entry retains its predecessor until the next
+  claim starts, so redelivery recovers even a lost handoff reply and failed
+  restore. Repeated TAKE of one claim preserves requests merged during its run.
+  Claims idle for an hour can be reclaimed. Lost or superseded live-mail hints are
+  rebuilt from current eligible stored mail before company admission, then
+  revalidated at the write. Personal contacts keep their existing early exclusion
+  and single-scan path; historical jobs retain their authority.
+- Backfill forwards old contact and policy messages without database reads or
+  slots. Thread imports request before the write and again after commit; the
+  latter send sets `uncoalesced`, bypasses pending entries and uses its complete
+  hints, so it cannot absorb retryable inbox work or force an extra recovery scan.
+  Both request paths merge repeated correspondents within each batch.
+  Its failure is logged, never retried as a thread import.
+- `pubsub::util::keep_invisible` renews visibility every 20 s alongside work,
+  bounding each request to 10 s. Heartbeat failures are logged without cancelling
+  population. Redelivery may duplicate work; claim checks keep settlement safe.

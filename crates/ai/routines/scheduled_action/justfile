@@ -1,0 +1,13 @@
+
+build:
+  cargo build -p scheduled_action_core -p scheduled_action_inbound -p scheduled_action_outbound
+
+check:
+  cargo clippy -p scheduled_action_core -p scheduled_action_inbound -p scheduled_action_outbound
+
+run:
+    #!/usr/bin/env bash
+    set -a
+    source .env
+    set +a
+    cargo run -p agent_harness_service --bin agent_harness_service --features local_auth

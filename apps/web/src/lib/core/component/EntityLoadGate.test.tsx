@@ -17,9 +17,6 @@ vi.mock('./AccessErrorViews/NotFound', () => ({
 vi.mock('./AccessErrorViews/Unauthorized', () => ({
   default: () => <div>Unauthorized</div>,
 }));
-vi.mock('./LoadingBlock', () => ({
-  LoadingBlock: () => <div>Loading</div>,
-}));
 
 // A real signal so components reacting to connectivity changes re-run.
 const network = vi.hoisted(() => ({
@@ -45,7 +42,7 @@ let dispose: (() => void) | undefined;
 
 function renderGate<Data>(
   result: EntityLoadResult<Data>,
-  loadingFallback?: JSX.Element
+  loadingFallback: JSX.Element = 'Loading'
 ): HTMLElement {
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -125,6 +122,7 @@ describe('EntityLoadGate', () => {
     const disposeRender = render(
       () => (
         <EntityLoadGate
+          loadingFallback="Loading"
           result={{
             data: () => undefined,
             error: () => undefined,
@@ -268,6 +266,7 @@ describe('EntityLoadGate', () => {
     const disposeRender = render(
       () => (
         <EntityLoadGate
+          loadingFallback={null}
           result={{
             data: () => undefined,
             error: () => 'LOAD_FAILED',
@@ -301,6 +300,7 @@ describe('EntityLoadGate', () => {
     const disposeRender = render(
       () => (
         <EntityLoadGate
+          loadingFallback={null}
           result={{
             data: () => undefined,
             error: () => 'LOAD_FAILED',
@@ -333,6 +333,7 @@ describe('EntityLoadGate', () => {
     const disposeRender = render(
       () => (
         <EntityLoadGate
+          loadingFallback={null}
           result={{
             data: () => undefined,
             error: () => 'LOAD_FAILED',
@@ -363,6 +364,7 @@ describe('EntityLoadGate', () => {
     const disposeRender = render(
       () => (
         <EntityLoadGate
+          loadingFallback={null}
           result={{
             data: () => undefined,
             error: () => 'LOAD_FAILED',
@@ -394,6 +396,7 @@ describe('EntityLoadGate', () => {
     const disposeRender = render(
       () => (
         <EntityLoadGate
+          loadingFallback={null}
           result={{
             data: () => undefined,
             error: () => 'LOAD_FAILED',

@@ -50,6 +50,8 @@ export type SplitFileMenuAction = {
 export type SplitFileMenuActionGroups = {
   /** Actions specific to the block's entity type, e.g. email's Mark done. */
   entity: SplitFileMenuAction[];
+  /** Optional consecutive entity-only sections for the touch action drawer. */
+  entitySections?: SplitFileMenuAction[][];
   /** Email sender actions. */
   sender: SplitFileMenuAction[];
   /** Share, Copy Link, Copy ID, and friends. */
@@ -71,18 +73,25 @@ export type SplitFileMenuActionGroups = {
  * Download live with their injected siblings, email keeps sender actions
  * right below its entity actions).
  */
-export type SplitFileMenuActionGroup = keyof SplitFileMenuActionGroups;
+export type SplitFileMenuActionGroup = Exclude<
+  keyof SplitFileMenuActionGroups,
+  'entitySections'
+>;
 
 export type SplitFileMenuActionSection = {
-  key: keyof SplitFileMenuActionGroups;
+  key: string;
   actions: SplitFileMenuAction[];
 };
 
 export function getSplitFileMenuActionSections(
   groups: SplitFileMenuActionGroups
 ): SplitFileMenuActionSection[] {
+  const entitySections = groups.entitySections?.map((actions, index) => ({
+    key: `entity-${index}`,
+    actions,
+  })) ?? [{ key: 'entity', actions: groups.entity }];
   const sections: SplitFileMenuActionSection[] = [
-    { key: 'entity', actions: groups.entity },
+    ...entitySections,
     { key: 'sender', actions: groups.sender },
     { key: 'sharing', actions: groups.sharing },
     { key: 'macro', actions: groups.macro },

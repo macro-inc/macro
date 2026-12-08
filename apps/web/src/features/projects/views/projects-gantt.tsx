@@ -2,11 +2,11 @@ import type { GanttCreation } from '@app/components/gantt/create-gantt-creation'
 import { Gantt } from '@app/components/gantt/gantt';
 import { deriveGanttRange } from '@app/components/gantt/gantt-date';
 import { STATUS_GROUP_HEADER_TINTS } from '@app/features/tasks-view/components/task-list/TaskGroupHeader';
-import { UserIcon } from '@core/component/UserIcon';
+import { GanttSkeleton } from '@app/features/tasks-view/tasks-skeleton';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { Button, cn, Layer } from '@ui';
@@ -79,13 +79,7 @@ export function ProjectsGantt(props: {
     <div ref={props.ref} class="flex size-full min-h-0 min-w-0 flex-1 flex-col">
       <Switch>
         <Match when={collection.state().kind === 'loading'}>
-          <div class="grid flex-1 place-items-center text-ink-muted">
-            <SpinnerIcon
-              aria-hidden={false}
-              aria-label="Loading project timeline"
-              class="size-5 animate-spin"
-            />
-          </div>
+          <GanttSkeleton label="Loading project timeline" />
         </Match>
         <Match when={sourceError()}>
           <div
@@ -267,7 +261,7 @@ export function ProjectsGantt(props: {
                                   <Match
                                     when={collection.groupBy() === 'assignee'}
                                   >
-                                    <UserIcon
+                                    <AssigneeAvatar
                                       id={group().groupId}
                                       size="sm"
                                       suppressClick
@@ -307,7 +301,7 @@ export function ProjectsGantt(props: {
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  disabled={more().isLoading}
+                                  loading={more().isLoading}
                                   onClick={() =>
                                     fireAndForget(
                                       collection.loadMore(),
@@ -315,12 +309,7 @@ export function ProjectsGantt(props: {
                                     )
                                   }
                                 >
-                                  <Show when={more().isLoading}>
-                                    <SpinnerIcon class="size-3 animate-spin" />
-                                  </Show>
-                                  {more().isLoading
-                                    ? 'Loading projects…'
-                                    : 'Load more projects'}
+                                  Load more projects
                                 </Button>
                               </Gantt.Label>
                             </div>
@@ -328,7 +317,7 @@ export function ProjectsGantt(props: {
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                disabled={more().isLoading}
+                                loading={more().isLoading}
                                 onClick={() =>
                                   fireAndForget(
                                     collection.loadMore(),
@@ -336,12 +325,7 @@ export function ProjectsGantt(props: {
                                   )
                                 }
                               >
-                                <Show when={more().isLoading}>
-                                  <SpinnerIcon class="size-3 animate-spin" />
-                                </Show>
-                                {more().isLoading
-                                  ? 'Loading projects…'
-                                  : 'Load more projects'}
+                                Load more projects
                               </Button>
                             </Gantt.Pagination>
                           </Gantt.Row>

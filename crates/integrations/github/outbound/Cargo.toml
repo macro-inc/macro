@@ -1,0 +1,45 @@
+[package]
+edition = "2024"
+name = "github_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["link", "sync", "github_core/default"]
+installation_claims = ["github_core/installation_claims"]
+link = ["github_core/link"]
+sync = ["dep:foreign_entity_core", "dep:entity_kind", "github_core/sync"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+connection_gateway_client = {workspace = true}
+entity_kind = { workspace = true, optional = true }
+fusionauth = {workspace = true}
+github_core = {workspace = true, default-features = false, features = ["schema"]}
+macro_env = { workspace = true }
+macro_env_var = { workspace = true }
+macro_tower_layers = {workspace = true}
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+redis = {workspace = true, features = ["aio", "tokio-comp"]}
+reqwest = {workspace = true}
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = {workspace = true}
+tracing = { workspace = true }
+upstream_error = {workspace = true, features = ["axum", "reqwest"]}
+tokio = {workspace = true, features = ["time"]}
+urlencoding = {workspace = true}
+uuid = { workspace = true }
+foreign_entity_core = {workspace = true,  default-features = false, optional = true}
+github_pull_requests_core = {workspace = true, default-features = false, features = ["schema"]}
+
+[dev-dependencies]
+github_core = { workspace = true, features = ["sync", "test-utils"] }
+mockall = { workspace = true }
+axum = { workspace = true }
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true }
+wiremock = { workspace = true }

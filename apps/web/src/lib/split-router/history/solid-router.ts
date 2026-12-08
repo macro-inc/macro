@@ -15,6 +15,7 @@ import {
   createForgottenEntries,
   createList,
   createPassOver,
+  createShownLocations,
   type HistorySlice,
   hostPath,
   normalizeBase,
@@ -105,9 +106,11 @@ export function createSolidRouterHistory(
   // The native apps' Back and Forward go through the panes' own histories, so
   // `HashRouter`'s traversals keep their behavior.
   const passesOver = options.mode !== 'hash';
-  const forgotten = createForgottenEntries(
-    passesOver ? (options.storage ?? sessionStorageOf(window)) : undefined
-  );
+  const storage = passesOver
+    ? (options.storage ?? sessionStorageOf(window))
+    : undefined;
+  const forgotten = createForgottenEntries(storage);
+  const shown = passesOver ? createShownLocations(storage) : undefined;
   const passing = createPassOver();
 
   const hasListeners = () => listeners.items().length > 0;
@@ -128,6 +131,7 @@ export function createSolidRouterHistory(
     });
 
   let last: Position = { index: ownSlice()?.index ?? 0, location: read() };
+  shown?.add(last.location, last.index);
   /** The highest index known to hold an entry; a push drops those after it. */
   let furthest = last.index;
 
@@ -142,6 +146,7 @@ export function createSolidRouterHistory(
       replace,
       current: hostState(),
     });
+    shown?.add(next, index, replace ? last.location : undefined);
     // Before navigating: the write may land synchronously and must be recognized.
     last = { index, location: next };
     furthest = replace ? Math.max(furthest, index) : index;
@@ -222,6 +227,7 @@ export function createSolidRouterHistory(
     }
 
     last = { index: landed?.index ?? previous.index + 1, location: next };
+    shown?.add(next, last.index);
 
     const change: ExternalChange = {
       location: next,
@@ -366,7 +372,11 @@ export function createSolidRouterHistory(
       ? (handler) => listenBeforeLeave(beforeLeave, handler)
       : undefined,
 
-    ...(passesOver && { forget: forgotten.add, skip: forgotten.skip }),
+    ...(shown && {
+      forget: forgotten.add,
+      skip: forgotten.skip,
+      shown: shown.list,
+    }),
   };
 }
 

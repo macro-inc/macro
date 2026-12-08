@@ -17,6 +17,7 @@ import {
   SetupLink,
   SetupStep,
 } from './components/runtime-setup-steps';
+import { SettingsSelectSkeleton } from './components/settings-skeletons';
 import {
   CURSOR_KEY_FORMAT_ERROR,
   CURSOR_KEY_PREFIX,
@@ -130,11 +131,17 @@ export function CursorConnectPage(props: { onClose: () => void }) {
                 <Show
                   when={loaded()}
                   fallback={
-                    <p class="text-xs">
-                      {status.isError
-                        ? 'Could not load your Cursor connection. Try refreshing this page.'
-                        : 'Loading…'}
-                    </p>
+                    <Show
+                      when={status.isError}
+                      fallback={
+                        <SettingsSelectSkeleton label="Loading Cursor connection" />
+                      }
+                    >
+                      <p class="text-xs">
+                        Could not load your Cursor connection. Try refreshing
+                        this page.
+                      </p>
+                    </Show>
                   }
                 >
                   <Show

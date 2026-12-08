@@ -26,10 +26,8 @@ files:
 ignores:
   # Tests and browser harnesses run in Node or current Chromium, not the
   # supported webviews.
-  - '**/*.test.tsx'
-  - '**/*.spec.tsx'
-  - '**/*.e2e.tsx'
-  - '**/__tests__/**'
+  - '**/{*.test.tsx,*.spec.tsx}'
+  - '**/{__tests__/**,*.e2e.tsx}'
   - '**/browser-test/**'
   - '**/fuzz/**'
   - '**/tests/**'

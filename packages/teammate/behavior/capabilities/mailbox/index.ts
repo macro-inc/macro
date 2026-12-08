@@ -8,6 +8,11 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { match } from 'ts-pattern';
 import { fill } from '../../prompt/fill.ts';
+import {
+  type ContactContext,
+  clearContact,
+  emailOutsiders,
+} from '../approvals/contact.ts';
 import { emailChannel, type Receipts } from '../chat/receipts.ts';
 import type {
   InjectionRisk,
@@ -25,10 +30,15 @@ import sendingText from './sending.md' with { type: 'text' };
 
 export type MailboxContext = { readonly mailbox: Mailbox };
 
-/** Sending also files a receipt under the wake, so a mail turn knows its wake answered. */
-export type SendingContext = MailboxContext & {
-  readonly receipts: Pick<Receipts, 'record'>;
-};
+/**
+ * Sending also files a receipt under the wake, so a mail turn knows its wake
+ * answered; a new email to someone outside the team asks first
+ * (`approvals/contact.ts`).
+ */
+export type SendingContext = MailboxContext &
+  ContactContext & {
+    readonly receipts: Pick<Receipts, 'record'>;
+  };
 
 /** Files the email's receipt for the wake that sent it, and reports it. */
 const filed = async (
@@ -118,6 +128,12 @@ export const readMyEmail = (
  * or period too): the same purpose sends at most once, so a retry or a
  * re-run never sends it twice, and a later email with the same purpose is
  * not sent. Give every email its own purpose.
+ *
+ * A first email to someone outside your team who never mailed you is a
+ * dangerous action (contact_outsider): it is refused until a person approves
+ * it with confirmWithPeople, then sent with `approval`, the request's id.
+ * Replies (replyToMyEmail) and mail to yourself or to teammates never need
+ * one.
  */
 export const sendMyEmail = async (
   context: SendingContext,
@@ -127,21 +143,30 @@ export const sendMyEmail = async (
     subject,
     text,
     purpose,
+    approval,
   }: {
     readonly to: readonly string[];
     readonly cc?: readonly string[];
     readonly subject: string;
     readonly text: string;
     readonly purpose: string;
+    readonly approval?: string;
   }
 ): Promise<SendReport> => {
   const recipients = addresses('to', to);
   if (recipients.length === 0) throw new Error('to: no recipients');
+  const copied = addresses('cc', cc ?? []);
+  await clearContact(
+    context.contact,
+    await emailOutsiders(context.contact, [...recipients, ...copied]),
+    approval,
+    `email: ${purpose}`
+  );
   return filed(
     context,
     await context.mailbox.send({
       to: recipients,
-      cc: addresses('cc', cc ?? []),
+      cc: copied,
       subject: nonEmpty('subject', subject),
       text: nonEmpty('text', text),
       purpose: nonEmpty('purpose', purpose),

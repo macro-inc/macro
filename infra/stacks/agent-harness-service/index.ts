@@ -14,6 +14,10 @@ import {
 } from '../../packages/shared';
 import { get_coparse_api_vpc } from '../../packages/vpc';
 import { AgentHarnessService } from './agent_harness_service';
+import {
+  ConnectorClient,
+  parseConnectorClientSettings,
+} from './connector_client';
 
 const tags = {
   environment: stack,
@@ -220,6 +224,9 @@ const service = new AgentHarnessService(
       githubPullRequestPatchBucketArn,
     ],
     teammateRuntimeBucket: TEAMMATE_RUNTIME_BUCKET,
+    operatorExec: config.getBoolean('operator_exec') ?? false,
+    connectorClientJwksKmsKeyArns:
+      config.getObject<string[]>('connector_client_jwks_kms_key_arns') ?? [],
     containerEnvVars: [
       { name: 'DENO_BINARY', value: '/usr/local/bin/deno' },
       {
@@ -262,3 +269,41 @@ new aws.iam.RolePolicyAttachment('harness-connection-table', {
   role: service.role.name,
   policyArn: connection.requireOutput('connectionGatewayTablePolicyArn'),
 });
+
+// ── Connector client ─────────────────────────────────────────────────────────
+// Macro as an OAuth client of the connector service: its signing and grant
+// keys, and PrivateLink to its private API. Only where stack config
+// `connector_client` is set (dev); prod declares nothing until it is.
+const connectorClientSettings = parseConnectorClientSettings(
+  config.getObject('connector_client')
+);
+const connectorClient = connectorClientSettings
+  ? new ConnectorClient(`connector-client-${stack}`, {
+      settings: connectorClientSettings,
+      stack,
+      apiHost: new URL(getServiceUrl(ServiceUrl.CONNECTOR_API_URL)).hostname,
+      vpcId: vpc.vpcId,
+      subnetIds: vpc.privateSubnetIds,
+      harness: {
+        role: service.role,
+        securityGroupId: service.serviceSg.id,
+      },
+      documentStorage: {
+        roleArn: cloudStorageServiceStack.requireOutput(
+          'cloudStorageServiceRoleArn'
+        ),
+        securityGroupId: cloudStorageServiceStack.requireOutput(
+          'cloudStorageServiceSgId'
+        ),
+      },
+      tags,
+    })
+  : undefined;
+
+export const connectorHarnessSigningKeyArn =
+  connectorClient?.harnessSigningKey.arn;
+export const connectorDocumentStorageSigningKeyArn =
+  connectorClient?.documentStorageSigningKey.arn;
+export const connectorGrantKeyArn = connectorClient?.grantKey.arn;
+export const connectorApiEndpointId = connectorClient?.endpoint.id;
+export const connectorApiEndpointState = connectorClient?.endpoint.state;

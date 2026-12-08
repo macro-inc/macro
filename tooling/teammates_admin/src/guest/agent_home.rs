@@ -4,9 +4,10 @@
 //! marks (`clipboard.check`) and the Home Manager rebuild (`home.rebuild`).
 //!
 //! The agent runs as macro and can write its home, so every path below the
-//! agent's home is opened without following a symlink (`openat2` with
-//! `RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH` from the home, which the agent
-//! can't replace), a file the agent may have placed is read only when it is
+//! agent's home is opened without following a symlink (one `openat` per
+//! component with `O_NOFOLLOW`, from the home, which the agent can't
+//! replace; never `openat2`, which the unit's `RestrictSUIDSGID` filter
+//! answers with `ENOSYS`), a file the agent may have placed is read only when it is
 //! a regular file, and a file is replaced by a staged file created anew
 //! (`O_EXCL`) and renamed over it. Files the agent reads are macro's, as
 //! the harness's exec wrote them before.
@@ -22,13 +23,13 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use rustix::fs::{AtFlags, CWD, FileType, Gid, Mode, OFlags, ResolveFlags, Uid};
+use rustix::fs::{AtFlags, CWD, FileType, Gid, Mode, OFlags, Uid};
 use serde::Deserialize;
 use teammate_guest_protocol::command::{
     ClipboardOutcome, HomeOutcome, ScreenCommand, ScreenOutcome,
 };
 
-pub(crate) use home_manager::{HomeManagerUnit, SystemctlHomeManager};
+pub(crate) use home_manager::{HomeManagerUnit, SystemctlHomeManager, status as home_status};
 
 /// What `_agent.nix` gives the daemon (`--agent-home`).
 #[derive(Debug, Clone, Deserialize)]
@@ -113,15 +114,33 @@ fn open_home(config: &AgentHomeConfig) -> std::io::Result<OwnedFd> {
 }
 
 /// The directory `relative` below `directory`, through no symlink and never
-/// above it.
+/// above it: one `openat` per component, each `O_NOFOLLOW`. Not `openat2`
+/// with `RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH`: systemd's
+/// `RestrictSUIDSGID` can't inspect its flags, so it refuses it with
+/// `ENOSYS`.
 fn open_beneath(directory: &OwnedFd, relative: &Path) -> std::io::Result<OwnedFd> {
-    Ok(rustix::fs::openat2(
-        directory,
-        relative,
-        OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW,
-        Mode::empty(),
-        ResolveFlags::NO_SYMLINKS | ResolveFlags::BENEATH,
-    )?)
+    let mut current: Option<OwnedFd> = None;
+    for component in relative.components() {
+        let std::path::Component::Normal(name) = component else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "a path below the agent's home names only plain components",
+            ));
+        };
+        let next = rustix::fs::openat(
+            current.as_ref().unwrap_or(directory),
+            name,
+            OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW,
+            Mode::empty(),
+        )?;
+        current = Some(next);
+    }
+    current.ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "a path below the agent's home names a directory",
+        )
+    })
 }
 
 /// A directory out of the agent's reach, such as the display gate's.
@@ -135,7 +154,9 @@ fn open_directory(path: &Path) -> std::io::Result<OwnedFd> {
 }
 
 /// At most `max` bytes of `name` in `directory`: `None` when it is missing,
-/// or not a regular file (a symlink, a FIFO).
+/// or not a regular file (a symlink, a FIFO), which is refused unread.
+/// `O_NONBLOCK` opens a FIFO without waiting for a writer, so a planted one
+/// never blocks the read.
 fn read_small(directory: &OwnedFd, name: &str, max: u64) -> std::io::Result<Option<Vec<u8>>> {
     let file = match rustix::fs::openat(
         directory,
@@ -144,10 +165,15 @@ fn read_small(directory: &OwnedFd, name: &str, max: u64) -> std::io::Result<Opti
         Mode::empty(),
     ) {
         Ok(file) => file,
-        Err(rustix::io::Errno::NOENT | rustix::io::Errno::LOOP) => return Ok(None),
+        Err(rustix::io::Errno::NOENT) => return Ok(None),
+        Err(rustix::io::Errno::LOOP) => {
+            tracing::warn!("a symlink in the agent's home was refused");
+            return Ok(None);
+        }
         Err(error) => return Err(error.into()),
     };
     if FileType::from_raw_mode(rustix::fs::fstat(&file)?.st_mode) != FileType::RegularFile {
+        tracing::warn!("a file in the agent's home that is not a regular file was refused");
         return Ok(None);
     }
     let mut contents = Vec::new();

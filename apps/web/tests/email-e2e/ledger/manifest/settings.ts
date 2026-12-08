@@ -748,10 +748,10 @@ export const settings = {
       id: 'STX-001',
       surface: 'SX-01',
       fn: ['F-189'],
-      state: '"Loading accounts…"',
+      state: '"Loading accounts"',
       trigger: 'links query pending',
       source: ['src/features/settings/email-settings.tsx'],
-      note: 'tested: the "Loading accounts…" of Read receipts, which reads the same list; the Accounts section shows its own only when the list was never read',
+      note: 'tested: the "Loading accounts" of Read receipts, which reads the same list; the Accounts section shows its own only when the list was never read',
     },
     {
       id: 'STX-002',
@@ -765,7 +765,7 @@ export const settings = {
       id: 'STX-003',
       surface: 'SX-01',
       fn: ['F-148'],
-      state: '"Loading signatures…" / "Loading signature…"',
+      state: '"Loading signatures"',
       trigger: 'links query pending',
       source: ['src/features/settings/email-settings.tsx'],
     },
@@ -850,9 +850,17 @@ export const settings = {
       surface: 'SX-01',
       fn: ['F-009'],
       state:
-        'Toast "Inbox removed" / "Failed to remove inbox. Please try again."',
-      trigger: 'DELETE /email/links/{id} result',
-      source: ['src/features/settings/Email.tsx'],
+        'Toast "<address> removed" after owned inbox deletion / "Inbox removed" after shared access removal / "Failed to remove inbox. Please try again."',
+      trigger:
+        'Owned inbox disappears after this tab requested removal / DELETE /email/links/{id} result',
+      source: [
+        'src/features/settings/Email.tsx',
+        'src/lib/queries/email/link.ts',
+      ],
+      toasts: [
+        'src/lib/queries/email/link.ts#emailAccounts.removed',
+        'src/lib/queries/email/link.ts#Inbox removed',
+      ],
     },
     {
       id: 'STX-011',

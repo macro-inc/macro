@@ -1,0 +1,18 @@
+[package]
+edition = "2024"
+name = "saved_views_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chrono = { workspace = true }
+entity_kind = { workspace = true }
+saved_views_core = { workspace = true, default-features = false }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }

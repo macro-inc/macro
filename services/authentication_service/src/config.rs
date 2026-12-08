@@ -3,11 +3,11 @@ use std::sync::LazyLock;
 use crate::account_link_state::AccountLinkStateKey;
 use crate::service::signup_policy::SignupPolicy;
 use anyhow::Context;
-use database_env_vars::{DatabaseUrl, RedisUri};
-use gtm_invite::domain::models::{GtmInviteConfig, PromoCode};
+use datastore_env_vars::{DatabaseUrl, RedisUri};
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::{env_vars, maybe_env_vars};
+use {gtm_invite_core::models::GtmInviteConfig, gtm_invite_core::models::PromoCode};
 
 // BASE_URL config value. This is validated when creating the config in main.rs
 pub static BASE_URL: LazyLock<String> = LazyLock::new(|| {
@@ -117,28 +117,28 @@ pub struct Config {
     #[macro_config_default(false)]
     pub outlook_connections_enabled: bool,
     /// Default-off quota admission and prospective usage counting.
-    #[macro_config_default(ai_billing::AiUsageEnforcement::Disabled)]
-    pub enable_ai_usage_enforcement: ai_billing::AiUsageEnforcement,
+    #[macro_config_default(ai_usage_core::AiUsageEnforcement::Disabled)]
+    pub enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement,
     /// Default-off settlement of usage past allowances: prepaid credit
     /// consumption and Stripe overage collection. This service owns Stripe, so
     /// its policy decides every settlement, however it was requested.
-    #[macro_config_default(ai_billing::AiUsageBilling::Disabled)]
-    pub enable_ai_usage_billing: ai_billing::AiUsageBilling,
+    #[macro_config_default(ai_billing_core::AiUsageBilling::Disabled)]
+    pub enable_ai_usage_billing: ai_billing_core::AiUsageBilling,
     /// The free plan's hard monthly AI cap, in cents at provider cost.
     /// Mandatory; set in Doppler.
-    pub ai_usage_free_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_free_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Premium seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Business seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_business_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Max seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_max_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// Markup on paid AI usage past the allowance, as a whole percent of
     /// provider cost. Mandatory; set in Doppler.
-    pub ai_usage_overage_markup_percent: ai_billing::OverageMarkupPercent,
+    pub ai_usage_overage_markup_percent: ai_billing_core::OverageMarkupPercent,
     #[allow(dead_code)]
     pub base_url: BaseUrl,
     /// The connection URL for the Postgres database this application should use.
@@ -229,6 +229,9 @@ pub struct Config {
     pub gtm_invite_link_ttl_hours: GtmInviteLinkTtlHours,
     /// Whether the computers agents worker runs (see [`ComputersAgentEffects`]).
     pub computers_agent_effects: ComputersAgentEffects,
+    /// Relay durable team admission notifications once readers support the new kind.
+    #[macro_config_default(false)]
+    pub team_join_notification_delivery: bool,
     /// The stripe price id for the Premium plan seat
     pub stripe_price_id: StripePriceId,
     /// The stripe price id for the original Max plan seat (optional, see
@@ -264,7 +267,7 @@ pub(crate) struct MicrosoftCredentials {
     pub(crate) client_id: String,
     pub(crate) client_secret: String,
     pub(crate) tenant_id: String,
-    pub(crate) token_kms_key_id: String,
+    pub(crate) token_kms_key_id: macro_kms::KmsKeyId,
 }
 
 /// Parse a configured Stripe price id, rejecting anything but `price_` and a safe suffix.
@@ -281,9 +284,9 @@ pub fn configured_price_id(value: &str) -> anyhow::Result<stripe::PriceId> {
 impl Config {
     /// The AI pricing every billing component is composed with. Every value
     /// is validated when the configuration loads.
-    pub fn ai_pricing(&self) -> ai_billing::AiPricing {
-        ai_billing::AiPricing::new(
-            ai_billing::PlanAllowances {
+    pub fn ai_pricing(&self) -> ai_billing_core::AiPricing {
+        ai_billing_core::AiPricing::new(
+            ai_billing_core::PlanAllowances {
                 free: self.ai_usage_free_included_allowance_cents,
                 premium: self.ai_usage_included_allowance_cents,
                 business: self.ai_usage_business_included_allowance_cents,
@@ -296,8 +299,8 @@ impl Config {
     /// The computers rollout allowlist; refused in production.
     pub fn computer_rollout_allowlist(
         &self,
-    ) -> anyhow::Result<hosted_runtimes::domain::rollout::RolloutAllowlist> {
-        Ok(hosted_runtimes::outbound::rollout_allowlist::configured(
+    ) -> anyhow::Result<hosted_runtimes_core::rollout::RolloutAllowlist> {
+        Ok(hosted_runtimes_outbound::rollout_allowlist::configured(
             self.computers_rollout_allowlist.as_deref(),
             self.environment,
         )?)
@@ -317,9 +320,9 @@ impl Config {
     }
 
     pub fn from_env() -> anyhow::Result<Self> {
-        let enforcement = ai_usage::config::load_ai_usage_enforcement()
+        let enforcement = ai_usage_outbound::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
-        let billing = ai_billing::config::load_ai_usage_billing()
+        let billing = ai_billing_outbound::config::load_ai_usage_billing()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
         let mut config = macro_config::ConfigLoader::load::<Config>()
             .context("failed to load authentication service config")?;
@@ -437,7 +440,7 @@ fn resolve_microsoft_credentials(
                 client_id: client_id.to_owned(),
                 client_secret: client_secret.to_owned(),
                 tenant_id: tenant_id.to_owned(),
-                token_kms_key_id: token_kms_key_id.to_owned(),
+                token_kms_key_id: token_kms_key_id.parse()?,
             }))
         }
         _ => anyhow::bail!(

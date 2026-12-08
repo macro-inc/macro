@@ -1,0 +1,61 @@
+[package]
+name = "connectors_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["providers"]
+providers = ["macro_env_var"]
+test-fakes = ["rmcp/server", "tokio/io-util"]
+macro_env_var = ["dep:macro_env_var"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+aes-gcm = { workspace = true }
+ai_toolset = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+authentication_service_client = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+chrono = { workspace = true }
+connector_client = { workspace = true }
+connectors_core = { workspace = true, default-features = false }
+futures = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+macro_aws_config = { workspace = true }
+macro_kms = { workspace = true }
+macro_tower_layers = { workspace = true }
+macro_env = { workspace = true }
+macro_env_var = { workspace = true, optional = true }
+macro_user_id = { workspace = true }
+mcp_toolset = { workspace = true }
+oauth2 = { workspace = true }
+p256 = { workspace = true }
+redis = { workspace = true, features = ["aio", "tokio-comp"] }
+reqwest = { workspace = true }
+rmcp = { workspace = true, features = ["auth", "client", "transport-streamable-http-client-reqwest"] }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sse-stream = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
+tracing = { workspace = true }
+url = { workspace = true }
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+serde_urlencoded = { workspace = true }
+macro_kms = { workspace = true, features = ["fake"] }
+axum = { workspace = true }
+macro_db_migrator = { workspace = true }
+rmcp = { workspace = true, features = ["server"] }
+tokio = { workspace = true, features = ["io-util", "test-util"] }
+tracing-subscriber = { workspace = true }
+wiremock = { workspace = true }

@@ -15,10 +15,10 @@ legacy feature selection.
 
 ## Gotchas
 
-- Never `just deploy-dev`/`just deploy-prod` without explicit approval. Wait
-  five minutes after a manual deploy before publishing clients needing its
-  protocol (Durable Object code-update deferral). Deploy support for a new
-  frame (e.g. `PeerCommentUpdate`) before clients send it.
+- Never `just deploy-dev`/`just deploy-prod` without explicit approval. Deploy
+  support for a new frame (e.g. `PeerCommentUpdate`) before clients send it,
+  and keep it safe for active Durable Objects still on the old code for a few
+  minutes: an older worker must refuse an unknown frame without applying it.
 - Durable Object memory evicts after 10 s idle even with open sockets;
   `src/keepalive.rs` keeps it warm, not WebSocket traffic.
 - A room handles one request or message at a time (`mutation_barrier`): keep
@@ -26,6 +26,8 @@ legacy feature selection.
   checkouts grow with history, and a backlog past 4.5 s fails connects (1006).
 - Export snapshots via `DocumentState::export_compact_snapshot` or
   `document::shallow_snapshot`, never `ExportMode::ShallowSnapshot` directly.
+  `/snapshot` with `mode: state` exports the current state only and names it
+  in `x-document-version`; `mode` stays optional for older callers.
 - Every path that writes operations maps its peers in D1 `peer_user_map`
   (history and blame depend on it; `tests/peer_authors.test.ts`). Never reuse
   an AI peer id (`src/ai_peer.rs`).

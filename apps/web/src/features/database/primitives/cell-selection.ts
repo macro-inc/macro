@@ -176,6 +176,12 @@ export function createCellSelection(options: {
       return;
     const cell = options.cellAt(event.target);
     if (!cell) return;
+    if (
+      event.shiftKey &&
+      event.target instanceof Element &&
+      event.target.closest('[data-cell-shift-open]') !== null
+    )
+      return;
     if (event.shiftKey && anchor) {
       event.preventDefault();
       event.stopPropagation();

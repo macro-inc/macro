@@ -5,6 +5,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { InlineFetchedEntityTagsPill, LabelsMenuPill } from '@property/tags';
 import { useInboxEmail } from '@queries/email/inbox-email';
 import { useShownThreadLabels } from '@queries/email/thread-labels';
+import { Skeleton } from '@ui';
 import { Suspense } from 'solid-js';
 import { useCalendarPreferences } from '../calendar/utils/preferences';
 import { createEmailComposeContext } from '../email-compose/compose-adapter';
@@ -112,18 +113,19 @@ export function EmailThread(props: EmailThreadProps) {
       ) =>
         draftReply.renderOrigin(
           draftId,
-          () => ({ id: props.threadId(), name: props.title }),
           actions,
           <SuggestionDraftOrigin
             draftId={draftId}
-            thread={{ id: props.threadId(), name: props.title }}
             onRewrite={actions.onRewrite}
+            rewriteDisabled={!draftReply.capability.available()}
           />
         ),
       renderTags: () => (
         <Suspense
           fallback={
-            <span class="h-6 w-24 rounded-full bg-skeleton skeleton-shimmer" />
+            <Skeleton.Root label="Loading tags" class="inline-flex">
+              <Skeleton.Box radius="full" class="h-6 w-24" />
+            </Skeleton.Root>
           }
         >
           <InlineFetchedEntityTagsPill

@@ -26,7 +26,10 @@ import {
   type InvitationResolution,
   invitationCanBeAdded,
 } from '../email-message/core/calendar-invitation';
-import { CalendarInvitationDay } from './calendar-invitation-day';
+import {
+  AgendaSkeleton,
+  CalendarInvitationDay,
+} from './calendar-invitation-day';
 import { invitationResolution } from './queries/calendar-invitation';
 
 export type CalendarInvitationOpenTarget = {
@@ -217,7 +220,7 @@ function ConnectedInvitation(
       />
       <Show when={showDay() && resolved()}>
         {(current) => (
-          <Suspense fallback={<p role="status">Loading your day…</p>}>
+          <Suspense fallback={<AgendaSkeleton label="Loading your day" />}>
             <CalendarInvitationDay
               invitation={displayedInvitation(props.invitation, current())}
               eventId={current().eventId}

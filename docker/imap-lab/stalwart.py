@@ -14,7 +14,7 @@ import urllib.request
 
 HERE = Path(__file__).resolve().parent
 COMPOSE = ['docker', 'compose', '-p', 'macro-imap-lab', '-f', str(HERE / 'compose.yaml'), '--profile', 'stalwart']
-URL = 'http://127.0.0.1:36880/jmap/'
+URL = 'http://127.0.0.1:17880/jmap/'
 ADMIN = 'admin@example.net'
 PASSWORD = 'lab-admin-pass'
 

@@ -17,6 +17,8 @@ All published ports bind loopback. Each username gets its own Dovecot mail home.
 - Generated keys are local disposable test fixtures and stay ignored.
 - Only stop the Compose project started for this task; other stacks are shared.
 - Dovecot's rootless internal listeners use 31143, 31993, 31587 and 31465.
+- Fixed host ports stay below 20000: clear of the local stack windows, and of
+  the ephemeral range (`checks/checks/python/compose_host_ports.py` enforces).
 - The independent oracle confirms a missing UID with SEARCH and restarts its
   entire scan, bounded by one ten-second deadline. It never publishes a partial
   scan; the API scenario still requires the message exactly once in Archive.
@@ -33,8 +35,8 @@ the [engine architecture](../../docs/architecture/imap-engine.md#protocol-lab).
 and the local KMS emulator, and provisions the disposable credential key alias.
 The email E2E workflow calls it before the IMAP scenarios; the harness's AWS
 endpoint forwards the email processes' KMS calls to this emulator. For isolated local
-queue infrastructure, start the `e2e` Compose profile: SQS uses loopback 37924
-and Kafka advertises loopback 37992. Existing local Postgres and Redis can be
+queue infrastructure, start the `e2e` Compose profile: SQS uses loopback 16924
+and Kafka advertises loopback 16992. Existing local Postgres and Redis can be
 shared because the harness allocates a separate database and Redis lease.
 
 ## SMTP bytes and blind recipients

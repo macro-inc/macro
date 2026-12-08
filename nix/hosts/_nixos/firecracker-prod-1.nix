@@ -21,9 +21,14 @@
 
   disko.devices = {
     disk = {
+      # Disks by their NVMe EUI: on a metal shape Hyperdisk is NVMe, the
+      # installer has only `nvme-eui.*` links (GCE's `google-<disk name>`
+      # ones come from udev rules it lacks), and the EUI stays with the disk
+      # across resizes. A replaced disk gets a new EUI: read it with
+      # `ls -l /dev/disk/by-id` and change it here.
       boot = {
         type = "disk";
-        device = "/dev/disk/by-id/google-persistent-disk-0";
+        device = "/dev/disk/by-id/nvme-eui.53f64108b5bab88a0000000000000000";
         content = {
           type = "gpt";
           partitions = {
@@ -52,19 +57,16 @@
           };
         };
       };
-      # The stack attaches the durable disk with device name `durable`.
+      # The durable disk (`firecracker-prod-1-durable`). The pool takes the
+      # whole disk: ZFS writes its own partition table and,
+      # with autoexpand, grows into the disk when it is resized (runbook:
+      # docs/runbooks/firecracker-computers.md, "Grow a host's storage pool").
       durable = {
         type = "disk";
-        device = "/dev/disk/by-id/google-durable";
+        device = "/dev/disk/by-id/nvme-eui.1118d255b5bab8b70000000000000000";
         content = {
-          type = "gpt";
-          partitions.tank = {
-            size = "100%";
-            content = {
-              type = "zfs";
-              pool = "tank";
-            };
-          };
+          type = "zfs";
+          pool = "tank";
         };
       };
     };
@@ -72,7 +74,10 @@
     # tank/firecracker under it at boot.
     zpool.tank = {
       type = "zpool";
-      options.ashift = "12";
+      options = {
+        ashift = "12";
+        autoexpand = "on";
+      };
       rootFsOptions = {
         compression = "lz4";
         atime = "off";
@@ -88,7 +93,7 @@
     # The harness's egress, its VPC's NAT (shared with dev).
     apiSources = [ "35.171.97.195" ];
     clientCertificates = [ ./certs/control-plane-prod.crt ];
-    # ROOT_DISK_GIB in crates/hosted_runtimes/src/domain/image.rs.
+    # ROOT_DISK_GIB in crates/ai/teammates/hosted_runtimes/core/src/image.rs.
     storage.goldenRootDiskGib = 32;
     datadog.apiKeyFile = "/var/lib/macro/datadog-api-key";
     environment = "prod";

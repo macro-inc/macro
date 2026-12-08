@@ -4,12 +4,15 @@
 // Gmail and an Outlook inbox.
 
 import type { Page } from '@playwright/test';
-import { loadAppSteadily } from './harness/drafts';
+import { graphqlOperation, loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { isSyncStreamPath } from './harness/front';
+import { silenceGateway } from './harness/gateway';
 import { deliverNoise, focusRow, openThreadId, rowIds } from './harness/list';
 import { anInbox, PROVIDERS } from './harness/providers';
 import { notice } from './harness/send';
+import { sidebarTab } from './harness/states-list';
+import { holdOperation } from './harness/states-thread';
 import { confirmed, did, saw } from './ledger/record';
 
 const from = 'Grace <grace@example.com>';
@@ -202,43 +205,53 @@ for (const provider of PROVIDERS) {
       page,
       mailbox,
     }) => {
-      await mailbox.deliver({ from, subject: 'Alpha', text: 'Body of Alpha.' });
-      const alpha = await mailbox.synced('Alpha');
-      // The list is read by its own request (Soup) and filled in the
-      // background by others (…Backfill, or the streamed cache sync's stream
-      // when it runs instead). The background ones stay down for the whole
-      // test: they are tried again for ever, and would list the thread
-      // without anyone asking.
+      // Finish startup against an empty mailbox. After delivery, only the
+      // list's own request should be able to bring the new thread in.
+      await silenceGateway(page);
+      await page.routeWebSocket(/\/dss\/items\/soup\/graphql\/ws/, () => {});
+      await mailbox.open();
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            // The app records this after it applies the sync to its cache.
+            const history = JSON.parse(
+              localStorage.getItem('macro:cache-sync-debug') ?? '{}'
+            ) as { sessions?: { syncedAt?: number }[] };
+            return history.sessions?.at(-1)?.syncedAt;
+          })
+        )
+        .toBeDefined();
       mailbox.front.stub(({ path }) =>
         isSyncStreamPath(path) ? { status: 500, json: {} } : undefined
       );
       let failing = true;
-      let lastListRequest = Date.now();
       await page.route(/\/graphql(\?|$)/, (route) => {
-        const sent = route.request().postData() ?? '';
-        const operation = /"operationName":"(\w+)"/.exec(sent)?.[1] ?? '';
-        if (operation === 'Soup') lastListRequest = Date.now();
-        if (operation.endsWith('Backfill') || (failing && operation === 'Soup'))
+        const operation = graphqlOperation(route.request());
+        if (
+          operation === 'SoupPreviewPage' ||
+          operation?.endsWith('Backfill') ||
+          (failing && operation === 'Soup')
+        )
           return route.fulfill({ status: 500, body: '{}' });
         return route.fallback();
       });
+      await mailbox.deliver({ from, subject: 'Alpha', text: 'Body of Alpha.' });
+      const alpha = await mailbox.synced('Alpha');
       const list = page.getByRole('grid', { name: 'Email' });
 
-      await mailbox.open();
+      await sidebarTab(page, 'All mail');
+      const retry = list.getByRole('button', { name: 'Try again' });
       await expect(list.getByText('Email couldn’t be loaded.')).toBeVisible();
-      await expect(
-        list.getByRole('button', { name: 'Try again' })
-      ).toBeVisible();
+      await expect(retry).toBeVisible();
       saw('STL-003');
-      // The app asks a few more times by itself while it already says so.
-      // Once it has given up, only Try again asks again.
-      await expect
-        .poll(() => Date.now() - lastListRequest, { timeout: 30_000 })
-        .toBeGreaterThan(5_000);
-      await expect(list.getByText('Email couldn’t be loaded.')).toBeVisible();
-      failing = false;
-      await list.getByRole('button', { name: 'Try again' }).click();
+      const retryRequest = await holdOperation(page, 'Soup', (body) =>
+        body.includes('"emailView":"ALL"')
+      );
+      await retry.click();
       did('AL-059');
+      await retryRequest.captured;
+      failing = false;
+      await retryRequest.release();
       await expect.poll(() => rowIds(page)).toEqual([alpha.id]);
       await expect(list.getByText('Email couldn’t be loaded.')).toHaveCount(0);
     });

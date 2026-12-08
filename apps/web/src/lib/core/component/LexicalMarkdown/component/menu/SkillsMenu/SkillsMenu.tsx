@@ -20,6 +20,7 @@ import { useSlashMenuPullRequests } from '@queries/soup/slash-menu-pull-requests
 import { useSystemSkillsQuery } from '@queries/storage/system-skills';
 import type { SystemSkillSummary } from '@service-storage/generated/schemas/systemSkillSummary';
 import { cn, Surface } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { $createTextNode, $insertNodes, type LexicalEditor } from 'lexical';
 import {
   createEffect,
@@ -106,7 +107,7 @@ type SkillsMenuProps = {
  */
 export function SkillsMenu(props: SkillsMenuProps) {
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <SkillsMenuInner {...props} />
     </Suspense>
   );
@@ -118,7 +119,7 @@ function SkillsMenuInner(props: SkillsMenuProps) {
   const searchTerm = debouncedDependent(props.menu.searchTerm, 60);
   const activeSearchTerm = () => (props.menu.isOpen() ? searchTerm() : '');
 
-  const { entities: userSkills } = useEntityMention({
+  const { entities: userSkills, isLoading: skillsLoading } = useEntityMention({
     buckets: ['skill'],
     searchTerm: activeSearchTerm,
     enabled: props.menu.isOpen,
@@ -406,9 +407,16 @@ function SkillsMenuInner(props: SkillsMenuProps) {
                 <Show
                   when={skills().length > 0}
                   fallback={
-                    <div class="px-3.5 pb-2 text-xs text-ink-extra-muted">
-                      {searchTerm() ? 'No matching skills' : 'No skills yet'}
-                    </div>
+                    <Show
+                      when={!skillsLoading()}
+                      fallback={
+                        <Skeleton.List label="Loading skills" count={3} />
+                      }
+                    >
+                      <div class="px-3.5 pb-2 text-xs text-ink-extra-muted">
+                        {searchTerm() ? 'No matching skills' : 'No skills yet'}
+                      </div>
+                    </Show>
                   }
                 >
                   <For each={skills()}>
@@ -455,15 +463,23 @@ function SkillsMenuInner(props: SkillsMenuProps) {
                   <Show
                     when={mcps().length > 0}
                     fallback={
-                      <div class="px-3.5 pb-2 text-xs text-ink-extra-muted">
-                        {mcpsError()
-                          ? 'Could not load connections'
-                          : mcpsLoading()
-                            ? 'Loading connections…'
+                      <Show
+                        when={!mcpsLoading() || mcpsError()}
+                        fallback={
+                          <Skeleton.List
+                            label="Loading connections"
+                            count={2}
+                          />
+                        }
+                      >
+                        <div class="px-3.5 pb-2 text-xs text-ink-extra-muted">
+                          {mcpsError()
+                            ? 'Could not load connections'
                             : searchTerm()
                               ? 'No matching connections'
                               : 'No connections yet'}
-                      </div>
+                        </div>
+                      </Show>
                     }
                   >
                     <For each={mcps()}>
@@ -496,13 +512,24 @@ function SkillsMenuInner(props: SkillsMenuProps) {
                     <Show
                       when={pullRequests().length > 0}
                       fallback={
-                        <div class="px-3.5 pb-2 text-xs text-ink-extra-muted">
-                          {pullRequestQuery.error !== null
-                            ? 'Could not load pull requests'
-                            : pullRequestQuery.isPending
-                              ? 'Loading pull requests…'
+                        <Show
+                          when={
+                            !pullRequestQuery.isPending ||
+                            pullRequestQuery.error !== null
+                          }
+                          fallback={
+                            <Skeleton.List
+                              label="Loading pull requests"
+                              count={2}
+                            />
+                          }
+                        >
+                          <div class="px-3.5 pb-2 text-xs text-ink-extra-muted">
+                            {pullRequestQuery.error !== null
+                              ? 'Could not load pull requests'
                               : 'No matching pull requests'}
-                        </div>
+                          </div>
+                        </Show>
                       }
                     >
                       <For each={pullRequests()}>

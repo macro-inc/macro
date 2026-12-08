@@ -1,23 +1,24 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Show } from 'solid-js';
 import type { ProjectSection } from '../core/project';
 
 export function ProjectDescriptionSkeleton() {
   return (
-    <ListSkeleton.Root label="Loading project description" class="min-h-24">
-      <div class="space-y-3 pt-1.5">
-        <ListSkeleton.Bar class="w-4/5 max-w-lg opacity-60" />
-        <ListSkeleton.Bar class="w-3/5 max-w-md opacity-60" />
-        <ListSkeleton.Bar class="w-2/5 max-w-sm opacity-60" />
-      </div>
-    </ListSkeleton.Root>
+    <Skeleton.Root label="Loading project description" class="min-h-24">
+      <Skeleton.Text
+        lines={3}
+        size="base"
+        widths={['4/5', '3/5', '2/5']}
+        class="max-w-lg"
+      />
+    </Skeleton.Root>
   );
 }
 
 /** Matches the overview's content width, insets, and wrapping property pills. */
 export function ProjectContentSkeleton(props: { section: ProjectSection }) {
   return (
-    <ListSkeleton.Root label="Loading project" class="h-full overflow-y-auto">
+    <Skeleton.Root label="Loading project" class="h-full overflow-y-auto">
       <Show
         when={props.section === 'overview'}
         fallback={
@@ -29,97 +30,118 @@ export function ProjectContentSkeleton(props: { section: ProjectSection }) {
           </Show>
         }
       >
-        <div class="px-6 pb-8 pt-12 touch:pt-[calc(var(--mobile-content-inset-top,0px)+1.5rem)]">
-          <div class="mx-auto max-w-3xl">
-            <ListSkeleton.Bar class="h-8 w-72 max-w-full rounded-lg" />
-            <div class="mb-6 mt-3 flex flex-wrap items-center gap-2">
-              <ListSkeleton.Bar class="h-6 w-28" />
-              <ListSkeleton.Bar class="h-6 w-24" />
-              <ListSkeleton.Bar class="h-6 w-20" />
-              <ListSkeleton.Bar class="h-6 w-28" />
-            </div>
-            <div class="mt-1.5 min-h-24 space-y-3 pt-1">
-              <ListSkeleton.Bar class="w-full max-w-lg" />
-              <ListSkeleton.Bar class="w-4/5 max-w-md" />
-              <ListSkeleton.Bar class="w-3/5 max-w-sm" />
-            </div>
-            <div class="mt-6 space-y-5">
-              <ListSkeleton.Bar class="w-24" />
-              <div class="flex gap-3">
-                <ListSkeleton.Bar class="size-7 shrink-0" />
-                <div class="min-w-0 flex-1 space-y-3">
-                  <ListSkeleton.Bar class="w-36 max-w-full" />
-                  <ListSkeleton.Bar class="w-2/3 max-w-sm" />
-                </div>
-              </div>
-              <ListSkeleton.Bar class="h-12 w-full" />
-            </div>
-          </div>
-        </div>
+        <span class="block px-6 pb-8 pt-12 touch:pt-[calc(var(--mobile-content-inset-top,0px)+1.5rem)]">
+          <span class="mx-auto block max-w-3xl">
+            <Skeleton.Line size="title" width={288} class="max-w-full" />
+            <span class="mb-6 mt-3 flex flex-wrap items-center gap-2">
+              <Skeleton.Box radius="full" class="h-6 w-28" />
+              <Skeleton.Box radius="full" class="h-6 w-24" />
+              <Skeleton.Box radius="full" class="h-6 w-20" />
+              <Skeleton.Box radius="full" class="h-6 w-28" />
+            </span>
+            <Skeleton.Text
+              lines={3}
+              size="base"
+              widths={['full', '4/5', '3/5']}
+              class="min-h-24 max-w-lg"
+            />
+            <span class="mt-6 flex flex-col gap-4">
+              <Skeleton.Line size="sm" width={96} />
+              <span class="flex gap-3">
+                <Skeleton.Circle size={8} />
+                <span class="min-w-0 flex-1">
+                  <Skeleton.Line size="sm" width={144} />
+                  <Skeleton.Line size="sm" width="2/3" class="max-w-sm" />
+                </span>
+              </span>
+              <Skeleton.Box radius="lg" class="h-12 w-full" />
+            </span>
+          </span>
+        </span>
       </Show>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
 function ProjectTasksSkeleton() {
   return (
-    <div class="space-y-6 px-4 py-2 touch:pt-[calc(var(--mobile-content-inset-top,0px)+0.5rem)]">
-      <div class="flex h-8 items-center gap-3 overflow-x-auto scrollbar-hidden">
-        <ListSkeleton.Bar class="size-8 shrink-0 rounded-full" />
-        <div class="ml-auto flex shrink-0 gap-2">
-          <ListSkeleton.Bar class="h-8 w-32 mobile:w-8 mobile:rounded-full" />
-          <ListSkeleton.Bar class="h-8 w-24 touch:hidden" />
-        </div>
-      </div>
-      <ListSkeleton.Bar class="h-7 w-full rounded-lg" />
+    <span class="flex flex-col gap-6 px-4 py-2 touch:pt-[calc(var(--mobile-content-inset-top,0px)+0.5rem)]">
+      <span class="flex h-8 items-center gap-3">
+        <Skeleton.Circle size={8} />
+        <span class="ml-auto flex shrink-0 gap-2">
+          <Skeleton.Box
+            radius="full"
+            class="h-8 w-32 mobile:w-8 mobile:rounded-full"
+          />
+          <Skeleton.Box radius="full" class="h-8 w-24 touch:hidden" />
+        </span>
+      </span>
+      <Skeleton.Box radius="lg" class="h-7 w-full" />
       <For each={[0, 1, 2, 3]}>
         {() => (
-          <div class="flex items-center gap-4 px-3">
-            <ListSkeleton.Bar class="size-4 shrink-0 rounded" />
-            <ListSkeleton.Bar class="h-3 w-2/5" />
-            <ListSkeleton.Bar class="ml-auto h-5 w-20" />
-            <ListSkeleton.Bar class="h-5 w-24 touch:hidden" />
-          </div>
+          <span class="flex items-center gap-4 px-3">
+            <Skeleton.Box radius="sm" class="size-4" />
+            <Skeleton.Line size="sm" width="2/5" />
+            <Skeleton.Box radius="full" class="ml-auto h-5 w-20" />
+            <Skeleton.Box radius="full" class="h-5 w-24 touch:hidden" />
+          </span>
         )}
       </For>
-    </div>
+    </span>
   );
 }
 
 /** Matches the Time tab: its control row, three figures and breakdown rows. */
 function ProjectTimeSkeleton() {
   return (
-    <div class="flex flex-col touch:pt-[calc(var(--mobile-content-inset-top,0px)+0.5rem)]">
-      <div class="flex h-12 items-center gap-3 px-4 py-2">
-        <ListSkeleton.Bar class="h-8 w-28" />
-        <div class="ml-auto flex shrink-0 gap-2">
-          <ListSkeleton.Bar class="h-8 w-44" />
-          <ListSkeleton.Bar class="h-8 w-28" />
-        </div>
-      </div>
-      <div class="px-6 pt-6">
-        <div class="mx-auto flex max-w-3xl flex-col gap-6">
-          <div class="grid grid-cols-3 gap-6">
+    <span class="flex flex-col touch:pt-[calc(var(--mobile-content-inset-top,0px)+0.5rem)]">
+      <span class="flex h-12 items-center gap-3 px-4 py-2">
+        <Skeleton.Box radius="full" class="h-8 w-28" />
+        <span class="ml-auto flex shrink-0 gap-2">
+          <Skeleton.Box radius="full" class="h-8 w-44" />
+          <Skeleton.Box radius="full" class="h-8 w-28" />
+        </span>
+      </span>
+      <span class="block px-6 pt-6">
+        <span class="mx-auto flex max-w-3xl flex-col gap-6">
+          <span class="grid grid-cols-3 gap-6">
             <For each={[0, 1, 2]}>
               {() => (
-                <div class="space-y-2">
-                  <ListSkeleton.Bar class="h-3 w-24" />
-                  <ListSkeleton.Bar class="h-6 w-20" />
-                </div>
+                <span class="flex flex-col">
+                  <Skeleton.Line size="xs" width={96} />
+                  <Skeleton.Line size="lg" width={80} />
+                </span>
               )}
             </For>
-          </div>
+          </span>
           <For each={[0, 1, 2, 3]}>
             {() => (
-              <div class="flex items-center gap-3 px-2">
-                <ListSkeleton.Bar class="size-5 shrink-0 rounded-full" />
-                <ListSkeleton.Bar class="h-3 w-2/5" />
-                <ListSkeleton.Bar class="ml-auto h-3 w-14" />
-              </div>
+              <span class="flex items-center gap-3 px-2">
+                <Skeleton.Circle size={5} />
+                <Skeleton.Line size="sm" width="2/5" />
+                <Skeleton.Line size="xs" width={56} class="ml-auto" />
+              </span>
             )}
           </For>
-        </div>
-      </div>
-    </div>
+        </span>
+      </span>
+    </span>
   );
+}
+
+/** Project list rows before the first page: icon, name, progress and date. */
+export function ProjectRowsSkeleton(props: { label?: string }) {
+  return (
+    <Skeleton.List
+      label={props.label ?? 'Loading projects'}
+      count={8}
+      variant="entity"
+      class="min-h-0 flex-1 overflow-hidden px-2"
+    />
+  );
+}
+
+/** A project block while its code loads: the overview. */
+export function ProjectOverviewSkeleton() {
+  return <ProjectContentSkeleton section="overview" />;
 }

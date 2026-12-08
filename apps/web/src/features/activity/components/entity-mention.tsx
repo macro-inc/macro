@@ -1,5 +1,6 @@
 import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { unifiedListMarkdownTheme } from '@core/component/LexicalMarkdown/theme';
+import { Skeleton } from '@ui';
 import { Show } from 'solid-js';
 import type { EntityDisplay } from '../context/activity-context';
 
@@ -29,21 +30,28 @@ export function EntityMention(props: {
 
   return (
     <Show
-      when={mentionMarkdown()}
-      fallback={
-        <span class="inline-flex min-w-0 max-w-full items-center gap-1.5 text-ink">
-          <span class="flex shrink-0 items-center">{props.display.icon()}</span>
-          <span class="truncate">{props.display.name()}</span>
-        </span>
-      }
+      when={!props.display.isLoading()}
+      fallback={<Skeleton.Chip label="Loading item" />}
     >
-      {(markdown) => (
-        <StaticMarkdown
-          markdown={markdown()}
-          theme={unifiedListMarkdownTheme}
-          singleLine
-        />
-      )}
+      <Show
+        when={mentionMarkdown()}
+        fallback={
+          <span class="inline-flex min-w-0 max-w-full items-center gap-1.5 text-ink">
+            <span class="flex shrink-0 items-center">
+              {props.display.icon()}
+            </span>
+            <span class="truncate">{props.display.name()}</span>
+          </span>
+        }
+      >
+        {(markdown) => (
+          <StaticMarkdown
+            markdown={markdown()}
+            theme={unifiedListMarkdownTheme}
+            singleLine
+          />
+        )}
+      </Show>
     </Show>
   );
 }

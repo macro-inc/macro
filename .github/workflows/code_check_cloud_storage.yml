@@ -16,6 +16,7 @@ jobs:
     outputs:
       should_run: ${{ steps.filter.outputs.should_run == 'true' && 'true' || 'false' }}
       doppler_candidates: ${{ steps.filter.outputs.doppler_candidates }}
+      rpc_kms_interop: ${{ steps.filter.outputs.rpc_kms_interop }}
       query_data: ${{ steps.filter.outputs.query_data }}
       graphql_schema: ${{ steps.filter.outputs.graphql_schema }}
       rust_packages: ${{ steps.nextest-filter.outputs.rust_packages }}
@@ -67,15 +68,23 @@ jobs:
               - '.github/actions/setup-nix-dev-shell/**'
               - '.github/actions/teardown-nix/**'
               - '.github/actions/setup-sccache/**'
+              - 'infra/stacks/internal-pki/**'
               - '.github/services-config.json'
               - .github/workflows/code_check_cloud_storage.yml
             doppler_candidates:
+              - 'infra/stacks/internal-pki/**'
               - '.github/services-config.json'
+              - '**/src/**/config.rs'
+              - 'Cargo.lock'
               - '**/src/config.rs'
               - '**/src/doppler_config.rs'
               - '**/Cargo.toml'
               - 'tooling/xtask/crates/xtask_doppler_bins/**'
               - .github/workflows/code_check_cloud_storage.yml
+            rpc_kms_interop:
+              - 'crates/platform/http/macro_rpc/**'
+              - 'infra/stacks/internal-pki/**'
+              - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_rpc_kms_interop.sh'
             graphql_schema:
               - 'static_assets/schema.graphql'
               - 'tooling/xtask/crates/xtask_graphql_schema_compat/**'
@@ -769,6 +778,26 @@ jobs:
         run: cargo fmt --check
       - name: unused dependencies
         run: cargo shear --format github
+      - name: check internal RPC certificate ownership
+        run: cargo run --locked --manifest-path tooling/xtask/Cargo.toml -- doppler-bins --check-rpc-ownership
+      - name: verify KMS certificates with Rust mTLS
+        if: needs.path-check.outputs.rpc_kms_interop == 'true'
+        run: |
+          set -euo pipefail
+
+          bun install --cwd infra --filter internal-pki-stack --frozen-lockfile
+          rpc_test_output=$(
+            bun infra/stacks/internal-pki/interop-fixture.ts |
+              cargo test --locked -p macro_rpc --lib tls::test::kms_provider_leaf_round_trip -- --exact --ignored --color never
+          ) || {
+            printf '%s\n' "$rpc_test_output"
+            exit 1
+          }
+          printf '%s\n' "$rpc_test_output"
+          if ! grep -Fq 'test result: ok. 1 passed;' <<< "$rpc_test_output"; then
+            echo "Expected the exact KMS mTLS test to run and pass" >&2
+            exit 1
+          fi
       - name: clippy
         run: |
           set -euo pipefail
@@ -785,18 +814,15 @@ jobs:
               -A clippy::collapsible_if
           }
 
-          # Most of soup's dependents build it without `outbound` (no features, or
-          # `ports` alone), where helpers only the service or the Postgres repository
-          # call are dead code that --all-features hides.
-          clippy_soup_without_outbound() {
-            cargo clippy -p soup --no-default-features
-            cargo clippy -p soup --no-default-features --features ports
+          # Lint the Soup core in its minimal configuration as well as with schema and tools.
+          clippy_soup_core() {
+            cargo clippy -p soup_core --no-default-features
           }
 
           if [ -z "$packages" ] || [ "$packages" = "all" ]; then
             cargo clippy --workspace --all-features --exclude sync_service
             clippy_sync_service
-            clippy_soup_without_outbound
+            clippy_soup_core
             exit 0
           fi
 
@@ -814,7 +840,7 @@ jobs:
             else
               pkg_args+=(-p "$p")
             fi
-            if [ "$p" = "soup" ]; then
+            if [ "$p" = "soup_core" ]; then
               soup=true
             fi
           done
@@ -828,7 +854,7 @@ jobs:
           fi
 
           if [ "$soup" = true ]; then
-            clippy_soup_without_outbound
+            clippy_soup_core
           fi
         env:
           RUST_PACKAGES: ${{ needs.path-check.outputs.rust_packages }}
@@ -1138,7 +1164,7 @@ jobs:
   doppler-config:
     needs:
       - path-check
-    if: needs.path-check.outputs.should_run == 'true' && needs.path-check.outputs.doppler_candidates == 'true'
+    if: needs.path-check.outputs.should_run == 'true' && needs.path-check.outputs.doppler_candidates == 'true' && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: namespace-profile-linux-rust-ci;overrides.cache-tag=sccache-ci
     env:
       CARGO_TARGET_REBUILD_ALL: ${{ needs.path-check.outputs.query_data == 'true' && 'the pull request changes query data' || '' }}
@@ -1632,19 +1658,15 @@ jobs:
           } >> "$GITHUB_OUTPUT"
         shell: bash
       - name: validate Doppler configs
-        if: steps.doppler-bins.outputs.doppler_config_bins != ''
         run: |
           set -euo pipefail
-
-          if [ -z "${DOPPLER_TOKEN:-}" ]; then
-            echo "DOPPLER_TOKEN secret is required to validate Doppler configs" >&2
-            exit 1
-          fi
 
           if [ -z "${RUSTC_WRAPPER:-}" ]; then
             echo "RUSTC_WRAPPER is required so Doppler config binaries build through sccache" >&2
             exit 1
           fi
+
+          cargo run --locked --manifest-path tooling/xtask/Cargo.toml -- doppler-bins --validate-rpc /tmp/changed-files
 
           bins=()
           cargo_args=(build --locked --all-features)
@@ -1660,6 +1682,11 @@ jobs:
           if [ "${#bins[@]}" -eq 0 ]; then
             echo "No Doppler config binaries to validate"
             exit 0
+          fi
+
+          if [ -z "${DOPPLER_TOKEN:-}" ]; then
+            echo "DOPPLER_TOKEN secret is required to validate Doppler configs" >&2
+            exit 1
           fi
 
           echo "Building affected Doppler config binaries with RUSTC_WRAPPER=$RUSTC_WRAPPER"

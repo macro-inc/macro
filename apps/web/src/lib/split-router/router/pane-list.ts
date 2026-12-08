@@ -21,6 +21,7 @@ import {
   type NavigationResult,
   type RouterPanes,
   type SplitCloseAction,
+  type SplitCloseOptions,
   type SplitNavigateOptions,
 } from './types';
 import type { Url } from './url';
@@ -162,14 +163,25 @@ export function createPaneList(options: {
     });
   }
 
-  const removePane = (pane: PaneId) => {
+  const removePane = (pane: PaneId, options: SplitCloseOptions = {}) => {
+    const { forget } = options;
     const result = runner.start(pane, {
       cause: 'navigate',
       targets: [],
       removed: [pane],
       apply: () => {
+        const gone = forget
+          ? (panes.read(pane)?.entries ?? []).filter(forget)
+          : [];
         panes.remove(pane);
-        url.write('push');
+        url.write(options.replace ? 'replace' : 'push');
+        if (forget) {
+          url.passOverShowing(forget);
+          url.forget(
+            gone.map((entry) => entry.id),
+            forget
+          );
+        }
 
         return committed(pane);
       },
@@ -181,17 +193,18 @@ export function createPaneList(options: {
   function runCloseAction(
     pane: PaneId,
     from: Entry,
-    closeAction: SplitCloseAction
+    closeAction: SplitCloseAction,
+    options: SplitCloseOptions = {}
   ): MaybePromise<boolean> {
     return match(closeAction)
       .with({ type: 'keep' }, () => false)
-      .with({ type: 'remove' }, () => removePane(pane))
+      .with({ type: 'remove' }, () => removePane(pane, options))
       .with({ type: 'navigate' }, ({ destination, replace }) => {
         const location = canonicalLocation(routes, destination);
         if (!location) return false;
 
         const result = navigation.visitLocation(pane, from, location, {
-          replace,
+          replace: replace || options.replace,
         });
 
         return mapMaybe(result, isCommitted);
@@ -199,7 +212,7 @@ export function createPaneList(options: {
       .with({ type: 'back-to' }, ({ to, otherwise = KEEP }) => {
         const step = navigation.backStep(pane, to);
         // A refused jump keeps the pane; only a missing entry falls back.
-        if (!step) return runCloseAction(pane, from, otherwise);
+        if (!step) return runCloseAction(pane, from, otherwise, options);
 
         return navigation.jumpBack(pane, from, step);
       })
@@ -265,12 +278,15 @@ export function createPaneList(options: {
     },
 
     /** Close a pane the way the policy decides; removal waits for leave guards. */
-    close(pane: PaneId): MaybePromise<boolean> {
+    close(
+      pane: PaneId,
+      options: SplitCloseOptions = {}
+    ): MaybePromise<boolean> {
       return runner.act(false, () => {
         const from = panes.current(pane);
         if (!from) return false;
 
-        return runCloseAction(pane, from, panes.closeAction(pane));
+        return runCloseAction(pane, from, panes.closeAction(pane), options);
       });
     },
 

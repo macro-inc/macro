@@ -1,10 +1,14 @@
+use std::collections::HashMap;
+
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_kms::{FakeKms, KmsCall, KmsOperation};
 
 use super::*;
-use crate::test_support::FakeKms;
+
+const CODE_CMK: &str = "arn:aws:kms:us-east-1:123456789012:key/mcp-oauth";
 
 fn store(pool: PgPool) -> PostgresAuthStore {
-    PostgresAuthStore::new(pool, Arc::new(FakeKms::default()))
+    PostgresAuthStore::new(pool, Arc::new(FakeKms::new()), CODE_CMK.parse().unwrap())
 }
 
 fn registered_client(client_id: &str) -> RegisteredClient {
@@ -232,6 +236,88 @@ async fn an_issued_code_redeems_once_for_its_tokens(pool: PgPool) {
     );
 }
 
+/// The compatibility gate: the exact `Encrypt` and `Decrypt` parameters the
+/// hand-written store sent before `macro_kms`, copied from its
+/// `encryption_context`. Codes issued before the deploy redeem only while
+/// this map is byte-for-byte the same.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_issued_code_is_encrypted_and_decrypted_with_the_context_existing_rows_carry(
+    pool: PgPool,
+) {
+    let kms = Arc::new(FakeKms::new());
+    let store = PostgresAuthStore::new(pool, kms.clone(), CODE_CMK.parse().unwrap());
+
+    store
+        .insert_issued("broker-code", issued_code("mcp-client-1"))
+        .await
+        .unwrap();
+    store.take_issued("broker-code").await.unwrap().unwrap();
+
+    let context = HashMap::from([
+        (
+            "macro:purpose".to_owned(),
+            "mcp-oauth-authorization-code".to_owned(),
+        ),
+        ("macro:encryption-version".to_owned(), "1".to_owned()),
+        (
+            // base64url, unpadded, of sha256("broker-code").
+            "macro:code-digest".to_owned(),
+            "4fn9bbpQyzRFDg3cHp4xkNrtgoe4PpOvafZqGMWJj2w".to_owned(),
+        ),
+        ("macro:client-id".to_owned(), "mcp-client-1".to_owned()),
+    ]);
+    assert_eq!(
+        kms.calls(),
+        vec![
+            KmsCall {
+                operation: KmsOperation::Encrypt,
+                key_id: CODE_CMK.to_owned(),
+                encryption_context: context.clone(),
+            },
+            // Decrypt names the key the row recorded, as before.
+            KmsCall {
+                operation: KmsOperation::Decrypt,
+                key_id: CODE_CMK.to_owned(),
+                encryption_context: context,
+            },
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn tokens_over_the_kms_limit_are_refused_before_kms(pool: PgPool) {
+    let kms = Arc::new(FakeKms::new());
+    let store = PostgresAuthStore::new(pool, kms.clone(), CODE_CMK.parse().unwrap());
+    let issued = IssuedAuthorizationCode {
+        access_token: AccessToken::from("a".repeat(4096)),
+        ..issued_code("client")
+    };
+
+    assert!(store.insert_issued("broker-code", issued).await.is_err());
+    assert_eq!(kms.calls(), vec![]);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_code_from_an_unknown_scheme_is_refused_without_calling_kms(pool: PgPool) {
+    let kms = Arc::new(FakeKms::new());
+    let store = PostgresAuthStore::new(pool.clone(), kms.clone(), CODE_CMK.parse().unwrap());
+    store
+        .insert_issued("broker-code", issued_code("client"))
+        .await
+        .unwrap();
+    sqlx::query!("UPDATE mcp_oauth_authorization_codes SET encryption_version = 2")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert!(store.take_issued("broker-code").await.is_err());
+    assert_eq!(
+        kms.calls().len(),
+        1,
+        "only the insert's encrypt reached KMS"
+    );
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_issued_code_row_holds_neither_the_code_nor_the_tokens(pool: PgPool) {
     let store = store(pool.clone());
@@ -299,4 +385,74 @@ async fn cleanup_deletes_only_expired_rows(pool: PgPool) {
             .expect("bindings");
     assert_eq!(clients, ["live"]);
     assert_eq!(bindings, ["live"]);
+}
+
+/// What the hand-written store sent KMS before `macro_kms`, built from the
+/// literal map it used, standing in for that code during a deploy where both run.
+fn old_store_context() -> EncryptionContext {
+    EncryptionContext::unmigrated(
+        Purpose::new("mcp-oauth-authorization-code"),
+        SchemeVersion::new(1),
+        HashMap::from([
+            (
+                "macro:purpose".to_owned(),
+                "mcp-oauth-authorization-code".to_owned(),
+            ),
+            ("macro:encryption-version".to_owned(), "1".to_owned()),
+            (
+                "macro:code-digest".to_owned(),
+                "4fn9bbpQyzRFDg3cHp4xkNrtgoe4PpOvafZqGMWJj2w".to_owned(),
+            ),
+            ("macro:client-id".to_owned(), "mcp-client-1".to_owned()),
+        ]),
+        None,
+    )
+    .unwrap()
+}
+
+/// Mid-deploy, old and new code redeem each other's codes: a code sealed here
+/// opens under the old store's context, and one the old store sealed redeems here.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn codes_issued_by_the_old_store_and_this_one_redeem_both_ways(pool: PgPool) {
+    let kms = Arc::new(FakeKms::new());
+    let key_id: KmsKeyId = CODE_CMK.parse().unwrap();
+    let store = PostgresAuthStore::new(pool.clone(), kms.clone(), key_id.clone());
+    store
+        .insert_issued("broker-code", issued_code("mcp-client-1"))
+        .await
+        .unwrap();
+    let digest = "4fn9bbpQyzRFDg3cHp4xkNrtgoe4PpOvafZqGMWJj2w";
+    let stored = sqlx::query_scalar!(
+        "SELECT tokens_ciphertext FROM mcp_oauth_authorization_codes WHERE code_digest = $1",
+        digest,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    // The old store reads the new row.
+    let tokens = kms
+        .decrypt(
+            &key_id,
+            &KmsCiphertext::for_tests(stored),
+            &old_store_context(),
+        )
+        .await
+        .unwrap();
+
+    // The old store writes the row: the same tokens under its context, and this store redeems it.
+    let (old_ciphertext, _) = kms
+        .encrypt(&key_id, &old_store_context(), &tokens)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "UPDATE mcp_oauth_authorization_codes SET tokens_ciphertext = $2 WHERE code_digest = $1",
+        digest,
+        old_ciphertext.as_bytes(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let redeemed = store.take_issued("broker-code").await.unwrap().unwrap();
+    assert_eq!(redeemed.client_id, "mcp-client-1");
 }

@@ -12,6 +12,7 @@ import type {
   TextLayoutInfo,
   TextPos,
 } from '@core/pptx-engine/types';
+import { match } from 'ts-pattern';
 import {
   comparePos,
   moveHorizontal,
@@ -165,5 +166,97 @@ export function clampPos(layout: TextLayoutInfo, pos: TextPos): TextPos {
       Math.max(0, pos.offset),
       paragraphLength(layout, paragraph)
     ),
+  };
+}
+
+/** The case Shift+F3 turns text to next: lowercase, UPPERCASE, Sentence case. */
+export type TextCase = 'lower' | 'upper' | 'sentence';
+
+/** Mixed text goes to lowercase first; text with no letters has no next case. */
+export function nextCase(text: string): TextCase | null {
+  const lower = text.toLowerCase();
+  const upper = text.toUpperCase();
+  if (lower === upper) return null;
+  if (text === lower) return 'upper';
+  if (text === upper) return 'sentence';
+  return 'lower';
+}
+
+/**
+ * Each character in `textCase`. A sentence starts the text, a paragraph, and
+ * every letter after `.`, `!` or `?`.
+ */
+export function recase(chars: string[], textCase: TextCase): string[] {
+  let sentenceStart = true;
+  return chars.map((c) => {
+    const letter = c.toLowerCase() !== c.toUpperCase();
+    const capital = match(textCase)
+      .with('upper', () => true)
+      .with('lower', () => false)
+      .with('sentence', () => sentenceStart && letter)
+      .exhaustive();
+    if ('.!?\n'.includes(c)) sentenceStart = true;
+    else if (c.trim() !== '' && c !== '\u000b') sentenceStart = false;
+    return capital ? c.toUpperCase() : c.toLowerCase();
+  });
+}
+
+/**
+ * Shift+F3 over a selected range. Each character that changes is inserted
+ * after itself, then removed, so it keeps its own run's formatting (and
+ * links); equations and line breaks are left as they are. The range stays
+ * selected, to press again.
+ */
+export function changeCaseCommand(
+  target: TextTarget,
+  layout: TextLayoutInfo,
+  [start, end]: [TextPos, TextPos]
+): { ops: EditOp[]; select: TextSelection } | null {
+  const spans: { paragraph: number; offset: number; char: string }[] = [];
+  for (let p = start.paragraph; p <= end.paragraph; p++) {
+    const chars = [...(layout.paragraphs[p] ?? '')];
+    const from = p === start.paragraph ? start.offset : 0;
+    const to = p === end.paragraph ? end.offset : chars.length;
+    if (p > start.paragraph)
+      spans.push({ paragraph: p, offset: -1, char: '\n' });
+    chars
+      .slice(from, to)
+      .forEach((char, i) =>
+        spans.push({ paragraph: p, offset: from + i, char })
+      );
+  }
+  const textCase = nextCase(spans.map((s) => s.char).join(''));
+  if (!textCase) return null;
+  const recased = recase(
+    spans.map((s) => s.char),
+    textCase
+  );
+  const changes = spans
+    .map((span, i) => ({ ...span, to: recased[i] }))
+    .filter((c) => c.char !== '\n' && c.to !== c.char);
+  const ops = changes.reverse().flatMap((c): EditOp[] => [
+    {
+      op: 'insertText',
+      ...target,
+      at: { paragraph: c.paragraph, offset: c.offset + 1 },
+      text: c.to,
+    },
+    {
+      op: 'deleteText',
+      ...target,
+      start: { paragraph: c.paragraph, offset: c.offset },
+      end: { paragraph: c.paragraph, offset: c.offset + 1 },
+    },
+  ]);
+  // A character can change length (ß to SS): the end moves with it.
+  const grown = changes
+    .filter((c) => c.paragraph === end.paragraph)
+    .reduce((sum, c) => sum + [...c.to].length - 1, 0);
+  return {
+    ops,
+    select: {
+      anchor: start,
+      focus: { paragraph: end.paragraph, offset: end.offset + grown },
+    },
   };
 }

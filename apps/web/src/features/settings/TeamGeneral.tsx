@@ -8,7 +8,6 @@ import {
 import { getWebOrigin } from '@core/util/webOrigin';
 import CheckIcon from '@icon/system/regular/check.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import {
@@ -17,6 +16,7 @@ import {
 } from '@queries/team/teams';
 import type { Team as TeamSummary } from '@service-auth/generated/schemas/team';
 import { Button, CopyButton, Dialog, Panel, Tabs, Tooltip } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createSignal, Show } from 'solid-js';
 import {
   SettingsCard,
@@ -63,7 +63,7 @@ function SaveCancelButtons(props: {
           onClick={props.onSave}
         >
           <Show when={props.pending} fallback={<CheckIcon class="size-4" />}>
-            <SpinnerIcon class="size-4 animate-spin" />
+            <Spinner size="sm" decorative />
           </Show>
         </Button>
       </Tooltip>
@@ -465,7 +465,7 @@ export function TeamGeneral(props: { team: TeamSummary }) {
                   when={deleteTeamMutation.isPending}
                   fallback="Delete Team"
                 >
-                  <SpinnerIcon class="size-4 animate-spin" />
+                  <Spinner size="sm" decorative />
                 </Show>
               </Button>
             </div>

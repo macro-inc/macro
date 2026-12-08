@@ -16,7 +16,6 @@ import DotsThree from '@icon/system/regular/dots-three.svg';
 import PaperPlaneRight from '@icon/system/regular/paper-plane-right.svg';
 import PencilSimple from '@icon/system/regular/pencil-simple.svg';
 import Trash from '@icon/system/regular/trash.svg';
-import X from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Button } from '@ui/components/Button';
 import {
@@ -31,6 +30,7 @@ import {
 } from 'solid-js';
 import { authorHue, initialsOf, relativeTime } from '../core/comments';
 import type { CommentsState } from '../primitives/create-comments';
+import { PaneShell } from './pane-controls';
 import { PopoverItem } from './ribbon/controls';
 
 /** An author's colored circle with their initials. */
@@ -73,7 +73,7 @@ function MoreMenu(props: {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          class="menu-surface z-action-menu w-48 p-1 text-xs outline-none"
+          class="menu-surface z-action-menu w-max min-w-48 max-w-[calc(100vw-1rem)] p-1 text-xs outline-none"
           onCloseAutoFocus={(e) => e.preventDefault()}
         >
           {props.children(() => setOpen(false))}
@@ -95,8 +95,14 @@ function CommentBox(props: {
   compact?: boolean;
   onSubmit: (text: string) => void | Promise<void>;
   onCancel?: () => void;
+  /** Keeps what is typed, to start from again (`initial`) if the box is rebuilt. */
+  onText?: (text: string) => void;
 }) {
-  const [text, setText] = createSignal(props.initial ?? '');
+  const [text, setTextSignal] = createSignal(props.initial ?? '');
+  const setText = (value: string) => {
+    setTextSignal(value);
+    props.onText?.(value);
+  };
   let field!: HTMLTextAreaElement;
   onMount(() => {
     if (props.autofocus) queueMicrotask(() => field.focus());
@@ -408,6 +414,8 @@ export function CommentsPane(props: {
               submitLabel="Post reply"
               testId="pptx-comment-reply"
               submitTestId="pptx-comment-reply-post"
+              initial={c.unposted(`reply:${t().id}`)}
+              onText={(text) => c.setUnposted(`reply:${t().id}`, text)}
               onSubmit={(text) => c.reply(t().id, text)}
             />
           </Show>
@@ -426,13 +434,11 @@ export function CommentsPane(props: {
   };
 
   return (
-    <aside
-      class="flex w-72 shrink-0 flex-col border-edge-muted border-l bg-panel"
-      data-testid="pptx-comments-pane"
-      aria-label="Comments"
-    >
-      <div class="flex h-9 items-center gap-1 border-edge-muted border-b px-3">
-        <span class="flex-1 font-semibold text-ink text-sm">Comments</span>
+    <PaneShell
+      title="Comments"
+      testId="pptx-comments-pane"
+      onClose={props.onClose}
+      actions={
         <Show when={!props.readonly}>
           <Button
             aria-label="New comment"
@@ -446,16 +452,8 @@ export function CommentsPane(props: {
             New
           </Button>
         </Show>
-        <Button
-          aria-label="Close"
-          tooltip="Close"
-          size="icon-sm"
-          variant="ghost"
-          onClick={props.onClose}
-        >
-          <X class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-        </Button>
-      </div>
+      }
+    >
       <div
         ref={list}
         class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2"
@@ -466,6 +464,7 @@ export function CommentsPane(props: {
           <article
             class="flex flex-col gap-2 rounded-lg border border-accent bg-surface p-2.5 ring-1 ring-accent"
             data-testid="pptx-comment-draft-card"
+            data-comment-draft
           >
             <div class="flex items-center gap-2">
               <Avatar name={c.author().name} initials={c.author().initials} />
@@ -479,6 +478,8 @@ export function CommentsPane(props: {
               testId="pptx-comment-draft"
               submitTestId="pptx-comment-post"
               autofocus
+              initial={c.unposted('draft')}
+              onText={(text) => c.setUnposted('draft', text)}
               onSubmit={(text) => c.post(text)}
               onCancel={() => c.cancelDraft()}
             />
@@ -501,6 +502,6 @@ export function CommentsPane(props: {
           </div>
         </Show>
       </div>
-    </aside>
+    </PaneShell>
   );
 }

@@ -1,0 +1,23 @@
+id: tsx-no-content-spinner
+valid:
+  - |
+    import { Skeleton, Spinner } from '@ui';
+  - |
+    import SpinnerIcon from '@icon/system/regular/spinner-ball.svg';
+  - |
+    import { LoadingSpinnerSettings } from './LoadingSpinnerSettings';
+invalid:
+  - |
+    import { LoadingPanel } from '@core/component/LoadingSpinner';
+  - |
+    import { LoadingBlock } from '@core/component/LoadingBlock';
+  - |
+    import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+  - |
+    import { DebugSuspense } from '@channel/DebugSuspense';
+  - |
+    import SpinnerIcon from '@icon/system/regular/spinner.svg';
+  - |
+    import Spinner from '@icon/system/bold/spinner-gap-bold.svg?component-solid';
+  - |
+    import Notch from '@icon/system/regular/circle-notch.svg';

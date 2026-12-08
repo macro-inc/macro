@@ -70,7 +70,7 @@ class UnstableSnapshot(unittest.TestCase):
 class MoveDuringSnapshot(unittest.TestCase):
     def test_two_clients_move_between_search_and_fetch(self):
         context = ssl.create_default_context(cafile=Path(control.__file__).parent / "generated/ca.pem")
-        port = int(os.environ.get("IMAP_LAB_IMAPS_PORT", "35993"))
+        port = int(os.environ.get("IMAP_LAB_IMAPS_PORT", "19993"))
         address = f"oracle-move-{uuid.uuid4().hex}@example.com"
         message_id = f"<oracle-{uuid.uuid4().hex}@example.com>"
         message = EmailMessage()

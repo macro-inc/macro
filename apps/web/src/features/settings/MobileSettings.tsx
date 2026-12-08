@@ -1,9 +1,14 @@
+import {
+  useCalendarTeamSharingFlag,
+  useCalendarTimeZoneSettingFlag,
+} from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useLogout } from '@core/auth/logout';
 import { UserIcon } from '@core/component/UserIcon';
 import {
   enableAgentNotifications,
+  enableConversationDefaults,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
 import { useSettingsTabs } from '@core/constant/settingsTabsConfig';
@@ -23,6 +28,9 @@ export function MobileSettings() {
   const macroComputers = useMacroComputersRollout();
   const agentNotifications = useFeatureFlag(enableAgentNotifications);
   const whatsappLinked = useFeatureFlag(enableWhatsappLinked);
+  const conversationDefaults = useFeatureFlag(enableConversationDefaults);
+  const calendarTimeZone = useCalendarTimeZoneSettingFlag();
+  const calendarTeamSharing = useCalendarTeamSharingFlag();
   // Always mounted on phones; read the providers only once settings open.
   const outlook = useOutlookAvailable(settings.open);
   const { groups, searchGroups } = useSettingsTabs();
@@ -51,6 +59,9 @@ export function MobileSettings() {
       macroComputers={macroComputers().enabled}
       agentNotifications={agentNotifications().enabled}
       whatsappLinked={whatsappLinked().enabled}
+      calendarTimeZone={calendarTimeZone()}
+      calendarTeamSharing={calendarTeamSharing()}
+      conversationDefaults={conversationDefaults().enabled}
       name={displayName()}
       email={email() ?? ''}
       avatar={
@@ -71,7 +82,9 @@ export function MobileSettings() {
       onLogout={() => {
         fireAndForget(logout(), 'logout');
       }}
-      renderPage={(page) => <SettingsTabContent tab={page} phone />}
+      renderPage={(page) => (
+        <SettingsTabContent tab={page} teamId={settings.teamId()} phone />
+      )}
     />
   );
 }

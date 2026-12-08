@@ -11,6 +11,7 @@ import { useProperty } from '../core/context';
 import { usePropertyEntityDisplay } from '../hooks';
 import type { Property as PropertyValue } from '../types';
 import { getEntityValues } from '../utils';
+import { EntityDisplayName } from './EntityDisplayName';
 
 /**
  * A single project value as a split pill: the name opens the project and the
@@ -72,7 +73,12 @@ export function ProjectLinkPill(props: {
             )}
           />
           <ArrowUpRightIcon class="hidden size-3 shrink-0 not-touch:group-hover/project-link:block not-touch:group-focus-visible/project-link:block" />
-          <span class="min-w-0 max-w-60 truncate">{name()}</span>
+          <EntityDisplayName
+            name={name()}
+            loading={isLoading()}
+            size="xs"
+            class="min-w-0 max-w-60"
+          />
         </ButtonGroup.Button>
         <Show when={ctx.canEdit()}>
           <ButtonGroup.Divider />

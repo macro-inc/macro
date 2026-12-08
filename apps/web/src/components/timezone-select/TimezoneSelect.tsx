@@ -2,7 +2,7 @@ import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import { Combobox, type ComboboxContentOptions } from '@kobalte/core/combobox';
-import { buttonClasses, Dropdown, selectTriggerClasses } from '@ui';
+import { buttonClasses, Dropdown, MenuLayer, selectTriggerClasses } from '@ui';
 import { createEffect, createMemo, createSignal, on, Show } from 'solid-js';
 import { TimezoneListbox } from './TimezoneListbox';
 import { timezoneOptionsWithCurrent } from './timezone-options';
@@ -137,49 +137,51 @@ export function TimezoneSelect(props: {
               : undefined
           }
         >
-          <Combobox.Content
-            as={Dropdown.ContentFrame}
-            onPointerDownOutside={props.onPointerDownOutside}
-            onInteractOutside={() => {
-              restoreTriggerFocus = false;
-            }}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              if (restoreTriggerFocus && triggerRef?.isConnected) {
-                triggerRef.focus({ preventScroll: true });
-              }
-            }}
-            class="w-[24rem] max-w-[90vw] overflow-hidden"
-          >
-            <div class="flex items-center gap-2 border-b border-edge-muted px-3 py-2">
-              <SearchIcon class="size-3.5 shrink-0 text-ink-muted" />
-              <Combobox.Input
-                ref={searchRef}
-                onKeyDown={(event: KeyboardEvent) => {
-                  if (event.key !== 'Escape' || !open()) return;
-                  // Kobalte closes on the input before the parent's document listener.
-                  // Consume this press so it cannot also discard the composer.
-                  event.preventDefault();
-                  event.stopImmediatePropagation();
-                }}
-                class="min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder"
-                placeholder={t('common.searchTimezones')}
-                aria-label={t('common.searchTimezones')}
-              />
-            </div>
-            <Dropdown.GroupFrame>
-              <Show
-                when={hasMatches()}
-                fallback={
-                  <div class="px-2 py-3 text-center text-xs text-ink-muted">
-                    {t('common.noMatchingTimezones', { query: search() })}
-                  </div>
+          <MenuLayer>
+            <Combobox.Content
+              as={Dropdown.ContentFrame}
+              onPointerDownOutside={props.onPointerDownOutside}
+              onInteractOutside={() => {
+                restoreTriggerFocus = false;
+              }}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                if (restoreTriggerFocus && triggerRef?.isConnected) {
+                  triggerRef.focus({ preventScroll: true });
                 }
-              >
-                <TimezoneListbox />
-              </Show>
-            </Dropdown.GroupFrame>
-          </Combobox.Content>
+              }}
+              class="w-[24rem] max-w-[90vw] overflow-hidden"
+            >
+              <div class="flex items-center gap-2 border-b border-edge-divider px-3 py-2">
+                <SearchIcon class="size-3.5 shrink-0 text-ink-muted" />
+                <Combobox.Input
+                  ref={searchRef}
+                  onKeyDown={(event: KeyboardEvent) => {
+                    if (event.key !== 'Escape' || !open()) return;
+                    // Kobalte closes on the input before the parent's document listener.
+                    // Consume this press so it cannot also discard the composer.
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                  }}
+                  class="min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder"
+                  placeholder={t('common.searchTimezones')}
+                  aria-label={t('common.searchTimezones')}
+                />
+              </div>
+              <Dropdown.GroupFrame>
+                <Show
+                  when={hasMatches()}
+                  fallback={
+                    <div class="px-2 py-3 text-center text-xs text-ink-muted">
+                      {t('common.noMatchingTimezones', { query: search() })}
+                    </div>
+                  }
+                >
+                  <TimezoneListbox />
+                </Show>
+              </Dropdown.GroupFrame>
+            </Combobox.Content>
+          </MenuLayer>
         </Combobox.Portal>
       </Show>
     </Combobox>

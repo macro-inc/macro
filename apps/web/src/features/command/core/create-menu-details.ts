@@ -163,6 +163,16 @@ const DETAILS: Record<string, CreateMenuDetails> = {
       'create.photoshopExample3',
     ]
   ),
+  PowerPoint: details(
+    'docs',
+    'create.presentationTagline',
+    'create.presentationDetails',
+    [
+      'create.presentationExample1',
+      'create.presentationExample2',
+      'create.presentationExample3',
+    ]
+  ),
   'Illustrator file': details(
     'design',
     'create.illustratorTagline',
@@ -335,6 +345,7 @@ const SHORT_TAGLINES: Record<string, TranslationKey> = {
   Form: 'create.formTagline',
   'Photoshop file': 'create.photoshopTagline',
   'Illustrator file': 'create.illustratorTagline',
+  PowerPoint: 'create.presentationTagline',
 };
 
 export function createMenuShortTagline(item: CreatableBlock): string {

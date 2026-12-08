@@ -124,7 +124,7 @@ it('loads without suspending its host, exposes import notes, and preserves all d
       })
   );
   mount();
-  expect(screen.getByText('Opening spreadsheet…')).toBeTruthy();
+  expect(screen.getByText('Opening spreadsheet')).toBeTruthy();
   expect(screen.queryByText('Outer fallback')).toBeNull();
   expect(mocks.create).not.toHaveBeenCalled();
   finish(imported);

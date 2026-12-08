@@ -1,0 +1,43 @@
+[package]
+edition = "2024"
+name = "databases_core"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["databases_types/schema"]
+entity_mutation = ["dep:entity_mutation_core"]
+view_rows = []
+test-utils = []
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+activity_core = { workspace = true, default-features = false }
+bot_id = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+database_sql_engine = { workspace = true }
+databases_types = { workspace = true }
+entity_access_core = {workspace = true, default-features = false}
+entity_kind = { workspace = true }
+entity_mutation_core = { workspace = true, optional = true }
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_event_topics = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+permissions_types = { workspace = true }
+properties_types = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = {workspace = true}
+url = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+model_owner = { workspace = true }
+properties_core = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

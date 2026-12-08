@@ -101,7 +101,7 @@ in
   ## What still waits
 
   - **Rust service metrics from prod.** `init_otel_metrics` in
-    `crates/macro_entrypoint` exports OpenTelemetry metrics to one endpoint,
+    `crates/platform/macro_entrypoint` exports OpenTelemetry metrics to one endpoint,
     the Datadog agent; only spans are also sent to Grafana. Search freshness,
     the database pool panels and computer capacity stay empty in prod until
     metrics are sent to Grafana too (a change outside the observability

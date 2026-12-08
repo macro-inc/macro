@@ -1,0 +1,220 @@
+use doppleganger::{Doppleganger, Mirror};
+use either::Either;
+use email_core::models::{
+    Attachment, Contact, Label, PreviewCursorQuery, PreviewView, PreviewViewStandardLabel,
+};
+use entity_access_core::ports::UserSourceIds;
+use filter_ast::Expr;
+use item_filters::ast::email::EmailLiteral;
+use macro_user_id::user_id::MacroUserIdStr;
+use sqlx::PgPool;
+use std::sync::Arc;
+use uuid::Uuid;
+
+use super::db_types::{AttachmentDbRow, LabelDbRow, ThreadPreviewCursorDbRow};
+use super::{PreviewReadError, RuleDiscoveryPort};
+
+#[tracing::instrument(err, skip(pool, source_ids, query, user_id, discovery), fields(link_count = query.link_ids.len(), view = query.view.span_value()))]
+pub(super) async fn previews_for_view_cursor(
+    pool: &PgPool,
+    source_ids: &dyn UserSourceIds,
+    query: PreviewCursorQuery,
+    user_id: MacroUserIdStr<'static>,
+    discovery: Option<&RuleDiscoveryPort>,
+) -> Result<email_core::models::PreviewCursorPage, PreviewReadError> {
+    let PreviewCursorQuery {
+        view,
+        link_ids,
+        limit,
+        query,
+        team_id,
+    } = query;
+
+    let query = query.split_option();
+    let mut continue_below = None;
+
+    let rows = match (view, query) {
+        (view, Either::Right(dynamic_query)) => {
+            let (rows, below) = super::dynamic::dynamic_email_thread_page_with_discovery(
+                pool,
+                source_ids,
+                &link_ids,
+                limit,
+                &view,
+                dynamic_query,
+                user_id.as_ref(),
+                team_id,
+                discovery,
+            )
+            .await?;
+            continue_below = below;
+            rows
+        }
+        (PreviewView::StandardLabel(PreviewViewStandardLabel::Inbox), Either::Left(query)) => {
+            super::preview_views::new_inbox::new_inbox_preview_cursor(
+                pool, &link_ids, limit, &query,
+            )
+            .await?
+        }
+        (
+            view @ PreviewView::StandardLabel(
+                PreviewViewStandardLabel::Sent
+                | PreviewViewStandardLabel::All
+                | PreviewViewStandardLabel::Spam
+                | PreviewViewStandardLabel::Trash,
+            ),
+            Either::Left(query),
+        ) => {
+            // Use the same per-inbox ordered scan for filtered and unfiltered mail;
+            // CalendarOnly(false) is the documented no-op literal.
+            let query =
+                query.map_filter(|()| Arc::new(Expr::Literal(EmailLiteral::CalendarOnly(false))));
+            super::dynamic::dynamic_email_thread_cursor_with_discovery(
+                pool,
+                source_ids,
+                &link_ids,
+                limit,
+                &view,
+                query,
+                user_id.as_ref(),
+                team_id,
+                discovery,
+            )
+            .await?
+        }
+        (PreviewView::StandardLabel(PreviewViewStandardLabel::Drafts), Either::Left(query)) => {
+            super::preview_views::draft::drafts_preview_cursor(pool, &link_ids, limit, &query)
+                .await?
+        }
+        (PreviewView::StandardLabel(PreviewViewStandardLabel::Starred), Either::Left(query)) => {
+            super::preview_views::starred::starred_preview_cursor(pool, &link_ids, limit, &query)
+                .await?
+        }
+        (PreviewView::StandardLabel(PreviewViewStandardLabel::Important), Either::Left(query)) => {
+            super::preview_views::important::important_preview_cursor(
+                pool, &link_ids, limit, &query,
+            )
+            .await?
+        }
+        (PreviewView::StandardLabel(PreviewViewStandardLabel::Other), Either::Left(query)) => {
+            super::preview_views::other_inbox::other_inbox_preview_cursor(
+                pool, &link_ids, limit, &query,
+            )
+            .await?
+        }
+        (PreviewView::UserLabel(label_name), Either::Left(query)) => {
+            super::preview_views::user_label::user_label_preview_cursor(
+                pool,
+                &link_ids,
+                limit,
+                &query,
+                &label_name,
+            )
+            .await?
+        }
+    };
+    Ok(email_core::models::PreviewCursorPage {
+        previews: rows
+            .into_iter()
+            .map(|row: ThreadPreviewCursorDbRow| row.into_preview())
+            .collect(),
+        continue_below,
+    })
+}
+
+/// Attachments of the given threads, oldest first.
+///
+/// The query walks thread ids to messages and messages to attachments
+/// through their indexes. Each step is a lateral subquery with `OFFSET 0`
+/// so the planner can't hash-join `email_attachments`: with a plain join,
+/// a thread-id set whose estimated message count is high enough switched
+/// the plan to reading the whole attachments table, about 2.6M blocks per
+/// call, to return a few dozen rows.
+#[tracing::instrument(err, skip(pool, thread_ids), fields(thread_count = thread_ids.len()))]
+pub(super) async fn attachments_by_thread_ids(
+    pool: &PgPool,
+    thread_ids: &[Uuid],
+) -> Result<Vec<Attachment>, sqlx::Error> {
+    Ok(sqlx::query_file_as!(
+        AttachmentDbRow,
+        "src/email_pg_repo/preview/attachments_by_thread_ids.sql",
+        thread_ids
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(AttachmentDbRow::mirror)
+    .collect())
+}
+
+#[tracing::instrument(err, skip(pool, thread_ids))]
+pub(super) async fn contacts_by_thread_ids(
+    pool: &PgPool,
+    thread_ids: &[Uuid],
+) -> Result<Vec<Contact>, sqlx::Error> {
+    #[derive(Debug, Doppleganger)]
+    #[dg(forward = Contact)]
+    struct ThreadContactResult {
+        thread_id: Uuid,
+        id: Uuid,
+        link_id: Uuid,
+        email_address: Option<String>,
+        name: Option<String>,
+        sfs_photo_url: Option<String>,
+    }
+
+    Ok(sqlx::query_as!(
+        ThreadContactResult,
+        r#"
+        SELECT
+            m.thread_id,
+            c.id, c.link_id, c.email_address, COALESCE(m.from_name, c.name) as "name", c.sfs_photo_url
+        FROM email_messages m
+        JOIN email_contacts c ON m.from_contact_id = c.id
+        WHERE m.thread_id = ANY($1) AND m.from_contact_id IS NOT NULL
+        ORDER BY m.created_at ASC
+        "#,
+        thread_ids
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(ThreadContactResult::mirror)
+    .collect())
+}
+
+/// Distinct effective labels of the given threads visible to `reader`.
+///
+/// The query walks thread ids to messages and messages to observed/pending
+/// label edges through fenced lateral subqueries (`OFFSET 0`), then resolves
+/// label metadata, queued label deletes, and the reader's inboxes once per
+/// distinct `(thread_id, label_id)`. With a plain join over
+/// `email_effective_message_labels`, wide thread lists, huge threads, or stale
+/// statistics could switch the planner to a hash join over a full sequential
+/// scan of `email_message_labels`.
+#[tracing::instrument(err, skip_all, fields(thread_count = thread_ids.len()))]
+pub(super) async fn labels_by_thread_ids(
+    pool: &PgPool,
+    thread_ids: &[Uuid],
+    reader: Option<&MacroUserIdStr<'_>>,
+) -> Result<Vec<Label>, sqlx::Error> {
+    if thread_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut tx = pool.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '15s'")
+        .execute(&mut *tx)
+        .await?;
+    let rows = sqlx::query_file_as!(
+        LabelDbRow,
+        "src/email_pg_repo/preview/labels_by_thread_ids.sql",
+        thread_ids,
+        reader.map(|reader| reader.as_ref()),
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    Ok(rows.into_iter().map(LabelDbRow::mirror).collect())
+}

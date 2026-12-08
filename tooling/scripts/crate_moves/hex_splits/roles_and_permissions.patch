@@ -1,0 +1,168 @@
+diff --git a/crates/entities/roles_and_permissions/AGENTS.md b/crates/entities/roles_and_permissions/AGENTS.md
+index d9d221f8f48..608d3698ca3 100644
+--- a/crates/entities/roles_and_permissions/AGENTS.md
++++ b/crates/entities/roles_and_permissions/AGENTS.md
+@@ -20,8 +20,12 @@ item-level sharing — see Scope).
+ 
+ ## Boundaries
+ 
++- The facade preserves `domain` and feature-gated `outbound` paths; default
++  activation remains `outbound` + `ports`. Domain callers use
++  `roles_and_permissions_core` with feature `ports`.
++
+ - Depends on: `macro_user_id`, `non_empty`.
+-- Used by: `agent_inmem`, `ai_billing`, `chat`, `teams`.
++- Used by: `agent_inmem`, `ai_billing`, `teams`, and authentication services.
+ 
+ ## Recipes
+ 
+@@ -30,7 +34,10 @@ item-level sharing — see Scope).
+ 
+ ## Checks
+ 
+-- `cargo test -p roles_and_permissions` (`SQLX_OFFLINE` unset).
++- `cargo test -p roles_and_permissions_core` for domain behavior.
++- `cargo test -p roles_and_permissions_outbound` with `SQLX_OFFLINE` unset
++  against a verified, dedicated MacroDB instance; fixtures live in `outbound/fixtures`.
++- `cargo test -p roles_and_permissions` for the facade.
+ 
+ ## Related
+ 
+diff --git a/crates/entities/roles_and_permissions/core/AGENTS.md b/crates/entities/roles_and_permissions/core/AGENTS.md
+index 094c39d9961..edf9bb4707d 100644
+--- a/crates/entities/roles_and_permissions/core/AGENTS.md
++++ b/crates/entities/roles_and_permissions/core/AGENTS.md
+@@ -9,6 +9,12 @@ Part of `roles_and_permissions` (see [the family's AGENTS.md](../AGENTS.md)): th
+ - Depends on: nothing in the family.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
++## Scope
++
++- Owns role and permission models plus subscription role policy.
++- `model` is always available; feature `ports` exposes `port` and `service`.
++
+ ## Checks
+ 
+ - `cargo check -p roles_and_permissions_core --all-features --tests`
++- `cargo test -p roles_and_permissions_core`
+diff --git a/crates/entities/roles_and_permissions/outbound/AGENTS.md b/crates/entities/roles_and_permissions/outbound/AGENTS.md
+index 9bf631bc94e..291a6b43003 100644
+--- a/crates/entities/roles_and_permissions/outbound/AGENTS.md
++++ b/crates/entities/roles_and_permissions/outbound/AGENTS.md
+@@ -9,6 +9,14 @@ Part of `roles_and_permissions` (see [the family's AGENTS.md](../AGENTS.md)): th
+ - Depends on: `roles_and_permissions_core`.
+ - Used by: the `roles_and_permissions` facade and composition roots.
+ 
++## Scope
++
++- Owns SQLx persistence, `fixtures/`, and storage-error conversion.
++- Preserve `RowNotFound` as `UserDoesNotExist`; other storage errors retain
++  their original payload.
++
+ ## Checks
+ 
+ - `cargo check -p roles_and_permissions_outbound --all-features --tests`
++- `cargo test -p roles_and_permissions_outbound` with `SQLX_OFFLINE` unset
++  against a verified, dedicated MacroDB instance.
+diff --git a/crates/entities/roles_and_permissions/outbound/src/pgpool.rs b/crates/entities/roles_and_permissions/outbound/src/pgpool.rs
+index 3bda26170d3..c6785c58052 100644
+--- a/crates/entities/roles_and_permissions/outbound/src/pgpool.rs
++++ b/crates/entities/roles_and_permissions/outbound/src/pgpool.rs
+@@ -44,7 +44,8 @@ impl MacroDB {
+             &roles
+         )
+         .execute(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+ 
+         Ok(())
+     }
+@@ -65,7 +66,8 @@ impl MacroDB {
+             &roles
+         )
+         .execute(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+ 
+         Ok(())
+     }
+@@ -94,7 +96,8 @@ impl MacroDB {
+             user_id.as_ref(),
+         )
+         .fetch_all(&self.pool)
+-        .await?
++        .await
++        .map_err(map_sqlx_error)?
+         .into_iter()
+         .filter_map(|r| {
+             let permission_id: Option<PermissionId> = r.id.parse().ok();
+@@ -113,12 +116,11 @@ impl MacroDB {
+     }
+ }
+ 
+-impl From<sqlx::Error> for UserRolesAndPermissionsError {
+-    fn from(e: sqlx::Error) -> Self {
+-        match e {
+-            sqlx::Error::RowNotFound => Self::UserDoesNotExist,
+-            _ => Self::StorageLayerError(e.into()),
+-        }
++// The adapter owns SQLx conversion; the domain error stays independent of storage.
++fn map_sqlx_error(e: sqlx::Error) -> UserRolesAndPermissionsError {
++    match e {
++        sqlx::Error::RowNotFound => UserRolesAndPermissionsError::UserDoesNotExist,
++        _ => UserRolesAndPermissionsError::StorageLayerError(e.into()),
+     }
+ }
+ 
+@@ -138,7 +140,8 @@ impl UserRolesAndPermissionsRepository for MacroDB {
+             user_id.as_ref()
+         )
+         .fetch_all(&self.pool)
+-        .await?
++        .await
++        .map_err(map_sqlx_error)?
+         .iter()
+         .filter_map(|r| {
+             r.role_id.parse().ok().or_else(|| {
+diff --git a/crates/entities/roles_and_permissions/outbound/src/pgpool/test.rs b/crates/entities/roles_and_permissions/outbound/src/pgpool/test.rs
+index 7058f366784..7d28a702097 100644
+--- a/crates/entities/roles_and_permissions/outbound/src/pgpool/test.rs
++++ b/crates/entities/roles_and_permissions/outbound/src/pgpool/test.rs
+@@ -26,7 +26,7 @@ async fn test_add_roles_to_user(pool: Pool<Postgres>) -> anyhow::Result<()> {
+ 
+     let permissions = permissions
+         .into_iter()
+-        .map(|p| p.id.to_string())
++        .map(|p| p.id().to_string())
+         .collect::<Vec<String>>();
+ 
+     assert_eq!(permissions.len(), 3);
+@@ -46,7 +46,7 @@ async fn test_add_roles_to_user(pool: Pool<Postgres>) -> anyhow::Result<()> {
+ 
+     let permissions = permissions
+         .into_iter()
+-        .map(|p| p.id.to_string())
++        .map(|p| p.id().to_string())
+         .collect::<Vec<String>>();
+ 
+     assert_eq!(permissions.len(), 3);
+@@ -89,7 +89,7 @@ async fn test_remove_roles_from_user(pool: Pool<Postgres>) -> anyhow::Result<()>
+ 
+     let permissions = permissions
+         .into_iter()
+-        .map(|p| p.id.to_string())
++        .map(|p| p.id().to_string())
+         .collect::<Vec<String>>();
+ 
+     assert_eq!(permissions.len(), 2);
+@@ -109,7 +109,7 @@ async fn test_remove_roles_from_user(pool: Pool<Postgres>) -> anyhow::Result<()>
+ 
+     let permissions = permissions
+         .into_iter()
+-        .map(|p| p.id.to_string())
++        .map(|p| p.id().to_string())
+         .collect::<Vec<String>>();
+ 
+     assert_eq!(permissions.len(), 2);

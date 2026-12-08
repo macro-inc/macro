@@ -5,14 +5,17 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use calendar_events::domain::models::google_calendar_scope_parameter;
-use macro_authorization::{AccountHolderOrInternal, MacroAuthorizationExtractor};
+use calendar_events_core::models::google_calendar_scope_parameter;
 use macro_middleware::tracking::ClientIp;
-use model::response::ErrorResponse;
-use roles_and_permissions::domain::model::PermissionId;
+use roles_and_permissions_core::model::PermissionId;
 use serde_utils::urlencode::UrlEncoded;
+use shared_types::response::ErrorResponse;
 use tracing::Level;
 use url::Url;
+use {
+    macro_authorization_inbound::AccountHolderOrInternal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crate::{
     account_link_state::{AccountLinkState, LinkProvider, sign_account_link_state},
@@ -169,7 +172,7 @@ pub async fn init_gmail_link_handler(
             db_permissions
                 .permissions
                 .contains(&PermissionId::ReadProfessionalFeatures.to_string()),
-            email::domain::models::UserProvider::Gmail,
+            email_core::models::UserProvider::Gmail,
             reconnect_link_id,
         )
         .await

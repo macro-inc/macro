@@ -4,7 +4,7 @@ One whatsmeow client per linked personal WhatsApp account, run by whichever
 replica holds the account's Postgres advisory lock. No HTTP API besides
 `GET /health`: DSS talks to it only through rows and `NOTIFY`
 (`src/outbound/signals.rs`). Domain and storage rules live in
-`crates/whatsapp_linked`, the device store in `crates/whatsapp_store_pg`.
+`crates/comms/whatsapp/whatsapp_linked`, the device store in `crates/comms/whatsapp/whatsapp_store_pg`.
 
 ## Gotchas
 
@@ -24,6 +24,8 @@ replica holds the account's Postgres advisory lock. No HTTP API besides
 - Never ask the phone for history or look numbers up on our own: history only
   continues imports the owner started, and lookups answer explicit owner
   requests (WhatsApp bans bulk usync).
+- `main.rs` builds the device store's keys as
+  `WhatsAppDataKeys::new(macro_kms::AwsKms::new(..), key)`.
 - A KMS outage wipes nothing (accounts exit `Failed` and retry); a KMS refusal
   makes devices unreadable and connected accounts `logged_out`. Check the key
   and task role before asking people to re-pair.

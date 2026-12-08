@@ -1,8 +1,8 @@
 use super::*;
 use agent_credentials::FakeAgentCreators;
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::ids::ComputerId;
 use macro_user_id::cowlike::CowLike;
-use team_agents::domain::admission::AgentAccountFacts;
+use team_agents_core::admission::AgentAccountFacts;
 use uuid::Uuid;
 
 const TEAM: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00aa);

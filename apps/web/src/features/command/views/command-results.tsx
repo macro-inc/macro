@@ -2,7 +2,15 @@ import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { CommandMenuEmptyState } from '@ui';
-import { createEffect, createSelector, createSignal, on, Show } from 'solid-js';
+import { Skeleton, type SkeletonWidth } from '@ui/components/Skeleton';
+import {
+  createEffect,
+  createSelector,
+  createSignal,
+  For,
+  on,
+  Show,
+} from 'solid-js';
 import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { CommandItem } from '../CommandItem';
 import type { CommandMenuItem, PaginationControls } from '../useCommandItems';
@@ -14,6 +22,15 @@ const MAX_LIST_HEIGHT = VIRTUAL_ITEM_HEIGHT * 8 + LIST_PADDING;
 const LOAD_MORE_THRESHOLD = VIRTUAL_ITEM_HEIGHT * 3;
 const EMPTY_STATE_HEIGHT = VIRTUAL_ITEM_HEIGHT * 1.5 + LIST_PADDING;
 const SEARCHING_ROW_HEIGHT = 28;
+const SKELETON_ROW_WIDTHS: readonly SkeletonWidth[] = [
+  '3/5',
+  '2/5',
+  '1/2',
+  '2/3',
+  '1/3',
+];
+const SKELETON_HEIGHT =
+  VIRTUAL_ITEM_HEIGHT * SKELETON_ROW_WIDTHS.length + LIST_PADDING;
 
 type CommandResultsProps = {
   items: CommandMenuItem[];
@@ -37,7 +54,8 @@ export function CommandResults(props: CommandResultsProps) {
     () => props.items.length > 0
   );
   const height = () => {
-    if (!props.items.length) return EMPTY_STATE_HEIGHT;
+    if (!props.items.length)
+      return props.loading ? SKELETON_HEIGHT : EMPTY_STATE_HEIGHT;
 
     const rows = Math.min(
       MAX_LIST_HEIGHT,
@@ -56,13 +74,11 @@ export function CommandResults(props: CommandResultsProps) {
       <Show
         when={props.items.length}
         fallback={
-          <CommandMenuEmptyState>
-            <span role="status">
-              {props.loading
-                ? t('commandMenu.searching')
-                : t('commandMenu.noResultsFound')}
-            </span>
-          </CommandMenuEmptyState>
+          <Show when={!props.loading} fallback={<CommandResultsSkeleton />}>
+            <CommandMenuEmptyState>
+              <span role="status">{t('commandMenu.noResultsFound')}</span>
+            </CommandMenuEmptyState>
+          </Show>
         }
       >
         <div class="min-h-0 flex-1">
@@ -79,6 +95,22 @@ export function CommandResults(props: CommandResultsProps) {
         </Show>
       </Show>
     </div>
+  );
+}
+
+/** Result rows at the command row height while the first results load. */
+function CommandResultsSkeleton() {
+  return (
+    <Skeleton.Root label={t('commandMenu.searching')} class="flex flex-col">
+      <For each={SKELETON_ROW_WIDTHS}>
+        {(width) => (
+          <div class="flex h-10 items-center gap-2 px-2">
+            <Skeleton.Box radius="sm" class="size-4" />
+            <Skeleton.Line width={width} />
+          </div>
+        )}
+      </For>
+    </Skeleton.Root>
   );
 }
 

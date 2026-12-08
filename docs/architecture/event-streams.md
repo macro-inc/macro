@@ -1,18 +1,20 @@
 # Event streams
 
 Public Macro events leave through two deliveries that share one core,
-`crates/event_stream`: persisted webhooks (`crates/webhook`) and live SSE
+`crates/platform/events/event_stream`: persisted webhooks (`crates/integrations/webhook`) and live SSE
 streams (`GET /events/stream`, alias `GET /webhook/events/stream`). Who
 receives each event, and in what shape, is the event's own declaration
-([access model](../../crates/event_access/ACCESS_MODEL.md)); the webhook
+([access model](../../crates/platform/events/event_access/ACCESS_MODEL.md)); the webhook
 contract (event names, filters, retries) is
-[crates/webhook/README.md](../../crates/webhook/README.md). Short paths below
-are relative to `crates/event_stream/src`.
+[crates/integrations/webhook/README.md](../../crates/integrations/webhook/README.md). Short paths below
+are relative to `crates/platform/events/event_stream`.
 
 ## How the live stream works
 
-Each DSS process runs its own ungrouped Kafka consumer over the public topics
-(`inbound/stream_consumer.rs`), as main's webhook stream consumer did. A
+Each `event_stream_service` process runs its own ungrouped Kafka consumer over
+the public topics (`inbound/src/stream_consumer.rs`). The gateway and the
+local proxy route `/dss/events/*` and `/dss/webhook/events/stream` to that
+service, so clients keep the storage service's paths. A
 freshly started process seeks every partition to its first record of the
 last 2 minutes (`KafkaEventConsumer::assign_topics_since`, by broker
 timestamp) and fills the feed with what was published before it started,
@@ -20,12 +22,12 @@ delivering none of it live; resuming streams wait for the fill (at most
 `FILL_WAIT`, 10 s). A restarted consumer resumes from the offsets the last
 run reached (`StreamConsumerState`), so what was published meanwhile arrives
 late rather than never. Each record is normalized from its declared access
-(`domain/invalidations.rs`, `domain/normalize.rs`) and handed to
-`domain/fan_out.rs`, which applies its access invalidations, keeps its public
-event in the in-memory feed (`domain/feed.rs`: 2 minutes, at most 4,096
+(`core/src/invalidations.rs`, `core/src/normalize.rs`) and handed to
+`core/src/fan_out.rs`, which applies its access invalidations, keeps its public
+event in the in-memory feed (`core/src/feed.rs`: 2 minutes, at most 4,096
 events), and delivers it once: filter index → resolve the audience once for
-all matching local streams (`domain/access.rs`) → per-stream buffer.
-`domain/stream.rs` replays from the feed by mint time when a client asks to
+all matching local streams (`core/src/access.rs`) → per-stream buffer.
+`core/src/stream.rs` replays from the feed by mint time when a client asks to
 `resume`, then goes live, and closes with a control event (`lagged`,
 `revoked`). SSE ids are broker event ids on every stream. The consumer hands
 every stream an `event: heartbeat` every 20 s while it progresses
@@ -37,24 +39,24 @@ the durable delivery.
 - Its producer's `access()` returns `Public` →
   add its block to `public_event_registry!` → move its topic from
   `INTERNAL_TOPICS` into both `declare_topics!` lists → add its arm in
-  `crates/webhook/src/inbound/kafka_consumer.rs` (`ingest_public_event`) →
+  `crates/integrations/webhook/inbound/src/kafka_consumer.rs` (`ingest_public_event`) →
   enable the producer's schema feature in `event_stream`'s `schema` feature →
   add samples of every event type to
-  `domain/catalog/access_samples.json` (or list an always-internal
-  type in `ALWAYS_INTERNAL` in `catalog/test.rs`). New families ship
+  `core/src/catalog/access_samples.json` (or list an always-internal
+  type in `ALWAYS_INTERNAL` in `core/src/catalog/test.rs`). New families ship
   `Preview` (flag `public-event-stream`) first.
 - New access-changing event: return its `Invalidation` in
-  `domain/invalidations.rs`; if its topic is internal, add it to
+  `core/src/invalidations.rs`; if its topic is internal, add it to
   `ACCESS_CHANGE_TOPICS` and `StreamMacroEvent`.
-- New audience class: `event_access::Audience` → `domain/access.rs` →
-  webhook mapping in `crates/webhook/src/domain/ingestion.rs`.
+- New audience class: `event_access::Audience` → `core/src/access.rs` →
+  webhook mapping in `crates/integrations/webhook/core/src/ingestion.rs`.
 
 ## Behaviour and invariants
 
 - Sharing with a channel publishes no event, so every structural event of a
   shareable entity (document/project/chat create, update, copy, restore;
   database/form/initiative create, rename, restore, sharing, appearance)
-  evicts it in `domain/invalidations.rs`. A share followed only by
+  evicts it in `core/src/invalidations.rs`. A share followed only by
   high-frequency events (interactions, saves, table writes) reaches new
   members within the 5 s cache.
 - Access adapters must not cache: `entity_access`'s 10 s wrappers are
@@ -67,19 +69,19 @@ the durable delivery.
   (a team-shared runtime streams team-scoped). Webhooks ignore it; composer
   session requests use it next to `Owner` for the requester and the runtime's
   user.
-- Metrics (`src/metrics.rs`, global OTel meter): `events.stream.open`,
+- Metrics (`core/src/metrics.rs`, global OTel meter): `events.stream.open`,
   `events.stream.closes{reason}`, `events.stream.fan_out_lag` (Kafka record
   timestamp to fan-out), `events.stream.feed_evicted_early` and
   `events.stream.feed_window` (see Memory). No ids as attributes.
 - The email family (about 50 events a second, preview-only) is skipped by
   every process' consumer before decoding until the default-off service flag
-  `public-event-stream-email` is on (`domain/switches.rs`, refreshed every
+  `public-event-stream-email` is on (`core/src/switches.rs`, refreshed every
   minute in the background): until then preview email events are not
   live-streamed. Webhooks deliver them either way.
 - Audience lookup errors are classified as webhook ingestion does
-  (`outbound/entity_access.rs`). Only a transient one (`AccessError::Unavailable`)
+  (`outbound/src/entity_access.rs`). Only a transient one (`AccessError::Unavailable`)
   is retried twice (50 ms, 250 ms), all within 2 s (`RESOLVE_TIMEOUT` in
-  `domain/fan_out.rs`; a lookup still running then counts as transient, so a
+  `core/src/fan_out.rs`; a lookup still running then counts as transient, so a
   stuck query never holds the consumer longer); if it still fails, every stream the event
   may reach (and a replaying stream) closes as `lagged` instead of skipping
   it, so resuming clients replay it. A missing entity (`NotFound`, such as a
@@ -122,7 +124,7 @@ the durable delivery.
   publisher's trace (`kafka_util::record_trace_context`). Nobody else gets
   one; persisted webhooks never.
 - `ContactsOf` admits a subscriber who has the user in their directory
-  (directed; DSS reads it through the `contacts-list-reads` flag).
+  (directed; the stream reads it through the `contacts-list-reads` flag).
 - Without the flag a stream behaves as before: `*` matches every stable
   event (main's contract; agents rely on it), `family.*` is a literal name,
   preview events are never delivered, and any `*` string passes validation

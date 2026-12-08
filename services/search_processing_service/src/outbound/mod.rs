@@ -8,6 +8,7 @@ pub mod email_attachment_search;
 pub mod email_index_source;
 pub mod email_search;
 pub mod email_thread_leases;
+pub mod live_word;
 pub mod property_search_indexer;
 pub mod publisher;
 pub mod source;

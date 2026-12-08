@@ -1,4 +1,4 @@
-use code_execution::domain::{ExecutionFailure, FailureCode};
+use code_execution_core::{ExecutionFailure, FailureCode};
 use serde_json::json;
 
 use super::*;
@@ -168,16 +168,16 @@ struct Programs(std::sync::Mutex<usize>);
 impl ProgramExecutor for Programs {
     async fn check_program(
         &self,
-        _: &code_execution::domain::ExecuteRequest,
-        _: code_execution::domain::ContextShape,
+        _: &code_execution_core::ExecuteRequest,
+        _: code_execution_core::ContextShape,
         _: tokio_util::sync::CancellationToken,
-    ) -> Result<(), code_execution::domain::Outcome> {
+    ) -> Result<(), code_execution_core::Outcome> {
         Ok(())
     }
     async fn execute_program(
         &self,
-        _: code_execution::domain::ExecuteRequest,
-        _: code_execution::domain::RunEnvironment,
+        _: code_execution_core::ExecuteRequest,
+        _: code_execution_core::RunEnvironment,
         _: CancellationToken,
     ) -> Outcome {
         *self.0.lock().unwrap() += 1;
@@ -196,10 +196,10 @@ impl ProgramChecker for NoChecks {
 
     async fn check_files(
         &self,
-        _: &[code_execution::domain::SourceFile],
+        _: &[code_execution_core::SourceFile],
         _: &str,
-        _: code_execution::domain::ProgramImports,
-    ) -> Result<Vec<code_execution::domain::Diagnostic>, code_execution::domain::CheckError> {
+        _: code_execution_core::ProgramImports,
+    ) -> Result<Vec<code_execution_core::Diagnostic>, code_execution_core::CheckError> {
         Ok(Vec::new())
     }
 }
@@ -215,7 +215,7 @@ impl RoutineCredentials for RecordedTokens {
         acts_as: CodeIdentity,
         routine_id: Uuid,
         _: bool,
-        _: Option<ai_usage::RoutineUsage>,
+        _: Option<ai_usage_core::RoutineUsage>,
     ) -> anyhow::Result<String> {
         self.0.lock().unwrap().push((acts_as, routine_id));
         Ok("fixture-routine-token".into())
@@ -230,8 +230,8 @@ async fn a_step_waits_for_a_free_slot_before_its_credential_and_gives_up_after_f
             Arc::clone(&programs) as Arc<dyn ProgramExecutor>,
             Arc::new(NoChecks),
             RecordedTokens::default(),
-            code_execution::domain::SdkEndpoints::default(),
-            Arc::new(ai_usage::NoOpUsageRecorder),
+            code_execution_core::SdkEndpoints::default(),
+            Arc::new(ai_usage_core::NoOpUsageRecorder),
             None,
             Arc::new(NoTimeZones),
         )
@@ -316,7 +316,7 @@ impl RoutineCredentials for SignedTokens {
         acts_as: CodeIdentity,
         routine_id: Uuid,
         dry_run: bool,
-        _: Option<ai_usage::RoutineUsage>,
+        _: Option<ai_usage_core::RoutineUsage>,
     ) -> anyhow::Result<String> {
         let (agent_id, scope) = routine_claims(acts_as, dry_run);
         macro_auth::macro_api_token::encode_macro_api_token(
@@ -334,6 +334,7 @@ impl RoutineCredentials for SignedTokens {
                 routine_id: Some(routine_id),
                 routine_run: None,
                 agent_scope: scope.map(|scope| scope.as_str().to_owned()),
+                artifact_id: None,
             },
         )
     }
@@ -347,16 +348,16 @@ struct RunTokens(std::sync::Mutex<Vec<String>>);
 impl ProgramExecutor for RunTokens {
     async fn check_program(
         &self,
-        _: &code_execution::domain::ExecuteRequest,
-        _: code_execution::domain::ContextShape,
+        _: &code_execution_core::ExecuteRequest,
+        _: code_execution_core::ContextShape,
         _: tokio_util::sync::CancellationToken,
-    ) -> Result<(), code_execution::domain::Outcome> {
+    ) -> Result<(), code_execution_core::Outcome> {
         Ok(())
     }
     async fn execute_program(
         &self,
-        _: code_execution::domain::ExecuteRequest,
-        environment: code_execution::domain::RunEnvironment,
+        _: code_execution_core::ExecuteRequest,
+        environment: code_execution_core::RunEnvironment,
         _: CancellationToken,
     ) -> Outcome {
         self.0.lock().unwrap().push(environment.token);
@@ -376,8 +377,8 @@ async fn a_dry_run_token_is_refused_every_write() {
         Arc::clone(&tokens) as Arc<dyn ProgramExecutor>,
         Arc::new(NoChecks),
         SignedTokens,
-        code_execution::domain::SdkEndpoints::default(),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        code_execution_core::SdkEndpoints::default(),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
         None,
         Arc::new(NoTimeZones),
     );
@@ -429,7 +430,7 @@ async fn a_dry_run_token_is_refused_every_write() {
             macro_auth::middleware::decode_jwt::JwtValidationArgs::testing_macro_token(
                 "fixture", PUBLIC,
             ),
-            agent_correlation::inbound::enforce_signed_scope,
+            agent_correlation_inbound::enforce_signed_scope,
         ));
     let status = |token: String, method: &'static str, path: &'static str| {
         let api = api.clone();
@@ -488,8 +489,8 @@ mod real_deno {
 
     use std::path::PathBuf;
 
-    use code_execution::domain::{ExecutionService, Limits};
-    use code_execution::outbound::deno::{DenoRunner, check::DenoChecker};
+    use code_execution_core::{ExecutionService, Limits};
+    use code_execution_outbound::deno::{DenoRunner, check::DenoChecker};
     use routine_program::RoutineProgram;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
@@ -505,7 +506,7 @@ mod real_deno {
             _: CodeIdentity,
             _: Uuid,
             _: bool,
-            _: Option<ai_usage::RoutineUsage>,
+            _: Option<ai_usage_core::RoutineUsage>,
         ) -> anyhow::Result<String> {
             Ok("fixture-routine-token".into())
         }
@@ -530,7 +531,7 @@ mod real_deno {
         );
         let executor =
             ExecutionService::new(Arc::new(runner), checker.clone(), Limits::default()).unwrap();
-        let endpoints = code_execution::domain::SdkEndpoints {
+        let endpoints = code_execution_core::SdkEndpoints {
             hosts: ["cognition", "email", "storage"]
                 .map(|name| (name.to_owned(), host.to_owned()))
                 .into(),
@@ -541,7 +542,7 @@ mod real_deno {
             checker,
             FixedToken,
             endpoints,
-            Arc::new(ai_usage::NoOpUsageRecorder),
+            Arc::new(ai_usage_core::NoOpUsageRecorder),
             None,
             Arc::new(NoTimeZones),
         );
@@ -670,7 +671,7 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
         }
         assert_eq!(
             code.sdk().unwrap(),
-            routine_program::code_version(code_execution::domain::sdk_fingerprint())
+            routine_program::code_version(code_execution_core::sdk_fingerprint())
         );
     }
 
@@ -1241,18 +1242,19 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
             let problems = code.check_program(&program).await.unwrap();
             assert_eq!(problems, Vec::new(), "catalog routine {}", routine.key);
         }
-        let doc = include_str!("../../../../crates/routines/src/create_routine.md");
+        let doc =
+            include_str!("../../../../crates/ai/routines/routines/inbound/src/create_routine.md");
         let (_, example) = doc.split_once("Its `steps` string holds:\n").unwrap();
         let steps: serde_json::Value = serde_json::from_str(example.trim()).unwrap();
         let problems = code.check_program(&program(steps)).await.unwrap();
         assert_eq!(problems, Vec::new(), "the CreateRoutine example");
         // The Compose Routines skill's example step, as code mode carries it
         // after the routines guide.
-        let routines = agent_code_mode::domain::sdk_documentation()
+        let routines = agent_code_mode_core::sdk_documentation()
             .iter()
             .find(|doc| doc.name == "routines")
             .unwrap();
-        let guide = agent_code_mode::domain::with_attached_skill(routines)
+        let guide = agent_code_mode_core::with_attached_skill(routines)
             .guide
             .unwrap();
         let (_, rest) = guide.split_once("        source: `").unwrap();
@@ -1339,6 +1341,7 @@ fn an_area_reads_its_index_guidance_and_declarations_without_imports() {
             "src/entities/task-templates/task-template.d.ts",
             "src/entities/tasks/task.d.ts",
             "src/entities/time/errors.d.ts",
+            "src/entities/time/planned-session.d.ts",
             "src/entities/time/report.d.ts",
             "src/entities/time/task-time.d.ts",
             "src/entities/time/time-entry.d.ts",

@@ -3,9 +3,12 @@ use crate::{
     model::response::instructions::GetInstructionsDocumentResponse,
 };
 use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
 use macro_user_id::cowlike::CowLike;
-use model::response::{GenericErrorResponse, GenericResponse};
+use shared_types::response::{GenericErrorResponse, GenericResponse};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Gets the instructions document for the current user
 #[utoipa::path(

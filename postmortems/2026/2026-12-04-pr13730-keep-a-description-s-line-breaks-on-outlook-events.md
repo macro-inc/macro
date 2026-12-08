@@ -17,7 +17,7 @@ source: written
 
 # fix(calendar): keep a description's line breaks on Outlook events
 
-[#13730](https://github.com/macro-inc/macro/pull/13730), merged YYYY-MM-DD.
+[#13730](https://github.com/macro-inc/macro/pull/13730), merged 2026-12-04.
 
 ## Symptom
 

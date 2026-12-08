@@ -16,7 +16,7 @@ source: written
 
 # fix(discussion): land a phone comment link once its sheet has opened
 
-[#13723](https://github.com/macro-inc/macro/pull/13723), merged YYYY-MM-DD.
+[#13723](https://github.com/macro-inc/macro/pull/13723), merged 2026-12-04.
 
 ## Symptom
 

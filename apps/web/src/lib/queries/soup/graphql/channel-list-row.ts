@@ -25,7 +25,7 @@ type ChannelListMessage = {
 
 /**
  * What a channel list shows of a channel, in `ChannelEntity`'s names. The
- * engine shapes it (`crates/soup_filter_cache_adapter/src/channel_list_row.rs`);
+ * engine shapes it (`crates/local_cache/soup_filter_cache_adapter/src/channel_list_row.rs`);
  * `channelListRow` is the same function for hosts that send selected records.
  * A value the entity leaves `undefined` is absent; a null message stays null.
  * Rows are immutable: a change is a new row.

@@ -6,6 +6,7 @@ import type {
   Read,
   RequestFailure,
 } from '../context/agent-requests-context';
+import type { ApprovalRequestState } from '../core/approval';
 import {
   type CredentialRequestState,
   PICKER_LIMIT,
@@ -22,6 +23,8 @@ export type FakeCalls = {
   answers: { requestId: string; itemId: string }[];
   declines: string[];
   created: { operationId: string; kind: string; name: string }[];
+  approvals: string[];
+  approvalDeclines: string[];
   failures: string[];
   /** Each vault read the picker made. */
   pickerQueries: VaultPickerQuery[];
@@ -55,6 +58,9 @@ function fakePickerPage(items: VaultPickerItem[], query: VaultPickerQuery) {
  */
 export function createFakeAgentRequestsContext(options: {
   states: CredentialRequestState[];
+  approvals?: ApprovalRequestState[];
+  /** Where a screenshot's file id loads from. */
+  screenshots?: Record<string, string>;
   items: VaultPickerItem[];
   answerAs: FakeAnswer;
   viewer: string;
@@ -66,11 +72,20 @@ export function createFakeAgentRequestsContext(options: {
   >(
     Object.fromEntries(options.states.map((state) => [state.requestId, state]))
   );
+  const [approvals, setApprovals] = createStore<
+    Record<string, ApprovalRequestState>
+  >(
+    Object.fromEntries(
+      (options.approvals ?? []).map((state) => [state.requestId, state])
+    )
+  );
   const [items, setItems] = createSignal(options.items);
   const calls: FakeCalls = {
     answers: [],
     declines: [],
     created: [],
+    approvals: [],
+    approvalDeclines: [],
     failures: [],
     pickerQueries: [],
   };
@@ -84,6 +99,22 @@ export function createFakeAgentRequestsContext(options: {
     return ok<CredentialRequestState, RequestFailure>(states[requestId]);
   };
   const answeredAt = new Date(options.now).toISOString();
+  const settleApproval = (
+    requestId: string,
+    status: 'approved' | 'declined'
+  ) => {
+    if (options.answerAs === 'forbidden')
+      return err<ApprovalRequestState, RequestFailure>('forbidden');
+    if (!approvals[requestId])
+      return err<ApprovalRequestState, RequestFailure>('gone');
+    setApprovals(requestId, {
+      status,
+      answeredBy: options.viewer,
+      answeredAt,
+      canAnswer: false,
+    });
+    return ok<ApprovalRequestState, RequestFailure>(approvals[requestId]);
+  };
   const context: AgentRequestsContext = {
     createRequestState: (requestId) => () => {
       const state = states[requestId()];
@@ -140,6 +171,19 @@ export function createFakeAgentRequestsContext(options: {
       ]);
       return ok({ id, name: draft.name });
     },
+    createApprovalState: (requestId) => () => {
+      const state = approvals[requestId()];
+      return state ? { t: 'ready', value: state } : { t: 'failed' };
+    },
+    async approve(requestId) {
+      calls.approvals.push(requestId);
+      return settleApproval(requestId, 'approved');
+    },
+    async declineApproval(requestId) {
+      calls.approvalDeclines.push(requestId);
+      return settleApproval(requestId, 'declined');
+    },
+    screenshotUrl: (fileId) => options.screenshots?.[fileId] ?? '',
     setTotp: async () => ok(undefined),
     loadLogo: async () => undefined,
     displayName: (userId) => options.names[userId] ?? 'Someone',

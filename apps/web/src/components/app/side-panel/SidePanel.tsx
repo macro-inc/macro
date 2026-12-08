@@ -1,5 +1,5 @@
 import { CollapsibleSection } from '@app/components/view-shell/CollapsibleSection';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { t } from '@app/lib/i18n';
 import { usePreference } from '@app/preferences/use-preference';
 import { useMaybeBlockAliasedName } from '@core/block';
 import { Resize, ResizeZoneContext } from '@core/component/Resize/Resize';
@@ -13,6 +13,7 @@ import InfoIcon from '@icon/system/regular/info.svg';
 import SidePanelIcon from '@icon/system/regular/sidebar-simple.svg';
 import { Accordion } from '@kobalte/core/accordion';
 import { Button, ButtonGroup, CountBadge, Panel, Scroll } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import {
   type Accessor,
@@ -29,6 +30,7 @@ import {
   type Setter,
   Show,
   Suspense,
+  splitProps,
   useContext,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
@@ -211,6 +213,8 @@ function Layout(
     headerToggle?: boolean;
     /** Desktop height of the header toggle; `md` matches a list header's New. */
     headerToggleSize?: 'sm' | 'md';
+    /** Host-specific dock width; the shared default and floating width stay unchanged. */
+    dockedWidth?: number;
     /** Render the panel over the block instead of reserving horizontal space. */
     floating?: boolean;
     /**
@@ -248,6 +252,7 @@ function Layout(
             persistentFloating={
               props.persistentFloating ?? ctx.persistentFloating()
             }
+            dockedWidth={props.dockedWidth}
           >
             {props.children}
           </SidePanelLayoutInner>
@@ -286,6 +291,7 @@ function SidePanelLayoutInner(
     floating: boolean;
     besideWhenWide?: boolean;
     persistentFloating: boolean;
+    dockedWidth?: number;
   }>
 ) {
   const resolved = children(() => props.children);
@@ -385,7 +391,12 @@ function SidePanelLayoutInner(
         <Resize.Panel
           id="side-panel-side"
           minSize={SIDE_MIN_PX}
-          maxSize={DEFAULT_SIDE_PANEL_WIDTH}
+          maxSize={props.dockedWidth ?? DEFAULT_SIDE_PANEL_WIDTH}
+          target={
+            props.dockedWidth === undefined
+              ? undefined
+              : { kind: 'px', px: props.dockedWidth }
+          }
           index={1}
         >
           <div class="relative flex size-full min-h-0 flex-col z-split-panel-chrome">
@@ -498,28 +509,43 @@ function SidePanelLayoutInner(
   );
 }
 
-/** Sections report `unseenCount` through the context; zero hides the badge. */
-function Toggle(props: { size?: 'sm' | 'md' } = {}) {
+/** Controlled hosts reuse the same toggle when their Details surface is anchored elsewhere. */
+function Toggle(
+  props: Omit<
+    JSX.ButtonHTMLAttributes<HTMLButtonElement>,
+    'size' | 'children'
+  > & {
+    size?: 'sm' | 'md';
+    open?: boolean;
+  } = {}
+) {
   const ctx = useContext(SidePanelContext);
   if (!ctx) {
     throw new Error('<SidePanel.Toggle> must be inside <SidePanel.Root>');
   }
-  const large = () => isTouchDevice() || props.size === 'md';
-  const unseen = () => (ctx.isOpen() ? 0 : ctx.unseenCount());
+  const [local, buttonProps] = splitProps(props, [
+    'size',
+    'open',
+    'class',
+    'onClick',
+  ]);
+  const open = () => local.open ?? ctx.isOpen();
+  const large = () => isTouchDevice() || local.size === 'md';
+  const unseen = () => (open() ? 0 : ctx.unseenCount());
   const size = () => {
     if (unseen() > 0) return large() ? 'md' : 'sm';
     return large() ? 'icon-md' : 'icon-sm';
   };
   const label = () => {
-    if (ctx.isOpen()) return 'Hide details';
+    if (open()) return 'Hide details';
     if (unseen() === 0) return 'Show details';
     if (unseen() === 1) return 'Show details, 1 unseen item';
     return `Show details, ${unseen()} unseen items`;
   };
 
   return (
-    <Show when={ctx.hasSections()}>
-      <HeaderActionGroup label="Details" size={props.size}>
+    <Show when={ctx.hasSections() || local.open !== undefined}>
+      <HeaderActionGroup label="Details" size={local.size}>
         <ButtonGroup.Button
           variant="ghost"
           size={size()}
@@ -527,21 +553,23 @@ function Toggle(props: { size?: 'sm' | 'md' } = {}) {
           class={cn(
             isTouchDevice() &&
               'border-0 hover:bg-transparent! active:bg-transparent! focus-visible:bg-transparent! active:text-accent',
-            isTouchDevice() && ctx.isOpen() && 'text-accent'
+            isTouchDevice() && open() && 'text-accent',
+            local.class
           )}
           tooltip={{
             content: isTouchDevice()
-              ? ctx.isOpen()
+              ? open()
                 ? 'Hide details'
                 : 'Show details'
-              : ctx.isOpen()
+              : open()
                 ? 'Hide Side Panel'
                 : 'Show Side Panel',
             hotkey: TOKENS.block.toggleSidePanel,
           }}
           aria-haspopup={isTouchDevice() ? 'dialog' : undefined}
-          aria-expanded={ctx.isOpen()}
-          onClick={() => ctx.toggle()}
+          aria-expanded={open()}
+          onClick={local.onClick ?? (() => ctx.toggle())}
+          {...buttonProps}
         >
           <Show
             when={isTouchDevice()}
@@ -549,14 +577,12 @@ function Toggle(props: { size?: 'sm' | 'md' } = {}) {
               <SidePanelIcon
                 class={cn(
                   'size-4 shrink-0 rotate-180',
-                  ctx.isOpen() && 'text-accent'
+                  open() && 'text-accent'
                 )}
               />
             }
           >
-            <InfoIcon
-              class={cn('size-6 shrink-0', ctx.isOpen() && 'text-accent')}
-            />
+            <InfoIcon class={cn('size-6 shrink-0', open() && 'text-accent')} />
           </Show>
           <CountBadge count={unseen()} />
         </ButtonGroup.Button>
@@ -707,7 +733,9 @@ function Footer(props: ParentProps) {
           aria-label="Details"
           class="border-b border-edge-muted p-3 text-xs leading-relaxed text-ink-muted"
         >
-          <Suspense fallback={<Loading />}>{props.children}</Suspense>
+          <Suspense fallback={<Skeleton.Section label={t('common.loading')} />}>
+            {props.children}
+          </Suspense>
         </section>
       ),
     });
@@ -806,7 +834,9 @@ function Section(
             </Show>
           </Accordion.Header>
           <Accordion.Content class="group/content overflow-hidden data-expanded:animate-accordion-down data-closed:animate-accordion-up">
-            <Suspense fallback={<Loading />}>
+            <Suspense
+              fallback={<Skeleton.Section label={t('common.loading')} />}
+            >
               <div class="px-3 pb-3 text-sm opacity-0 group-data-expanded/content:opacity-100 transition-opacity duration-150 ease-out">
                 {content()}
               </div>
@@ -917,18 +947,6 @@ function EmptyPill(props: { label?: JSX.Element } = {}) {
 }
 
 /**
- * Canonical loading fallback for side panel sections. Sized to roughly match
- * a one-row section so its appearance doesn't shift the panel layout.
- */
-function Loading() {
-  return (
-    <div class="flex items-center justify-center p-2">
-      <ListSkeleton.Bar class="h-2 w-full" />
-    </div>
-  );
-}
-
-/**
  * Section title with a muted count suffix. Renders `Label (n)` when `count > 0`,
  * otherwise just the label.
  */
@@ -965,7 +983,6 @@ export const SidePanel = {
   Pill,
   pillClass,
   EmptyPill,
-  Loading,
   CountTitle,
   Card,
   FLOATING_CLEARANCE_PX,

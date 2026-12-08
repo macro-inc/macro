@@ -6,10 +6,21 @@ export type AgentState = {
   readonly code: CodeMode;
 };
 
-/** The event that led to a wake: the name of its source, e.g. "workMail" or "hooks.postReply", and its payload. */
+/**
+ * The event that led to a wake: the name of its source, e.g. "workMail" or
+ * "hooks.postReply", and its payload. A source that knows more about its
+ * events (`serverEvents`) also gives their id, the W3C trace context they
+ * were produced in, and when they happened.
+ */
 export type EventContext = {
   readonly name: string;
   readonly payload: unknown;
+  /** The event's own id: a redelivered event has the same one. */
+  readonly id?: string;
+  /** Where the event was produced, so handling it joins that trace. */
+  readonly traceparent?: string;
+  /** When the event happened, ISO 8601. */
+  readonly occurredAt?: string;
 };
 
 /** Everything an agent is given when it is woken. */

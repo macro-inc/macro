@@ -19,6 +19,7 @@ import { cn } from '../utils/classname';
 import { iconControlSizes, labeledControlSizes } from '../utils/control-sizes';
 import { createVariants, type VariantProps } from '../utils/variants';
 import { Hotkey } from './Hotkey';
+import { Spinner } from './Spinner';
 import { Tooltip } from './Tooltip';
 
 const buttonFrames = {
@@ -51,7 +52,7 @@ const buttonPressedStyles =
 
 /** Shared recipe for Button and headless controls that own their rendering. */
 const buttonStyles = createVariants(
-  'relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border font-medium select-none transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45 focus-visible:outline-hidden focus-visible:-outline-offset-2 motion-reduce:transition-none forced-colors:focus-visible:outline-current touch:min-h-9 touch:min-w-9',
+  'relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border font-medium select-none transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 data-disabled:cursor-not-allowed data-disabled:opacity-45 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-edge-focus motion-reduce:transition-none forced-colors:focus-visible:outline-current touch:min-h-9 touch:min-w-9',
   {
     variant: {
       primary: cn(
@@ -116,10 +117,6 @@ const buttonStyles = createVariants(
       'icon-xs': iconControlSizes.xs,
       'icon-sm': iconControlSizes.sm,
       'icon-md': iconControlSizes.md,
-      sheet: 'min-h-11 touch:min-h-11 px-4 py-2 text-base',
-      'sheet-row': 'min-h-11 touch:min-h-11 px-0 py-2 text-base font-normal',
-      field: 'h-9 px-3 text-base font-normal',
-      select: 'h-8 min-w-0 justify-between rounded-lg px-3 text-sm font-normal',
       'icon-lg': iconControlSizes.lg,
       'icon-xl': iconControlSizes.xl,
     },
@@ -232,7 +229,7 @@ export type ButtonProps<T extends ValidComponent = 'button'> = PolymorphicProps<
 /**
  * Actions use Button; navigation uses anchors. Framed variants adapt to the device.
  * @do Use primary for solid neutral emphasis and accent for explicit theme-color emphasis.
- * @do Use value for quiet editable values, and sheet size for 44px sheet actions.
+ * @do Use value for quiet editable values; context owners supply sheet, field, and select geometry.
  * @do Set aria-label for icon-only actions and use an explicit icon-* size.
  * @do Use tooltip strings for content only, or options for hotkeys and placement.
  * @dont Use Button for links or size descendant icons through the control.
@@ -313,10 +310,7 @@ export function Button<T extends ValidComponent = 'button'>(
           </span>
         </Show>
         <Show when={local.loading}>
-          <span
-            aria-hidden="true"
-            class="absolute size-3.5 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none"
-          />
+          <Spinner decorative class="absolute size-3.5" />
         </Show>
       </KobalteButton>
     );

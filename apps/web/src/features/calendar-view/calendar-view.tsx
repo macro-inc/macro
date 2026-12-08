@@ -259,7 +259,10 @@ export function CalendarView(props: CalendarViewProps) {
         onPeriodViewChange={setPeriodView}
         onFocusedEventIdChange={setFocusedEventId}
       >
-        <Workspace headerLeading={props.headerLeading} />
+        <Workspace
+          headerLeading={props.headerLeading}
+          recovery={contentTarget().recovery}
+        />
       </CalendarViewContextProvider>
     </CalendarFocusContextProvider>
   );

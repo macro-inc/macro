@@ -1,0 +1,1563 @@
+diff --git a/crates/comms/AGENTS.md b/crates/comms/AGENTS.md
+index 7d835c8cbb7..f3067fd7db5 100644
+--- a/crates/comms/AGENTS.md
++++ b/crates/comms/AGENTS.md
+@@ -19,8 +19,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | [`channels/inbound`](channels/inbound/AGENTS.md) (package `channels_inbound`) | Part of `channels`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+ | [`channels/outbound`](channels/outbound/AGENTS.md) (package `channels_outbound`) | Part of `channels`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+ | [`channels/core`](channels/core/AGENTS.md) (package `channels_core`) | Part of `channels`: the domain: models, ports and services. No I/O. |
+-| [`channels_inbound`](channels_inbound/AGENTS.md) | Part of Chat: the inbound adapters for `channels`. |
+-| [`channels_outbound`](channels_outbound/AGENTS.md) | Part of Chat: the adapters behind the `channels` ports. |
+ | [`comms_db_client`](comms_db_client/AGENTS.md) | Part of Chat's shared infrastructure: the query layer for channel messages, participants, mentions, and activity — the shared tables behind channel/document … |
+ | [`connection`](connection/AGENTS.md) | Part of shared infrastructure: a domain port over the connection gateway, sending realtime invalidation events and arbitrary channel messages to users, independent of … |
+ | [`connection/core`](connection/core/AGENTS.md) (package `connection_core`) | Part of `connection`: the domain: models, ports and services. No direct adapter I/O. |
+diff --git a/crates/comms/channels/AGENTS.md b/crates/comms/channels/AGENTS.md
+index 5e52d130421..00676f0b82a 100644
+--- a/crates/comms/channels/AGENTS.md
++++ b/crates/comms/channels/AGENTS.md
+@@ -16,9 +16,8 @@ DMs, and the shared message store other domains discuss things on.
+ - `core/src/access_requests.rs`, `core/src/service/access_requests.rs`:
+   requests to join a private or team channel, answered by any participant.
+ - The HTTP routes, AI toolset, attachment adapter and teammate-DM consumer are
+-  `crates/comms/channels_inbound`; the Postgres, gateway, notification and
+-  static-file adapters are `crates/comms/channels_outbound`. This crate is the
+-  domain only, so an adapter edit does not rebuild its dependents.
++  `crates/comms/channels/inbound`; the Postgres, gateway, notification and
++  static-file adapters are `crates/comms/channels/outbound`. The facade preserves caller paths; `core/` owns the models, ports and policy.
+ 
+ ## Scope
+ 
+@@ -29,11 +28,11 @@ DMs, and the shared message store other domains discuss things on.
+ 
+ ## Boundaries
+ 
+-- Depends on: `entity_access` (ports), `messages`, `entity_kind`,
++- Depends on: `entity_access_core` (ports), `messages`, `entity_kind`,
+   `channel_types` (`ChannelType` and `ParticipantRole`, re-exported from
+-  `domain::models`). Feature `sqlx` turns on their `sqlx::Type` impls in
+-  `channel_types` (the domain itself has no SQLx); `schema` and `ai_tools` add
+-  the utoipa and JsonSchema derives the adapter crates need.
++  `domain::models`). The facade feature `sqlx` turns on the `sqlx::Type` impls in
++  `channel_types` and `macro_user_id`; core has no such feature. `schema` and
++  `ai_tools` add the utoipa and JsonSchema derives the adapter crates need.
+ - Used by: widely — `bots`, `call`, `teams`, `webhook`, `soup`/`soup_realtime_inbound`,
+   `agent_harness`, `agent_trigger`, `macrod`, `comms_db_client`,
+   `graphql_channel`, `search_service`, `name_search`, `agent_tools`, `memory`.
+@@ -52,7 +51,7 @@ DMs, and the shared message store other domains discuss things on.
+ ## Tool contracts
+ 
+ - `ShareWithChannel` exposes agent sessions and omits legacy chat targets; the domain retains historical entity support.
+-  `POST /channels/{channel_id}/shares` is its HTTP twin (the SDK's `shareWithChannel(channel)` on every shareable handle, through `packages/sdk/src/entities/channels/share.ts`); both take `ChannelShareEntityType` from `domain/models.rs`.
++  `POST /channels/{channel_id}/shares` is its HTTP twin (the SDK's `shareWithChannel(channel)` on every shareable handle, through `packages/sdk/src/entities/channels/share.ts`); both take `ChannelShareEntityType` from `core/src/models.rs`.
+ - The channel read tools return `senderName` beside `senderId`: the name the app shows (imported author, bot, call guest, or the person's profile name from `get_user_display_names`). One lookup per call; a failed lookup omits names instead of failing the read.
+ - `EditChannelMessage` and `DeleteChannelMessage` act as the tool's bot only on
+   a message that bot posted for the caller (`Message::posted_by_bot_for`), and
+@@ -60,7 +59,7 @@ DMs, and the shared message store other domains discuss things on.
+ 
+ ## Checks
+ 
+-- `cargo test -p channels --all-features`; the repository tests are in
++- `cargo test -p channels_core --all-features`; the repository tests are in
+   `channels_outbound` (`SQLX_OFFLINE` unset). The SQL fixtures stay in this
+   crate's `fixtures/`, which other crates' tests share.
+ 
+@@ -155,7 +154,7 @@ DMs, and the shared message store other domains discuss things on.
+   another bot (`MACRO_AI_BOT_ID` for Claude/Codex/Cursor MCP tools) or the
+   user (projects, chats, calls) never match, and fail safe as unshared.
+ - Side effects record who "interacted on Macro" (`interactions_for_event` in
+-  `domain/side_effects.rs`, `ChannelContactsDispatcher::record_interactions`):
++  `core/src/side_effects.rs`, `ChannelContactsDispatcher::record_interactions`):
+   creating a non-DM channel pairs everyone in it unless the Macro system bot
+   created it (the signup support channel), and an add, a join, an approved
+   request or a team auto-join pairs the newcomers with every active member.
+diff --git a/crates/comms/channels/Cargo.toml b/crates/comms/channels/Cargo.toml
+index 9d814075e69..84fcb1531a3 100644
+--- a/crates/comms/channels/Cargo.toml
++++ b/crates/comms/channels/Cargo.toml
+@@ -5,6 +5,7 @@ publish = false
+ version = "0.1.0"
+ 
+ [dev-dependencies]
++anyhow = { workspace = true }
+ kafka_util = { workspace = true }
+ macro_env_var = { workspace = true }
+ macro_event_broker = { workspace = true, default-features = true }
+@@ -25,17 +26,15 @@ list = ["ports", "channels_core/list", "channels_inbound?/list"]
+ entity_mutation = ["ports", "channels_core/entity_mutation"]
+ ports = ["dep:tokio", "channels_core/ports"]
+ schema = ["channel_types/schema", "macro_user_id/schema", "channels_core/schema"]
+-sqlx = ["channel_types/sqlx", "macro_user_id/sqlx", "channels_core/sqlx"]
++sqlx = ["channel_types/sqlx", "macro_user_id/sqlx"]
+ inbound = ["dep:channels_inbound"]
+ outbound = ["dep:channels_outbound"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+-anyhow = { workspace = true }
+ channel_types = { workspace = true }
+ channels_core = { workspace = true, default-features = false }
+ channels_inbound = { workspace = true, optional = true, default-features = false }
+ channels_outbound = { workspace = true, optional = true, default-features = false }
+-macro_event_broker = { workspace = true }
+ macro_user_id = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "sync", "time"], optional = true }
+diff --git a/crates/comms/channels/core/AGENTS.md b/crates/comms/channels/core/AGENTS.md
+index 2a11534ff48..b5167bf5d81 100644
+--- a/crates/comms/channels/core/AGENTS.md
++++ b/crates/comms/channels/core/AGENTS.md
+@@ -6,7 +6,17 @@ Part of `channels` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mod
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
++- Event envelopes and broker ports come from `macro_event_broker_core`; keep
++  facade activation separate in dev-dependencies and composition roots.
++
++- Message contracts and envelopes come from `messages_core`; its `broker`
++  feature includes ports without activating `messages_outbound`. Keep delivery
++  adapter activation at the owning facades and composition roots.
++
++- Depends on: nothing in the family. `channel_types` owns the two shared
++  channel enums re-exported by `models`; only adapters and the facade enable
++  their SQLx derives.
++- `src/soup.rs` owns conversions of local channel domain models into Soup.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
+ ## Checks
+diff --git a/crates/comms/channels/core/Cargo.toml b/crates/comms/channels/core/Cargo.toml
+index 1d9e92761cc..1780627c1be 100644
+--- a/crates/comms/channels/core/Cargo.toml
++++ b/crates/comms/channels/core/Cargo.toml
+@@ -16,20 +16,20 @@ list = [
+   "frecency_core/ports",
+ ]
+ entity_mutation = [
+-  "dep:entity_access",
++  "dep:entity_access_core",
+   "dep:entity_mutation",
+   "dep:entity_kind",
+   "dep:rootcause",
+-  "entity_access/ports",
++  "entity_access_core/ports",
+   "ports",
+ ]
+ ports = [
+   "dep:async-trait",
+-  "dep:entity_access",
++  "dep:entity_access_core",
+   "dep:rootcause",
+   "dep:tokio",
+-  "entity_access/ports",
+-  "messages/ports",
++  "entity_access_core/ports",
++  "messages_core/ports",
+ ]
+ schema = [
+   "channel_sender/schema",
+@@ -37,9 +37,8 @@ schema = [
+   "dep:utoipa",
+   "item_filters/schema",
+   "macro_user_id/schema",
+-  "messages/schema",
++  "messages_core/schema",
+ ]
+-sqlx = ["channel_types/sqlx", "macro_user_id/sqlx"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+@@ -52,15 +51,15 @@ channel_id = { workspace = true }
+ channel_sender = { workspace = true }
+ channel_types = { workspace = true }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, optional = true }
++entity_access_core = { workspace = true, optional = true }
+ entity_kind = { workspace = true, optional = true }
+ entity_mutation = { workspace = true, optional = true }
+ frecency_core = { workspace = true, optional = true }
+ item_filters = { workspace = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+-messages = { workspace = true, features = ["broker"] }
++messages_core = { workspace = true, default-features = false, features = ["broker"] }
+ model_file_type = { workspace = true }
+ pagination_types = { workspace = true }
+ rootcause = { workspace = true, optional = true }
+@@ -77,7 +76,6 @@ uuid = { workspace = true }
+ [dev-dependencies]
+ bot_id = { workspace = true, features = ["test-utils"] }
+ macro_event_broker = { workspace = true, default-features = true }
+-messages = { workspace = true, features = ["test-utils"] }
+ mockall = { workspace = true }
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
+diff --git a/crates/comms/channels/core/src/access_requests.rs b/crates/comms/channels/core/src/access_requests.rs
+index 334246a4122..8dfdfeeae77 100644
+--- a/crates/comms/channels/core/src/access_requests.rs
++++ b/crates/comms/channels/core/src/access_requests.rs
+@@ -150,7 +150,7 @@ pub use ports::*;
+ mod ports {
+     use super::*;
+     use crate::models::ChannelInfo;
+-    use entity_access::domain::models::{EntityAccessReceipt, MemberParticipantRole};
++    use entity_access_core::models::{EntityAccessReceipt, MemberParticipantRole};
+ 
+     /// Persistence for channel access requests.
+     pub trait ChannelAccessRequestRepo: Send + Sync + 'static {
+diff --git a/crates/comms/channels/core/src/activity.rs b/crates/comms/channels/core/src/activity.rs
+index 4f1d824d4ee..23769a44170 100644
+--- a/crates/comms/channels/core/src/activity.rs
++++ b/crates/comms/channels/core/src/activity.rs
+@@ -16,8 +16,8 @@ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+ use super::broker_events::ChannelTopicEvent;
+-use messages::domain::models::MessageParent;
+-use messages::outbound::broker::MessageTopicEvent;
++use messages_core::events::MessageTopicEvent;
++use messages_core::models::MessageParent;
+ 
+ /// Channel-exclusive actions. Common lifecycle actions go through
+ /// [`Activity::common`] and need no representation here.
+diff --git a/crates/comms/channels/core/src/activity/test.rs b/crates/comms/channels/core/src/activity/test.rs
+index f6909d8a155..e5f8d213399 100644
+--- a/crates/comms/channels/core/src/activity/test.rs
++++ b/crates/comms/channels/core/src/activity/test.rs
+@@ -13,7 +13,7 @@ use crate::broker_events::{
+     ChannelAccessRequestedMetadata, ChannelCreatedMetadata, ChannelParticipantAddedMetadata,
+ };
+ use crate::models::ChannelType;
+-use messages::domain::events::MessagePostedMetadata;
++use messages_core::events::MessagePostedMetadata;
+ 
+ fn user(id: &str) -> MacroUserIdStr<'static> {
+     MacroUserIdStr::try_from(id.to_string()).expect("valid user id")
+diff --git a/crates/comms/channels/core/src/broker_events.rs b/crates/comms/channels/core/src/broker_events.rs
+index b5e8456949e..74ffdf4542f 100644
+--- a/crates/comms/channels/core/src/broker_events.rs
++++ b/crates/comms/channels/core/src/broker_events.rs
+@@ -9,14 +9,14 @@ mod test;
+ 
+ use channel_sender::ChannelSender;
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroChannelsTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+ 
+ use crate::models::ChannelType;
+-use messages::domain::models::SimpleMention;
++use messages_core::models::SimpleMention;
+ 
+ /// Attachment payload carried by channel wire events.
+ #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+diff --git a/crates/comms/channels/core/src/entity_mutation.rs b/crates/comms/channels/core/src/entity_mutation.rs
+index 18074cdf414..2ae4b6520a4 100644
+--- a/crates/comms/channels/core/src/entity_mutation.rs
++++ b/crates/comms/channels/core/src/entity_mutation.rs
+@@ -1,7 +1,7 @@
+ //! Unified entity-mutation capability impls for channels.
+ 
+ use channel_id::ChannelId;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EntityAccessReceipt, MemberParticipantRole, RequiredPermission, ViewOnly,
+ };
+ use entity_kind::Entity;
+diff --git a/crates/comms/channels/core/src/events.rs b/crates/comms/channels/core/src/events.rs
+index 38ea01cb0d0..55db3ae246e 100644
+--- a/crates/comms/channels/core/src/events.rs
++++ b/crates/comms/channels/core/src/events.rs
+@@ -8,7 +8,7 @@ use crate::{
+ };
+ use channel_sender::ChannelSender;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::models::{PostMessageNotificationPolicy, SimpleMention};
++use messages_core::models::{PostMessageNotificationPolicy, SimpleMention};
+ use uuid::Uuid;
+ 
+ /// Context needed to notify a channel message author about a reaction.
+diff --git a/crates/comms/channels/core/src/group_mentions.rs b/crates/comms/channels/core/src/group_mentions.rs
+index f3da7b1df76..dffcc14ed5c 100644
+--- a/crates/comms/channels/core/src/group_mentions.rs
++++ b/crates/comms/channels/core/src/group_mentions.rs
+@@ -1,7 +1,7 @@
+ //! Channel policy for resolving authored group mentions into human recipients.
+ use super::ports::ChannelRepo;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::ports::{MessageError, MessageGroupRecipients};
++use messages_core::ports::{MessageError, MessageGroupRecipients};
+ use uuid::Uuid;
+ 
+ /// Current active human members, independent of the composing client's cached roster.
+diff --git a/crates/comms/channels/core/src/mention_events.rs b/crates/comms/channels/core/src/mention_events.rs
+index 348bb400e12..e7eeee55dea 100644
+--- a/crates/comms/channels/core/src/mention_events.rs
++++ b/crates/comms/channels/core/src/mention_events.rs
+@@ -11,7 +11,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroMentionsTopic;
+ use serde::{Deserialize, Serialize};
+ 
+diff --git a/crates/comms/channels/core/src/message_delivery.rs b/crates/comms/channels/core/src/message_delivery.rs
+index 1fba6f4d665..eb4043e0655 100644
+--- a/crates/comms/channels/core/src/message_delivery.rs
++++ b/crates/comms/channels/core/src/message_delivery.rs
+@@ -12,7 +12,7 @@ use super::{
+ use bot_id::BotId;
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::{
++use messages_core::{
+     delivery::MessageRealtime,
+     models::{
+         Message, MessageParent, PatchMessageNotificationPolicy, PostMessageNotificationPolicy,
+diff --git a/crates/comms/channels/core/src/message_delivery/test.rs b/crates/comms/channels/core/src/message_delivery/test.rs
+index 18a506eb273..be7c48c487d 100644
+--- a/crates/comms/channels/core/src/message_delivery/test.rs
++++ b/crates/comms/channels/core/src/message_delivery/test.rs
+@@ -7,7 +7,7 @@ use crate::{
+ };
+ use chrono::Utc;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use messages::domain::models::{MessageAttachment, SimpleMention};
++use messages_core::models::{MessageAttachment, SimpleMention};
+ use std::time::Duration;
+ use std::{
+     collections::HashSet,
+@@ -179,7 +179,7 @@ fn repo() -> MockChannelRepo {
+ 
+ fn message() -> Message {
+     Message {
+-        kind: messages::domain::models::MessageKind::Message,
++        kind: messages_core::models::MessageKind::Message,
+         id: Uuid::from_u128(1),
+         parent: MessageParent::Channel(CHANNEL),
+         thread_id: None,
+@@ -430,7 +430,7 @@ async fn thread_updates_stay_off_the_channel_side_effect_path() {
+     );
+     delivery
+         .publish(event(MessageChange::ThreadUpdated {
+-            state: messages::domain::models::ThreadState {
++            state: messages_core::models::ThreadState {
+                 root_id: Uuid::from_u128(1),
+                 user_id: SENDER.into(),
+                 resolved: true,
+diff --git a/crates/comms/channels/core/src/ports.rs b/crates/comms/channels/core/src/ports.rs
+index 0075864234d..8f70104146f 100644
+--- a/crates/comms/channels/core/src/ports.rs
++++ b/crates/comms/channels/core/src/ports.rs
+@@ -26,7 +26,7 @@ use crate::{
+ use channel_id::ChannelId;
+ use channel_sender::ChannelSender;
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{EntityAccessReceipt, MemberParticipantRole};
++use entity_access_core::models::{EntityAccessReceipt, MemberParticipantRole};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use pagination_types::{CreatedAt, Query};
+ use std::collections::{HashMap, HashSet};
+diff --git a/crates/comms/channels/core/src/reference_sharing.rs b/crates/comms/channels/core/src/reference_sharing.rs
+index a655554a18c..1668c5fed53 100644
+--- a/crates/comms/channels/core/src/reference_sharing.rs
++++ b/crates/comms/channels/core/src/reference_sharing.rs
+@@ -1,7 +1,7 @@
+ //! Reference sharing policy, independent of persistence and transport.
+ 
+ use super::models::ReferencedShareItemType;
+-use entity_access::domain::models::AccessLevel;
++use entity_access_core::models::AccessLevel;
+ use model_file_type::FileType;
+ 
+ /// Only owners may share session references, and automatic sharing grants view
+diff --git a/crates/comms/channels/core/src/service.rs b/crates/comms/channels/core/src/service.rs
+index 472d3563b89..db53f66e9bb 100644
+--- a/crates/comms/channels/core/src/service.rs
++++ b/crates/comms/channels/core/src/service.rs
+@@ -18,7 +18,7 @@ use crate::{
+ use bot_id::{BotId, cowlike::CowLike};
+ use channel_id::ChannelId;
+ use channel_sender::ChannelSender;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AdminParticipantRole, EntityAccessReceipt, EntityType, MemberParticipantRole,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/comms/channels/core/src/service/access_requests.rs b/crates/comms/channels/core/src/service/access_requests.rs
+index 786f468b10c..573c49b81c4 100644
+--- a/crates/comms/channels/core/src/service/access_requests.rs
++++ b/crates/comms/channels/core/src/service/access_requests.rs
+@@ -14,7 +14,7 @@ use crate::{
+     },
+ };
+ use chrono::Utc;
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType, MemberParticipantRole};
++use entity_access_core::models::{EntityAccessReceipt, EntityType, MemberParticipantRole};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+diff --git a/crates/comms/channels/core/src/service/test.rs b/crates/comms/channels/core/src/service/test.rs
+index 9d50058632f..357d1a044bf 100644
+--- a/crates/comms/channels/core/src/service/test.rs
++++ b/crates/comms/channels/core/src/service/test.rs
+@@ -15,7 +15,7 @@ use crate::{
+ };
+ use channel_id::ChannelId;
+ use chrono::Utc;
+-use entity_access::domain::models::{ParticipantRole as AccessRole, TeamRole};
++use entity_access_core::models::{ParticipantRole as AccessRole, TeamRole};
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+ use std::{
+     collections::HashSet,
+@@ -608,7 +608,7 @@ fn patch_receipt(
+     channel_id: Uuid,
+     role: AccessRole,
+ ) -> EntityAccessReceipt<MemberParticipantRole> {
+-    use entity_access::domain::models::{Entity, EntityPermission};
++    use entity_access_core::models::{Entity, EntityPermission};
+     EntityAccessReceipt::<MemberParticipantRole>::try_new_authenticated_user(
+         macro_id(user_id),
+         Entity {
+@@ -2163,7 +2163,7 @@ fn owned_picture_file() -> ChannelPictureFile {
+ 
+ #[tokio::test]
+ async fn channel_picture_can_be_set_replaced_and_removed_by_any_participant() {
+-    use entity_access::domain::models::{
++    use entity_access_core::models::{
+         Entity, EntityPermission, MemberParticipantRole, ParticipantRole as AccessRole,
+     };
+     for role in [AccessRole::Member, AccessRole::Admin, AccessRole::Owner] {
+@@ -2208,7 +2208,7 @@ async fn channel_picture_can_be_set_replaced_and_removed_by_any_participant() {
+ 
+ #[tokio::test]
+ async fn repeated_channel_picture_updates_do_not_publish_false_activity() {
+-    use entity_access::domain::models::MemberParticipantRole;
++    use entity_access_core::models::MemberParticipantRole;
+     let channel_id = Uuid::new_v4();
+     let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
+     let events = FakeEvents::default();
+@@ -2232,7 +2232,7 @@ async fn repeated_channel_picture_updates_do_not_publish_false_activity() {
+ 
+ #[test]
+ fn channel_picture_write_access_requires_an_active_participant_role() {
+-    use entity_access::domain::models::{
++    use entity_access_core::models::{
+         Entity, EntityPermission, MemberParticipantRole, ParticipantRole as AccessRole,
+     };
+     let entity = || Entity {
+@@ -2262,7 +2262,7 @@ fn channel_picture_write_access_requires_an_active_participant_role() {
+ 
+ #[tokio::test]
+ async fn channel_picture_rejects_direct_messages_and_non_channel_receipts() {
+-    use entity_access::domain::models::MemberParticipantRole;
++    use entity_access_core::models::MemberParticipantRole;
+     let channel_id = Uuid::new_v4();
+     let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
+     repo.state.lock().unwrap().channel_type = ChannelType::DirectMessage;
+@@ -2284,7 +2284,7 @@ async fn channel_picture_rejects_direct_messages_and_non_channel_receipts() {
+ 
+ #[tokio::test]
+ async fn channel_picture_rejects_foreign_missing_pending_non_image_and_unavailable_files() {
+-    use entity_access::domain::models::MemberParticipantRole;
++    use entity_access_core::models::MemberParticipantRole;
+     let files = [
+         FakePictureFiles {
+             file: Some(ChannelPictureFile {
+@@ -2344,7 +2344,7 @@ async fn channel_picture_rejects_foreign_missing_pending_non_image_and_unavailab
+ 
+ #[tokio::test]
+ async fn channel_picture_removal_does_not_require_static_file_availability() {
+-    use entity_access::domain::models::MemberParticipantRole;
++    use entity_access_core::models::MemberParticipantRole;
+     let channel_id = Uuid::new_v4();
+     let repo = FakeMutationRepo::new(channel_id, "macro|placeholder-actor@example.com");
+     let svc = ChannelServiceImpl::new(repo.clone());
+diff --git a/crates/comms/channels/core/src/service/test/deletion.rs b/crates/comms/channels/core/src/service/test/deletion.rs
+index 0cbb140704f..c938ef268c0 100644
+--- a/crates/comms/channels/core/src/service/test/deletion.rs
++++ b/crates/comms/channels/core/src/service/test/deletion.rs
+@@ -206,7 +206,7 @@ async fn channel_admin_is_not_a_team_admin() {
+ #[cfg(feature = "entity_mutation")]
+ #[tokio::test]
+ async fn permanent_delete_checks_team_authority_after_view_access() {
+-    use entity_access::domain::models::{Entity, EntityPermission, ViewOnly};
++    use entity_access_core::models::{Entity, EntityPermission, ViewOnly};
+     use entity_mutation::DeleteEntityPermanently;
+ 
+     for allowed in [true, false] {
+diff --git a/crates/comms/channels/core/src/side_effects.rs b/crates/comms/channels/core/src/side_effects.rs
+index 0db39310798..64d0133cf04 100644
+--- a/crates/comms/channels/core/src/side_effects.rs
++++ b/crates/comms/channels/core/src/side_effects.rs
+@@ -18,9 +18,9 @@ use crate::{
+     },
+ };
+ use bot_id::BotIdStr;
+-use macro_event_broker::{MacroEventBroker, NoopMacroEventBroker};
++use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+-use messages::domain::models::{PostMessageNotificationPolicy, SimpleMention};
++use messages_core::models::{PostMessageNotificationPolicy, SimpleMention};
+ use std::collections::HashSet;
+ use thread_id::ThreadId;
+ use tracing::Instrument as _;
+diff --git a/crates/comms/channels/inbound/AGENTS.md b/crates/comms/channels/inbound/AGENTS.md
+index eeea90f77ac..727221f24f2 100644
+--- a/crates/comms/channels/inbound/AGENTS.md
++++ b/crates/comms/channels/inbound/AGENTS.md
+@@ -18,7 +18,7 @@ messages (`attachment`), and the teammate-DM Kafka consumer
+ 
+ ## Boundaries
+ 
+-- Depends on: `channels` (domain), `entity_access`, `macro_authorization`.
++- Depends on: `channels_core` (domain), `entity_access_core`, `macro_authorization`.
+ - Used by: `agent_tools`, `services/document_storage_service`,
+   `services/agent_harness_service`.
+ 
+diff --git a/crates/comms/channels/inbound/Cargo.toml b/crates/comms/channels/inbound/Cargo.toml
+index 8bd425d31db..7b5db4a157f 100644
+--- a/crates/comms/channels/inbound/Cargo.toml
++++ b/crates/comms/channels/inbound/Cargo.toml
+@@ -27,7 +27,7 @@ axum = [
+   "dep:macro_authorization",
+   "dep:model_error_response",
+   "dep:utoipa",
+-  "entity_access/inbound",
++  "entity_access_core/inbound",
+   "pagination_types/axum",
+ ]
+ # The Kafka consumer that ensures teammate DMs after `team.member_joined`.
+@@ -47,7 +47,7 @@ attachment = { workspace = true, optional = true }
+ axum = { workspace = true, optional = true }
+ channel_id = { workspace = true }
+ channels_core = { workspace = true, features = ["ports"], default-features = false }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, features = ["ports"] }
+ frecency_core = { workspace = true, optional = true }
+ futures = { workspace = true, optional = true }
+ kafka_util = { workspace = true, optional = true }
+diff --git a/crates/comms/channels/inbound/src/attachment.rs b/crates/comms/channels/inbound/src/attachment.rs
+index 89d0dab634a..631d466c621 100644
+--- a/crates/comms/channels/inbound/src/attachment.rs
++++ b/crates/comms/channels/inbound/src/attachment.rs
+@@ -8,7 +8,7 @@ use attachment::{
+     AttachmentContent, AttachmentError, AttachmentPart, AttachmentService, Attachments,
+     ResolutionError,
+ };
+-use entity_access::domain::{models::MemberParticipantRole, ports::EntityAccessService};
++use entity_access_core::{models::MemberParticipantRole, ports::EntityAccessService};
+ use entity_kind::{Entity, EntityType};
+ use futures::future::join_all;
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/comms/channels/inbound/src/axum_router.rs b/crates/comms/channels/inbound/src/axum_router.rs
+index 5d2a51486c4..2733b40e326 100644
+--- a/crates/comms/channels/inbound/src/axum_router.rs
++++ b/crates/comms/channels/inbound/src/axum_router.rs
+@@ -32,7 +32,7 @@ pub use channels_core::models::{
+ };
+ use channels_core::ports::{ChannelMessagesErr, ChannelMutationErr, ChannelService};
+ use chrono::{DateTime, Utc};
+-use entity_access::{
++use entity_access_core::{
+     domain::{
+         models::{
+             AccessError, AccessLevel, EntityAccessReceipt, EntityType, MemberParticipantRole,
+@@ -852,7 +852,7 @@ pub struct AttachmentsParams {
+ #[utoipa::path(
+     // utoipa defaults the tag to the module path; keep the published one
+     // from before the crate split.
+-    tag = "channels_core::inbound::axum_router",
++    tag = "channels::inbound::axum_router",
+     get,
+     operation_id = "get_channel_attachments",
+     path = "/channels/{channel_id}/attachments",
+@@ -929,7 +929,7 @@ pub struct ApiChannelDetail {
+ #[utoipa::path(
+     // utoipa defaults the tag to the module path; keep the published one
+     // from before the crate split.
+-    tag = "channels_core::inbound::axum_router",
++    tag = "channels::inbound::axum_router",
+     get,
+     operation_id = "get_channel",
+     path = "/channels/{channel_id}",
+@@ -984,7 +984,7 @@ pub async fn get_channel_handler<
+ #[utoipa::path(
+     // utoipa defaults the tag to the module path; keep the published one
+     // from before the crate split.
+-    tag = "channels_core::inbound::axum_router",
++    tag = "channels::inbound::axum_router",
+     get,
+     operation_id = "get_channel_participants",
+     path = "/channels/{channel_id}/participants",
+@@ -1059,7 +1059,7 @@ pub async fn get_batch_channel_preview_handler<
+ #[utoipa::path(
+     // utoipa defaults the tag to the module path; keep the published one
+     // from before the crate split.
+-    tag = "channels_core::inbound::axum_router",
++    tag = "channels::inbound::axum_router",
+     get,
+     operation_id = "get_attachment_references",
+     path = "/channels/attachments/{entity_type}/{entity_id}/references",
+diff --git a/crates/comms/channels/inbound/src/axum_router/access_requests.rs b/crates/comms/channels/inbound/src/axum_router/access_requests.rs
+index 8655f5780eb..1ff1b7e8951 100644
+--- a/crates/comms/channels/inbound/src/axum_router/access_requests.rs
++++ b/crates/comms/channels/inbound/src/axum_router/access_requests.rs
+@@ -12,7 +12,7 @@ use channels_core::access_requests::{
+     ChannelAccessRequest, ChannelAccessRequestErr, ChannelAccessRequestService,
+     ChannelAccessRequestState, ResolveChannelAccessRequest,
+ };
+-use entity_access::{
++use entity_access_core::{
+     domain::{models::MemberParticipantRole, ports::EntityAccessService},
+     inbound::axum_extractors::ChannelAccessLevelExtractor,
+ };
+diff --git a/crates/comms/channels/inbound/src/axum_router/profile_picture.rs b/crates/comms/channels/inbound/src/axum_router/profile_picture.rs
+index 928d546383b..492cb4b441f 100644
+--- a/crates/comms/channels/inbound/src/axum_router/profile_picture.rs
++++ b/crates/comms/channels/inbound/src/axum_router/profile_picture.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use entity_access::domain::models::MemberParticipantRole;
++use entity_access_core::models::MemberParticipantRole;
+ 
+ /// Replace a channel's picture, or remove it by sending a null file id.
+ #[derive(Debug, Deserialize, utoipa::ToSchema)]
+@@ -12,7 +12,7 @@ pub struct SetChannelPictureRequest {
+ #[utoipa::path(
+     // utoipa defaults the tag to the module path; keep the published one
+     // from before the crate split.
+-    tag = "channels_core::inbound::axum_router::profile_picture",
++    tag = "channels::inbound::axum_router::profile_picture",
+     put,
+     path = "/channels/{channel_id}/profile_picture",
+     operation_id = "set_channel_picture",
+diff --git a/crates/comms/channels/inbound/src/axum_router/test.rs b/crates/comms/channels/inbound/src/axum_router/test.rs
+index b40aadd35d5..36810651305 100644
+--- a/crates/comms/channels/inbound/src/axum_router/test.rs
++++ b/crates/comms/channels/inbound/src/axum_router/test.rs
+@@ -15,8 +15,8 @@ use channels_core::ports::{
+     ChannelAttachmentsPage, ChannelMessagesErr, ChannelMutationErr, ChannelPictureAccess,
+     ChannelService,
+ };
+-use entity_access::domain::models::TeamRole;
+-use entity_access::domain::{
++use entity_access_core::models::TeamRole;
++use entity_access_core::{
+     models::{
+         AccessError, AccessLevel, BotAccessScope, BotId, Entity, EntityAccessReceipt,
+         EntityPermission, EntityType, MemberParticipantRole,
+@@ -243,14 +243,14 @@ impl EntityAccessService for TestAccessService {
+     async fn get_call_channel(
+         &self,
+         _call_id: &Uuid,
+-    ) -> Result<Option<entity_access::domain::models::CallChannelInfo>, AccessError> {
++    ) -> Result<Option<entity_access_core::models::CallChannelInfo>, AccessError> {
+         unimplemented!()
+     }
+ 
+     async fn get_call_channel_by_channel_id(
+         &self,
+         _channel_id: &Uuid,
+-    ) -> Result<Option<entity_access::domain::models::CallChannelInfo>, AccessError> {
++    ) -> Result<Option<entity_access_core::models::CallChannelInfo>, AccessError> {
+         unimplemented!()
+     }
+ 
+diff --git a/crates/comms/channels/inbound/src/toolset.rs b/crates/comms/channels/inbound/src/toolset.rs
+index 13bab8e3f00..4b5e14140cf 100644
+--- a/crates/comms/channels/inbound/src/toolset.rs
++++ b/crates/comms/channels/inbound/src/toolset.rs
+@@ -28,7 +28,7 @@ use crate::toolset::{
+ use ai_toolset::{AsyncToolCollection, RequestContext, ToolCallError};
+ use bot_id::BotId;
+ use channels_core::{models::Sender, ports::ChannelMutationErr, ports::ChannelService};
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{
+         AccessError, BotAccessScope, EntityAccessReceipt, EntityType, MemberParticipantRole,
+         RequiredPermission,
+diff --git a/crates/comms/channels/inbound/src/toolset/create_channel.rs b/crates/comms/channels/inbound/src/toolset/create_channel.rs
+index f082839cc06..44f57d0641d 100644
+--- a/crates/comms/channels/inbound/src/toolset/create_channel.rs
++++ b/crates/comms/channels/inbound/src/toolset/create_channel.rs
+@@ -9,7 +9,7 @@ use ai_toolset::{
+ use async_trait::async_trait;
+ use channels_core::models::{ChannelType, CreateChannelRequest};
+ use channels_core::ports::ChannelService;
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ use std::collections::HashSet;
+@@ -151,7 +151,7 @@ where
+     }
+ }
+ 
+-fn team_lookup_error(error: entity_access::domain::models::AccessError) -> ToolCallError {
++fn team_lookup_error(error: entity_access_core::models::AccessError) -> ToolCallError {
+     ToolCallError {
+         description: "failed to resolve the current user's team".to_string(),
+         internal_error: error.into(),
+diff --git a/crates/comms/channels/inbound/src/toolset/delete_channel_message.rs b/crates/comms/channels/inbound/src/toolset/delete_channel_message.rs
+index 80fa51b6960..c6c15da5690 100644
+--- a/crates/comms/channels/inbound/src/toolset/delete_channel_message.rs
++++ b/crates/comms/channels/inbound/src/toolset/delete_channel_message.rs
+@@ -4,7 +4,7 @@ use ai_toolset::{
+ };
+ use async_trait::async_trait;
+ use channels_core::ports::ChannelService;
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/comms/channels/inbound/src/toolset/edit_channel_message.rs b/crates/comms/channels/inbound/src/toolset/edit_channel_message.rs
+index 6e1b3766c24..7f114f5dde7 100644
+--- a/crates/comms/channels/inbound/src/toolset/edit_channel_message.rs
++++ b/crates/comms/channels/inbound/src/toolset/edit_channel_message.rs
+@@ -5,7 +5,7 @@ use ai_toolset::{
+ };
+ use async_trait::async_trait;
+ use channels_core::ports::ChannelService;
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use messages::domain::ports::MessagePatch;
+ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/comms/channels/inbound/src/toolset/manage_channel_participants.rs b/crates/comms/channels/inbound/src/toolset/manage_channel_participants.rs
+index baf23ffa635..cf6c14747dc 100644
+--- a/crates/comms/channels/inbound/src/toolset/manage_channel_participants.rs
++++ b/crates/comms/channels/inbound/src/toolset/manage_channel_participants.rs
+@@ -10,7 +10,7 @@ use async_trait::async_trait;
+ use channel_id::ChannelId;
+ use channels_core::models::{AddParticipantsRequest, RemoveParticipantsRequest};
+ use channels_core::ports::ChannelService;
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ use std::collections::HashSet;
+diff --git a/crates/comms/channels/inbound/src/toolset/open_direct_message.rs b/crates/comms/channels/inbound/src/toolset/open_direct_message.rs
+index 52f1f369b28..eda955fce73 100644
+--- a/crates/comms/channels/inbound/src/toolset/open_direct_message.rs
++++ b/crates/comms/channels/inbound/src/toolset/open_direct_message.rs
+@@ -8,7 +8,7 @@ use channels_core::{
+     models::{GetOrCreateAction, GetOrCreateDmRequest, GetOrCreatePrivateRequest, Sender},
+     ports::ChannelService,
+ };
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/comms/channels/inbound/src/toolset/react_to_channel_message.rs b/crates/comms/channels/inbound/src/toolset/react_to_channel_message.rs
+index 20e7375c936..195dab615a2 100644
+--- a/crates/comms/channels/inbound/src/toolset/react_to_channel_message.rs
++++ b/crates/comms/channels/inbound/src/toolset/react_to_channel_message.rs
+@@ -5,7 +5,7 @@ use ai_toolset::{
+ };
+ use async_trait::async_trait;
+ use channels_core::ports::ChannelService;
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/comms/channels/inbound/src/toolset/read_channel_message_context.rs b/crates/comms/channels/inbound/src/toolset/read_channel_message_context.rs
+index d94f7470067..304f8700fca 100644
+--- a/crates/comms/channels/inbound/src/toolset/read_channel_message_context.rs
++++ b/crates/comms/channels/inbound/src/toolset/read_channel_message_context.rs
+@@ -10,7 +10,7 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolR
+ use ai_toolset::{ToolAnnotated, ToolAnnotations};
+ use async_trait::async_trait;
+ use channels_core::ports::ChannelService;
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/comms/channels/inbound/src/toolset/read_channel_messages.rs b/crates/comms/channels/inbound/src/toolset/read_channel_messages.rs
+index 83497ac6c91..de964c75aa2 100644
+--- a/crates/comms/channels/inbound/src/toolset/read_channel_messages.rs
++++ b/crates/comms/channels/inbound/src/toolset/read_channel_messages.rs
+@@ -11,7 +11,7 @@ use ai_toolset::{ToolAnnotated, ToolAnnotations};
+ use async_trait::async_trait;
+ use channels_core::ports::ChannelService;
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/comms/channels/inbound/src/toolset/read_channel_thread.rs b/crates/comms/channels/inbound/src/toolset/read_channel_thread.rs
+index c23857a2e99..a3f98e7e900 100644
+--- a/crates/comms/channels/inbound/src/toolset/read_channel_thread.rs
++++ b/crates/comms/channels/inbound/src/toolset/read_channel_thread.rs
+@@ -11,7 +11,7 @@ use ai_toolset::{ToolAnnotated, ToolAnnotations};
+ use async_trait::async_trait;
+ use channels_core::ports::ChannelService;
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/comms/channels/inbound/src/toolset/rename_channel.rs b/crates/comms/channels/inbound/src/toolset/rename_channel.rs
+index 568735ee3f5..d53648e6593 100644
+--- a/crates/comms/channels/inbound/src/toolset/rename_channel.rs
++++ b/crates/comms/channels/inbound/src/toolset/rename_channel.rs
+@@ -6,7 +6,7 @@ use async_trait::async_trait;
+ use channel_id::ChannelId;
+ use channels_core::models::PatchChannelRequest;
+ use channels_core::ports::ChannelService;
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/comms/channels/inbound/src/toolset/send_channel_message.rs b/crates/comms/channels/inbound/src/toolset/send_channel_message.rs
+index ed9f7d30a7b..b6f69279812 100644
+--- a/crates/comms/channels/inbound/src/toolset/send_channel_message.rs
++++ b/crates/comms/channels/inbound/src/toolset/send_channel_message.rs
+@@ -7,7 +7,7 @@ use uuid::Uuid;
+ 
+ use crate::toolset::{ChannelToolContext, types::ChannelMessageAttachmentInput};
+ use channels_core::ports::ChannelService;
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use messages::domain::{
+     models::{NewAttachment, PostMessage, PostMessageNotificationPolicy},
+     ports::MessageError,
+diff --git a/crates/comms/channels/inbound/src/toolset/share_with_channel.rs b/crates/comms/channels/inbound/src/toolset/share_with_channel.rs
+index 9c20f70984a..ac108192c8f 100644
+--- a/crates/comms/channels/inbound/src/toolset/share_with_channel.rs
++++ b/crates/comms/channels/inbound/src/toolset/share_with_channel.rs
+@@ -11,7 +11,7 @@ use channels_core::{
+     models::{ReferenceShareOutcome, ReferencedShareItem},
+     ports::ChannelService,
+ };
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use schemars::JsonSchema;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/comms/channels/inbound/src/toolset/test.rs b/crates/comms/channels/inbound/src/toolset/test.rs
+index ace2ff00987..438562e327e 100644
+--- a/crates/comms/channels/inbound/src/toolset/test.rs
++++ b/crates/comms/channels/inbound/src/toolset/test.rs
+@@ -26,7 +26,7 @@ use channels_core::{
+     },
+     ports::{ChannelMutationErr, ChannelService},
+ };
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{
+         AccessError, AccessLevel, BotAccessScope, CallChannelInfo, EntityAccessReceipt,
+         EntityPermission, EntityType, MemberParticipantRole, RequiredPermission, TeamRole,
+@@ -136,10 +136,10 @@ impl RecordingMessages {
+     /// actor must be the stored sender.
+     fn authorize_edit(&self, access: &MessageWriteReceipt, id: Uuid) -> bool {
+         let actor = match access.auth() {
+-            entity_access::domain::models::EntityAccessAuth::Authenticated(user) => {
++            entity_access_core::models::EntityAccessAuth::Authenticated(user) => {
+                 user.as_ref().to_owned()
+             }
+-            entity_access::domain::models::EntityAccessAuth::Bot(bot) => {
++            entity_access_core::models::EntityAccessAuth::Bot(bot) => {
+                 bot.bot_id_str().as_ref().to_owned()
+             }
+             _ => return false,
+@@ -155,7 +155,7 @@ impl RecordingMessages {
+ fn is_bot_receipt(access: &MessageWriteReceipt) -> bool {
+     matches!(
+         access.auth(),
+-        entity_access::domain::models::EntityAccessAuth::Bot(_)
++        entity_access_core::models::EntityAccessAuth::Bot(_)
+     )
+ }
+ 
+@@ -179,7 +179,7 @@ impl messages::domain::api::MessageCommands for RecordingMessages {
+             messages::domain::models::MessageParent::parse("channel", &access.entity().entity_id)
+                 .unwrap();
+         let sender = match access.auth() {
+-            entity_access::domain::models::EntityAccessAuth::Bot(bot) => {
++            entity_access_core::models::EntityAccessAuth::Bot(bot) => {
+                 Sender::new_from_bot(bot.bot_id())
+             }
+             _ => Sender::new_from_user(user_id()),
+@@ -639,7 +639,7 @@ impl EntityAccessService for ToolTestAccessService {
+ 
+     async fn generate_bot_entity_access_receipt<T: RequiredPermission>(
+         &self,
+-        bot_id: entity_access::domain::models::BotId,
++        bot_id: entity_access_core::models::BotId,
+         scope: BotAccessScope,
+         entity_id: &str,
+         entity_type: EntityType,
+@@ -654,12 +654,12 @@ impl EntityAccessService for ToolTestAccessService {
+         EntityAccessReceipt::try_new_bot(
+             bot_id.into_storage_id(),
+             (&scope).into(),
+-            entity_access::domain::models::Entity {
++            entity_access_core::models::Entity {
+                 entity_id: entity_id.to_string(),
+                 entity_type,
+             },
+             EntityPermission::ChannelRole {
+-                role: entity_access::domain::models::ParticipantRole::Member,
++                role: entity_access_core::models::ParticipantRole::Member,
+             },
+         )
+     }
+@@ -1314,7 +1314,7 @@ async fn send_channel_message_posts_as_the_context_actor_for_the_user() {
+     let bot_of =
+         |access: &EntityAccessReceipt<messages::domain::service::MessageWrite>| match access.auth()
+         {
+-            entity_access::domain::models::EntityAccessAuth::Bot(bot) => Some(bot.bot_id()),
++            entity_access_core::models::EntityAccessAuth::Bot(bot) => Some(bot.bot_id()),
+             _ => None,
+         };
+     assert_eq!(bot_of(default_access), Some(bot_id::MACRO_AI_BOT_ID));
+diff --git a/crates/comms/channels/outbound/AGENTS.md b/crates/comms/channels/outbound/AGENTS.md
+index f1b7bff8558..01a9dbc9f90 100644
+--- a/crates/comms/channels/outbound/AGENTS.md
++++ b/crates/comms/channels/outbound/AGENTS.md
+@@ -15,10 +15,13 @@ static-file uploads.
+   resolution and the SQL name search behind `name_search`
+   (`src/channel_name/match_channel_names.sql`).
+ - `src/notification_sender.rs`: channel notification side effects.
++- `src/pg_channel_reference_share_permissions/test/sql_types.rs` owns the
++  test-query access-level codec; normal grant helpers use the public enum.
+ 
+ ## Boundaries
+ 
+-- Depends on: `channels` (with `list`, `ports` and `sqlx`), `entity_access`,
++- Depends on: `channels_core` (with `list` and `ports`), `entity_access_core`,
++  `channel_types` and `macro_user_id` (with `sqlx`),
+   `notification_hex`, `static_file_service_client`.
+ - Used by: composition roots, `agent_tools`, `call`, `name_search`,
+   `search_service`, and `agent_harness`'s tests.
+diff --git a/crates/comms/channels/outbound/Cargo.toml b/crates/comms/channels/outbound/Cargo.toml
+index b678e696492..90741145938 100644
+--- a/crates/comms/channels/outbound/Cargo.toml
++++ b/crates/comms/channels/outbound/Cargo.toml
+@@ -11,10 +11,11 @@ attachment = ["channels_core/attachment"]
+ [dependencies]
+ thread_id = { workspace = true }
+ async-trait = { workspace = true }
+-channels_core = { workspace = true, features = ["list", "ports", "sqlx"], default-features = false }
++channel_types = { workspace = true, features = ["sqlx"] }
++channels_core = { workspace = true, features = ["list", "ports"], default-features = false }
+ connection_gateway_client = { workspace = true }
+ contacts_core = { workspace = true }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, features = ["ports"] }
+ entity_access_db_utils = { workspace = true }
+ filter_ast = { workspace = true }
+ indexmap = { workspace = true }
+@@ -46,6 +47,7 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ 
+ [dev-dependencies]
+ bot_id = { workspace = true, features = ["test-utils"] }
++frecency_core = { workspace = true, features = ["ports"] }
+ macro_db_migrator = { workspace = true }
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
+diff --git a/crates/comms/channels/outbound/src/entity_access_comment_parents.rs b/crates/comms/channels/outbound/src/entity_access_comment_parents.rs
+index 2c30c68c2b4..23a273ebf7f 100644
+--- a/crates/comms/channels/outbound/src/entity_access_comment_parents.rs
++++ b/crates/comms/channels/outbound/src/entity_access_comment_parents.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::sync::Arc;
+ 
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{AccessError, AccessLevel, EntityType},
+     ports::EntityAccessService,
+ };
+diff --git a/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions.rs b/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions.rs
+index 2f4028c4879..e24de7b5782 100644
+--- a/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions.rs
++++ b/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions.rs
+@@ -8,7 +8,7 @@ use channels_core::{
+     ports::ChannelReferenceSharePermissions,
+     reference_sharing::grant_level,
+ };
+-use entity_access::domain::{models::EntityType, ports::EntityAccessService};
++use entity_access_core::{models::EntityType, ports::EntityAccessService};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_file_type::FileType;
+ use permissions_types::share_permission::{
+diff --git a/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test.rs b/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test.rs
+index 8fb4648499f..a9b2653ca88 100644
+--- a/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test.rs
++++ b/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test.rs
+@@ -1,3 +1,8 @@
++use self::sql_types::AccessLevel;
++use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
++
++mod sql_types;
++
+ use super::*;
+ use entity_access_db_utils::{EntityAccessSourceType, insert_entity_access_row};
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+@@ -9,7 +14,7 @@ async fn document_channel_levels(
+     pool: &PgPool,
+     document_id: &str,
+     channel_id: Uuid,
+-) -> (Option<AccessLevel>, Option<AccessLevel>) {
++) -> (Option<DomainAccessLevel>, Option<DomainAccessLevel>) {
+     let share_level = sqlx::query_scalar!(
+         r#"SELECT csp.access_level AS "access_level: AccessLevel"
+         FROM "ChannelSharePermission" csp
+@@ -20,7 +25,8 @@ async fn document_channel_levels(
+     )
+     .fetch_optional(pool)
+     .await
+-    .unwrap();
++    .unwrap()
++    .map(DomainAccessLevel::from);
+     let entity_access_level = sqlx::query_scalar!(
+         r#"SELECT access_level AS "access_level: AccessLevel" FROM entity_access
+         WHERE entity_id = $1 AND entity_type = 'document' AND source_id = $2
+@@ -30,7 +36,8 @@ async fn document_channel_levels(
+     )
+     .fetch_optional(pool)
+     .await
+-    .unwrap();
++    .unwrap()
++    .map(DomainAccessLevel::from);
+     (share_level, entity_access_level)
+ }
+ 
+@@ -40,14 +47,21 @@ async fn document_channel_levels(
+ )]
+ async fn pdf_references_grant_the_channel_comment_access(pool: PgPool) {
+     let item = ReferencedShareItem::from_raw(PDF_DOCUMENT_ID, "document").unwrap();
+-    for sharer_access in [AccessLevel::Comment, AccessLevel::Edit, AccessLevel::Owner] {
++    for sharer_access in [
++        DomainAccessLevel::Comment,
++        DomainAccessLevel::Edit,
++        DomainAccessLevel::Owner,
++    ] {
+         let channel_id = Uuid::now_v7();
+         share_referenced_item_with_channel(&pool, channel_id, &item, Some(sharer_access))
+             .await
+             .unwrap();
+         assert_eq!(
+             document_channel_levels(&pool, PDF_DOCUMENT_ID, channel_id).await,
+-            (Some(AccessLevel::Comment), Some(AccessLevel::Comment))
++            (
++                Some(DomainAccessLevel::Comment),
++                Some(DomainAccessLevel::Comment)
++            )
+         );
+     }
+ }
+@@ -59,12 +73,12 @@ async fn pdf_references_grant_the_channel_comment_access(pool: PgPool) {
+ async fn pdf_references_never_grant_more_than_the_sharer_holds(pool: PgPool) {
+     let channel_id = Uuid::now_v7();
+     let item = ReferencedShareItem::from_raw(PDF_DOCUMENT_ID, "document").unwrap();
+-    share_referenced_item_with_channel(&pool, channel_id, &item, Some(AccessLevel::View))
++    share_referenced_item_with_channel(&pool, channel_id, &item, Some(DomainAccessLevel::View))
+         .await
+         .unwrap();
+     assert_eq!(
+         document_channel_levels(&pool, PDF_DOCUMENT_ID, channel_id).await,
+-        (Some(AccessLevel::View), Some(AccessLevel::View))
++        (Some(DomainAccessLevel::View), Some(DomainAccessLevel::View))
+     );
+ 
+     let unshared_channel_id = Uuid::now_v7();
+@@ -87,12 +101,12 @@ async fn pdf_references_never_grant_more_than_the_sharer_holds(pool: PgPool) {
+ async fn non_pdf_document_references_grant_the_channel_view_access(pool: PgPool) {
+     let channel_id = Uuid::now_v7();
+     let item = ReferencedShareItem::from_raw(MD_DOCUMENT_ID, "document").unwrap();
+-    share_referenced_item_with_channel(&pool, channel_id, &item, Some(AccessLevel::Owner))
++    share_referenced_item_with_channel(&pool, channel_id, &item, Some(DomainAccessLevel::Owner))
+         .await
+         .unwrap();
+     assert_eq!(
+         document_channel_levels(&pool, MD_DOCUMENT_ID, channel_id).await,
+-        (Some(AccessLevel::View), Some(AccessLevel::View))
++        (Some(DomainAccessLevel::View), Some(DomainAccessLevel::View))
+     );
+ }
+ 
+@@ -103,15 +117,15 @@ async fn non_pdf_document_references_grant_the_channel_view_access(pool: PgPool)
+ async fn pdf_references_keep_the_channel_access_the_owner_already_chose(pool: PgPool) {
+     let channel_id = Uuid::now_v7();
+     let item = ReferencedShareItem::from_raw(PDF_DOCUMENT_ID, "document").unwrap();
+-    ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, AccessLevel::View)
++    ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, DomainAccessLevel::View)
+         .await
+         .unwrap();
+-    share_referenced_item_with_channel(&pool, channel_id, &item, Some(AccessLevel::Owner))
++    share_referenced_item_with_channel(&pool, channel_id, &item, Some(DomainAccessLevel::Owner))
+         .await
+         .unwrap();
+     assert_eq!(
+         document_channel_levels(&pool, PDF_DOCUMENT_ID, channel_id).await,
+-        (Some(AccessLevel::View), Some(AccessLevel::View))
++        (Some(DomainAccessLevel::View), Some(DomainAccessLevel::View))
+     );
+ }
+ 
+@@ -120,9 +134,9 @@ async fn session_references_grant_view_and_preserve_existing_channel_access(pool
+     let channel_id = Uuid::now_v7();
+     for existing in [
+         None,
+-        Some(AccessLevel::View),
+-        Some(AccessLevel::Comment),
+-        Some(AccessLevel::Edit),
++        Some(DomainAccessLevel::View),
++        Some(DomainAccessLevel::Comment),
++        Some(DomainAccessLevel::Edit),
+     ] {
+         let session_id = Uuid::now_v7();
+         let item = ReferencedShareItem::new(
+@@ -144,7 +158,7 @@ async fn session_references_grant_view_and_preserve_existing_channel_access(pool
+             tx.commit().await.unwrap();
+         }
+         let automatic_level =
+-            grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
++            grant_level(item.entity_type(), None, Some(DomainAccessLevel::Owner)).unwrap();
+         for _ in 0..2 {
+             ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, automatic_level)
+                 .await
+@@ -159,8 +173,11 @@ async fn session_references_grant_view_and_preserve_existing_channel_access(pool
+         )
+         .fetch_all(&pool)
+         .await
+-        .unwrap();
+-        assert_eq!(levels, vec![existing.unwrap_or(AccessLevel::View)]);
++        .unwrap()
++        .into_iter()
++        .map(DomainAccessLevel::from)
++        .collect::<Vec<_>>();
++        assert_eq!(levels, vec![existing.unwrap_or(DomainAccessLevel::View)]);
+     }
+ }
+ 
+@@ -169,13 +186,13 @@ async fn calendar_event_references_grant_the_channel_view_without_a_share_permis
+     let channel_id = Uuid::now_v7();
+     let event_id = Uuid::now_v7();
+     let item = ReferencedShareItem::from_raw(event_id.to_string(), "calendar_event").unwrap();
+-    let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
++    let level = grant_level(item.entity_type(), None, Some(DomainAccessLevel::Owner)).unwrap();
+     for _ in 0..2 {
+         ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, level)
+             .await
+             .unwrap();
+     }
+-    let levels: Vec<AccessLevel> = sqlx::query_scalar(
++    let levels: Vec<DomainAccessLevel> = sqlx::query_scalar::<_, AccessLevel>(
+         r#"SELECT access_level FROM entity_access
+         WHERE entity_id = $1 AND entity_type = 'calendar_event' AND source_id = $2
+             AND source_type = 'channel' AND granted_from_project_id IS NULL"#,
+@@ -184,14 +201,21 @@ async fn calendar_event_references_grant_the_channel_view_without_a_share_permis
+     .bind(channel_id.to_string())
+     .fetch_all(&pool)
+     .await
+-    .unwrap();
+-    assert_eq!(levels, vec![AccessLevel::View]);
++    .unwrap()
++    .into_iter()
++    .map(DomainAccessLevel::from)
++    .collect::<Vec<_>>();
++    assert_eq!(levels, vec![DomainAccessLevel::View]);
+ }
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn form_references_grant_the_channel_view_and_keep_an_existing_grant(pool: PgPool) {
+     let channel_id = Uuid::now_v7();
+-    for existing in [None, Some(AccessLevel::View), Some(AccessLevel::Edit)] {
++    for existing in [
++        None,
++        Some(DomainAccessLevel::View),
++        Some(DomainAccessLevel::Edit),
++    ] {
+         let form_id = Uuid::now_v7();
+         let item = ReferencedShareItem::from_raw(form_id.to_string(), "form").unwrap();
+         if let Some(level) = existing {
+@@ -208,7 +232,7 @@ async fn form_references_grant_the_channel_view_and_keep_an_existing_grant(pool:
+             .unwrap();
+             transaction.commit().await.unwrap();
+         }
+-        let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
++        let level = grant_level(item.entity_type(), None, Some(DomainAccessLevel::Owner)).unwrap();
+         for _ in 0..2 {
+             ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, level)
+                 .await
+@@ -223,8 +247,11 @@ async fn form_references_grant_the_channel_view_and_keep_an_existing_grant(pool:
+         )
+         .fetch_all(&pool)
+         .await
+-        .unwrap();
+-        assert_eq!(levels, vec![existing.unwrap_or(AccessLevel::View)]);
++        .unwrap()
++        .into_iter()
++        .map(DomainAccessLevel::from)
++        .collect::<Vec<_>>();
++        assert_eq!(levels, vec![existing.unwrap_or(DomainAccessLevel::View)]);
+     }
+ }
+ 
+@@ -239,7 +266,7 @@ async fn external_chat_mentions_let_the_channel_read_the_chat(pool: PgPool) {
+         None,
+         "someone who cannot see the chat shares nothing"
+     );
+-    let level = grant_level(item.entity_type(), None, Some(AccessLevel::Owner)).unwrap();
++    let level = grant_level(item.entity_type(), None, Some(DomainAccessLevel::Owner)).unwrap();
+     for _ in 0..2 {
+         ensure_referenced_item_visible_to_channel(&pool, channel_id, &item, level)
+             .await
+@@ -254,8 +281,11 @@ async fn external_chat_mentions_let_the_channel_read_the_chat(pool: PgPool) {
+     )
+     .fetch_all(&pool)
+     .await
+-    .unwrap();
+-    assert_eq!(levels, vec![AccessLevel::View]);
++    .unwrap()
++    .into_iter()
++    .map(DomainAccessLevel::from)
++    .collect::<Vec<_>>();
++    assert_eq!(levels, vec![DomainAccessLevel::View]);
+ }
+ 
+ /// Explicit sharing refuses a direct agent conversation's sessions, which are
+@@ -301,9 +331,14 @@ async fn direct_conversation_session_references_grant_nothing(pool: PgPool) {
+             session_id.to_string(),
+             ReferencedShareItemType::AgentSession,
+         );
+-        share_referenced_item_with_channel(&pool, channel_id, &item, Some(AccessLevel::Owner))
+-            .await
+-            .unwrap();
++        share_referenced_item_with_channel(
++            &pool,
++            channel_id,
++            &item,
++            Some(DomainAccessLevel::Owner),
++        )
++        .await
++        .unwrap();
+     }
+ 
+     let granted = |session_id: Uuid| {
+@@ -319,10 +354,14 @@ async fn direct_conversation_session_references_grant_nothing(pool: PgPool) {
+             .fetch_optional(&pool)
+             .await
+             .unwrap()
++            .map(DomainAccessLevel::from)
+         }
+     };
+     assert_eq!(granted(private_session_id).await, None);
+-    assert_eq!(granted(shared_session_id).await, Some(AccessLevel::View));
++    assert_eq!(
++        granted(shared_session_id).await,
++        Some(DomainAccessLevel::View)
++    );
+ }
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+@@ -330,7 +369,11 @@ async fn a_external_chat_mention_by_someone_it_was_shared_with_shares_nothing(po
+     let channel_id = Uuid::now_v7();
+     let chat_id = Uuid::now_v7();
+     let item = ReferencedShareItem::from_raw(chat_id.to_string(), "external_chat").unwrap();
+-    for sharer_access in [AccessLevel::View, AccessLevel::Comment, AccessLevel::Edit] {
++    for sharer_access in [
++        DomainAccessLevel::View,
++        DomainAccessLevel::Comment,
++        DomainAccessLevel::Edit,
++    ] {
+         let outcome =
+             share_referenced_item_with_channel(&pool, channel_id, &item, Some(sharer_access))
+                 .await
+diff --git a/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test/sql_types.rs b/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test/sql_types.rs
+new file mode 100644
+index 00000000000..e15a94ec475
+--- /dev/null
++++ b/crates/comms/channels/outbound/src/pg_channel_reference_share_permissions/test/sql_types.rs
+@@ -0,0 +1,32 @@
++use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
++
++#[derive(Debug, Clone, Copy, sqlx::Type)]
++#[sqlx(type_name = "\"AccessLevel\"", rename_all = "lowercase")]
++pub(crate) enum AccessLevel {
++    View,
++    Comment,
++    Edit,
++    Owner,
++}
++
++impl From<AccessLevel> for DomainAccessLevel {
++    fn from(value: AccessLevel) -> Self {
++        match value {
++            AccessLevel::View => Self::View,
++            AccessLevel::Comment => Self::Comment,
++            AccessLevel::Edit => Self::Edit,
++            AccessLevel::Owner => Self::Owner,
++        }
++    }
++}
++
++impl From<DomainAccessLevel> for AccessLevel {
++    fn from(value: DomainAccessLevel) -> Self {
++        match value {
++            DomainAccessLevel::View => Self::View,
++            DomainAccessLevel::Comment => Self::Comment,
++            DomainAccessLevel::Edit => Self::Edit,
++            DomainAccessLevel::Owner => Self::Owner,
++        }
++    }
++}
+diff --git a/crates/comms/channels/outbound/src/pg_channels_repo.rs b/crates/comms/channels/outbound/src/pg_channels_repo.rs
+index 14c3d1d6197..16b484c229f 100644
+--- a/crates/comms/channels/outbound/src/pg_channels_repo.rs
++++ b/crates/comms/channels/outbound/src/pg_channels_repo.rs
+@@ -11,6 +11,7 @@ mod channel_agents;
+ 
+ use anyhow::Context;
+ use channel_sender::ChannelSender;
++use channel_types::{ChannelType, ParticipantRole};
+ #[cfg(feature = "attachment")]
+ use channels_core::ports::ChannelAttachmentRepo;
+ use channels_core::ports::{ChannelListRepo, ChannelListUserRepo};
+@@ -19,10 +20,10 @@ use channels_core::{
+         Activity, ActivityType, AttachmentChannelReference, AttachmentCommentReference,
+         AttachmentEntityReference, AttachmentGenericReference, BotId, BotSenderProfile,
+         ChannelAttachment, ChannelAttachmentType, ChannelInfo, ChannelListItem, ChannelMessage,
+-        ChannelMetadata, ChannelParticipant, ChannelPreviewRow, ChannelType,
+-        ChannelWithParticipants, CountedReaction, CreateChannelRequest, CreateEntityMentionOptions,
+-        CreatedChannel, EntityMention, GetChannelsParams, GetThreadReplyRowsParams, LatestMessage,
+-        MessageAttachment, NameLookup, ParticipantRole, PatchChannelRequest, RecentChannelMessage,
++        ChannelMetadata, ChannelParticipant, ChannelPreviewRow, ChannelWithParticipants,
++        CountedReaction, CreateChannelRequest, CreateEntityMentionOptions, CreatedChannel,
++        EntityMention, GetChannelsParams, GetThreadReplyRowsParams, LatestMessage,
++        MessageAttachment, NameLookup, PatchChannelRequest, RecentChannelMessage,
+         ReferencedShareItemType, ThreadData, ThreadInfo, ThreadReply, ThreadReplyRow,
+         TopLevelMessageRow, UserName, fallback_user_name,
+     },
+@@ -487,7 +488,6 @@ fn id_to_display_name(user_id: &MacroUserIdStr<'static>, name_lookup: &NameLooku
+ /// membership fence so the viewer's activity is read once by user rather than
+ /// probed once per channel, which doubled the reads of a page sorted by view
+ /// time.
+-#[cfg(feature = "list")]
+ static CHANNEL_LIST_PREFIX: &str = r#"
+     WITH user_channels AS (
+         SELECT c.*, m.viewed_at
+@@ -518,7 +518,6 @@ static CHANNEL_LIST_PREFIX: &str = r#"
+ /// and 147,000 done notifications), where behind the fences it rescanned them
+ /// for every candidate and ran past the 15 s timeout. It keeps that earlier
+ /// join's plans, including the cursor on `comms_channels` the fences prevent.
+-#[cfg(feature = "list")]
+ static CHANNEL_LIST_PREFIX_BY_CHANNEL: &str = r#"
+     WITH user_channels AS (
+         SELECT c.*, a.viewed_at
+@@ -537,7 +536,6 @@ static CHANNEL_LIST_PREFIX_BY_CHANNEL: &str = r#"
+ /// then keeps the ones the viewer participates in. Starting from the
+ /// viewer's memberships would read all of them to answer for one id. The
+ /// filter is completed by [`CHANNEL_LIST_KEYED_CLOSE`].
+-#[cfg(feature = "list")]
+ static CHANNEL_LIST_PREFIX_KEYED: &str = r#"
+     WITH user_channels AS (
+         SELECT c.*, a.viewed_at
+@@ -547,7 +545,6 @@ static CHANNEL_LIST_PREFIX_KEYED: &str = r#"
+             WHERE TRUE
+ "#;
+ 
+-#[cfg(feature = "list")]
+ static CHANNEL_LIST_KEYED_CLOSE: &str = r#"
+             OFFSET 0
+         ) c
+@@ -578,7 +575,6 @@ static CHANNEL_LIST_KEYED_CLOSE: &str = r#"
+ /// candidate behind an `OFFSET 0` fence. A plain join lets a generic plan on
+ /// stale statistics hash or nested-loop the viewer's whole activity against
+ /// every candidate (1.9 s at 4,000 ids for a viewer in 15,000 channels).
+-#[cfg(feature = "list")]
+ static CHANNEL_LIST_PREFIX_NAMED_CHANNELS: &str = r#"
+     WITH user_channels AS (
+         SELECT c.*, a.viewed_at
+@@ -880,7 +876,6 @@ fn channel_filter_mentions_participation(expr: &Expr<ChannelLiteral>) -> bool {
+ 
+ /// Whether every channel the filter can match is one it names with
+ /// [`ChannelLiteral::ChannelId`], so the read is bounded by its ids.
+-#[cfg(feature = "list")]
+ fn channel_filter_names_channels(expr: &Expr<ChannelLiteral>) -> bool {
+     expr.collapse_frames(|frame: filter_ast::ExprFrame<bool, _>| match frame {
+         filter_ast::ExprFrame::And(a, b) => a || b,
+@@ -900,7 +895,6 @@ fn channel_filter_names_channels(expr: &Expr<ChannelLiteral>) -> bool {
+ /// their AND or OR here too, `importance: false` (rendered `1=0`) matches
+ /// no channel, and a NOT flips which side keys, so `NOT NOT id`,
+ /// `id OR sender` and `id OR importance: false` still read the one channel.
+-#[cfg(feature = "list")]
+ fn channel_filter_keys_channels(expr: &Expr<ChannelLiteral>) -> bool {
+     /// Whether the rendered subtree keys channels, and whether its negation
+     /// does.
+@@ -934,7 +928,6 @@ fn channel_filter_keys_channels(expr: &Expr<ChannelLiteral>) -> bool {
+ }
+ 
+ /// Whether the filter mentions [`ChannelLiteral::NotificationState`] anywhere.
+-#[cfg(feature = "list")]
+ fn channel_filter_mentions_notification_state(expr: &Expr<ChannelLiteral>) -> bool {
+     expr.collapse_frames(|frame: filter_ast::ExprFrame<bool, _>| match frame {
+         filter_ast::ExprFrame::And(a, b) | filter_ast::ExprFrame::Or(a, b) => a || b,
+@@ -960,7 +953,6 @@ fn channel_filter_requires_participation(expr: &Expr<ChannelLiteral>) -> bool {
+ /// The filter without its top-level `IsParticipant(true)` conjuncts, which
+ /// joined candidates already satisfy; `None` when nothing else is left.
+ /// Each conjunct is otherwise one more membership read per candidate.
+-#[cfg(feature = "list")]
+ fn drop_required_participation(expr: &Expr<ChannelLiteral>) -> Option<Expr<ChannelLiteral>> {
+     let mut conjuncts = Vec::new();
+     collect_conjuncts(expr, &mut conjuncts);
+@@ -972,7 +964,6 @@ fn drop_required_participation(expr: &Expr<ChannelLiteral>) -> Option<Expr<Chann
+ }
+ 
+ /// Which channels a channel list reads before its filter applies.
+-#[cfg(feature = "list")]
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ enum ChannelCandidates {
+     /// Channels the user participates in ([`CHANNEL_LIST_PREFIX`]).
+@@ -991,7 +982,6 @@ enum ChannelCandidates {
+     Named,
+ }
+ 
+-#[cfg(feature = "list")]
+ impl ChannelCandidates {
+     /// The candidates for `filter`, and the part of it left to apply to them.
+     fn for_filter(filter: Option<Expr<ChannelLiteral>>) -> (Self, Option<Expr<ChannelLiteral>>) {
+@@ -1039,7 +1029,6 @@ impl ChannelCandidates {
+     }
+ }
+ 
+-#[cfg(feature = "list")]
+ fn build_channel_list_query(
+     filter_ast: &LiteralTree<ChannelLiteral>,
+ ) -> QueryBuilder<'static, Postgres> {
+diff --git a/crates/comms/channels/outbound/src/pg_channels_repo/access_requests/test.rs b/crates/comms/channels/outbound/src/pg_channels_repo/access_requests/test.rs
+index 605189e7113..7c78317007e 100644
+--- a/crates/comms/channels/outbound/src/pg_channels_repo/access_requests/test.rs
++++ b/crates/comms/channels/outbound/src/pg_channels_repo/access_requests/test.rs
+@@ -5,7 +5,7 @@ use channels_core::{
+     ports::{ChannelEventDispatcher, ChannelRepo},
+     service::{ChannelServiceImpl, NoopChannelReferenceSharePermissions},
+ };
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberParticipantRole,
+     ParticipantRole as AccessRole,
+ };
+diff --git a/crates/comms/channels/outbound/src/pg_channels_repo/tests.rs b/crates/comms/channels/outbound/src/pg_channels_repo/tests.rs
+index 2f7563599e6..c1b7d970e93 100644
+--- a/crates/comms/channels/outbound/src/pg_channels_repo/tests.rs
++++ b/crates/comms/channels/outbound/src/pg_channels_repo/tests.rs
+@@ -3406,19 +3406,19 @@ async fn home_unread_thread_feed_matches_unseen_participant_threads(
+ /// Frecency is not requested by the walk below.
+ struct NoFrecency;
+ 
+-impl frecency::domain::ports::AggregateFrecencyStorage for NoFrecency {
++impl frecency_core::ports::AggregateFrecencyStorage for NoFrecency {
+     type Err = anyhow::Error;
+ 
+     async fn get_top_entities(
+         &self,
+-        _req: frecency::domain::models::FrecencyPageRequest<'_>,
+-    ) -> Result<Vec<frecency::domain::models::AggregateFrecency>, Self::Err> {
++        _req: frecency_core::models::FrecencyPageRequest<'_>,
++    ) -> Result<Vec<frecency_core::models::AggregateFrecency>, Self::Err> {
+         Ok(Vec::new())
+     }
+ 
+     async fn set_aggregate(
+         &self,
+-        _frecency: frecency::domain::models::AggregateFrecency,
++        _frecency: frecency_core::models::AggregateFrecency,
+     ) -> Result<(), Self::Err> {
+         Ok(())
+     }
+@@ -3427,7 +3427,7 @@ impl frecency::domain::ports::AggregateFrecencyStorage for NoFrecency {
+         &self,
+         _user_id: MacroUserIdStr<'a>,
+         _entities: &'a [entity_kind::Entity<'a>],
+-    ) -> Result<Vec<frecency::domain::models::AggregateFrecency>, Self::Err> {
++    ) -> Result<Vec<frecency_core::models::AggregateFrecency>, Self::Err> {
+         Ok(Vec::new())
+     }
+ }
+diff --git a/crates/types/channel_types/AGENTS.md b/crates/types/channel_types/AGENTS.md
+index b63fd7351a0..204f7818139 100644
+--- a/crates/types/channel_types/AGENTS.md
++++ b/crates/types/channel_types/AGENTS.md
+@@ -11,7 +11,7 @@ ParticipantRole}`); they live here so the domain stays free of SQLx while
+ ## Boundaries
+ 
+ - Depends on: `serde`, `strum`; `utoipa` behind `schema`, `sqlx` behind `sqlx`.
+-- Used by: `channels` (re-export), `soup_types` (conversions into its Soup
++- Used by: `channels_core` (re-exported through the `channels` facade), `soup_types` (conversions into its Soup
+   copies), and through `channels/sqlx` the channels Postgres adapters and
+   `comms_db_client`.
+ 
+diff --git a/docs/design/call-chat-in-channel.md b/docs/design/call-chat-in-channel.md
+index 30cccec99ba..94e1de36096 100644
+--- a/docs/design/call-chat-in-channel.md
++++ b/docs/design/call-chat-in-channel.md
+@@ -206,7 +206,7 @@ no second row. Past calls keep their channel-targeted `CallEnded`.
+ 
+ ### Notifications
+ 
+-In `crates/comms/channels/src/domain/side_effects.rs`, connected participants are left out of the
++In `crates/comms/channels/core/src/side_effects.rs`, connected participants are left out of the
+ recipients of all three effects: `Reply`, `UserMention` and document mention.
+ `get_thread_notification_context` reads them from active `call_participants` rows, only when the
+ thread's root is a `call_root`. A failed read notifies rather than loses the notification.
+diff --git a/docs/design/crm-references-scope.md b/docs/design/crm-references-scope.md
+index 5ab4ba3d80d..2fbf684ff6f 100644
+--- a/docs/design/crm-references-scope.md
++++ b/docs/design/crm-references-scope.md
+@@ -40,7 +40,7 @@ for the task's property/reference union.
+ | Files and Calls | `features/crm/queries/record-items.ts` matches the current record's one system property; Files also includes email attachments. There is no company-contact expansion or incoming-reference predicate. |
+ | Tasks | `features/crm/record-tasks-adapter.tsx` passes a single `TaskReferenceScope`. `features/tasks-view/queries/use-tasks-query.ts` filters fetched, local-search, continuation, and optimistic rows through property-only membership. A server-only fix would still lose mention-only tasks. `task-query.ts` and `task-search.ts` also encode the single property constraint. |
+ | References UI | `lib/core/component/References.tsx` reads an unpaginated attachment-reference endpoint. Its generic-reference navigation only opens documents. It cannot represent the complete associated-item contract as-is. |
+-| Existing reference reads | `crates/comms/channels_outbound/src/pg_channels_repo.rs::get_attachment_references` reads `comms_attachments` and `comms_entity_mentions`. Channel rows check active membership and deleted messages; comment rows (messages on documents, initiatives, CRM records, and calls) are authorized per parent in the domain service through `CommentParentAccess`. The generic-source SQL has no viewer/source ACL predicate; the service forwards those results. Do not expose that raw result as an authorized CRM feed. |
++| Existing reference reads | `crates/comms/channels/outbound/src/pg_channels_repo.rs::get_attachment_references` reads `comms_attachments` and `comms_entity_mentions`. Channel rows check active membership and deleted messages; comment rows (messages on documents, initiatives, CRM records, and calls) are authorized per parent in the domain service through `CommentParentAccess`. The generic-source SQL has no viewer/source ACL predicate; the service forwards those results. Do not expose that raw result as an authorized CRM feed. |
+ | CRM mention vocabulary | `packages/lexical-core/utils/mentions.ts`, the editor mention plugin, and `crates/comms/messages/core/src/mentions.rs` already recognize `crm_company` and `crm_contact`. The reference lookup passes unknown type strings through, so a blanket claim that the backend cannot accept CRM targets is inaccurate. |
+ | Document mention recording | In `MentionsMenu/utils/mentionHandlers.ts`, CRM contacts return after inserting a chip without calling `trackMention`; company selection falls through to tracking the target as `document`. These are concrete gaps in this insertion path. The backend document-creation tracker can separately extract canonical CRM types, so audit creation, editing, paste, and removal instead of assuming every path fails identically. |
+ | Soup architecture | `crates/search/item_filters/src/ast.rs` has property filters but no cross-entity incoming-reference/CRM-association selector. Soup fans out to other domain services; its SQL is not the only candidate source. Property-based pruning can skip sources that have references but no matching property rows. |
+diff --git a/docs/guides/add-entity.md b/docs/guides/add-entity.md
+index 2fa340fc3ba..2c93ff70a4c 100644
+--- a/docs/guides/add-entity.md
++++ b/docs/guides/add-entity.md
+@@ -340,11 +340,11 @@ Four vocabularies must agree:
+ 3. `crates/comms/messages/core/src/mentions.rs` `MessageReferenceKind` and the
+    reference authorization in `crates/comms/messages/core/src/service.rs`. Unknown
+    kinds are stored without an access check.
+-4. `crates/comms/channels/src/domain/models.rs` `ReferencedShareItemType` and
++4. `crates/comms/channels/core/src/models.rs` `ReferencedShareItemType` and
+    `reference_sharing.rs`. **`grant_level` defaults any kind to View**, so
+    posting a mention shares the entity with the whole channel unless you decide
+    otherwise (initiatives opt out). Add the kind to the `matches!` list in
+-   `crates/comms/channels_outbound/src/pg_channel_reference_share_permissions.rs`, or it
++   `crates/comms/channels/outbound/src/pg_channel_reference_share_permissions.rs`, or it
+    falls through to legacy share permissions and fails at runtime.
+ 
+ - **Agent prompt:** add the kind to `crates/agents/agent_prompts/src/mentions.rs` and, if it has
+diff --git a/docs/guides/add-notification-kind.md b/docs/guides/add-notification-kind.md
+index 5e3e39cc8fa..28690a6606c 100644
+--- a/docs/guides/add-notification-kind.md
++++ b/docs/guides/add-notification-kind.md
+@@ -14,7 +14,7 @@ If the notification is about an entity type that has never carried notifications
+ 
+ | Building | Copy | Why |
+ | --- | --- | --- |
+-| A kind on an existing entity, sent from a domain service | `ChannelMessageReaction` (`crates/comms/channels_outbound/src/notification_sender.rs`) | Newest end-to-end kind: push, realtime, GraphQL, inbox stacking, settings toggle |
++| A kind on an existing entity, sent from a domain service | `ChannelMessageReaction` (`crates/comms/channels/outbound/src/notification_sender.rs`) | Newest end-to-end kind: push, realtime, GraphQL, inbox stacking, settings toggle |
+ | Kinds planned from domain events, with derived ids | `AgentSession*` (`crates/agents/agent_harness/src/domain/notifications.rs`) | Pure planner function, audience rules, idempotent ids, port + ingress adapter |
+ | A scheduled kind | `CalendarEventReminder` (`crates/calendar/calendar_events/src/outbound/notification_notifier.rs`) | Fired by a poller, collapse key per occurrence |
+ 

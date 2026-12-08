@@ -8,6 +8,7 @@ import {
 } from '@queries/channel/access-requests';
 import type { ChannelAccessRequest } from '@service-storage/generated/schemas/channelAccessRequest';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, createMemo, Match, on, Show, Switch } from 'solid-js';
 import { ChannelUnavailable } from './components/ChannelUnavailable';
 import { RequestToJoinPanel } from './components/RequestToJoinPanel';
@@ -82,9 +83,9 @@ export function ChannelAccessDenied(props: {
         <Show when={authenticated()}>
           <Switch>
             <Match when={state.read().status === 'loading'}>
-              <span role="status" class="mt-6 text-sm text-ink-muted">
-                Loading access request…
-              </span>
+              <Skeleton.Root label="Loading access request" class="mt-6">
+                <Skeleton.Box radius="full" class="h-8 w-40" />
+              </Skeleton.Root>
             </Match>
             <Match when={state.read().status === 'error'}>
               <div

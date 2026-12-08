@@ -1,13 +1,15 @@
-use channels::outbound::pg_channels_repo::PgChannelsRepo;
+use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike as _;
 use serde_json::json;
-use team_agents::domain::activity::{
-    ActivityKind, ActivityLine, ActivityReport, ActivityReports, ActivityStore,
-};
-use team_agents::outbound::pg_activity::PgActivityStore;
+use team_agents_outbound::pg_activity::PgActivityStore;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
+use {
+    team_agents_core::activity::ActivityKind, team_agents_core::activity::ActivityLine,
+    team_agents_core::activity::ActivityReport, team_agents_core::activity::ActivityReports,
+    team_agents_core::activity::ActivityStore,
+};
 
 use super::*;
 

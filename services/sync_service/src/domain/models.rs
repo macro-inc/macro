@@ -17,7 +17,24 @@ pub struct CopyDocumentRequest {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct GetSnapshotRequest {
     pub version_id: Option<VersionIndicator>,
+    /// `state` exports the current state without its history. The response
+    /// then names the exported version in its `x-document-version` header.
+    #[serde(default)]
+    pub mode: Option<SnapshotMode>,
 }
+
+/// What a snapshot holds.
+#[derive(serde::Deserialize, serde::Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum SnapshotMode {
+    /// The current state only, no history: what a reader of the document needs.
+    State,
+}
+
+/// The version (state frontiers, as `/metadata` names it) a state-only
+/// snapshot holds.
+pub const DOCUMENT_VERSION_HEADER: &str = "x-document-version";
 
 #[derive(serde::Deserialize, serde::Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]

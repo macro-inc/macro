@@ -1,4 +1,4 @@
-/** The `/databases` routes of `crates/databases`, mounted by the document storage service. */
+/** The `/databases` routes of `crates/databases/databases`, mounted by the document storage service. */
 import { SERVER_HOSTS } from '@core/constant/servers';
 import type {
   CellValue,
@@ -45,8 +45,11 @@ export type DatabaseSchemaErrorCode =
   | FetchWithTokenErrorCode
   | 'INVALID_SCHEMA';
 
-/** A batch of `/ops` the service refused (400); nothing of it was written. */
-type DatabaseOpsErrorCode = FetchWithTokenErrorCode | 'INVALID_OP';
+/** Transport failures and typed refusals of a batch of `/ops`. */
+type DatabaseOpsErrorCode =
+  | FetchWithTokenErrorCode
+  | 'INVALID_OP'
+  | 'CONTENDED';
 
 /** An `/ops` failure; an `INVALID_OP` names the op, row, column and taken id it refused. */
 export type DatabaseOpsError = ResultError<DatabaseOpsErrorCode> & {
@@ -360,14 +363,17 @@ export function fetchDatabaseOps(
   request: { ops: DatabaseOp[]; baseVersions?: Record<string, number> }
 ): ResultAsync<ApplyOpsResponse, DatabaseOpsError[]> {
   return new ResultAsync(
-    fetchWithToken<ApplyOpsResponse, 'INVALID_OP'>(
+    fetchWithToken<ApplyOpsResponse, 'INVALID_OP' | 'CONTENDED'>(
       `${documentStorageHost}${path}`,
       {
         method: 'POST',
         body: JSON.stringify(request),
         errorResponseHandler: async (response): Promise<DatabaseOpsError> => {
           const { body, message } = await errorBody(response);
-          const code = statusCode(response.status, 'INVALID_OP');
+          const code =
+            response.status === 503
+              ? 'CONTENDED'
+              : statusCode(response.status, 'INVALID_OP');
           return {
             code,
             message,

@@ -1,7 +1,7 @@
 //! Provider-backed recurring subscription and upcoming invoice presentation.
 
 use chrono::{DateTime, Utc};
-use teams::domain::model::SeatPlan;
+use teams_core::model::SeatPlan;
 
 /// How often a subscription bills.
 #[derive(

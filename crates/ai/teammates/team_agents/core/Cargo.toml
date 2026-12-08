@@ -1,0 +1,44 @@
+[package]
+edition = "2024"
+name = "team_agents_core"
+publish = false
+version = "0.1.0"
+
+[features]
+
+[dependencies]
+macro_kms = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_credentials = { workspace = true }
+agent_git_core = {workspace = true }
+agent_mail_events = { workspace = true }
+calendar_events_core = { workspace = true, features = ["schema"] }
+chrono = { workspace = true, features = ["serde"] }
+chrono-tz = { workspace = true }
+entity_access_core = { workspace = true  }
+feature_flags_core = { workspace = true }
+futures = { workspace = true }
+harness_id = { workspace = true }
+hosted_runtimes_core = {workspace = true, features = ["schema"]}
+isocountry = { workspace = true }
+macro_user_id = { workspace = true }
+nom = { workspace = true }
+opentelemetry = { workspace = true, features = ["metrics"] }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_repr = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+tracing = { workspace = true }
+url = { workspace = true }
+utoipa = {workspace = true, features = ["chrono", "uuid"]}
+uuid = { workspace = true, features = ["serde", "v7"] }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+macro_kms = { workspace = true, features = ["fake"] }
+feature_flags_core = { workspace = true, features = ["test-utils"] }
+harness_id = { workspace = true, features = ["test-utils"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }

@@ -17,7 +17,7 @@ use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use tracing::{Instrument, Span, field::Empty};
 
-use team_agents::domain::browser_network::ProxyScheme;
+use team_agents_core::browser_network::ProxyScheme;
 
 use super::recognitions::{ReadAnswer, Recognition, RecognitionAnswer, RecognitionTask};
 use super::solves::{

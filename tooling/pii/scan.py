@@ -68,7 +68,8 @@ EMAIL_RE = re.compile(
     r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"
 )
 PHONE_RE = re.compile(
-    r"(?<!\w)(?:\+\d{1,3}[\s.-]*)?(?:\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}|\+\d{8,15})(?!\w)"
+    r"(?<!\w)(?:(?:(?:(?:\+|00|011)[\s.-]*\d{1,3}|1)[\s.-]*(?:\(0\)[\s.-]*)?)?"
+    r"\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}|\+\d{8,15})(?!\w)"
 )
 ADDRESS_RE = re.compile(
     r"\b\d{1,5}[A-Za-z]?\s+(?:[A-Z][A-Za-z0-9.'-]+\s+){0,3}"
@@ -138,6 +139,18 @@ def is_safe_email(value: str) -> bool:
     return tld in SAFE_TLDS or domain.endswith(".example.com")
 
 
+def is_safe_phone(value: str) -> bool:
+    # NANP reserves only 555-0100 through 555-0199 for fictional use.
+    digits = re.sub(r"\D", "", value)
+    if value.startswith("011"):
+        return False
+    if value.startswith("00"):
+        digits = digits[2:]
+    if value.startswith(("+", "00")) and not digits.startswith("1"):
+        return False
+    return re.fullmatch(r"1?[2-9]\d{2}55501\d{2}", digits) is not None
+
+
 def is_excepted(path: str, value: str, exceptions: Exceptions) -> bool:
     lowered = value.lower()
     if lowered in exceptions.values:
@@ -171,7 +184,9 @@ def scan_line(path: str, line_no: int, line: str, exceptions: Exceptions) -> lis
         if not is_safe_email(value):
             add("email", value)
     for match in PHONE_RE.finditer(line):
-        add("phone", re.sub(r"\s+", " ", match.group(0)).strip())
+        value = re.sub(r"\s+", " ", match.group(0)).strip()
+        if not is_safe_phone(value):
+            add("phone", value)
     for match in ADDRESS_RE.finditer(line):
         add("address", match.group(0))
     for kind, pattern in SECRET_PATTERNS:
@@ -269,7 +284,9 @@ def merge_base() -> str:
 
 def changed_diff() -> str:
     base = os.environ.get("CHECK_BASE") or merge_base() or "HEAD"
-    args = ["diff", "-U0", "--diff-filter=AMR", "--no-color", base]
+    # A large refactor moves thousands of files; past git's default rename
+    # limit every moved file counts as added, and its existing fixtures with it.
+    args = ["-c", "diff.renameLimit=50000", "diff", "-U0", "--diff-filter=AMR", "--no-color", base]
     result = git(*args)
     result.check_returncode()
     return result.stdout

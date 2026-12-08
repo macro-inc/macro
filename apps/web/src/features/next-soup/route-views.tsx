@@ -16,6 +16,7 @@ import { Show } from 'solid-js';
 import type { SetPredicatesInput } from './filters/filter-store/predicates-store';
 import type { Query } from './filters/filter-store/types';
 import { getViewPreset } from './sidebar/soup-filter-presets';
+import { SoupListSkeleton } from './soup-view/soup-list-skeleton';
 import { SoupView } from './soup-view/soup-view';
 import { foldersTour } from './tour';
 import { useRecentViewFlag } from './use-recent-view-flag';
@@ -42,7 +43,14 @@ export const RecentRouteView = withAuth(() => {
     <Show
       when={enabled()}
       fallback={
-        <Show when={posthog.flagsLoaded()}>
+        <Show
+          when={posthog.flagsLoaded()}
+          fallback={
+            <div class="flex size-full min-h-0 flex-col pt-12">
+              <SoupListSkeleton label="Loading Recent" />
+            </div>
+          }
+        >
           <RedirectSplit to={{ type: 'component', id: 'home' }} />
         </Show>
       }

@@ -66,8 +66,7 @@ fn suites_run_over_the_changes_since_the_last_pass() {
         "should_run",
         "i18n_changed",
         "database_grid_changed",
-        "calendar_details_changed",
-        "agent_screen_changed",
+        "pptx_changed",
     ] {
         let expected = format!(
             "{output}: ${{{{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.{output} == 'true') && 'true' || 'false' }}}}"
@@ -130,9 +129,21 @@ fn browser_job(yaml: &str) -> &str {
         .find("name: Browser Tests\n")
         .expect("Browser Tests job");
     let end = yaml[start..]
-        .find("\n  ios-native-check:\n")
+        .find("\n  pptx-browser:\n")
         .map_or(yaml.len(), |offset| start + offset);
     &yaml[start..end]
+}
+
+/// The browser job's step named `name`.
+fn browser_step(yaml: &str, name: &str) -> serde_yaml::Value {
+    let workflow: serde_yaml::Value = serde_yaml::from_str(yaml).expect("workflow parses");
+    workflow["jobs"]["browser"]["steps"]
+        .as_sequence()
+        .expect("browser steps")
+        .iter()
+        .find(|step| step["name"] == name)
+        .unwrap_or_else(|| panic!("no step {name}"))
+        .clone()
 }
 
 fn functional_job(yaml: &str) -> &str {
@@ -193,7 +204,6 @@ fn browser_suites_build_the_wasm_they_load_first() {
         "just test-signup-browser",
         "just test-i18n-browser",
         "just test-database-browser",
-        "just test-calendar-details-browser",
     ] {
         let at = browser
             .find(suite)
@@ -206,78 +216,27 @@ fn browser_suites_build_the_wasm_they_load_first() {
     );
 }
 
-/// The event details fixture replaces the calendar query modules with preview
-/// adapters, so a change to those modules runs the suite that would show a
-/// blank page when an adapter export goes missing.
+/// Each browser suite after the first runs once the shared setup succeeded,
+/// even when an earlier suite failed, so one failure doesn't hide the others.
 #[test]
-fn calendar_details_browser_tests_run_when_the_replaced_queries_change() {
+fn a_failing_browser_suite_does_not_skip_the_rest() {
     let yaml = web_app_tests().to_string().expect("workflow yaml");
-    let filters = yaml
-        .split("filters: |")
-        .nth(1)
-        .and_then(|rest| rest.split("id: filter").next())
-        .expect("path-check filters");
-    let calendar = filters
-        .split("calendar_details_changed:")
-        .nth(1)
-        .expect("calendar_details_changed filter");
-    for path in [
-        "apps/web/src/features/calendar-view/**",
-        "apps/web/src/lib/queries/calendar/**",
-    ] {
-        assert!(calendar.contains(path), "{path} runs the suite: {calendar}");
-    }
-    let step = browser_job(&yaml)
-        .split("- name: Calendar Event Details Browser Tests")
-        .nth(1)
-        .and_then(|rest| rest.split("- name:").next())
-        .expect("calendar details browser step");
-    assert!(
-        step.contains("needs.path-check.outputs.calendar_details_changed == 'true'")
-            && step.contains("just test-calendar-details-browser"),
-        "the step runs the suite when calendar details change: {step}"
+    assert_eq!(
+        browser_step(&yaml, "Build agent-fold WASM for tests")["id"],
+        "browser_setup"
     );
-}
-
-/// The agent screen suite renders the viewer and the agent DM's top bar over
-/// stubs of the channel and team queries, so it runs when any of them change.
-#[test]
-fn agent_screen_browser_tests_run_when_the_viewer_or_dm_header_change() {
-    let yaml = web_app_tests().to_string().expect("workflow yaml");
-    let filters = yaml
-        .split("filters: |")
-        .nth(1)
-        .and_then(|rest| rest.split("id: filter").next())
-        .expect("path-check filters");
-    let screen = filters
-        .split("agent_screen_changed:")
-        .nth(1)
-        .expect("agent_screen_changed filter");
-    for path in [
-        "apps/web/src/features/agent-screen/**",
-        "apps/web/src/features/channel/Channel/ChannelDetail.tsx",
-        "apps/web/src/features/settings/views/team-agent-dm-status.tsx",
-        "apps/web/src/components/app/split-layout/**",
-        "apps/web/src/components/ui/components/Dialog.tsx",
-        "apps/web/src/lib/core/component/LexicalMarkdown/component/core/LinkWithPreview.tsx",
-        "apps/web/src/lib/core/component/LexicalMarkdown/component/core/app-link-opener.ts",
-        "apps/web/src/lib/core/signal/unfurl.ts",
-        "apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx",
-        "apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx",
-        "apps/web/src/lib/core/util/macroAppUrl.ts",
+    assert!(browser_step(&yaml, "Sign-up Browser Tests")["if"].is_null());
+    for name in [
+        "Interface Language Browser Tests",
+        "Database Grid Browser Tests",
     ] {
-        assert!(screen.contains(path), "{path} runs the suite: {screen}");
+        let step = browser_step(&yaml, name);
+        let condition = step["if"].as_str().expect("condition");
+        assert!(
+            condition.starts_with("!cancelled() && steps.browser_setup.outcome == 'success' && "),
+            "{name}: {condition}"
+        );
     }
-    let step = browser_job(&yaml)
-        .split("- name: Agent Screen Browser Tests")
-        .nth(1)
-        .and_then(|rest| rest.split("- name:").next())
-        .expect("agent screen browser step");
-    assert!(
-        step.contains("needs.path-check.outputs.agent_screen_changed == 'true'")
-            && step.contains("just test-agent-screen-browser"),
-        "the step runs the suite when the agent screen changes: {step}"
-    );
 }
 
 #[test]
@@ -295,5 +254,90 @@ fn test_job_keeps_vitest_module_cache_on_the_cache_volume() {
             vars::VITEST_MODULE_CACHE_VOLUME_DIR
         )),
         "vitest writes its module cache to the mounted path: {test_job}"
+    );
+}
+
+/// The presentation suite builds the engine wasm and the sync Worker through
+/// the volume's package cache, then runs, only when its inputs changed.
+#[test]
+fn pptx_browser_tests_build_their_packages_and_run_when_their_inputs_change() {
+    let yaml = web_app_tests().to_string().expect("workflow yaml");
+    let filters = yaml
+        .split("filters: |")
+        .nth(1)
+        .and_then(|rest| rest.split("id: filter").next())
+        .expect("path-check filters");
+    let pptx = filters
+        .split("pptx_changed:")
+        .nth(1)
+        .and_then(|rest| rest.split("suite_changed:").next())
+        .expect("pptx_changed filter");
+    for path in [
+        "apps/web/tests/engines/pptx/**",
+        "apps/web/src/features/block-pptx/**",
+        "apps/web/src/lib/core/pptx-engine/**",
+        "crates/engines/pptx/pptx_engine/**",
+        "crates/engines/pptx/pptx_engine_wasm/**",
+        "crates/engines/font_db/**",
+        "services/sync_service/**",
+        "packages/collaboration/**",
+    ] {
+        assert!(pptx.contains(path), "{path} runs the suite: {pptx}");
+    }
+    // A change to the wasm wrapper alone (the suite builds the engine through
+    // it) or to the shared font crate must select the suite.
+    for changed in [
+        "crates/engines/pptx/pptx_engine_wasm/src/lib.rs",
+        "crates/engines/font_db/src/woff.rs",
+    ] {
+        let selected = pptx.lines().any(|line| {
+            line.trim()
+                .trim_start_matches("- ")
+                .trim_matches('\'')
+                .strip_suffix("**")
+                .is_some_and(|prefix| changed.starts_with(prefix))
+        });
+        assert!(
+            selected,
+            "{changed} must run the presentation suite: {pptx}"
+        );
+    }
+    let job = &yaml[yaml.find("\n  pptx-browser:\n").expect("pptx-browser job")..];
+    assert!(
+        job.contains("if: needs.path-check.outputs.pptx_changed == 'true'"),
+        "{job}"
+    );
+    assert!(
+        job.contains(&format!(
+            "cache-tag={}",
+            vars::on_main_or(vars::MAIN_TESTS_WEB_CACHE_TAG, vars::WEB_CI_CACHE_TAG)
+        )),
+        "{job}"
+    );
+    assert!(
+        job.contains(&format!("WASM_PKG_CACHE_DIR: {}", vars::WASM_PKG_CACHE_DIR)),
+        "unchanged packages are reused: {job}"
+    );
+    assert!(job.contains("playwright: 'true'"), "{job}");
+    let build = job
+        .find("just build-pptx-engine-wasm build-sync-worker")
+        .expect("package build");
+    let suite = job.find("just test-pptx-browser").expect("suite");
+    assert!(build < suite, "{job}");
+    let decks = job
+        .find("git lfs pull --include 'crates/engines/pptx/pptx_engine/tests/corpus/wild/*'")
+        .expect("the real-world decks are fetched from LFS");
+    assert!(decks < suite, "{job}");
+    let deps = job
+        .find("bunx playwright install-deps chromium")
+        .expect("Chromium's system libraries are installed");
+    assert!(deps < suite, "{job}");
+    let results = job
+        .find("name: pptx-browser-test-results")
+        .expect("failed tests' traces are kept");
+    assert!(suite < results, "{job}");
+    assert!(
+        job.contains("path: apps/web/tests/engines/pptx/test-results"),
+        "{job}"
     );
 }

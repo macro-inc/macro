@@ -9,6 +9,7 @@ import { useBlockId } from '@core/block';
 import { useCanEdit } from '@core/signal/permissions';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import { useProjectDataQuery } from '@queries/storage/project-data';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Suspense } from 'solid-js';
 
 export function ProjectSidePanelSections() {
@@ -19,7 +20,9 @@ export function ProjectSidePanelSections() {
   return (
     <>
       <SidePanel.Footer>
-        <Suspense fallback={<SidePanel.Loading />}>
+        <Suspense
+          fallback={<Skeleton.Section label="Loading details" count={2} />}
+        >
           <ProjectMetadata projectId={projectId} />
         </Suspense>
       </SidePanel.Footer>

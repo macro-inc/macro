@@ -551,6 +551,7 @@ function CalendarSearchControl(props: {
         onClick: () =>
           fireAndForget(
             openEventComposer({
+              useConferencePreference: true,
               initialValues: {
                 ...defaultComposerValues(new Date(), true),
                 title: query(),

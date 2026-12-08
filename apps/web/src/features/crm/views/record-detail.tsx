@@ -1,6 +1,6 @@
 import { ViewBreadcrumbs } from '@app/components/view-shell';
 import { SidePanel } from '@components/app/side-panel';
-import { EntityIcon } from '@core/component/EntityIcon';
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import {
   createParamsState,
   ParamsProvider,
@@ -23,13 +23,10 @@ import {
   Suspense,
   untrack,
 } from 'solid-js';
-import { CrmListSkeleton } from '../components/list-state';
+import { CrmRecordSkeleton } from '../components/record-skeleton';
 import { RecordTabs } from '../components/record-tabs';
 import { useCrmContext } from '../context/crm-context';
-import type {
-  CrmCommentTarget,
-  CrmRecordOpenOptions,
-} from '../context/workspace-context';
+import type { CrmCommentTarget } from '../context/workspace-context';
 import {
   COMPANY_SECTIONS,
   CONTACT_SECTIONS,
@@ -79,10 +76,7 @@ type CrmRecordDetailProps = {
   section: CrmRecordSection | undefined;
   commentTarget?: CrmCommentTarget;
   viewName: string;
-  onOpen: (
-    records: readonly CrmRecordRef[],
-    options?: CrmRecordOpenOptions
-  ) => void;
+  onOpen: (records: readonly CrmRecordRef[]) => void;
   onSectionChange: (section: CrmRecordSection) => void;
   onClose: () => void;
   /** Shows the company or contact the shown one was merged into, in its place. */
@@ -110,16 +104,16 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
       current().type === 'contact' ? contactSection() : companySection(),
     onChange: (section) => props.onSectionChange(section),
   });
-  const returnTo = (index: number, options?: CrmRecordOpenOptions) => {
+  const returnTo = (index: number) => {
     if (index === trail().length - 1) return;
-    props.onOpen(trail().slice(0, index + 1), options);
+    props.onOpen(trail().slice(0, index + 1));
   };
-  const open = (record: CrmRecordRef, options?: CrmRecordOpenOptions) => {
+  const open = (record: CrmRecordRef) => {
     const index = trail().findIndex(
       (entry) => recordKey(entry) === recordKey(record)
     );
-    if (index !== -1) return returnTo(index, options);
-    props.onOpen([...trail(), record], options);
+    if (index !== -1) return returnTo(index);
+    props.onOpen([...trail(), record]);
   };
   const back = () =>
     trail().length > 1 ? returnTo(trail().length - 2) : props.onClose();
@@ -174,7 +168,8 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                     onClick={item.onSelect}
                     class="gap-1.5"
                   >
-                    <EntityIcon
+                    <CrmRecordIcon
+                      recordId={record.id}
                       targetType={
                         record.type === 'company' ? 'crm_company' : 'contact'
                       }
@@ -267,10 +262,7 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                         props.onMerged?.({ type: 'contact', id })
                       }
                       onOpenCompany={(companyId) => {
-                        open(
-                          { type: 'company', id: companyId, name: '' },
-                          { followLink: true }
-                        );
+                        open({ type: 'company', id: companyId, name: '' });
                         return true;
                       }}
                     />
@@ -333,7 +325,9 @@ function RecordContent(props: {
         fallback={error(() => fireAndForget(query.refetch(), 'crm'))}
       >
         <Suspense
-          fallback={<CrmListSkeleton label={`Loading ${props.record.type}`} />}
+          fallback={
+            <CrmRecordSkeleton label={`Loading ${props.record.type}`} />
+          }
         >
           <ParamsProvider state={params}>{props.children}</ParamsProvider>
         </Suspense>

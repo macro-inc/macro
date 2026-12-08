@@ -13,7 +13,7 @@ source: written
 
 # fix(scope): summary, as the PR title
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#0](https://github.com/macro-inc/macro/pull/0).
 
 ## Symptom
 

@@ -26,6 +26,13 @@ mod test;
 /// withholds repository secrets from fork PRs, but this runner-minted token is
 /// not a `secrets.*` value, so enforce the equivalent trust boundary here.
 pub(crate) fn trusted_namespace_sccache_context() -> Expr<Bool> {
+    same_repository_context()
+}
+
+/// Not a fork pull request: a push, a dispatch, or a pull request from a
+/// branch of this repository. Gates jobs that need repository secrets or
+/// credentials minted on the runner.
+pub(crate) fn same_repository_context() -> Expr<Bool> {
     let not_a_pull_request = github()
         .event_name()
         .ne("pull_request")
@@ -537,7 +544,7 @@ pub fn setup_reqs_web(name: &str, playwright: bool) -> Step<Use> {
         .step()
 }
 
-/// Build the code-mode assets (`crates/code_mode_assets`) in Nix, or restore them
+/// Build the code-mode assets (`crates/ai/code_mode/code_mode_assets`) in Nix, or restore them
 /// from Namespace's remote cache, and point later cargo steps at them, so Rust jobs
 /// need no bun install. Any job that compiles that crate or a dependent (DSS, the
 /// agent harness) needs this. Goes after [`configure_namespace_sccache`], whose

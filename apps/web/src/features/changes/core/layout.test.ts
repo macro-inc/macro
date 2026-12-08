@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { createRoot } from 'solid-js';
+import { describe, expect, it, vi } from 'vitest';
+import { createPaneViewState } from '../pane-view-state';
 import {
   clampChangesShare,
   DEFAULT_CHANGES_SHARE,
@@ -8,6 +10,15 @@ import {
   toggleChanges,
   toggleSpotlight,
 } from './layout';
+
+const history = vi.hoisted(() => ({ owned: true, setSearch: vi.fn() }));
+vi.mock('@app/lib/split-router', () => ({
+  useOwnsSearchNamespace: () => () => history.owned,
+  createSearchParams: () => [
+    { pane: 'closed', style: 'unified' },
+    history.setSearch,
+  ],
+}));
 
 describe('layout moves', () => {
   it('toggles the pane from the session header', () => {
@@ -41,5 +52,37 @@ describe('clampChangesShare', () => {
     expect(clampChangesShare(90)).toBe(74);
     expect(clampChangesShare(50)).toBe(50);
     expect(clampChangesShare(Number.NaN)).toBe(DEFAULT_CHANGES_SHARE);
+  });
+});
+
+describe('host-owned Changes history', () => {
+  it.each([undefined, 'replace'] as const)(
+    'preserves the %s layout-history policy',
+    (policy) => {
+      history.setSearch.mockClear();
+      const view = createPaneViewState(policy);
+      view.setLayout('split');
+      view.setLayout('closed');
+      view.setDiffStyle('split');
+      expect(history.setSearch.mock.calls).toEqual([
+        [{ pane: 'split' }, { history: policy ?? 'push' }],
+        [{ pane: 'closed' }, { history: policy ?? 'push' }],
+        [{ style: 'split' }, { history: 'replace' }],
+      ]);
+    }
+  );
+  it('keeps preview-local tabs out of route history', () => {
+    history.owned = false;
+    history.setSearch.mockClear();
+    createRoot((dispose) => {
+      const view = createPaneViewState('replace');
+      view.setLayout('split');
+      expect(view.layout()).toBe('split');
+      view.setLayout('closed');
+      expect(view.layout()).toBe('closed');
+      expect(history.setSearch).not.toHaveBeenCalled();
+      dispose();
+    });
+    history.owned = true;
   });
 });

@@ -6,6 +6,7 @@ import { fetchCurrentDocumentLocation } from '@queries/storage/document-location
 import { seedDocumentMetadata } from '@queries/storage/document-metadata';
 import { fetchFileDocumentOpenContext } from '@queries/storage/documentLoad/sync-document-context';
 import { err, ok } from 'neverthrow';
+import { DocxSkeleton } from './components/DocxSkeleton';
 
 /**
  * The collaborative DOCX editor. It owns the `write` block name, which is the
@@ -19,6 +20,7 @@ export const definition = defineBlock({
     docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   },
   component: lazy(() => import('./DocxBlock')),
+  loading: DocxSkeleton,
   liveTrackingEnabled: true,
   syncServiceEnabled: true,
   editPermissionEnabled: true,

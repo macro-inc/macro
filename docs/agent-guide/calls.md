@@ -267,8 +267,8 @@ contain only the call ID and tab kind, never transcript or message contents.
 
 Adding Granola in **Settings → Integrations** (Granola Business or Enterprise
 API key) is the only setup; there are no sync controls. Sync needs a
-connection that provides Granola's API; one that does not (Macro Connect holds
-Granola as tools only) reads **Connected · Meetings don't sync**.
+connection that provides Granola's API; one that does not (tools only) reads
+**Connected · Meetings don't sync**.
 Within about 30 seconds the backend registers a Granola webhook at the widest
 scope the key allows, and removing or disabling the connection stops sync. Notes
 whose first summary is generated, edited, or shared after that are imported as
@@ -946,7 +946,7 @@ recorded stretch (the first stop stores the stretch from the call's start as
 part 0 in `call_recording_parts`), so anything after is refused: a recorder
 attached later is stopped, and transcript segments said outside a recorded
 stretch are dropped. It answers once the stop is stored and everyone was told
-(`RecordingChange::stop` in `crates/call/src/domain/service/recording.rs`),
+(`RecordingChange::stop` in `crates/comms/call/core/src/service/recording.rs`),
 while its egress stops and the transcription agent's LiveKit dispatch is
 cancelled and the agent disconnected alongside, on a task of its own. Those
 media steps retry 5 times over about 8 s; a recorder still running after that
@@ -1045,20 +1045,8 @@ part that plays (**Download part 2**, saved as "<call> Part 2");
 `GET /call/record/{id}/recording?part=N` reads any part. A part 0 whose own
 row has no file yet plays the call's own recording.
 
-The backend-free regressions are the full call host:
-`CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`
-(`?recording=owner` for the owner, otherwise a participant; `stopped=true`
-joins a stopped call; `recordingLatency=<ms>` is how long the server takes to
-answer a stop or resume (300 ms by default; 2000 shows the pending chip);
-`recordingStop=fail`, `recordingResume=fail`,
-`recordingResume=rollback` (announces the resume and the stop that undoes it,
-then fails), `recordingResume=late-fail` (answers the resume, then a moment
-later announces the rollback, as when the recorder won't start);
-`leaveLatency=<ms>` is how long Disconnect takes to leave; the
-`fixture-recording-stopped` and `fixture-recording-resumed` window events are
-the owner acting elsewhere; `STOP_RECORDING_SCREENSHOT_DIR` and
-`RESUME_RECORDING_SCREENSHOT_DIR` save screenshots). A real stop or resume
-needs a local stack with Doppler (real LiveKit) and a recording bucket.
+Verify a stop or resume on a local stack with Doppler (real LiveKit) and a
+recording bucket.
 
 ### Programs in calls
 

@@ -2,6 +2,7 @@
 //! reached through ([`AgentService`], [`AgentView`], [`BundleDownload`]),
 //! and what its files say.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -84,7 +85,85 @@ pub(crate) trait AgentView: Send + Sync + 'static {
 
     /// Take the agent's land lock, or `None` while a land or commit holds it.
     fn lock_land(&self) -> impl Future<Output = Option<Self::LandLock>> + Send;
+
+    /// Which bundles under `bundles` the agent's processes `pids` run from,
+    /// read as the agent (its own processes' `/proc` entries need no
+    /// capability), or `None` if the scan failed.
+    fn scan_processes(
+        &self,
+        bundles: &Path,
+        pids: &[u32],
+    ) -> impl Future<Output = Option<ProcessScan>> + Send;
 }
+
+/// What a scan of the agent's processes saw.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct ProcessScan {
+    /// The bundles a process's executable, working directory or a file it
+    /// maps is in.
+    pub bundles: HashSet<Commit>,
+    /// Processes it saw but couldn't read (a non-dumpable one refuses).
+    pub unreadable: Vec<u32>,
+    /// Processes it didn't see: exited, or hidden from the agent.
+    pub missing: Vec<u32>,
+}
+
+impl ProcessScan {
+    /// The scan's output: one `used <bundle>`, `unreadable <pid>` or
+    /// `missing <pid>` per line. Anything else fails it. A used name that
+    /// isn't a bundle version is no bundle.
+    pub fn parse(output: &[u8]) -> Option<Self> {
+        let mut scan = Self::default();
+        for line in std::str::from_utf8(output).ok()?.lines() {
+            match line.split_once(' ')? {
+                ("used", name) => scan.bundles.extend(Commit::parse(name)),
+                ("unreadable", pid) => scan.unreadable.push(pid.parse().ok()?),
+                ("missing", pid) => scan.missing.push(pid.parse().ok()?),
+                _ => return None,
+            }
+        }
+        Some(scan)
+    }
+}
+
+/// The scan [`AgentView::scan_processes`] runs as the agent, in bash:
+/// `<proc> <bundles> <pid>...`. Each process's paths are as it sees them,
+/// and the agent binds the bundles at their own path, so they are compared
+/// as strings: the scan's own unit doesn't bind the bundles.
+pub(crate) const PROCESS_SCAN: &str = r#"proc=$1 bundles=$2
+shift 2
+declare -A used=()
+note() {
+  case $1 in
+    "$bundles"/?*)
+      local rest=${1#"$bundles"/}
+      [ -n "${rest%%/*}" ] && used[${rest%%/*}]=1
+      ;;
+  esac
+}
+for pid in "$@"; do
+  process=$proc/$pid
+  if exe=$(readlink -- "$process/exe") && cwd=$(readlink -- "$process/cwd") && maps=$(cat -- "$process/maps"); then
+    note "$exe"
+    note "$cwd"
+    while IFS= read -r line; do
+      case $line in
+        */*)
+          path=/${line#*/}
+          note "${path% (deleted)}"
+          ;;
+      esac
+    done <<<"$maps"
+  elif [ -e "$process" ]; then
+    echo "unreadable $pid"
+  else
+    echo "missing $pid"
+  fi
+done
+for name in "${!used[@]}"; do
+  echo "used $name"
+done
+"#;
 
 /// Where a bundle downloads from.
 pub(crate) trait BundleDownload: Send + Sync + 'static {

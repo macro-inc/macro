@@ -924,9 +924,8 @@ function openWhilePeopleLoad(options: {
   };
 }
 const placeholderRows = (label: string) =>
-  (screen
-    .queryByRole('status', { name: label })
-    ?.querySelectorAll('.skeleton-shimmer').length ?? 0) / 2;
+  (screen.queryByRole('status', { name: label })?.querySelectorAll('.skeleton')
+    .length ?? 0) / 2;
 const contactRows = () => screen.queryAllByText(/^Acme contact \d$/).length;
 
 it.each([

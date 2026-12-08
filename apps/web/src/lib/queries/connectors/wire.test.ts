@@ -1,7 +1,7 @@
 // The web's connector types are generated from the server's OpenAPI document,
 // which utoipa derives from the Rust types; serde decides what the server
 // actually sends. These tests pin the two together: the JSON below is what
-// `crates/connectors/src/inbound/dto/test.rs` asserts the Rust types
+// `crates/integrations/connectors/inbound/src/dto/test.rs` asserts the Rust types
 // serialize to. Each literal must satisfy the generated type (checked by the
 // type checker), and each schema in openapi.json must name exactly its keys.
 import type {
@@ -21,6 +21,7 @@ const APP_CONNECTOR = {
   mcp: true,
   api: true,
   importAvailable: true,
+  needsMoreAccess: true,
 } as const satisfies Connector;
 
 const SERVER_TARGET = {

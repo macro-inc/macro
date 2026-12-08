@@ -4,8 +4,11 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use axum_extra::extract::Cached;
-use email::{domain::ports::EmailService, inbound::axum::axum_impls::EmailLinkExtractor};
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use {email_core::ports::EmailService, email_inbound::axum::axum_impls::EmailLinkExtractor};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 pub(in crate::api) async fn attach_link_context<U, Auth>(
     Cached(EmailLinkExtractor(link, _)): Cached<EmailLinkExtractor<U, Auth>>,
@@ -18,9 +21,9 @@ where
     MacroAuthorizationState<Auth>: axum::extract::FromRef<crate::api::ApiContext>,
 {
     let provider = match link.provider.as_str() {
-        "GMAIL" => models_email::email::service::link::UserProvider::Gmail,
-        "OUTLOOK" => models_email::email::service::link::UserProvider::Outlook,
-        "IMAP" => models_email::email::service::link::UserProvider::Imap,
+        "GMAIL" => email_types::email::service::link::UserProvider::Gmail,
+        "OUTLOOK" => email_types::email::service::link::UserProvider::Outlook,
+        "IMAP" => email_types::email::service::link::UserProvider::Imap,
         other => {
             tracing::error!(provider = other, "unknown provider in link");
             return Err((
@@ -31,7 +34,7 @@ where
         }
     };
     req.extensions_mut()
-        .insert(models_email::email::service::link::Link {
+        .insert(email_types::email::service::link::Link {
             id: link.id,
             macro_id: link.macro_id.clone(),
             fusionauth_user_id: link.fusionauth_user_id.clone(),

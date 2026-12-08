@@ -7,8 +7,8 @@
 #[cfg(test)]
 mod test;
 
-use connectors::ConnectorKey;
-use connectors::inbound::ConnectorChange;
+use connectors_core::models::ConnectorKey;
+use connectors_inbound::ConnectorChange;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Serialize;
 use sqlx::PgPool;
@@ -108,7 +108,7 @@ impl IntegrationAnalytics {
     }
 
     /// A connectors hook recording `change` for each connection it reports.
-    pub fn hook(&self, change: IntegrationChange) -> connectors::inbound::ConnectorHook {
+    pub fn hook(&self, change: IntegrationChange) -> connectors_inbound::ConnectorHook {
         let analytics = self.clone();
         std::sync::Arc::new(move |connection: ConnectorChange| {
             analytics.record(

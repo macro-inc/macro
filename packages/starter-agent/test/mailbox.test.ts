@@ -234,12 +234,15 @@ test(
         again: { status: 'sent', id: 'sent-1', threadId: 't-new' },
       },
     });
-    // Only the agent's own mailbox was reached, and both sends carried one
-    // key, which the server sends once.
+    // Only the agent's own mailbox was reached: each send first reads who
+    // mailed it (the recipient did, so it needs no approval), and both sends
+    // carried one key, which the server sends once.
     expect(seen).toEqual([
       { method: 'GET', path: '/email/email/agent-mailbox' },
       { method: 'GET', path: '/email/email/agent-mailbox/messages' },
+      { method: 'GET', path: '/email/email/agent-mailbox/messages' },
       { method: 'POST', path: '/email/email/agent-mailbox/messages' },
+      { method: 'GET', path: '/email/email/agent-mailbox/messages' },
       { method: 'POST', path: '/email/email/agent-mailbox/messages' },
     ]);
     const [first, second] = sendBodies;

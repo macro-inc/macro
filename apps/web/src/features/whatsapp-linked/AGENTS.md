@@ -18,7 +18,7 @@ external chats. One linked account at a time.
 
 - Not here: the chat timeline and sending (`features/external-chat`), the
   External shell (`features/external-view`), queries
-  (`lib/queries/whatsapp-linked`), and the backend (`crates/whatsapp_linked`).
+  (`lib/queries/whatsapp-linked`), and the backend (`crates/comms/whatsapp/whatsapp_linked`).
 
 ## Gotchas
 
@@ -28,7 +28,7 @@ external chats. One linked account at a time.
   pairing material.
 - `core/pairing.ts` matches pairing states exhaustively and `core/add.ts`
   words every `LinkedError` code, with no catch-all. Wire types are generated
-  from `crates/whatsapp_linked`, never hand-typed.
+  from `crates/comms/whatsapp/whatsapp_linked`, never hand-typed.
 - Keep the server's chat order and its `canAdd`/`cannotAddReason` flags.
   Adding grants access only to the owner; later sharing uses ShareModal, and
   viewing never requires WhatsApp membership.

@@ -3,13 +3,13 @@ import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-s
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
 import { hasValue, isDateProperty } from '@property/utils/typeGuards';
 import { Button } from '@ui/components/Button';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createSignal,
@@ -65,6 +65,7 @@ export function TaskBoardView(props: {
     setState,
     calendar,
     filterByAssignee,
+    filterByProject,
   } = useTasksView();
   const grouping = () => toTaskBoardGrouping(state.groupBy);
   const scope = () =>
@@ -176,14 +177,16 @@ export function TaskBoardView(props: {
               <TaskBoardProperty
                 property={property()}
                 taskId={task().id}
+                blocked={id === SYSTEM_PROPERTY_IDS.STATUS && task().isBlocked}
                 canEdit={
                   !readOnly() && props.data.canEditProperty(task().id, id)
                 }
                 iconOnly={iconOnly}
-                onFilterByUser={
-                  id === SYSTEM_PROPERTY_IDS.ASSIGNEES
-                    ? filterByAssignee
-                    : undefined
+                onFilterByEntity={
+                  {
+                    [SYSTEM_PROPERTY_IDS.ASSIGNEES]: filterByAssignee,
+                    [SYSTEM_PROPERTY_IDS.PROJECT]: filterByProject,
+                  }[id]
                 }
                 dueDateUrgency={
                   id === SYSTEM_PROPERTY_IDS.DUE_DATE
@@ -225,9 +228,6 @@ export function TaskBoardView(props: {
   ) => (
     <>
       <TaskBoard.CardHeader>
-        <div data-kanban-no-drag class="flex shrink-0 items-center">
-          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.STATUS, true)}
-        </div>
         <button
           type="button"
           class="min-w-0 break-words text-left text-sm font-medium leading-6 text-ink hover:underline"
@@ -242,11 +242,11 @@ export function TaskBoardView(props: {
           {task().name || 'Untitled task'}
         </button>
         <TaskTimerCount taskId={task().id} />
-        <div data-kanban-no-drag class="flex shrink-0 items-center">
-          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.ASSIGNEES, true)}
-        </div>
       </TaskBoard.CardHeader>
       <TaskBoard.CardFields>
+        <div data-kanban-no-drag class="flex shrink-0 items-center">
+          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.STATUS, true)}
+        </div>
         <div data-kanban-no-drag class="contents">
           <For each={cardPropertyIds()}>
             {(id) => {
@@ -257,6 +257,9 @@ export function TaskBoardView(props: {
             }}
           </For>
         </div>
+        <div data-kanban-no-drag class="ms-auto flex shrink-0 items-center">
+          {renderProperty(task, readOnly, SYSTEM_PROPERTY_IDS.ASSIGNEES, true)}
+        </div>
       </TaskBoard.CardFields>
     </>
   );
@@ -264,9 +267,7 @@ export function TaskBoardView(props: {
   return (
     <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <Show when={loading()}>
-        <p role="status" class="p-4 text-sm text-ink-muted">
-          Loading tasks…
-        </p>
+        <Skeleton.Board label="Loading tasks" class="min-h-0 flex-1" />
       </Show>
       <Show when={source.error() || readError()}>
         <div
@@ -438,7 +439,11 @@ function TaskBoardColumnContinuation(props: {
     >
       <Show
         when={props.failed}
-        fallback={<SpinnerIcon class="size-4 animate-spin" />}
+        fallback={
+          <Skeleton.Root label="Loading more tasks" class="w-full">
+            <Skeleton.Box radius="lg" class="h-20 w-full" />
+          </Skeleton.Root>
+        }
       >
         <span>Couldn’t load more tasks.</span>
         <Button size="sm" variant="secondary" onClick={() => props.onLoad()}>
@@ -475,7 +480,7 @@ function TaskBoardColumnHeader(props: {
         class="flex size-5 shrink-0 items-center justify-center"
         aria-hidden="true"
       >
-        <Suspense>
+        <Suspense fallback={null}>
           <TaskBoardColumnIcon
             propertyDefinitionId={taskBoardPropertyId(props.grouping)}
             id={props.column.id}

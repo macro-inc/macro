@@ -23,6 +23,7 @@ import {
 import { Dynamic } from 'solid-js/web';
 import { SettingsSearchResults } from './components/settings-search-results';
 import { SettingsSearchTarget } from './components/settings-search-target';
+import { SettingsPageSkeleton } from './components/settings-skeletons';
 import {
   type SettingsSearchResult,
   searchSettings,
@@ -43,6 +44,12 @@ type MobileSettingsSheetProps = {
   agentNotifications?: boolean;
   /** Whether search lists linked WhatsApp settings; see `searchSettings`. */
   whatsappLinked?: boolean;
+  /** Whether search lists the calendar time zone; see `searchSettings`. */
+  calendarTimeZone?: boolean;
+  /** Whether search lists calendar team sharing; see `searchSettings`. */
+  calendarTeamSharing?: boolean;
+  /** Whether search lists Agents › Defaults; see `searchSettings`. */
+  conversationDefaults?: boolean;
   name: string;
   email: string;
   avatar: JSX.Element;
@@ -63,6 +70,9 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
       macroComputers: props.macroComputers,
       agentNotifications: props.agentNotifications,
       whatsappLinked: props.whatsappLinked,
+      calendarTimeZone: props.calendarTimeZone,
+      calendarTeamSharing: props.calendarTeamSharing,
+      conversationDefaults: props.conversationDefaults,
     })
   );
   let mainScrollTop = 0;
@@ -268,12 +278,9 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
                   >
                     <Suspense
                       fallback={
-                        <div
-                          role="status"
-                          class="p-8 text-center text-sm text-ink-muted"
-                        >
-                          {t('settingsNav.loadingSettings')}
-                        </div>
+                        <SettingsPageSkeleton
+                          label={t('settingsNav.loadingSettings')}
+                        />
                       }
                     >
                       <Show

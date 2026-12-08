@@ -4,8 +4,8 @@
 //! the tab gets it filled and nobody else's mail is classified. The worker
 //! narrows it to people who have used Macro lately (`active_enrollment`).
 
-use email::domain::focus::FocusEnrollment;
-use feature_flags::FeatureFlags;
+use email_core::focus::FocusEnrollment;
+use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 

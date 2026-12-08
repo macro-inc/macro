@@ -22,9 +22,12 @@ import { SCENARIOS, SCRIPTS } from './scenarios';
 export const DEEP = process.env.HANDOVER_CHECKER_DEEP === '1';
 
 /**
- * The explored scenarios, by name, in the test file that explores them. Each
- * part takes about as long as the longest scenario, so no file holds up the
- * suite. Every scenario is in exactly one part (`handover.checker.test.ts`).
+ * The explored scenarios, by name, in the test file that explores them. Every
+ * scenario is in exactly one part (`handover.checker.test.ts`). Each part takes
+ * about a minute, except the first, whose one scenario takes nearly two. The
+ * web Vitest config deals `*.checker.test.ts` files round-robin across Main
+ * Tests' three shards in path order, so the first shard gets parts 1 and 4 and
+ * `handover-plants`: part 4 stays short to make up for the other two.
  */
 export const EXPLORED_PARTS: string[][] = [
   [
@@ -32,24 +35,28 @@ export const EXPLORED_PARTS: string[][] = [
     'three tabs, one fault',
   ],
   [
-    'two tabs, one closing, one reordered message',
     'two tabs, one fault',
+    'one tab, one fault, in webkit',
     'two tabs, a tab leaving, one late message',
   ],
   [
     'an older and a newer tab, one fault',
-    'an older and a newer tab, one fault, in webkit',
-    'one tab, one fault, in gecko',
-    'two tabs, one late message',
+    'two tabs, one fault, in gecko',
     'two tabs, one fault, one reordered message',
   ],
   [
-    'two tabs, one fault, in gecko',
-    'two tabs, one fault, in webkit',
-    'one tab, one fault',
-    'one tab, one fault, in webkit',
+    'two tabs, one late message',
     'one tab, its database cannot be read and its engine dies',
     'two tabs, two faults',
+  ],
+  [
+    'two tabs, one closing, one reordered message',
+    'one tab, one fault',
+    'one tab, one fault, in gecko',
+  ],
+  [
+    'an older and a newer tab, one fault, in webkit',
+    'two tabs, one fault, in webkit',
   ],
 ];
 

@@ -1,0 +1,20 @@
+[package]
+edition = "2024"
+name = "agent_egress_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_egress_core = { workspace = true, default-features = false }
+axum = { workspace = true }
+axum-extra = { workspace = true, features = ["typed-header"] }
+http = { workspace = true }
+http-body-util = { workspace = true }
+rootcause = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+base64 = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
+tower = { workspace = true }

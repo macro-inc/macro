@@ -1,5 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, createSignal, For, Show } from 'solid-js';
 import { ContinueButton } from '../components/controls';
 import { ToolTile } from '../components/tool-tile';
@@ -115,9 +116,19 @@ export function ToolsStep(props: { onContinue: () => void }) {
           </p>
         </Show>
         <Show when={catalog.fetching()}>
-          <p role="status" class="py-6 text-center text-sm text-ink-muted">
-            Loading integrations…
-          </p>
+          <Skeleton.Root
+            label="Loading integrations"
+            class="grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-4"
+          >
+            <For each={[0, 1, 2, 3, 4, 5, 6, 7]}>
+              {() => (
+                <span class="flex flex-col items-center gap-3 p-2">
+                  <Skeleton.Box class="size-20 rounded-[22px]" />
+                  <Skeleton.Line size="xs" width={64} />
+                </span>
+              )}
+            </For>
+          </Skeleton.Root>
         </Show>
         <Show
           when={

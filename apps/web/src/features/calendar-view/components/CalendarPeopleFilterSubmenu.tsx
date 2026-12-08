@@ -8,7 +8,7 @@ import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import type { ContactFilterSourceFactory } from '@queries/contacts/filter-source';
-import { Dropdown } from '@ui';
+import { Dropdown, Skeleton } from '@ui';
 import * as EmailValidator from 'email-validator';
 import {
   type Accessor,
@@ -208,14 +208,13 @@ export function CalendarPeopleFilterSubmenu(props: {
           <Show
             when={!loading() || matches().length > 0}
             fallback={
-              <div
-                role="status"
-                aria-label={t('calendar.searchContactsLoading')}
+              <Skeleton.Root
+                label={t('calendar.searchContactsLoading')}
                 class="space-y-1 p-1"
               >
-                <div class="skeleton-shimmer h-8 rounded-md bg-skeleton" />
-                <div class="skeleton-shimmer h-8 rounded-md bg-skeleton" />
-              </div>
+                <Skeleton.Box class="h-8 w-full" />
+                <Skeleton.Box class="h-8 w-full" />
+              </Skeleton.Root>
             }
           >
             <Show when={matches().length > 0}>

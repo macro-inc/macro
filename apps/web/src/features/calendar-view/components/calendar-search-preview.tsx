@@ -6,7 +6,7 @@ import type { EntityData, WithSearch } from '@entity';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import RepeatIcon from '@icon/system/regular/repeat.svg';
 import { useCalendarMentionPreviewQuery } from '@queries/calendar/mention-preview';
-import { cn } from '@ui';
+import { Skeleton } from '@ui';
 import { For, onMount, Show } from 'solid-js';
 
 type CalendarSearchResult = WithSearch<
@@ -144,27 +144,18 @@ export function CalendarEventPreviewContent(props: {
 
 export function CalendarSearchLoadingRows() {
   return (
-    <div role="status">
-      <span class="sr-only">{t('calendar.searchLoading')}</span>
+    <Skeleton.Root label={t('calendar.searchLoading')}>
       <For each={[0, 1, 2, 3]}>
         {(_, index) => (
-          <div
-            aria-hidden="true"
-            class="flex items-center gap-2 rounded-lg p-1.5 px-2"
-          >
-            <span class="skeleton-shimmer size-4 shrink-0 rounded bg-skeleton" />
-            <span class="flex min-w-0 flex-1 flex-col gap-1.5">
-              <span
-                class={cn(
-                  'skeleton-shimmer h-3.5 rounded bg-skeleton',
-                  index() % 2 === 0 ? 'w-3/5' : 'w-2/5'
-                )}
-              />
-              <span class="skeleton-shimmer h-2.5 w-2/5 rounded bg-skeleton" />
+          <div class="flex items-center gap-2 rounded-lg p-1.5 px-2">
+            <Skeleton.Box radius="sm" class="size-4" />
+            <span class="flex min-w-0 flex-1 flex-col">
+              <Skeleton.Line width={index() % 2 === 0 ? '3/5' : '2/5'} />
+              <Skeleton.Line size="xs" width="2/5" />
             </span>
           </div>
         )}
       </For>
-    </div>
+    </Skeleton.Root>
   );
 }

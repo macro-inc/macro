@@ -2,9 +2,9 @@
 
 Task templates store a name and typed task configuration. Personal templates are private to the authenticated account. Team templates are visible to current team members, including after the creator leaves. Team admins and the creator, while still a member, can manage team templates. Ownership cannot change after creation.
 
-`crates/task_templates` owns task-template CRUD and persistence. Shared ownership,
+`crates/projects/templates/task_templates` owns task-template CRUD and persistence. Shared ownership,
 revision guards, calendar arithmetic, and reusable field configuration live in
-`crates/entity_templates`; the existing JSON and OpenAPI contracts stay unchanged.
+`crates/projects/templates/entity_templates`; the existing JSON and OpenAPI contracts stay unchanged.
 
 ## Rollout
 

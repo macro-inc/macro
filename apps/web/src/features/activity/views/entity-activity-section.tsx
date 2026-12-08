@@ -10,6 +10,7 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
+import { ActivityFeedSkeleton } from '../components/activity-feed-skeleton';
 import {
   ActivityRowDetail,
   ActivityTimelineRow,
@@ -61,6 +62,10 @@ export function EntityActivitySectionConditional(
   );
 }
 
+function EntityActivitySkeleton() {
+  return <ActivityFeedSkeleton label="Loading activity" count={3} compact />;
+}
+
 /** The section itself. Reads `ActivityContext`. */
 export function EntityActivitySection(props: EntityActivitySectionProps) {
   const context = useActivityContext();
@@ -76,10 +81,10 @@ export function EntityActivitySection(props: EntityActivitySectionProps) {
   return (
     <Show when={state.isEnabled()}>
       <SidePanel.Section id="activity" title="Activity" order={props.order}>
-        <Suspense fallback={<SidePanel.Loading />}>
+        <Suspense fallback={<EntityActivitySkeleton />}>
           <Switch>
             <Match when={state.view().t === 'loading'}>
-              <SidePanel.Loading />
+              <EntityActivitySkeleton />
             </Match>
             <Match when={state.view().t === 'error'}>
               <SidePanel.EmptyPill label="Activity is unavailable" />

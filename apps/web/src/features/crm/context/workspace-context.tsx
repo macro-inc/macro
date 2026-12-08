@@ -17,8 +17,6 @@ import type {
 /** A new `seek` asks to show the same message again. */
 export type CrmCommentTarget = { commentId: string; seek: string };
 
-export type CrmRecordOpenOptions = { followLink?: boolean };
-
 /** Records opened inside the workspace; the route holds them. */
 export type CrmRecordNavigation = {
   /** Records opened from the list, oldest first; empty on the list. */
@@ -28,11 +26,10 @@ export type CrmRecordNavigation = {
   /** A Discussion message of the shown record to scroll to. */
   commentTarget: Accessor<CrmCommentTarget | undefined>;
   /**
-   * Shows the last record of `trail` at its Overview, here even when another
-   * split shows it. A link from one record to another (`followLink`) goes to
-   * the split already showing that record instead, as entity links do.
+   * Brings up and focuses the split already showing the last record of `trail`,
+   * or opens it at its Overview in place.
    */
-  open(trail: readonly CrmRecordRef[], options?: CrmRecordOpenOptions): void;
+  open(trail: readonly CrmRecordRef[]): void;
   /**
    * Shows the company or contact the shown one was merged into in its place,
    * or brings up the split already showing it.

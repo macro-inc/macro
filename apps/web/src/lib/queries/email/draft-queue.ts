@@ -302,6 +302,7 @@ export async function readCachedDraftAndThread(
 
 type QueuedSaveInput = {
   args: GraphqlSaveEmailDraftArgs;
+  waitForCommit?: boolean;
 };
 
 /**
@@ -365,7 +366,7 @@ export async function saveEmailDraftQueued(
   if (local && draftSyncPaused(local))
     return { kind: 'rejected', code: draftFailureCode(local.errorCode) };
   if (await replyTargetDelivering(input.args.replyingToId)) {
-    holdSave(input);
+    holdSave({ args: input.args });
     return { kind: 'queued' };
   }
   heldSaves.delete(String(input.args.draftId));
@@ -389,16 +390,20 @@ export async function saveEmailDraftQueued(
   );
   const client = getGraphqlSoupClient();
   assertEmailDraftQueueAvailable();
-  const outcome = await executeGraphqlSaveEmailDraft(client, {
-    ...input.args,
-    ...cached,
-    ...(local ? { draftId: local.draftId, clientMetadata: attempt } : {}),
-    mutationUuid:
-      input.args.mutationUuid ??
-      cached.mutationUuid ??
-      local?.key ??
-      String(input.args.draftId),
-  });
+  const outcome = await executeGraphqlSaveEmailDraft(
+    client,
+    {
+      ...input.args,
+      ...cached,
+      ...(local ? { draftId: local.draftId, clientMetadata: attempt } : {}),
+      mutationUuid:
+        input.args.mutationUuid ??
+        cached.mutationUuid ??
+        local?.key ??
+        String(input.args.draftId),
+    },
+    input.waitForCommit
+  );
   if (outcome.kind === 'failed') {
     // The draft's own send was admitted while this save was on the wire. The
     // send carries the content, so the refusal is not a failure to report.

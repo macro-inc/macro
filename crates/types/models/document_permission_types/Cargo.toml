@@ -1,0 +1,12 @@
+[package]
+edition = "2024"
+name = "document_permission_types"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+macro_user_id = { workspace = true, features = ["schema"] }
+permissions_types = { workspace = true }
+serde = { workspace = true }
+utoipa = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

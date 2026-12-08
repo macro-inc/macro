@@ -2,6 +2,7 @@ import type { TraceContext } from '@macro-inc/observability';
 import {
   MoveEntitiesDocument,
   SaveEmailDraftDocument,
+  SetEmailThreadFolderStatesDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
   CombinedError,
@@ -42,6 +43,7 @@ import {
   type MutationQueueTelemetry,
   NOOP_MUTATION_QUEUE_TELEMETRY,
 } from './mutation-queue-telemetry';
+import { optimisticMutationContext } from './optimistic';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -58,6 +60,17 @@ function operation(
     createRequest(parse(stringifyDocument(document)), variables),
     { url: 'http://test', requestPolicy: 'cache-first' }
   );
+}
+function foregroundSave(): Operation {
+  const source = operation();
+  return makeOperation('mutation', source, {
+    ...source.context,
+    normalizedCacheOptimistic: {
+      uuid: crypto.randomUUID(),
+      optimisticResponse: {},
+      waitForQueue: true,
+    },
+  });
 }
 const moveOperation = () =>
   operation(MoveEntitiesDocument, {
@@ -98,6 +111,7 @@ const PLAIN_OWNER: MutationQueueOwner = {
   claimOwner: () => 'owner',
   holds: () => true,
   departed: () => undefined,
+  hasDeparted: async () => false,
   dispose: () => {},
 };
 function fixture(
@@ -625,6 +639,7 @@ function liveOwner(departure: () => Promise<void>) {
     claimOwner: () => 'exchange-live:here',
     holds: () => true,
     dispose: () => {},
+    hasDeparted: async () => false,
     departed: vi.fn((leaseOwner: string) =>
       leaseOwner.startsWith('exchange-live:') ? departure() : undefined
     ),
@@ -676,6 +691,92 @@ it('keeps a claim while the page that holds it is open, watching it once', async
   expect(owner.departed).toHaveBeenCalledOnce();
   expect(host.deferOptimisticWrite).not.toHaveBeenCalled();
   expect(forwarded).toEqual([]);
+});
+
+it.each(['departed', 'open'] as const)(
+  'handles a foreground save blocked by a lease whose page is %s',
+  async (page) => {
+    const departure = Promise.withResolvers<void>();
+    const { runner, forwarded, host } = fixture(
+      {},
+      {
+        ...liveOwner(() => departure.promise),
+        hasDeparted: async () => page === 'departed',
+      }
+    );
+    const save = foregroundSave();
+    const queued = { ...enqueue(save, '1', false), transactionId: '2' };
+    const savedClaim = {
+      ...claimOf(enqueue(save, '1')),
+      transactionId: '2',
+    };
+    host.inspectMutations = vi.fn(async () => [headLeasedBy(GONE)]);
+    const claim = vi.spyOn(host, 'claimNextMutation');
+    if (page === 'departed') departure.resolve();
+    const completed = vi.fn();
+    const admitted = runner.admit(save, queued, runner.epoch()).then(completed);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(forwarded).toEqual([]);
+
+    if (page === 'departed') {
+      expect(completed).not.toHaveBeenCalled();
+      claim.mockResolvedValueOnce(savedClaim);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(forwarded.map((op) => op.key)).toEqual([save.key]);
+      expect(completed).toHaveBeenCalledWith(undefined);
+    } else {
+      expect(completed).toHaveBeenCalledWith(
+        expect.objectContaining({ operation: save })
+      );
+      expect(host.deferOptimisticWrite).not.toHaveBeenCalled();
+    }
+    await admitted;
+  }
+);
+
+it.each(['empty', 'rejected'] as const)(
+  'probes again when the %s claim probe predates a foreground admission',
+  async (outcome) => {
+    const { runner, forwarded, host } = fixture();
+    const probe = Promise.withResolvers<ClaimedMutation | undefined>();
+    const save = foregroundSave();
+    const queued = enqueue(save, '1', false);
+    vi.spyOn(host, 'claimNextMutation')
+      .mockReturnValueOnce(probe.promise)
+      .mockResolvedValueOnce(claimOf(enqueue(save, '1')));
+    runner.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const admitted = runner.admit(save, queued, runner.epoch());
+    await vi.advanceTimersByTimeAsync(1);
+    if (outcome === 'empty') probe.resolve(undefined);
+    else probe.reject(new Error('claim failed'));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(forwarded.map((op) => op.key)).toEqual([save.key]);
+    await expect(admitted).resolves.toBeUndefined();
+  }
+);
+
+it('claims the foreground save when inspection finds the head lease just expired', async () => {
+  const { runner, forwarded, host } = fixture();
+  const save = foregroundSave();
+  const claim = vi
+    .spyOn(host, 'claimNextMutation')
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(claimOf(enqueue(save, '2')));
+  host.inspectMutations = vi.fn(async () => [
+    headLeasedBy(GONE, Date.now() - 1),
+  ]);
+
+  const admitted = runner.admit(
+    save,
+    enqueue(save, '1', false),
+    runner.epoch()
+  );
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(claim).toHaveBeenCalledTimes(2);
+  expect(forwarded.map((op) => op.key)).toEqual([save.key]);
+  await expect(admitted).resolves.toBeUndefined();
 });
 
 it.each([
@@ -863,6 +964,7 @@ it('hands back a claim whose owner the page let go while it waited for admission
     claimOwner: () => 'exchange-live:here:0',
     holds: (claimedAs) => shown || !claimedAs.startsWith('exchange-live:'),
     departed: () => undefined,
+    hasDeparted: async () => false,
     dispose: () => {},
   };
   const { runner, forwarded, host } = fixture(
@@ -936,6 +1038,24 @@ it('lets its owner go at once, and sends nothing more, with no request unanswere
   await admitted;
   expect(forwarded).toEqual([]);
   expect(host.deferOptimisticWrite).toHaveBeenCalledOnce();
+});
+
+it('releases an initial claim acknowledged after disposal', async () => {
+  const { runner, forwarded, host } = fixture();
+  const op = operation();
+  const epoch = runner.epoch();
+  runner.dispose();
+
+  const result = await runner.admit(op, enqueue(op, '3'), epoch);
+
+  expect(result?.operation.key).toBe(op.key);
+  expect(forwarded).toEqual([]);
+  expect(host.deferOptimisticWrite).toHaveBeenCalledWith(
+    '1',
+    { owner: epoch.leaseOwner, generation: '3' },
+    Date.now(),
+    'Queue runner disposed'
+  );
 });
 
 // A moved row the server could not read back is left out of its effects, and
@@ -1098,6 +1218,43 @@ it("reads every list again in a replayed attempt's trace", async () => {
   expect(refetchAll).toBe(true);
   expect(reread && mutationTraceParentOf(reread)).toBe(attemptTrace);
 });
+
+it.each([true, false])(
+  'delivers the optional Trash snapshot before forwarding the mutation: %s',
+  async (withSnapshot) => {
+    const { runner, forwarded } = fixture();
+    const receipts: unknown[] = [];
+    const forwardCounts: number[] = [];
+    const source = operation(SetEmailThreadFolderStatesDocument, {
+      input: { field: 'TRASHED', value: true, threadIds: ['thread'] },
+    });
+    const op = makeOperation('mutation', source, {
+      ...source.context,
+      ...optimisticMutationContext(
+        {},
+        {
+          onEnqueued: (receipt) => {
+            receipts.push(receipt);
+            forwardCounts.push(forwarded.length);
+          },
+        }
+      ),
+    });
+    const queued = enqueue(op, '1');
+    const snapshot = { generation: 'generation', records: [] };
+    if (withSnapshot) queued.emailTrashRestore = snapshot;
+    await runner.admit(op, queued, runner.epoch());
+    expect(receipts).toEqual([
+      {
+        transactionId: '1',
+        ...(withSnapshot ? { emailTrashRestore: snapshot } : {}),
+      },
+    ]);
+    expect(forwardCounts).toEqual([0]);
+    expect(forwarded).toHaveLength(1);
+    runner.dispose();
+  }
+);
 
 it('leaves a live write with nothing to render to its caller', async () => {
   const { runner, forwarded, revalidate } = fixture();

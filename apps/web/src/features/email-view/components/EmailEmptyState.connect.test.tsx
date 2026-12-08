@@ -52,6 +52,8 @@ vi.mock('@queries/auth', () => ({
 vi.mock('@queries/auth/outlook-link', () => ({
   useInitOutlookLink: () => ({ mutateAsync: vi.fn() }),
   fetchEmailConnectionProviders: providers,
+  cachedEmailConnectionProviders: () => undefined,
+  prefetchEmailConnectionProviders: vi.fn(),
 }));
 vi.mock('@queries/auth/user-info', () => ({ invalidateUserInfo: vi.fn() }));
 vi.mock('@queries/auth/account-scope', () => ({
@@ -97,6 +99,10 @@ vi.mock('@app/features/home/home-view-context', () => ({
     setFacets: vi.fn(),
   }),
 }));
+
+// The IMAP form loads lazily the first time it opens; loading it cold takes
+// longer than findBy*'s one second, so load it once during collection.
+await import('@core/email-link/ImapConnectDialog');
 
 beforeEach(() => {
   vi.stubGlobal('CSS', { escape: (value: string) => value });
@@ -176,15 +182,13 @@ it('replaces the app-level provider chooser with one IMAP modal', async () => {
   ));
 
   fireEvent.click(screen.getByRole('button', { name: 'Add an inbox' }));
-  fireEvent.click(
-    await screen.findByRole('button', { name: /^Other email \(IMAP \/ SMTP\)/ })
-  );
+  fireEvent.click(await screen.findByRole('button', { name: /^Other/ }));
   await screen.findByLabelText('Email address');
 
   expect(document.querySelectorAll('.scrim-glass')).toHaveLength(1);
   expect(
     screen.queryByRole('button', {
-      name: /^Other email \(IMAP \/ SMTP\)/,
+      name: /^Other/,
       hidden: true,
     })
   ).toBeNull();
@@ -225,7 +229,7 @@ describe.each([
       const dialog = await screen.findByRole('dialog');
       if (ready) {
         await screen.findByRole('button', {
-          name: /^Other email \(IMAP \/ SMTP\)/,
+          name: /^Other/,
         });
       } else {
         expect(screen.getByText('Loading email providers…')).toBeDefined();
@@ -235,7 +239,7 @@ describe.each([
       expect(screen.getByRole('dialog')).toBe(dialog);
       pending.resolve({ gmail: true, outlook: true, imap: true });
       await screen.findByRole('button', {
-        name: /^Other email \(IMAP \/ SMTP\)/,
+        name: /^Other/,
       });
       setLoading(false);
       expect(screen.getByRole('dialog')).toBe(dialog);
@@ -258,7 +262,7 @@ describe.each([
     });
     fireEvent.click(screen.getByRole('button', { name: 'Connect email' }));
     const other = await screen.findByRole('button', {
-      name: /^Other email \(IMAP \/ SMTP\)/,
+      name: /^Other/,
     });
     expect(document.querySelectorAll('.scrim-glass')).toHaveLength(1);
     const backdrops: number[] = [];
@@ -300,7 +304,7 @@ describe.each([
       fireEvent.click(screen.getByRole('button', { name: 'Connect email' }));
       fireEvent.click(
         await screen.findByRole('button', {
-          name: /^Other email \(IMAP \/ SMTP\)/,
+          name: /^Other/,
         })
       );
       if (action === 'view closes') view.unmount();
@@ -329,10 +333,21 @@ describe.each([
     fireEvent.click(screen.getByRole('button', { name: 'Connect email' }));
     fireEvent.click(
       await screen.findByRole('button', {
-        name: /^Other email \(IMAP \/ SMTP\)/,
+        name: /^Other/,
       })
     );
+    // With no inbox connected yet, the address starts at the sign-in address.
+    expect(await screen.findByLabelText('Email address')).toHaveProperty(
+      'value',
+      'sender@example.com'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     const password = await screen.findByLabelText('Password or app password');
+    expect(mail.discover).toHaveBeenCalledExactlyOnceWith(
+      { emailAddress: 'sender@example.com' },
+      expect.any(AbortSignal),
+      expect.anything()
+    );
     // Changing a server setting clears typed passwords, so type it last.
     fireEvent.input(screen.getAllByLabelText('Username')[0], {
       target: { value: 'typed-user' },

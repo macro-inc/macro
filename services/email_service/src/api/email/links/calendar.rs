@@ -3,10 +3,13 @@ use crate::api::email::links::access::InboxActionError;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use email::domain::mailbox::calendar_disconnect::InboxCalendarError;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::{EmptyResponse, ErrorResponse};
+use email_core::mailbox::calendar_disconnect::InboxCalendarError;
+use shared_types::response::{EmptyResponse, ErrorResponse};
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Turns calendar off for a connected inbox.
 ///

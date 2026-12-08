@@ -173,7 +173,7 @@ export const SidebarRail = () => {
 
       <ReturnToCallButton />
       <Show when={timeTrackingFlag().enabled}>
-        <Suspense>
+        <Suspense fallback={null}>
           <RunningTimerRail />
         </Suspense>
       </Show>

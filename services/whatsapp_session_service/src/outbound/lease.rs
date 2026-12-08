@@ -17,8 +17,8 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
-use external_chat::domain::models::ExternalChatError;
-use whatsapp_linked::domain::session::SessionService;
+use external_chat_core::models::ExternalChatError;
+use whatsapp_linked_core::session::SessionService;
 
 use crate::domain::ports::{AccountDirectory, AccountLocks, FleetHealth, LeaseError};
 

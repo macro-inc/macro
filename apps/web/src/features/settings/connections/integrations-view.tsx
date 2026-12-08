@@ -1,5 +1,6 @@
 import { SearchBar } from '@app/components/view-shell';
 import { toast } from '@core/component/Toast/Toast';
+import { connectFailureMessage } from '@core/connectors/connect-failure';
 import {
   clearPendingConnectApp,
   pendingConnectApp,
@@ -12,9 +13,11 @@ import {
   createConnectorCatalogSearch,
   GITHUB_CONNECTOR_KEY,
   readConnectors,
+  useConnectV2Enabled,
 } from '@queries/connectors';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { ResultAsync } from 'neverthrow';
 import {
   type Accessor,
@@ -27,6 +30,8 @@ import {
   Show,
   Suspense,
 } from 'solid-js';
+import { GRANOLA_APP_SLUG } from '../../granola-connect/core/granola';
+import { SettingsRowsSkeleton } from '../components/settings-skeletons';
 import { SettingsPage } from '../primitives';
 import { AddCustomMcpDialog } from './add-custom-mcp-dialog';
 import { AiProviderPage } from './ai-provider';
@@ -40,6 +45,7 @@ import {
   useGranolaItem,
 } from './integration-items';
 import {
+  type IntegrationItem,
   IntegrationItemRow,
   IntegrationsTable,
   matchesIntegration,
@@ -52,7 +58,11 @@ import {
   type ProviderId,
 } from './model';
 import { ConnectorsOutageBanner } from './outage-banner';
-import { CATALOG_HIDDEN_SLUGS, OWN_ROW_APPS } from './provider-meta';
+import {
+  CATALOG_HIDDEN_SLUGS,
+  CONNECT_V2_CATALOG_HIDDEN_SLUGS,
+  OWN_ROW_APPS,
+} from './provider-meta';
 import { SlackChannelImportFlow } from './slack-channel-import/SlackChannelImportFlow';
 import { useConnectionsModel } from './use-connections-model';
 import {
@@ -134,7 +144,12 @@ function ConnectionsContent(props: IntegrationsViewProps) {
       }
       await connectConnector({ key });
     } catch {
-      toast.failure(`Failed to connect ${appSlug}`);
+      toast.failure(
+        connectFailureMessage(
+          appConnectorKey(appSlug),
+          `Failed to connect ${appSlug}`
+        )
+      );
     }
   }
   const slackConnected = () =>
@@ -167,11 +182,9 @@ function ConnectionsContent(props: IntegrationsViewProps) {
               </Show>
               <Show
                 when={ready() || error()}
-                fallback={
-                  <p class="text-sm text-ink-muted">Loading integrations…</p>
-                }
+                fallback={<IntegrationsSkeleton />}
               >
-                <Suspense>
+                <Suspense fallback={<IntegrationsSkeleton />}>
                   <IntegrationsOverview
                     {...props}
                     model={model}
@@ -189,10 +202,14 @@ function ConnectionsContent(props: IntegrationsViewProps) {
       <Show
         when={ready()}
         fallback={
-          <p class="text-sm text-ink-muted">Loading Slack connection…</p>
+          <SettingsRowsSkeleton label="Loading Slack connection" count={4} />
         }
       >
-        <Suspense>
+        <Suspense
+          fallback={
+            <SettingsRowsSkeleton label="Loading Slack channels" count={4} />
+          }
+        >
           <SlackChannelImportFlow
             connected={slackConnected()}
             onBack={() => setImportSlackChannels(false)}
@@ -228,7 +245,13 @@ function IntegrationsOverview(
   const [query, setQuery] = createSignal('');
   const [addingCustom, setAddingCustom] = createSignal(false);
   const view = useConnectionsView();
-  const catalog = createConnectorCatalogSearch(() => CATALOG_HIDDEN_SLUGS);
+  // With `connect-v2` on, the catalog the server returns is the list of
+  // apps to connect: featured rows show only once held, and the rest come
+  // from the catalog like any other app.
+  const connectV2 = useConnectV2Enabled();
+  const catalog = createConnectorCatalogSearch(() =>
+    connectV2() ? CONNECT_V2_CATALOG_HIDDEN_SLUGS : CATALOG_HIDDEN_SLUGS
+  );
   const search = (value: string) => {
     setQuery(value);
     catalog.onSearchInput(value);
@@ -240,17 +263,29 @@ function IntegrationsOverview(
     useAgentProviderItem(props.model, 'notion'),
   ];
   const emailItems = useEmailItems(props);
+  const granola = useGranolaItem();
   const otherItems = [
     useGithubItem(props.model),
     ...agentTools,
-    useGranolaItem(),
+    granola,
     ...aiAppItems(props),
   ];
+  const held = (item: IntegrationItem) =>
+    agentTools.includes(item)
+      ? props.model().capabilities.some((row) => row.provider === item.id)
+      : props
+          .model()
+          .leftovers.some(
+            (row) => row.kind === 'app' && row.appSlug === GRANOLA_APP_SLUG
+          );
+  const featured = (item: IntegrationItem) =>
+    agentTools.includes(item) || item === granola;
   // Agent tool rows need connector records; without them their state is unknown.
   const matching = () =>
     [...emailItems(), ...otherItems].filter(
       (item) =>
         (props.agentToolsAvailable || !agentTools.includes(item)) &&
+        (!connectV2() || !featured(item) || held(item)) &&
         matchesIntegration(item, query())
     );
   const inUse = () => matching().filter((item) => item.status !== 'available');
@@ -353,5 +388,19 @@ function IntegrationsOverview(
         onAdded={view.showOverview}
       />
     </>
+  );
+}
+
+/** Integration cards in the page's two-column grid. */
+function IntegrationsSkeleton() {
+  return (
+    <Skeleton.Root
+      label="Loading integrations"
+      class="grid grid-cols-1 gap-3 @lg:grid-cols-2"
+    >
+      <For each={[0, 1, 2, 3, 4, 5]}>
+        {() => <Skeleton.Box radius="xl" class="h-20 w-full" />}
+      </For>
+    </Skeleton.Root>
   );
 }

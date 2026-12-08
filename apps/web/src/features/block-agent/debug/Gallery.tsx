@@ -283,7 +283,7 @@ function useCounter(intervalMs = 1200) {
 }
 
 const FIXTURE_DIFF = {
-  path: 'crates/agent_fold/src/domain/fold.rs',
+  path: 'crates/ai/folds/agent_fold/core/src/fold.rs',
   oldText:
     'fn fold(log: &[Frame]) -> Vec<Message> {\n    let mut out = Vec::new();\n    for frame in log {\n        out.push(frame.into());\n    }\n    out\n}\n',
   newText:
@@ -613,7 +613,10 @@ const FIXTURE_MESSAGE: FoldedMessage = {
       id: 'demo-read',
       name: { kind: 'native', name: 'Read' },
       status: 'completed',
-      detail: { kind: 'read', paths: ['crates/agent_fold/src/domain/fold.rs'] },
+      detail: {
+        kind: 'read',
+        paths: ['crates/ai/folds/agent_fold/core/src/fold.rs'],
+      },
     },
     {
       kind: 'tool_use',
@@ -622,7 +625,7 @@ const FIXTURE_MESSAGE: FoldedMessage = {
       status: 'completed',
       detail: {
         kind: 'search',
-        paths: ['crates/agent_fold/src'],
+        paths: ['crates/ai/folds/agent_fold/core/src'],
         output: 'fold.rs:12: fn fold(log: &[Frame]) -> Vec<Message>',
       },
     },
@@ -640,7 +643,7 @@ const FIXTURE_MESSAGE: FoldedMessage = {
       status: 'running',
       detail: {
         kind: 'terminal',
-        command: 'cargo test -p agent_fold',
+        command: 'cargo test -p agent_fold_core',
         output: 'running 14 tests\n[32mtest fold::turns ... ok[0m',
         exitCode: null,
       },
@@ -859,7 +862,10 @@ const FIXTURE_IN_FLIGHT: FoldedMessage = {
       id: 'live-read',
       name: { kind: 'native', name: 'Read' },
       status: 'completed',
-      detail: { kind: 'read', paths: ['crates/agent_fold/src/domain/fold.rs'] },
+      detail: {
+        kind: 'read',
+        paths: ['crates/ai/folds/agent_fold/core/src/fold.rs'],
+      },
     },
     {
       kind: 'tool_use',
@@ -868,7 +874,7 @@ const FIXTURE_IN_FLIGHT: FoldedMessage = {
       status: 'completed',
       detail: {
         kind: 'search',
-        paths: ['crates/agent_fold/src'],
+        paths: ['crates/ai/folds/agent_fold/core/src'],
         output: 'fold.rs:12: fn fold(log: &[Frame]) -> Vec<Message>',
       },
     },
@@ -906,7 +912,10 @@ const FIXTURE_UNCLOSED: FoldedMessage = {
       id: 'unclosed-read',
       name: { kind: 'native', name: 'Read' },
       status: 'completed',
-      detail: { kind: 'read', paths: ['crates/agent_fold/src/domain/test.rs'] },
+      detail: {
+        kind: 'read',
+        paths: ['crates/ai/folds/agent_fold/core/src/test.rs'],
+      },
     },
     {
       kind: 'tool_use',
@@ -1181,7 +1190,7 @@ export default function AgentUiGallery() {
                   'The failing test is in `agent_fold`: the batch fold re-derives every message per frame, so the',
                 activity: {
                   label: 'Running command',
-                  detail: 'cargo test -p agent_fold',
+                  detail: 'cargo test -p agent_fold_core',
                   busy: true,
                 },
               }}
@@ -1190,7 +1199,7 @@ export default function AgentUiGallery() {
               presentation={{
                 kind: 'settled',
                 markdown:
-                  '**Fixed.** The incremental machine now handles the replay; `cargo test -p agent_fold` passes.',
+                  '**Fixed.** The incremental machine now handles the replay; `cargo test -p agent_fold_core` passes.',
               }}
             />
             <MagicChipStateDemo
@@ -1238,12 +1247,12 @@ export default function AgentUiGallery() {
           <Item label="PermissionCard (native Herdr session)">
             <PermissionCard
               action="Run command"
-              detail="cargo test -p coding_agent_worker"
+              detail="cargo test -p macrod"
               options={[
                 { id: 'allow', name: 'Allow once', kind: 'allow_once' },
                 {
                   id: 'always',
-                  name: 'Always allow `cargo test -p coding_agent_worker` in this session',
+                  name: 'Always allow `cargo test -p macrod` in this session',
                   kind: 'allow_always',
                 },
                 { id: 'reject', name: 'Reject', kind: 'reject_once' },
@@ -1300,12 +1309,12 @@ export default function AgentUiGallery() {
           <Item label="ToolCard">
             <ToolCard
               title="Shell"
-              subtitle="cargo test -p agent_fold"
+              subtitle="cargo test -p agent_fold_core"
               status={status()}
             />
             <ToolCard
               title="Read"
-              subtitle="crates/agent_fold/src/domain/fold.rs"
+              subtitle="crates/ai/folds/agent_fold/core/src/fold.rs"
               args={{ limit: '200' }}
               status="completed"
             />
@@ -1328,14 +1337,14 @@ export default function AgentUiGallery() {
                 { id: 'edit', label: 'Edited model.rs', status: 'completed' },
                 {
                   id: 'shell',
-                  label: 'Running cargo test -p agent_fold',
+                  label: 'Running cargo test -p agent_fold_core',
                   status: 'running',
                 },
               ]}
             >
               <ToolCard
                 title="Read"
-                subtitle="crates/agent_fold/src/domain/fold.rs"
+                subtitle="crates/ai/folds/agent_fold/core/src/fold.rs"
                 status="completed"
               />
               <ToolCard
@@ -1345,7 +1354,7 @@ export default function AgentUiGallery() {
               />
               <ToolCard
                 title="Shell"
-                subtitle="cargo test -p agent_fold"
+                subtitle="cargo test -p agent_fold_core"
                 status={pulse() ? 'running' : 'completed'}
               />
             </ToolGroup>
@@ -1432,7 +1441,7 @@ export default function AgentUiGallery() {
           <Item label="ToolErrorCard">
             <ToolErrorCard
               tool="Bash"
-              error="Bash: command timed out after 120s: cargo test -p agent_fold"
+              error="Bash: command timed out after 120s: cargo test -p agent_fold_core"
             />
           </Item>
 

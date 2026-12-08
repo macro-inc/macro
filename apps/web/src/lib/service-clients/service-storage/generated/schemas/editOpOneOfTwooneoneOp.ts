@@ -10,5 +10,5 @@ export type EditOpOneOfTwooneoneOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfTwooneoneOp = {
-  renameLayout: 'renameLayout',
+  setGuides: 'setGuides',
 } as const;

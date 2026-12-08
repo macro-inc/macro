@@ -1,6 +1,8 @@
+import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import Timer from '@icon/system/regular/timer.svg';
 import type { NamedTool } from '@service-cognition/generated/tools/tool';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, type JSX, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import { Tool } from './Tool';
@@ -38,7 +40,9 @@ function readStatus(
 function TaskPreview(props: { taskId: string }) {
   return (
     <span class="min-w-0 truncate">
-      <Suspense>
+      <Suspense
+        fallback={<Skeleton.Chip label={t('documentLoading.preview')} />}
+      >
         <ItemPreview
           class="inline-flex max-w-full align-middle ring-0"
           id={props.taskId}

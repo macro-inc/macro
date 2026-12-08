@@ -9,7 +9,8 @@ import {
   type ManagedDialogProps,
   openDialog,
 } from '@ui/components/ImperativeDialog';
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { Skeleton } from '@ui/components/Skeleton';
+import { createSignal, onCleanup, onMount, Show, Suspense } from 'solid-js';
 import { tagEntityType } from './entityTagging';
 import { TagEditorDialog, type TagEditorDialogMode } from './TagEditorDialog';
 import { TagPickerList } from './TagPicker';
@@ -46,15 +47,34 @@ export function EntityTagSubmenu(props: {
         ref={(element) => (trigger = element)}
       />
       <Show when={open() || saving()}>
-        <EntityTagSubmenuOwner
-          entity={props.entity}
-          open={open}
-          setSaving={setSaving}
-          registerSave={(handler) => (saveAndClose = handler)}
-          onClose={() => setOpen(false)}
-          focusTrigger={() => trigger?.focus()}
-          onActionComplete={props.onActionComplete}
-        />
+        <ContextMenuContent
+          submenu
+          class="w-96 max-w-[min(24rem,calc(100vw-1.5rem))] p-0"
+        >
+          {/* The picker's first reads (the item's tags, the current team)
+              suspend. Caught here, they load inside the submenu; caught by
+              the view the menu opened from, that view shows its skeleton
+              and the menu loses its anchor. */}
+          <Suspense
+            fallback={
+              <Skeleton.List
+                label={t('documentLoading.tags')}
+                count={3}
+                class="p-1"
+              />
+            }
+          >
+            <EntityTagSubmenuOwner
+              entity={props.entity}
+              open={open}
+              setSaving={setSaving}
+              registerSave={(handler) => (saveAndClose = handler)}
+              onClose={() => setOpen(false)}
+              focusTrigger={() => trigger?.focus()}
+              onActionComplete={props.onActionComplete}
+            />
+          </Suspense>
+        </ContextMenuContent>
       </Show>
     </ContextMenu.Sub>
   );
@@ -75,8 +95,9 @@ function EntityTagSubmenuOwner(props: {
   const docTags = useDocTags(props.entity.id, entityType);
   let content: HTMLDivElement | undefined;
 
-  // A picker closes synchronously after starting its save. Keep the mutation
-  // owner mounted until that write settles, including a failed write.
+  // A picker closes synchronously after starting its save, and the closed
+  // submenu unmounts it while the write it started settles. Until then,
+  // `saving` keeps Add tag from opening another picker over that write.
   const trackedDocTags: DocTags = {
     ...docTags,
     setTagSelection: async (selection) => {
@@ -114,29 +135,24 @@ function EntityTagSubmenuOwner(props: {
   });
 
   return (
-    <ContextMenuContent
-      submenu
-      class="w-96 max-w-[min(24rem,calc(100vw-1.5rem))] p-0"
-    >
-      <Show when={props.open()}>
-        <div
-          ref={content}
-          class="w-full"
-          // Intercept Escape before Kobalte's document listener closes the root menu.
-          on:keydown={(event) => {
-            if (event.key !== 'Escape') return;
-            session.handleKeyDown(event);
-            event.stopPropagation();
-          }}
-          onKeyDown={(event) => {
-            session.handleKeyDown(event);
-            event.stopPropagation();
-          }}
-        >
-          <TagPickerList session={session} />
-        </div>
-      </Show>
-    </ContextMenuContent>
+    <Show when={props.open()}>
+      <div
+        ref={content}
+        class="w-full"
+        // Intercept Escape before Kobalte's document listener closes the root menu.
+        on:keydown={(event) => {
+          if (event.key !== 'Escape') return;
+          session.handleKeyDown(event);
+          event.stopPropagation();
+        }}
+        onKeyDown={(event) => {
+          session.handleKeyDown(event);
+          event.stopPropagation();
+        }}
+      >
+        <TagPickerList session={session} />
+      </div>
+    </Show>
   );
 }
 

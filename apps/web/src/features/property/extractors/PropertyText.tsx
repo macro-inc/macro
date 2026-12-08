@@ -2,6 +2,7 @@ import { isBotPrincipalId } from '@core/constant/macroAgent';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import { cn } from '@ui';
 import { type JSX, Show, useContext } from 'solid-js';
+import { EntityDisplayName } from '../component/EntityDisplayName';
 import { PropertyRootContext } from '../core/context';
 import { usePropertyEntityDisplay } from '../hooks/usePropertyEntityDisplay';
 import { usePropertyUserDisplay } from '../hooks/usePropertyUserDisplay';
@@ -40,6 +41,8 @@ type Props = {
   resolveSingleEntity?: boolean;
   /** Omit the resolved entity icon when the caller renders it separately. */
   hideIcon?: boolean;
+  /** Render the user's full display name instead of first name alone. */
+  fullUserName?: boolean;
 };
 
 /**
@@ -102,7 +105,7 @@ function EntityPropertyText(props: {
   hideIcon?: boolean;
 }) {
   const root = useContext(PropertyRootContext);
-  const { name, icon } = usePropertyEntityDisplay(
+  const { name, icon, isLoading } = usePropertyEntityDisplay(
     () => props.entityId,
     () => props.entityType,
     { loadingName: () => root?.pickedEntityName(props.entityId) }
@@ -117,7 +120,7 @@ function EntityPropertyText(props: {
           {icon()}
         </span>
       </Show>
-      <span class="truncate">{name()}</span>
+      <EntityDisplayName name={name()} loading={isLoading()} />
     </span>
   );
 }
@@ -141,6 +144,7 @@ function PropertyTextValue(props: Props & { userId?: string }) {
           id={id}
           fallback={props.fallback}
           class={props.class}
+          fullName={props.fullUserName}
         />
       )}
     </Show>
@@ -163,8 +167,10 @@ function UserPropertyText(props: {
   id: string;
   fallback?: JSX.Element;
   class?: string;
+  fullName?: boolean;
 }) {
-  const { shortName: text } = usePropertyUserDisplay(() => props.id);
+  const display = usePropertyUserDisplay(() => props.id);
+  const text = () => (props.fullName ? display.name() : display.shortName());
 
   return (
     <Show when={text()} fallback={props.fallback ?? null}>

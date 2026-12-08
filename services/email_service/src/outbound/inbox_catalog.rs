@@ -1,9 +1,9 @@
-use email::domain::{
-    mailbox::{MailboxError, catalog::*},
-    models::EmailBackfillStatus,
-};
+use email_types::service::backfill::BackfillJobStatus;
 use macro_user_id::user_id::MacroUserIdStr;
-use models_email::service::backfill::BackfillJobStatus;
+use {
+    email_core::mailbox::MailboxError, email_core::mailbox::catalog::*,
+    email_core::models::EmailBackfillStatus,
+};
 
 pub struct PgInboxCatalog(pub sqlx::PgPool);
 impl InboxCatalogRepository for PgInboxCatalog {
@@ -35,6 +35,7 @@ impl InboxCatalogRepository for PgInboxCatalog {
                     calendar_disabled: inbox.calendar_disabled,
                     has_calendar_data: inbox.has_calendar_data,
                     mailbox_unavailable: inbox.mailbox_unavailable,
+                    removing: inbox.removing,
                 })
                 .collect(),
         )

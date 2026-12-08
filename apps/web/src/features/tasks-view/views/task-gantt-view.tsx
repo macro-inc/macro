@@ -3,7 +3,6 @@ import { Gantt } from '@app/components/gantt/gantt';
 import { deriveGanttRange } from '@app/components/gantt/gantt-date';
 import type { SoupLoadMoreRow } from '@app/features/soup';
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
-import { UserIcon } from '@core/component/UserIcon';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   getPropertyOptionLabel,
@@ -13,10 +12,11 @@ import {
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { Button, cn, Layer } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { ComponentProps } from 'solid-js';
 import {
   type Accessor,
@@ -34,6 +34,7 @@ import {
 } from '../components/task-list/TaskGroupHeader';
 import { taskGanttDates } from '../queries/task-gantt';
 import type { TasksDataSource } from '../queries/use-tasks-query';
+import { GanttSkeleton } from '../tasks-skeleton';
 import type { TaskGroupBy } from '../types';
 
 function EntityGroupLabel(props: {
@@ -61,10 +62,9 @@ function GanttContinuation(props: {
     <Show
       when={props.failed}
       fallback={
-        <span class="flex items-center gap-1.5 px-2 text-ink-muted">
-          <SpinnerIcon class="size-3 animate-spin" />
-          Loading tasks…
-        </span>
+        <Skeleton.Root label="Loading more tasks" class="w-full px-2">
+          <Skeleton.Line size="xs" width="1/2" />
+        </Skeleton.Root>
       }
     >
       <Button size="sm" variant="ghost" onClick={() => props.onLoad()}>
@@ -134,13 +134,7 @@ export function TaskGanttView(props: {
     <div ref={props.ref} class="flex size-full min-h-0 min-w-0 flex-col">
       <Switch>
         <Match when={props.source.isLoading?.()}>
-          <div class="grid flex-1 place-items-center text-ink-muted">
-            <SpinnerIcon
-              aria-hidden={false}
-              aria-label="Loading timeline"
-              class="size-5 animate-spin"
-            />
-          </div>
+          <GanttSkeleton label="Loading timeline" />
         </Match>
         <Match when={error() && !props.source.items().length}>
           <div
@@ -327,7 +321,7 @@ export function TaskGanttView(props: {
                                     />
                                   </Match>
                                   <Match when={props.groupBy === 'assignee'}>
-                                    <UserIcon
+                                    <AssigneeAvatar
                                       id={group().groupId}
                                       size="sm"
                                       suppressClick

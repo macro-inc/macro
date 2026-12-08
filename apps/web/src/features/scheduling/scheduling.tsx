@@ -14,6 +14,7 @@ import { getDisplayName, macroIdToEmail, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { useNavigate } from '@solidjs/router';
+import { Skeleton } from '@ui';
 import { type ParentProps, Suspense } from 'solid-js';
 import { copyBookingLink, schedulingLink } from './booking-link';
 import { bookingLinksSearch } from './booking-links-search';
@@ -136,11 +137,7 @@ export function BookingLinksWorkspace() {
   return (
     <SplitPanel.Root>
       <SplitPanel.Body>
-        <Suspense
-          fallback={
-            <p class="p-8 text-sm text-ink-muted">Loading booking links…</p>
-          }
-        >
+        <Suspense fallback={<Skeleton.Pane label="Loading booking links" />}>
           <SchedulingHost>
             <BookingWorkspaceView
               registerSearchFocus={(focus) => (focusSearch = focus)}

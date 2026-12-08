@@ -55,6 +55,7 @@ import {
   Checkbox,
   cn,
   Calendar as MiniCalendar,
+  Skeleton,
 } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import { getDaysInMonth } from 'date-fns';
@@ -71,6 +72,7 @@ import {
 import { createStore } from 'solid-js/store';
 import { CalendarCallSidebar } from '../calendar-call-sidebar';
 import { useCalendarFocus } from '../calendar-focus-target';
+import { createSidebarSectionOpen } from '../primitives/create-sidebar-section-open';
 import { CALENDAR_TOUR } from '../tour';
 import { CalendarBookingLinksSection } from '../views/booking-links-section';
 import { MobileCalendarSidebar } from '../views/mobile/calendar-sidebar';
@@ -153,14 +155,17 @@ const CALENDAR_TUTORIAL_WORDING: TutorialEntryWording = {
 };
 
 function UpcomingEventsSection() {
-  const [open, setOpen] = createSignal(true);
+  const section = createSidebarSectionOpen({
+    key: 'calendar-upcoming-sidebar',
+    sectionId: 'upcoming',
+  });
 
   return (
     <CollapsibleSection.Root
       sectionId="upcoming"
       sectionLabel={t('calendar.upcomingEvents')}
-      open={open()}
-      onOpenChange={setOpen}
+      open={section.open()}
+      onOpenChange={section.setOpen}
     >
       <CollapsibleSection.Header ref={tourTarget(CALENDAR_TOUR.upcoming)}>
         <CollapsibleSection.Trigger class="min-w-0 flex-1">
@@ -263,13 +268,14 @@ function windowDateLabel(window: TeamOooWindow): string {
 
 function TeamOooSkeleton() {
   return (
-    <div aria-hidden="true" class="flex flex-col gap-0.5">
+    <Skeleton.Root
+      label={t('calendar.loadingTeamTimeOff')}
+      class="flex flex-col gap-0.5"
+    >
       <For each={[0, 1, 2]}>
-        {() => (
-          <div class="skeleton-shimmer h-8 w-full rounded-lg bg-skeleton" />
-        )}
+        {() => <Skeleton.Box radius="lg" class="h-8 w-full" />}
       </For>
-    </div>
+    </Skeleton.Root>
   );
 }
 

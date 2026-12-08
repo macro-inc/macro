@@ -127,7 +127,7 @@ export function createAgentSession(
   //
   // `resource.latest` falls back to a *suspending* read until the resource has
   // resolved once, and suspending hands the block's
-  // `<Suspense fallback={<LoadingBlock />}>` a promise: Solid swaps in the
+  // loading Suspense a promise: Solid swaps in the
   // fallback, which detaches the whole block subtree and re-attaches it when
   // the fetch lands. A cold open has nothing on screen to lose and wants that
   // skeleton. This block does: it opened on a placeholder minutes before the

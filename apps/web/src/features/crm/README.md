@@ -88,7 +88,12 @@ Pipeline board positions load through the pipeline-authorized endpoint and are
 cached by pipeline and view. Move results update the originating view's cache,
 even if the viewer switches boards while saving. The adapter supplies the selected
 view ID so switching boards also retires unfinished visual moves and sort prompts.
-`browser-test/board.tsx` exercises shared cards, lane composition, and saved ordering with synthetic data.
+`pipeline-view-state.ts` keeps All records filters, sort and layout in the existing
+browser preference storage, scoped by pipeline, alongside the selected view ID.
+Named views still save through pipeline operations for every viewer. Grid column
+creation and deletion refresh that schema before view settings validate column IDs. The
+`tests/functional/pipeline-view-settings.spec.ts` regressions exercise sort
+restoration after leaving a pipeline and reloading, using production preference state.
 Refresh current pipeline queries after a committed create, rename, trash, or
 sharing change even when retirement prevents applying the old response locally.
 
@@ -106,8 +111,6 @@ the batched GraphQL preview; a missing label never loads full email threads.
 The same pages render inside the desktop settings shell and phone sheet,
 including policy loading and error states. Exclusion loading never appears as
 an empty blocklist; failed refreshes retain cached lists with a retry action.
-Browser regression coverage
-is in `browser-test/privacy/selective.browser.e2e.ts`.
 
 Mailbox removal follows the feature layers: `core/mailbox-removal.ts` (types
 and counts), `queries/mailbox-removal.ts` (REST reads, the GraphQL remove and
@@ -117,8 +120,7 @@ mailbox's options, `views/shared/`), entered from
 `mailbox-removal-settings.tsx`. A prompt keeps one request key per counted
 preview: an unanswered removal retries with it, and stale counts ask again
 under a new one. The mutations' tombstones and restored rows update the
-normalized cache, so lists are not refetched. Coverage is in
-`browser-test/privacy/removal.browser.e2e.ts`.
+normalized cache, so lists are not refetched.
 
 Successful domain block and unblock mutations refresh CRM and Soup email
 readers without archiving or restoring records. Failed mutations leave cached
@@ -190,26 +192,33 @@ text, 32px tall, starting at the section's text edge, with no list metadata,
 and they open their item like the list rows do; its loading rows take the same
 shape. The References empty and error states are muted lines at the same edge,
 like the Lists section's. Companies and contacts list only the team's custom
-properties (a phone number); a company's deal stage, owner and revenue live on
-its pipeline entries. Both use the shared `EntityPropertiesSection` and the same
-edit rule.
+properties (a job title); a company's deal stage, owner and revenue live on
+its pipeline entries. Any uncopied legacy company deal value still returned on a
+company renders in a separated read-only block at the foot of Properties with
+plain values (including full Owner display name), no edit, remove, tooltip, or
+focus affordances, and a short note pointing to pipeline entries; a company
+`Deal Stage` whose ownership is still unresolved after a failed catalog read
+also stays read-only until confirmed. Both use the shared
+`EntityPropertiesSection` and the same edit rule.
 
 Contact headers and Record details share `ContactEmailField` and
 `ContactCompanyField`, drawn like task properties. In the header the email
 field is one pill, like a task's Tags or Assignees: the primary address, `+N`
 for the others and a caret, with every address in a hover card; a blank contact
-shows the empty property. Record details lists one line per address, each with
-an envelope icon and the Primary badge on the primary, then the side panel's add
+shows the empty property. Record details lists one line per address, primary first, each with
+an envelope icon, then the side panel's add
 pill (Add email); the Email label sits in the same label column, on the first
 address's line rather than centred on the list. A row shows only the
 actions it can take: Remove (the side panel's trash) unless the address links
 the company, then Make primary (a pin) unless it is the primary. Rows reserve no
 room for them: on desktop they take room while the row is hovered or focused
-(the address then ends in an ellipsis and Primary stays), and on touch they
+(the address then ends in an ellipsis), and on touch they
 always show. The header pill, an address or Add email opens the email editor,
 an add field above the same rows; adding keeps the field for the next address
 while the contact can take one. The single address in `companyDomainEmails`
 shows no Remove and nothing in its place.
+
+A person's phone numbers are built-in fields. `ContactPhonesField` renders `tel:` chips in the header and `ContactPhonesList` in Record details, including the mobile details sheet. `PhoneEditor` pairs a searchable country calling-code picker (`PhoneCountryPicker`, a Kobalte combobox on desktop and a stacked `PickerSheet` on touch, with country names from `Intl.DisplayNames` in the interface language and no flag emoji) with national-number as-you-type formatting (`core/phone.ts` over `libphonenumber-js/min`). It defaults to the browser's locale region (falling back to `US`), selects the existing number's country when editing, switches country on pasted or typed `+`/`00` numbers, drops national trunk prefixes, and sends canonical E.164 `+<digits>` strings so the server's rule stays unchanged. The server normalizes international numbers and supplies readable labels. The editor retains refused values and stays open during saves. The mutation publishes only the returned phone field to authorized detail/address caches; omitted `phones` on older servers hides the editor. `createCrmUserCardActions` exposes Call actions under the existing CRM-access gate. Merge unions numbers; CSV phone headers populate the person rather than pipeline fields.
 
 A person's LinkedIn profile is their own field, not a property:
 `ContactLinkedinField` draws a LinkedIn chip after the company pill in the
@@ -229,9 +238,12 @@ CRM access.
 The company is one split pill, like a task's Project: its name opens the
 company as an entity link does. It goes to the split already showing that
 company, opens a new split with Shift (without selecting), and otherwise opens
-in place, after the contact in the breadcrumb trail. `CrmRoute.open` takes
-`followLink` for this; records opened from lists still open where asked, even
-when another split shows them. The caret opens the picker, with Remove company
+in place, after the contact in the breadcrumb trail. `CrmRoute.open` reuses and
+focuses a split already showing any opened record — from Companies, People,
+pipelines, or links between records — without carrying the source split's list
+tab onto it; modified opens (such as Shift-click) decline inline handling so
+split navigation brings up and focuses an open split or opens a new split
+beside the list. The caret opens the picker, with Remove company
 at its foot. A contact without a company shows the
 empty property (Company in the header, No company in Record details), which
 offers Add company. The picker switches only for a personal-provider primary
@@ -311,12 +323,7 @@ Session identity is captured before dispatch so a late response cannot populate 
 replacement session. Ordinary Cmd-K continues to exclude archived companies and
 people through its existing feeds and normalized projections; it has no recovery UI.
 
-`browser-test/archive` uses production record headers, toolbar actions, tabs,
-SidePanel, Team filtering and confirmations with synthetic storage and isolated
-shell services/entity-row metadata. It does not verify authenticated persistence.
-`browser-test/people` additionally exercises the production AST compiler and live
-GraphQL page source. Exchange tests cover the normalized-cache race boundary.
-Run the fixture's `playwright.config.ts` from `apps/web`.
+Exchange tests cover the normalized-cache race boundary.
 Both hidden mutations emit `crm.visibility_change` through request and cache
 refresh completion, with the opaque record ID, record type, requested hidden
 state, and outcome. `crm.visibility_change.refresh` times cache invalidation and
@@ -367,6 +374,14 @@ links; Notes excludes task, snippet and skill Markdown subtypes. Email matches
 visible company domains/contact addresses in the viewer's own mailbox, without
 team-scope widening or requiring a property link on the email.
 
+Company pipelines receive a nullable, read-only **Last Interaction** field. The
+backend adds it atomically once on first read for older pipelines and supplies
+viewer-authorized `crm_companies.last_interaction` values before the shared storage
+query engine filters, sorts and pages. A persistent column identity survives rename
+and deletion; deleted fields are not recreated. The timestamp follows the Companies
+list, including its creation-time seed for manually created companies. Contact and
+generic schemas and default sorting remain unchanged.
+
 Customers has no Databases view or record section. A database that holds work
 outside companies and contacts is a generic pipeline: `recordType` is null, the
 primary column starts as an optional Name text column anyone can retype or delete
@@ -410,13 +425,20 @@ denies an open CRM record, including one opened from a shared pipeline; keep
 independently accessible pipeline items' detail headers unchanged. Copy-link islands
 are square on touch, with a 24px glyph and the standard 40px icon control.
 On touch, record list search has space below the header and fills the row beside
-any filter button. Email filters use the shared filter drawer. Each section's
-creation action replaces the default floating action above the navigation dock
-through `FloatRegion`; keyboard focus, higher-priority composers, and inactive
-panes suppress it. Preserve record context, disabled states, and feature gates.
-Keep the disabled New email action mounted when company email sync is off so
-the unrelated app-wide action does not replace it.
-Desktop creation controls remain in the toolbar.
+any filter button. Email filters use the shared filter drawer. Each workspace
+tab, pipeline, and record section replaces the default app-wide floating action
+above the navigation dock through `FloatRegion` (`+ Company` on Companies,
+lists, and company pipelines; `+ Contact` on People and contact pipelines;
+`+ Entry` on editable generic pipelines; `+ Task`, `+ Email`, `+ Note`, and
+`+ Call` on Sales activity tabs; empty suppression on read-only generic
+pipelines, loading/unavailable pipelines, and Settings; no override for members
+without CRM access), without duplicating those creation actions in touch
+headers. Workspace list and sub-view pills sit below record sections (`-0.75` /
+`-0.65` vs `-0.5`) so an open record section wins on wide touch. Keyboard focus,
+higher-priority composers, and inactive panes suppress it. Preserve record
+context, disabled states, and feature gates. Keep the disabled New email action
+mounted when company email sync is off so the unrelated app-wide action does
+not replace it. Desktop creation controls remain in the toolbar.
 
 Activity rows render stored Companies and Contacts reference properties as inline
 pills through the shared Soup row. Pills use the shared property preview and open
@@ -499,8 +521,7 @@ stable option/column IDs. Keep drafts on a refused save. The server is authorita
 for table, board, timeline, agent and import writes. Board and timeline creation
 use the host composer so stage and date-range defaults reach Add deal. CSV writes split refused batches,
 commit valid entries, and show record-specific failures; option labels enter the
-local cache only after their batch commits. The backend-free regression is
-`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts stage-requirements.browser.e2e.ts`.
+local cache only after their batch commits.
 
 A record page's **Add to pipeline** menu (`add-to-pipeline.tsx`, the device
 entry; `views/add-to-pipeline.tsx` and `views/mobile/add-to-pipeline.tsx`)
@@ -516,9 +537,7 @@ applies; `core/add-to-pipeline.ts` decides which pipelines a record can join and
 whether a stage needs the Add deal form. `ADD_TO_PIPELINE_FLOW` switches between
 choosing a stage and always opening the form; `ADDS_AGAIN` says which record
 types may join a pipeline twice (companies, as separate deals). An add whose
-answer was lost refetches the rows and warns instead of retrying. The
-backend-free desktop/phone regression is
-`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts add-to-pipeline.browser.e2e.ts`.
+answer was lost refetches the rows and warns instead of retrying.
 
 A record's Discussion (`views/contact-discussion-section.tsx`,
 `company-discussion-section.tsx`) holds a linked message's scroll

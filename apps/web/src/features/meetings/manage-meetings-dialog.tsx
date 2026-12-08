@@ -10,7 +10,7 @@ import {
   useMeetingsQuery,
 } from '@queries/call/meetings';
 import { useNavigate } from '@solidjs/router';
-import { Button, Dialog, Panel } from '@ui';
+import { Button, Dialog, Panel, Skeleton } from '@ui';
 import { createSignal, Match, Switch } from 'solid-js';
 import { type ManagedMeeting, MeetingList } from './components/meeting-list';
 
@@ -67,7 +67,11 @@ export function ManageMeetingsDialog(props: { onClose: () => void }) {
           <div class="max-h-[60vh] overflow-y-auto">
             <Switch>
               <Match when={meetings.isPending}>
-                <p class="py-8 text-sm text-ink-muted">Loading call links…</p>
+                <Skeleton.List
+                  label="Loading call links"
+                  variant="entity"
+                  count={3}
+                />
               </Match>
               <Match when={meetings.isError}>
                 <p class="py-4 text-sm text-ink-muted">

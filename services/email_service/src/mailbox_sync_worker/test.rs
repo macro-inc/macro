@@ -1,10 +1,10 @@
 use super::*;
-use email::domain::mailbox::MailboxKey;
-use email::outbound::mailbox_pg::PgMailboxSync;
-use email_api_client::domain::models::{
+use email_api_client_core::models::{
     MailFolder, MailFolderCatalog, MailboxChangePage, MailboxMessage, ProviderId, RoundStart,
     StreamPosition, StreamToken,
 };
+use email_core::mailbox::MailboxKey;
+use email_outbound::mailbox_pg::PgMailboxSync;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use std::sync::{Arc, Mutex};
@@ -16,12 +16,12 @@ struct RecoveryBudget {
     cancellation: CancellationToken,
 }
 
-impl email::domain::mailbox::parked_work_recovery::ParkedWorkRecoveryRepository for RecoveryBudget {
+impl email_core::mailbox::parked_work_recovery::ParkedWorkRecoveryRepository for RecoveryBudget {
     async fn recover_page(
         &self,
         limit: u32,
     ) -> Result<
-        Option<email::domain::mailbox::parked_work_recovery::ParkedWorkRecoveryPage>,
+        Option<email_core::mailbox::parked_work_recovery::ParkedWorkRecoveryPage>,
         MailboxError,
     > {
         let count = {
@@ -36,7 +36,7 @@ impl email::domain::mailbox::parked_work_recovery::ParkedWorkRecoveryRepository 
             self.cancellation.cancel();
         }
         Ok(Some(
-            email::domain::mailbox::parked_work_recovery::ParkedWorkRecoveryPage {
+            email_core::mailbox::parked_work_recovery::ParkedWorkRecoveryPage {
                 links_scanned: limit,
                 rows_unparked: 0,
                 failed_probes: 0,
@@ -51,7 +51,7 @@ async fn parked_work_recovery_retries_a_fixed_page_and_stops_during_progress() {
     let cancellation = CancellationToken::new();
     let limits = Arc::new(Mutex::new(Vec::new()));
     let service =
-        email::domain::mailbox::parked_work_recovery::ParkedWorkRecoveryService(RecoveryBudget {
+        email_core::mailbox::parked_work_recovery::ParkedWorkRecoveryService(RecoveryBudget {
             limits: limits.clone(),
             cancellation: cancellation.clone(),
         });
@@ -164,7 +164,7 @@ async fn new_mail_in_a_synced_folder_waits_behind_one_queued_import_message_not_
     .execute(&db)
     .await
     .unwrap();
-    let repo = PgMailboxSync::new(db.clone(), email::domain::models::UserProvider::Outlook);
+    let repo = PgMailboxSync::new(db.clone(), email_core::models::UserProvider::Outlook);
     let provider = Provider::default();
     let service = MailboxSyncService::new(repo.clone(), provider.clone(), provider.clone(), repo);
     let cancellation = CancellationToken::new();
@@ -187,11 +187,11 @@ struct ProgressOnly {
     cancellation: CancellationToken,
 }
 
-impl email::domain::mailbox::projection::MailboxProjectionRepository for ProgressOnly {
+impl email_core::mailbox::projection::MailboxProjectionRepository for ProgressOnly {
     async fn claim_projection(
         &self,
         _: Uuid,
-    ) -> Result<email::domain::mailbox::projection::ProjectionClaim, MailboxError> {
+    ) -> Result<email_core::mailbox::projection::ProjectionClaim, MailboxError> {
         let calls = self
             .calls
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -199,32 +199,32 @@ impl email::domain::mailbox::projection::MailboxProjectionRepository for Progres
         if calls == self.cancel_at {
             self.cancellation.cancel();
         }
-        Ok(email::domain::mailbox::projection::ProjectionClaim::Progress)
+        Ok(email_core::mailbox::projection::ProjectionClaim::Progress)
     }
     async fn renew_projection(
         &self,
-        _: &email::domain::mailbox::projection::ProjectionLease,
+        _: &email_core::mailbox::projection::ProjectionLease,
     ) -> Result<(), MailboxError> {
         panic!("progress must not renew a projection lease")
     }
     async fn projection_context(
         &self,
-        _: &email::domain::mailbox::projection::ProjectionLease,
-    ) -> Result<Option<email::domain::mailbox::projection::ProjectionContext>, MailboxError> {
+        _: &email_core::mailbox::projection::ProjectionLease,
+    ) -> Result<Option<email_core::mailbox::projection::ProjectionContext>, MailboxError> {
         panic!("progress must not read a projection context")
     }
     async fn finish_projection(
         &self,
-        _: &email::domain::mailbox::projection::ProjectionLease,
-        _: Option<email::domain::mailbox::MessageRetry>,
+        _: &email_core::mailbox::projection::ProjectionLease,
+        _: Option<email_core::mailbox::MessageRetry>,
     ) -> Result<(), MailboxError> {
         panic!("progress must not finish a projection lease")
     }
 }
 
 struct NoProjectionEffects;
-impl email::domain::mailbox::projection::MailboxProjectionEffects for NoProjectionEffects {
-    async fn publish(&self, _: email::domain::events::EmailMacroEvent) -> Result<(), MailboxError> {
+impl email_core::mailbox::projection::MailboxProjectionEffects for NoProjectionEffects {
+    async fn publish(&self, _: email_core::events::EmailMacroEvent) -> Result<(), MailboxError> {
         panic!("progress must not emit effects")
     }
     async fn refresh(
@@ -243,20 +243,20 @@ impl email::domain::mailbox::projection::MailboxProjectionEffects for NoProjecti
     }
     async fn notify(
         &self,
-        _: email::domain::mailbox::projection::MailboxNotification,
+        _: email_core::mailbox::projection::MailboxNotification,
     ) -> Result<(), MailboxError> {
         panic!("progress must not emit effects")
     }
     async fn contacts(
         &self,
-        _: email::domain::mailbox::projection::CorrespondenceProjection,
+        _: email_core::mailbox::projection::CorrespondenceProjection,
     ) -> Result<(), MailboxError> {
         panic!("progress must not emit effects")
     }
     async fn attachments(
         &self,
         _: MailboxKey,
-        _: &email::domain::mailbox::projection::ProjectionContext,
+        _: &email_core::mailbox::projection::ProjectionContext,
         _: bool,
     ) -> Result<(), MailboxError> {
         panic!("progress must not emit effects")
@@ -264,7 +264,7 @@ impl email::domain::mailbox::projection::MailboxProjectionEffects for NoProjecti
     async fn invitations(
         &self,
         _: Uuid,
-        _: &[email::domain::models::calendar_invitation::CalendarInvitation],
+        _: &[email_core::models::calendar_invitation::CalendarInvitation],
     ) -> Result<(), MailboxError> {
         panic!("progress must not emit effects")
     }
@@ -275,7 +275,7 @@ async fn projection_progress_repolls_without_idle_sleep_and_honors_cancellation(
     for cancel_at in [3, 67] {
         let cancellation = CancellationToken::new();
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let service = email::domain::mailbox::projection::MailboxProjectionService::new(
+        let service = email_core::mailbox::projection::MailboxProjectionService::new(
             ProgressOnly {
                 calls: calls.clone(),
                 cancel_at,

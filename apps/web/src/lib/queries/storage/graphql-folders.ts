@@ -1,3 +1,7 @@
+import {
+  type EntityAppearance,
+  readEntityAppearance,
+} from '@app/features/entity-appearance/core/appearance';
 import { createUrqlQuery, type UrqlQueryResult } from '@app/lib/urql-solid';
 import {
   firstRequestIn,
@@ -25,6 +29,8 @@ export type GraphqlDriveFolder = {
   name: string;
   parentId: string | null;
   userId: string;
+  initiativeId?: string | null;
+  appearance?: EntityAppearance | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -90,6 +96,8 @@ export function publishGraphqlFolderEffects(
       name: folder.projectName,
       parentId: folder.parentId ?? null,
       userId: folder.ownerId,
+      initiativeId: folder.initiativeId ?? null,
+      appearance: readEntityAppearance(folder.appearance),
       createdAt: folder.createdAt,
       updatedAt: folder.updatedAt,
       updatedAtMs,
@@ -112,6 +120,8 @@ function selectFolders(data: DriveFoldersQuery): GraphqlDriveFolder[] {
       name: folder.name,
       parentId: folder.parentId ?? null,
       userId: folder.ownerId,
+      initiativeId: folder.initiativeId ?? null,
+      appearance: readEntityAppearance(folder.appearance),
       createdAt: folder.createdAt,
       updatedAt: folder.updatedAt,
     });

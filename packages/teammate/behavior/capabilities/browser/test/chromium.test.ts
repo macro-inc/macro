@@ -14,6 +14,7 @@ import { defaultSettings } from '../../settings/registry.ts';
 import { bridgeClient, bridgeHandler, routeName } from '../bridge.ts';
 import { nothingPastedMark, type Step, type Stepped, step } from '../browse.ts';
 import { connectTo } from '../context.ts';
+import { dangerMark } from '../danger.ts';
 import { browserSession } from '../session.ts';
 
 const available = Bun.which('chromium') !== null;
@@ -45,6 +46,15 @@ const pages: Readonly<Record<string, string>> = {
       <label>Name <input id="name" value="Ada Lovelace"></label>
       <label>Card number <input id="card" autocomplete="cc-number" value="4242 4242 4242 4242"></label>
       <label>Note <input id="note"></label>`,
+  '/checkout': `<p id="out">unpaid</p>
+      <form onsubmit="event.preventDefault(); out.textContent = 'paid'">
+        <label>Email <input id="email"></label>
+        <label>Card number <input id="card" autocomplete="cc-number"></label>
+        <button type="button" onclick="out.textContent = 'coupon applied'">Apply coupon</button>
+        <label><input type="checkbox" id="terms"> I agree to the Terms of Service</label>
+        <button>Continue</button>
+      </form>
+      <button onclick="out.textContent = 'account deleted'">Delete my account</button>`,
   '/upload': `<input type="file" id="f" style="display:none" onchange="out.textContent = this.files[0].name"><button onclick="f.click()">Choose file</button><p id="out"></p>`,
 };
 
@@ -278,6 +288,88 @@ const tabAt = async (path: string) => {
   if (context === undefined || tab === undefined) throw new Error('no page');
   return { browser, context, tab };
 };
+
+test.skipIf(!available)(
+  'on a checkout page, paying (its button, or Enter in its card form), accepting its terms, deleting the account and handing a script the page are refused and change nothing; an ordinary button still works',
+  async () => {
+    await run({ kind: 'open', url: at('/checkout') });
+    const outcome = async () =>
+      (await run({ kind: 'read', target: { selector: '#out' } })).text;
+    for (const action of [
+      { kind: 'click', target: { role: 'button', name: 'Continue' } },
+      { kind: 'press', key: 'Enter', target: { label: 'Card number' } },
+      { kind: 'press', key: 'Enter', target: { label: 'Email' } },
+      {
+        kind: 'check',
+        target: { label: 'I agree to the Terms of Service' },
+        checked: true,
+      },
+      { kind: 'click', target: { role: 'button', name: 'Delete my account' } },
+      { kind: 'page' },
+    ] satisfies Step[])
+      await expect(run(action)).rejects.toThrow(dangerMark);
+    expect(await outcome()).toContain('unpaid');
+    const tab = await tabAt('/checkout');
+    expect(await tab.tab.locator('#terms').isChecked()).toBe(false);
+    await tab.browser.close();
+
+    await run({
+      kind: 'click',
+      target: { role: 'button', name: 'Apply coupon' },
+    });
+    expect(await outcome()).toContain('coupon applied');
+  }
+);
+
+test.skipIf(!available)(
+  'an approval lets one payment by: used up for its danger before the click, never for another danger or a second time',
+  async () => {
+    const used: string[] = [];
+    const approving = browserSession({
+      endpoint,
+      downloads: join(profile, 'downloads'),
+      snapshots: join(profile, 'snapshots'),
+      join,
+      captureScreen: () => Promise.reject(new Error('no screen in this test')),
+      keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
+      useApproval: async (approval, danger) => {
+        const fresh = approval === 'yes-to-pay' && danger === 'payment';
+        if (!fresh || used.includes(approval)) return false;
+        used.push(approval);
+        return true;
+      },
+    });
+    const approved = (action: Step) =>
+      step(
+        {
+          driver: async () => ({ kind: 'agent' }),
+          session: approving.step,
+          trace: passthrough,
+        },
+        action
+      );
+    await approved({ kind: 'open', url: at('/checkout') });
+    const pay = {
+      kind: 'click',
+      target: { role: 'button', name: 'Continue' },
+      approval: 'yes-to-pay',
+    } satisfies Step;
+    await expect(
+      approved({
+        kind: 'click',
+        target: { role: 'button', name: 'Delete my account' },
+        approval: 'yes-to-pay',
+      })
+    ).rejects.toThrow(dangerMark);
+    await approved(pay);
+    expect(
+      (await approved({ kind: 'read', target: { selector: '#out' } })).text
+    ).toContain('paid');
+    await expect(approved(pay)).rejects.toThrow(dangerMark);
+    expect(used).toEqual(['yes-to-pay']);
+    await approving.close();
+  }
+);
 
 test.skipIf(!available)(
   'a screenshot blacks out a card field and a field a vault value was pasted into, and nothing else',

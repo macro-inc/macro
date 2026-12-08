@@ -1,3 +1,4 @@
+import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { ForwardToChannel } from '@core/component/ForwardToChannel';
 import {
   render as baseRender,
@@ -55,9 +56,11 @@ let queryClient = new QueryClient();
 const render = (ui: () => JSX.Element) =>
   baseRender(ui, {
     wrapper: (props) => (
-      <QueryClientProvider client={queryClient}>
-        {props.children}
-      </QueryClientProvider>
+      <PosthogProvider>
+        <QueryClientProvider client={queryClient}>
+          {props.children}
+        </QueryClientProvider>
+      </PosthogProvider>
     ),
   });
 
@@ -117,7 +120,15 @@ vi.mock('@queries/storage/databases', () => ({
   updateDatabaseSharePermissions: mocks.updateDatabasePermissions,
 }));
 vi.mock('@app/lib/analytics/analytics-context', () => ({
-  useAnalytics: () => ({ track: vi.fn() }),
+  useAnalytics: () => ({
+    track: vi.fn(),
+    posthog: {
+      __loaded: false,
+      featureFlags: { getFlags: () => [] },
+      onFeatureFlags: () => () => {},
+      getFeatureFlagResult: () => undefined,
+    },
+  }),
 }));
 vi.mock('@core/component/ForwardMessageComposer', () => ({
   createForwardMessageComposer: () => ({
@@ -820,6 +831,24 @@ describe('agent session sharing', () => {
     );
   });
 
+  it('blocks sharing, copy, and permission warmup while disabled', () => {
+    mocks.inBlock = false;
+    const open = vi.fn();
+    render(() => (
+      <ShareTrigger onClick={open} id="disabled-item" blockType="md" disabled />
+    ));
+    const share = screen.getByRole('button', { name: 'Share' });
+    const copy = screen.getByRole('button', { name: 'Copy Share Link' });
+    expect(share).toHaveProperty('disabled', true);
+    expect(copy).toHaveProperty('disabled', true);
+    fireEvent.focusIn(share);
+    fireEvent.pointerEnter(share.parentElement!);
+    fireEvent.click(share);
+    fireEvent.click(copy);
+    expect(open).not.toHaveBeenCalled();
+    expect(mocks.copyLink).not.toHaveBeenCalled();
+    expect(mocks.getDocumentPermissions).not.toHaveBeenCalled();
+  });
   it('uses explicit identity outside a block', () => {
     mocks.inBlock = false;
     render(() => (

@@ -1,0 +1,21 @@
+[package]
+edition = "2024"
+name = "teammates_control_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+chrono = { workspace = true }
+team_agents_core = { workspace = true, default-features = false }
+agent_mailbox_core = { workspace = true, default-features = false }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+hosted_runtimes_core = { workspace = true, default-features = false, features = ["schema"] }
+serde = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true, features = ["v7"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

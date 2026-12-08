@@ -243,6 +243,7 @@ describe('pull request mention face', () => {
 
   it('opens the GitHub URL on Enter when GitHub is unlinked and the mention has an id', () => {
     setGithubLinkStatus('unlinked');
+    setResolved(pullRequest);
     type EnterHandler = (event: KeyboardEvent | null) => boolean;
     let enterHandler: EnterHandler | undefined;
     const editor = {
@@ -291,7 +292,7 @@ describe('pull request mention face', () => {
 });
 
 describe('opening a pull request', () => {
-  it('opens a mention on GitHub instead of in a split', () => {
+  it('opens a synced mention in its PR view beside the conversation', () => {
     setResolved(pullRequest);
     render(() => (
       <PullRequestMention id={pullRequest.id} url={url} key="node" theme={{}} />
@@ -299,17 +300,30 @@ describe('opening a pull request', () => {
 
     fireEvent.click(screen.getByText(title));
 
-    expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
-    expect(mocks.openWithSplit).not.toHaveBeenCalled();
+    expect(mocks.openWithSplit).toHaveBeenCalledWith(
+      { type: 'pr', id: pullRequest.id },
+      { preferNewSplit: true }
+    );
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
   });
 
-  it('opens an id-only mention at its synced GitHub URL', () => {
+  it('opens an agent-written URL mention in its PR view once Macro has synced it', () => {
     setResolved(pullRequest);
-    render(() => (
-      <PullRequestMention id={pullRequest.id} key="node" theme={{}} />
-    ));
+    render(() => <PullRequestMention id="" url={url} key="node" theme={{}} />);
 
     fireEvent.click(screen.getByText(title));
+
+    expect(mocks.openWithSplit).toHaveBeenCalledWith(
+      { type: 'pr', id: pullRequest.id },
+      { preferNewSplit: true }
+    );
+    expect(mocks.openExternalUrl).not.toHaveBeenCalled();
+  });
+
+  it('opens a mention Macro has not synced on GitHub', () => {
+    render(() => <PullRequestMention id="" url={url} key="node" theme={{}} />);
+
+    fireEvent.click(screen.getByText('macro-inc/macro#7956'));
 
     expect(mocks.openExternalUrl).toHaveBeenCalledWith(url);
     expect(mocks.openWithSplit).not.toHaveBeenCalled();

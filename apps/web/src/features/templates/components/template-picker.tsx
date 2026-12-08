@@ -1,5 +1,4 @@
 import { t } from '@app/lib/i18n';
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import FileIcon from '@icon/system/regular/file.svg';
@@ -16,6 +15,7 @@ import {
   Dropdown,
   type ManagedDialogProps,
 } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createContext,
   createSignal,
@@ -201,13 +201,7 @@ function TemplateEdit(props: {
 
 function TemplateLoading() {
   return (
-    <div
-      role="status"
-      class="flex items-center gap-2 px-2 py-4 text-sm text-ink-muted"
-    >
-      <LoadingSpinner class="size-5 p-0" />
-      {t('common.loading')}
-    </div>
+    <Skeleton.List label={t('common.loading')} variant="entity" count={4} />
   );
 }
 
@@ -461,9 +455,11 @@ function TemplateChoices(
             </div>
           </Show>
           <Show when={props.loadingMore}>
-            <div role="status" class="flex justify-center p-2">
-              <LoadingSpinner class="size-5 p-0" />
-            </div>
+            <Skeleton.List
+              label={t('common.loading')}
+              variant="entity"
+              count={2}
+            />
           </Show>
         </div>
       </div>

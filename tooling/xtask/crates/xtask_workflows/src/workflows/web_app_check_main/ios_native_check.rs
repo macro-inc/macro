@@ -11,10 +11,10 @@
 //!    name, the desktop updater manifest, editor config, Markdown) — the same
 //!    exclusions as the native tree hash in `scripts/ios_native_tree.sh` —
 //!    or a bump of the client cache wasm package version
-//!    (`crates/client/cache-wasm/Cargo.toml`): the app compiles the cache
+//!    (`crates/local_cache/cache_wasm/Cargo.toml`): the app compiles the cache
 //!    crates natively, and that version is the team's "this cache change
 //!    must ship" signal, so the bump counts as native while other edits
-//!    under `crates/client` don't. The filter needs dorny's `every`
+//!    to the cache crates don't. The filter needs dorny's `every`
 //!    quantifier: with the default `some` a negated pattern matches every
 //!    file outside it, i.e. everything.
 //! 2. Verifies the PR bumped the iOS release numbers (`just ios-bump`):
@@ -179,18 +179,18 @@ fn paths_filter() -> Step<Use> {
 /// count. Fetches the base branch (shallow) for the comparison.
 fn cache_wasm_version_bump() -> Step<Run> {
     Step::new("Detect a client cache wasm version bump")
-        .run(indoc::indoc! {r#"
+        .run(concat!(
+            include_str!("../scripts/ios_native_tree.sh"),
+            indoc::indoc! {r#"
             set -euo pipefail
-            manifest=crates/client/cache-wasm/Cargo.toml
-            version() { git show "$1:$manifest" 2>/dev/null | sed -n 's/^version *= *"\([^"]*\)".*/\1/p' | head -1 | grep . || echo none; }
             # The merge commit's first parent is the main this merge result was
             # built on; a fresh fetch of main could be newer and misattribute
             # its bumps to the PR.
             base_sha=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1)
             git fetch -q --depth=1 origin "$base_sha"
             echo "base_sha=${base_sha}" >> "$GITHUB_OUTPUT"
-            base=$(version "$base_sha")
-            head=$(version HEAD)
+            base=$(cache_wasm_version "$base_sha")
+            head=$(cache_wasm_version HEAD)
             echo "cache-wasm version: base ${base} (${base_sha:0:10}), merge result ${head}"
             if [[ "$base" != "$head" ]]; then
               echo "bumped=true" >> "$GITHUB_OUTPUT"
@@ -198,7 +198,8 @@ fn cache_wasm_version_bump() -> Step<Run> {
             else
               echo "bumped=false" >> "$GITHUB_OUTPUT"
             fi
-        "#})
+        "#}
+        ))
         .id(CACHE_WASM.id())
         .shell("bash")
 }

@@ -1,17 +1,29 @@
 import { createEmailInboxSource } from '@app/features/email-compose/queries/inbox-source';
 import { normalizedCacheExchange } from '@graphql-cache/exchange/normalized-cache-exchange';
+import { createCacheSessionExchange } from '@graphql-cache/exchange/session-exchange';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { INITIAL_CACHE_REVISION } from '@graphql-cache/protocol';
 import { Telemetry } from '@macro-inc/observability';
+import type { Link } from '@service-email/generated/schemas';
 import type { MailAccountsQuery } from '@service-storage/graphql/generated/graphql';
 import { QueryClient } from '@tanstack/solid-query';
 import { type Client, createClient, fetchExchange } from '@urql/core';
 import { ok } from 'neverthrow';
 import { createEffect, createRoot } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
+import { captureQueryAccount } from '../auth/account-scope';
 import { authKeys } from '../auth/keys';
 import { emailKeys } from './keys';
-import { useMailAccountsQuery } from './mail-accounts';
+import { forgetInboxRemovals, rememberInboxRemoval } from './link-removal';
+import { refreshMailAccounts, useMailAccountsQuery } from './mail-accounts';
 import { useUpdateEmailSettingsMutation } from './settings';
 import { mountEmailMutation } from './tests/mutation';
 
@@ -65,6 +77,8 @@ function accounts(signature: string, replySignature = true): MailAccountsQuery {
           isPrimary: true,
           needsReauth: false,
           draftIsSignal: true,
+          syncStatus: 'UP_TO_DATE',
+          senderName: null,
           sendAs: [],
           settings: {
             signature,
@@ -125,9 +139,12 @@ function setupCatalog(initial: unknown = accounts('Old signature')) {
     | 'teardown'
   >;
   const newClient = () => {
+    const lifecycle = new AbortController();
+    onTestFinished(() => lifecycle.abort());
     fixture.client = createClient({
       url: 'http://settings.test/graphql',
       exchanges: [
+        createCacheSessionExchange(lifecycle.signal),
         normalizedCacheExchange(host as unknown as CacheHost),
         fetchExchange,
       ],
@@ -193,6 +210,84 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('email settings account reconciliation', () => {
+  it('reads the completed removal after an older catalog request settles', async () => {
+    const removing = accounts('Old signature');
+    removing.user.emailLinks[0].syncStatus = 'REMOVING';
+    const catalog = setupCatalog(removing);
+    const started = Promise.withResolvers<void>();
+    const pending = Promise.withResolvers<Response>();
+    catalog.fetch.mockImplementationOnce(() => {
+      started.resolve();
+      return pending.promise;
+    });
+    const reader = mountEmailMutation(
+      () => useMailAccountsQuery(),
+      queryClient
+    );
+    await started.promise;
+
+    catalog.setServer({ user: { id: removing.user.id, emailLinks: [] } });
+    const refreshed = refreshMailAccounts(undefined, { afterPending: true });
+    pending.resolve(
+      new Response(JSON.stringify({ data: removing }), {
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    await refreshed;
+    expect(catalog.stored()).toMatchObject({ user: { emailLinks: [] } });
+    expect(catalog.fetch).toHaveBeenCalledTimes(2);
+    expect(reader.data?.removing).toEqual([]);
+  });
+
+  it('keeps a confirmed removal out of a mounted sender catalog through stale refetches', async () => {
+    const initial = accounts('Old signature');
+    const removed = initial.user.emailLinks[0];
+    initial.user.emailLinks.push({
+      ...removed,
+      id: 'inbox-2',
+      emailAddress: 'second@example.com',
+      isPrimary: false,
+    });
+    const catalog = setupCatalog(initial);
+    catalog.setServer(initial);
+    const composer = mountComposerAccounts();
+    await vi.waitFor(() => expect(composer.inboxes.inboxes()).toHaveLength(2));
+    const account = captureQueryAccount(initial.user.id)!;
+    rememberInboxRemoval(queryClient, account, {
+      id: removed.id,
+      macro_id: account.userId,
+      email_address: removed.emailAddress,
+    } as Link);
+    expect(composer.inboxes.inboxes().map((inbox) => inbox.id)).toEqual([
+      'inbox-2',
+    ]);
+    const updated = structuredClone(initial);
+    updated.user.emailLinks[1].settings.signature = 'Updated signature';
+    updated.user.emailLinks[1].senderName = 'Updated sender';
+    catalog.setServer(updated);
+    await refreshMailAccounts();
+    await vi.waitFor(() =>
+      expect(composer.inboxes.inboxes()).toMatchObject([
+        {
+          id: 'inbox-2',
+          displayName: 'Updated sender',
+          settings: { signature: 'Updated signature' },
+        },
+      ])
+    );
+    expect(composer.inboxes.inboxes()).toHaveLength(1);
+    catalog.goOffline();
+    catalog.newClient();
+    const reopened = mountComposerAccounts();
+    await vi.waitFor(() =>
+      expect(reopened.inboxes.inboxes().map((inbox) => inbox.id)).toEqual([
+        'inbox-2',
+      ])
+    );
+    forgetInboxRemovals(queryClient);
+    expect(reopened.inboxes.inboxes()).toHaveLength(2);
+  });
+
   it('updates a mounted composer and persists canonical settings for offline reopening', async () => {
     const catalog = setupCatalog();
     const composer = mountComposerAccounts();

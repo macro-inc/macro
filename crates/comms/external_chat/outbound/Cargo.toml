@@ -1,0 +1,26 @@
+[package]
+edition = "2024"
+name = "external_chat_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+entity_access_db_utils = { workspace = true }
+entity_kind = { workspace = true }
+external_chat_core = {workspace = true, default-features = false, features = ["schema"]}
+macro_user_id = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+permissions_types = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+share_permission_db_utils = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+uuid = { workspace = true }

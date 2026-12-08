@@ -12,7 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   lockSlice,
-  manifestWithoutMembers,
+  manifestForClosure,
   profileEnvPrefix,
   wasmCacheKey,
 } from './wasm-cache-key';
@@ -82,6 +82,8 @@ members = [
 
 [workspace.dependencies]
 png = "0.17"
+engine = { path = "crates/engine", default-features = false }
+server = { path = "crates/server" }
 
 [profile.engine-wasm]
 inherits = "release"
@@ -154,12 +156,13 @@ describe('lockSlice', () => {
   });
 });
 
-describe('manifestWithoutMembers', () => {
-  it('drops only the member list', () => {
-    const manifest = manifestWithoutMembers(MANIFEST);
+describe('manifestForClosure', () => {
+  it('drops the member list and the entries of crates outside the closure', () => {
+    const manifest = manifestForClosure(MANIFEST, ['crates/engine']);
     expect(manifest).not.toContain('crates/server');
     expect(manifest).toContain('resolver = "2"');
     expect(manifest).toContain('png = "0.17"');
+    expect(manifest).toContain('engine = { path = "crates/engine", default-features = false }');
     expect(manifest).toContain('[profile.engine-wasm]');
   });
 });
@@ -181,7 +184,12 @@ describe('wasmCacheKey', () => {
       key({ 'Cargo.lock': LOCK.replace('version = "1.40.0"', 'version = "1.41.0"') })
     ).toBe(base);
     expect(
-      key({ 'Cargo.toml': MANIFEST.replace('"crates/server",', '"crates/server",\n  "crates/new",') })
+      key({
+        'Cargo.toml': MANIFEST.replace('"crates/server",', '"crates/server",\n  "crates/new",').replace(
+          'server = { path = "crates/server" }',
+          'server = { path = "crates/group/server" }\nnew = { path = "crates/new" }'
+        ),
+      })
     ).toBe(base);
     expect(key({}, { CARGO_PROFILE_OTHER_WASM_LTO: 'off' })).toBe(base);
   });
@@ -194,12 +202,30 @@ describe('wasmCacheKey', () => {
       key({ 'Cargo.lock': LOCK.replace('checksum = "bbbb"', 'checksum = "ffff"') }),
       key({ 'Cargo.toml': MANIFEST.replace('png = "0.17"', 'png = "0.18"') }),
       key({ 'Cargo.toml': MANIFEST.replace('lto = true', 'lto = false') }),
+      key({ 'Cargo.toml': MANIFEST.replace(', default-features = false }', ' }') }),
       key({ 'rust-toolchain.toml': '[toolchain]\nchannel = "1.95.0"\n' }),
       key({ 'nix/tools.nix': '{ wasm-pack = "0.15.1"; }\n' }),
       key({}, { CARGO_PROFILE_ENGINE_WASM_LTO: 'off' }),
       wasmCacheKey(workspace(BASE_FILES), 'engine', [...BUILD, '--target', 'web'], {}),
     ];
     for (const other of changed) expect(other).not.toBe(base);
+  });
+
+  it('hashes a family root the closure lists without reading a manifest there', () => {
+    // A hexagonal family root holds files its layer crates embed and has no
+    // Cargo.toml of its own; the closure map lists it beside the layer crate.
+    const family = {
+      '.github/workspace-dep-closures.json': JSON.stringify({
+        closures: { engine: ['crates/fam', 'crates/fam/core', 'crates/server'] },
+        wasm_closures: { engine: ['crates/fam', 'crates/fam/core'] },
+      }),
+      'crates/fam/catalog.toml': 'entries = 1\n',
+      'crates/fam/core/Cargo.toml': '[package]\nname = "engine"\nversion = "0.1.0"\n',
+      'crates/fam/core/src/lib.rs': 'pub fn draw() {}\n',
+    };
+    const base = key(family);
+    expect(base).toMatch(/^[0-9a-f]{32}$/);
+    expect(key({ ...family, 'crates/fam/catalog.toml': 'entries = 2\n' })).not.toBe(base);
   });
 
   it('gives every checkout of the same sources one key', () => {

@@ -1,11 +1,11 @@
 import { NO_ASSIGNEE } from '@app/features/next-soup/filters';
 import type { SearchableOption } from '@app/features/next-soup/soup-view/filters-bar/searchable-multi-select';
 import { t } from '@app/lib/i18n';
-import { UserIcon } from '@core/component/UserIcon';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
+import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { createRecentOutsideAssignees } from '@property/editors/selectors/recent-outside-assignees';
 import { useAgentAssignees } from '@property/queries/agent-assignees';
 import { useTeamMembers } from '@queries/team/members';
@@ -63,7 +63,12 @@ export function useAssigneePicker(
           id,
           label: buildContactLabel(person, uid),
           icon: () => (
-            <UserIcon id={id} size="sm" suppressClick showTooltip={false} />
+            <AssigneeAvatar
+              id={id}
+              size="sm"
+              suppressClick
+              showTooltip={false}
+            />
           ),
         });
       };

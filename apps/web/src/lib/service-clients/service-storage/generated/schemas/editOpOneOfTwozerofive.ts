@@ -4,41 +4,15 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { EditOpOneOfTwozerofiveAfter } from './editOpOneOfTwozerofiveAfter';
-import type { EditOpOneOfTwozerofiveDuplicate } from './editOpOneOfTwozerofiveDuplicate';
-import type { EditOpOneOfTwozerofiveMaster } from './editOpOneOfTwozerofiveMaster';
-import type { EditOpOneOfTwozerofiveName } from './editOpOneOfTwozerofiveName';
 import type { EditOpOneOfTwozerofiveOp } from './editOpOneOfTwozerofiveOp';
 
 /**
- * Adds a slide layout to a slide master (PowerPoint's Slide Master ▸
-Insert Layout): a layout with a title placeholder and the master's
-date, footer, and slide number placeholders, or with `duplicate` a
-copy of that layout. Masters and layouts are listed in the deck
-outline's `masters`. The new layout's id is reported in the result
-(as `slide`); it addresses the layout's shapes like a slide id.
+ * Renames a section.
  */
 export type EditOpOneOfTwozerofive = {
-  /**
-   * Id of the layout to insert it after; a master's id puts it first
-(default: right after `duplicate`, else after the master's last
-layout).
-   * @minimum 0
-   */
-  after?: EditOpOneOfTwozerofiveAfter;
-  /**
-   * Id of a layout to copy, with its shapes and background.
-   * @minimum 0
-   */
-  duplicate?: EditOpOneOfTwozerofiveDuplicate;
-  /**
-   * Id of the master to add it to (default: the master of `after`
-or `duplicate`, else the first master).
-   * @minimum 0
-   */
-  master?: EditOpOneOfTwozerofiveMaster;
-  /** Name (default: "Custom Layout", or for a copy the original's name
-prefixed "1_", numbered further when the master has one already). */
-  name?: EditOpOneOfTwozerofiveName;
+  /** Section id (a GUID from the deck outline's `sections`). */
+  id: string;
+  /** New name. */
+  name: string;
   op: EditOpOneOfTwozerofiveOp;
 };

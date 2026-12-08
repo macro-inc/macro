@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use chrono::Utc;
-use computer_screen::domain::models::{Driver, SessionId};
-use hosted_runtimes::domain::guest::command::GuestCommandError;
+use computer_screen_core::models::{Driver, SessionId};
+use hosted_runtimes_core::guest::command::GuestCommandError;
 use macro_user_id::user_id::MacroUserIdStr;
 use teammate_guest_protocol::command::Capability;
 

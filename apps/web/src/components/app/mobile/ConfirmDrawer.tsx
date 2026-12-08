@@ -1,9 +1,9 @@
 import { t } from '@app/lib/i18n';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { ActionDialogShell } from '@ui/components/ActionDialogShell';
 import { Button, type ButtonVariant } from '@ui/components/Button';
 import type { ConfirmDialogProps } from '@ui/components/ConfirmDialog';
+import { Spinner } from '@ui/components/Spinner';
 import { createUniqueId, Show } from 'solid-js';
 import { MobileDrawer } from './MobileDrawer';
 
@@ -86,7 +86,7 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                     onClick={cancel}
                   >
                     <Show when={cancelPending()}>
-                      <SpinnerIcon class="size-4 animate-spin" />
+                      <Spinner decorative class="size-4" />
                     </Show>
                     {props.cancelLabel ?? t('mobile.cancel')}
                   </Button>
@@ -98,7 +98,7 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                     onClick={() => !props.pending && props.onConfirm()}
                   >
                     <Show when={confirmPending()}>
-                      <SpinnerIcon class="size-4 animate-spin" />
+                      <Spinner decorative class="size-4" />
                     </Show>
                     {props.confirmLabel ?? t('mobile.confirm')}
                   </Button>
@@ -138,7 +138,7 @@ export function ConfirmDrawer(props: ConfirmDialogProps) {
                 onClick={() => !props.pending && props.onConfirm()}
               >
                 <Show when={confirmPending()}>
-                  <SpinnerIcon class="size-4 animate-spin" />
+                  <Spinner decorative class="size-4" />
                 </Show>
                 {props.confirmLabel ?? t('mobile.confirm')}
               </Button>

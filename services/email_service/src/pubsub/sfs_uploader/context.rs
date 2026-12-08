@@ -1,7 +1,7 @@
 use crate::outbound::sfs_upload::{
     PgSfsPhotoContacts, PgSfsPhotoMappings, PhotoSyncedGateway, SfsPhotoUploadClient,
 };
-use email::domain::mailbox::contacts::sfs_upload::SfsPhotoUploadService;
+use email_core::mailbox::contacts::sfs_upload::SfsPhotoUploadService;
 use std::sync::Arc;
 
 /// Concrete contact-photo use case assembled by the worker context builder.

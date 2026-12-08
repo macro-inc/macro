@@ -333,6 +333,11 @@ export const restoreSoupFocus = async (entityId?: string): Promise<void> => {
 
   // Wait for DOM to update after modal closes
   await waitForFrames(2);
+  if (
+    !domRef.isConnected ||
+    globalSplitManager()?.activeSplitId() !== activeSplitId
+  )
+    return;
 
   // Entity rows are plain divs without a `tabindex` attribute so `.focus()`
   // on them is a no-op. Targeting them is still useful because the browser
@@ -1170,7 +1175,10 @@ export type TrashEmailsHandle = {
   /** Optimistically restores all entities and asks the API to restore them
    * from trash. Resolves once the restore is answered or queued; a queued
    * restore the server refuses later calls `onRefused` instead. */
-  undo: (options?: { onRefused?: () => void }) => Promise<void>;
+  undo: (options?: {
+    onRefused?: () => void;
+    onQueuedRestore?: (settled: Promise<boolean>) => void;
+  }) => Promise<void>;
 };
 
 export type TrashEmailTarget = { id: string; linkId?: string };
@@ -1179,7 +1187,11 @@ export type TrashEmailTarget = { id: string; linkId?: string };
  * can be refused before Undo resolves (one batch of several) or after. */
 export async function undoTrashWithNotice(
   handle: TrashEmailsHandle,
-  notice: { restored?: () => void; failed: () => void }
+  notice: {
+    restored?: () => void;
+    failed: () => void;
+    onQueuedRestore?: (settled: Promise<boolean>) => void;
+  }
 ): Promise<void> {
   let failed = false;
   const fail = () => {
@@ -1188,7 +1200,10 @@ export async function undoTrashWithNotice(
     notice.failed();
   };
   try {
-    await handle.undo({ onRefused: fail });
+    await handle.undo({
+      onRefused: fail,
+      onQueuedRestore: notice.onQueuedRestore,
+    });
   } catch {
     fail();
     return;
@@ -1306,6 +1321,9 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
           )
         ) {
           intent.replayWhenQueued();
+          // The stored intent can replay in a later tab. This list has no
+          // settlement to wait for before moving its cursor.
+          options?.onQueuedRestore?.(Promise.resolve(false));
           stopShowing();
           return;
         }
@@ -1329,6 +1347,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
           {
             restorePoint,
             replaceTrash: true,
+            onQueuedRestore: options?.onQueuedRestore,
             // Each batch of a large restore is settled on its own.
             onRestoreRefused: () => {
               queryClient.invalidateQueries({ queryKey: queryKeys.all.email });

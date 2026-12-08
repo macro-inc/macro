@@ -220,70 +220,73 @@ deny = [
     "workspace-hack",          # cargo-hakari generated crate
   ], reason = "Use macro_aws_config for AWS configuration in workspace crates" },
   { crate = "tracing-subscriber", wrappers = [
-    "agent",                     # GenAI span tests
-    "agent_egress",              # Connected-app exchange span tests only (dev-dependency)
-    "agent_git",                 # Repo create span tests only (dev-dependency)
-    "agent_harness",             # Warm-claim and handshake span tests
+    "agent_session_cli",         # Turn-state backfill filters dependency logs and writes diagnostics to stderr
+    "agent_loop",                # GenAI span tests
+    "agent_git_integration_tests", # Repo create span tests only (dev-dependency)
+    "agent_mailbox_cli",         # Standalone CLI logs to stderr and keeps credential handoff on stdout
+    "ai_billing_cli",            # Standalone CLI logs to stderr to preserve result stdout
     "agent_harness_service",     # Code-execution trace parenting tests only (dev-dependency)
-    "agent_inmem",               # GenAI trace propagation tests
-    "agent_session",             # GenAI span tests
-    "ai_billing",                # Background usage span propagation tests only
-    "ai_tools",                  # Import writer no-email/no-tag trace tests only (dev-dependency)
+    "agent_session_core",             # GenAI span tests
+    "agent_session_inbound",     # Session route trace-context tests only (dev-dependency)
+    "agent_tools",                  # Import writer no-email/no-tag trace tests only (dev-dependency)
+    "ai_billing_outbound",                # Background usage span propagation tests only
     "ai_toolset",                # GenAI span tests
     "authentication_service",    # Session-code and token redaction span tests only (dev-dependency)
-    "calendar_events",           # Calendar refresh span tests only (dev-dependency)
     "calendar_service",          # HTTP server span export tests only (dev-dependency)
-    "channels",                  # Dev logging only
-    "code_execution",            # Deno exit span field tests only (dev-dependency)
-    "connectors",                # Pipedream proxy span redaction tests only (dev-dependency)
-    "crm",                       # Import telemetry no-source-text tests only (dev-dependency)
-    "coding_agent_worker",       # Standalone daemon logging setup
-    "contacts",                  # Worker-round trace and no-email span tests only (dev-dependency)
+    "channels_inbound",          # Dev logging only
+    "code_execution_outbound",   # Deno exit span field tests only (dev-dependency)
+    "connection_gateway_client", # HTTP trace propagation wire tests only (dev-dependency)
+    "connectors_outbound",       # Pipedream proxy span redaction tests only (dev-dependency)
+    "macrod",                    # Standalone daemon logging setup
+    "contacts_inbound",          # Worker-round trace and no-email span tests only (dev-dependency)
+    "contacts_outbound",         # Queue trace tests only (dev-dependency)
     "convert_service",           # process_message span status tests only (dev-dependency)
-    "cursor_cloud_agents",       # Standalone ACP binary logging; stdout is the protocol, so macro_entrypoint cannot own it
-    "dictation",                 # Metadata tracing and content-redaction tests only
+    "cursor_cloud_agents_cli",   # Standalone ACP binary logging; stdout is the protocol, so macro_entrypoint cannot own it
+    "databases_cli",             # Formula backfill filters dependency logs and writes diagnostics to stderr
+    "dictation_inbound",         # Metadata tracing and content-redaction tests only
     "document_storage_service",  # GraphQL telemetry span and log tests only (dev-dependency)
-    "documents",                 # Dev logging only
-    "email",                     # Dev logging only
-    "email_api_client",          # Outlook transport span tests only
+    "documents_cli",             # Markdown backfill sends operator diagnostics to stderr
+    "documents_core",            # Import-create no-user span tests only (dev-dependency)
+    "email_api_client_outbound", # Outlook transport span tests only
     "email_db_client",           # Purge phase span tests only
     "email_service",             # CRM backfill trace propagation and HTTP server span tests only (dev-dependency)
     "email_suppression_handler", # Notification TRACE field test only (dev-dependency)
-    "entity_access",             # Access-check span field and user-id leak tests only (dev-dependency)
-    "event_stream",              # Stream deliver-span parenting tests only (dev-dependency)
+    "entity_access_core",             # Access-check span field and user-id leak tests only (dev-dependency)
+    "entity_access_outbound",    # Adapter span field and source-id count tests only (dev-dependency)
+    "event_stream_core",         # Stream deliver-span parenting tests only (dev-dependency)
     "firecracker_guest_agent",   # Guest-image daemon logging to journald; the guest reaches no collector, only the host over vsock
-    "forms",                     # Anonymous-response span and log leak tests only (dev-dependency)
+    "forms_core",                     # Anonymous-response span and log leak tests only (dev-dependency)
     "fusionauth",                # Credential log leak tests only (dev-dependency)
     "genai_telemetry",           # GenAI span tests
     "gmail_emulator",            # Google Calendar adapter span-field redaction test only (dev-dependency)
-    "granola_sync",              # Backfill span parenting and error-status tests only (dev-dependency)
     "graphql_email",             # Unavailable-thread warning field and span tests only
     "graphql_entity_mutation",   # Batch failure span field tests only
     "graphql_initiative",        # DataLoader batch span parenting tests only (dev-dependency)
     "harnessd",                  # stdout is the harnessd protocol channel and the computer has no OTLP agent; standalone stderr logging, like macrod
-    "hosted_runtimes",           # Provisioning span propagation tests only (dev-dependency)
-    "imap_engine",               # SMTP outcome/attempt span tests only (dev-dependency)
-    "import",                    # Route span no-email tests only (dev-dependency)
-    "import_notion",             # Notion request span and content-leak tests only (dev-dependency)
-    "initiative",                # initiative.read span field tests only (dev-dependency)
+    "imap_engine_core",          # Span tests in the engine fakes it shares with imap_engine_outbound (test-utils only)
+    "imap_engine_outbound",      # SMTP outcome/attempt span tests only (dev-dependency)
+    "project_core",                   # initiative.read span field tests only (dev-dependency)
+    "import_outbound",           # Import repository span tests only (dev-dependency)
+    "import_notion_outbound",             # Notion request span and content-leak tests only (dev-dependency)
     "lambda_runtime_api_client", # External crate allowed to use tracing-subscriber
     "lexical_client",            # Refused-answer body redaction tests only (dev-dependency)
     "loom",                      # External concurrency testing dependency
     "macro_entrypoint",
-    "macro_authorization",      # Credential-redaction span tests only
+    "macro_authorization_inbound",      # Credential-redaction span tests only
     "macro_tower_layers",        # OpenTelemetry layer tests
     "mcp_toolset",               # MCP trace-context propagation tests only (dev-dependency)
     "name_search",               # Search-term redaction span tests only (dev-dependency)
     "native_app_server",         # Dev tooling only
-    "notification",              # Call-push trace propagation and baggage-redaction tests only
+    "notification_core",              # Active-notification-id span tests only
+    "notification_outbound",     # Call-push trace propagation and baggage-redaction tests only
     "notification_sandbox",      # This is not production code its just tooling
     "opentelemetry-appender-tracing", # OpenTelemetry tracing-to-OTLP log bridge requires tracing-subscriber
-    "passwords",                 # Provider credential-redaction tests only (dev-dependency)
-    "projects",                  # Dev logging only
+    "folder_inbound",            # Dev logging only
+    "passwords_core",                 # Provider credential-redaction tests only (dev-dependency)
+    "passwords_outbound",                 # Provider credential-redaction tests only (dev-dependency)
     "rootcause-tracing",         # External rootcause integration requires tracing-subscriber
-    "scheduled_action",          # Admission span status tests only (dev-dependency)
     "search_processing_service", # Kafka consumer span tests only (dev-dependency)
-    "search_service",            # Search-term redaction span tests only (dev-dependency)
+    "search_service_inbound",            # Search-term redaction span tests only (dev-dependency)
     "soup_sync_stream",          # Stream wait and error-status span field tests only (dev-dependency)
     "sync_service_client",       # Refused-answer body redaction tests only (dev-dependency)
     "sync_service",              # Cloudflare/WASM tracing setup uses tracing-web
@@ -292,12 +295,28 @@ deny = [
     "tracing-panic",             # External crate allowed to use tracing-subscriber
     "tracing-tree",
     "tracing-web",               # External WASM tracing layer
+    "teammate_dm_backfill",       # Operator CLI logging to stderr with credential tracing suppressed
     "turso_core",                # External Turso crate requires tracing-subscriber directly
-    "universal_input",           # Failover reason span tests only (dev-dependency)
     "whatsapp_session_service",  # Notification span propagation test only
     "whatsmeow",                 # Span hierarchy and JID-redaction tests only
-    "worker-rs-otel",             # Cloudflare/WASM OpenTelemetry integration
+    "worker_rs_otel",             # Cloudflare/WASM OpenTelemetry integration
     "workspace-hack",             # cargo-hakari generated crate
+      "agent_egress_core",         # Span tests of `agent_egress` (dev-dependency)
+    "agent_harness_core",        # Span tests of `agent_harness` (dev-dependency)
+    "agent_inmem_core",          # Span tests of `agent_inmem` (dev-dependency)
+    "calendar_events_outbound",  # Span tests of `calendar_events` (dev-dependency)
+    "channels_outbound",         # Span tests of `channels` (dev-dependency)
+    "email_core",                # Span tests of `email` (dev-dependency and its test-utils feature)
+    "email_outbound",            # Span tests of `email` (dev-dependency)
+    "granola_sync_outbound",     # Span tests of `granola_sync` (dev-dependency)
+    "hosted_runtimes_core",      # Span tests of `hosted_runtimes` (dev-dependency)
+    "hosted_runtimes_outbound",  # Span tests of `hosted_runtimes` (dev-dependency)
+    "import_core",               # Span tests of `import` (dev-dependency)
+    "import_inbound",            # Span tests of `import` (dev-dependency)
+    "scheduled_action_core",     # Span tests of `scheduled_action` (dev-dependency and its test-utils feature)
+    "universal_input_core",      # Span tests of `universal_input` (dev-dependency and its test-utils feature)
+    "webhook_core",              # Span tests of `webhook` (dev-dependency)
+    "backend_integration_tests", # Cross-service span tests only (dev-dependency)
   ], reason = "Use macro_entrypoint for tracing setup in workspace crates" },
 ]
 

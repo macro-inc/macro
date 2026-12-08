@@ -11,6 +11,11 @@ function originLocks() {
   const waiting = new Map<string, Array<() => void>>();
   const dropped = new Map<string, () => void>();
   const locks = {
+    async query() {
+      return {
+        held: Array.from(held, (name) => ({ name, mode: 'exclusive' })),
+      };
+    },
     async request(
       name: string,
       callback: (lock: Lock | null) => Promise<unknown> | unknown
@@ -134,6 +139,22 @@ it('settles once the page behind a live owner goes', async () => {
   expect(after.departed(before.claimOwner())).toBe(departure);
   pageGone(before.claimOwner());
   expect(await settles(departure)).toBe(true);
+});
+
+it('checks whether a foreign live owner has left without waiting on its lock', async () => {
+  const { locks } = originLocks();
+  const lifecycle = page();
+  const before = createMutationQueueOwner('before', locks, lifecycle.target);
+  const after = createMutationQueueOwner('after', locks, page().target);
+  await flush();
+  const previousOwner = before.claimOwner();
+
+  expect(await after.hasDeparted?.(previousOwner)).toBe(false);
+  lifecycle.hide();
+  await flush();
+  expect(await after.hasDeparted?.(previousOwner)).toBe(true);
+  expect(await after.hasDeparted?.(after.claimOwner())).toBe(false);
+  expect(await after.hasDeparted?.('exchange:older-bundle')).toBe(false);
 });
 
 it('never judges its own owners or one that held no lock', async () => {

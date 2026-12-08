@@ -87,13 +87,13 @@ export const calendarKeys = createQueryKeys('calendar', {
   joinRequests: (eventId: string) => ({
     queryKey: [eventId],
   }),
-  teamAvailability: (
+  personAvailability: (
     userId: string,
     start: string | undefined,
     end: string | undefined,
-    members: readonly string[]
+    personId: string
   ) => ({
-    queryKey: [userId, start, end, members],
+    queryKey: [userId, start, end, personId],
   }),
   availabilityCalendars: (userId: string) => ({
     queryKey: [userId],

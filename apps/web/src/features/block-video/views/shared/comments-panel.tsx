@@ -15,7 +15,7 @@ import FilmStripIcon from '@icon/system/regular/film-strip.svg';
 import SelectionIcon from '@icon/system/regular/selection.svg';
 import SelectionPlusIcon from '@icon/system/regular/selection-plus.svg';
 import XIcon from '@icon/system/regular/x.svg';
-import { Button, Tabs } from '@ui';
+import { Button, Skeleton, Tabs } from '@ui';
 import { createEffect, For, Match, on, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { CommentFilter, VideoCommentThread } from '../../core/comments';
@@ -225,10 +225,12 @@ export function CommentsPanel(props: { review: VideoReview }) {
             </div>
           </Match>
           <Match when={store().loading()}>
-            <div class="flex flex-col gap-3 px-6 py-3" aria-busy="true">
-              <div class="skeleton-shimmer h-4 w-2/3 rounded bg-skeleton" />
-              <div class="skeleton-shimmer h-4 w-1/2 rounded bg-skeleton" />
-            </div>
+            <Skeleton.List
+              label={t('documentLoading.comments')}
+              variant="message"
+              count={3}
+              class="px-2 py-1"
+            />
           </Match>
           <Match when={review().listed().length === 0}>
             <div

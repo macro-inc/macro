@@ -15,18 +15,21 @@ use crate::pubsub::gmail_ops::worker::GmailOpsContext;
 use crate::pubsub::inbox_sync::worker::InboxSyncContext;
 use axum::Router;
 use axum::response::IntoResponse;
-use email::domain::service::EmailServiceImpl;
-use email::outbound::EmailPgRepo;
-use frecency::domain::services::FrecencyQueryServiceImpl;
-use frecency::outbound::postgres::FrecencyPgStorage;
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
+use email_core::service::EmailServiceImpl;
+use email_outbound::EmailPgRepo;
+use email_types::email::service::cache::TokenCacheKey;
+use frecency_core::services::FrecencyQueryServiceImpl;
+use frecency_outbound::postgres::FrecencyPgStorage;
 use macro_user_id::user_id::MacroUserIdStr;
-use models_email::email::service::cache::TokenCacheKey;
 use sqlx::PgPool;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 pub const INBOX: &str = "INBOX";
 pub const UNREAD: &str = "UNREAD";
@@ -59,15 +62,18 @@ const LABELS: [(&str, &str, &str); 7] = [
 pub type EmailSvc = EmailServiceImpl<
     EmailPgRepo,
     FrecencyQueryServiceImpl<FrecencyPgStorage>,
-    sqs_client::SQS,
-    crm::domain::service::CrmServiceImpl<
-        crm::outbound::companies_repo::CompaniesRepositoryImpl,
-        crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+    email_outbound::sqs_enqueuer::SqsEmailEnqueuer,
+    crm_core::service::CrmServiceImpl<
+        crm_outbound::companies_repo::CompaniesRepositoryImpl,
+        crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
     >,
-    entity_access_management::domain::service::EntityAccessManagementServiceImpl<
-        entity_access_management::outbound::PgRepository,
+    entity_access_management_core::service::EntityAccessManagementServiceImpl<
+        entity_access_management_outbound::PgRepository,
     >,
-    MacroEventBrokerService<KafkaEventPublisher, TaskTracker>,
+    MacroEventBrokerService<
+        KafkaEventPublisher,
+        macro_event_broker_outbound::spawner::TrackedSpawner,
+    >,
 >;
 
 pub struct Queues {
@@ -228,6 +234,7 @@ impl World {
             .gmail_ops_retry_queue(&queues.ops_retry)
             .gmail_label_write_batches(label_write_batches)
             .email_backfill_queue(&format!("{services_url}/queue/backfill"))
+            .email_crm_population_queue(&format!("{services_url}/queue/crm-population"))
             .email_link_manager_queue(&format!("{services_url}/queue/link-manager"))
             .sfs_uploader_queue(&format!("{services_url}/queue/sfs"));
         let email_api = wiring::gmail_api(
@@ -251,12 +258,12 @@ impl World {
         };
         let broker = MacroEventBrokerService::new(
             KafkaEventPublisher::new("127.0.0.1:9092").expect("kafka publisher"),
-            TaskTracker::new(),
+            macro_event_broker_outbound::spawner::TrackedSpawner::new(TaskTracker::new()),
         );
-        let crm_service = crm::domain::service::CrmServiceImpl::new(
-            crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
-            CrmMetadataResolver::new(Arc::new(unfurl::domain::service::UnfurlServiceImpl::new(
-                unfurl::outbound::ReqwestUnfurlFetcher::new().expect("unfurl fetcher"),
+        let crm_service = crm_core::service::CrmServiceImpl::new(
+            crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
+            CrmMetadataResolver::new(Arc::new(unfurl_core::service::UnfurlServiceImpl::new(
+                unfurl_outbound::ReqwestUnfurlFetcher::new().expect("unfurl fetcher"),
             ))),
         );
         let sync_context = |retry_worker: bool, queue: &str| {
@@ -273,8 +280,8 @@ impl World {
                 )),
                 email_api.clone(),
                 wiring::redis_client(redis_client.clone()),
-                Arc::new(notification::domain::service::SqsNotificationIngress {
-                    queue: notification::outbound::queue::SqsQueue::new(
+                Arc::new(notification_core::service::SqsNotificationIngress {
+                    queue: notification_outbound::queue::SqsQueue::new(
                         sqs_sdk.clone(),
                         format!("{services_url}/queue/notifications"),
                     ),
@@ -291,9 +298,13 @@ impl World {
                     "key".to_string(),
                     services_url.to_string(),
                 ),
-                Arc::new(system_properties::SystemPropertiesServiceImpl::new(
-                    system_properties::PgSystemPropertiesRepository::new(db.clone()),
-                )),
+                Arc::new(
+                    system_properties_core::service::SystemPropertiesServiceImpl::new(
+                        system_properties_outbound::pgpool::PgSystemPropertiesRepository::new(
+                            db.clone(),
+                        ),
+                    ),
+                ),
                 crm_service.clone(),
                 broker.clone(),
                 false,
@@ -301,15 +312,18 @@ impl World {
             )
         };
         let email = EmailServiceImpl::new(
-            EmailPgRepo::new(db.clone()),
-            FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(db.clone())),
-            sqs_client.clone(),
-            crm::domain::service::CrmServiceImpl::new(
-                crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
-                crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+            EmailPgRepo::new(
+                db.clone(),
+                std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
             ),
-            entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
-                entity_access_management::outbound::PgRepository::new(db.clone()),
+            FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(db.clone())),
+            email_outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client.clone()),
+            crm_core::service::CrmServiceImpl::new(
+                crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
+                crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+            ),
+            entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
+                entity_access_management_outbound::PgRepository::new(db.clone()),
             ),
             0,
         )
@@ -333,8 +347,8 @@ impl World {
                 )),
                 email_api.clone(),
                 wiring::redis_client(redis_client.clone()),
-                Arc::new(notification::domain::service::SqsNotificationIngress {
-                    queue: notification::outbound::queue::SqsQueue::new(
+                Arc::new(notification_core::service::SqsNotificationIngress {
+                    queue: notification_outbound::queue::SqsQueue::new(
                         sqs_sdk.clone(),
                         format!("{services_url}/queue/notifications"),
                     ),
@@ -351,9 +365,13 @@ impl World {
                     "key".to_string(),
                     services_url.to_string(),
                 ),
-                Arc::new(system_properties::SystemPropertiesServiceImpl::new(
-                    system_properties::PgSystemPropertiesRepository::new(db.clone()),
-                )),
+                Arc::new(
+                    system_properties_core::service::SystemPropertiesServiceImpl::new(
+                        system_properties_outbound::pgpool::PgSystemPropertiesRepository::new(
+                            db.clone(),
+                        ),
+                    ),
+                ),
                 crm_service.clone(),
                 broker.clone(),
                 false,

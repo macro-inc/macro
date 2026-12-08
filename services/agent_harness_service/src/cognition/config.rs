@@ -1,15 +1,12 @@
 use anyhow::Context;
-use entity_registry::NonUserOwners;
+use entity_registry_core::NonUserOwners;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::{env_vars, maybe_env_vars};
-use macro_service_urls::AiEditingWorkerUrl;
 use secretsmanager_client::LocalOrRemoteSecret;
+use service_urls::AiEditingWorkerUrl;
 
 use crate::cognition::core::constants::DEFAULT_DOCUMENT_BATCH_LIMIT;
-
-#[cfg(test)]
-mod test;
 
 env_vars!(
     pub struct DatabaseUrl;
@@ -52,7 +49,7 @@ maybe_env_vars!(
     pub struct PipedreamMcpUrl;
     /// Comma-separated browser origins allowed to embed Pipedream's hosted
     /// Connect UI (sent as the Connect token's `allowed_origins`). Defaults
-    /// to the app origin, `macro_service_urls::AppServiceUrl`.
+    /// to the app origin, `service_urls::AppServiceUrl`.
     pub struct PipedreamAllowedOrigins;
     /// Absolute URL Pipedream posts connect-flow outcomes to, minted into
     /// every Connect token. Must carry the shared secret as a `secret` query
@@ -67,9 +64,6 @@ maybe_env_vars!(
     pub struct PosthogApiKey;
     /// PostHog ingestion origin. Falls back to the US origin when unset.
     pub struct PosthogHost;
-    /// Macro's customer key for the Macro Connect API. When unset, Connect
-    /// is off and every connection goes through Pipedream.
-    pub struct ConnectCustomerKey;
 );
 
 /// The configuration parameters for the application.
@@ -77,31 +71,31 @@ maybe_env_vars!(
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Config {
     /// Default-off quota admission and prospective usage counting.
-    #[macro_config_default(ai_usage::AiUsageEnforcement::Disabled)]
-    pub enable_ai_usage_enforcement: ai_usage::AiUsageEnforcement,
+    #[macro_config_default(ai_usage_core::AiUsageEnforcement::Disabled)]
+    pub enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement,
     /// Default-off settlement of usage past allowances. When enabled, counted
     /// usage recorded here asks the authentication service to settle; that
     /// service's own policy decides whether it does.
-    #[macro_config_default(ai_billing::AiUsageBilling::Disabled)]
-    pub enable_ai_usage_billing: ai_billing::AiUsageBilling,
+    #[macro_config_default(ai_billing_core::AiUsageBilling::Disabled)]
+    pub enable_ai_usage_billing: ai_billing_core::AiUsageBilling,
     /// Optional TypeSafe credential for named decisions.
     /// Without it, these endpoints respond with 503.
-    pub typesafe_api_key: jev::outbound::TypesafeApiKey,
+    pub typesafe_api_key: jev_classifier_outbound::TypesafeApiKey,
     /// The free plan's hard monthly AI cap, in cents at provider cost.
     /// Mandatory; set in Doppler.
-    pub ai_usage_free_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_free_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Premium seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Business seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_business_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Max seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_max_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// Markup on paid AI usage past the allowance, as a whole percent of
     /// provider cost. Mandatory; set in Doppler.
-    pub ai_usage_overage_markup_percent: ai_billing::OverageMarkupPercent,
+    pub ai_usage_overage_markup_percent: ai_billing_core::OverageMarkupPercent,
     /// The connection URL for the Postgres database this application should use.
     pub database_url: DatabaseUrl,
     /// The port to listen for HTTP requests on.
@@ -157,9 +151,6 @@ pub struct Config {
     pub posthog_api_key: PosthogApiKey,
     /// PostHog ingestion origin for integration analytics.
     pub posthog_host: PosthogHost,
-    /// Customer key for Macro Connect, which serves the apps it has in its
-    /// catalog to users in the Connect rollout.
-    pub connect_customer_key: ConnectCustomerKey,
     /// The internal api key
     pub internal_api_key: InternalApiKey,
     /// AI editing worker URL
@@ -176,9 +167,9 @@ pub struct Config {
 impl Config {
     /// The AI pricing every billing component is composed with. Every value
     /// is validated when the configuration loads.
-    pub fn ai_pricing(&self) -> ai_billing::AiPricing {
-        ai_billing::AiPricing::new(
-            ai_billing::PlanAllowances {
+    pub fn ai_pricing(&self) -> ai_billing_core::AiPricing {
+        ai_billing_core::AiPricing::new(
+            ai_billing_core::PlanAllowances {
                 free: self.ai_usage_free_included_allowance_cents,
                 premium: self.ai_usage_included_allowance_cents,
                 business: self.ai_usage_business_included_allowance_cents,
@@ -190,9 +181,9 @@ impl Config {
 
     #[tracing::instrument(err, skip_all)]
     pub fn from_env() -> anyhow::Result<Self> {
-        let enforcement = ai_usage::config::load_ai_usage_enforcement()
+        let enforcement = ai_usage_outbound::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
-        let billing = ai_billing::config::load_ai_usage_billing()
+        let billing = ai_billing_outbound::config::load_ai_usage_billing()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
         let mut config =
             macro_config::ConfigLoader::load::<Config>().context("failed to load config")?;
@@ -203,8 +194,10 @@ impl Config {
 
     /// What this process's one connectors composition is built from. Call
     /// it on a configuration whose secrets are resolved.
-    pub fn connectors_config(&self) -> anyhow::Result<connectors::composition::ConnectorsConfig> {
-        let mcp_credentials_key = connectors::composition::AesKey::try_from(
+    pub async fn connectors_config(
+        &self,
+    ) -> anyhow::Result<connectors_outbound::composition::ConnectorsConfig> {
+        let mcp_credentials_key = connectors_outbound::composition::AesKey::try_from(
             self.mcp_credentials_key_secret_name.as_ref(),
         )
         .context("invalid MCP credentials encryption key")?;
@@ -213,9 +206,9 @@ impl Config {
                 .filter(|value| !value.trim().is_empty())
                 .map(str::to_owned)
         };
-        let pipedream = ai_tools::connectors_config::pipedream_settings(
+        let pipedream = agent_tools::connectors_config::pipedream_settings(
             self.environment,
-            ai_tools::connectors_config::PipedreamEnvValues {
+            agent_tools::connectors_config::PipedreamEnvValues {
                 client_id: value(self.pipedream_client_id.value()),
                 client_secret: value(self.pipedream_client_secret.value()),
                 project_id: value(self.pipedream_project_id.value()),
@@ -227,17 +220,20 @@ impl Config {
             self.pipedream_webhook_uri(),
         );
 
-        Ok(connectors::composition::ConnectorsConfig {
+        Ok(connectors_outbound::composition::ConnectorsConfig {
             environment: self.environment,
-            app_origin: ai_tools::connectors_config::app_origin()?,
+            app_origin: agent_tools::connectors_config::app_origin()?,
             mcp_credentials_key,
-            mcp_oauth_client: ai_tools::connectors_config::mcp_oauth_client()?,
-            mcp_pre_registered: connectors::composition::PreRegisteredProviders::from_env()?,
-            pipedream,
-            connect: ai_tools::connectors_config::connect_config(
-                self.connect_customer_key.value(),
+            mcp_oauth_client: agent_tools::connectors_config::mcp_oauth_client()?,
+            mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::from_env(
             )?,
-            feature_flags: ai_tools::connectors_config::feature_flags_config(
+            pipedream,
+            connector: agent_tools::connectors_config::connector_config(self.environment).await?,
+            connect_v2_local_rollout: agent_tools::connectors_config::connect_v2_local_rollout(
+                self.environment,
+            )?,
+            client_jwks: agent_tools::connectors_config::connector_client_jwks().await?,
+            feature_flags: agent_tools::connectors_config::feature_flags_config(
                 self.posthog_api_key.value(),
                 self.posthog_host.value(),
             ),
@@ -253,7 +249,7 @@ impl Config {
                 .map(|origin| origin.trim().to_owned())
                 .filter(|origin| !origin.is_empty())
                 .collect()),
-            None => Ok(vec![macro_service_urls::AppServiceUrl::new()?.to_string()]),
+            None => Ok(vec![service_urls::AppServiceUrl::new()?.to_string()]),
         }
     }
 
@@ -284,20 +280,22 @@ impl Config {
     #[cfg(test)]
     pub fn new_empty_for_test() -> Self {
         Config {
-            enable_ai_usage_enforcement: ai_usage::AiUsageEnforcement::Disabled,
-            enable_ai_usage_billing: ai_billing::AiUsageBilling::Disabled,
-            typesafe_api_key: jev::outbound::TypesafeApiKey::Unset,
-            ai_usage_free_included_allowance_cents: ai_billing::IncludedAllowanceCents::new(500)
-                .unwrap(),
-            ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents::new(2_000)
-                .unwrap(),
-            ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents::new(
-                6_000,
+            enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement::Disabled,
+            enable_ai_usage_billing: ai_billing_core::AiUsageBilling::Disabled,
+            typesafe_api_key: jev_classifier_outbound::TypesafeApiKey::Unset,
+            ai_usage_free_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(
+                500,
             )
             .unwrap(),
-            ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents::new(10_000)
+            ai_usage_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(2_000)
                 .unwrap(),
-            ai_usage_overage_markup_percent: ai_billing::OverageMarkupPercent::new(5).unwrap(),
+            ai_usage_business_included_allowance_cents:
+                ai_billing_core::IncludedAllowanceCents::new(6_000).unwrap(),
+            ai_usage_max_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(
+                10_000,
+            )
+            .unwrap(),
+            ai_usage_overage_markup_percent: ai_billing_core::OverageMarkupPercent::new(5).unwrap(),
             environment: Environment::Local,
             database_url: DatabaseUrl::Comptime("DATABASE_URL"),
             port: Default::default(),
@@ -343,7 +341,6 @@ impl Config {
             pipedream_webhook_secret: PipedreamWebhookSecret::Unset,
             posthog_api_key: PosthogApiKey::Unset,
             posthog_host: PosthogHost::Unset,
-            connect_customer_key: ConnectCustomerKey::Unset,
             internal_api_key: InternalApiKey::Comptime(""),
             ai_editing_worker_url: AiEditingWorkerUrl::unwrap_new().to_string(),
             document_permission_jwt: DocumentPermissionJwt::Comptime("DOCUMENT_PERMISSION_JWT"),

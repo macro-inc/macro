@@ -6,7 +6,7 @@ import { SYNC_LANE_ORDER, type SyncLaneOrderEntry } from './lane-order';
 /** What the server's catalog tests expect each pass to plan, in order. */
 const FIXTURE = resolve(
   __dirname,
-  '../../../../../../../crates/soup_sync_stream/src/catalog/test/expected_lanes.json'
+  '../../../../../../../crates/graphql/soup_sync_stream/src/catalog/test/expected_lanes.json'
 );
 
 type FixtureLane = { id: string } | { calendar: string; months: number };

@@ -84,5 +84,5 @@ it('does not read pending query data', () => {
     },
   };
   render(() => <ProjectAttachment id="initiative-1" />);
-  expect(screen.getByText('Loading project…')).toBeTruthy();
+  expect(screen.getByRole('status', { name: 'Loading project' })).toBeTruthy();
 });

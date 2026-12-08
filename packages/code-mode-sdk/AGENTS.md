@@ -1,7 +1,7 @@
 # Code-mode SDK bundle
 
 Packages the public Macro SDK and Handlebars for restricted Deno execution and
-builds the agent documentation catalog; `crates/code_mode_assets` runs
+builds the agent documentation catalog; `crates/ai/code_mode/code_mode_assets` runs
 `scripts/generate.ts` at build time. TypeDoc rendering belongs to
 `packages/sdk-docs`.
 
@@ -12,12 +12,12 @@ From this directory, after `bun install --frozen-lockfile` at the root and in
 
 - `bun run type-check`, `bun run test`; root `just check` formats with
   `apps/web/biome.jsonc`.
-- `cargo test -p code_execution -- --include-ignored` runs the bundle in Deno.
+- `cargo test -p code_execution_core -p code_execution_outbound -- --include-ignored` runs the bundle in Deno.
 
 ## Gotchas
 
 - Outputs are never committed. A new generator input goes into
-  `GENERATOR_INPUTS` in `crates/code_mode_assets/build.rs` and
+  `GENERATOR_INPUTS` in `crates/ai/code_mode/code_mode_assets/build.rs` and
   `codeModeAssetsSrc` in `nix/cloud-storage.nix`.
 - Keep each entity index (`scripts/typedoc.ts`) under 16 KiB with concise TSDoc
   first sentences, preserving the [SDK's operating
@@ -32,7 +32,7 @@ From this directory, after `bun install --frozen-lockfile` at the root and in
   its guide (`packages/sdk-docs/src/render.ts`).
 - `sdk-types.json` is what programs type-check against; Handlebars stays out of
   the routine fingerprint. Whole-program `@agent` examples are fenced
-  `typescript`, typed with `CodeContext`, and checked by `crates/agent_code_mode`.
+  `typescript`, typed with `CodeContext`, and checked by `crates/ai/code_mode/agent_code_mode`.
 - Keep `postReads` in `generate.ts` in step with
   `agent_correlation::scope::POST_READS`; harness tests compare them. Policy
   activation stays a sharing write.

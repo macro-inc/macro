@@ -53,10 +53,10 @@ date. They remain additive in the REST, SDK, and generated MCP schemas.
 
 ## Persistence and recovery
 
-`crates/project_templates` owns project validation, capture orchestration,
-application planning, and PostgreSQL adapters. `crates/entity_templates` owns the
+`crates/projects/templates/project_templates` owns project validation, capture orchestration,
+application planning, and PostgreSQL adapters. `crates/projects/templates/entity_templates` owns the
 shared ownership/revision policy, calendar rules and arithmetic, and reusable
-property configuration. Task-template references use `crates/task_templates`.
+property configuration. Task-template references use `crates/projects/templates/task_templates`.
 
 - `/project_templates` and `/project_templates/{id}` expose revision-guarded CRUD.
   Lists return up to 100 records in creation order; pass the last ID as `after`

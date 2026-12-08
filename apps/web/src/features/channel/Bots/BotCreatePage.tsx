@@ -1,4 +1,3 @@
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import { toast } from '@core/component/Toast/Toast';
 import { useChannelDirectory } from '@core/context/channels';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
@@ -14,6 +13,7 @@ import {
 import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
 import type { Bot } from '@service-storage/generated/schemas/bot';
 import { Button, ToggleSwitch } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createMemo, createSignal, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { BotAdvancedSection } from './BotAdvancedSection';
@@ -318,7 +318,7 @@ export function BotCreate(props: { channelId?: string; onBack: () => void }) {
 
         <Show when={stage() === 'creating'}>
           <div class="flex min-h-96 flex-col items-center justify-center gap-4 text-center">
-            <LoadingSpinner class="size-16 p-4" />
+            <Spinner size="lg" decorative />
             <div>
               <div class="text-sm font-medium">Creating your bot…</div>
               <div class="mt-1 text-xs text-ink-muted">

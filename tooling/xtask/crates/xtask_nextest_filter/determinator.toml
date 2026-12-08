@@ -7,9 +7,9 @@ mark-changed = [
   "cache-diff-fuzz",
   "cache-schema",
   "cache-wasm",
-  "collab_surface",
+  "collab_surface_outbound",
   "complete_graph",
-  "documents",
+  "documents_outbound",
   "graphql_calendar",
   "seed_cli",
   "soup_sync_stream",
@@ -29,3 +29,8 @@ globs = [
   "packages/sdk/**",
 ]
 mark-changed = ["code_mode_assets"]
+
+# xtask_doppler_bins offline tests read .github/services-config.json directly.
+[[path-rule]]
+globs = [".github/services-config.json"]
+mark-changed = ["xtask_doppler_bins"]

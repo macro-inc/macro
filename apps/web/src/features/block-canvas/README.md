@@ -28,8 +28,11 @@ Unknown versions and invalid scenes fail closed without writing data.
 Migration preserves IDs, groups, stacking order, positions, shape labels,
 Markdown text, connector bindings/styles, media references and flips, and all
 legacy entity references. Pencil samples are retained and use the new brush.
-Unsupported links, connector labels, invalid records, and interleaved group layers
-show a migration error without writing data. The legacy editor has been removed.
+Legacy groups were membership only, so other items could paint between a
+group's members (a grouped connector painted by its targets' own order); each
+group then takes the place of its topmost member, and a migration note records
+the restacking. Unsupported links, connector labels, and invalid records show a
+migration error without writing data. The legacy editor has been removed.
 There is no version 2-to-legacy downgrade. Document-level read-only mode mounts a
 selection/navigation surface without editing, paste/drop, or embedded editing handlers.
 Markdown embeds explicitly pass `isEmbedded` to the editor and use this same
@@ -722,8 +725,7 @@ documents retain stable uploaded references;
 uploads use the existing static file service. Pasted and dropped files show local
 blob previews at their insertion positions while uploads finish. These previews
 are not editable scene items; failures, reset, and unmount release their URLs.
-Image nodes reserve their full bounds with the shared `skeleton-shimmer` and
-`bg-skeleton` classes until the browser loads the image, including in read-only
+Image nodes reserve their full bounds with a `Skeleton` box until the browser loads the image, including in read-only
 canvases. Existing workspace file selection
 does not create a new file.
 
@@ -739,8 +741,8 @@ its actual width; resizing no longer scales a 320px snapshot. Titles, menus and
 task controls remain interactive; dragging the card background moves it. Select
 the card and use Open document. Workspace drops and pasted Macro links also insert
 document cards. Preview loading/errors stay inside the card's
-Suspense/ErrorBoundary. Loading shows a pulsing icon dot and two title skeleton
-lines, shared with DocumentPreview. Signed URLs, query results, media players,
+Suspense/ErrorBoundary. Loading shows DocumentPreview's skeleton: an icon and two
+title lines. Signed URLs, query results, media players,
 preview contents, and upload state are never stored in core. SVG-to-editable-shape
 conversion is not part of this checkpoint; SVG files can be inserted as images.
 

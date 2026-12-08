@@ -3,9 +3,11 @@ import {
   type Entry,
   routeParams,
   useNavigate,
+  usePane,
   usePaneHistory,
   useParams,
   useRouteState,
+  useSplitRouter,
 } from '@app/lib/split-router';
 import {
   companiesRoute,
@@ -32,13 +34,18 @@ import type {
   CrmRecordNavigation,
   CrmRoute,
 } from './context/workspace-context';
-import { pipelineIdOfTab, pipelineTab } from './core/navigation';
+import {
+  isModifiedOpenEvent,
+  pipelineIdOfTab,
+  pipelineTab,
+} from './core/navigation';
 import type { CrmRecordRef, CrmRecordSection } from './core/record';
 import { useOpenMergedRecord } from './crm-merged-record';
 import {
   type CrmItemParams,
   type CrmRecordParams,
   crmItemBlockType,
+  crmRecordClaim,
   crmRecordSearch,
   crmRecordSearchCodec,
   crmSearch,
@@ -93,14 +100,20 @@ function itemDestination(source: CrmBranchParams, item: CrmItemParams) {
   };
 }
 
-/** The split showing the Customers route, which an opened item navigates. */
-type CrmRoutePane = { captureEntryState(): void; activate(): void };
+/** The split showing the Customers route, which an opened item or record navigates. */
+type CrmRoutePane = {
+  captureEntryState(): void;
+  activate(): void;
+  focusShown?(): void;
+};
 
 /** The Customers location held by the pane's route. */
 export function createCrmRoute(pane?: CrmRoutePane): CrmRoute {
   const [search] = createSearchParams(crmSearch);
   const [recordSearch] = createSearchParams(crmRecordSearch);
   const params = useParams<CrmBranchParams>();
+  const router = useSplitRouter();
+  const currentPane = usePane();
   const routeTrail = useRouteState(companiesRoute);
   const itemStates = Object.values(CRM_ITEM_ROUTES).flatMap((routes) => [
     useRouteState(routes.workspace),
@@ -128,17 +141,46 @@ export function createCrmRoute(pane?: CrmRoutePane): CrmRoute {
     return [record];
   };
 
-  // Records open where the user asks, even when another split shows them too;
-  // a link from one record to another goes to the split already showing it.
+  // Opening a record reuses and focuses a split already showing it, matching
+  // entity lists and links; section changes and in-pane fallbacks stay here.
   const showRecord = (
     trail: readonly CrmRecordRef[],
     section: CrmRecordSection | undefined,
-    followLink = false,
-    replace = false,
-    commentTarget?: CrmCommentTarget
+    showOptions?: {
+      allowDuplicate?: boolean;
+      replace?: boolean;
+      userInitiated?: boolean;
+      commentTarget?: CrmCommentTarget;
+    }
   ) => {
     const record = trail.at(-1);
     if (!record) return;
+    const allowDuplicate = showOptions?.allowDuplicate ?? false;
+    const replace = showOptions?.replace ?? false;
+    const userInitiated = showOptions?.userInitiated ?? false;
+    const commentTarget = showOptions?.commentTarget;
+    const current = shown();
+    const sameRecord =
+      current?.type === record.type && current.id === record.id;
+    // Don't carry this split's Customers tab (e.g. People) onto another split
+    // that already shows the record.
+    const claim = crmRecordClaim({
+      recordType: record.type,
+      recordId: record.id,
+    });
+    const shownElsewhere =
+      !allowDuplicate &&
+      !sameRecord &&
+      router.claims.holderOf(
+        `${claim.namespace}:${claim.id}`,
+        currentPane()
+      ) !== undefined;
+    if (userInitiated) {
+      // Activate before navigating: when another split already shows the record,
+      // the router brings that split up, and activating afterwards (the focus
+      // the click moved here) would take it back.
+      pane?.activate();
+    }
     const recordParams = {
       recordType: record.type,
       recordId: record.id,
@@ -146,26 +188,33 @@ export function createCrmRoute(pane?: CrmRoutePane): CrmRoute {
     };
     // A message target belongs to the record it was asked for.
     const options = {
-      allowDuplicate: !followLink,
+      allowDuplicate,
       replace,
       state: [...trail],
       search: {
+        ...(shownElsewhere ? { [crmSearch.namespace]: undefined } : {}),
         [crmRecordSearch.namespace]: commentTarget
           ? crmRecordSearchCodec.serialize(commentTarget)
           : undefined,
       },
     };
     const pipelineId = params.pipelineId;
+    const result = pipelineId
+      ? navigate(
+          {
+            route: crmPipelineRecordRoute,
+            params: { pipelineId, ...recordParams },
+          },
+          options
+        )
+      : navigate({ route: crmRecordRoute, params: recordParams }, options);
     fireAndForget(
-      pipelineId
-        ? navigate(
-            {
-              route: crmPipelineRecordRoute,
-              params: { pipelineId, ...recordParams },
-            },
-            options
-          )
-        : navigate({ route: crmRecordRoute, params: recordParams }, options),
+      (async () => {
+        const outcome = await result;
+        if (userInitiated && outcome.status === 'activated') {
+          pane?.focusShown?.();
+        }
+      })(),
       'crm'
     );
   };
@@ -187,9 +236,13 @@ export function createCrmRoute(pane?: CrmRoutePane): CrmRoute {
           ? [...before, { type: survivor.type, id: survivor.id, name: '' }]
           : before.slice(0, earlier + 1),
         params.section,
-        true,
-        true,
-        commentId ? { commentId, seek: crypto.randomUUID() } : undefined
+        {
+          allowDuplicate: false,
+          replace: true,
+          commentTarget: commentId
+            ? { commentId, seek: crypto.randomUUID() }
+            : undefined,
+        }
       );
     },
     () => recordSearch.commentId || undefined
@@ -207,9 +260,13 @@ export function createCrmRoute(pane?: CrmRoutePane): CrmRoute {
         if (!request) return;
         const section = untrack(() => params.section);
         if (!section || section === 'overview' || !untrack(shown)) return;
-        showRecord(untrack(records), undefined, false, true, {
-          commentId: untrack(() => recordSearch.commentId),
-          seek: untrack(() => recordSearch.seek),
+        showRecord(untrack(records), undefined, {
+          allowDuplicate: true,
+          replace: true,
+          commentTarget: {
+            commentId: untrack(() => recordSearch.commentId),
+            seek: untrack(() => recordSearch.seek),
+          },
         });
       }
     )
@@ -253,15 +310,7 @@ export function createCrmRoute(pane?: CrmRoutePane): CrmRoute {
   };
 
   const openItem: CrmRecordNavigation['openItem'] = (entity, event) => {
-    if (
-      event &&
-      (event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey ||
-        (event instanceof MouseEvent && event.button !== 0))
-    )
-      return false;
+    if (isModifiedOpenEvent(event)) return false;
     if (
       entity.type !== 'document' &&
       entity.type !== 'email' &&
@@ -330,7 +379,8 @@ export function createCrmRoute(pane?: CrmRoutePane): CrmRoute {
   const closeItem = () => {
     if (!item() || restoreItemSource()) return;
     const trail = records();
-    if (trail.length) showRecord(trail, params.section);
+    if (trail.length)
+      showRecord(trail, params.section, { allowDuplicate: true });
     else showList(tab());
   };
 
@@ -363,9 +413,10 @@ export function createCrmRoute(pane?: CrmRoutePane): CrmRoute {
       shown() && recordSearch.commentId
         ? { commentId: recordSearch.commentId, seek: recordSearch.seek }
         : undefined,
-    open: (trail, options) => showRecord(trail, undefined, options?.followLink),
+    open: (trail) => showRecord(trail, undefined, { userInitiated: true }),
     openMerged,
-    setSection: (section) => showRecord(records(), section),
+    setSection: (section) =>
+      showRecord(records(), section, { allowDuplicate: true }),
     item,
     openItem,
     closeItem,

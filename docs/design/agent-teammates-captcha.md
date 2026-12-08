@@ -63,7 +63,7 @@ agent (Claude) ─ solveCaptcha({ reason })                         packages/tea
 - **Solving is never off.** `CAPSOLVER_API_KEY` and `FIREWORK_API_KEY` are required, non-blank
   harness config: without either the harness fails to start and the `doppler_config` CI check
   fails, so no answer for "not configured" exists. A local stack without a real CapSolver key runs
-  `crates/capsolver_emulator` in its place.
+  `crates/testing/capsolver_emulator` in its place.
 
 ## Limits
 
@@ -118,7 +118,7 @@ address or sign-in.
   routes, Chromium against local fixture pages (test site keys, no third-party scripts) with a
   stand-in harness, and `solveCaptcha` end to end on Chromium with that harness: attempts,
   retries, the owner's take-over, the run's end and the lines whoever waits is told.
-- `crates/capsolver_emulator`: a scripted CapSolver for the harness's tests and for local runs
+- `crates/testing/capsolver_emulator`: a scripted CapSolver for the harness's tests and for local runs
   (`OVERRIDE_CAPSOLVER_API_URL`).
 - `brain_bench` (`agent_harness_service`, feature `brain-bench`, never built by default): the
   brain CAPTCHA and Fireworks routes alone, with a fixed bench key, an in-memory usage ledger and a

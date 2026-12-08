@@ -1,14 +1,17 @@
 use std::collections::HashMap;
 use std::str::FromStr;
 
-use model::document::FileType;
-use models_properties::EntityType;
-use properties::outbound::entity_properties_get_query::{self, EntityIdsWithPropertiesFilter};
+use properties_types::EntityType;
+use shared_types::document::FileType;
 use sqlx::PgPool;
 use sqs_client::search::{
     SearchQueueMessage, calendar_event::UpsertCalendarEvent, call::CallRecordMessage,
     channel::ChannelMessageUpdate, chat::ChatMessage, email::EmailThreadBatchMessage,
     project::UpsertProject,
+};
+use {
+    properties_outbound::entity_properties_get_query,
+    properties_outbound::entity_properties_get_query::EntityIdsWithPropertiesFilter,
 };
 
 use crate::config::BackfillPageSizes;

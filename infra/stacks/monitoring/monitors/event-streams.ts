@@ -1,8 +1,8 @@
-// Public event streams (crates/event_stream): every cloud-storage-service
+// Public event streams (crates/platform/events/event_stream): every cloud-storage-service
 // process consumes the public Kafka topics with its own ungrouped consumer and
 // fans events out to its open SSE streams. None of these pages.
 //
-// It reads the OTel instruments in crates/event_stream/src/metrics.rs. Their
+// It reads the OTel instruments in crates/platform/events/event_stream/core/src/metrics.rs. Their
 // names are this file's contract; renaming one there empties its widget and
 // turns its monitor into missing data.
 //

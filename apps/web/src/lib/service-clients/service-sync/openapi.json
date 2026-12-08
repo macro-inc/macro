@@ -620,6 +620,17 @@
       "GetSnapshotRequest": {
         "type": "object",
         "properties": {
+          "mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SnapshotMode",
+                "description": "`state` exports the current state without its history. The response\nthen names the exported version in its `x-document-version` header."
+              }
+            ]
+          },
           "version_id": {
             "oneOf": [
               {
@@ -659,6 +670,11 @@
             "type": "string"
           }
         }
+      },
+      "SnapshotMode": {
+        "type": "string",
+        "description": "What a snapshot holds.",
+        "enum": ["state"]
       },
       "SnapshotResponse": {
         "type": "object",

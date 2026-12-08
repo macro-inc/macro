@@ -1,0 +1,13 @@
+# Directory moves. Package and executable names are preserved.
+crates/clients/cache-bench crates/clients/cache_bench
+crates/clients/cache-core crates/clients/cache_core
+crates/clients/cache-diff-fuzz crates/clients/cache_diff_fuzz
+crates/clients/cache-schema crates/clients/cache_schema
+crates/clients/cache-turso crates/clients/cache_turso
+crates/clients/cache-wasm crates/clients/cache_wasm
+crates/clients/turso-opfs crates/clients/turso_opfs
+crates/workspace-hack crates/workspace_hack
+services/agent_harness_service/load-test services/agent_harness_service/load_test
+services/sync_service/bebop-schema services/sync_service/bebop_schema
+tooling/agent-session-view tooling/agent_session_view
+tooling/computer-bench tooling/computer_bench

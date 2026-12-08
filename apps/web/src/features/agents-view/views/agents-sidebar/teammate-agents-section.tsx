@@ -1,7 +1,6 @@
 // Rows, badge, fold and states follow the personified agents list of
-// #12978, here over the team's agent teammates.
+// #12978, here over the viewer's owned agent teammates.
 import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { AgentFaceAvatar } from '@app/features/agent-creator/components/agent-face-avatar';
 import {
   type AgentDraft,
@@ -26,8 +25,13 @@ import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import XIcon from '@icon/system/regular/x.svg';
+import { queryReadyGate } from '@queries/gate';
 import { getTypingUsers } from '@queries/messages/typing';
 import { useIsTeamAdmin } from '@queries/team/teams';
+import {
+  resolveAgentOwnerId,
+  type TeamOwnership,
+} from '@queries/team-agents/agent-owner';
 import {
   useAgentTeammatesEnabled,
   useCurrentTeamAgents,
@@ -35,6 +39,7 @@ import {
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Key } from '@solid-primitives/keyed';
 import { cn, Dropdown, pressHandlers } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
@@ -48,6 +53,7 @@ import { match } from 'ts-pattern';
 import {
   foldTeammates,
   matchTeammates,
+  ownedTeammates,
   TEAMMATE_ROW_LIMIT,
   type TeammateDm,
   type TeammatePresence,
@@ -55,6 +61,7 @@ import {
   teammateFaceDimmed,
   teammateListState,
   teammateRows,
+  teammateSectionState,
 } from '../../core/teammate-agents';
 
 function presenceLabel(presence: TeammatePresence): string {
@@ -122,8 +129,10 @@ function TeammateRowMenu(props: { name: string; onRemove: () => void }) {
         >
           <DotsThreeIcon class="size-3.5 touch:size-4" />
         </Dropdown.Trigger>
-        <Dropdown.Content class="min-w-44">
-          <RemoveTeamAgentMenuItem onSelect={props.onRemove} />
+        <Dropdown.Content class="min-w-44 max-w-64">
+          <Dropdown.Group>
+            <RemoveTeamAgentMenuItem onSelect={props.onRemove} />
+          </Dropdown.Group>
         </Dropdown.Content>
       </Dropdown>
     </span>
@@ -246,19 +255,19 @@ function AgentDraftRow(props: {
 
 function TeammateSkeleton() {
   return (
-    <ListSkeleton.Root label={t('teamAgents.railLoading')} class="shrink-0">
+    <Skeleton.Root label={t('teamAgents.railLoading')} class="shrink-0">
       <For each={[0, 1]}>
         {() => (
-          <ListSkeleton.Row class="h-auto gap-3 py-2">
-            <ListSkeleton.Bar class="size-[42px] shrink-0" />
-            <span class="flex min-w-0 flex-1 flex-col gap-2.5">
-              <ListSkeleton.Bar class="h-3 w-2/5" />
-              <ListSkeleton.Bar class="h-2.5 w-4/5" />
+          <div class="flex min-w-0 items-center gap-3 px-(--sidebar-item-inset) py-2">
+            <Skeleton.Box radius="lg" class="size-[42px]" />
+            <span class="flex min-w-0 flex-1 flex-col">
+              <Skeleton.Line size="sm" width="2/5" />
+              <Skeleton.Line size="xs" width="4/5" />
             </span>
-          </ListSkeleton.Row>
+          </div>
         )}
       </For>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
@@ -286,9 +295,9 @@ export function useInvitesTeammates(): () => boolean {
 }
 
 /**
- * The team's agent teammates at the top of the Agents sidebar, as people:
- * face with a status badge, name, and what they are doing or last said. A row
- * opens the teammate's DM; + opens the agent creator.
+ * The viewer's owned agent teammates at the top of the Agents sidebar, as
+ * people: face with a status badge, name, and what they are doing or last
+ * said. A row opens the teammate's DM; + opens the agent creator.
  */
 export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
   const {
@@ -306,10 +315,27 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
   // The teammate whose removal is being confirmed. Its DM, if open, stays.
   const [toRemove, setToRemove] = createSignal<TeamAgent>();
 
-  // One pass over the joined channels: each teammate's 1:1 DM with the viewer.
+  const teamOwnership = createMemo<TeamOwnership | undefined>(() => {
+    if (!enabled() || !queryReadyGate(team)) return undefined;
+    const data = team.data;
+    if (!data) return undefined;
+    return {
+      ownerId: data.team.owner_id,
+      memberIds: new Set(data.members.map((member) => member.user_id)),
+    };
+  });
+
+  const ownedAgents = createMemo(() => {
+    const ownership = teamOwnership();
+    return ownedTeammates(teamAgents(), viewerId(), (agent) =>
+      resolveAgentOwnerId(agent, ownership)
+    );
+  });
+
+  // One pass over the joined channels: each owned teammate's 1:1 DM with the viewer.
   const dms = createMemo(() => {
     const viewer = viewerId();
-    const agentIds = new Set(teamAgents().map((agent) => agent.userId));
+    const agentIds = new Set(ownedAgents().map((agent) => agent.userId));
     const found = new Map<string, TeammateDm>();
     if (!viewer || agentIds.size === 0) return found;
     for (const channel of directory.channels()) {
@@ -345,7 +371,7 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
 
   const rows = createMemo(() =>
     teammateRows(
-      teamAgents(),
+      ownedAgents(),
       (agent) => dms().get(agent.userId),
       presenceLabel
     )
@@ -374,20 +400,26 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
 
   const listState = () =>
     teammateListState(
-      { status: team.status, hasTeam: !!team.data?.team.id },
+      {
+        status: team.status,
+        hasTeam: queryReadyGate(team) && !!team.data?.team.id,
+      },
       agentsQuery.status
     );
-  const loading = () => enabled() && listState() === 'loading';
-  const failed = () => listState() === 'failed' && rows().length === 0;
-  const searching = () => props.search.trim().length > 0;
-  // Hidden for teams without teammates the viewer can't invite, and for a
-  // search no teammate matches.
-  const shown = () => {
-    if (!enabled()) return false;
-    if (loading() || failed()) return !searching();
-    if (searching()) return matching().length > 0;
-    return rows().length > 0 || drafts().length > 0 || canInvite();
+  const sectionState = () => {
+    if (!enabled()) return 'hidden';
+    return teammateSectionState({
+      enabled: true,
+      listState: listState(),
+      searching: props.search.trim().length > 0,
+      rowCount: rows().length,
+      matchingCount: matching().length,
+      draftCount: drafts().length,
+      canInvite: canInvite(),
+    });
   };
+  const loading = () => sectionState() === 'loading';
+  const failed = () => sectionState() === 'failed';
 
   const openRow = (row: TeammateRow) => {
     if (row.dm) props.onOpenChannel(row.dm.channelId);
@@ -396,7 +428,7 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
   const invite = () => props.onInvite();
 
   return (
-    <Show when={shown()}>
+    <Show when={sectionState() !== 'hidden'}>
       <CollapsibleSection.Root
         open={open()}
         onOpenChange={setOpen}
@@ -458,7 +490,7 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
                   {t('teamAgents.railLoadFailed')}
                 </p>
               </Match>
-              <Match when={rows().length === 0 && drafts().length === 0}>
+              <Match when={sectionState() === 'empty'}>
                 <ViewSidebar.Item
                   class="h-auto gap-3 py-2"
                   onClick={invite}

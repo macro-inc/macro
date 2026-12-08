@@ -2,8 +2,8 @@
 // egress through.
 //
 // New monitors, not adopted. Each reads a log event with a fixed message,
-// written by crates/team_agents in agent-harness-service, so these strings
-// are their contract (see crates/team_agents/AGENTS.md):
+// written by crates/ai/teammates/team_agents in agent-harness-service, so these strings
+// are their contract (see crates/ai/teammates/team_agents/AGENTS.md):
 //
 // - `agent browser proxy pool exhausted`, warn level, once per replica when
 //   the pool's round finds it newly so (not every round: an empty pool is

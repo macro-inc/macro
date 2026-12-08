@@ -7,21 +7,21 @@ them. Adding a service URL end to end is in the
 
 ## Typed third-party hosts
 
-A third-party host our code calls is typed in `crates/macro_service_urls`, like
+A third-party host our code calls is typed in `crates/platform/config/service_urls`, like
 a service URL, when a test double exists for it: the provider's host in every
 environment, with `OVERRIDE_<SNAKE_NAME>` as the only way to point elsewhere.
 These types are not in the hand-copied table.
 
 | Types | Test double |
 | --- | --- |
-| `GmailApiUrl`, `GoogleCalendarApiUrl`, `GooglePeopleApiUrl` | `crates/gmail_emulator` |
-| `GoogleOauthCertsUrl`, `GoogleOauthAuthorizationUrl`, `GoogleOauthTokenUrl` | `crates/gmail_emulator` |
-| `GoogleOauthRevokeUrl`, `GoogleOauthTokenInfoUrl` | `crates/gmail_emulator` |
-| `MicrosoftGraphUrl` | `crates/outlook_emulator` |
-| `GoogleGenerativeAiApiUrl` | `crates/model_emulator` |
-| `CapsolverApiUrl` | `crates/capsolver_emulator` |
-| `DeadSimpleApiUrl` | `crates/agent_mailbox_fake_vendor` |
-| `TypesafeApiUrl` | the model stand-in of `crates/email_e2e` |
+| `GmailApiUrl`, `GoogleCalendarApiUrl`, `GooglePeopleApiUrl` | `crates/testing/gmail_emulator` |
+| `GoogleOauthCertsUrl`, `GoogleOauthAuthorizationUrl`, `GoogleOauthTokenUrl` | `crates/testing/gmail_emulator` |
+| `GoogleOauthRevokeUrl`, `GoogleOauthTokenInfoUrl` | `crates/testing/gmail_emulator` |
+| `MicrosoftGraphUrl` | `crates/testing/outlook_emulator` |
+| `GoogleGenerativeAiApiUrl` | `crates/testing/model_emulator` |
+| `CapsolverApiUrl` | `crates/testing/capsolver_emulator` |
+| `DeadSimpleApiUrl` | `crates/testing/agent_mailbox_fake_vendor` |
+| `TypesafeApiUrl` | the model stand-in of `crates/testing/email_e2e` |
 
 A third-party host a browser also opens gets two types, because a container and
 a browser reach a local double at different addresses: `MicrosoftLoginUrl` for
@@ -48,7 +48,7 @@ overrides live in `xtask_local`'s `local_env.rs`.
 
 A new or changed service URL updates every copy:
 
-- `crates/macro_service_urls/src/lib.rs`
+- `crates/platform/config/service_urls/src/lib.rs`
 - `infra/packages/shared/src/service_urls.ts`
 - `apps/web/src/lib/core/constant/servers.ts`
 - `packages/sdk/src/config.ts`

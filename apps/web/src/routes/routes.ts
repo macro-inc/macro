@@ -10,6 +10,7 @@ import {
   withDatabaseLinkParams,
 } from '@app/features/block-database/database-route';
 import { SPREADSHEET_COMMENT_PARAMS } from '@app/features/block-spreadsheet/core/spreadsheet-comments';
+import { wordDetailSearch } from '@app/features/block-write/word-route';
 import {
   CALENDAR_ROUTE_ID,
   CALENDAR_SEARCH_NAMESPACE,
@@ -54,6 +55,7 @@ import {
   ROUTINE_CREATE_ROUTE_ID,
   ROUTINE_DETAIL_ROUTE_ID,
   ROUTINES_ROUTE_ID,
+  routineListSearch,
 } from '@app/features/routines/routine-navigation';
 import { bookingLinksSearch } from '@app/features/scheduling/booking-links-search';
 import { forYouSearch } from '@app/features/suggestions/for-you-search';
@@ -187,6 +189,17 @@ export const loginPopupSuccessRoute = defineRoute({
 export const githubConnectRoute = defineRoute({
   id: 'github-connect',
   path: 'connect/github',
+  externalSearch: '*',
+});
+
+/**
+ * Where the connector service sends the browser back after consent: the one
+ * redirect URI registered for Macro's client. Its query is the OAuth
+ * response, taken out of the address bar at startup.
+ */
+export const connectorCallbackRoute = defineRoute({
+  id: 'connector-callback',
+  path: 'connectors/callback',
   externalSearch: '*',
 });
 
@@ -335,6 +348,7 @@ export const driveRootDocumentRoute = defineRoute({
   search: [
     markdownDetailSearch.namespace,
     pdfDetailSearch.namespace,
+    wordDetailSearch.namespace,
     databaseDetailSearch.namespace,
   ],
   path: ':documentType/:documentId',
@@ -355,6 +369,7 @@ export const driveFolderDocumentRoute = defineRoute({
   search: [
     markdownDetailSearch.namespace,
     pdfDetailSearch.namespace,
+    wordDetailSearch.namespace,
     databaseDetailSearch.namespace,
   ],
   path: ':documentType/:documentId',
@@ -375,6 +390,7 @@ export const driveTabDocumentRoute = defineRoute({
   search: [
     markdownDetailSearch.namespace,
     pdfDetailSearch.namespace,
+    wordDetailSearch.namespace,
     databaseDetailSearch.namespace,
   ],
   path: ':documentType/:documentId',
@@ -439,13 +455,16 @@ export const driveSplitRoute = defineRoute({
 
 export const settingsRoute = defineRoute({
   id: 'settings',
-  path: 'settings/:tab?',
-  params: z.object({
-    tab: z
-      .string()
-      .refine((tab) => settingsSlugToTab(tab) !== undefined)
-      .default(settingsTabToSlug('Account')),
-  }),
+  path: 'settings/:tab?/:teamId?',
+  params: z
+    .object({
+      tab: z
+        .string()
+        .refine((tab) => settingsSlugToTab(tab) !== undefined)
+        .default(settingsTabToSlug('Account')),
+      teamId: z.string().uuid().optional(),
+    })
+    .refine(({ tab, teamId }) => !teamId || tab === 'team-members'),
   claim: () => ({ namespace: 'component', id: 'settings' }),
   externalSearch: ['pair', 'createAgent'],
 });
@@ -658,6 +677,7 @@ export const routinesRoute = defineRoute({
   id: ROUTINES_ROUTE_ID,
   path: 'routines',
   mountKey: AGENTS_WORKSPACE_MOUNT,
+  search: [routineListSearch.namespace],
   claim: () => ({ namespace: 'component', id: 'routines' }),
 });
 
@@ -760,7 +780,7 @@ export const projectDetailRoute = defineRoute({
   path: 'projects/:projectId/:section',
   params: z.object({
     projectId: z.string().uuid(),
-    section: z.enum(['overview', 'tasks', 'time']),
+    section: z.enum(['overview', 'tasks', 'files', 'time']),
   }),
   remountKey: ({ projectId }) => projectId,
   claim: ({ projectId }) => ({
@@ -1094,6 +1114,7 @@ const debugComponentIds = [
         'user-icon',
         'dynamic-ui',
         'agent-ui',
+        'calendar-composer-debug',
         'agent-progress',
         'agent-changes-ui',
         'diff-view-ui',

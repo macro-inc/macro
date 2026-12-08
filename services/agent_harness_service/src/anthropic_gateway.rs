@@ -1,22 +1,20 @@
 //! `/anthropic/v1/*`: the Anthropic Messages API for agent sessions on Macro credits.
 //!
-//! A runtime (Claude Code on a Macro computer) points `ANTHROPIC_BASE_URL` here
-//! and sends its session's egress token as `ANTHROPIC_AUTH_TOKEN`. The request
-//! is forwarded unchanged with Macro's key; the response streams back
-//! unchanged while its `usage` is read and recorded against the session owner.
-//! Only sessions whose bot runs on a Macro computer are served.
+//! A runtime points its Anthropic base URL here and sends its session's egress
+//! token: Claude Code on a Macro computer as `ANTHROPIC_AUTH_TOKEN` (a bearer),
+//! opencode in a managed sandbox as its API key (`x-api-key`). The request is
+//! forwarded unchanged with Macro's key; the response streams back unchanged
+//! while its `usage` is read and recorded against the session owner. Only
+//! sessions whose bot runs on a Macro computer, and the sandboxed coder's
+//! sessions, are served: an external runtime holding a session token runs on
+//! its own provider account.
 
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_egress::domain::model::SessionToken;
-use agent_session::domain::{
-    credentials::authenticate_session, model::AgentSession, ports::AgentSessionRepo,
-};
-use ai_billing::{AiAdmissionError, AiAdmissionService};
-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
+use agent_egress_core::model::SessionToken;
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
@@ -27,10 +25,16 @@ use axum::{
 };
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use bot_id::BotId;
-use brain_gateway::domain::rejection::{REFUSAL_HEADER, RefusalCode};
 use computer_id::ComputerId;
 use futures::StreamExt;
 use tracing::{Instrument, Span, field::Empty};
+use {
+    agent_session_core::credentials::authenticate_session, agent_session_core::model::AgentSession,
+    agent_session_core::ports::AgentSessionRepo,
+};
+use {ai_billing_core::AiAdmissionError, ai_billing_core::AiAdmissionService};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
+use {brain_gateway_core::rejection::REFUSAL_HEADER, brain_gateway_core::rejection::RefusalCode};
 
 use usage::{SseUsage, TokenUsage};
 
@@ -50,9 +54,13 @@ enum GatewayModel {
     Opus48,
     Sonnet46,
     Opus55,
+    Opus5,
     Sonnet55,
     Sonnet5,
     Haiku45,
+    /// Haiku 4.5 by its undated alias, as the managed sandbox's opencode
+    /// names it.
+    Haiku45Alias,
     Fable51,
 }
 
@@ -60,9 +68,11 @@ const ALLOWED_MODELS: &[GatewayModel] = &[
     GatewayModel::Opus48,
     GatewayModel::Sonnet46,
     GatewayModel::Opus55,
+    GatewayModel::Opus5,
     GatewayModel::Sonnet55,
     GatewayModel::Sonnet5,
     GatewayModel::Haiku45,
+    GatewayModel::Haiku45Alias,
     GatewayModel::Fable51,
 ];
 
@@ -80,16 +90,18 @@ impl GatewayModel {
             Self::Opus48 => "claude-opus-4-8",
             Self::Sonnet46 => "claude-sonnet-4-6",
             Self::Opus55 => "claude-opus-5-5",
+            Self::Opus5 => "claude-opus-5",
             Self::Sonnet55 => "claude-sonnet-5-5",
             Self::Sonnet5 => "claude-sonnet-5",
             Self::Haiku45 => "claude-haiku-4-5-20251001",
+            Self::Haiku45Alias => "claude-haiku-4-5",
             Self::Fable51 => "claude-fable-5-1",
         }
     }
 
     fn pricing_id(self) -> &'static str {
         match self {
-            Self::Haiku45 => "claude-haiku-4-5",
+            Self::Haiku45 | Self::Haiku45Alias => "claude-haiku-4-5",
             _ => self.request_id(),
         }
     }
@@ -128,7 +140,7 @@ pub(super) trait BotComputers: Send + Sync + 'static {
     ) -> impl Future<Output = sqlx::Result<Option<ComputerId>>> + Send;
 }
 
-impl BotComputers for harnesses::outbound::pg_harness_repo::PgHarnessRepo {
+impl BotComputers for harnesses_outbound::pg_harness_repo::PgHarnessRepo {
     async fn computer_for(&self, bot: BotId) -> sqlx::Result<Option<ComputerId>> {
         self.computer_for_bot(bot).await
     }
@@ -387,7 +399,7 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         brain_agent = Some(brain.user_id.clone());
         if let (Endpoint::Messages, Some(wake)) = (endpoint, wake) {
             span.record("agent.wake.id", tracing::field::display(wake));
-            wake_stamp = Some(teammate_billing::domain::models::WakeStamp {
+            wake_stamp = Some(teammate_billing_core::models::WakeStamp {
                 wake,
                 agent: brain.user_id.clone(),
                 team_id: brain.team_id,
@@ -404,17 +416,22 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
             .owner_user()
             .map_err(|_| Rejection::permission("this session's owner cannot spend Macro credits"))?
             .clone();
-        // The computer is the gate: the rollout limits selling computers, not
-        // using them, so a teammate outside it, or anyone once it is off, still
-        // runs Claude on a team computer.
-        let computer = state
-            .computers
-            .computer_for(session.bot_id)
-            .await
-            .inspect_err(|error| tracing::warn!(error = ?error, "session computer lookup failed"))
-            .map_err(|_| Rejection::NOT_ON_A_COMPUTER)?
-            .ok_or(Rejection::NOT_ON_A_COMPUTER)?;
-        span.record("agent.computer.id", tracing::field::display(computer));
+        // The sandboxed coder runs in a sandbox Macro provisions, on Macro
+        // credits. Otherwise the computer is the gate: the rollout limits
+        // selling computers, not using them, so a teammate outside it, or
+        // anyone once it is off, still runs Claude on a team computer.
+        if !in_a_macro_sandbox(&session) {
+            let computer = state
+                .computers
+                .computer_for(session.bot_id)
+                .await
+                .inspect_err(
+                    |error| tracing::warn!(error = ?error, "session computer lookup failed"),
+                )
+                .map_err(|_| Rejection::NOT_ON_A_COMPUTER)?
+                .ok_or(Rejection::NOT_ON_A_COMPUTER)?;
+            span.record("agent.computer.id", tracing::field::display(computer));
+        }
         (owner, Some(session.id.as_uuid()))
     };
 
@@ -612,7 +629,7 @@ pub(crate) type UpstreamChunks =
 /// Screen notices a request carried, settled once its answer finished.
 struct CarriedNotices {
     screens: Arc<crate::computers::screen::Screens>,
-    claims: Vec<computer_screen::domain::models::NoticeClaim>,
+    claims: Vec<computer_screen_core::models::NoticeClaim>,
 }
 
 /// Delete the notices when the model's answer `finished`, or give them to
@@ -747,16 +764,29 @@ fn observe(
     parser.stopped()
 }
 
+/// The session whose egress token the request carries: as a bearer, or as
+/// `x-api-key` (what an Anthropic SDK sends its API key as).
 async fn authenticate<Sessions: AgentSessionRepo>(
     sessions: &Sessions,
     headers: &HeaderMap,
 ) -> Result<AgentSession, Rejection> {
-    let bearer = headers
-        .typed_get::<Authorization<Bearer>>()
-        .ok_or(Rejection::UNAUTHENTICATED)?;
-    authenticate_session(sessions, &SessionToken::new(bearer.token()).hash())
+    let bearer = headers.typed_get::<Authorization<Bearer>>();
+    let token = match &bearer {
+        Some(bearer) => bearer.token(),
+        None => headers
+            .get("x-api-key")
+            .and_then(|key| key.to_str().ok())
+            .ok_or(Rejection::UNAUTHENTICATED)?,
+    };
+    authenticate_session(sessions, &SessionToken::new(token).hash())
         .await
         .map_err(|_| Rejection::UNAUTHENTICATED)
+}
+
+/// Whether the session runs in a sandbox this deployment provisions.
+fn in_a_macro_sandbox(session: &AgentSession) -> bool {
+    agent_harness_core::model::AgentKind::for_session(session.bot_id, &session.harness)
+        .is_ok_and(|kind| kind == agent_harness_core::model::AgentKind::SandboxedCoder)
 }
 
 fn upstream_headers(caller: &HeaderMap, api_key: &HeaderValue) -> HeaderMap {
@@ -815,7 +845,7 @@ struct UsageMeter {
 /// The stamp a brain message's wake gets when its answer ends.
 struct EndStamp {
     wakes: Arc<dyn crate::teammates::WakeStamper>,
-    stamp: teammate_billing::domain::models::WakeStamp,
+    stamp: teammate_billing_core::models::WakeStamp,
     tasks: tokio_util::task::TaskTracker,
 }
 
@@ -967,6 +997,13 @@ impl Rejection {
             .iter()
             .map(|model| model.request_id())
             .collect();
+        // A release Anthropic retired: name its channel's current release
+        // here, so the caller can switch instead of guessing.
+        if let Some(replacement) = agent_loop::provider_retired(model)
+            .and_then(|channel| agent_loop::latest_in_channel(channel, &allowed))
+        {
+            return Self::model_retired(model, replacement);
+        }
         Self {
             status: StatusCode::BAD_REQUEST,
             kind: "invalid_request_error",
@@ -978,6 +1015,18 @@ impl Rejection {
                 allowed.join(", ")
             )
             .into(),
+        }
+    }
+
+    /// A release Anthropic retired, with the allowed model that replaces it.
+    fn model_retired(model: &str, replacement: &str) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            kind: "invalid_request_error",
+            outcome: "model_retired",
+            retry_after_seconds: None,
+            refusal: None,
+            message: format!("model `{model}` is retired; use `{replacement}`").into(),
         }
     }
 
@@ -995,7 +1044,7 @@ impl Rejection {
     /// A teammate whose payer is out of AI credits: the code leads the
     /// message, where Claude Code and Pi surface it, and names the
     /// `x-macro-refusal` header.
-    fn out_of_credits(reason: ai_billing::DenyReason) -> Self {
+    fn out_of_credits(reason: ai_billing_core::DenyReason) -> Self {
         Self {
             status: StatusCode::FORBIDDEN,
             kind: "permission_error",

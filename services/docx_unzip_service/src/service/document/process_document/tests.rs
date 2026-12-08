@@ -2,7 +2,7 @@ use aws_sdk_s3::config::http::HttpResponse;
 use aws_sdk_s3::error::{ErrorMetadata, SdkError};
 use aws_sdk_s3::operation::get_object::GetObjectError;
 use aws_sdk_s3::primitives::SdkBody;
-use model::document::FileType;
+use shared_types::document::FileType;
 
 use super::{convert_message, s3_failure, upgrade_message};
 use crate::models::{DocumentKeyParts, StagedObject};

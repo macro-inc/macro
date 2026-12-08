@@ -12,7 +12,7 @@ use tracing::field::Empty;
 #[cfg(test)]
 mod test;
 
-/// The header a user API key travels in (crates/macro_auth `credential.rs`).
+/// The header a user API key travels in (crates/platform/auth/macro_auth `credential.rs`).
 const API_KEY_HEADER: &str = "x-macro-user-api-key";
 /// Longest one request may take, so a hung call fails its round instead of
 /// stalling the type's probe.

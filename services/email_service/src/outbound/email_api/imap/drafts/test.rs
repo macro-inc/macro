@@ -62,9 +62,9 @@ fn gateway(
     ImapMailboxGateway {
         engine,
         class: models::OperationClass::Interactive,
-        health: email::outbound::mailbox_pg::PgMailboxSync::new(
+        health: email_outbound::mailbox_pg::PgMailboxSync::new(
             db,
-            email::domain::models::UserProvider::Imap,
+            email_core::models::UserProvider::Imap,
         ),
     }
 }

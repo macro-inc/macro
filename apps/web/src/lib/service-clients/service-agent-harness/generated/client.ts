@@ -5,9 +5,10 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
+  AckTeammateEventsRequest,
   AgentActivityPage,
-  AgentBrowserNetwork,
   AgentConversationsDto,
+  AgentDefaultsBody,
   AgentModeChoiceRequest,
   AgentModeChoiceResponse,
   AgentRepositoriesResponse,
@@ -59,11 +60,11 @@ import type {
   ExtractInputRequest,
   ExtractInputResponse,
   GetAgentSessionActivityParams,
-  LeaseRenewed,
   LinkedTaskResponse,
   LinkTaskRequest,
   ListAgentRepositoryBranchesParams,
   ListTeamAgentBrowserNetworkEventsParams,
+  ListTeammateEventsParams,
   LoadAgentModelsRequest,
   LoadAgentModelsResponse,
   NextWakeRecorded,
@@ -74,13 +75,11 @@ import type {
   PresentView,
   PreviewAgentSessionsRequest,
   PreviewAgentSessionsResponse,
-  ProxyFailed,
   PullRequestSessionsResponse,
   PullRequestsSessionsResponse,
   PullRequestUrl,
   PullRequestUrls,
   RenameAgentSessionRequest,
-  RenewLease,
   RetryAgentConversationTurnRequest,
   ReviewDecision,
   ReviewRecord,
@@ -94,6 +93,8 @@ import type {
   SetAgentSessionArchivedRequest,
   SharePermissionV2,
   StartFreshAgentConversationRequest,
+  TeammateEventPage,
+  TeammateEventsAcked,
   UiCommandOutcome,
   UnlinkAgentSessionPullRequestParams,
   UpdateSharePermissionRequestV2,
@@ -623,6 +624,123 @@ export const retryAgentConversationTurn = async (
     status: res.status,
     headers: res.headers,
   } as retryAgentConversationTurnResponse;
+};
+
+/**
+ * @summary Read where the caller's new conversations start.
+ */
+export type getAgentDefaultsResponse200 = {
+  data: AgentDefaultsBody;
+  status: 200;
+};
+
+export type getAgentDefaultsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type getAgentDefaultsResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type getAgentDefaultsResponseSuccess = getAgentDefaultsResponse200 & {
+  headers: Headers;
+};
+export type getAgentDefaultsResponseError = (
+  | getAgentDefaultsResponse401
+  | getAgentDefaultsResponse500
+) & {
+  headers: Headers;
+};
+
+export type getAgentDefaultsResponse =
+  | getAgentDefaultsResponseSuccess
+  | getAgentDefaultsResponseError;
+
+export const getGetAgentDefaultsUrl = () => {
+  return `/agent-defaults`;
+};
+
+export const getAgentDefaults = async (
+  options?: RequestInit
+): Promise<getAgentDefaultsResponse> => {
+  const res = await fetch(getGetAgentDefaultsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAgentDefaultsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getAgentDefaultsResponse;
+};
+
+/**
+ * @summary Replace where the caller's new conversations start, for both modes.
+ */
+export type putAgentDefaultsResponse200 = {
+  data: AgentDefaultsBody;
+  status: 200;
+};
+
+export type putAgentDefaultsResponse400 = {
+  data: string;
+  status: 400;
+};
+
+export type putAgentDefaultsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type putAgentDefaultsResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type putAgentDefaultsResponseSuccess = putAgentDefaultsResponse200 & {
+  headers: Headers;
+};
+export type putAgentDefaultsResponseError = (
+  | putAgentDefaultsResponse400
+  | putAgentDefaultsResponse401
+  | putAgentDefaultsResponse500
+) & {
+  headers: Headers;
+};
+
+export type putAgentDefaultsResponse =
+  | putAgentDefaultsResponseSuccess
+  | putAgentDefaultsResponseError;
+
+export const getPutAgentDefaultsUrl = () => {
+  return `/agent-defaults`;
+};
+
+export const putAgentDefaults = async (
+  agentDefaultsBody: AgentDefaultsBody,
+  options?: RequestInit
+): Promise<putAgentDefaultsResponse> => {
+  const res = await fetch(getPutAgentDefaultsUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(agentDefaultsBody),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: putAgentDefaultsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as putAgentDefaultsResponse;
 };
 
 /**
@@ -4254,6 +4372,138 @@ export const listCodingAgents = async (
 };
 
 /**
+ * @summary Read this agent teammate's server events after a seq, waiting for one
+when there is none yet.
+ */
+export type listTeammateEventsResponse200 = {
+  data: TeammateEventPage;
+  status: 200;
+};
+
+export type listTeammateEventsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type listTeammateEventsResponse500 = {
+  data: void;
+  status: 500;
+};
+
+export type listTeammateEventsResponseSuccess =
+  listTeammateEventsResponse200 & {
+    headers: Headers;
+  };
+export type listTeammateEventsResponseError = (
+  | listTeammateEventsResponse401
+  | listTeammateEventsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listTeammateEventsResponse =
+  | listTeammateEventsResponseSuccess
+  | listTeammateEventsResponseError;
+
+export const getListTeammateEventsUrl = (params?: ListTeammateEventsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/computers/agents/me/events?${stringifiedParams}`
+    : `/computers/agents/me/events`;
+};
+
+export const listTeammateEvents = async (
+  params?: ListTeammateEventsParams,
+  options?: RequestInit
+): Promise<listTeammateEventsResponse> => {
+  const res = await fetch(getListTeammateEventsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTeammateEventsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listTeammateEventsResponse;
+};
+
+/**
+ * @summary Ack this agent teammate's server events up to a seq.
+ */
+export type ackTeammateEventsResponse200 = {
+  data: TeammateEventsAcked;
+  status: 200;
+};
+
+export type ackTeammateEventsResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type ackTeammateEventsResponse409 = {
+  data: void;
+  status: 409;
+};
+
+export type ackTeammateEventsResponse500 = {
+  data: void;
+  status: 500;
+};
+
+export type ackTeammateEventsResponseSuccess = ackTeammateEventsResponse200 & {
+  headers: Headers;
+};
+export type ackTeammateEventsResponseError = (
+  | ackTeammateEventsResponse401
+  | ackTeammateEventsResponse409
+  | ackTeammateEventsResponse500
+) & {
+  headers: Headers;
+};
+
+export type ackTeammateEventsResponse =
+  | ackTeammateEventsResponseSuccess
+  | ackTeammateEventsResponseError;
+
+export const getAckTeammateEventsUrl = () => {
+  return `/computers/agents/me/events/ack`;
+};
+
+export const ackTeammateEvents = async (
+  ackTeammateEventsRequest: AckTeammateEventsRequest,
+  options?: RequestInit
+): Promise<ackTeammateEventsResponse> => {
+  const res = await fetch(getAckTeammateEventsUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(ackTeammateEventsRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: ackTeammateEventsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as ackTeammateEventsResponse;
+};
+
+/**
  * @summary Tell Macro when this agent teammate next has something scheduled, so its
 computer is awake for it.
  */
@@ -4710,229 +4960,6 @@ export const claudeSignOut = async (
     status: res.status,
     headers: res.headers,
   } as claudeSignOutResponse;
-};
-
-/**
- * @summary The calling computer's browser network, with the computer's browser
-network key (403 for any other credential): the residential proxy its
-agent leases (taken now when one is free), with its sign-in, or direct
-while the pool has none free. Never cached. 404 for an agent without a
-live computer.
- */
-export type getOwnTeamAgentBrowserNetworkResponse200 = {
-  data: AgentBrowserNetwork;
-  status: 200;
-};
-
-export type getOwnTeamAgentBrowserNetworkResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type getOwnTeamAgentBrowserNetworkResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type getOwnTeamAgentBrowserNetworkResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type getOwnTeamAgentBrowserNetworkResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type getOwnTeamAgentBrowserNetworkResponseSuccess =
-  getOwnTeamAgentBrowserNetworkResponse200 & {
-    headers: Headers;
-  };
-export type getOwnTeamAgentBrowserNetworkResponseError = (
-  | getOwnTeamAgentBrowserNetworkResponse401
-  | getOwnTeamAgentBrowserNetworkResponse403
-  | getOwnTeamAgentBrowserNetworkResponse404
-  | getOwnTeamAgentBrowserNetworkResponse500
-) & {
-  headers: Headers;
-};
-
-export type getOwnTeamAgentBrowserNetworkResponse =
-  | getOwnTeamAgentBrowserNetworkResponseSuccess
-  | getOwnTeamAgentBrowserNetworkResponseError;
-
-export const getGetOwnTeamAgentBrowserNetworkUrl = () => {
-  return `/team_agents/me/browser_network`;
-};
-
-export const getOwnTeamAgentBrowserNetwork = async (
-  options?: RequestInit
-): Promise<getOwnTeamAgentBrowserNetworkResponse> => {
-  const res = await fetch(getGetOwnTeamAgentBrowserNetworkUrl(), {
-    ...options,
-    method: 'GET',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: getOwnTeamAgentBrowserNetworkResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as getOwnTeamAgentBrowserNetworkResponse;
-};
-
-/**
- * @summary The computer reports its proxy failing, at the generation it ran on.
-Macro checks it at once; a failed check makes it bad and moves the agent
-to another proxy, which its next renewal sees. A report for a lease the
-agent no longer holds is ignored.
- */
-export type reportOwnTeamAgentBrowserProxyFailedResponse202 = {
-  data: void;
-  status: 202;
-};
-
-export type reportOwnTeamAgentBrowserProxyFailedResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type reportOwnTeamAgentBrowserProxyFailedResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type reportOwnTeamAgentBrowserProxyFailedResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type reportOwnTeamAgentBrowserProxyFailedResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type reportOwnTeamAgentBrowserProxyFailedResponseSuccess =
-  reportOwnTeamAgentBrowserProxyFailedResponse202 & {
-    headers: Headers;
-  };
-export type reportOwnTeamAgentBrowserProxyFailedResponseError = (
-  | reportOwnTeamAgentBrowserProxyFailedResponse401
-  | reportOwnTeamAgentBrowserProxyFailedResponse403
-  | reportOwnTeamAgentBrowserProxyFailedResponse404
-  | reportOwnTeamAgentBrowserProxyFailedResponse500
-) & {
-  headers: Headers;
-};
-
-export type reportOwnTeamAgentBrowserProxyFailedResponse =
-  | reportOwnTeamAgentBrowserProxyFailedResponseSuccess
-  | reportOwnTeamAgentBrowserProxyFailedResponseError;
-
-export const getReportOwnTeamAgentBrowserProxyFailedUrl = () => {
-  return `/team_agents/me/browser_network/failed`;
-};
-
-export const reportOwnTeamAgentBrowserProxyFailed = async (
-  proxyFailed: ProxyFailed,
-  options?: RequestInit
-): Promise<reportOwnTeamAgentBrowserProxyFailedResponse> => {
-  const res = await fetch(getReportOwnTeamAgentBrowserProxyFailedUrl(), {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(proxyFailed),
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: reportOwnTeamAgentBrowserProxyFailedResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as reportOwnTeamAgentBrowserProxyFailedResponse;
-};
-
-/**
- * @summary The computer renews the lease its browser runs on (the proxy and its
-generation), every few minutes while it runs, or asks, browsing directly,
-whether a proxy freed up. `kept` only when both match the agent's lease;
-`changed` means read the network again and restart the browser on it.
- */
-export type renewOwnTeamAgentBrowserProxyResponse200 = {
-  data: LeaseRenewed;
-  status: 200;
-};
-
-export type renewOwnTeamAgentBrowserProxyResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type renewOwnTeamAgentBrowserProxyResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type renewOwnTeamAgentBrowserProxyResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type renewOwnTeamAgentBrowserProxyResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type renewOwnTeamAgentBrowserProxyResponseSuccess =
-  renewOwnTeamAgentBrowserProxyResponse200 & {
-    headers: Headers;
-  };
-export type renewOwnTeamAgentBrowserProxyResponseError = (
-  | renewOwnTeamAgentBrowserProxyResponse401
-  | renewOwnTeamAgentBrowserProxyResponse403
-  | renewOwnTeamAgentBrowserProxyResponse404
-  | renewOwnTeamAgentBrowserProxyResponse500
-) & {
-  headers: Headers;
-};
-
-export type renewOwnTeamAgentBrowserProxyResponse =
-  | renewOwnTeamAgentBrowserProxyResponseSuccess
-  | renewOwnTeamAgentBrowserProxyResponseError;
-
-export const getRenewOwnTeamAgentBrowserProxyUrl = () => {
-  return `/team_agents/me/browser_network/renew`;
-};
-
-export const renewOwnTeamAgentBrowserProxy = async (
-  renewLease: RenewLease,
-  options?: RequestInit
-): Promise<renewOwnTeamAgentBrowserProxyResponse> => {
-  const res = await fetch(getRenewOwnTeamAgentBrowserProxyUrl(), {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(renewLease),
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: renewOwnTeamAgentBrowserProxyResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as renewOwnTeamAgentBrowserProxyResponse;
 };
 
 /**

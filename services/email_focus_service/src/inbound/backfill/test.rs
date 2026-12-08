@@ -1,10 +1,10 @@
 use std::collections::HashSet;
 
-use email::{domain::focus::FocusService, outbound::FocusPgRepository};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
+use {email_core::focus::FocusService, email_outbound::FocusPgRepository};
 
 use super::*;
 use crate::test_support::{
@@ -18,6 +18,12 @@ fn inbox(n: u128) -> FocusInboxOwner {
         owner: MacroUserIdStr::try_from_email(&format!("owner{n}@acme.example")).unwrap(),
         delegates: Vec::new(),
     }
+}
+
+/// A look that finds `enrolled`, with the store forgetting what it is told to.
+fn look(backfills: &mut Backfills, enrolled: Vec<FocusInboxOwner>, now: Instant) {
+    let left = backfills.found(enrolled, &[], now);
+    backfills.forgot(&left);
 }
 
 /// Passes started, and each one's inbox number and pass.
@@ -43,7 +49,7 @@ fn complete(backfills: &mut Backfills, passes: Vec<(Waiting, Pass)>) {
 #[test]
 fn every_first_pass_goes_before_any_rest() {
     let mut backfills = Backfills::default();
-    backfills.found((1..=3).map(inbox).collect(), Instant::now());
+    look(&mut backfills, (1..=3).map(inbox).collect(), Instant::now());
 
     let (passes, started) = start(&mut backfills);
     assert_eq!(started, vec![(1, Pass::First), (2, Pass::First)]);
@@ -60,32 +66,32 @@ fn every_first_pass_goes_before_any_rest() {
 #[test]
 fn an_inbox_is_filled_once_while_its_owner_stays_in() {
     let mut backfills = Backfills::default();
-    backfills.found(vec![inbox(1)], Instant::now());
+    look(&mut backfills, vec![inbox(1)], Instant::now());
     let (passes, _) = start(&mut backfills);
 
     // Found again while running, waiting and after: never queued twice.
-    backfills.found(vec![inbox(1)], Instant::now());
+    look(&mut backfills, vec![inbox(1)], Instant::now());
     assert_eq!(start(&mut backfills).1, Vec::new());
     complete(&mut backfills, passes);
-    backfills.found(vec![inbox(1)], Instant::now());
+    look(&mut backfills, vec![inbox(1)], Instant::now());
     let (passes, started) = start(&mut backfills);
     assert_eq!(started, vec![(1, Pass::Rest)]);
     complete(&mut backfills, passes);
-    backfills.found(vec![inbox(1)], Instant::now());
+    look(&mut backfills, vec![inbox(1)], Instant::now());
     assert_eq!(start(&mut backfills).1, Vec::new());
 }
 
 #[test]
 fn an_owner_who_leaves_and_comes_back_is_filled_again() {
     let mut backfills = Backfills::default();
-    backfills.found(vec![inbox(1)], Instant::now());
+    look(&mut backfills, vec![inbox(1)], Instant::now());
     for _ in 0..2 {
         let (passes, _) = start(&mut backfills);
         complete(&mut backfills, passes);
     }
 
-    backfills.found(Vec::new(), Instant::now());
-    backfills.found(vec![inbox(1)], Instant::now());
+    look(&mut backfills, Vec::new(), Instant::now());
+    look(&mut backfills, vec![inbox(1)], Instant::now());
     assert_eq!(start(&mut backfills).1, vec![(1, Pass::First)]);
 }
 
@@ -102,7 +108,8 @@ fn a_waiting_pass_asks_who_the_inbox_is_linked_to_at_the_latest_look() {
     const BEFORE: &str = "before@acme.example";
     const NOW: &str = "now@acme.example";
     let mut backfills = Backfills::default();
-    backfills.found(
+    look(
+        &mut backfills,
         (1..=3).map(|n| linked_to(n, BEFORE)).collect(),
         Instant::now(),
     );
@@ -111,7 +118,11 @@ fn a_waiting_pass_asks_who_the_inbox_is_linked_to_at_the_latest_look() {
 
     // Inbox 3 waits for its first pass, 1 and 2 for the rest: each takes
     // whom the look read.
-    backfills.found((1..=3).map(|n| linked_to(n, NOW)).collect(), Instant::now());
+    look(
+        &mut backfills,
+        (1..=3).map(|n| linked_to(n, NOW)).collect(),
+        Instant::now(),
+    );
     let mut started = Vec::new();
     loop {
         let (passes, _) = start(&mut backfills);
@@ -156,9 +167,11 @@ fn a_pass_that_finds_the_inbox_out_of_the_rollout_leaves_it_for_the_next_look() 
     ];
     for report in out {
         let mut backfills = Backfills::default();
+        // Start the one pass waiting, end it with `report` and say which it was.
         let pass_ending = |backfills: &mut Backfills, report: SweepReport| {
             let (mut passes, _) = start(backfills);
             let (waiting, pass) = passes.pop().unwrap();
+            let ran = (waiting.inbox.link_id.as_u128(), pass);
             let started = Instant::now();
             finish(
                 backfills,
@@ -167,17 +180,29 @@ fn a_pass_that_finds_the_inbox_out_of_the_rollout_leaves_it_for_the_next_look() 
                     pass,
                     started,
                     report: Ok(report),
+                    unstored: None,
                 },
                 &metrics,
             );
+            ran
         };
-        backfills.found(vec![inbox(1)], Instant::now());
+        look(&mut backfills, vec![inbox(1)], Instant::now());
         pass_ending(&mut backfills, filled);
         pass_ending(&mut backfills, report);
         assert!(backfills.filled.is_empty(), "{report:?}");
 
-        // In at the next look: filled again from the start.
-        backfills.found(vec![inbox(1)], Instant::now());
+        // In again at the next look: its top was filled while it was in.
+        look(&mut backfills, vec![inbox(1)], Instant::now());
+        assert_eq!(
+            pass_ending(&mut backfills, report),
+            (1, Pass::Rest),
+            "{report:?}"
+        );
+
+        // Out at the next look: forgotten, and filled from the start if it
+        // comes back.
+        look(&mut backfills, Vec::new(), Instant::now());
+        look(&mut backfills, vec![inbox(1)], Instant::now());
         assert_eq!(
             start(&mut backfills).1,
             vec![(1, Pass::First)],
@@ -186,17 +211,91 @@ fn a_pass_that_finds_the_inbox_out_of_the_rollout_leaves_it_for_the_next_look() 
     }
 }
 
+/// What the store holds of inbox `n`.
+fn stored(n: u128, top_filled: bool, filled: bool) -> FocusInboxProgress {
+    let at = top_filled.then(chrono::Utc::now);
+    FocusInboxProgress {
+        inbox: inbox(n),
+        top_filled_at: at,
+        filled_at: at.filter(|_| filled),
+        full_read_at: None,
+        read_at: at.filter(|_| filled),
+    }
+}
+
+#[test]
+fn after_a_restart_only_what_is_not_filled_is_filled() {
+    let mut backfills = Backfills::default();
+    backfills.load(vec![stored(1, true, true), stored(2, true, false)]);
+    look(&mut backfills, (1..=3).map(inbox).collect(), Instant::now());
+
+    let (passes, started) = start(&mut backfills);
+    assert_eq!(started, vec![(3, Pass::First), (2, Pass::Rest)]);
+    assert!(passes.iter().all(|(waiting, _)| !waiting.new));
+    complete(&mut backfills, passes);
+    assert_eq!(start(&mut backfills).1, vec![(3, Pass::Rest)]);
+}
+
+#[test]
+fn a_look_has_the_store_forget_inboxes_that_left_but_not_unknown_ones() {
+    let mut backfills = Backfills::default();
+    backfills.load(vec![
+        stored(1, true, true),
+        stored(2, true, false),
+        stored(3, true, true),
+        stored(4, true, true),
+    ]);
+    let mut left = backfills.found(vec![inbox(1)], &[Uuid::from_u128(4)], Instant::now());
+    left.sort();
+    assert_eq!(left, vec![Uuid::from_u128(2), Uuid::from_u128(3)]);
+
+    // Until the store forgets them they stay, and the next look asks again.
+    let again = backfills.found(vec![inbox(1)], &[Uuid::from_u128(4)], Instant::now());
+    assert_eq!(again.len(), 2);
+    backfills.forgot(&again);
+    let left = backfills.found(vec![inbox(1)], &[], Instant::now());
+    assert_eq!(left, vec![Uuid::from_u128(4)]);
+}
+
+#[test]
+fn a_pass_whose_end_was_not_stored_runs_again() {
+    let metrics = FocusMetrics::default();
+    let mut backfills = Backfills::default();
+    look(&mut backfills, vec![inbox(1)], Instant::now());
+    let (mut passes, _) = start(&mut backfills);
+    let (waiting, pass) = passes.pop().unwrap();
+    finish(
+        &mut backfills,
+        Finished {
+            waiting,
+            pass,
+            started: Instant::now(),
+            report: Ok(SweepReport {
+                inboxes: 1,
+                ..SweepReport::default()
+            }),
+            unstored: Some(rootcause::report!("connection reset")),
+        },
+        &metrics,
+    );
+    assert!(backfills.top_filled.is_empty());
+    assert_eq!(start(&mut backfills).1, Vec::new());
+    look(&mut backfills, vec![inbox(1)], Instant::now());
+    assert_eq!(start(&mut backfills).1, vec![(1, Pass::First)]);
+    assert_eq!(metrics.take().sums[&Metric::BackfillPassFailures], 1.0);
+}
+
 #[test]
 fn a_stopped_pass_holds_the_rest_until_the_next_look_and_runs_again() {
     let mut backfills = Backfills::default();
-    backfills.found((1..=3).map(inbox).collect(), Instant::now());
+    look(&mut backfills, (1..=3).map(inbox).collect(), Instant::now());
     let (mut passes, _) = start(&mut backfills);
 
     let (first, pass) = passes.remove(0);
     backfills.done(first, pass, false, true);
     assert_eq!(start(&mut backfills).1, Vec::new());
 
-    backfills.found((1..=3).map(inbox).collect(), Instant::now());
+    look(&mut backfills, (1..=3).map(inbox).collect(), Instant::now());
     let (more, started) = start(&mut backfills);
     assert_eq!(started, vec![(3, Pass::First)]);
     complete(&mut backfills, passes);
@@ -220,9 +319,9 @@ type TestService = FocusService<
 fn only_inboxes_found_after_the_first_look_are_new_and_a_retry_keeps_its_find() {
     let mut backfills = Backfills::default();
     let start_up = Instant::now();
-    backfills.found(vec![inbox(1)], start_up);
+    look(&mut backfills, vec![inbox(1)], start_up);
     let later = start_up + Duration::from_secs(60);
-    backfills.found(vec![inbox(1), inbox(2)], later);
+    look(&mut backfills, vec![inbox(1), inbox(2)], later);
 
     let (mut passes, _) = start(&mut backfills);
     let news: Vec<_> = passes.iter().map(|(waiting, _)| waiting.new).collect();
@@ -231,7 +330,11 @@ fn only_inboxes_found_after_the_first_look_are_new_and_a_retry_keeps_its_find() 
     // Inbox 2's pass stops; found again, it is still timed from its find.
     let (second, pass) = passes.remove(1);
     backfills.done(second, pass, false, false);
-    backfills.found(vec![inbox(1), inbox(2)], later + Duration::from_secs(60));
+    look(
+        &mut backfills,
+        vec![inbox(1), inbox(2)],
+        later + Duration::from_secs(60),
+    );
     let (passes, _) = start(&mut backfills);
     let (retried, _) = passes
         .iter()
@@ -259,7 +362,10 @@ fn service(
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../../../crates/email/fixtures", scripts("email_focus"))
+    fixtures(
+        path = "../../../../../crates/email/email/fixtures",
+        scripts("email_focus")
+    )
 )]
 async fn an_enrolled_inbox_fills_with_no_mail_arriving(pool: Pool<Postgres>) {
     seed_inbox(&pool, OWNERS_LINK, "owner@acme.example", 40, 20).await;
@@ -306,6 +412,89 @@ async fn an_enrolled_inbox_fills_with_no_mail_arriving(pool: Pool<Postgres>) {
             .contains_key(&Metric::BackfillTopFilledSeconds),
         "an inbox the first look finds is not timed: it may have joined long before"
     );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../crates/email/email/fixtures",
+        scripts("email_focus")
+    )
+)]
+async fn a_restart_leaves_a_filled_inbox_to_the_sweep(pool: Pool<Postgres>) {
+    const OWNER: &str = "owner@acme.example";
+    const JOINED: &str = "joined@acme.example";
+    let joined_link = Uuid::from_u128(0xd001);
+    seed_inbox(&pool, OWNERS_LINK, OWNER, 40, 20).await;
+    seed_inbox(&pool, joined_link, JOINED, 10, 20).await;
+
+    // Before the restart: the owner's inbox is stored as filled, though only
+    // its last days were read, so a backfill after the restart would ask
+    // about the rest.
+    let before = service(
+        pool.clone(),
+        RecordingClassifier::new(Duration::ZERO),
+        NoDueDates::default(),
+        Enrolled::owner(OWNER),
+    );
+    let owners = FocusInboxOwner {
+        link_id: OWNERS_LINK,
+        owner: MacroUserIdStr::try_from_email(OWNER).unwrap(),
+        delegates: Vec::new(),
+    };
+    let started = chrono::Utc::now();
+    let report = before
+        .backfill(
+            &owners,
+            chrono::Duration::days(FIRST_FILL_DAYS),
+            THREADS_AT_ONCE,
+            DueDates::Read,
+        )
+        .await
+        .unwrap();
+    before.filled(OWNERS_LINK, started, &report).await.unwrap();
+
+    // After it, an inbox that joined meanwhile fills; the owner's is not read.
+    let classifier = RecordingClassifier::new(Duration::ZERO);
+    let mut asked = classifier.asked_count.subscribe();
+    let enrolled = Enrolled(HashSet::from([
+        MacroUserIdStr::try_from_email(OWNER).unwrap(),
+        MacroUserIdStr::try_from_email(JOINED).unwrap(),
+    ]));
+    let after = service(
+        pool.clone(),
+        classifier.clone(),
+        NoDueDates::default(),
+        enrolled,
+    );
+    let shutdown = CancellationToken::new();
+    let backfills = tokio::spawn(run_backfills(
+        after,
+        30,
+        FocusMetrics::default(),
+        shutdown.clone(),
+    ));
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        asked.wait_for(|asked| *asked >= 10),
+    )
+    .await
+    .expect("the joined inbox fills")
+    .unwrap();
+    shutdown.cancel();
+    backfills.await.unwrap().unwrap();
+
+    let asked: HashSet<Uuid> = classifier.asked.lock().unwrap().iter().copied().collect();
+    let joined: HashSet<Uuid> = sqlx::query_scalar!(
+        "SELECT id FROM email_threads WHERE link_id = $1",
+        joined_link
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .collect();
+    assert_eq!(asked, joined, "only the joined inbox is backfilled");
 }
 
 /// How fast inboxes fill with the classifier and due date latencies measured
@@ -429,6 +618,7 @@ fn a_completed_pass_times_a_new_inbox_and_not_one_found_at_the_start() {
             pass: Pass::First,
             started: now,
             report: Ok(report),
+            unstored: None,
         };
         finish(&mut backfills, finished, &metrics);
         let timed = metrics

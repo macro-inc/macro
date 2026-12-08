@@ -1,6 +1,6 @@
 use super::*;
-use email::domain::mailbox::{MailboxSyncRepository, SyncRetry, claim::StreamClaim};
-use email::outbound::mailbox_pg::PgMailboxSync;
+use email_core::mailbox::{MailboxSyncRepository, SyncRetry, claim::StreamClaim};
+use email_outbound::mailbox_pg::PgMailboxSync;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -29,7 +29,7 @@ async fn an_inbox_health_wake_preserves_imap_provider_pacing(db: sqlx::PgPool) {
     .execute(&db)
     .await
     .unwrap();
-    let repo = PgMailboxSync::new(db.clone(), email::domain::models::UserProvider::Imap);
+    let repo = PgMailboxSync::new(db.clone(), email_core::models::UserProvider::Imap);
     let lease = repo
         .claim_stream(Uuid::now_v7(), StreamClaim::LongestDue)
         .await

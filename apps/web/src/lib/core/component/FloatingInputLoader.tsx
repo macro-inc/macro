@@ -1,6 +1,6 @@
 import CheckCircle from '@icon/system/regular/check-circle.svg';
-import Spinner from '@icon/system/regular/spinner.svg';
 import { cn } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import {
   type Accessor,
   createEffect,
@@ -94,7 +94,7 @@ export function FloatingInputLoader(props: FloatingInputLoaderProps) {
           when={showSuccess()}
           fallback={
             <>
-              <Spinner class="size-4 animate-spin text-ink-muted" />
+              <Spinner decorative class="size-4 text-ink-muted" />
               <Show when={props.loadingText}>
                 <span class="text-xs text-ink-muted whitespace-nowrap">
                   {props.loadingText}

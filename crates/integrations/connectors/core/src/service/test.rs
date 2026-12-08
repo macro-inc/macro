@@ -1,0 +1,52 @@
+use super::*;
+
+fn app(slug: &str) -> ConnectorId {
+    ConnectorId::parse(slug).unwrap()
+}
+
+fn app_key(slug: &str) -> ConnectorKey {
+    ConnectorKey::App(app(slug))
+}
+
+fn server_key(url: &str) -> ConnectorKey {
+    ConnectorKey::Server(ServerUrl::parse(url).unwrap())
+}
+
+#[test]
+fn a_sources_refusal_answers_as_the_error_it_means() {
+    let refused =
+        |refusal: SourceRefusal| refusal_error(rootcause::Report::new(refusal).into_dynamic());
+
+    assert!(matches!(
+        refused(SourceRefusal::NotFound(app_key("notion"))),
+        ConnectorsError::NotFound(key) if key == app_key("notion")
+    ));
+    assert!(matches!(
+        refused(SourceRefusal::NeedsReauth(app_key("notion"))),
+        ConnectorsError::NeedsReauth(key) if key == app_key("notion")
+    ));
+    assert!(matches!(
+        refused(SourceRefusal::Unsupported(app_key("notion"))),
+        ConnectorsError::UnknownApp(slug) if slug == app("notion")
+    ));
+    assert!(matches!(
+        refused(SourceRefusal::Unsupported(server_key(
+            "https://tools.example.com/mcp"
+        ))),
+        ConnectorsError::NotFound(_)
+    ));
+    assert!(matches!(
+        refused(SourceRefusal::NonPublic(
+            ServerUrl::parse("http://10.0.0.1/mcp").unwrap()
+        )),
+        ConnectorsError::NonPublicServer(_)
+    ));
+    assert!(matches!(
+        refused(SourceRefusal::EmptyName),
+        ConnectorsError::EmptyName
+    ));
+    assert!(matches!(
+        refusal_error(rootcause::report!("vendor down")),
+        ConnectorsError::Internal(_)
+    ));
+}

@@ -1,0 +1,25 @@
+[package]
+name = "connectors_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+ai_tool_annotations = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+http = { workspace = true }
+httpdate = { workspace = true }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+utoipa = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

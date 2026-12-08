@@ -369,7 +369,7 @@ describe('the documents the cache test reads', () => {
       readFileSync(
         resolve(
           dirname(fileURLToPath(import.meta.url)),
-          '../../../../../../crates/soup_filter_cache_adapter/fixtures',
+          '../../../../../../crates/local_cache/soup_filter_cache_adapter/fixtures',
           'web-viewer-inboxes.json'
         ),
         'utf8'

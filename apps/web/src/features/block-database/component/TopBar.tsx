@@ -12,6 +12,7 @@ import { BlockLiveIndicators } from '@core/component/LiveIndicators';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { ButtonGroup } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import { DatabaseTitle } from '../../database/components/database-title';
 import { DatabasePageActions } from '../views/database-page-actions';
@@ -34,7 +35,14 @@ export function TopBar(props: DatabaseHeaderProps) {
         <BlockItemSplitLabel
           name={name}
           icon={
-            <Show when={props.detail}>
+            <Show
+              when={props.detail}
+              fallback={
+                <Skeleton.Root label="Loading database">
+                  <Skeleton.Box radius="sm" class="size-4" />
+                </Skeleton.Root>
+              }
+            >
               {(detail) => (
                 <EntityAppearanceTrigger
                   entity={entity(detail())}
@@ -44,7 +52,14 @@ export function TopBar(props: DatabaseHeaderProps) {
             </Show>
           }
           title={
-            <Show when={props.detail}>
+            <Show
+              when={props.detail}
+              fallback={
+                <Skeleton.Root label="Loading database">
+                  <Skeleton.Line size="sm" width={120} />
+                </Skeleton.Root>
+              }
+            >
               <DatabaseTitle
                 name={name()}
                 canEdit={props.canEdit}
@@ -54,7 +69,7 @@ export function TopBar(props: DatabaseHeaderProps) {
             </Show>
           }
         />
-        <Show when={props.detail}>
+        <Show when={props.detail} fallback={<TabsSkeleton />}>
           {(detail) => (
             <>
               <DatabasePageActions
@@ -88,24 +103,35 @@ export function TopBar(props: DatabaseHeaderProps) {
       <SplitHeaderRight>
         <SplitPermissionsBadge />
       </SplitHeaderRight>
-      <Show when={props.detail}>
-        <SplitHeaderRight>
-          <HeaderActionGroup label="Database actions">
-            <ButtonGroup.Button
-              variant="ghost"
-              size="sm"
-              class="gap-1.5"
-              disabled={props.openingChat}
-              aria-label="Database AI"
-              aria-busy={props.openingChat}
-              onClick={props.onOpenChat}
-            >
-              <SparkleIcon class="size-4" />
-              <span>AI</span>
-            </ButtonGroup.Button>
-          </HeaderActionGroup>
-        </SplitHeaderRight>
-      </Show>
+      <SplitHeaderRight>
+        <HeaderActionGroup label="Database actions">
+          <ButtonGroup.Button
+            variant="ghost"
+            size="sm"
+            class="gap-1.5"
+            disabled={props.openingChat || !props.detail}
+            aria-label="Database AI"
+            aria-busy={props.openingChat}
+            onClick={props.onOpenChat}
+          >
+            <SparkleIcon class="size-4" />
+            <span>AI</span>
+          </ButtonGroup.Button>
+        </HeaderActionGroup>
+      </SplitHeaderRight>
     </>
+  );
+}
+
+/** The table tabs before the database's tables are known. */
+function TabsSkeleton() {
+  return (
+    <Skeleton.Root
+      label="Loading tables"
+      class="ml-2 flex items-center gap-1.5"
+    >
+      <Skeleton.Box radius="full" class="h-7 w-20" />
+      <Skeleton.Box radius="full" class="h-7 w-16" />
+    </Skeleton.Root>
   );
 }

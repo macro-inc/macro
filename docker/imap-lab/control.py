@@ -109,7 +109,7 @@ def main():
         print(json.dumps(submission_mime(request["subject"])))
         return
     context = ssl.create_default_context(cafile=Path(__file__).parent / "generated/ca.pem")
-    port = int(os.environ.get("IMAP_LAB_IMAPS_PORT", "35993"))
+    port = int(os.environ.get("IMAP_LAB_IMAPS_PORT", "19993"))
     with imaplib.IMAP4_SSL("localhost", port, ssl_context=context, timeout=10) as server:
         server.login(request["email"], "pass")
         operation = request["operation"]

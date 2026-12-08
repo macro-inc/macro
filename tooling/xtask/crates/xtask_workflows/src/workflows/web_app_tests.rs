@@ -41,6 +41,10 @@ pub fn web_app_tests() -> Workflow {
             web_app_check_main::functional(),
         )
         .add_job(web_app_check_main::BROWSER, web_app_check_main::browser())
+        .add_job(
+            web_app_check_main::PPTX_BROWSER,
+            web_app_check_main::pptx_browser(),
+        )
 }
 
 /// Whether to run everything: there is no commit to compare with.
@@ -80,18 +84,8 @@ fn tests_path_check() -> Job {
             flag(web_app_check_main::FILTER.outputs.database_grid_changed),
         )
         .add_output(
-            web_app_check_main::PATH_CHECK
-                .outputs
-                .calendar_details_changed
-                .name(),
-            flag(web_app_check_main::FILTER.outputs.calendar_details_changed),
-        )
-        .add_output(
-            web_app_check_main::PATH_CHECK
-                .outputs
-                .agent_screen_changed
-                .name(),
-            flag(web_app_check_main::FILTER.outputs.agent_screen_changed),
+            web_app_check_main::PATH_CHECK.outputs.pptx_changed.name(),
+            flag(web_app_check_main::FILTER.outputs.pptx_changed),
         )
         // The filter diffs two commits' trees, which needs their history and
         // no blob.

@@ -74,6 +74,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { PickerRowsSkeleton } from '../editors/picker-skeleton';
 import { outsideTeamEntity } from '../editors/selectors/outside-assignees';
 import { EntityPropertyEditor } from './entity-property-editor';
 import { createGuardedHighlight } from './guarded-highlight';
@@ -584,7 +585,8 @@ function PropertyList(props: {
     () => props.existingPropertyIds ?? [],
     properties,
     () => props.searchTerm,
-    () => props.properties !== undefined
+    () => props.properties !== undefined,
+    () => props.forEntityType
   );
 
   const showTagAssignmentOption = createMemo(() => {
@@ -676,13 +678,21 @@ function PropertyList(props: {
     return `property-editor-option-${index}`;
   };
 
+  const propertiesPending = () =>
+    !props.properties && allProperties.isPending();
+
   return (
     <Show
       when={rowCount() > 0}
       fallback={
-        <CommandMenuEmptyState>
-          No matching properties found
-        </CommandMenuEmptyState>
+        <Show
+          when={!propertiesPending()}
+          fallback={<PickerRowsSkeleton label="Loading properties" />}
+        >
+          <CommandMenuEmptyState>
+            No matching properties found
+          </CommandMenuEmptyState>
+        </Show>
       }
     >
       <CommandMenuList
@@ -727,6 +737,9 @@ function PropertyList(props: {
           </Switch>
         )}
       </CommandMenuList>
+      <Show when={propertiesPending()}>
+        <PickerRowsSkeleton label="Loading properties" count={3} />
+      </Show>
     </Show>
   );
 }
@@ -1248,7 +1261,7 @@ function TagAssignmentEditor(props: {
   return (
     <Show
       when={!tagsQuery.isLoading && !waitsForSavedTags()}
-      fallback={<CommandMenuEmptyState>Loading tags...</CommandMenuEmptyState>}
+      fallback={<PickerRowsSkeleton label="Loading tags" />}
     >
       <Show
         when={rowCount() > 0}

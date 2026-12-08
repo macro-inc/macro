@@ -10,14 +10,16 @@ use axum::{
     routing::post,
 };
 use harness_id::HarnessId;
-use harnesses::domain::ports::HarnessRepo;
-use hosted_runtimes::domain::ids::ComputerId;
+use harnesses_core::ports::HarnessRepo;
+use hosted_runtimes_core::ids::ComputerId;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
-use macro_authorization::{
-    MacroAuthorizationService,
-    inbound::axum::{HarnessOnly, MacroAuthorizationExtractor, MacroAuthorizationState},
-};
 use serde::Serialize;
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::axum::HarnessOnly,
+    macro_authorization_inbound::axum::MacroAuthorizationExtractor,
+    macro_authorization_inbound::axum::MacroAuthorizationState,
+};
 
 use crate::config::Environment;
 

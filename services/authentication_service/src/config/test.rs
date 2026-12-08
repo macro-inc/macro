@@ -42,7 +42,7 @@ fn config_values() -> serde_json::Value {
 
 #[test]
 fn ai_pricing_is_mandatory_and_validated() {
-    use ai_billing::PlanTier;
+    use ai_billing_core::PlanTier;
 
     let config: Config = serde_json::from_value(config_values()).unwrap();
     let pricing = config.ai_pricing();
@@ -97,7 +97,7 @@ fn billing_enforcement_config_defaults_off_and_requires_a_boolean() {
     let config: Config = serde_json::from_value(values.clone()).unwrap();
     assert_eq!(
         config.enable_ai_usage_enforcement,
-        ai_billing::AiUsageEnforcement::Disabled
+        ai_usage_core::AiUsageEnforcement::Disabled
     );
     for enabled in [false, true] {
         values["ENABLE_AI_USAGE_ENFORCEMENT"] = serde_json::json!(enabled);
@@ -114,7 +114,7 @@ fn billing_settlement_config_defaults_off_and_requires_a_boolean() {
     let config: Config = serde_json::from_value(values.clone()).unwrap();
     assert_eq!(
         config.enable_ai_usage_billing,
-        ai_billing::AiUsageBilling::Disabled
+        ai_billing_core::AiUsageBilling::Disabled
     );
     for enabled in [false, true] {
         values["ENABLE_AI_USAGE_BILLING"] = serde_json::json!(enabled);
@@ -168,7 +168,7 @@ fn complete_microsoft_credentials_are_resolved() {
     assert_eq!(credentials.client_id, "microsoft-client-id");
     assert_eq!(credentials.client_secret, "microsoft-client-secret");
     assert_eq!(credentials.tenant_id, "microsoft-tenant-id");
-    assert_eq!(credentials.token_kms_key_id, "microsoft-kms-key");
+    assert_eq!(credentials.token_kms_key_id.as_str(), "microsoft-kms-key");
 }
 
 #[test]
@@ -521,4 +521,15 @@ fn the_computers_agents_worker_is_off_unless_turned_on() {
     values["COMPUTERS_AGENT_EFFECTS"] = serde_json::json!("yes");
     let config: Config = serde_json::from_value(values).unwrap();
     assert!(config.computer_agent_effects().is_err());
+}
+
+#[test]
+fn the_team_join_notification_relay_waits_for_explicit_activation() {
+    let config: Config = serde_json::from_value(config_values()).unwrap();
+    assert!(!config.team_join_notification_delivery);
+
+    let mut values = config_values();
+    values["TEAM_JOIN_NOTIFICATION_DELIVERY"] = serde_json::json!(true);
+    let config: Config = serde_json::from_value(values).unwrap();
+    assert!(config.team_join_notification_delivery);
 }

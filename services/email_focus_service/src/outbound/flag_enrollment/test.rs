@@ -1,4 +1,7 @@
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_core::fake::FakeFeatureFlags,
+};
 
 use super::*;
 
@@ -34,11 +37,7 @@ mod with_posthog_and_the_database {
 
     use std::time::Duration;
 
-    use email::{
-        domain::focus::{ClassifyOutcome, DueDates, FocusService},
-        outbound::FocusPgRepository,
-    };
-    use feature_flags::outbound::posthog_local::PostHogLocalFeatureFlags;
+    use feature_flags_outbound::posthog_local::PostHogLocalFeatureFlags;
     use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use macro_env::Environment;
     use serde_json::json;
@@ -47,16 +46,24 @@ mod with_posthog_and_the_database {
         Mock, MockServer, ResponseTemplate,
         matchers::{method, path},
     };
+    use {
+        email_core::focus::ClassifyOutcome, email_core::focus::DueDates,
+        email_core::focus::FocusService, email_core::focus::SweepReport,
+        email_outbound::FocusPgRepository,
+    };
 
     use super::*;
     use crate::test_support::{
-        NoDueDates, NoProfile, NoReaders, OTHERS_LINK, OTHERS_THREAD, OWNERS_THREAD,
+        NoDueDates, NoProfile, NoReaders, OTHERS_LINK, OTHERS_THREAD, OWNERS_LINK, OWNERS_THREAD,
         RecordingClassifier,
     };
 
     #[sqlx::test(
         migrator = "MACRO_DB_MIGRATIONS",
-        fixtures(path = "../../../../../crates/email/fixtures", scripts("email_focus"))
+        fixtures(
+            path = "../../../../../crates/email/email/fixtures",
+            scripts("email_focus")
+        )
     )]
     async fn only_inboxes_whose_owner_has_the_flag_are_classified(pool: Pool<Postgres>) {
         let posthog = MockServer::start().await;
@@ -102,7 +109,14 @@ mod with_posthog_and_the_database {
             service.classify_thread(OTHERS_THREAD).await.unwrap(),
             ClassifyOutcome::NotEnabled
         );
-        // A sweep reads the same definitions: one poll in all.
+        // Both inboxes filled before: a sweep reads the same definitions, one
+        // poll in all, and only the owner's inbox.
+        for link_id in [OWNERS_LINK, OTHERS_LINK] {
+            service
+                .filled(link_id, chrono::Utc::now(), &SweepReport::default())
+                .await
+                .unwrap();
+        }
         let report = service
             .sweep(chrono::Duration::days(30), 100)
             .await
@@ -164,7 +178,7 @@ mod with_posthog_and_the_database {
     #[sqlx::test(
         migrator = "MACRO_DB_MIGRATIONS",
         fixtures(
-            path = "../../../../../crates/email/fixtures",
+            path = "../../../../../crates/email/email/fixtures",
             scripts("email_focus", "email_focus_linked")
         )
     )]
@@ -194,6 +208,12 @@ mod with_posthog_and_the_database {
             .await
             .unwrap();
         assert_eq!(backfill.inboxes, 1);
+        for link_id in [OWNERS_LINK, OTHERS_LINK] {
+            service
+                .filled(link_id, chrono::Utc::now(), &backfill)
+                .await
+                .unwrap();
+        }
         // The hourly sweep covers both inboxes the primary user's tab shows.
         let report = service
             .sweep(chrono::Duration::days(30), 100)

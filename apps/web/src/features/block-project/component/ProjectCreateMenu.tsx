@@ -1,6 +1,7 @@
 import { ViewCreateButton } from '@app/components/view-shell/ViewCreateButton';
 import { createAiDocument } from '@app/features/block-ai/queries/create-ai';
 import { createFigDocument } from '@app/features/block-fig/queries/create-fig';
+import { createPresentationDocument } from '@app/features/block-pptx/queries/create-presentation';
 import { createPsdDocument } from '@app/features/block-psd/queries/create-psd';
 import { createSpreadsheetDocument } from '@app/features/block-spreadsheet/queries/create-spreadsheet';
 import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
@@ -13,6 +14,8 @@ import { toast } from '@core/component/Toast/Toast';
 import {
   enableAiEditor,
   enableFigViewer,
+  enablePptxCreate,
+  enablePptxEditor,
   enablePsdEditor,
   enableSlides,
   isFeatureEnabled,
@@ -249,6 +252,28 @@ const BLOCK_CREATE_SPECS: CreateSpec[] = [
   },
   {
     get label() {
+      return t('create.presentationLabel');
+    },
+    blockName: 'pptx' as BlockName,
+    hotkeyToken: TOKENS.create.presentation,
+    icon: () => (
+      <div class="size-4 shrink-0">
+        <EntityIcon targetType="pptx" size="shrinkFill" theme="monochrome" />
+      </div>
+    ),
+    loading: true,
+    createFn: async (projectId) => {
+      const id = await createPresentationDocument({
+        title: t('create.presentationDefaultName'),
+        projectId,
+        source: 'project',
+      });
+      if (!id) throw new Error(t('create.couldNotCreatePresentation'));
+      return id;
+    },
+  },
+  {
+    get label() {
       return t('create.folderLabel');
     },
     blockName: 'project' as BlockName,
@@ -368,6 +393,10 @@ function ProjectCreateDialog(props: {
     if (spec.blockName === 'psd') return isFeatureEnabled(enablePsdEditor);
     if (spec.blockName === 'fig') return isFeatureEnabled(enableFigViewer);
     if (spec.blockName === 'ai') return isFeatureEnabled(enableAiEditor);
+    if (spec.blockName === 'pptx')
+      return (
+        isFeatureEnabled(enablePptxCreate) && isFeatureEnabled(enablePptxEditor)
+      );
     if (spec.blockName === 'slides') return isFeatureEnabled(enableSlides);
     return true;
   };
@@ -425,6 +454,10 @@ function MenuContent(props: { projectId: string; name: string }) {
     if (spec.blockName === 'psd') return isFeatureEnabled(enablePsdEditor);
     if (spec.blockName === 'fig') return isFeatureEnabled(enableFigViewer);
     if (spec.blockName === 'ai') return isFeatureEnabled(enableAiEditor);
+    if (spec.blockName === 'pptx')
+      return (
+        isFeatureEnabled(enablePptxCreate) && isFeatureEnabled(enablePptxEditor)
+      );
     if (spec.blockName === 'slides') return isFeatureEnabled(enableSlides);
     return true;
   };

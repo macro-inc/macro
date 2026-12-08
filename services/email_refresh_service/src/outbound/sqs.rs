@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use models_email::email::service::pubsub::{LinkManagerMessage, LinkManagerSender};
+use email_types::email::service::pubsub::{LinkManagerMessage, LinkManagerSender};
 
 use crate::domain::ports::LinkManagerQueue;
 

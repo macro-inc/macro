@@ -1,0 +1,14 @@
+[package]
+edition = "2024"
+name = "entity_mutation_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+entity_access_core = { workspace = true, default-features = false  }
+entity_kind = { workspace = true }
+macro_user_id = { workspace = true }
+permissions_types = { workspace = true }
+rootcause = { workspace = true }
+tracing = { workspace = true }

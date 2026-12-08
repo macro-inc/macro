@@ -1,0 +1,120 @@
+diff --git a/crates/entities/entity_access_management/AGENTS.md b/crates/entities/entity_access_management/AGENTS.md
+index 10bd4eece8f..28860d10821 100644
+--- a/crates/entities/entity_access_management/AGENTS.md
++++ b/crates/entities/entity_access_management/AGENTS.md
+@@ -29,3 +29,8 @@ events — adding/removing an entity from a project, and moving a project.
+ 
+-- Depends on: `macro_user_id`, `entity_kind`, `entity_access_management_types`,
++- The facade preserves `domain`/`outbound` paths and default `outbound` +
++  `ports` activation. Domain callers use `entity_access_management_core`
++  with `ports`; the `db` feature of the shared source type belongs only to
++  `entity_access_management_outbound`.
++
++- Depends on: `entity_kind`, `entity_access_management_types`,
+   `permissions_types`, `entity_access_db_utils` (feature `outbound`).
+@@ -39,3 +44,3 @@ events — adding/removing an entity from a project, and moving a project.
+   `core/src/service.rs` → `outbound/src/pg_repo.rs` → a fixture under
+-  `fixtures/*.sql`.
++  `outbound/fixtures/*.sql`.
+ 
+@@ -43,4 +48,6 @@ events — adding/removing an entity from a project, and moving a project.
+ 
+-- `cargo test -p entity_access_management` (`SQLX_OFFLINE` unset; requires
+-  local MacroDB — `just setup_macrodb`).
++- `cargo test -p entity_access_management_core` for the domain.
++- `cargo test -p entity_access_management_outbound` (`SQLX_OFFLINE` unset;
++  requires a verified, dedicated MacroDB instance).
++- `cargo test -p entity_access_management` for the facade.
+ 
+diff --git a/crates/entities/entity_access_management/Cargo.toml b/crates/entities/entity_access_management/Cargo.toml
+index 940276c7347..3bce5f8b829 100644
+--- a/crates/entities/entity_access_management/Cargo.toml
++++ b/crates/entities/entity_access_management/Cargo.toml
+@@ -15,3 +15,2 @@ outbound = [
+   "ports",
+-  "entity_access_management_core/outbound",
+   "dep:entity_access_management_outbound",
+diff --git a/crates/entities/entity_access_management/core/AGENTS.md b/crates/entities/entity_access_management/core/AGENTS.md
+index 493c873cd6f..1e62f4f2e20 100644
+--- a/crates/entities/entity_access_management/core/AGENTS.md
++++ b/crates/entities/entity_access_management/core/AGENTS.md
+@@ -11,2 +11,7 @@ Part of `entity_access_management` (see [the family's AGENTS.md](../AGENTS.md)):
+ 
++## Scope
++
++- Keeps service validation and orchestration behind repository ports; no I/O.
++- Feature `ports` exposes the repository/service traits and implementation.
++
+ ## Checks
+@@ -14 +19,2 @@ Part of `entity_access_management` (see [the family's AGENTS.md](../AGENTS.md)):
+ - `cargo check -p entity_access_management_core --all-features --tests`
++- `cargo test -p entity_access_management_core`
+diff --git a/crates/entities/entity_access_management/core/Cargo.toml b/crates/entities/entity_access_management/core/Cargo.toml
+index 8f0bbde5175..fac757996b9 100644
+--- a/crates/entities/entity_access_management/core/Cargo.toml
++++ b/crates/entities/entity_access_management/core/Cargo.toml
+@@ -7,4 +7,3 @@ version = "0.1.0"
+ [features]
+-default = ["outbound", "ports"]
+-outbound = ["entity_access_management_types/db", "ports"]
++default = ["ports"]
+ ports = []
+diff --git a/crates/entities/entity_access_management/core/src/lib.rs b/crates/entities/entity_access_management/core/src/lib.rs
+index 186b1315ca2..043cb5b3ba3 100644
+--- a/crates/entities/entity_access_management/core/src/lib.rs
++++ b/crates/entities/entity_access_management/core/src/lib.rs
+@@ -1,15 +1,7 @@
+ #![deny(missing_docs)]
+-//! Entity access management for cloud storage.
++//! Entity access management models, repository ports, and service orchestration.
+ //!
+-//! This crate provides a hexagonal architecture implementation for managing
+-//! CRUD operations on entity access.
+-//!
+-//! # Architecture
+-//!
+-//! - **domain**: Contains domain models, ports (traits), and the service implementation
+-//! - **outbound**: Contains adapters for external dependencies (PostgreSQL)
+-//!
+-//! Domain layer for entity access management.
+-//!
+-//! Contains models, ports (traits), and the service implementation.
++//! The service validates supported entity kinds before delegating lifecycle
++//! changes to the repository. PostgreSQL transactions and grant propagation
++//! live in `entity_access_management_outbound`.
+ 
+diff --git a/crates/entities/entity_access_management/outbound/AGENTS.md b/crates/entities/entity_access_management/outbound/AGENTS.md
+index 6c743eed820..ca965a5b95b 100644
+--- a/crates/entities/entity_access_management/outbound/AGENTS.md
++++ b/crates/entities/entity_access_management/outbound/AGENTS.md
+@@ -8,5 +8,11 @@ Part of `entity_access_management` (see [the family's AGENTS.md](../AGENTS.md)):
+ 
+-- Depends on: `entity_access_management_core`.
++- Depends on: `entity_access_management_core`, `entity_access_db_utils`, and
++  SQLx. The database utilities enable the shared source-type SQLx traits.
+ - Used by: the `entity_access_management` facade and composition roots.
+ 
++## Scope
++
++- Owns grant propagation transactions and `fixtures/`; preserve guard ordering
++  and the refusal check before deleting old grants.
++
+ ## Checks
+@@ -14 +20,3 @@ Part of `entity_access_management` (see [the family's AGENTS.md](../AGENTS.md)):
+ - `cargo check -p entity_access_management_outbound --all-features --tests`
++- `cargo test -p entity_access_management_outbound` with `SQLX_OFFLINE` unset
++  against a verified, dedicated MacroDB instance.
+diff --git a/crates/entities/entity_access_management/outbound/Cargo.toml b/crates/entities/entity_access_management/outbound/Cargo.toml
+index 701f654c321..8ee2ef8c455 100644
+--- a/crates/entities/entity_access_management/outbound/Cargo.toml
++++ b/crates/entities/entity_access_management/outbound/Cargo.toml
+@@ -8,3 +8,3 @@ version = "0.1.0"
+ default = ["outbound", "entity_access_management_core/ports", "entity_access_management_core/default"]
+-outbound = ["entity_access_management_core/ports", "entity_access_management_core/outbound"]
++outbound = ["entity_access_management_core/ports"]
+ 
+@@ -13,3 +13,3 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ entity_access_db_utils = { workspace = true }
+-entity_access_management_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
++entity_access_management_core = { workspace = true, default-features = false, features = ["ports"] }
+ entity_kind = { workspace = true }

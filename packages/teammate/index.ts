@@ -39,6 +39,7 @@ import {
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import { mailEvent } from './behavior/agent/guards/mail-wake.ts';
+import { homeSwitches } from './behavior/agent/home-switches.ts';
 import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { readRestored } from './behavior/agent/restored.ts';
@@ -57,13 +58,13 @@ import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { isHelloScript } from './behavior/capabilities/identity/prompt.ts';
 import { screenPorts } from './behavior/capabilities/screen/context.ts';
 import { wakeStatus } from './behavior/capabilities/status/context.ts';
+import { importedNames } from './behavior/capabilities/status/signals.ts';
 import { steerPorts } from './behavior/capabilities/steer/context.ts';
 import { diagnosisEvent } from './behavior/capabilities/telemetry/diagnosis.ts';
 import {
   scriptFailure,
   scriptSpan,
 } from './behavior/capabilities/telemetry/failures.ts';
-import { homeSwitches } from './behavior/agent/home-switches.ts';
 import { childEnvironment } from './behavior/context/children.ts';
 import { failure, harnessTimeoutMs } from './behavior/context/harness.ts';
 import { base as makeBase } from './behavior/context/index.ts';
@@ -363,6 +364,9 @@ const precheck = async (
 // along). If this process can't check, the script's own process does. Each
 // script is written to the repository, so it can import its packages, under
 // a fresh name, and only for as long as it takes to import it.
+/** The span attribute naming the functions a script imports. */
+const scriptImportsAttribute = 'agent.script_imports';
+
 /** How a script's process ended, as its span says. */
 const outcomeOf = (code: number): 'timed_out' | 'exited' | 'failed' => {
   if (code === timedOut) return 'timed_out';
@@ -378,6 +382,13 @@ export const scripts: Scripts = {
     trace(scriptSpan, async (span) => {
       if (options.wakeId !== undefined)
         span.set(wakeIdAttribute, options.wakeId);
+      // The functions it imports, by name only: the script's own process takes
+      // its spans with it when its time limit kills it, so this span is all a
+      // hung script leaves to say what it was waiting on.
+      span.set(
+        scriptImportsAttribute,
+        importedNames(source).slice(0, 20).join(',')
+      );
       // Whether the script's process was stopped at its time limit.
       let stopped = false;
       const executed = await inSubprocess({

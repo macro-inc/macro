@@ -1,6 +1,7 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
@@ -360,11 +361,20 @@ function History(props: PageProps) {
           <For
             each={state.history}
             fallback={
-              <p class="px-4 py-3 text-sm text-ink-muted">
-                {state.historyLoaded
-                  ? t('crm.policyHistoryEmpty')
-                  : t('crm.privacyLoading')}
-              </p>
+              <Show
+                when={state.historyLoaded}
+                fallback={
+                  <Skeleton.List
+                    label={t('crm.privacyLoading')}
+                    variant="entity"
+                    count={3}
+                  />
+                }
+              >
+                <p class="px-4 py-3 text-sm text-ink-muted">
+                  {t('crm.policyHistoryEmpty')}
+                </p>
+              </Show>
             }
           >
             {(event) => (
@@ -511,11 +521,18 @@ export function EmailPolicyPages(props: PageProps) {
           <Show
             when={state.revision}
             fallback={
-              <p class="text-sm text-ink-muted">
-                {state.revisionLoaded
-                  ? t('crm.policyRevisionUnavailable')
-                  : t('crm.privacyLoading')}
-              </p>
+              <Show
+                when={state.revisionLoaded}
+                fallback={
+                  <Skeleton.Root label={t('crm.privacyLoading')}>
+                    <Skeleton.Text lines={4} size="sm" />
+                  </Skeleton.Root>
+                }
+              >
+                <p class="text-sm text-ink-muted">
+                  {t('crm.policyRevisionUnavailable')}
+                </p>
+              </Show>
             }
           >
             {(revision) => (

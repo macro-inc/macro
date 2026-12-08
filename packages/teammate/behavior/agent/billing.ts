@@ -1,7 +1,7 @@
 /**
  * Wakes, as the harness knows them: each wake's model calls name the wake (the
  * vault's wake id), so the harness stamps them on it by its own clock, and the
- * wake says when it finished (`crates/teammate_billing`).
+ * wake says when it finished (`crates/billing/teammate_billing`).
  */
 import { z } from 'zod';
 import { askHarness, failure, type HarnessPorts } from '../context/harness.ts';

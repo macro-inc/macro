@@ -1,0 +1,21 @@
+[package]
+edition = "2024"
+name = "item-filter-index"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+filter_ast = { workspace = true }
+item_filters = { workspace = true }
+predicate-index = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+uuid = { workspace = true, features = ["js"] }
+
+[dev-dependencies]
+chrono = { workspace = true }
+document_sub_type = { workspace = true }
+model_owner = { workspace = true }
+system_properties_core = {workspace = true, default-features = false}

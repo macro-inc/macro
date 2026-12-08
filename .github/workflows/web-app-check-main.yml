@@ -31,21 +31,23 @@ jobs:
               - 'apps/web/**'
               - 'packages/**'
               - 'tooling/icons/**'
-              - 'crates/folds/agent_fold/**'
-              - 'crates/agent_runtime_protocol/**'
-              - 'crates/client/cache-core/**'
-              - 'crates/client/cache-schema/**'
-              - 'crates/client/cache-turso/**'
-              - 'crates/client/cache-wasm/**'
-              - 'crates/client/turso-opfs/**'
-              - 'crates/database_sql/**'
-              - 'crates/filter_ast/**'
-              - 'crates/item_filters/**'
-              - 'crates/natural_time/**'
-              - 'crates/password_import/**'
-              - 'crates/password_import_wasm/**'
+              - 'crates/ai/folds/agent_fold/**'
+              - 'crates/ai/folds/agent_fold_wasm/**'
+              - 'crates/ai/sessions/agent_runtime_protocol/**'
+              - 'crates/local_cache/cache_core/**'
+              - 'crates/local_cache/cache_schema/**'
+              - 'crates/local_cache/cache_turso/**'
+              - 'crates/local_cache/cache_wasm/**'
+              - 'crates/local_cache/turso_opfs/**'
+              - 'crates/databases/database_sql/database_sql_engine/**'
+              - 'crates/databases/database_sql/database_sql_wasm/**'
+              - 'crates/types/primitives/filter_ast/**'
+              - 'crates/search/item_filters/**'
+              - 'crates/types/primitives/natural_time/**'
+              - 'crates/passwords/import/password_import/**'
+              - 'crates/passwords/import/password_import_wasm/**'
               - 'static_assets/schema.graphql'
-              - 'crates/agent_harness/sandbox_sizes.json'
+              - 'crates/ai/sessions/agent_harness/core/sandbox_sizes.json'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -59,7 +61,7 @@ jobs:
               - 'packages/teammate/**'
               - 'packages/starter-agent/**'
               - 'tooling/scripts/starter-agent-lock.sh'
-              - 'crates/agent_code_mode/SKILL.md'
+              - 'crates/ai/code_mode/agent_code_mode/SKILL.md'
               - '.github/actions/setup-reqs-web/**'
             static_should_run:
               - 'package.json'
@@ -67,21 +69,23 @@ jobs:
               - 'apps/web/**'
               - 'packages/**'
               - 'tooling/icons/**'
-              - 'crates/folds/agent_fold/**'
-              - 'crates/agent_runtime_protocol/**'
-              - 'crates/client/cache-core/**'
-              - 'crates/client/cache-schema/**'
-              - 'crates/client/cache-turso/**'
-              - 'crates/client/cache-wasm/**'
-              - 'crates/client/turso-opfs/**'
-              - 'crates/database_sql/**'
-              - 'crates/filter_ast/**'
-              - 'crates/item_filters/**'
-              - 'crates/natural_time/**'
-              - 'crates/password_import/**'
-              - 'crates/password_import_wasm/**'
+              - 'crates/ai/folds/agent_fold/**'
+              - 'crates/ai/folds/agent_fold_wasm/**'
+              - 'crates/ai/sessions/agent_runtime_protocol/**'
+              - 'crates/local_cache/cache_core/**'
+              - 'crates/local_cache/cache_schema/**'
+              - 'crates/local_cache/cache_turso/**'
+              - 'crates/local_cache/cache_wasm/**'
+              - 'crates/local_cache/turso_opfs/**'
+              - 'crates/databases/database_sql/database_sql_engine/**'
+              - 'crates/databases/database_sql/database_sql_wasm/**'
+              - 'crates/types/primitives/filter_ast/**'
+              - 'crates/search/item_filters/**'
+              - 'crates/types/primitives/natural_time/**'
+              - 'crates/passwords/import/password_import/**'
+              - 'crates/passwords/import/password_import_wasm/**'
               - 'static_assets/schema.graphql'
-              - 'crates/agent_harness/sandbox_sizes.json'
+              - 'crates/ai/sessions/agent_harness/core/sandbox_sizes.json'
               - 'services/lexical_service/**'
               - 'packages/sdk/**'
               - 'packages/sdk-docs/**'
@@ -92,7 +96,7 @@ jobs:
               - 'packages/teammate/**'
               - 'packages/starter-agent/**'
               - 'tooling/scripts/starter-agent-lock.sh'
-              - 'crates/agent_code_mode/SKILL.md'
+              - 'crates/ai/code_mode/agent_code_mode/SKILL.md'
               - '.github/actions/setup-reqs-web/**'
             codegen_inputs:
               - 'apps/web/scripts/generate-api-schema.ts'
@@ -101,38 +105,37 @@ jobs:
               - 'apps/docs/**'
               - '.github/actions/setup-reqs-web/**'
             i18n_changed:
+              - 'apps/web/tests/ui/i18n/**'
               - 'apps/web/src/lib/i18n/**'
               - 'apps/web/src/lib/core/component/ContextMenu.tsx'
               - 'apps/web/src/lib/core/constant/settingsTabsConfig.tsx'
               - 'apps/web/src/components/ui/components/Dropdown.tsx'
               - 'apps/web/src/features/settings/**'
             database_grid_changed:
+              - 'apps/web/tests/ui/database/**'
               - 'apps/web/src/features/database/**'
               - 'apps/web/src/components/gantt/**'
-            calendar_details_changed:
-              - 'apps/web/src/features/calendar-view/**'
-              - 'apps/web/src/features/calendar/**'
-              - 'apps/web/src/lib/queries/calendar/**'
-            agent_screen_changed:
-              - 'apps/web/src/features/agent-screen/**'
-              - 'apps/web/src/features/channel/Channel/ChannelDetail.tsx'
-              - 'apps/web/src/features/settings/views/team-agent-dm-status.tsx'
-              - 'apps/web/src/components/priority-collapse/**'
-              - 'apps/web/src/lib/core/context/channels.ts'
-              - 'apps/web/src/features/channel/use-channel-participants.ts'
-              - 'apps/web/src/features/settings/primitives/team-agent-status.ts'
-              - 'apps/web/src/features/channel/Call/use-call.ts'
-              - 'apps/web/src/components/app/GlobalAppState.tsx'
-              - 'apps/web/src/lib/core/context/user.ts'
-              - 'apps/web/src/lib/core/user/displayName.ts'
-              - 'apps/web/src/components/app/split-layout/**'
-              - 'apps/web/src/components/ui/components/Dialog.tsx'
-              - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/LinkWithPreview.tsx'
-              - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/app-link-opener.ts'
-              - 'apps/web/src/lib/core/signal/unfurl.ts'
-              - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx'
-              - 'apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx'
-              - 'apps/web/src/lib/core/util/macroAppUrl.ts'
+            pptx_changed:
+              - 'apps/web/tests/engines/pptx/**'
+              - 'apps/web/scripts/sandboxed-frame-bundle.ts'
+              - 'apps/web/src/features/block-pptx/**'
+              - 'apps/web/src/lib/core/pptx-engine/**'
+              - 'apps/web/src/lib/service-clients/service-sync/**'
+              - 'crates/engines/pptx/pptx_engine/**'
+              - 'crates/engines/pptx/pptx_engine_wasm/**'
+              - 'crates/engines/font_db/**'
+              - 'services/sync_service/**'
+              - 'crates/types/models/macro_sync_service_jwt/**'
+              - 'crates/platform/telemetry/worker_rs_otel/**'
+              - 'packages/collaboration/**'
+              - 'apps/web/justfile'
+              - 'apps/web/scripts/cached-wasm-build.sh'
+              - 'apps/web/scripts/wasm-cache-key.ts'
+              - 'package.json'
+              - 'bun.lock'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
       - id: codegen
         name: Detect schema changes
         run: |
@@ -921,8 +924,11 @@ jobs:
           just gen-database-sql-types
           just gen-dynamic-ui-types
           just gen-agent-review-types
-          if ! git diff --exit-code -- src/lib/service-clients/service-agent-fold/generated src/lib/core/database-sql/generated src/features/dynamic-ui/generated ../../packages/lexical-core/generated src/lib/service-clients/service-agent-reviews/generated ../../packages/sdk/generated/agent-reviews; then
-            echo "Generated specta types are stale. Run 'just gen-agent-fold-types', 'just gen-database-sql-types', 'just gen-dynamic-ui-types' and 'just gen-agent-review-types' in apps/web and commit the result."
+          just gen-pptx-engine-types
+          changes=$(git status --porcelain -- src/lib/service-clients/service-agent-fold/generated src/lib/core/database-sql/generated src/features/dynamic-ui/generated ../../packages/lexical-core/generated src/lib/service-clients/service-agent-reviews/generated ../../packages/sdk/generated/agent-reviews src/lib/core/pptx-engine/generated)
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            echo "Generated specta types are stale. Run 'just gen-agent-fold-types', 'just gen-database-sql-types', 'just gen-dynamic-ui-types', 'just gen-agent-review-types' and 'just gen-pptx-engine-types' in apps/web and commit the result."
             exit 1
           fi
         env:
@@ -1279,6 +1285,64 @@ jobs:
       - name: Teardown Nix
         if: always()
         uses: ./.github/actions/teardown-nix
+  test-changed:
+    needs:
+      - path-check
+    if: needs.path-check.outputs.should_run == 'true'
+    name: Test (changed files)
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci-vitest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: '0'
+          filter: blob:none
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Prepare the blobless checkout
+        run: |
+          if git config extensions.partialclone >/dev/null; then git config --unset extensions.partialclone; fi
+          git config diff.renames false
+      - name: Mount Namespace cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          cache: nix
+          path: |-
+            /home/runner/.bun/install/cache
+            ${{ github.workspace }}/node_modules
+            /home/runner/.cargo/registry
+            /home/runner/.cargo/git
+            /home/runner/.cache/.wasm-pack
+            /home/runner/.cache/vitest-modules
+            /home/runner/.cache/wasm-pkgs
+        continue-on-error: true
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+      - name: Setup
+        uses: ./.github/actions/setup-reqs-web
+      - name: Build agent-fold WASM for tests
+        run: just build-agent-fold-wasm
+        env:
+          WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
+        timeout-minutes: 15
+        working-directory: apps/web
+      - name: Build natural-time WASM for tests
+        run: just build-natural-time-wasm
+        env:
+          WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
+        timeout-minutes: 15
+        working-directory: apps/web
+      - name: Test changed files
+        run: bun run test --changed origin/main --passWithNoTests --silent=passed-only
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+          VITEST_MODULE_CACHE_DIR: /home/runner/.cache/vitest-modules
+        working-directory: apps/web
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix
   ios-native-check:
     name: iOS Native Check
     runs-on: namespace-profile-linux-tiny-no-cache
@@ -1325,17 +1389,86 @@ jobs:
       - id: cache-wasm
         name: Detect a client cache wasm version bump
         run: |
+          # --- native tree ------------------------------------------------------------
+          # Hash identifying "the iOS native code" at a commit: every tracked blob under
+          # apps/web/tauri except the paths that never reach the iOS binary, recognised
+          # by the same naming convention the Android gate uses (android-native.mjs,
+          # which excludes iOS/macOS/linux/windows/apple/desktop-named paths): a path
+          # component that is `android`, `macos`, `linux` or `windows` or starts with
+          # that name plus `_`, `.` or `-`; one that is `desktop` or starts with
+          # `desktop.` / `desktop-` (not `desktop_`: desktop_update and its Status type
+          # compile into mobile, only desktop_update/desktop/ is cfg(desktop)); or an
+          # extension-style `.android.` / `.macos.` / `.linux.` / `.windows.` infix (the
+          # android_* plugins, tauri.android.conf.json and tauri.macos.conf.json,
+          # src/desktop/, desktop-cef, linux_notification, the macos icons; the Rust
+          # ones are all behind cfg(target_os) / cfg(desktop)) — plus the desktop
+          # updater manifest, editor config and Markdown docs. `apple`/`ios` paths
+          # stay included: gen/apple is the Xcode project. Plus one thing outside that tree: the
+          # version of the client cache wasm package
+          # (crates/local_cache/cache_wasm/Cargo.toml). The app compiles the cache crates
+          # natively, and the team bumps that version when a cache change must ship, so
+          # the bump — not every edit under crates/local_cache/cache_* — is the native signal. The
+          # release stamps uploaded builds with the hash, the merge gate compares the
+          # approved build's stamp against the merge result's, and the drift / head guards
+          # compare commits with it. Must match nativeTreeHash() in
+          # apps/web/scripts/ios-app-store.mjs and the iOS Native Check's change
+          # detection (web_app_check_main/ios_native_check.rs).
+          NATIVE_TREE_PATH=apps/web/tauri
+          CACHE_WASM_MANIFEST=crates/local_cache/cache_wasm/Cargo.toml
+          export NATIVE_TREE_EXCLUDE='(^|/)(android|macos|linux|windows)([_./-]|$)|(^|/)desktop([./-]|$)|\.(android|macos|linux|windows)\.|\.md$|^desktop-release\.json$|^\.helix/'
+
+          # native_tree_listing <commit>: what the hash covers — the filtered ls-tree
+          # lines plus the cache wasm version — fails if the path is missing.
+          # (--full-tree: ls-tree otherwise narrows its output to the current directory,
+          # which would silently hash nothing when run from apps/web.)
+          native_tree_listing() {
+            git rev-parse -q --verify "$1:${NATIVE_TREE_PATH}" >/dev/null || return 1
+            git ls-tree -r --full-tree "$1:${NATIVE_TREE_PATH}" \
+              | awk -F'\t' '$2 !~ ENVIRON["NATIVE_TREE_EXCLUDE"]'
+            echo "cache-wasm-version $(cache_wasm_version "$1")"
+          }
+
+          # native_tree_hash <commit>: prints the hash of the listing, and fails when the
+          # listing does (a pipe would hash nothing and succeed).
+          native_tree_hash() {
+            local listing
+            listing=$(native_tree_listing "$1") || return 1
+            git hash-object --stdin <<<"$listing"
+          }
+
+          # cache_wasm_version <commit>: the `version` of the client cache wasm package
+          # at that commit ("none" before the package existed).
+          cache_wasm_version() {
+            # Older commits have it in a former client group, under the package name.
+            { git show "$1:${CACHE_WASM_MANIFEST}" 2>/dev/null \
+              || git show "$1:crates/clients/cache_wasm/Cargo.toml" 2>/dev/null \
+              || git show "$1:crates/clients/cache-wasm/Cargo.toml" 2>/dev/null \
+              || git show "$1:crates/client/cache-wasm/Cargo.toml" 2>/dev/null; } \
+              | sed -n 's/^version *= *"\([^"]*\)".*/\1/p' | head -1 | grep . || echo none
+          }
+
+          # native_tree_fetch <sha>: make a commit that is not in this checkout (a new
+          # PR head, GitHub's test merge commit, the pre-push head) available to
+          # native_tree_hash. Some callers persist actions/checkout credentials; clear
+          # inherited headers before adding ours so Git sends Authorization exactly once.
+          # Fails if the commit is unreachable (a force-pushed-away head).
+          native_tree_fetch() {
+            local auth
+            auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+            git -c "http.https://github.com/.extraheader=" \
+              -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" \
+              fetch -q --depth=1 origin "$1"
+          }
+          # ----------------------------------------------------------------------------
           set -euo pipefail
-          manifest=crates/client/cache-wasm/Cargo.toml
-          version() { git show "$1:$manifest" 2>/dev/null | sed -n 's/^version *= *"\([^"]*\)".*/\1/p' | head -1 | grep . || echo none; }
           # The merge commit's first parent is the main this merge result was
           # built on; a fresh fetch of main could be newer and misattribute
           # its bumps to the PR.
           base_sha=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1)
           git fetch -q --depth=1 origin "$base_sha"
           echo "base_sha=${base_sha}" >> "$GITHUB_OUTPUT"
-          base=$(version "$base_sha")
-          head=$(version HEAD)
+          base=$(cache_wasm_version "$base_sha")
+          head=$(cache_wasm_version HEAD)
           echo "cache-wasm version: base ${base} (${base_sha:0:10}), merge result ${head}"
           if [[ "$base" != "$head" ]]; then
             echo "bumped=true" >> "$GITHUB_OUTPUT"
@@ -1460,16 +1593,16 @@ jobs:
           # updater manifest, editor config and Markdown docs. `apple`/`ios` paths
           # stay included: gen/apple is the Xcode project. Plus one thing outside that tree: the
           # version of the client cache wasm package
-          # (crates/client/cache-wasm/Cargo.toml). The app compiles the cache crates
+          # (crates/local_cache/cache_wasm/Cargo.toml). The app compiles the cache crates
           # natively, and the team bumps that version when a cache change must ship, so
-          # the bump — not every edit under crates/client — is the native signal. The
+          # the bump — not every edit under crates/local_cache/cache_* — is the native signal. The
           # release stamps uploaded builds with the hash, the merge gate compares the
           # approved build's stamp against the merge result's, and the drift / head guards
           # compare commits with it. Must match nativeTreeHash() in
           # apps/web/scripts/ios-app-store.mjs and the iOS Native Check's change
           # detection (web_app_check_main/ios_native_check.rs).
           NATIVE_TREE_PATH=apps/web/tauri
-          CACHE_WASM_MANIFEST=crates/client/cache-wasm/Cargo.toml
+          CACHE_WASM_MANIFEST=crates/local_cache/cache_wasm/Cargo.toml
           export NATIVE_TREE_EXCLUDE='(^|/)(android|macos|linux|windows)([_./-]|$)|(^|/)desktop([./-]|$)|\.(android|macos|linux|windows)\.|\.md$|^desktop-release\.json$|^\.helix/'
 
           # native_tree_listing <commit>: what the hash covers — the filtered ls-tree
@@ -1494,7 +1627,11 @@ jobs:
           # cache_wasm_version <commit>: the `version` of the client cache wasm package
           # at that commit ("none" before the package existed).
           cache_wasm_version() {
-            git show "$1:${CACHE_WASM_MANIFEST}" 2>/dev/null \
+            # Older commits have it in a former client group, under the package name.
+            { git show "$1:${CACHE_WASM_MANIFEST}" 2>/dev/null \
+              || git show "$1:crates/clients/cache_wasm/Cargo.toml" 2>/dev/null \
+              || git show "$1:crates/clients/cache-wasm/Cargo.toml" 2>/dev/null \
+              || git show "$1:crates/client/cache-wasm/Cargo.toml" 2>/dev/null; } \
               | sed -n 's/^version *= *"\([^"]*\)".*/\1/p' | head -1 | grep . || echo none
           }
 

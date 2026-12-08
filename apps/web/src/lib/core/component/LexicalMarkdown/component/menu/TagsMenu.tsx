@@ -15,6 +15,7 @@ import { useCurrentTeamQuery } from '@queries/team/teams';
 import type { PropertyOptionResponse } from '@service-properties/generated/schemas/propertyOptionResponse';
 import type { TagScope } from '@service-properties/generated/schemas/tagScope';
 import { Surface } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { LexicalEditor } from 'lexical';
 import {
   createEffect,
@@ -427,7 +428,16 @@ export function TagsMenu(props: {
                   <Show
                     when={items().length > 0 || showCreateRow()}
                     fallback={
-                      <div class="px-3 py-1 text-ink-extra-muted">No tags</div>
+                      <Show
+                        when={!tagsQuery.isPending}
+                        fallback={
+                          <Skeleton.List label="Loading tags" count={3} />
+                        }
+                      >
+                        <div class="px-3 py-1 text-ink-extra-muted">
+                          No tags
+                        </div>
+                      </Show>
                     }
                   >
                     <TagMenuItems

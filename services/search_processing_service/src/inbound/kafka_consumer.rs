@@ -61,22 +61,21 @@ use std::{
     time::Duration,
 };
 
-use ::agent_session::domain::events::AgentSessionLifecycleMacroEvent;
-use ::call::domain::events::CallMacroEvent;
-use ::chat::domain::events::ChatMacroEvent;
-use ::email::domain::events::EmailMacroEvent;
-use calendar_events::domain::events::CalendarMacroEvent;
-use channels::domain::broker_events::ChannelMacroEvent;
-use documents::domain::events::DocumentMacroEvent;
+use ::agent_session_core::events::AgentSessionLifecycleMacroEvent;
+use ::ai_chat_core::events::ChatMacroEvent;
+use ::call_core::events::CallMacroEvent;
+use ::email_core::events::EmailMacroEvent;
+use calendar_events_core::events::CalendarMacroEvent;
+use channels_core::broker_events::ChannelMacroEvent;
+use documents_core::events::DocumentMacroEvent;
+use folder_core::events::ProjectMacroEvent;
 use kafka_util::{
     GroupName, InitialOffset, KafkaEventConsumer, Prefetch, consumer_span, record_span_error,
 };
-use macro_event_broker::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection, MacroEventConsumerService,
-};
-use messages::outbound::broker::MessageMacroEvent;
-use projects::domain::events::ProjectMacroEvent;
-use properties::domain::events::PropertyMacroEvent;
+use macro_event_broker_core::{MacroEvent as _, MacroEventCollection, MacroEventConsumerService};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
+use messages_core::events::MessageMacroEvent;
+use properties_core::events::PropertyMacroEvent;
 use rdkafka::{
     Offset, TopicPartitionList,
     consumer::CommitMode,
@@ -139,7 +138,7 @@ impl GroupName for SearchProcessingConsumerGroup {
 type LaneConsumer<L> =
     MacroEventConsumerService<L, KafkaConsumerAdapter<SearchProcessingConsumerGroup, L>>;
 
-macro_event_broker::declare_topics!(
+macro_event_broker_core::declare_topics!(
     DeclaredMacroEvent:
         AgentSessionLifecycleMacroEvent,
         CalendarMacroEvent,
@@ -153,9 +152,9 @@ macro_event_broker::declare_topics!(
         PropertyMacroEvent,
 );
 
-macro_event_broker::declare_topics!(EmailLaneEvent: EmailMacroEvent);
+macro_event_broker_core::declare_topics!(EmailLaneEvent: EmailMacroEvent);
 
-macro_event_broker::declare_topics!(
+macro_event_broker_core::declare_topics!(
     LiveLaneEvent:
         AgentSessionLifecycleMacroEvent,
         CalendarMacroEvent,
@@ -1054,13 +1053,13 @@ struct PollEnd {
 async fn poll_events<L: Lane>(
     consumer: &LaneConsumer<L>,
     workers: WorkerPool,
+    mut sampler: BacklogSampler,
     ledger: &mut OffsetLedger,
     reports: &mut mpsc::UnboundedReceiver<WorkerReport>,
     shutdown: impl Future<Output = ()> + Send,
 ) -> PollEnd {
     let mut shutdown = std::pin::pin!(shutdown);
     let mut uncommitted = None;
-    let mut sampler = BacklogSampler::new(workers.metrics.pending_ages().clone());
     let mut sample_tick = tokio::time::interval(SAMPLE_INTERVAL);
     sample_tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
@@ -1091,7 +1090,7 @@ async fn poll_events<L: Lane>(
                         }
                     }
                 };
-                let kafka_message = message.inner();
+                let kafka_message = &**message.inner();
                 let (span, decoded) =
                     receive_record(kafka_message, || message.decode_payload().map(Into::into));
                 let position = subscribed_topic(rdkafka::Message::topic(kafka_message)).map(|topic| {
@@ -1341,7 +1340,11 @@ pub(crate) async fn run_event_consumer<L: Lane>(
     leave: LeaveTogether,
     shutdown: impl Future<Output = ()> + Send,
 ) -> Result<(), Report> {
-    let consumer = KafkaEventConsumer::<SearchProcessingConsumerGroup>::from_env(brokers)?;
+    let sampler = BacklogSampler::new(context.metrics.pending_ages().clone());
+    let consumer = KafkaEventConsumer::<SearchProcessingConsumerGroup>::from_env_with_statistics(
+        brokers,
+        sampler.statistics_observer(),
+    )?;
     let consumer = KafkaConsumerAdapter::<SearchProcessingConsumerGroup, ()>::new(consumer)
         .subscribe::<L>()
         .context("failed to subscribe to search processing event topics")?;
@@ -1363,7 +1366,15 @@ pub(crate) async fn run_event_consumer<L: Lane>(
     let PollEnd {
         result: poll_result,
         uncommitted,
-    } = poll_events(&consumer, pool, &mut ledger, &mut reports, shutdown).await;
+    } = poll_events(
+        &consumer,
+        pool,
+        sampler,
+        &mut ledger,
+        &mut reports,
+        shutdown,
+    )
+    .await;
     let stop_began = tokio::time::Instant::now();
     // A worker waiting to retry queues its event for a replay instead. After
     // a graceful stop it also starts no more records, which the rewind

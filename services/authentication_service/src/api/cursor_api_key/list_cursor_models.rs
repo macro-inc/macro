@@ -1,8 +1,13 @@
 use axum::{Json, extract::State};
-use cursor_cloud_agents::api::{ApiKey, CursorClient, CursorConfig};
-use cursor_cloud_agents::domain::ports::CursorAgents;
-use macro_authorization::{MacroAuthorizationExtractor, UserOnly};
+use cursor_cloud_agents_core::ports::CursorAgents;
 use utoipa::ToSchema;
+use {
+    cursor_cloud_agents_outbound::api::ApiKey, cursor_cloud_agents_outbound::api::CursorClient,
+    cursor_cloud_agents_outbound::api::CursorConfig,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOnly,
+};
 
 use super::CursorApiKeyError;
 use crate::api::context::{ApiContext, AuthorizationService};
@@ -47,9 +52,9 @@ pub struct CursorModelsResponse {
     responses(
         (status = 200, body = CursorModelsResponse),
         (status = 401, body = String),
-        (status = 403, body = model::response::ErrorResponse),
-        (status = 409, body = model::response::ErrorResponse),
-        (status = 502, body = model::response::ErrorResponse),
+        (status = 403, body = shared_types::response::ErrorResponse),
+        (status = 409, body = shared_types::response::ErrorResponse),
+        (status = 502, body = shared_types::response::ErrorResponse),
     )
 )]
 #[tracing::instrument(skip(ctx, user_context), err, fields(user_id = %user_context.authorization.macro_user_id))]
@@ -81,7 +86,7 @@ pub async fn handler(
 
     let client = CursorClient::new(CursorConfig {
         api_key: ApiKey::new(key.expose()),
-        base_url: cursor_cloud_agents::api::cursor_api_base_url(),
+        base_url: cursor_cloud_agents_outbound::api::cursor_api_base_url(),
         model: None,
         starting_ref: "main".to_owned(),
         record_dir: None,

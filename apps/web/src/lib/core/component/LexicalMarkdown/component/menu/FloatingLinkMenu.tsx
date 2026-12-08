@@ -1,5 +1,5 @@
 import { LinkHoverCard } from '@core/component/Link';
-import { ScopedPortal } from '@core/component/ScopedPortal';
+import { type PortalScope, ScopedPortal } from '@core/component/ScopedPortal';
 import { toast } from '@core/component/Toast/Toast';
 import clickOutside from '@core/directive/clickOutside';
 import { useUnfurl } from '@core/signal/unfurl';
@@ -61,6 +61,7 @@ const HOVER_ID = 'floating-link-hover';
 export function FloatingLinkMenu(props: {
   closePopup?: () => void;
   autoLinkMatchMode?: AutoLinkMatchMode;
+  portalScope?: PortalScope;
 }) {
   const { plugins, editor, isInteractable } =
     useContext(LexicalWrapperContext) ?? {};
@@ -368,10 +369,11 @@ export function FloatingLinkMenu(props: {
         }
       : undefined;
 
+  const menuScope = () => props.portalScope ?? 'block';
   const MenuWrapper = (props: ParentProps) => {
     return (
       <Show when={linkInfo()?.linkRef || linkInfo()?.selection}>
-        <ScopedPortal scope="block">
+        <ScopedPortal scope={menuScope()}>
           <div
             class="fixed top-0 left-0 z-modal-content w-80 max-w-[calc(100vw-1rem)] text-sm menu-open-animation"
             use:floatWithElement={floatWithElementProps()}
@@ -379,6 +381,13 @@ export function FloatingLinkMenu(props: {
             use:clickOutside={() => {
               setMenuOpen(false);
               setIsEditing(false);
+            }}
+            // Escape here closes this editor alone: `keydown` marks it handled
+            // (preventDefault), which a dialog around it checks before closing.
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' || !menuOpen()) return;
+              e.stopPropagation();
+              keydown(e);
             }}
             ref={menuRef}
           >
@@ -396,7 +405,7 @@ export function FloatingLinkMenu(props: {
       <Match when={previewHover()}>
         <Show when={linkInfo()}>
           {(link) => (
-            <ScopedPortal>
+            <ScopedPortal scope={props.portalScope}>
               <div
                 class="fixed top-0 left-0 z-modal-content"
                 use:floatWithElement={{

@@ -67,6 +67,9 @@ describe('StartDueSelector', () => {
       'Tomorrow',
       'In 2 daysSun, Nov 22',
       'In 1 weekFri, Nov 27',
+      // Presets on the same moment count once (#14117), so the list reaches
+      // one more distinct day.
+      'In 2 weeksFri, Dec 4',
       'Pick a date…',
       'Add time',
     ]);

@@ -6,7 +6,7 @@ explicit Nix invocation. See also [Rust development](rust.md).
 
 ## Locate the schema and owner
 
-- MacroDB migrations live in [`crates/macro_db_client/migrations/`](../../crates/macro_db_client/migrations/).
+- MacroDB migrations live in [`crates/macro_db/macro_db_client/migrations/`](../../crates/macro_db/macro_db_client/migrations/).
   Check the owning crate's migrations/recipes before assuming another database
   uses the same setup.
 - Inspect migrations or use the [dump-schema skill](../../.agents/skills/dump-schema/SKILL.md)
@@ -17,20 +17,42 @@ explicit Nix invocation. See also [Rust development](rust.md).
   (CS-01–09) in [`rust/db.md`](../../.agents/rules/rust/db.md) and ownership rule
   (CS-27) in [`rust/architecture.md`](../../.agents/rules/rust/architecture.md).
 
+## SQLx enum ownership
+
+Keep SQLx derives out of core crates, including optional features: the core
+boundary check enables every core feature. By default, own a same-named SQLx
+mirror in the storing outbound adapter, with the exact SQL `type_name`
+(including quotes), `rename_all`, variant order, and exhaustive `From`
+conversions both ways. Import that mirror under the query override's existing
+bare identifier so SQL text and offline cache hashes stay unchanged. Convert
+binds, query records, optional values and vectors explicitly; `query_as!`
+converts individual non-optional fields through `Into`, not whole `Option`s.
+See `crates/entities/access/entity_access/outbound/src/sql_types.rs` for a worked example.
+
+When unrelated SQL consumers need the same plain enum, own its actual
+definition in a types crate with optional SQLx derives, and re-export it from
+core under its existing paths. Enable SQLx derives only from adapters. `channel_types` owns `ChannelType` and
+`ParticipantRole` this way. Preserve serde/schema behavior and keep distinct
+role types separate even when they share a SQL enum name. Ownership-only
+changes that keep every SQL byte identical need no cache regeneration.
+
 ## Set up local test databases
 
-On a **local machine**, from the root inside Nix:
+`nix develop` can override `DATABASE_URL` with the shared stack's
+`localhost:5432` default. Before DB-writing tests, migrations or preparation,
+verify the owned container, port and database, then bind its verified URL in the
+final inner command after Nix/environment setup and before starting any client,
+including Just's `DATABASE_URL` variable where applicable. Never rely on an
+ambient/default URL or drop, create, reset, migrate or prepare a shared/default
+database. Pure checks must use explicit offline settings or an invalid owned
+endpoint. Existing approvals, including explicit reset approval below, still apply.
 
-```bash
-just run_dbs -d
-just setup_test_envs
-just setup_macrodb
-```
-
-`run_dbs` creates the required networks/volumes and starts Postgres and Redis.
-`setup_macrodb` creates and migrates MacroDB; `initialize_dbs` is its alias.
-The default local URL is defined in [database.just](../../tooling/just/database.just).
-These recipes target that default database, not a named local-stack instance.
+On a **local machine**, enter Nix at the repository root and follow the
+[instance-specific setup commands](running-locally.md) for an owned database.
+After verifying its container, port and database, export its URL as
+`OWNED_DATABASE_URL` for the examples below. The default URL in
+[database.just](../../tooling/just/database.just) targets the shared/default
+database, so bare setup recipes are not an instance-specific setup procedure.
 
 On **Cursor Cloud**, installation already prepares the database and test envs.
 Start the infrastructure with `bash .cursor/infra.sh`; see [Cursor Cloud](cursor-cloud.md).
@@ -73,7 +95,7 @@ This convention starts with `database_entities`; it is new for databases and is
 the convention for new entities going forward. It does not require renaming
 existing entity tables. `database_entities.database_id` is both the entity's key
 and a reference to `databases.id`. See the
-[database backend](../../crates/databases/README.md) for the storage boundary and
+[database backend](../../crates/databases/databases/README.md) for the storage boundary and
 the explicitly destructive database cutover.
 
 ### Compatible migrations
@@ -98,7 +120,7 @@ compatible with the service code currently deployed, not just the code in its PR
    For MacroDB, from the root:
 
    ```bash
-   sqlx migrate add --source crates/macro_db_client/migrations <descriptive_name>
+   sqlx migrate add --source crates/macro_db/macro_db_client/migrations <descriptive_name>
    ```
 
    Edit the generated file. For another migration directory, use its `--source`
@@ -120,7 +142,8 @@ compatible with the service code currently deployed, not just the code in its PR
 3. **Apply schema changes** to the local database:
 
    ```bash
-   just crates/macro_db_client/migrate_db
+   DATABASE_URL="${OWNED_DATABASE_URL:?verify and set the owned URL}" \
+     sqlx migrate run --source crates/macro_db/macro_db_client/migrations
    ```
 
    Migrations deploy before services and must survive a rolling deploy: give
@@ -226,13 +249,10 @@ has the steps: the seed, the runs, and what to look for in the plan.
 
 ### Destructive local reset — explicit approval required
 
-Only after confirming the target is the disposable local database and the user
-approves losing its data, run from the repository root inside Nix:
-
-```bash
-just crates/macro_db_client/drop_db -y -f
-just setup_macrodb
-```
+Only after confirming the target is the owned disposable local database and the
+user approves losing its data, use its instance-specific reset commands from the
+repository root inside Nix, with its verified URL bound in the final inner command
+as above.
 
 Do not use this on hosted dev/production databases or delete unrelated containers.
 For a named local stack, follow [its instance-specific commands](running-locally.md)

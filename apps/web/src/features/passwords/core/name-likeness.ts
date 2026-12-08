@@ -1,7 +1,7 @@
 /**
  * How much a search resembles an item's name and URL, as the vault's own
- * search judges it (pg_trgm in `crates/passwords`): trigrams of each word,
- * padded as pg_trgm pads them, compared over the run of words in the text
+ * search judges it (pg_trgm in `crates/passwords/passwords/outbound`): trigrams of
+ * each word, padded as pg_trgm pads them, compared over the run of words in the text
  * that the search resembles most. A typo ("gogle") or a longer search around
  * a name ("google acct") resembles "Google" past `RESEMBLANCE`.
  */

@@ -4,6 +4,7 @@
  */
 
 import type { EditResult, FigEngine } from '@core/fig-engine/client';
+import type { GoogleFontSource } from '@core/fonts/google-source';
 import { type Accessor, createContext, type JSX, useContext } from 'solid-js';
 import type { LocalFont } from '../core/fonts';
 import type { FigPeer, FigPresence, Version } from '../core/presence';
@@ -62,11 +63,7 @@ export interface LocalFontFile extends LocalFont {
  * Where text layout gets fonts (`queries/font-source.ts`): Google Fonts
  * stylesheets and files (cached), and the fonts on this computer.
  */
-export interface FigFontSource {
-  /** A stylesheet's text (Google's css2 API). */
-  stylesheet: (url: string) => Promise<string>;
-  /** A font file. */
-  file: (url: string) => Promise<ArrayBuffer>;
+export interface FigFontSource extends GoogleFontSource {
   /**
    * The fonts on this computer, asking permission first (call from a user
    * gesture); absent where the browser cannot list them.

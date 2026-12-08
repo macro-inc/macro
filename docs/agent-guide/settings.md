@@ -116,10 +116,7 @@ Type an unsaved Rich text draft and clear it, both with and without an existing
 saved signature. Reopen settings and confirm the editor stays empty and the
 composer no longer includes a signature. A delayed clear must preserve a newer
 draft, even if its text matches the old draft. HTML with `!important` styles must
-still ask before conversion to Rich text. The backend-free browser suite uses
-the real form, Quill, settings mutations, account-list remounts, query cache,
-and composer preview with fixture services:
-`bunx playwright test --config src/features/settings/browser-test/signatures/playwright.config.ts`.
+still ask before conversion to Rich text.
 Trace signature actions under `email.signature.save`, `email.signature.clear`,
 or `email.signature.import`; the REST write and `email.settings.refresh` run
 under that action, including the account catalog's durable refresh.
@@ -143,9 +140,7 @@ Below the tabs, an inert sample of two made-up rows (one unread, one read)
 shows the chosen style, drawn by the real Mail row; screen readers get a short
 description instead. The choice saves immediately and applies to every open
 Mail list. Phones always show Minimalist rows, so the section and its search
-entry are absent there. The backend-free desktop, tablet and phone
-regression, which also covers the sample (`?view=settings` in the fixture), is
-`bunx playwright test --config src/features/email-view/browser-test/playwright.config.ts row-styles.browser.e2e.ts`.
+entry are absent there.
 
 ### Mark email as read when opened
 
@@ -229,11 +224,7 @@ off; its own choice is kept for when recording comes back on. A failed save
 puts the switch back and shows a toast. See
 [call recording settings](calls.md#call-recording-settings) and
 [recording consent](calls.md#recording-consent) for what each choice does to
-a call. The backend-free desktop/phone regression, light and dark, also covers
-a participant joining (the consent notice's Join and Disconnect, the Recording pill, and
-no notice or pill when the call doesn't ask or isn't recorded):
-`bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`
-(`CALL_SETTINGS_SCREENSHOT_DIR` saves its screenshots).
+a call.
 
 ### Team membership
 
@@ -273,7 +264,7 @@ stops working and a new one is copied) and **Turn off**, each behind a
 confirmation. Anyone who may invite can copy the
 link or create the first one. Below it, **Invite by email** sends invitations
 as before. Existing agent accounts are still invited with
-`team.invite(email, { agent: true })` (see [agent accounts](login.md#agent-accounts)). Each email says what joining gives: **Pro is included** when joining
+`team.invite(email, { agent: true })` (see [agent accounts](login.md#agent-accounts)); an agent account joins on an included seat, never billed, and Billing's seat summary leaves it out. Each email says what joining gives: **Pro is included** when joining
 grants a Pro seat (an enterprise team, or one with a subscription), otherwise
 **Free to join**. Examples: [desktop](media/team-invite-email/desktop.png) and
 [mobile](media/team-invite-email/mobile.png).
@@ -476,11 +467,8 @@ Settings → Runtimes, or teammates' machines; its computer setup offers no
 **Chat with <agent>** or **Add another agent**; and the API refuses saving an agent or
 opening a session on it (409). The DM banner still reads it
 from the full `/harnesses` list. On phones the creator is a page under the
-header (the floating New button stands down while it shows), the confirmations are sheets and rows stay touch rows. Backend-free
-check (the creator, the new agent's DM setup panel, Members row,
-notifications, and the DM banner):
-`bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`
-from `apps/web` (desktop 1440 and phone 390).
+header (the floating New button stands down while it shows), the confirmations
+are sheets and rows stay touch rows.
 
 Under **Team → Members** (**Invite settings**), owners/admins can turn
 **Auto-join on domain** off and can restrict invitations to admins with
@@ -541,7 +529,9 @@ pills. Above 720px, **Hide navigation** beside the title collapses the sidebar;
 of the page, with no collapse control and no section pills. Below 720px the
 sidebar becomes an overlay that starts closed; narrow touch panes switch
 sections from pills at the top, led by **Show navigation**. `Cmd .` also
-toggles navigation. Escape closes a
+toggles navigation. Choosing a section or search result closes the narrow
+navigation overlay so the selected page is ready to use; docked navigation
+stays open. Escape closes a
 settings split that shares the layout, or steps back to the previous view when
 it is the only split (Home when there is none). Leave settings by picking any
 other rail item; there is no separate back or fullscreen control.
@@ -652,10 +642,7 @@ over-the-air bundle: **Check for updates**, **Retry**, **Download**,
 **Download anyway** (off Wi-Fi), **Update** or **Reload**. In the desktop app
 it is **Desktop app update** (above), shown only on release builds. The PostHog
 flag `disable-auto-update-ui` hides **Bundle date** and the mobile **Updates**
-section. Check the page over mocked native commands at desktop and phone
-widths with
-`bunx playwright test --config src/features/settings/browser-test/native-app/playwright.config.ts`
-from `apps/web`.
+section.
 
 The sidebar rail's **Downloads** button (a plain download glyph drawn like Help
 and Settings, unlike the update button's accent badge) opens this page; Shift-click
@@ -665,8 +652,12 @@ desktop app, which is already installed and keeps the page in Settings only.
 Search checks individual setting titles and keywords, tolerates common typos,
 and shows the parent page below each control result. Selecting a result opens
 that page, scrolls to its section or row, and briefly highlights it. Each
-built-in integration is a result that highlights its Integrations row. Try
-`singature`, `email digest`, `calendar color`, `granola`, or `cursor`. Arrow Down from search
+built-in integration is a result that highlights its Integrations row. Every
+row of Settings → Calendar is a result, found by its English words in any
+interface language, its row carrying an English `target` because its label is
+translated; its time zone rows and Team sharing are listed only while their flags
+are on. Try `singature`, `email digest`, `calendar color`, `time zone`, `busy`,
+`granola`, or `cursor`. Arrow Down from search
 focuses the first result; Tab moves through controls normally. Escape in the
 search field clears the query. Clearing search restores the grouped navigation. Keyboard shortcuts are listed
 by category with the action on the left and keys on the right; expand **Keyboard
@@ -961,7 +952,7 @@ keys (up/down buttons on touch), delete (confirmed with `Delete`), `Add stage`, 
 confirmed change to the next stage's delete, `Reset to defaults` or `Customize`),
 editable by the role set as `edit_stages_role`; its edits change no existing pipeline and no company)
 
-`Agents` unifies agent definitions and runtime configuration in one page, also used by the Agents workspace. Its `Agents` section lists team and private agents. `New agent` / `Edit <name>` open full-page forms grouped
+`Agents` unifies agent definitions and runtime configuration in one page, also used by the Agents workspace. Its first section, **Defaults** (behind `enable-conversation-defaults`; settings search finds it), has a Chat and a Code row, each with the composer's unified selector, so a row's default is either a model (Suggested, Recent or the agent's own models) or an agent: picking saves at once (`Default updated`), the row says where the agent runs (`Runs on <runtime>`) or why the default can't start, and **Reset** clears it. An unsaved row shows what a fresh account starts on and says new conversations use the last agent. See [AI chat](ai-chat.md) for how composers use it. Its `Agents` section lists team and private agents. `New agent` / `Edit <name>` open full-page forms grouped
 Profile, Behavior, Runtime, Connections, Channels, Share. Connections is a radio pair:
 `Use my connected apps` (default; the agent gets whatever the person running it has
 connected) or `Specific apps`, which reveals a `Search connectors` box over the whole
@@ -974,6 +965,15 @@ saving; each teammate connects their own account. An agent session that calls a 
 but unconnected app gets a tool result saying so, and the agent's reply renders a
 `Connect <app>` chip that opens Agents → Connections for that app. The same page
 is also available as Settings → Integrations.
+
+With the `connect-v2` flag on, the app catalog is the connector service's apps
+plus GitHub (no Pipedream apps, no native MCP overlays); servers added by URL
+stay. Settings → Integrations then shows the Slack, Linear, Notion and Granola
+rows only once connected, and lists the rest from that catalog. Connecting opens
+the connector's consent page in a tab, which returns to
+`/app/connectors/callback`: the page finishes the connection, says
+**Connected** (or that it wasn't made, with **Back to Integrations**), and the
+waiting app picks it up. With the flag off nothing changes.
 
 Reference captures from an isolated browser fixture: [native waiting dialog](media/pipedream/native-waiting.png)
 and [browser return page](media/pipedream/browser-return.png). The fixture uses
@@ -1064,8 +1064,7 @@ Connecting GitHub anywhere (its row, the chat connect card, the import
 dialog, the GitHub AI provider page) asks the server like any app. When
 GitHub's connection is the GitHub account link (the same GitHub App), the
 server answers with `/app/connect/github`, which starts the link and returns
-to Integrations; someone on Macro Connect gets Connect's consent page instead,
-and a linked account then reads Not connected. A link needing reauthorization
+to Integrations. A link needing reauthorization
 reads as such, with **Reconnect** and, in its menu, **Disconnect** (needed to
 link a different account); disconnecting GitHub (`DELETE /connectors/app/github`)
 unlinks the account.

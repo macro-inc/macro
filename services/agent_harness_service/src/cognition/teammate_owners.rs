@@ -1,12 +1,12 @@
 //! Who manages an agent teammate's connections: the person who invited it,
 //! while they are on its team. Nobody else, the teammate included.
 
-use connectors::inbound::managed::ManagedAccounts;
+use connectors_inbound::managed::ManagedAccounts;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::future::Future;
 use std::pin::Pin;
-use team_agents::domain::models::TeamAgentManager;
-use team_agents::domain::ports::TeamAgentManagers;
+use team_agents_core::models::TeamAgentManager;
+use team_agents_core::ports::TeamAgentManagers;
 
 /// [`ManagedAccounts`] over `team_agents`.
 pub struct TeammateOwners<Managers>(pub Managers);

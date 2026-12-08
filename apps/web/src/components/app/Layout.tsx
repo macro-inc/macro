@@ -90,6 +90,7 @@ import { installRowPress } from './mobile/rowPress';
 import { SwipeDownDismissKeyboard } from './mobile/SwipeDownDismissKeyboard';
 import { SessionExpiredRedirect } from './SessionExpiredRedirect';
 import { useCloseTabShortcut } from './tab-layout/close-tab-shortcut';
+import { DesktopTabRow } from './tab-layout/DesktopTabStrip';
 import { useAppSquishHandlers } from './useAppSquishHandlers';
 
 const StarterDatabase = lazy(async () => {
@@ -200,9 +201,10 @@ export function RootFrame(props: ParentProps) {
         <Show when={hasOverlayTitleBar}>
           <DesktopTitleBar />
         </Show>
+        <DesktopTabRow />
         <BundleUpdateProgressBar />
         <Show when={paywallOpen()}>
-          <Suspense>
+          <Suspense fallback={null}>
             <Paywall />
           </Suspense>
         </Show>
@@ -212,7 +214,7 @@ export function RootFrame(props: ParentProps) {
         <div class="min-h-0 flex-1 flex flex-col">
           {/* Route loading must not detach the frame. Routes draw their own
                 loading state, so the frame adds none. */}
-          <Suspense>{props.children}</Suspense>
+          <Suspense fallback={null}>{props.children}</Suspense>
         </div>
         <SwipeDownDismissKeyboard />
         <DevStatusBar />
@@ -275,11 +277,11 @@ export function AppChrome(props: ParentProps) {
   return (
     <SidebarVisibilityContext.Provider value={sidebarVisible}>
       <Show when={isAuthenticated() === true}>
-        <Suspense>
+        <Suspense fallback={null}>
           <StarterDatabase />
         </Suspense>
       </Show>
-      <Suspense>
+      <Suspense fallback={null}>
         <Show when={isAuthenticated()}>
           <BrowserNotificationModal />
           <GithubReauthenticationPrompt />
@@ -289,19 +291,19 @@ export function AppChrome(props: ParentProps) {
             <CalendarTimeZonePrompt />
           </ShowFeatureFlag>
           <ShowFeatureFlag flag={enableWhatsappLinked}>
-            <Suspense>
+            <Suspense fallback={null}>
               <WhatsAppHistoryImportPrompt />
             </Suspense>
           </ShowFeatureFlag>
           <GlobalShortcuts />
           <Show when={!isTouchDevice()}>
             <GoToHotkeys />
-            <Suspense>
+            <Suspense fallback={null}>
               <FavoritesCommands />
               <CommandMenu />
             </Suspense>
           </Show>
-          <Suspense>
+          <Suspense fallback={null}>
             <PropertyEditorModal />
           </Suspense>
           <GlobalBulkEditEntityModal />
@@ -312,17 +314,17 @@ export function AppChrome(props: ParentProps) {
           <MacroMcpSetupModal />
           <CreateChannelModal />
           <Show when={companyDialogUsed()}>
-            <Suspense>
+            <Suspense fallback={null}>
               <CreateCompanyModal />
             </Suspense>
           </Show>
           <Show when={contactDialogUsed()}>
-            <Suspense>
+            <Suspense fallback={null}>
               <CreateContactModal />
             </Suspense>
           </Show>
           <Show when={mergeDialogUsed()}>
-            <Suspense>
+            <Suspense fallback={null}>
               <CrmMergeModal />
             </Suspense>
           </Show>
@@ -360,7 +362,7 @@ export function AppChrome(props: ParentProps) {
               <PageContent>
                 {/* Route loading must not detach the chrome or mobile
                     navigation; the route draws its own loading state. */}
-                <Suspense>{props.children}</Suspense>
+                <Suspense fallback={null}>{props.children}</Suspense>
               </PageContent>
             </ViewSwitcherContext.Provider>
           </SidebarPrefsProvider>
@@ -368,19 +370,19 @@ export function AppChrome(props: ParentProps) {
       </div>
       <Show when={isTouchDevice() && isAuthenticated()}>
         <FloatRegionHost navigationEdge={dockEdge()} />
-        <Suspense>
+        <Suspense fallback={null}>
           <MobileCallIsland />
         </Suspense>
         <ShowFeatureFlag flag={enableTimeTracking}>
-          <Suspense>
+          <Suspense fallback={null}>
             <RunningTimerBanner />
           </Suspense>
         </ShowFeatureFlag>
-        <Suspense>
+        <Suspense fallback={null}>
           <UserCardDrawer />
         </Suspense>
         <Show when={isMobile()}>
-          <Suspense>
+          <Suspense fallback={null}>
             <MobileSettings />
           </Suspense>
         </Show>
@@ -397,7 +399,7 @@ export function AppChrome(props: ParentProps) {
           <MobileDockRow vertical={dockEdge() !== 'bottom'} />
         </FloatRegion>
       </Show>
-      <Suspense>
+      <Suspense fallback={null}>
         <Show when={isAuthenticated()}>
           <Launcher open={createMenuOpen()} onOpenChange={setCreateMenuOpen} />
         </Show>

@@ -5,7 +5,6 @@ false && internalDrag;
 
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import Spinner from '@icon/system/bold/spinner-gap-bold.svg?component-solid';
 import ExpandIcon from '@icon/system/regular/arrows-out-simple.svg';
 import ThreeDotsIcon from '@icon/system/regular/dots-three-vertical.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
@@ -13,6 +12,7 @@ import TrashIcon from '@icon/system/regular/trash.svg';
 import { Dialog } from '@kobalte/core/dialog';
 import { constrainImageDimensions } from '@macro-inc/lexical-core/utils/media';
 import { Button, cn, Dropdown } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { type Component, createSignal, For, Show } from 'solid-js';
 import { copyImageToClipboard, downloadImage } from '../util/imageActions';
 import { platformFetch } from '../util/platformFetch';
@@ -68,7 +68,7 @@ function GalleryImagePlaceholder(props: {
             }
       }
     >
-      <Spinner class="size-4 animate-spin" />
+      <Spinner decorative class="size-4" />
     </div>
   );
 }

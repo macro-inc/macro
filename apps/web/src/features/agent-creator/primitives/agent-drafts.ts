@@ -12,7 +12,7 @@ import type { AgentFace } from '../core/character';
  * A draft is UI state only: in this tab's memory, never stored. It lasts
  * while its creator is open; leaving the creator without Add, or its row's
  * dismiss, ends it. An id this tab doesn't know (a reload, a restored
- * layout) opens nothing.
+ * layout) opens a fresh draft in its place (`AgentsRouteView`).
  */
 const AGENT_DRAFT_PREFIX = 'agent-draft-';
 

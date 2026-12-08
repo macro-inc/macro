@@ -6,28 +6,30 @@ use crate::outbound::inbox_source::inbox_source;
 use crate::util::upload_attachment::{
     UploadAttachmentContext, UploadAttachmentError, upload_attachment,
 };
-use contacts::domain::{
-    models::messages::ContactConnection,
-    ports::{ContactListIngress, ContactsIngress},
-};
-use crm::domain::{
-    email_policy::EmailPolicyGeneration,
-    email_policy_work::{
-        EmailHistoryAuthority, EmailPolicyHistoryContact, EmailPolicyHistoryPage,
-        EmailPolicyWorkRequest, EmailPolicyWorkService,
-    },
-    email_privacy::EmailContributionMailbox,
-    model::{CrmError, DepopulateContactOutcome},
-    service::CrmService,
-};
-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
+use email_types::api::refresh::{BackfillStatus, RefreshEmailEvent};
+use email_types::service::{backfill::*, link::Link};
 use macro_user_id::user_id::MacroUserIdStr;
-use models_email::api::refresh::{BackfillStatus, RefreshEmailEvent};
-use models_email::service::{backfill::*, link::Link};
 use std::collections::HashSet;
+use {
+    contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress,
+    contacts_core::ports::ContactsIngress,
+};
+use {
+    crm_core::email_policy::EmailPolicyGeneration,
+    crm_core::email_policy_work::EmailHistoryAuthority,
+    crm_core::email_policy_work::EmailPolicyHistoryContact,
+    crm_core::email_policy_work::EmailPolicyHistoryPage,
+    crm_core::email_policy_work::EmailPolicyWorkRequest,
+    crm_core::email_policy_work::EmailPolicyWorkService,
+    crm_core::email_privacy::EmailContributionMailbox, crm_core::model::CrmError,
+    crm_core::model::DepopulateContactOutcome, crm_core::service::CrmService,
+};
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent,
+    macro_event_broker_core::MacroEventBroker,
+};
 
 impl BackfillEffects for BackfillWorkerEffects {
-    type Permit = crate::util::redis::backfill_write_slots::BackfillWriteSlot;
     async fn delete_job_progress(&self, job: Uuid) {
         let _ = self.redis_client.delete_backfill_job_progress(job).await;
     }
@@ -80,12 +82,6 @@ impl BackfillEffects for BackfillWorkerEffects {
             .record_inbox_contacts(inbox_source(link), recipients)
             .await
     }
-    async fn acquire_crm(&self, team: Uuid) -> anyhow::Result<Option<Self::Permit>> {
-        self.redis_client
-            .try_acquire_crm_population_slot(team)
-            .await
-            .map_err(anyhow::Error::new)
-    }
     async fn notify_failed(&self, link: &Link) {
         crate::pubsub::util::cg_refresh_email(
             &self.connection_gateway_client,
@@ -131,6 +127,23 @@ fn policy_request(payload: &PopulateCrmPolicyPayload) -> EmailPolicyWorkRequest 
 }
 
 impl BackfillCrm for BackfillWorkerCrm {
+    async fn populate_contact_without_hints(
+        &self,
+        team: &Uuid,
+        link: &Link,
+        contact: &PopulateCrmContactPayload,
+    ) -> Result<(), CrmError> {
+        self.0
+            .populate_contact_without_hints(
+                team,
+                &link.id,
+                link.email_address.0.as_ref(),
+                &contact.contact_email,
+                contact.contact_name.as_deref(),
+            )
+            .await
+    }
+
     async fn policy_history_page(
         &self,
         payload: &PopulateCrmPolicyPayload,
@@ -221,10 +234,10 @@ impl BackfillCrm for BackfillWorkerCrm {
     }
 }
 
-impl email::domain::mailbox::inbox_sync::InboxSyncPreparation for BackfillWorkerEffects {
+impl email_core::mailbox::inbox_sync::InboxSyncPreparation for BackfillWorkerEffects {
     fn prepare_message<'a>(
         &'a self,
-        message: &'a mut models_email::service::message::Message,
+        message: &'a mut email_types::service::message::Message,
     ) -> BoxFuture<'a, ()> {
         Box::pin(crate::util::process_pre_insert::process_message_pre_insert(
             message,
@@ -232,7 +245,7 @@ impl email::domain::mailbox::inbox_sync::InboxSyncPreparation for BackfillWorker
     }
     fn prepare_threads<'a>(
         &'a self,
-        threads: &'a mut Vec<models_email::service::thread::Thread>,
+        threads: &'a mut Vec<email_types::service::thread::Thread>,
     ) -> BoxFuture<'a, ()> {
         Box::pin(crate::util::process_pre_insert::process_threads_pre_insert(
             threads,
@@ -243,7 +256,7 @@ impl email::domain::mailbox::inbox_sync::InboxSyncPreparation for BackfillWorker
         link: Uuid,
         provider: &'a str,
         message: Uuid,
-        parts: &'a [email_api_client::domain::models::CalendarPart],
+        parts: &'a [email_api_client_core::models::CalendarPart],
     ) -> BoxFuture<'a, ()> {
         Box::pin(crate::outbound::invitation_extraction::save_discovered(
             &self.invitation_extractor,

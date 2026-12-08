@@ -13,6 +13,7 @@ import { useBlockId } from '@core/block';
 import { useCanEdit } from '@core/signal/permissions';
 import { useChatDataQuery } from '@queries/cognition/chat-data';
 import { useProjectDataQuery } from '@queries/storage/project-data';
+import { Skeleton } from '@ui';
 import { createMemo, Show, Suspense } from 'solid-js';
 
 export function ChatSidePanelSections() {
@@ -22,7 +23,9 @@ export function ChatSidePanelSections() {
   return (
     <>
       <SidePanel.Footer>
-        <Suspense fallback={<SidePanel.Loading />}>
+        <Suspense
+          fallback={<Skeleton.Section label="Loading chat details" count={3} />}
+        >
           <ChatDetailsContent chatId={chatId} />
         </Suspense>
       </SidePanel.Footer>

@@ -1,15 +1,20 @@
 /**
- * Restarting onto code that landed, once nothing is running. A landing only
- * records that a restart is pending (`restartPending`), in the heartbeat's
- * run state, so a crash or a stop doesn't forget it, and sets the
- * one-minute check (`restart-check`). The check is there only while a
- * restart is pending: the pass removes it once none is, and a boot sets it
- * again when one still is (`armIfPending`). The agent's process checks
- * (`restartPass`): it restarts when no wake (a job's
- * run is one) and no call is running, at most once in `guard`, and after
- * `maxWait` restarts anyway, saying what it cut off, so a wake that never
- * ends can't hold the old code forever. A process that started after the
- * landing already runs its code, so the pending restart is done.
+ * Restarting onto a new HEAD, once nothing is running. Whatever moves HEAD
+ * off the behavior this process booted on records that a restart is
+ * pending (`restartPending`), in the heartbeat's run state, so a crash or a
+ * stop doesn't forget it: a landing, an answer to a brain migration, and
+ * any other move outside `state/` that a heartbeat commit finds
+ * (`restartOnHeadMove`), such as the agent's own commit of its code or the
+ * owner's commits a pull brought in. Until the agent runs HEAD, the guest's
+ * runtime updater refuses (`liveBehaviorDiffersFromHead`). Recording also
+ * sets the one-minute check (`restart-check`). The check is there only
+ * while a restart is pending: the pass removes it once none is, and a boot
+ * sets it again when one still is (`armIfPending`). The agent's process
+ * checks (`restartPass`): it restarts when no wake (a job's run is one) and
+ * no call is running, at most once in `guard`, and after `maxWait` restarts
+ * anyway, saying what it cut off, so a wake that never ends can't hold the
+ * old code forever. A process that started after the move already runs its
+ * code, so the pending restart is done.
  *
  * `decideRestart` is the decision, pure; the pass gathers the facts through
  * its ports and acts. The restart itself is still the supervisor's marker
@@ -18,15 +23,16 @@
 import { errorMessage } from '@macro-inc/muppet/core/error';
 import { instant, isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import type { Repository } from './repository.ts';
 
-/** A landing the agent hasn't restarted onto yet. */
+/** A HEAD the agent hasn't restarted onto yet: a landing's, or any other move. */
 export const Pending = z.object({
-  /** The newest landed SHA, and its branch. */
+  /** The newest SHA to restart onto, and its branch. */
   sha: z.string(),
   branch: z.string(),
-  /** When the first landing since the last restart landed: the wait counts from here. */
+  /** When the first move since the last restart was recorded: the wait counts from here. */
   since: z.string(),
-  /** When the newest landed: a process started after it runs its code. */
+  /** When the newest was recorded: a process started after it runs its code. */
   at: z.string(),
 });
 export type Pending = z.infer<typeof Pending>;
@@ -53,14 +59,14 @@ export type RestartFacts = {
 export type RestartLimits = {
   /** No restart within this long of the last one (or of this process's start). */
   readonly guard: Temporal.Duration;
-  /** After waiting this long since the landing, restart even if something runs. */
+  /** After waiting this long since the first move, restart even if something runs. */
   readonly maxWait: Temporal.Duration;
 };
 
 export type RestartDecision =
-  /** Nothing landed since the last restart. */
+  /** Nothing to restart onto since the last restart. */
   | { readonly action: 'none' }
-  /** This process started after the landing, so it runs that code already. */
+  /** This process started after the move, so it runs that code already. */
   | { readonly action: 'done' }
   | { readonly action: 'wait'; readonly why: string }
   /** `cutOff`: what is still running, when the wait ran out. */
@@ -123,7 +129,7 @@ export type RestartPorts = {
   readonly arm: () => Promise<void>;
 };
 
-/** What a landing does instead of restarting: records the restart as pending. */
+/** What a move of HEAD (a landing, say) does instead of restarting: records the restart as pending. */
 export const restartPending =
   (ports: RestartPorts) =>
   (landed: { readonly sha: string; readonly branch: string }): Promise<void> =>
@@ -141,6 +147,90 @@ export const restartPending =
       });
       await ports.arm();
     });
+
+/** One heartbeat commit's check of HEAD against the boot: a span, with its outcome as a class. */
+const headMoveSpan = 'agent.restart.head_move';
+
+/**
+ * What the guest's runtime updater compares between the boot and HEAD:
+ * behavior apart from persisted state (`diff_quiet` in
+ * `tooling/teammates_admin/src/guest/transaction/system.rs`), from the
+ * repository's top, where the agent's git runs.
+ */
+const behaviorPathspecs = ['.', ':(exclude)state'] as const;
+
+/**
+ * How HEAD stands against the boot: where it booted, the move only under
+ * `state/` (nothing a restart changes), already pending, recorded now, or
+ * unreadable (git failed, e.g. the boot's commit is gone).
+ */
+export type HeadMove =
+  | 'unmoved'
+  | 'state-only'
+  | 'pending'
+  | 'recorded'
+  | 'unreadable';
+
+export type HeadMovePorts = {
+  /** The HEAD this process booted on. */
+  readonly booted: string;
+  readonly read: RestartPorts['read'];
+  /** `restartPending`, with the restart file's ports. */
+  readonly record: (moved: {
+    readonly sha: string;
+    readonly branch: string;
+  }) => Promise<void>;
+};
+
+const headMoveOf = async (
+  { git }: Pick<Repository, 'git'>,
+  { booted, read, record }: HeadMovePorts
+): Promise<HeadMove> => {
+  const parsed = await git(['rev-parse', '--verify', '-q', 'HEAD']);
+  if (parsed.code !== 0) return 'unreadable';
+  const head = parsed.stdout.trim();
+  if (head === booted) return 'unmoved';
+  if ((await read())?.pending?.sha === head) return 'pending';
+  const diff = await git([
+    'diff',
+    '--quiet',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--ignore-submodules=all',
+    booted,
+    head,
+    '--',
+    ...behaviorPathspecs,
+  ]);
+  if (diff.code === 0) return 'state-only';
+  if (diff.code !== 1) return 'unreadable';
+  // Detached, HEAD is the only name it has.
+  const branch =
+    (await git(['symbolic-ref', '--short', '-q', 'HEAD'])).stdout.trim() ||
+    'HEAD';
+  await record({ sha: head, branch });
+  return 'recorded';
+};
+
+/**
+ * After a heartbeat commit, with the git lock still held: when HEAD's
+ * behavior differs from what this process booted on, outside `state/`,
+ * records the restart onto HEAD as pending, as a landing does. That covers
+ * every other move: the agent's own commit of its code, and the owner's
+ * commits the commit's pull fast-forwarded or replayed into the live
+ * checkout. Uncommitted changes are left alone: a restart runs HEAD, so it
+ * can't take them in. A HEAD already pending is not written again.
+ */
+export const restartOnHeadMove = (
+  repository: Pick<Repository, 'git' | 'trace'>,
+  ports: HeadMovePorts
+): Promise<HeadMove> =>
+  repository.trace(headMoveSpan, async (span) => {
+    const move = await headMoveOf(repository, ports);
+    span.set('agent.restart.head_move', move);
+    if (move === 'unreadable') span.fail?.('unreadable');
+    return move;
+  });
 
 /** At a boot: sets the check again when a restart is still pending, in case it was removed or paused. */
 export const armIfPending = async (ports: RestartPorts): Promise<boolean> => {

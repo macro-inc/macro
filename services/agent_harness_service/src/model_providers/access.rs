@@ -1,9 +1,12 @@
 //! Authorization adapter for registered harness model discovery.
 
-use agent_harness::domain::model_load::{HarnessModelAccess, HarnessModelReach};
 use harness_id::HarnessId;
-use harnesses::domain::ports::HarnessService;
+use harnesses_core::ports::HarnessService;
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    agent_harness_core::model_load::HarnessModelAccess,
+    agent_harness_core::model_load::HarnessModelReach,
+};
 
 /// Visibility adapter backed by the harness domain's existing list policy.
 pub struct VisibleHarnessAccess<Harnesses> {

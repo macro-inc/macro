@@ -1,0 +1,30 @@
+id: rust-workflows-typed-expressions
+snapshots:
+  ? |
+    fn f() -> &'static str { "${{ github.sha }}" }
+  : labels:
+    - source: '"${{ github.sha }}"'
+      style: primary
+      start: 25
+      end: 44
+  ? |
+    fn f() -> Expr<Bool> { raw::<Bool>("inputs.x") }
+  : labels:
+    - source: raw::<Bool>("inputs.x")
+      style: primary
+      start: 23
+      end: 46
+  ? |
+    fn f() -> Expression { Expression::new("github.ref == 'main'") }
+  : labels:
+    - source: Expression::new("github.ref == 'main'")
+      style: primary
+      start: 23
+      end: 62
+  ? |
+    fn f() -> String { format!("pr-${{{{ github.run_id }}}}") }
+  : labels:
+    - source: '"pr-${{{{ github.run_id }}}}"'
+      style: primary
+      start: 27
+      end: 56

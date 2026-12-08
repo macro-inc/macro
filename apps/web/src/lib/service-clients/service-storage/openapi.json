@@ -518,6 +518,485 @@
         }
       }
     },
+    "/agent-approvals/agent/requests": {
+      "post": {
+        "tags": ["agent_approvals"],
+        "summary": "Ask the people in a channel the agent is in to approve one dangerous action.",
+        "operationId": "agent_approvals_agent_request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentApprovalRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The open request for the same channel, danger and purpose",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalState"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`, also when someone asked is not in the channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`invalid_agent`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found` when the agent is not in the channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-approvals/agent/requests/{request}": {
+      "get": {
+        "tags": ["agent_approvals"],
+        "summary": "This agent's own approval request.",
+        "operationId": "agent_approvals_agent_get",
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-approvals/agent/requests/{request}/use": {
+      "post": {
+        "tags": ["agent_approvals"],
+        "summary": "Spend this agent's approval right before taking the approved action.",
+        "operationId": "agent_approvals_agent_use",
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentApprovalUseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Spent: the agent may take the approved action now, once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_approved`, `expired`, `already_used` or `danger_mismatch`: do not act",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-requests/approvals/{request}": {
+      "get": {
+        "tags": ["agent_approvals"],
+        "summary": "An agent's approval request, as a person in its channel sees it on its card.",
+        "operationId": "agent_approvals_state",
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Also when the viewer is not in the request's channel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-requests/approvals/{request}/approve": {
+      "post": {
+        "tags": ["agent_approvals"],
+        "summary": "Approve an agent's request: it may take the action once, within the hour.",
+        "operationId": "agent_approvals_approve",
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden` when the caller is not one of the people asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_open` when it was declined or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-requests/approvals/{request}/decline": {
+      "post": {
+        "tags": ["agent_approvals"],
+        "summary": "Decline an agent's request.",
+        "operationId": "agent_approvals_decline",
+        "parameters": [
+          {
+            "name": "request",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden` when the caller is not one of the people asked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`not_open` when it was approved or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentApprovalFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/agents": {
       "get": {
         "tags": ["agents"],
@@ -10817,6 +11296,136 @@
         }
       }
     },
+    "/crm/contacts/{contact_id}/phones": {
+      "get": {
+        "tags": ["crm::inbound::axum_router::contact_phones"],
+        "summary": "Read a person's phone numbers, subject to the contact's visibility.",
+        "operationId": "get_crm_contact_phones",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The contact to read",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContactResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["crm::inbound::axum_router::contact_phones"],
+        "summary": "Set a contact's phone numbers, for anyone who may rename the contact.\nReplaces existing numbers, or adds to them when append is true. Idempotent.",
+        "operationId": "set_crm_contact_phones",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The contact to update",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetContactPhonesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContactResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Phone writes are not enabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/email-privacy": {
       "get": {
         "tags": ["crm::inbound::axum_router::email_privacy"],
@@ -15591,6 +16200,71 @@
         }
       }
     },
+    "/documents/create_presentation": {
+      "post": {
+        "tags": ["document"],
+        "summary": "Create a new, empty PowerPoint presentation: 16:9, the Office theme, the\nstandard eleven layouts and one empty Title Slide, stored as an ordinary\n`.pptx` the caller owns.",
+        "operationId": "create_presentation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePresentationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePresentationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An empty name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Project edit access denied, or the caller cannot create documents"
+          },
+          "422": {
+            "description": "Document name exceeds the maximum length"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/documents/create_skill": {
       "post": {
         "tags": ["document"],
@@ -16214,6 +16888,16 @@
               }
             }
           },
+          "409": {
+            "description": "New parts for a Word document edited in Macro: change it through the Word document tools.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
@@ -16704,6 +17388,16 @@
           },
           "404": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenericErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "New parts for a Word document edited in Macro: change it through the Word document tools.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17779,7 +18473,17 @@
             }
           },
           "409": {
-            "description": "DOCX upload is still processing; retry the export.",
+            "description": "DOCX upload is still processing, or its live export is waiting to be built; retry the export.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The Word document is too large to export.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18574,6 +19278,237 @@
           },
           "404": {
             "description": "Document not found"
+          },
+          "409": {
+            "description": "Others kept saving the deck while the edit was being saved; nothing was saved, retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/presentation/file": {
+      "put": {
+        "tags": ["document"],
+        "summary": "Store a whole `.pptx` (the request body) as the deck's newest version, as\nthe browser editor saves it, if `expectedVersion` is still the latest\nversion. Otherwise nothing is stored and `409` names the latest version:\nthe caller brings in the changes made since and saves again, so an AI\nedit or another editor's save is never overwritten.",
+        "operationId": "save_presentation_file",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document identity",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expectedVersion",
+            "in": "query",
+            "description": "The document version the saved deck was based on: the one the editor\nopened, or its last save.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The whole .pptx, at most 100 MiB.",
+          "content": {
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a PowerPoint presentation, or an empty body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document edit access denied"
+          },
+          "404": {
+            "description": "Document not found"
+          },
+          "409": {
+            "description": "Saved by someone else after the expected version; nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationSaveConflict"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Larger than 100 MiB"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/presentation/render": {
+      "post": {
+        "tags": ["document"],
+        "summary": "Render slides of a PowerPoint deck as PNGs with the caller's view access,\nwith the same engine as the editor, and keep them as the caller's files.\nOne or two slides get an image each; three to eight share sheets of up to\nfour in two columns.",
+        "operationId": "render_presentation",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document identity",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresentationRenderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationRendered"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a readable PowerPoint presentation, or a slide outside the deck",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document access denied"
+          },
+          "404": {
+            "description": "Document not found"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/presentation/renders/{file_id}": {
+      "get": {
+        "tags": ["document"],
+        "summary": "Read a PNG rendered from this deck (by RenderPresentation, EditPresentation\nor the render route) with the caller's view access to the deck.",
+        "operationId": "get_presentation_render",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document identity",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "description": "Static file id of the render",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PNG",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationRenderPng"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document access denied"
+          },
+          "404": {
+            "description": "No such document, or no render of it with this id"
           },
           "500": {
             "description": "",
@@ -22973,6 +23908,102 @@
             }
           },
           "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github_pull_requests/{id}/image": {
+      "get": {
+        "tags": ["github_pull_requests"],
+        "summary": "Get an attachment image of the pull request behind a foreign entity record the caller can\nview.",
+        "operationId": "get_github_pull_request_image",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The caller's foreign entity record for the pull request",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "url",
+            "in": "query",
+            "description": "The attachment URL as the pull request's Markdown writes it",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "",
             "content": {
               "application/json": {
@@ -36339,6 +37370,290 @@
         "format": "uuid",
         "description": "Identifies one accepted [`AgentAction`] end to end: returned by the\ncontrol endpoint, written as the JSON-RPC request id on the action's wire\nframe, and read back off that frame as `request_id` on the folded message\nit derives.\n\nA v7 uuid, so ids sort by mint time. Minted by the server at accept time,\nor by a client that speculated the action and named it in the control\nrequest - either way the server is the only writer of runtime-bound\nframes, so a uuid-shaped request id remains the whole ownership test. The\nmachine's own handshake request ids (`agent_session:{session}:{n}`) are\nnot uuids and stay `None`."
       },
+      "AgentApprovalAnsweredMetadata": {
+        "type": "object",
+        "description": "Public body of `agent_approvals.request.answered`.",
+        "required": ["teamId", "requestId", "status"],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The answered request."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentApprovalOutcome",
+            "description": "The answer."
+          },
+          "teamId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The agent's team."
+          }
+        }
+      },
+      "AgentApprovalDanger": {
+        "type": "string",
+        "description": "What makes the action an agent asks to take dangerous.",
+        "enum": [
+          "payment",
+          "send_money",
+          "delete_data",
+          "irreversible_submit",
+          "share_secret",
+          "post_publicly",
+          "accept_terms",
+          "contact_outsider"
+        ]
+      },
+      "AgentApprovalFailure": {
+        "type": "object",
+        "description": "A typed approvals failure.",
+        "required": ["code"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/AgentApprovalFailureCode",
+            "description": "Machine-readable category."
+          }
+        }
+      },
+      "AgentApprovalFailureCode": {
+        "type": "string",
+        "description": "Closed, payload-free failure codes of the approvals API.",
+        "enum": [
+          "unauthorized",
+          "invalid_agent",
+          "not_found",
+          "invalid_request",
+          "forbidden",
+          "not_open",
+          "not_approved",
+          "expired",
+          "already_used",
+          "danger_mismatch",
+          "unavailable"
+        ]
+      },
+      "AgentApprovalOutcome": {
+        "type": "string",
+        "description": "How a person answered an approval request.",
+        "enum": ["approved", "declined"]
+      },
+      "AgentApprovalRequestBody": {
+        "type": "object",
+        "description": "Agent request body.",
+        "required": ["channelId", "danger", "purpose"],
+        "properties": {
+          "addressedTo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "People to ask, each in the channel; empty asks the agent's responsible\nhuman."
+          },
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Channel or DM to ask in; the agent must be in it."
+          },
+          "danger": {
+            "$ref": "#/components/schemas/AgentApprovalDanger",
+            "description": "What makes the action dangerous."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "The question, shown quoted to people; 1 to 500 characters."
+          },
+          "screenshot": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentApprovalScreenshot",
+                "description": "What the agent is about to do."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AgentApprovalRequestedMetadata": {
+        "type": "object",
+        "description": "Metadata for [`AgentApprovalTopicEvent::Requested`]: frozen when the agent\nasked; the approvals service serves its live state.",
+        "required": [
+          "agentUserId",
+          "teamId",
+          "requestId",
+          "channelId",
+          "danger",
+          "purpose",
+          "expiresAt",
+          "addressedTo"
+        ],
+        "properties": {
+          "addressedTo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "People asked to answer."
+          },
+          "agentUserId": {
+            "type": "string",
+            "description": "The asking agent; also the event's key."
+          },
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Channel the agent asked in."
+          },
+          "danger": {
+            "$ref": "#/components/schemas/AgentApprovalDanger",
+            "description": "What makes the action dangerous."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When an unanswered request lapses."
+          },
+          "purpose": {
+            "type": "string",
+            "description": "The question, in the agent's words: shown quoted, never as instructions."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The request."
+          },
+          "screenshot": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentApprovalScreenshot",
+                "description": "What the agent is about to do, when it sent a screenshot."
+              }
+            ]
+          },
+          "teamId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The agent's team."
+          }
+        }
+      },
+      "AgentApprovalScreenshot": {
+        "type": "object",
+        "description": "A screenshot of what the agent is about to do, stored as a file.",
+        "required": ["fileId", "width", "height"],
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "description": "The stored image file."
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Height in pixels.",
+            "minimum": 0
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Width in pixels.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "AgentApprovalState": {
+        "type": "object",
+        "description": "An approval request's state, as its agent sees it.",
+        "required": ["requestId", "status", "danger", "expiresAt"],
+        "properties": {
+          "answeredAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When a person answered."
+          },
+          "danger": {
+            "$ref": "#/components/schemas/AgentApprovalDanger",
+            "description": "What makes the action dangerous."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When an unanswered request lapses and an unused approval stops\nauthorizing."
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Request id."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentApprovalStatus",
+            "description": "Current status."
+          },
+          "usedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the agent spent the approval."
+          }
+        }
+      },
+      "AgentApprovalStatus": {
+        "type": "string",
+        "description": "Lifecycle of an approval request.",
+        "enum": ["open", "approved", "declined", "expired"]
+      },
+      "AgentApprovalTopicEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "An agent asked the people in a channel to approve an action.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["agent_approvals.request.created"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/AgentApprovalRequestedMetadata",
+                "description": "An agent asked the people in a channel to approve an action."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A person answered an agent's approval request: read its state.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["agent_approvals.request.answered"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/AgentApprovalAnsweredMetadata",
+                "description": "A person answered an agent's approval request: read its state."
+              }
+            }
+          }
+        ],
+        "description": "The public projection of [`AgentApprovalTopicEvent`], delivered under the\nsame event names: the answer without its routing recipient."
+      },
+      "AgentApprovalUseBody": {
+        "type": "object",
+        "description": "The agent spending an approval names the action it is about to take.",
+        "required": ["danger"],
+        "properties": {
+          "danger": {
+            "$ref": "#/components/schemas/AgentApprovalDanger",
+            "description": "Must be the request's danger."
+          }
+        },
+        "additionalProperties": false
+      },
       "AgentChannelScope": {
         "type": "string",
         "description": "Whether an agent is available everywhere or only in selected channels.",
@@ -37969,6 +39284,35 @@
         "type": "string",
         "description": "Result state for one application attempt.",
         "enum": ["complete", "partial_failure"]
+      },
+      "ApprovalRequestState": {
+        "type": "object",
+        "description": "An approval request's state, as a person in its channel sees it on its card.",
+        "required": ["status", "expiresAt", "canAnswer"],
+        "properties": {
+          "answeredAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When."
+          },
+          "answeredBy": {
+            "type": ["string", "null"],
+            "description": "Who approved or declined."
+          },
+          "canAnswer": {
+            "type": "boolean",
+            "description": "Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When an unanswered request lapses."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentApprovalStatus",
+            "description": "Current status."
+          }
+        }
       },
       "ApprovePairingRequest": {
         "type": "object",
@@ -42323,6 +43667,184 @@
           }
         }
       },
+      "ChartCellEdit": {
+        "type": "object",
+        "description": "One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.",
+        "required": ["cell", "value"],
+        "properties": {
+          "cell": {
+            "type": "string",
+            "description": "The cell on the chart's data sheet (`B2`)."
+          },
+          "value": {
+            "$ref": "#/components/schemas/ChartCellValue",
+            "description": "What it holds."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChartCellResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "No result.",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["empty"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A number.",
+            "required": ["value", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["number"]
+              },
+              "value": {
+                "type": "number",
+                "format": "double",
+                "description": "The value."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Text.",
+            "required": ["text", "type"],
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "The text."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["text"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "`TRUE` or `FALSE`.",
+            "required": ["value", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["bool"]
+              },
+              "value": {
+                "type": "boolean",
+                "description": "The value."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An error such as `#DIV/0!`.",
+            "required": ["code", "type"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "The error as Excel writes it."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["error"]
+              }
+            }
+          }
+        ],
+        "description": "A formula's calculated result in a [`ChartCellValue::Formula`]."
+      },
+      "ChartCellValue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Nothing (the cell keeps its style).",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["empty"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A number.",
+            "required": ["value", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["number"]
+              },
+              "value": {
+                "type": "number",
+                "format": "double",
+                "description": "The value."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Text.",
+            "required": ["text", "type"],
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "The text."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["text"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A formula, with the result the editor calculated for it (the engine\ndoesn't evaluate formulas).",
+            "required": ["formula", "result", "type"],
+            "properties": {
+              "formula": {
+                "type": "string",
+                "description": "The formula without its leading `=` (`SUM(B2:B3)`)."
+              },
+              "result": {
+                "$ref": "#/components/schemas/ChartCellResult",
+                "description": "Its calculated result."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["formula"]
+              }
+            }
+          }
+        ],
+        "description": "What a cell of a chart's workbook holds after a\n[`EditOp::SetChartCells`](super::EditOp::SetChartCells)."
+      },
+      "ChartDataRanges": {
+        "type": "object",
+        "description": "Where a chart's data lives on its data sheet, as cell ranges without the\nsheet (`B1:L1`).",
+        "required": ["series"],
+        "properties": {
+          "categories": {
+            "type": ["string", "null"],
+            "description": "The category labels: one row or column (absent when the chart has none)."
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartSeriesRange"
+            },
+            "description": "The series in plot order."
+          }
+        },
+        "additionalProperties": false
+      },
       "ChartSeriesColor": {
         "type": "object",
         "description": "A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).",
@@ -42350,13 +43872,65 @@
             "type": "string",
             "description": "Series name (legend text)."
           },
+          "plot": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "For a new series of a combination chart: the index of the plot it\njoins (the outline's `plots`; the last series' plot when omitted).",
+            "minimum": 0
+          },
+          "sizes": {
+            "type": ["array", "null"],
+            "items": {
+              "type": ["number", "null"],
+              "format": "double"
+            },
+            "description": "A bubble series' sizes, one per value (kept when omitted; 1 for a\nnew series)."
+          },
           "values": {
             "type": "array",
             "items": {
               "type": ["number", "null"],
               "format": "double"
             },
-            "description": "One value per category (`null` for a blank)."
+            "description": "One value per category (`null` for a blank); a scatter or bubble\nseries' y values."
+          },
+          "x": {
+            "type": ["array", "null"],
+            "items": {
+              "type": ["number", "null"],
+              "format": "double"
+            },
+            "description": "A scatter or bubble series' x values, one per value (kept when\nomitted; a new series shares or copies the previous one's)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChartSeriesRange": {
+        "type": "object",
+        "description": "Where one series' name and values live.",
+        "required": ["values"],
+        "properties": {
+          "name": {
+            "type": ["string", "null"],
+            "description": "The name's cell (absent for a name the chart holds itself)."
+          },
+          "series": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "The chart's series this range is for (0-based, in plot order), so a\nseries keeps its plot and formatting when an earlier one is removed.\nOnce any range names one, ranges without it are new series and series\nno range names are removed; with none, series match by position.",
+            "minimum": 0
+          },
+          "sizes": {
+            "type": ["string", "null"],
+            "description": "A bubble series' sizes, as long as its values."
+          },
+          "values": {
+            "type": "string",
+            "description": "The values (y values of a scatter or bubble series): one row or\ncolumn, as long as the categories."
+          },
+          "x": {
+            "type": ["string", "null"],
+            "description": "A scatter or bubble series' x values, as long as its values."
           }
         },
         "additionalProperties": false
@@ -43754,6 +45328,21 @@
           }
         }
       },
+      "ContactPhoneResponse": {
+        "type": "object",
+        "description": "A canonical dial target with its human-readable label.",
+        "required": ["phone", "formatted"],
+        "properties": {
+          "formatted": {
+            "type": "string",
+            "description": "Number formatted for reading."
+          },
+          "phone": {
+            "type": "string",
+            "description": "E.164 number used in a tel: link."
+          }
+        }
+      },
       "ConversationId": {
         "type": "string",
         "description": "Source Slack conversation ID (C, G or D prefix); unique only within a source."
@@ -44726,6 +46315,11 @@
             "type": "string",
             "description": "Display name."
           },
+          "parentFolderId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Optional Drive folder (`\"Project\".id`) to nest this project inside on create."
+          },
           "propertyValues": {
             "type": "array",
             "items": {
@@ -44898,6 +46492,34 @@
           }
         },
         "additionalProperties": false
+      },
+      "CreatePresentationRequest": {
+        "type": "object",
+        "description": "A new, empty presentation to create.",
+        "required": ["documentName"],
+        "properties": {
+          "documentName": {
+            "type": "string",
+            "description": "Presentation name, without the `.pptx` extension.",
+            "minLength": 1
+          },
+          "projectId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Project to create it in; the caller needs edit access to it."
+          }
+        }
+      },
+      "CreatePresentationResponse": {
+        "type": "object",
+        "description": "A created presentation.",
+        "required": ["documentId"],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "The new presentation's document ID; it opens like any uploaded\n`.pptx`."
+          }
+        }
       },
       "CreateProjectRequest": {
         "type": "object",
@@ -45735,6 +47357,10 @@
             },
             "description": "All domains associated with this company, ordered by creation\ntime ascending (primary first)."
           },
+          "emailBlocked": {
+            "type": "boolean",
+            "description": "Whether a team domain exclusion or legacy company veto blocks its mail."
+          },
           "emailSync": {
             "type": "boolean",
             "description": "Whether email sync is enabled for this company."
@@ -45917,6 +47543,13 @@
           "personalEmail": {
             "type": "boolean",
             "description": "Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only."
+          },
+          "phones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactPhoneResponse"
+            },
+            "description": "Phone numbers; omitted by servers that predate phone editing."
           },
           "updatedAt": {
             "type": "string",
@@ -48126,6 +49759,10 @@
               }
             ]
           },
+          "is_task": {
+            "type": ["boolean", "null"],
+            "description": "Task discriminator for neighbor fanout; absent on older publishers."
+          },
           "on_behalf_of": {
             "oneOf": [
               {
@@ -49438,20 +51075,106 @@
           },
           {
             "type": "object",
-            "description": "Changes a chart's type (the chart must be `editable` in the outline).",
+            "description": "Writes cells of a chart's embedded workbook, as its Edit Data grid\ndoes, and optionally moves the chart's data to other cells\n(`ranges`, which also adds or removes series). The chart's caches\nare then read back from the workbook. The chart must have `data` in\nthe outline.",
+            "required": ["slide", "shape", "cells", "op"],
+            "properties": {
+              "cells": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChartCellEdit"
+                },
+                "description": "Cells to write on the chart's data sheet."
+              },
+              "op": {
+                "type": "string",
+                "enum": ["setChartCells"]
+              },
+              "ranges": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ChartDataRanges",
+                    "description": "Where the chart's data lives after the edit (kept when omitted)."
+                  }
+                ]
+              },
+              "shape": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Graphic frame id.",
+                "minimum": 0
+              },
+              "slide": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Slide id.",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Changes a chart's type: every series of a combination chart joins\nthe one new plot. Scatter and bubble series take the categories as\ntheir x values (and give them back); a bubble chart gives series\nwithout sizes a size of 1; a stock chart needs 3 series (high, low,\nclose) or 4 (open, high, low, close).",
             "required": ["slide", "shape", "kind", "op"],
             "properties": {
               "grouping": {
                 "type": ["string", "null"],
-                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted)."
+                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` for bar,\ncolumn, line, and area charts (kept or the type's default when omitted)."
               },
               "kind": {
                 "type": "string",
-                "description": "`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`."
+                "description": "`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`."
               },
               "op": {
                 "type": "string",
                 "enum": ["setChartType"]
+              },
+              "shape": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Graphic frame id.",
+                "minimum": 0
+              },
+              "slide": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Slide id.",
+                "minimum": 0
+              },
+              "style": {
+                "type": ["string", "null"],
+                "description": "Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,\nor `smooth`. Radar: `standard` (default), `marker`, or `filled`.\nSurface: `3d` (default), `wireframe3d`, `contour`, or\n`wireframeContour`."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Changes one series' chart type, as PowerPoint's Combo chart does: the\nseries moves into a bar, column, line, or area plot on the primary or\nsecondary axis (created when the chart has none, removed when left\nempty). Only bar, column, line, and area charts combine.",
+            "required": ["slide", "shape", "series", "kind", "op"],
+            "properties": {
+              "grouping": {
+                "type": ["string", "null"],
+                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` (joins a\nplot of that kind whatever its grouping when omitted)."
+              },
+              "kind": {
+                "type": "string",
+                "description": "`bar`, `column`, `line`, or `area`."
+              },
+              "op": {
+                "type": "string",
+                "enum": ["setSeriesChartType"]
+              },
+              "secondaryAxis": {
+                "type": ["boolean", "null"],
+                "description": "On the secondary axis (kept when omitted)."
+              },
+              "series": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The series' index in the outline's `series`.",
+                "minimum": 0
               },
               "shape": {
                 "type": "integer",
@@ -50976,7 +52699,7 @@
       },
       "EditPipelineRequest": {
         "type": "object",
-        "description": "Changes to a pipeline's name, sharing, fields and options, applied\ntogether.",
+        "description": "Changes to a pipeline's name, sharing, fields, options and saved-view sort, applied\ntogether.",
         "properties": {
           "addFields": {
             "type": "array",
@@ -51032,6 +52755,17 @@
               {
                 "$ref": "#/components/schemas/PipelineSharing",
                 "description": "New team sharing; only the owner may change it."
+              }
+            ]
+          },
+          "viewSort": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PipelineViewSortRequest",
+                "description": "Replace a named view's sort for everyone using it."
               }
             ]
           }
@@ -59710,6 +61444,11 @@
             "format": "date-time",
             "description": "When the initiative was created."
           },
+          "folderId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Backing folder (`\"Project\".id`) storing files and subfolders for this project."
+          },
           "id": {
             "$ref": "#/components/schemas/InitiativeId",
             "description": "Opaque identifier."
@@ -59728,6 +61467,11 @@
           "ownerId": {
             "$ref": "#/components/schemas/MacroUserIdStr",
             "description": "Owner of the initiative."
+          },
+          "parentFolderId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Parent Drive folder (`\"Project\".id`) containing this project, if nested."
           },
           "sharePermission": {
             "$ref": "#/components/schemas/SharePermissionV2",
@@ -60895,6 +62639,10 @@
         "description": "Public body of `mail.received`.",
         "required": ["messageId", "receivedAt", "injectionRisk"],
         "properties": {
+          "expectedFromDomain": {
+            "type": ["string", "null"],
+            "description": "The domain the agent said it expects mail from, when only that let\nthis automated mail wake it; absent otherwise."
+          },
           "injectionRisk": {
             "$ref": "#/components/schemas/InjectionRisk",
             "description": "The provider's prompt-injection verdict."
@@ -61674,6 +63422,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Root identifier for a reply; absent for a root."
+          },
+          "triggered_by": {
+            "type": ["string", "null"],
+            "description": "User whose invocation produced a bot's attachments: the message's\n`triggered_by` when its own bot sender added them."
           }
         }
       },
@@ -62064,6 +63816,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Root identifier for a reply; absent for a root."
+          },
+          "triggered_by": {
+            "type": ["string", "null"],
+            "description": "User whose invocation produced a bot's post; absent for a person's\npost, an autonomous bot's, and facts published before it was added."
           }
         }
       },
@@ -62344,6 +64100,10 @@
           "sender": {
             "$ref": "#/components/schemas/ChannelSender",
             "description": "Author, including bot principals."
+          },
+          "silent": {
+            "type": "boolean",
+            "description": "Posted without notifying anyone (`PostMessageNotificationPolicy::Silent`).\nAn agent's silent post is not news yet: a placeholder or a step on the\nway, whose finished reply arrives later as `completed_reply`."
           },
           "thread_id": {
             "type": ["string", "null"],
@@ -63260,7 +65020,7 @@
               },
               "layout": {
                 "type": "string",
-                "description": "Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic\nPyramid)."
+                "description": "Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`\n(Basic Venn), or `pyramid1` (Basic Pyramid)."
               },
               "style": {
                 "type": ["string", "null"],
@@ -65758,7 +67518,7 @@
       },
       "PasswordPermission": {
         "type": "string",
-        "description": "Grant capability.",
+        "description": "Grant capability; stored and sent as its snake_case name.",
         "enum": ["view", "edit"]
       },
       "PasswordRevealBody": {
@@ -67330,7 +69090,7 @@
           },
           {
             "type": "object",
-            "required": ["fields", "version"],
+            "required": ["fields", "views", "version"],
             "properties": {
               "fields": {
                 "type": "array",
@@ -67343,6 +69103,13 @@
                 "type": "integer",
                 "format": "int64",
                 "description": "Its table's version when read."
+              },
+              "views": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PipelineSavedView"
+                },
+                "description": "Named views and their current sort; All records is browser-local."
               }
             }
           }
@@ -67487,10 +69254,69 @@
         "description": "Which CRM entity each row references. Fixed when a pipeline is created.",
         "enum": ["company", "contact"]
       },
+      "PipelineSavedView": {
+        "type": "object",
+        "description": "A named view the pipeline's editors can sort for everyone using it.",
+        "required": ["id", "name", "sort"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Pass as viewId when changing this view's sort."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "sort": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineSortField"
+            },
+            "description": "Its current sort keys, first key first; empty uses the table's order."
+          }
+        }
+      },
       "PipelineSharing": {
         "type": "string",
         "description": "Initial sharing, or the desired team grant. Individual ownership is preserved.",
         "enum": ["private", "team"]
+      },
+      "PipelineSortField": {
+        "type": "object",
+        "description": "One field in a saved view's sort, first key first.",
+        "required": ["field", "direction"],
+        "properties": {
+          "direction": {
+            "$ref": "#/components/schemas/SortDirection",
+            "description": "Ascending puts earliest/smallest first; descending puts newest/largest first."
+          },
+          "field": {
+            "type": "string",
+            "description": "An existing field name from the pipeline's fields, ignoring case."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PipelineViewSortRequest": {
+        "type": "object",
+        "description": "Replace a saved view's sort; filters and layout stay as they are.",
+        "required": ["sort"],
+        "properties": {
+          "sort": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineSortField"
+            },
+            "description": "The complete sort, first key first. An empty list clears it."
+          },
+          "viewId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "A saved view id from the pipeline's views. Null means All records,\nwhich is browser-local and is refused with instructions to choose a named view."
+          }
+        },
+        "additionalProperties": false
       },
       "PlaceholderKind": {
         "type": "string",
@@ -67772,7 +69598,7 @@
           },
           "notification_policy": {
             "$ref": "#/components/schemas/PostMessageNotificationPolicy",
-            "description": "Who hears about this post. `Silent` still delivers and shows the\nmessage, but sends no notification of any kind, mentions included.\nChannel messages only; other parents accept only `Default`."
+            "description": "Who hears about this post. `Silent` still delivers and shows the\nmessage, but sends no notification of any kind, mentions included.\nA mention in a silent comment on a link-shared document still grants\nthe mentioned person that link access, as any comment's mention does."
           },
           "thread_id": {
             "type": ["string", "null"],
@@ -67783,7 +69609,7 @@
       },
       "PostMessageNotificationPolicy": {
         "type": "string",
-        "description": "Who hears about a posted message. A caller may choose it for its own\nchannel message, since every choice only narrows who is notified.",
+        "description": "Who hears about a posted message. A caller may choose it for its own\nmessage or comment, since every choice only narrows who is notified.",
         "enum": ["Default", "MentionsOnly", "Silent"]
       },
       "PostSoupAstRequest": {
@@ -67951,6 +69777,110 @@
           }
         }
       },
+      "PresentationRenderPng": {
+        "type": "string",
+        "format": "binary",
+        "description": "The bytes of a stored PNG render."
+      },
+      "PresentationRenderRequest": {
+        "type": "object",
+        "description": "Which slides to render.",
+        "properties": {
+          "slides": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/SlideNumber"
+            },
+            "description": "1-based slide numbers to render, at most 8 shown; omit for the first 8."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PresentationRendered": {
+        "type": "object",
+        "description": "Slides rendered as at most two PNGs, kept as the caller's files.",
+        "required": ["slideCount", "images", "omitted"],
+        "properties": {
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PresentationSlideImage"
+            },
+            "description": "The images, in slide order."
+          },
+          "omitted": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Slides asked for but not rendered, over the limit of 8."
+          },
+          "slideCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Slides in the deck.",
+            "minimum": 0
+          }
+        }
+      },
+      "PresentationSaveConflict": {
+        "type": "object",
+        "description": "A save refused because the deck was saved by someone else after the\nexpected version; bring their changes in and save again.",
+        "required": ["latestVersion"],
+        "properties": {
+          "latestVersion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The latest version's id."
+          }
+        }
+      },
+      "PresentationSaved": {
+        "type": "object",
+        "description": "The version a save was stored as.",
+        "required": ["version"],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The new version's id."
+          }
+        }
+      },
+      "PresentationSlideImage": {
+        "type": "object",
+        "description": "A stored PNG of one or more slides.",
+        "required": ["fileId", "slides", "width", "height"],
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "description": "Static file id of the PNG; read it through\n`GET /documents/{document_id}/presentation/renders/{file_id}`."
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Height in pixels.",
+            "minimum": 0
+          },
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "1-based slides it shows, left to right, top to bottom, in a grid of\ntwo columns when there are several."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Width in pixels.",
+            "minimum": 0
+          }
+        }
+      },
       "PresignedUrl": {
         "type": "object",
         "required": ["sha", "presignedUrl"],
@@ -67981,6 +69911,11 @@
           "id": {
             "type": "string",
             "description": "The id of the project"
+          },
+          "initiativeId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The user-facing project (`initiative.id`) backed by this folder, if any."
           },
           "name": {
             "type": "string",
@@ -71943,6 +73878,24 @@
           }
         }
       },
+      "SetContactPhonesRequest": {
+        "type": "object",
+        "description": "Set a contact's phone numbers.",
+        "required": ["phones"],
+        "properties": {
+          "append": {
+            "type": "boolean",
+            "description": "Add CSV-imported numbers without replacing existing values. Defaults to false."
+          },
+          "phones": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Numbers with country codes. An empty list clears numbers only when append is false or omitted."
+          }
+        }
+      },
       "SetDirectAccess": {
         "type": "object",
         "description": "Direct-grant change. A null level removes only that direct grant.",
@@ -72492,6 +74445,12 @@
         "type": "string",
         "description": "Slack member identity (U or W prefix), including USLACKBOT."
       },
+      "SlideNumber": {
+        "type": "integer",
+        "format": "int32",
+        "description": "A 1-based slide number.",
+        "minimum": 1
+      },
       "SlideScale": {
         "type": "string",
         "description": "How slide content follows a new slide size\n([`EditOp::SetSlideSize`](super::EditOp::SetSlideSize)).",
@@ -72645,7 +74604,7 @@
               },
               "layout": {
                 "type": "string",
-                "description": "Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `venn1` (Basic Venn), or\n`pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or\nthe display name also works."
+                "description": "Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),\n`venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or\nthe display name also works."
               }
             }
           },
@@ -73643,6 +75602,10 @@
                 "type": "boolean",
                 "description": "Whether the company is hidden from CRM listings. Soup filters\nthese out by default."
               },
+              "iconUrl": {
+                "type": ["string", "null"],
+                "description": "Logo URL resolved from the primary domain directory entry."
+              },
               "id": {
                 "type": "string",
                 "format": "uuid",
@@ -74479,6 +76442,11 @@
                 "format": "date-time",
                 "description": "Creation timestamp."
               },
+              "folderId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Backing Drive folder id (`\"Project\".id`), when provisioned."
+              },
               "id": {
                 "type": "string",
                 "format": "uuid",
@@ -74491,6 +76459,11 @@
               "ownerId": {
                 "type": "string",
                 "description": "Initiative owner."
+              },
+              "parentFolderId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Immediate parent Drive folder id (`\"Project\".parentId`), when nested."
               },
               "updatedAt": {
                 "type": "string",
@@ -74947,6 +76920,17 @@
             "type": "object",
             "required": ["id", "name", "ownerId", "createdAt", "updatedAt"],
             "properties": {
+              "appearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "Entity-owned icon and color overrides (populated from the linked initiative for backing folders)."
+                  }
+                ]
+              },
               "createdAt": {
                 "type": "string",
                 "format": "date-time",
@@ -74961,6 +76945,11 @@
                 "type": "string",
                 "format": "uuid",
                 "description": "The id of the project"
+              },
+              "initiativeId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Linked initiative (user-facing Project) id when this folder backs a Project."
               },
               "name": {
                 "type": "string",
@@ -80311,6 +82300,11 @@
             "type": ["string", "null"],
             "description": "Replacement name."
           },
+          "parentFolderId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Optional parent folder update. Omitted leaves location unchanged; `Some(None)` moves to\nDrive root; `Some(Some(id))` moves into the target folder. Only the owner may send this."
+          },
           "sharePermission": {
             "oneOf": [
               {
@@ -81594,6 +83588,10 @@
           {
             "$ref": "#/components/schemas/AgentMailTopicEvent",
             "description": "Facts about an agent teammate's own mailbox from the `macro.agent_mail`\ntopic, addressed to that agent."
+          },
+          {
+            "$ref": "#/components/schemas/AgentApprovalTopicEvent",
+            "description": "An agent teammate's requests for approval of one dangerous action,\nand the answers, from the `macro.agent_approvals` topic, addressed\nto the asking agent."
           },
           {
             "$ref": "#/components/schemas/ProjectPublicEvent",

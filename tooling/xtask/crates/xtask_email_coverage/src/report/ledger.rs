@@ -7,24 +7,25 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::str::FromStr;
 
+use lazy_regex::regex;
 use rootcause::prelude::*;
 use serde::Deserialize;
 
 use super::seen::{Hit, scalar};
-use crate::Kind;
+use crate::{ENTRYPOINTS_PATH, Kind, Row};
 
 /// The functions of email, shared with the web app's suite.
 pub(crate) const FUNCTIONS_PATH: &str = "apps/web/tests/email-e2e/ledger/functions.tsv";
 /// Backend IMAP capabilities, separate from the browser's paired-provider index.
-pub(crate) const IMAP_FUNCTIONS_PATH: &str = "crates/email_e2e/coverage/imap-functions.tsv";
+pub(crate) const IMAP_FUNCTIONS_PATH: &str = "crates/testing/email_e2e/coverage/imap-functions.tsv";
 /// How the backend carries each function out.
-pub(crate) const MAP_PATH: &str = "crates/email_e2e/coverage/functions.toml";
+pub(crate) const MAP_PATH: &str = "crates/testing/email_e2e/coverage/functions.toml";
 /// The scenarios that check a function's result.
-pub(crate) const CHECKS_PATH: &str = "crates/email_e2e/coverage/checks.tsv";
+pub(crate) const CHECKS_PATH: &str = "crates/testing/email_e2e/coverage/checks.tsv";
 /// The breaks in product code that made a scenario fail.
-pub(crate) const PROOFS_PATH: &str = "crates/email_e2e/coverage/proofs.tsv";
+pub(crate) const PROOFS_PATH: &str = "crates/testing/email_e2e/coverage/proofs.tsv";
 /// What is left uncovered on purpose, and what is counted elsewhere.
-pub(crate) const WAIVERS_PATH: &str = "crates/email_e2e/coverage/waivers.toml";
+pub(crate) const WAIVERS_PATH: &str = "crates/testing/email_e2e/coverage/waivers.toml";
 
 const FUNCTIONS_HEADER: &str = "id\tarea\tfunction\tgmail\toutlook\tui\tresult_checked_at";
 const CHECKS_HEADER: &str = "function\tscenario";
@@ -500,4 +501,35 @@ pub(crate) fn proofs(text: &str) -> Result<Vec<Proof>, Report> {
             })
         })
         .collect()
+}
+
+/// Verifies the files named by the checked-in entry points and proof descriptions.
+pub fn check_source_paths(root: &Path, entrypoints: &[Row]) -> Result<(), Report> {
+    for row in entrypoints {
+        let source = row.source_file();
+        if !root.join(source).is_file() {
+            bail!(
+                "{ENTRYPOINTS_PATH}: `{} {}` names missing source file `{source}`",
+                row.kind,
+                row.key
+            );
+        }
+    }
+
+    // The break column is prose. A single proof can cite more than one file.
+    let sources = regex!(r"(?:^|[^\w./:-])((?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]+)\b");
+    for proof in proofs(&read(root, PROOFS_PATH)?)? {
+        for captures in sources.captures_iter(&proof.broke) {
+            let source = &captures[1];
+            if !root.join(source).is_file() {
+                bail!(
+                    "{PROOFS_PATH}: {} {} `{}` names missing source file `{source}`",
+                    proof.function,
+                    proof.provider,
+                    proof.scenario
+                );
+            }
+        }
+    }
+    Ok(())
 }

@@ -1,0 +1,9 @@
+# crates/types/models
+
+Wire models shared by the backend and the web client: `shared_types` and the
+per-area `<area>_types` crates, entity kinds and basics, owners, users,
+permissions, attribution and trigger context.
+
+Crates: [`agent_attribution`](agent_attribution/AGENTS.md), [`agent_wake`](agent_wake/AGENTS.md), [`ai_tool_annotations`](ai_tool_annotations/AGENTS.md), [`bulk_upload_types`](bulk_upload_types/AGENTS.md), [`channel_sender`](channel_sender/AGENTS.md), [`channel_types`](channel_types/AGENTS.md), [`chat_message`](chat_message/AGENTS.md), [`computer_types`](computer_types/), [`connection_gateway_models`](connection_gateway_models/AGENTS.md), [`databases_types`](databases_types/AGENTS.md), [`dcs_types`](dcs_types/AGENTS.md), [`document_permission_types`](document_permission_types/AGENTS.md), [`document_sub_type`](document_sub_type/AGENTS.md), [`email_types`](email_types/AGENTS.md), [`entity_access_management_types`](entity_access_management_types/AGENTS.md), [`entity_basic_types`](entity_basic_types/AGENTS.md), [`entity_kind`](entity_kind/AGENTS.md), [`forms_types`](forms_types/), [`macro_sync_service_jwt`](macro_sync_service_jwt/AGENTS.md), [`message_parent`](message_parent/AGENTS.md), [`model_file_type`](model_file_type/AGENTS.md), [`model_owner`](model_owner/AGENTS.md), [`model_user`](model_user/AGENTS.md), [`notification_state`](notification_state/AGENTS.md), [`opensearch_types`](opensearch_types/AGENTS.md), [`permissions_types`](permissions_types/AGENTS.md), [`properties_types`](properties_types/), [`sfs_types`](sfs_types/AGENTS.md), [`shared_types`](shared_types/), [`soup_property`](soup_property/AGENTS.md), [`stripe_provider`](stripe_provider/AGENTS.md), [`team_types`](team_types/AGENTS.md), [`trigger_context`](trigger_context/AGENTS.md), [`user_quota`](user_quota/AGENTS.md).
+
+Group notes and the full crate table: [`../README.md`](../README.md).

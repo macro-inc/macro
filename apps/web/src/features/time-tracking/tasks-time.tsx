@@ -1,5 +1,7 @@
 import type { EntityDetailNavigationOptions } from '@app/components/entity-detail/entity-detail-target';
+import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type JSX, Show, Suspense } from 'solid-js';
 import { ENTRY_PERSON } from './entry-person';
 import {
@@ -47,7 +49,9 @@ export function TasksTime(props: {
     ),
   };
   return (
-    <Suspense>
+    <Suspense
+      fallback={<Skeleton.List label={t('common.loading')} variant="entity" />}
+    >
       <TimeTrackingProvider>
         <Show
           when={isTouchDevice()}

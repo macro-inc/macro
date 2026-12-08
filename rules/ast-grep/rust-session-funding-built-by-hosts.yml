@@ -10,9 +10,10 @@ note: |-
   runtime start from `SessionFunding::unconfigured()`, which funds nothing,
   until the host passes the one it built. Tests are exempt.
 ignores:
-  - crates/agent_api_keys/src/domain/funding.rs
+  - crates/ai/teammates/agent_api_keys/core/src/funding.rs
   - services/agent_harness_service/src/lib.rs
-  - crates/agent_inmem/src/testing.rs
+  - crates/ai/sessions/agent_inmem/core/src/testing.rs
+  - crates/ai/sessions/agent_harness/core/src/testing/bench.rs
   - '**/test.rs'
   - '**/tests.rs'
   - '**/test/**'

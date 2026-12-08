@@ -2,10 +2,13 @@
 
 use std::borrow::Cow;
 
-use ::email::domain::events::{EmailEventOrigin, EmailMacroEvent, EmailTopicEvent};
-use macro_event_broker::MacroEvent as _;
+use macro_event_broker_core::MacroEvent as _;
 use rootcause::Report;
 use uuid::Uuid;
+use {
+    ::email_core::events::EmailEventOrigin, ::email_core::events::EmailMacroEvent,
+    ::email_core::events::EmailTopicEvent,
+};
 
 use super::{
     Attempted, Attempts, Handled,

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT count(*) FILTER (WHERE computer.image = $2) AS \"converged!\",\n                   count(*) FILTER (WHERE computer.image <> $2) AS \"drifted!\"\n            FROM hosted_runtime computer\n            JOIN hosted_runtime_host host ON host.id = computer.host_id\n            WHERE host.endpoint IS NOT NULL\n              AND computer.image IS NOT NULL\n              AND (computer.state->'phase'->>'phase') <> 'destroying'\n              AND (computer.agent_user_id IS NOT NULL) = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "converged!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "drifted!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "68ed51e1f6fd4bccb9da4c73eed9d11a07e3af2b96e0fbb534e076299b3904bb"
+}

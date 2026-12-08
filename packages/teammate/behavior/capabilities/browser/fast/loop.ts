@@ -10,6 +10,7 @@
 import type { Trace } from '../../../agent/trace.ts';
 import { maskSecrets } from '../../../redaction/index.ts';
 import { type Step, type Stepped, staleMark, untrusted } from '../browse.ts';
+import { isDangerous } from '../danger.ts';
 import {
   type Control,
   describe,
@@ -87,7 +88,9 @@ export type Reason =
   | 'step_limit'
   | 'unanswered'
   | 'dialog'
-  | 'failing';
+  | 'failing'
+  /** A step was refused as dangerous: ask people (`confirmWithPeople`), then do it with the approval. */
+  | 'dangerous';
 
 /** One step the loop took, for Claude and the bake-off. */
 export type Taken = {
@@ -564,6 +567,10 @@ export const runSubgoal = (
               };
             return { observed: after };
           } catch (error) {
+            if (isDangerous(error)) {
+              span.set('browser.fast.outcome', 'dangerous');
+              return { end: 'dangerous', detail: firstLine(error) };
+            }
             const stale = isStale(error);
             span.set('browser.fast.outcome', stale ? 'stale' : 'failed');
             if (!stale) failures++;

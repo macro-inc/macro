@@ -1,0 +1,20 @@
+id: tsx-no-loading-text
+snapshots:
+  "<Show when={ready()} fallback={<div>Opening presentation...</div>}>{x}</Show>\n":
+    labels:
+    - source: Opening presentation...
+      style: primary
+      start: 36
+      end: 59
+  "<p class=\"text-ink-muted\">Loading…</p>\n":
+    labels:
+    - source: Loading…
+      style: primary
+      start: 26
+      end: 36
+  "const fallback = 'Fetching events…';\n":
+    labels:
+    - source: Fetching events…
+      style: primary
+      start: 18
+      end: 36

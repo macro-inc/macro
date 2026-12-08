@@ -15,9 +15,9 @@ FusionAuth `user.create` webhook, not the precheck routes. Docs:
 ## Gotchas
 
 - Email sign-in, `/user/agent_setup`, `/link/gmail`, `/link/github` and
-  `/jwt/macro_api_token` refuse an agent's program (403). Keep new credential
-  routes behind the same refusals; minting, linking, merge and delete use
-  `AccountHolderOrInternal`. Otherwise never gate on `isAgent`.
+  `/jwt/macro_api_token` refuse programs (403), as new credential routes must;
+  minting, linking, merge, delete use `AccountHolderOrInternal`. Never gate on
+  `isAgent`; `/internal/artifact_credential` signs only artifact scopes.
 - `POST /login/passwordless` creates the account before any code is used: grant
   nothing (domain team, referral) until the first redeem
   (`src/service/user/email_code_signup.rs`).
@@ -26,6 +26,8 @@ FusionAuth `user.create` webhook, not the precheck routes. Docs:
   refused grants stay 403 (`/internal/google_access_token`) and 401
   (`/internal/microsoft_access_token`). A refused Microsoft refresh is
   recorded, never revoked. FusionAuth `UserDoesNotExist` means "not linked".
+- Microsoft refresh tokens keep their pre-`macro_kms` KMS context and associated
+  data (`microsoft_token_cipher.rs`, pinned by its `test.rs`); never change either.
 - Never rotate a Stripe checkout idempotency key after an ambiguous failure: it
   can double-bill. `POST /webhooks/user/stripe` only verifies and stores;
   consumers are pure (`src/domain/stripe_consumers.rs`).

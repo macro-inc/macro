@@ -4,7 +4,7 @@ import { unsupportedPeopleTransport } from '@graphql-cache/people/test-support';
 import { INITIAL_CACHE_REVISION } from '@graphql-cache/protocol';
 import type { fetchContactDirectoryByIds } from '@service-storage/graphql-contacts';
 import { expect, it, vi } from 'vitest';
-import fixtures from '../../../../../../crates/contacts/src/domain/models/contact/identity-fixtures.json';
+import fixtures from '../../../../../../crates/comms/contacts/core/src/models/contact/identity-fixtures.json';
 import { contactRecordKey } from './contact-key';
 import { reconcileContactPage } from './reconcile';
 

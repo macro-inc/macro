@@ -1,10 +1,13 @@
 use crate::api::context::ApiContext;
 use crate::api::context::{AuthorizationService, EntityAccessService};
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use models_permissions::share_permission::access_level::ViewAccessLevel;
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
+use permissions_types::share_permission::access_level::ViewAccessLevel;
 use rayon::prelude::*;
 use std::str::FromStr;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use crate::model::request::documents::location::LocationQueryParams;
 use crate::service::cloudfront::{get_cloudfront_signed_options, get_presigned_url};
@@ -15,14 +18,14 @@ use axum::{
     http::{Response, StatusCode},
     response::IntoResponse,
 };
-use model::{
-    document::{DocumentBasic, FileType, FileTypeExt, response::LocationResponseData},
-    response::{GenericErrorResponse, GenericResponse, PresignedUrl},
-};
 use model_owner::Owner;
 use s3_key::{
     build_cloud_storage_bucket_document_key, build_docx_to_pdf_converted_document_key,
     document_key_url_path,
+};
+use shared_types::{
+    document::{DocumentBasic, FileType, FileTypeExt, response::LocationResponseData},
+    response::{GenericErrorResponse, GenericResponse, PresignedUrl},
 };
 
 #[derive(serde::Deserialize)]

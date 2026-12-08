@@ -1,6 +1,6 @@
 //! Personal plan-change policy. Downgrades preserve already paid access until renewal.
 use macro_user_id::user_id::MacroUserIdStr;
-use teams::domain::model::SeatPlan;
+use teams_core::model::SeatPlan;
 
 /// Active personal subscription facts, with provider identity kept opaque.
 pub struct PersonalSubscription {

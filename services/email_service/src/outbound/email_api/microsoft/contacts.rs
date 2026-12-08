@@ -1,5 +1,5 @@
 use super::*;
-use email::domain::mailbox::contacts::AddressBookGateway;
+use email_core::mailbox::contacts::AddressBookGateway;
 
 impl<R, T, L> AddressBookGateway for ProviderMailboxGateway<R, T, L>
 where

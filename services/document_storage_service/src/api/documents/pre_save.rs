@@ -15,18 +15,21 @@ use axum::{
 };
 
 use crate::api::context::{AuthorizationService, EntityAccessService};
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
 #[allow(unused_imports)]
 use futures::stream::StreamExt;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::GenericErrorResponse;
+use shared_types::response::GenericErrorResponse;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
-use model::{
+use shared_types::{
     document::{ContentType, DocumentBasic, FileType},
     response::{GenericResponse, PresignedUrl},
 };
 
-use models_permissions::share_permission::access_level::EditAccessLevel;
+use permissions_types::share_permission::access_level::EditAccessLevel;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -47,6 +50,7 @@ pub struct Params {
             (status = 200, body=PreSaveDocumentResponse),
             (status = 401, body=GenericErrorResponse),
             (status = 404, body=GenericErrorResponse),
+            (status = 409, description = "New parts for a Word document edited in Macro: change it through the Word document tools.", body=GenericErrorResponse),
             (status = 500, body=GenericErrorResponse),
         ),
     )]
@@ -86,6 +90,12 @@ pub async fn presave_document_handler(
             .message("cannot perform pre save on pdf")
             .is_error(true)
             .send(StatusCode::BAD_REQUEST);
+    }
+
+    if let Some(refused) =
+        super::save_document::refuse_new_parts(&state, &document_id, &document_context).await
+    {
+        return refused;
     }
 
     tracing::trace!("finding non existing shas");

@@ -6,11 +6,12 @@ import type {
   RequestFailure,
 } from '../context/agent-requests-context';
 import {
-  type AgentRequestEvent,
+  type CredentialRequestEvent,
   type RequestCardState,
   requestCardState,
   untilExpiry,
 } from '../core/request';
+import { answeredByText, waitingForText } from './names';
 
 /** How an answer went, for the picker or form that sent it. */
 export type AnswerOutcome = 'shared' | 'sent_for_review' | RequestFailure;
@@ -31,7 +32,7 @@ export function createRequestCard(
     | 'displayName'
     | 'now'
   >,
-  request: Accessor<AgentRequestEvent>
+  request: Accessor<CredentialRequestEvent>
 ) {
   const live = context.createRequestState(() => request().requestId);
   const [now, setNow] = createSignal(context.now());
@@ -94,17 +95,13 @@ export function createRequestCard(
   });
   const answeredByName = () => {
     const current = state();
-    const by =
-      current.t === 'answered' || current.t === 'declined' ? current.by : null;
-    return by ? context.displayName(by) : t('agentRequests.someone');
+    return answeredByText(
+      current.t === 'answered' || current.t === 'declined' ? current.by : null,
+      context.displayName
+    );
   };
-  const waitingFor = () => {
-    const [first, ...others] = request().addressedTo;
-    if (!first) return t('agentRequests.waitingForOwner');
-    const name = context.displayName(first);
-    if (others.length === 0) return t('agentRequests.waitingFor', { name });
-    return t('agentRequests.waitingForMany', { name, count: others.length });
-  };
+  const waitingFor = () =>
+    waitingForText(request().addressedTo, context.displayName);
 
   return {
     state,

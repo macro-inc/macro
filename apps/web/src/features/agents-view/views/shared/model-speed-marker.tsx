@@ -26,7 +26,7 @@ export function ModelSpeedMarker(props: { model: string }) {
     return speed?.options.some((option) => option.value === 'ultrafast');
   };
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <Show when={ultrafast()}>
         <span
           aria-hidden="true"

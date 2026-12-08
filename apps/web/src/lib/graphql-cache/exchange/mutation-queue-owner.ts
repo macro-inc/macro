@@ -39,6 +39,7 @@ export type OwnerLocks = {
     name: string,
     callback: (lock: Lock | null) => unknown
   ): Promise<unknown>;
+  query?: () => Promise<LockManagerSnapshot>;
 };
 
 export type MutationQueueOwner = {
@@ -55,6 +56,8 @@ export type MutationQueueOwner = {
    * cannot be known: this page's own owners, and owners that held no lock.
    */
   departed: (owner: string) => Promise<void> | undefined;
+  /** Checks a foreign live owner without waiting for its page to leave. */
+  hasDeparted?: (owner: string) => Promise<boolean>;
   /** Lets the live owner go for good, as its page does when it closes. */
   dispose: () => void;
 };
@@ -89,6 +92,8 @@ export function createMutationQueueOwner(
   let letGo: (() => void) | undefined;
   const departures = new Map<string, Promise<void>>();
   const listening = new AbortController();
+  const foreignLiveOwner = (owner: string) =>
+    owner.startsWith(names.live) && !owner.startsWith(ownLivePrefix);
 
   function hold(lockManager: OwnerLocks): void {
     const name = `${ownLivePrefix}${incarnation}`;
@@ -146,18 +151,21 @@ export function createMutationQueueOwner(
     holds: (claimedAs) =>
       !claimedAs.startsWith(names.live) || claimedAs === live,
     departed(owner) {
-      if (
-        !locks ||
-        !owner.startsWith(names.live) ||
-        owner.startsWith(ownLivePrefix)
-      )
-        return undefined;
+      if (!locks || !foreignLiveOwner(owner)) return undefined;
       let departure = departures.get(owner);
       if (!departure) {
         departure = watch(locks, owner);
         departures.set(owner, departure);
       }
       return departure;
+    },
+    async hasDeparted(owner) {
+      if (!locks?.query || !foreignLiveOwner(owner)) return false;
+      const { held } = await locks.query();
+      return (
+        held !== undefined &&
+        !held.some((lock) => lock.name === ownerLockName(owner))
+      );
     },
     dispose() {
       listening.abort();

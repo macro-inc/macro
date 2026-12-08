@@ -108,15 +108,26 @@ export const openPage = (
 export const snapshot = (needs: Needs): Promise<Stepped> =>
   needs.browser.step({ kind: 'snapshot' });
 
-/** Clicks an element: `{ ref }` from the latest snapshot, or `{ role, name }`, `{ text }`, `{ label }`, `{ placeholder }`, `{ selector }`. */
+/** An approval people gave for a dangerous action (`confirmWithPeople`'s `requestId`), used up by the step that takes it. */
+type Approved = { readonly approval?: string };
+
+const approved = (approval: string | undefined) =>
+  approval === undefined ? {} : { approval };
+
+/** Clicks an element: `{ ref }` from the latest snapshot, or `{ role, name }`, `{ text }`, `{ label }`, `{ placeholder }`, `{ selector }`. A dangerous one needs `approval`. */
 export const click = (
   needs: Needs,
-  { double, ...target }: Target & { readonly double?: boolean }
+  {
+    double,
+    approval,
+    ...target
+  }: Target & { readonly double?: boolean } & Approved
 ): Promise<Stepped> =>
   needs.browser.step({
     kind: 'click',
     target,
     ...(double === undefined ? {} : { double }),
+    ...approved(approval),
   });
 
 /** Replaces what is in a field with `value`. Never a password or a code: paste those (pasteInto). */
@@ -161,12 +172,21 @@ export const select = (
   { values, ...target }: Target & { readonly values: readonly string[] }
 ): Promise<Stepped> => needs.browser.step({ kind: 'select', target, values });
 
-/** Checks (or with `checked: false` unchecks) a checkbox, radio or switch. */
+/** Checks (or with `checked: false` unchecks) a checkbox, radio or switch. Accepting terms needs `approval`. */
 export const check = (
   needs: Needs,
-  { checked, ...target }: Target & { readonly checked?: boolean }
+  {
+    checked,
+    approval,
+    ...target
+  }: Target & { readonly checked?: boolean } & Approved
 ): Promise<Stepped> =>
-  needs.browser.step({ kind: 'check', target, checked: checked ?? true });
+  needs.browser.step({
+    kind: 'check',
+    target,
+    checked: checked ?? true,
+    ...approved(approval),
+  });
 
 export const hover = (needs: Needs, target: Target): Promise<Stepped> =>
   needs.browser.step({ kind: 'hover', target });
@@ -174,12 +194,17 @@ export const hover = (needs: Needs, target: Target): Promise<Stepped> =>
 /** Presses a key or chord (`Enter`, `Tab`, `ArrowDown`, `Control+A`) where the focus is, or `on` an element. */
 export const press = (
   needs: Needs,
-  { key, on }: { readonly key: string; readonly on?: Target }
+  {
+    key,
+    on,
+    approval,
+  }: { readonly key: string; readonly on?: Target } & Approved
 ): Promise<Stepped> =>
   needs.browser.step({
     kind: 'press',
     key,
     ...(on === undefined ? {} : { target: on }),
+    ...approved(approval),
   });
 
 /** Uploads files: the target is the file input, or the button that opens the file chooser. */
@@ -299,7 +324,10 @@ const shotOf = (
  */
 export const withPage = (
   needs: Needs,
-  { run }: { readonly run: (page: Page) => Promise<unknown> }
+  {
+    run,
+    approval,
+  }: { readonly run: (page: Page) => Promise<unknown> } & Approved
 ): Promise<string> =>
   onPage(
     {
@@ -316,6 +344,7 @@ export const withPage = (
       },
       trace: needs.trace,
       hold: needs.browser.busy.hold,
+      ...approved(approval),
     },
     run
   );

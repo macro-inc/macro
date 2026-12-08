@@ -1,0 +1,159 @@
+[package]
+name = "backend_integration_tests"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["ai_tools"]
+ai_tools = ["crm_inbound/ai_tools"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+
+[dev-dependencies]
+activity_core = { workspace = true, features = ["reads"] }
+activity_outbound = { workspace = true }
+agent-client-protocol = { workspace = true }
+cursor_api_key = { workspace = true }
+cursor_cloud_agents_core = { workspace = true, features = ["postgres"], default-features = true }
+cursor_cloud_agents_inbound = { workspace = true, features = ["postgres"] }
+filter_ast = { workspace = true }
+item_filters = { workspace = true }
+access_requests_core = { workspace = true }
+access_requests_outbound = { workspace = true }
+agent_attribution = { workspace = true }
+agent_code_mode_core = { workspace = true }
+calendar_events_inbound = { workspace = true, features = ["ai_tools"] }
+email_inbound = { workspace = true, features = ["ai_tools"] }
+schemars = { workspace = true }
+agent_fold_core = { workspace = true, features = ["test-utils"] }
+agent_harness_core = { workspace = true, features = ["test-utils"] }
+agent_harness_outbound = { workspace = true, features = ["test-utils"] }
+agent_runtime_protocol_core = { workspace = true, default-features = true, features = ["transport"] }
+agent_session_core = { workspace = true, default-features = true, features = ["admission", "schema", "test-utils"] }
+agent_session_outbound = { workspace = true, default-features = true, features = ["schema", "test-utils"] }
+ai_billing_core = { workspace = true }
+ai_toolset = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+axum = { workspace = true }
+bot_id = { workspace = true, features = ["schema", "test-utils"] }
+bots_core = { workspace = true, features = ["test-utils"] }
+bots_inbound = { workspace = true }
+bots_outbound = { workspace = true }
+channels_core = { workspace = true }
+channels_outbound = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+code_execution_core = { workspace = true }
+code_execution_outbound = { workspace = true }
+cognition_core = { workspace = true }
+crm_core = { workspace = true }
+crm_inbound = { workspace = true, features = ["call_link"] }
+crm_outbound = { workspace = true, features = ["call_link", "lookup", "search", "test-utils"] }
+databases_core = { workspace = true }
+databases_outbound = { workspace = true, features = ["gateway", "postgres"] }
+databases_types = { workspace = true }
+email_outbound = { workspace = true }
+entity_access_core = { workspace = true, default-features = true }
+entity_access_db_utils = { workspace = true }
+entity_access_outbound = { workspace = true }
+entity_registry_core = { workspace = true }
+entity_registry_db_utils = { workspace = true }
+external_chat_core = { workspace = true, features = ["schema"] }
+external_chat_inbound = { workspace = true }
+external_chat_outbound = { workspace = true }
+harness_id = { workspace = true, features = ["test-utils"] }
+harnesses_core = { workspace = true, features = ["test-utils"] }
+jev_classifier_core = { workspace = true }
+jev_classifier_outbound = { workspace = true }
+github_outbound = { workspace = true, features = ["installation_claims"] }
+macro_authorization_core = { workspace = true }
+macro_authorization_inbound = { workspace = true }
+macro_db_migrator = { workspace = true }
+macro_event_broker_core = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+messages_core = { workspace = true, features = ["broker", "schema", "test-utils"] }
+model_owner = { workspace = true }
+model_user = { workspace = true }
+permissions_types = { workspace = true }
+properties_core = { workspace = true }
+properties_outbound = { workspace = true }
+properties_types = { workspace = true }
+rootcause = { workspace = true, features = ["compat-anyhow1"] }
+scheduled_action_core = { workspace = true, features = ["test-utils"] }
+scheduled_action_inbound = { workspace = true }
+scheduled_action_outbound = { workspace = true }
+serde_json = { workspace = true }
+shared_types = { workspace = true, default-features = true }
+sqlx = { workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"] }
+system_properties_core = { workspace = true }
+system_skills = { workspace = true }
+task_date_firings_core = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "process", "rt-multi-thread", "signal", "sync", "test-util", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tower = { workspace = true, features = ["util"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter", "json"] }
+uuid = { workspace = true }
+whatsapp_linked_core = { workspace = true, features = ["schema"] }
+whatsapp_linked_inbound = { workspace = true }
+whatsapp_linked_outbound = { workspace = true }
+
+[[test]]
+name = "documented_examples"
+path = "tests/agent_code_mode/documented_examples.rs"
+
+[[test]]
+name = "review_draft_schemas"
+path = "tests/agent_code_mode/review_draft_schemas.rs"
+
+[[test]]
+name = "entity_route_evaluation"
+path = "tests/agent_code_mode/entity_route_evaluation.rs"
+
+[[test]]
+name = "conversation_journal"
+path = "tests/agent_harness/conversation_journal/main.rs"
+
+[[test]]
+name = "bots_axum_router"
+path = "tests/bots/axum_router.rs"
+
+[[test]]
+name = "event_routines"
+path = "tests/scheduled_action/event_routines.rs"
+
+[[test]]
+name = "pipeline_workflows"
+path = "tests/crm/pipeline_workflows.rs"
+
+[[test]]
+name = "company_deal_copy"
+path = "tests/crm/company_deal_copy.rs"
+
+[[test]]
+name = "pipelines"
+path = "tests/crm/pipelines.rs"
+
+[[test]]
+name = "sales_backfill"
+path = "tests/crm/sales_backfill.rs"
+
+[[test]]
+name = "access_request_workflow"
+path = "tests/access_requests/workflow.rs"
+
+[[test]]
+name = "whatsapp_http"
+path = "tests/whatsapp_linked/http.rs"
+
+[[test]]
+name = "cursor_manager"
+path = "tests/agent_harness/cursor_manager.rs"
+
+[[test]]
+name = "crm_http"
+path = "tests/crm/http/main.rs"

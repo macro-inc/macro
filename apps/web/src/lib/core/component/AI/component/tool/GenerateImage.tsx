@@ -1,5 +1,5 @@
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { constrainImageDimensions } from '@macro-inc/lexical-core/utils/media';
+import { Spinner } from '@ui/components/Spinner';
 import { createSignal, Show } from 'solid-js';
 import { createToolRenderer, useToolError } from './ToolRenderer';
 
@@ -75,7 +75,7 @@ export const generateImageHandler = createToolRenderer({
                   : 'Image generation failed'
               }
             >
-              <LoadingSpinner class="size-4 animate-spin" />
+              <Spinner size="sm" decorative />
               <span>Generating image</span>
             </Show>
           </div>

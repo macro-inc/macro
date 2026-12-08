@@ -53,6 +53,7 @@ const slide = (
   id: 256,
   index: 0,
   layout: 'Blank',
+  background: { kind: 'none', own: false },
   hidden: false,
   shapes,
   animations,

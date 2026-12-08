@@ -18,6 +18,7 @@ import type { DatabaseEntity } from '@entity';
 import type { DatabaseDetail } from '@service-storage/generated/schemas/databaseDetail';
 import type { TableDetail } from '@service-storage/generated/schemas/tableDetail';
 import { getEntityGraphqlClient } from '@service-storage/graphql-soup';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { ResultAsync } from 'neverthrow';
 import { createSignal, type JSX, Suspense } from 'solid-js';
 import {
@@ -64,7 +65,15 @@ export function createDatabaseHeader(props: DatabaseHeaderProps) {
       userPermissions: permissions(),
       // Form editors hold Edit here through their form: say so, and where.
       audience: () => (
-        <Suspense>
+        <Suspense
+          fallback={
+            <Skeleton.Row
+              label="Loading form editors"
+              variant="entity"
+              leading="avatar"
+            />
+          }
+        >
           <DatabaseFormEditors databaseId={databaseId} />
         </Suspense>
       ),

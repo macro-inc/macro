@@ -223,6 +223,47 @@ fn changes_cargo_graph(path: &Path) -> bool {
     )
 }
 
+/// The directories of a hexagonal family's layer crates.
+const LAYER_DIRS: &[&str] = &["core", "inbound", "outbound", "cli"];
+
+/// Changed paths with every file under a hexagonal family root
+/// (`crates/<group>/<name>/catalog/providers.toml`, outside the family's
+/// `core`/`inbound`/`outbound`/`cli` crates) replaced by one path inside each
+/// of the family's layer crates, so determinator's directory matching selects
+/// them: layer crates embed such files (the IMAP provider catalog, the
+/// code-mode skill, fixtures), and no package owns the family root itself.
+fn with_family_roots_expanded(graph: &PackageGraph, changed_files: &[PathBuf]) -> Vec<PathBuf> {
+    let root = graph.workspace().root();
+    let layer_dirs: BTreeSet<PathBuf> = graph
+        .workspace()
+        .iter()
+        .filter_map(|package| {
+            let dir = package.manifest_path().parent()?.strip_prefix(root).ok()?;
+            LAYER_DIRS
+                .contains(&dir.file_name()?)
+                .then(|| PathBuf::from(dir.as_str()))
+        })
+        .collect();
+    let mut expanded = Vec::with_capacity(changed_files.len());
+    for changed_file in changed_files {
+        expanded.push(changed_file.clone());
+        let in_layer = layer_dirs.iter().any(|dir| changed_file.starts_with(dir));
+        if in_layer {
+            continue;
+        }
+        let family = changed_file
+            .ancestors()
+            .skip(1)
+            .find(|ancestor| layer_dirs.iter().any(|dir| dir.parent() == Some(*ancestor)));
+        if let Some(family) = family {
+            for dir in layer_dirs.iter().filter(|dir| dir.parent() == Some(family)) {
+                expanded.push(dir.join(".family-root"));
+            }
+        }
+    }
+    expanded
+}
+
 /// Selection for a change that leaves the package graph untouched: packages
 /// owning a changed path (or named by a determinator path rule) plus every
 /// workspace package whose own build compiles one of them. That is the set
@@ -241,7 +282,7 @@ fn select_by_paths(
         .context("applying nextest determinator rules")?;
 
     let mut changed = BTreeSet::new();
-    for changed_file in changed_files {
+    for changed_file in &with_family_roots_expanded(graph, changed_files) {
         let changed_file = changed_file
             .to_str()
             .context("changed file path is not valid UTF-8")?;
@@ -329,7 +370,8 @@ fn compute_packages(
         .set_rules(rules)
         .context("applying nextest determinator rules")?;
 
-    for changed_file in changed_files {
+    let changed_files = with_family_roots_expanded(new_graph, changed_files);
+    for changed_file in &changed_files {
         let changed_file = changed_file
             .to_str()
             .context("changed file path is not valid UTF-8")?;

@@ -1,19 +1,22 @@
 //! Compose persistent reviews with existing tool actions and the session queue.
-use agent_code_mode::domain::{CodeModeError, reviews::*};
-use agent_runtime_protocol::domain::review::ReviewUpdatedNotification;
-use agent_session::domain::{
-    model::AgentSessionId,
-    ports::{AgentSessionNotificationRecipient, AgentSessionRepo},
-    service::AgentSessionService,
-};
+use agent_runtime_protocol_core::review::ReviewUpdatedNotification;
 use ai_toolset::RequestContext;
 use async_trait::async_trait;
-use import::domain::models::{NotionImportReport, NotionWriteChoices, RunStatus};
-use import::domain::ports::UnreviewableRun;
-use import::domain::service::WorkspaceImporter;
+use import_core::ports::UnreviewableRun;
+use import_core::service::WorkspaceImporter;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Serialize, de::DeserializeOwned};
 use std::sync::Arc;
+use {agent_code_mode_core::CodeModeError, agent_code_mode_core::reviews::*};
+use {
+    agent_session_core::model::AgentSessionId,
+    agent_session_core::ports::AgentSessionNotificationRecipient,
+    agent_session_core::ports::AgentSessionRepo, agent_session_core::service::AgentSessionService,
+};
+use {
+    import_core::models::NotionImportReport, import_core::models::NotionWriteChoices,
+    import_core::models::RunStatus,
+};
 
 #[cfg(test)]
 mod test;
@@ -28,7 +31,7 @@ fn plan_approvable(report: &NotionImportReport, review: uuid::Uuid) -> bool {
 /// The source of an import review's one draft, fixed at presentation.
 fn import_source(
     record: &ReviewRecord,
-) -> Result<import::domain::models::ImportSource, CodeModeError> {
+) -> Result<import_core::models::ImportSource, CodeModeError> {
     match &record.items {
         ReviewItems::Import(items) => {
             let [item] = &**items;
@@ -45,11 +48,11 @@ fn import_source(
 /// tells the user instead of presenting an empty plan.
 fn attach_error(
     review: uuid::Uuid,
-    source: import::domain::models::ImportSource,
-    error: import::domain::ports::ImportError,
+    source: import_core::models::ImportSource,
+    error: import_core::ports::ImportError,
 ) -> CodeModeError {
     match error {
-        import::domain::ports::ImportError::RunNotReviewable(refusal) => {
+        import_core::ports::ImportError::RunNotReviewable(refusal) => {
             tracing::info!(refusal = ?refusal, %review, "saved import review refused");
             CodeModeError::Unpresentable(format!(
                 "Review {review} was not presented: {}. Tell the user why instead of presenting it again.",
@@ -67,10 +70,7 @@ fn attach_error(
 
 /// The agent hears why an import review cannot be shown, and tells the user.
 /// Nothing was saved, so the message names no review.
-fn refused(
-    source: import::domain::models::ImportSource,
-    refusal: &UnreviewableRun,
-) -> CodeModeError {
+fn refused(source: import_core::models::ImportSource, refusal: &UnreviewableRun) -> CodeModeError {
     tracing::info!(refusal = ?refusal, "import review refused before it was saved");
     CodeModeError::Invalid(format!(
         "The import review was not created: {}. Tell the user why instead of presenting it again.",
@@ -82,19 +82,16 @@ fn refused(
 /// or a failure that left the plan as it was is not approvable (the item
 /// goes back to pending); anything later may have started the write.
 fn start_error(
-    source: import::domain::models::ImportSource,
-    error: import::domain::ports::ImportError,
+    source: import_core::models::ImportSource,
+    error: import_core::ports::ImportError,
 ) -> CodeModeError {
     match error {
-        import::domain::ports::ImportError::RunNotReviewable(refusal) => {
-            CodeModeError::NotApprovable(format!(
-                "The import was not started: {}.",
-                refusal.describe(source)
-            ))
-        }
+        import_core::ports::ImportError::RunNotReviewable(refusal) => CodeModeError::NotApprovable(
+            format!("The import was not started: {}.", refusal.describe(source)),
+        ),
         // Refused before anything about the plan changed: the import is not
         // rolled out to this user. The item goes back to pending.
-        import::domain::ports::ImportError::NotRolledOut(source) => {
+        import_core::ports::ImportError::NotRolledOut(source) => {
             CodeModeError::NotApprovable(format!(
                 "The import was not started: the {label} import is in early access and not turned on for this account yet. Nothing was imported; tell the user plainly and do not retry.",
                 label = source.label()
@@ -102,10 +99,10 @@ fn start_error(
         }
         // Failed before anything about the plan changed: approving again is
         // safe. Said from the failure's kind; the detail stays in the trace.
-        import::domain::ports::ImportError::NotStarted(error) => {
+        import_core::ports::ImportError::NotStarted(error) => {
             tracing::warn!(error = ?error, "the reviewed import did not start");
-            let reason = import::domain::models::explain_failure(
-                Some(import::domain::service::failure_kind(&error)),
+            let reason = import_core::models::explain_failure(
+                Some(import_core::service::failure_kind(&error)),
                 source,
             );
             CodeModeError::NotApprovable(format!(
@@ -116,8 +113,8 @@ fn start_error(
         // and reported); approving again would be refused.
         error => {
             tracing::warn!(error = ?error, "the reviewed import may not have started");
-            let reason = import::domain::models::explain_failure(
-                Some(import::domain::service::failure_kind(&error)),
+            let reason = import_core::models::explain_failure(
+                Some(import_core::service::failure_kind(&error)),
                 source,
             );
             CodeModeError::Invalid(format!(
@@ -132,13 +129,13 @@ pub struct Actions<S, L, H> {
     /// Where each save is announced to the session's viewers.
     pub log: L,
     pub harness: Arc<H>,
-    pub context: ai_tools::ToolServiceContext,
-    pub tools: Arc<ai_tools::AiToolSet>,
+    pub context: agent_tools::ToolServiceContext,
+    pub tools: Arc<agent_tools::AiToolSet>,
 }
 #[async_trait]
 impl<S, L, H> ReviewActions for Actions<S, L, H>
 where
-    S: AgentSessionRepo + agent_session::domain::ports::ActiveSessionTurn,
+    S: AgentSessionRepo + agent_session_core::ports::ActiveSessionTurn,
     L: AgentSessionService + Send + Sync + 'static,
     H: AgentSessionNotificationRecipient,
 {
@@ -232,7 +229,7 @@ where
         record: &ReviewRecord,
         draft: &ImportDraft,
     ) -> Result<ImportResult, CodeModeError> {
-        let source = import::domain::models::ImportSource::from(draft.source);
+        let source = import_core::models::ImportSource::from(draft.source);
         if source != import_source(record)? {
             return Err(CodeModeError::Invalid(
                 "The import source cannot change after presentation.".into(),
@@ -295,9 +292,9 @@ where
         self.harness.present_tool(
             record.session_id,
             owner.clone(),
-            agent_session::domain::model::SessionToolPresentation {
+            agent_session_core::model::SessionToolPresentation {
                 tool_call_id: format!("review_{}", record.id.0),
-                title: agent_session::domain::model::PRESENT_REVIEW_TITLE.into(),
+                title: agent_session_core::model::PRESENT_REVIEW_TITLE.into(),
                 raw_input: serde_json::json!({"reviewId": record.id, "kind": record.kind(), "title": record.title}),
                 raw_output: serde_json::json!({"reviewId": record.id, "message": "Presented to the user"}),
             },
@@ -329,16 +326,16 @@ where
     async fn present_view(
         &self,
         owner: &MacroUserIdStr<'static>,
-        session: agent_session::domain::model::AgentSessionId,
+        session: agent_session_core::model::AgentSessionId,
         view: &PresentedView,
     ) -> Result<(), CodeModeError> {
         self.harness
             .present_tool(
                 session,
                 owner.clone(),
-                agent_session::domain::model::SessionToolPresentation {
+                agent_session_core::model::SessionToolPresentation {
                     tool_call_id: format!("view_{}", view.id),
-                    title: agent_session::domain::model::PRESENT_VIEW_TITLE.into(),
+                    title: agent_session_core::model::PRESENT_VIEW_TITLE.into(),
                     raw_input: serde_json::json!({"view": view.view}),
                     // Readers render the decoded view from the result, as
                     // they do a DisplayResults result.
@@ -356,7 +353,7 @@ where
 }
 
 impl<S, L, H> Actions<S, L, H> {
-    fn import_service(&self) -> Result<&ai_tools::ToolImportService, CodeModeError> {
+    fn import_service(&self) -> Result<&agent_tools::ToolImportService, CodeModeError> {
         self.context
             .import_tool_context
             .service
@@ -367,7 +364,7 @@ impl<S, L, H> Actions<S, L, H> {
     async fn import_report(
         &self,
         owner: &MacroUserIdStr<'static>,
-        source: import::domain::models::ImportSource,
+        source: import_core::models::ImportSource,
     ) -> Result<NotionImportReport, CodeModeError> {
         self.import_service()?
             .workspace_import_report(owner, source)
@@ -388,8 +385,10 @@ impl<S, L, H> Actions<S, L, H> {
         let arguments = serde_json::to_value(draft)
             .map_err(|_| CodeModeError::Invalid("Could not submit the reviewed action.".into()))?;
         let mut context = self.context.clone();
-        context.usage_context =
-            ai_usage::UsageContext::new(ai_usage::AiFeature::AgentSession, account_holder.clone());
+        context.usage_context = ai_usage_core::UsageContext::new(
+            ai_usage_core::AiFeature::AgentSession,
+            account_holder.clone(),
+        );
         let result = self
             .tools
             .try_user_tool_call(

@@ -402,6 +402,11 @@ function makeFakeHost(): FakeHost {
         linkPatches: args.linkPatches,
       });
       const transactionId = String(++nextTransaction);
+      const replacedIndex = queue.findIndex(
+        (row) => row.args.uuid === args.uuid && row.attemptCount === 0
+      );
+      const replaced =
+        replacedIndex < 0 ? undefined : queue.splice(replacedIndex, 1)[0];
       queue.push({
         transactionId,
         args,
@@ -417,7 +422,12 @@ function makeFakeHost(): FakeHost {
         changed: [],
         affectedOps: [],
         reset: false,
-        upsertKind: { kind: 'inserted' },
+        upsertKind: replaced
+          ? {
+              kind: 'replaced-pending',
+              removedTransactionId: replaced.transactionId,
+            }
+          : { kind: 'inserted' },
         initialClaim: mutation
           ? { kind: 'claimed', mutation }
           : { kind: 'not-runnable' },
@@ -576,7 +586,12 @@ function teardownOf(op: Operation): Operation {
  * Builds a mutation operation, optionally carrying the optimistic response
  * in the private context slot `executeOptimisticMutation` uses.
  */
-function makeMutationOp(key: number, optimisticResponse?: unknown): Operation {
+function makeMutationOp(
+  key: number,
+  optimisticResponse?: unknown,
+  waitForQueue?: boolean,
+  uuid = crypto.randomUUID()
+): Operation {
   return makeOperation(
     'mutation',
     { key, query: MUTATION, variables: { input: {} } },
@@ -589,8 +604,9 @@ function makeMutationOp(key: number, optimisticResponse?: unknown): Operation {
         ? {}
         : {
             normalizedCacheOptimistic: {
-              uuid: crypto.randomUUID(),
+              uuid,
               optimisticResponse,
+              waitForQueue,
             },
           }),
     } as never
@@ -8217,6 +8233,200 @@ describe('normalizedCacheExchange', () => {
         '1',
         '2',
       ]);
+    });
+
+    describe('a caller waiting for a server result', () => {
+      beforeEach(() => vi.useFakeTimers());
+      afterEach(() => vi.useRealTimers());
+
+      it.each(['settled', 'deferred'] as const)(
+        'keeps the live draft save attached when the head is %s',
+        async (outcome) => {
+          const { ops, network, forwarded, results } = controlledQueryHarness(
+            host,
+            { shouldRetryMutation: () => true }
+          );
+          ops.next(makeMutationOp(1, optimistic));
+          await vi.advanceTimersByTimeAsync(0);
+          expect(forwarded).toHaveLength(1);
+          const [head] = forwarded;
+          ops.next(makeMutationOp(2, optimistic, true));
+          // This caller keeps waiting, but an ordinary write behind it still
+          // receives its optimistic result before any network response.
+          ops.next(makeMutationOp(3, optimistic));
+          await vi.advanceTimersByTimeAsync(0);
+          expect(host.begins).toHaveLength(3);
+          expect(results.map((result) => result.operation.key)).toEqual([3]);
+          expect(forwarded).toHaveLength(1);
+
+          const deferred = outcome === 'deferred';
+          network.next(
+            deferred
+              ? {
+                  ...queryResult(head, undefined),
+                  error: new CombinedError({
+                    networkError: new Error('offline'),
+                  }),
+                }
+              : queryResult(head)
+          );
+          await vi.advanceTimersByTimeAsync(1);
+          expect(forwarded.map((operation) => operation.key)).toEqual(
+            deferred ? [1] : [1, 2]
+          );
+          const saved = { setEntityProperty: { id: 'server-property' } };
+          if (!deferred) network.next(queryResult(forwarded[1], saved));
+          await vi.advanceTimersByTimeAsync(0);
+          const result = results.find((entry) => entry.operation.key === 2);
+          expect(result && optimisticMutationDispositionOf(result)).toEqual(
+            deferred
+              ? { kind: 'queued', transactionId: '2' }
+              : { kind: 'committed', data: saved }
+          );
+        }
+      );
+
+      it('drains older writes and routes the live save before its enqueue reply', async () => {
+        const { ops, network, forwarded, results } =
+          controlledQueryHarness(host);
+        ops.next(makeMutationOp(1, optimistic));
+        await vi.advanceTimersByTimeAsync(0);
+        ops.next(makeMutationOp(2, optimistic, true));
+        await vi.advanceTimersByTimeAsync(0);
+
+        const held = Promise.withResolvers<void>();
+        const enqueue = host.enqueueOptimisticMutation.bind(host);
+        vi.spyOn(host, 'enqueueOptimisticMutation').mockImplementationOnce(
+          async (...args) => {
+            const result = await enqueue(...args);
+            await held.promise;
+            return result;
+          }
+        );
+        ops.next(makeMutationOp(3, optimistic, true));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(host.begins).toHaveLength(3);
+        expect(forwarded.map((op) => op.key)).toEqual([1]);
+
+        network.next(queryResult(forwarded[0]));
+        await vi.advanceTimersByTimeAsync(1);
+        expect(forwarded.map((op) => op.key)).toEqual([1, 2]);
+        network.next(queryResult(forwarded[1]));
+        await vi.advanceTimersByTimeAsync(1);
+        expect(forwarded.map((op) => op.key)).toEqual([1, 2, 3]);
+
+        const saved = { setEntityProperty: { id: 'server-property' } };
+        network.next(queryResult(forwarded[2], saved));
+        await vi.advanceTimersByTimeAsync(0);
+        const saveResults = () =>
+          results
+            .filter((entry) => entry.operation.key === 3)
+            .map(optimisticMutationDispositionOf);
+        expect(saveResults()).toEqual([{ kind: 'committed', data: saved }]);
+
+        held.resolve();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(saveResults()).toEqual([{ kind: 'committed', data: saved }]);
+        expect(host.commits.map((entry) => entry.transactionId)).toEqual([
+          '1',
+          '2',
+          '3',
+        ]);
+      });
+
+      it('retires the replaced save even while the replacement enqueue reply is held', async () => {
+        const { ops, network, forwarded, results } =
+          controlledQueryHarness(host);
+        const draftKey = crypto.randomUUID();
+        ops.next(makeMutationOp(1, optimistic));
+        await vi.advanceTimersByTimeAsync(0);
+        ops.next(makeMutationOp(2, optimistic, true, draftKey));
+        await vi.advanceTimersByTimeAsync(0);
+
+        const held = Promise.withResolvers<void>();
+        const enqueue = host.enqueueOptimisticMutation.bind(host);
+        vi.spyOn(host, 'enqueueOptimisticMutation').mockImplementationOnce(
+          async (...args) => {
+            const result = await enqueue(...args);
+            await held.promise;
+            return result;
+          }
+        );
+        ops.next(makeMutationOp(3, optimistic, true, draftKey));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(forwarded.map((op) => op.key)).toEqual([1]);
+        expect(results).toEqual([]);
+
+        network.next(queryResult(forwarded[0]));
+        await vi.advanceTimersByTimeAsync(1);
+        expect(forwarded.map((op) => op.key)).toEqual([1, 3]);
+        expect(
+          results
+            .filter((result) => result.operation.key === 2)
+            .map(optimisticMutationDispositionOf)
+        ).toEqual([{ kind: 'queued', transactionId: '2' }]);
+
+        network.next(queryResult(forwarded[1], { saved: true }));
+        held.resolve();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(
+          results
+            .filter((result) => result.operation.key === 3)
+            .map(optimisticMutationDispositionOf)
+        ).toEqual([{ kind: 'committed', data: { saved: true } }]);
+        expect(host.commits.map((entry) => entry.transactionId)).toEqual([
+          '1',
+          '3',
+        ]);
+      });
+
+      it.each(['teardown', 'reset'] as const)(
+        'retires an unacknowledged foreground enqueue on %s',
+        async (reason) => {
+          const { ops, forwarded, results } = controlledQueryHarness(host);
+          const held = Promise.withResolvers<void>();
+          const enqueue = host.enqueueOptimisticMutation.bind(host);
+          vi.spyOn(host, 'enqueueOptimisticMutation').mockImplementationOnce(
+            async (...args) => {
+              const result = await enqueue(...args);
+              await held.promise;
+              return result;
+            }
+          );
+          const save = makeMutationOp(1, optimistic, true);
+          ops.next(save);
+          await vi.advanceTimersByTimeAsync(0);
+          expect(host.begins).toHaveLength(1);
+
+          if (reason === 'reset') host.resetStorage();
+          else ops.next(teardownOf(save));
+          await vi.advanceTimersByTimeAsync(0);
+          expect(
+            results.map((result) => result.error?.networkError?.message)
+          ).toEqual(
+            reason === 'reset' ? ['cache storage changed during enqueue'] : []
+          );
+          expect(forwarded.filter((op) => op.kind === 'mutation')).toEqual([]);
+
+          held.resolve();
+          await vi.advanceTimersByTimeAsync(1);
+          expect(
+            forwarded.some(
+              (op) => op.kind === 'mutation' && op.key === save.key
+            )
+          ).toBe(false);
+          expect(host.defers).toEqual(
+            reason === 'teardown'
+              ? [
+                  {
+                    transactionId: '1',
+                    error: 'Mutation caller left before admission',
+                  },
+                ]
+              : []
+          );
+        }
+      );
     });
 
     it('writes non-optimistic mutation responses through the standard path', async () => {

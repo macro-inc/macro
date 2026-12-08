@@ -11,9 +11,9 @@ use std::{
     time::Duration,
 };
 
-use activity::UserActivity;
+use activity_core::UserActivity;
 use chrono::Utc;
-use email::domain::focus::FocusEnrollment;
+use email_core::focus::FocusEnrollment;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use tokio::time::Instant;

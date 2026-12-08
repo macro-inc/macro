@@ -1,0 +1,2391 @@
+diff --git a/crates/databases/databases/AGENTS.md b/crates/databases/databases/AGENTS.md
+index 8945b31c7ef..d08baa89114 100644
+--- a/crates/databases/databases/AGENTS.md
++++ b/crates/databases/databases/AGENTS.md
+@@ -29,6 +29,12 @@ service with Axum, agent-tool and Postgres adapters.
+ 
+ ## Boundaries
+ 
++- Current core owns database creation and project filing policy. The outbound
++  adapter performs the existing owner-only creation transaction.
++- The original inverse replay regression runs at its private core entry point
++  with the same PostgreSQL provider source under its test gate.
++
++
+ - Depends on: `entity_access` (permission scoping), `entity_access_db_utils` and
+   `share_permission_db_utils` (channel grants and the team share), `properties` (cell values),
+   `macro_event_broker`/`macro_event_topics` (change notifications),
+diff --git a/crates/databases/databases/core/AGENTS.md b/crates/databases/databases/core/AGENTS.md
+index c646fcb494d..f250177ad9a 100644
+--- a/crates/databases/databases/core/AGENTS.md
++++ b/crates/databases/databases/core/AGENTS.md
+@@ -9,6 +9,20 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the domain: mo
+ - Depends on: nothing in the family.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
++## Scope
++
++- Owns models, typed operation planning, journal/undo policy, and access ports.
++- Event contracts come from `macro_event_broker_core`.
++- `cell_has_value` is the shared pure required-column predicate.
++- Keep `apply_batch` private. The real-Postgres inverse-replay regression
++  lives in the outbound journal tests and reaches it through the
++  `#[doc(hidden)]` `apply_batch_for_test` behind `test-utils`
++  (`src/service/test_access.rs`). The core has no Postgres or outbound
++  dependency, not even a dev-dependency.
++
+ ## Checks
+ 
+ - `cargo check -p databases_core --all-features --tests`
++- `cargo test -p databases_core --all-features`
++
++Activity models use `activity_core` with defaults disabled.
+diff --git a/crates/databases/databases/core/Cargo.toml b/crates/databases/databases/core/Cargo.toml
+index dc1e6416621..af12c32bedb 100644
+--- a/crates/databases/databases/core/Cargo.toml
++++ b/crates/databases/databases/core/Cargo.toml
+@@ -7,30 +7,30 @@ version = "0.1.0"
+ [features]
+ ai_tools = ["databases_types/schema", "ports"]
+ backfill_binary = ["postgres"]
+-inbound = ["entity_access/inbound", "ports"]
++inbound = ["ports"]
+ entity_mutation = ["dep:entity_mutation", "ports"]
+ gateway = ["outbound"]
+ outbound = ["ports"]
+-ports = ["dep:entity_access", "dep:tracing"]
++ports = ["dep:entity_access_core", "dep:tracing"]
+ view_rows = ["ports"]
+-postgres = ["activity/outbound", "dep:properties", "outbound"]
++postgres = ["outbound"]
++test-utils = ["ports"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-activity = { workspace = true }
++activity_core = { workspace = true, default-features = false }
+ bot_id = { workspace = true }
+ chrono = { workspace = true, features = ["serde"] }
+ database_sql_engine = { workspace = true }
+ databases_types = { workspace = true }
+-entity_access = { workspace = true, optional = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+ entity_kind = { workspace = true }
+ entity_mutation = { workspace = true, optional = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+ permissions_types = { workspace = true }
+-properties = { workspace = true, optional = true, features = ["outbound"] }
+ properties_types = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+@@ -44,7 +44,6 @@ utoipa = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-entity_access = { workspace = true }
+ model_owner = { workspace = true }
+-properties = { workspace = true }
++properties_core = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/databases/databases/core/src/activity.rs b/crates/databases/databases/core/src/activity.rs
+index 1b71f6b0534..312a9844e3f 100644
+--- a/crates/databases/databases/core/src/activity.rs
++++ b/crates/databases/databases/core/src/activity.rs
+@@ -4,7 +4,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use ::activity::{
++use ::activity_core::{
+     Activity, ActivitySource, Attribution, CommonAction, EntityType, Ingest, event_time,
+ };
+ use chrono::{DateTime, Utc};
+diff --git a/crates/databases/databases/core/src/activity/test.rs b/crates/databases/databases/core/src/activity/test.rs
+index b97827577a5..20e4d276888 100644
+--- a/crates/databases/databases/core/src/activity/test.rs
++++ b/crates/databases/databases/core/src/activity/test.rs
+@@ -1,8 +1,8 @@
+-use ::activity::{Action, Actor, activity_id};
++use ::activity_core::{Action, Actor, activity_id};
+ use chrono::{TimeZone as _, Utc};
+ use databases_types::TableId;
+ use entity_kind::EntityType;
+-use macro_event_broker::Event;
++use macro_event_broker_core::Event;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+diff --git a/crates/databases/databases/core/src/duplicate.rs b/crates/databases/databases/core/src/duplicate.rs
+index bb90e87d5e0..bd102058953 100644
+--- a/crates/databases/databases/core/src/duplicate.rs
++++ b/crates/databases/databases/core/src/duplicate.rs
+@@ -3,7 +3,7 @@
+ //! Grants, the team share, forms, webhooks, saved queries and the change
+ //! journal stay with the source.
+ 
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ 
+ use super::models::{Database, DatabaseError, Writes, WritesOutcome};
+ 
+diff --git a/crates/databases/databases/core/src/entity_mutation.rs b/crates/databases/databases/core/src/entity_mutation.rs
+index 8a639ed20d7..c082521c586 100644
+--- a/crates/databases/databases/core/src/entity_mutation.rs
++++ b/crates/databases/databases/core/src/entity_mutation.rs
+@@ -2,7 +2,7 @@
+ //! folders, duplicate, trash, restore and permanent delete; the router
+ //! reports the rest unsupported.
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
+ };
+ use entity_kind::{Entity, EntityType};
+@@ -11,7 +11,7 @@ use entity_mutation::{
+     MoveEntity, RenameEntity, RestoreEntity, TrashEntity, capability::MoveEntityRequest,
+     project_refs,
+ };
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+ use super::{
+diff --git a/crates/databases/databases/core/src/events.rs b/crates/databases/databases/core/src/events.rs
+index eb5ba28f45b..e58837390e8 100644
+--- a/crates/databases/databases/core/src/events.rs
++++ b/crates/databases/databases/core/src/events.rs
+@@ -1,10 +1,10 @@
+ //! The durable `macro.databases` events other domains consume; open grids'
+ //! liveness pings are the separate `TableEventPublisher`.
+ 
+-use activity::Actor;
++use activity_core::Actor;
+ use bot_id::BotId;
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroDatabasesTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+@@ -162,7 +162,7 @@ pub enum DatabaseTopicEvent {
+         /// The editor, when authenticated.
+         attribution: Option<Attribution>,
+         /// Previous and saved appearance.
+-        change: activity::AppearanceChange,
++        change: activity_core::AppearanceChange,
+     },
+ }
+ 
+diff --git a/crates/databases/databases/core/src/lib.rs b/crates/databases/databases/core/src/lib.rs
+index b74d84149f4..b07ef8f27e7 100644
+--- a/crates/databases/databases/core/src/lib.rs
++++ b/crates/databases/databases/core/src/lib.rs
+@@ -1,6 +1,7 @@
+ #![deny(missing_docs)]
+ //! Macro Databases: tables of typed rows whose cells are entity properties,
+-//! behind a domain service with Axum, agent-tool and Postgres adapters.
++//! with domain policy and orchestration over ports. Separate inbound and
++//! outbound crates own Axum, agent-tool, and Postgres adapters.
+ //!
+ //! Domain layer: models, ports, the viewer's catalog, and the service
+ //! implementation.
+diff --git a/crates/databases/databases/core/src/models.rs b/crates/databases/databases/core/src/models.rs
+index 135050ee265..bb58e05a3e9 100644
+--- a/crates/databases/databases/core/src/models.rs
++++ b/crates/databases/databases/core/src/models.rs
+@@ -133,7 +133,7 @@ pub struct Column {
+ 
+ /// Whether a stored cell satisfies a required column. Empty collections represent
+ /// no selection; scalar values, including empty text, zero and false, are present.
+-pub(crate) fn cell_has_value(value: &PropertyValue) -> bool {
++pub fn cell_has_value(value: &PropertyValue) -> bool {
+     match value {
+         PropertyValue::SelectOption(values) => !values.is_empty(),
+         PropertyValue::EntityRef(values) => !values.is_empty(),
+diff --git a/crates/databases/databases/core/src/ports.rs b/crates/databases/databases/core/src/ports.rs
+index 429c2ebb4c9..8d8f247460e 100644
+--- a/crates/databases/databases/core/src/ports.rs
++++ b/crates/databases/databases/core/src/ports.rs
+@@ -4,7 +4,7 @@
+ use std::collections::HashMap;
+ 
+ use chrono::{DateTime, Utc};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -34,7 +34,7 @@ pub trait DatabasesRepo: Send + Sync + 'static {
+     fn set_appearance(
+         &self,
+         id: DatabaseId,
+-        update: activity::AppearanceUpdate,
++        update: activity_core::AppearanceUpdate,
+     ) -> impl Future<Output = Result<Option<entity_kind::EntityAppearance>, Self::Error>> + Send;
+ 
+     /// Create a database with its first table and that table's title
+@@ -332,7 +332,7 @@ pub trait ColumnDefinitionStore: Send + Sync + 'static {
+ 
+     /// Create a definition owned by the database with its first options, in
+     /// display order, together. Each option takes the palette colour of its
+-    /// position (`properties::TagColor::for_position`).
++    /// position (the property option palette).
+     fn create_typed_definition(
+         &self,
+         database_id: DatabaseId,
+diff --git a/crates/databases/databases/core/src/receipt.rs b/crates/databases/databases/core/src/receipt.rs
+index c8c2d2ba6ff..478ade37ddc 100644
+--- a/crates/databases/databases/core/src/receipt.rs
++++ b/crates/databases/databases/core/src/receipt.rs
+@@ -1,10 +1,10 @@
+ //! The one way a database receipt is minted for a viewer: for the acting
+ //! agent on the user's behalf, or for the user.
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, BotAccessScope, EntityAccessReceipt, EntityType, RequiredPermission,
+ };
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ 
+ use super::models::{DatabaseId, Viewer};
+ 
+diff --git a/crates/databases/databases/core/src/service.rs b/crates/databases/databases/core/src/service.rs
+index b6abaf6caab..8b2270e7f27 100644
+--- a/crates/databases/databases/core/src/service.rs
++++ b/crates/databases/databases/core/src/service.rs
+@@ -14,6 +14,8 @@ mod sharing;
+ mod storage;
+ #[cfg(test)]
+ mod test;
++#[cfg(any(test, feature = "test-utils"))]
++mod test_access;
+ mod transfer;
+ mod undo;
+ mod views;
+@@ -21,13 +23,13 @@ mod views;
+ use databases_types::MAX_OPTION_LABEL_LEN;
+ use std::collections::{HashMap, HashSet};
+ 
+-use activity::Actor;
++use activity_core::Actor;
+ use chrono::Utc;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityPermission,
+     OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
+ };
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use properties_types::service::property_option::PropertyOptionValue;
+ use properties_types::service::property_value::PropertyValue;
+ use properties_types::shared::DataType;
+@@ -584,10 +586,10 @@ where
+             .map_err(DatabaseError::InvalidAppearance)?;
+         let (database, _) = self.database_for_edit(&receipt).await?;
+         let attribution = receipt_attribution(&receipt);
+-        let update = activity::AppearanceUpdate {
++        let update = activity_core::AppearanceUpdate {
+             appearance: appearance.clone(),
+             attribution: attribution.as_ref().map(|value| {
+-                activity::Attribution::new(value.actor.clone(), value.on_behalf_of.clone())
++                activity_core::Attribution::new(value.actor.clone(), value.on_behalf_of.clone())
+             }),
+             event_id: uuid::Uuid::now_v7(),
+             occurred_at: chrono::Utc::now(),
+@@ -603,7 +605,7 @@ where
+                 events::DatabaseTopicEvent::AppearanceChanged {
+                     database_id: database.id,
+                     attribution,
+-                    change: activity::AppearanceChange {
++                    change: activity_core::AppearanceChange {
+                         from: (!previous.is_default()).then_some(previous),
+                         to: (!appearance.is_default()).then(|| appearance.clone()),
+                     },
+diff --git a/crates/databases/databases/core/src/service/metadata.rs b/crates/databases/databases/core/src/service/metadata.rs
+index 3d952844f33..000863da395 100644
+--- a/crates/databases/databases/core/src/service/metadata.rs
++++ b/crates/databases/databases/core/src/service/metadata.rs
+@@ -1,7 +1,7 @@
+ //! A database's own facts for a domain that decides access itself.
+ 
+ use super::*;
+-use entity_access::domain::models::EntityType;
++use entity_access_core::models::EntityType;
+ 
+ use crate::ports::{DatabaseLifecycleReads, DatabaseMetadataReads};
+ 
+diff --git a/crates/databases/databases/core/src/service/test.rs b/crates/databases/databases/core/src/service/test.rs
+index c0e07413c28..e0d235bb467 100644
+--- a/crates/databases/databases/core/src/service/test.rs
++++ b/crates/databases/databases/core/src/service/test.rs
+@@ -13,10 +13,10 @@ use databases_types::{
+     OpResult, OptionId, OptionRef, PropertyId, RowChanges, RowsChange, RowsResult, TableChange,
+     TableResult, ViewChange, ViewResult,
+ };
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType, RequiredPermission,
+ };
+-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
++use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use properties_types::service::property_definition::PropertyDefinition;
+ use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
+diff --git a/crates/databases/databases/core/src/service/test/databases.rs b/crates/databases/databases/core/src/service/test/databases.rs
+index e3b8e1cb5b3..a6e2f18d062 100644
+--- a/crates/databases/databases/core/src/service/test/databases.rs
++++ b/crates/databases/databases/core/src/service/test/databases.rs
+@@ -21,7 +21,7 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt()
+     .unwrap();
+     let db = svc
+         .create_database_in_project(
+-            DatabaseId::new(),
++            DatabaseId::generate(),
+             CreateDatabase {
+                 name: "Imported tasks".into(),
+                 owner_id: user(OWNER),
+@@ -49,7 +49,7 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt()
+ 
+     let error = svc
+         .create_database_in_project(
+-            DatabaseId::new(),
++            DatabaseId::generate(),
+             CreateDatabase {
+                 name: "Wrong owner".into(),
+                 owner_id: user(STRANGER),
+@@ -63,7 +63,7 @@ async fn create_database_in_project_checks_owner_identity_and_project_receipt()
+     assert!(matches!(error, DatabaseError::Unauthorized));
+     let error = svc
+         .create_database_in_project(
+-            DatabaseId::new(),
++            DatabaseId::generate(),
+             CreateDatabase {
+                 name: "Wrong entity".into(),
+                 owner_id: user(OWNER),
+diff --git a/crates/databases/databases/core/src/service/test/domain_events.rs b/crates/databases/databases/core/src/service/test/domain_events.rs
+index 85ed5af2f4c..5ff0e165686 100644
+--- a/crates/databases/databases/core/src/service/test/domain_events.rs
++++ b/crates/databases/databases/core/src/service/test/domain_events.rs
+@@ -112,7 +112,7 @@ async fn an_agent_is_attributed_as_acting_for_the_user() {
+     svc.rename_database(
+         EntityAccessReceipt::try_new_bot(
+             agent.into_storage_id(),
+-            (&entity_access::domain::models::BotAccessScope::user(user(OWNER))).into(),
++            (&entity_access_core::models::BotAccessScope::user(user(OWNER))).into(),
+             Entity {
+                 entity_id: db.to_string(),
+                 entity_type: EntityType::Database,
+@@ -129,7 +129,7 @@ async fn an_agent_is_attributed_as_acting_for_the_user() {
+     svc.apply_ops(
+         EntityAccessReceipt::try_new_bot(
+             agent.into_storage_id(),
+-            (&entity_access::domain::models::BotAccessScope::user(user(OWNER))).into(),
++            (&entity_access_core::models::BotAccessScope::user(user(OWNER))).into(),
+             Entity {
+                 entity_id: db.to_string(),
+                 entity_type: EntityType::Database,
+diff --git a/crates/databases/databases/core/src/service/test/fakes.rs b/crates/databases/databases/core/src/service/test/fakes.rs
+index 3b0e15eaad5..66f2c26010c 100644
+--- a/crates/databases/databases/core/src/service/test/fakes.rs
++++ b/crates/databases/databases/core/src/service/test/fakes.rs
+@@ -3,7 +3,7 @@
+ mod apply_writes;
+ 
+ use databases_types::position::key_between;
+-use properties::TagColor;
++use properties_core::TagColor;
+ 
+ use super::*;
+ use apply_writes::apply_in_world;
+@@ -100,7 +100,7 @@ impl DatabasesRepo for FakeRepo {
+     async fn set_appearance(
+         &self,
+         id: DatabaseId,
+-        update: activity::AppearanceUpdate,
++        update: activity_core::AppearanceUpdate,
+     ) -> Result<Option<entity_kind::EntityAppearance>, FakeError> {
+         let mut world = self.0.lock().unwrap();
+         let database = world
+@@ -826,7 +826,7 @@ impl FakeRepo {
+             id: first_table
+                 .ids
+                 .map(|ids| ids.table)
+-                .unwrap_or_else(TableId::new),
++                .unwrap_or_else(TableId::generate),
+             database_id: database.id,
+             name: first_table.name.to_string(),
+             position: key_between(None, None).unwrap(),
+@@ -840,7 +840,7 @@ impl FakeRepo {
+             id: first_table
+                 .ids
+                 .map(|ids| ids.title_column)
+-                .unwrap_or_else(ColumnId::new),
++                .unwrap_or_else(ColumnId::generate),
+             table_id: table.id,
+             property_definition_id: title.definition.id,
+             display_name: None,
+diff --git a/crates/databases/databases/core/src/service/test/metadata.rs b/crates/databases/databases/core/src/service/test/metadata.rs
+index 0e345d08b9e..7690dc26438 100644
+--- a/crates/databases/databases/core/src/service/test/metadata.rs
++++ b/crates/databases/databases/core/src/service/test/metadata.rs
+@@ -85,5 +85,5 @@ async fn lifecycle_facts_follow_trash_restore_and_purge_without_a_viewer() {
+         .await
+         .unwrap();
+     assert!(!svc.database_is_live(db).await.unwrap());
+-    assert!(!svc.database_is_live(DatabaseId::new()).await.unwrap());
++    assert!(!svc.database_is_live(DatabaseId::generate()).await.unwrap());
+ }
+diff --git a/crates/databases/databases/core/src/service/test/options.rs b/crates/databases/databases/core/src/service/test/options.rs
+index 014f55edb16..9eaa96506f7 100644
+--- a/crates/databases/databases/core/src/service/test/options.rs
++++ b/crates/databases/databases/core/src/service/test/options.rs
+@@ -2,7 +2,7 @@
+ //! column's options, what each one checks, and who may change an option of a
+ //! property shared beyond the database.
+ 
+-use properties::TagColor;
++use properties_core::TagColor;
+ 
+ use super::*;
+ 
+diff --git a/crates/databases/databases/core/src/service/test_access.rs b/crates/databases/databases/core/src/service/test_access.rs
+new file mode 100644
+index 00000000000..2d74a52345a
+--- /dev/null
++++ b/crates/databases/databases/core/src/service/test_access.rs
+@@ -0,0 +1,35 @@
++//! Service internals the adapter tests reach, never production callers.
++
++use macro_event_broker_core::MacroEventBroker;
++
++use super::DatabasesServiceImpl;
++use crate::journal::Restoration;
++use crate::models::{AppliedOps, DatabaseError, OpBatch, Viewer};
++use crate::ports::{
++    AccessDirectory, CellStore, ColumnDefinitionStore, DatabasesRepo, TableEventPublisher,
++};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
++
++impl<Repository, Definitions, Cells, Events, Access, Broker>
++    DatabasesServiceImpl<Repository, Definitions, Cells, Events, Access, Broker>
++where
++    Repository: DatabasesRepo,
++    Definitions: ColumnDefinitionStore,
++    Cells: CellStore,
++    Events: TableEventPublisher,
++    Access: AccessDirectory,
++    Broker: MacroEventBroker,
++{
++    /// Applies a batch as an undo does, restoring rows under `restoration`.
++    #[doc(hidden)]
++    pub async fn apply_batch_for_test(
++        &self,
++        receipt: &EntityAccessReceipt<EditAccessLevel>,
++        viewer: &Viewer,
++        batch: &OpBatch,
++        restoration: &Restoration,
++    ) -> Result<AppliedOps, DatabaseError> {
++        self.apply_batch(receipt, viewer, batch, restoration, None)
++            .await
++    }
++}
+diff --git a/crates/databases/databases/core/src/sharing.rs b/crates/databases/databases/core/src/sharing.rs
+index 77c5f938489..a63b54d8d16 100644
+--- a/crates/databases/databases/core/src/sharing.rs
++++ b/crates/databases/databases/core/src/sharing.rs
+@@ -2,7 +2,7 @@
+ //! with the owner's team, both through the canonical entity-access writers.
+ //! Databases have no share link and refuse turning one on.
+ 
+-use entity_access::domain::models::{EntityAccessReceipt, OwnerAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, OwnerAccessLevel};
+ use permissions_types::share_permission::access_level::AccessLevel;
+ use permissions_types::share_permission::channel_share_permission::{
+     ChannelSharePermission, UpdateChannelSharePermission,
+diff --git a/crates/databases/databases/core/src/starter.rs b/crates/databases/databases/core/src/starter.rs
+index 0dabf1ad8bd..bd8545fc325 100644
+--- a/crates/databases/databases/core/src/starter.rs
++++ b/crates/databases/databases/core/src/starter.rs
+@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
+ use databases_types::OptionId;
+ use databases_types::position::{Position, PositionError, key_between};
+ use databases_types::views::{Lane, LaneKey, ViewLayout, ViewQuery};
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use serde::Serialize;
+ 
+ use super::events::{Attribution, DatabaseCreatedMetadata, DatabaseMacroEvent};
+diff --git a/crates/databases/databases/core/src/transfer.rs b/crates/databases/databases/core/src/transfer.rs
+index c7b6687f35a..4d5e3780e8b 100644
+--- a/crates/databases/databases/core/src/transfer.rs
++++ b/crates/databases/databases/core/src/transfer.rs
+@@ -1,7 +1,7 @@
+ //! Bounded, retry-safe table imports. CSV syntax is decoded by the client library.
+ 
+ use super::models::{DatabaseError, DatabaseId, PropertyDefinitionId, Table, Viewer};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use properties_types::service::property_value::PropertyValue;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/databases/databases/inbound/AGENTS.md b/crates/databases/databases/inbound/AGENTS.md
+index 18631c0f732..c224c3f6ca4 100644
+--- a/crates/databases/databases/inbound/AGENTS.md
++++ b/crates/databases/databases/inbound/AGENTS.md
+@@ -9,6 +9,13 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the inbound ad
+ - Depends on: `databases_core`.
+ - Used by: the `databases` facade and composition roots.
+ 
++## Scope
++
++- Owns HTTP routers, AI tools, and transport-local database/query errors.
++- Preserve typed receipts, refusal bodies, status codes, and trace fields;
++  storage and entity policy remain in core services.
++
+ ## Checks
+ 
+ - `cargo check -p databases_inbound --all-features --tests`
++- `cargo test -p databases_inbound --all-features`
+diff --git a/crates/databases/databases/inbound/src/axum_router.rs b/crates/databases/databases/inbound/src/axum_router.rs
+index 27ab8733258..e52a886df45 100644
+--- a/crates/databases/databases/inbound/src/axum_router.rs
++++ b/crates/databases/databases/inbound/src/axum_router.rs
+@@ -270,7 +270,7 @@ pub struct ColumnPath {
+ pub async fn list_databases_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
+-) -> Result<Json<Vec<ListedDatabase>>, DatabaseError>
++) -> Result<Json<Vec<ListedDatabase>>, DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -300,7 +300,7 @@ pub async fn create_database_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
+     Json(request): Json<CreateDatabaseRequest>,
+-) -> Result<(StatusCode, Json<Database>), DatabaseError>
++) -> Result<(StatusCode, Json<Database>), DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -338,7 +338,7 @@ where
+ pub async fn get_database_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<ViewAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+-) -> Result<Json<DatabaseDetail>, DatabaseError>
++) -> Result<Json<DatabaseDetail>, DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -364,7 +364,7 @@ pub async fn set_database_appearance<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<EditAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     Json(appearance): Json<entity_kind::EntityAppearance>,
+-) -> Result<Json<entity_kind::EntityAppearance>, DatabaseError>
++) -> Result<Json<entity_kind::EntityAppearance>, DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -399,7 +399,7 @@ pub async fn awareness_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
+     Json(awareness): Json<Awareness>,
+-) -> Result<StatusCode, DatabaseError>
++) -> Result<StatusCode, DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -451,7 +451,7 @@ pub async fn infer_column_type_handler<Service, EntityAccess, Authorization>(
+         ..
+     }): Path<ColumnPath>,
+     Json(request): Json<InferColumnTypeRequest>,
+-) -> Result<Json<InferColumnTypeOutcome>, DatabaseError>
++) -> Result<Json<InferColumnTypeOutcome>, DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -471,11 +471,18 @@ where
+         )
+         .await
+         .map(Json)
++        .map_err(Into::into)
+ }
+ 
+-impl IntoResponse for DatabaseError {
++/// HTTP response mapping for database operation errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct DatabaseApiError(#[from] DatabaseError);
++
++impl IntoResponse for DatabaseApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status = match &self {
++        let error = self.0;
++        let status = match &error {
+             DatabaseError::NotFound => StatusCode::NOT_FOUND,
+             DatabaseError::Unauthorized => StatusCode::FORBIDDEN,
+             DatabaseError::VersionConflict
+@@ -488,13 +495,13 @@ impl IntoResponse for DatabaseError {
+             DatabaseError::InvalidAppearance(_) => StatusCode::BAD_REQUEST,
+             DatabaseError::Repo(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+-        let message = match self {
++        let message = match error {
+             DatabaseError::InvalidOp(refusal) => {
+                 return (status, Json(OpRefusalResponse::from(refusal))).into_response();
+             }
+             DatabaseError::InvalidSchemaOperation(reason) => reason.to_string(),
+             DatabaseError::Repo(_) => {
+-                tracing::error!(error = ?self, "databases internal server error");
++                tracing::error!(error = ?error, "databases internal server error");
+                 "internal server error".to_string()
+             }
+             other => other.to_string(),
+@@ -509,16 +516,22 @@ impl IntoResponse for DatabaseError {
+     }
+ }
+ 
+-impl IntoResponse for SavedQueryError {
++/// HTTP response mapping for saved query errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct SavedQueryApiError(#[from] SavedQueryError);
++
++impl IntoResponse for SavedQueryApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status = match &self {
++        let error = self.0;
++        let status = match &error {
+             SavedQueryError::NotFound => StatusCode::NOT_FOUND,
+             SavedQueryError::TooLong => StatusCode::UNPROCESSABLE_ENTITY,
+             SavedQueryError::Repo(_) => StatusCode::INTERNAL_SERVER_ERROR,
+         };
+-        let message = match &self {
++        let message = match &error {
+             SavedQueryError::Repo(_) => {
+-                tracing::error!(error = ?self, "saved query repository error");
++                tracing::error!(error = ?error, "saved query repository error");
+                 "internal server error".to_string()
+             }
+             other => other.to_string(),
+diff --git a/crates/databases/databases/inbound/src/axum_router/casts.rs b/crates/databases/databases/inbound/src/axum_router/casts.rs
+index fc95318f3b0..40733464626 100644
+--- a/crates/databases/databases/inbound/src/axum_router/casts.rs
++++ b/crates/databases/databases/inbound/src/axum_router/casts.rs
+@@ -15,7 +15,7 @@ pub async fn column_casts_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<ViewAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     Path(path): Path<ColumnPath>,
+-) -> Result<Json<Vec<ColumnCast>>, DatabaseError>
++) -> Result<Json<Vec<ColumnCast>>, DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -26,6 +26,7 @@ where
+         .column_casts(access.entity_access_receipt, path.table_id, path.column_id)
+         .await
+         .map(Json)
++        .map_err(Into::into)
+ }
+ 
+ /// The type a column's values are converted to.
+@@ -54,7 +55,7 @@ pub async fn column_conversion_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     Path(path): Path<ColumnPath>,
+     Json(request): Json<ColumnConversionRequest>,
+-) -> Result<Json<ColumnConversion>, DatabaseError>
++) -> Result<Json<ColumnConversion>, DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -70,4 +71,5 @@ where
+         )
+         .await
+         .map(Json)
++        .map_err(Into::into)
+ }
+diff --git a/crates/databases/databases/inbound/src/axum_router/duplicate.rs b/crates/databases/databases/inbound/src/axum_router/duplicate.rs
+index 804d7a0d8cf..0cbcc8c84f0 100644
+--- a/crates/databases/databases/inbound/src/axum_router/duplicate.rs
++++ b/crates/databases/databases/inbound/src/axum_router/duplicate.rs
+@@ -26,7 +26,7 @@ pub async fn duplicate_database_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
+     Json(request): Json<DuplicateDatabaseRequest>,
+-) -> Result<(StatusCode, Json<Database>), DatabaseError>
++) -> Result<(StatusCode, Json<Database>), DatabaseApiError>
+ where
+     Service: DatabasesService + DatabaseDuplicateService,
+     EntityAccess: EntityAccessService,
+diff --git a/crates/databases/databases/inbound/src/axum_router/history.rs b/crates/databases/databases/inbound/src/axum_router/history.rs
+index d13f88262ab..d6c45f51ba1 100644
+--- a/crates/databases/databases/inbound/src/axum_router/history.rs
++++ b/crates/databases/databases/inbound/src/axum_router/history.rs
+@@ -50,7 +50,7 @@ pub async fn row_history_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<ViewAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     Path(path): Path<RowPath>,
+-) -> Result<Json<RowHistoryResponse>, DatabaseError>
++) -> Result<Json<RowHistoryResponse>, DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -112,7 +112,7 @@ pub async fn undo_change_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
+     Path(path): Path<ChangePath>,
+-) -> Result<Json<UndoChangeResponse>, DatabaseError>
++) -> Result<Json<UndoChangeResponse>, DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -174,7 +174,7 @@ pub async fn table_changes_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     Path(path): Path<TablePath>,
+     axum::extract::Query(query): axum::extract::Query<ChangesSince>,
+-) -> Result<Json<TableChanges>, DatabaseError>
++) -> Result<Json<TableChanges>, DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+diff --git a/crates/databases/databases/inbound/src/axum_router/ops.rs b/crates/databases/databases/inbound/src/axum_router/ops.rs
+index b308e1ebb60..fba3d2194c4 100644
+--- a/crates/databases/databases/inbound/src/axum_router/ops.rs
++++ b/crates/databases/databases/inbound/src/axum_router/ops.rs
+@@ -105,7 +105,7 @@ pub async fn apply_ops_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
+     Json(request): Json<ApplyOpsRequest>,
+-) -> Result<Json<ApplyOpsResponse>, DatabaseError>
++) -> Result<Json<ApplyOpsResponse>, DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+diff --git a/crates/databases/databases/inbound/src/axum_router/saved_queries.rs b/crates/databases/databases/inbound/src/axum_router/saved_queries.rs
+index 53093f59a03..c40718c38a0 100644
+--- a/crates/databases/databases/inbound/src/axum_router/saved_queries.rs
++++ b/crates/databases/databases/inbound/src/axum_router/saved_queries.rs
+@@ -27,7 +27,7 @@ pub async fn get_query_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
+     Path(QueryPath { query_id }): Path<QueryPath>,
+-) -> Result<Json<SavedQuery>, SavedQueryError>
++) -> Result<Json<SavedQuery>, SavedQueryApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+@@ -38,4 +38,5 @@ where
+         .get_query(viewer_of(&user), query_id)
+         .await
+         .map(Json)
++        .map_err(Into::into)
+ }
+diff --git a/crates/databases/databases/inbound/src/axum_router/sharing.rs b/crates/databases/databases/inbound/src/axum_router/sharing.rs
+index eaf5d2339e0..b7dcd680ad8 100644
+--- a/crates/databases/databases/inbound/src/axum_router/sharing.rs
++++ b/crates/databases/databases/inbound/src/axum_router/sharing.rs
+@@ -15,7 +15,7 @@ use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissi
+ pub async fn get_permissions_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<OwnerAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+-) -> Result<Json<SharePermissionV2>, DatabaseError>
++) -> Result<Json<SharePermissionV2>, DatabaseApiError>
+ where
+     Service: DatabasesService + DatabaseSharingService,
+     EntityAccess: EntityAccessService,
+@@ -26,6 +26,7 @@ where
+         .share_permissions(access.entity_access_receipt)
+         .await
+         .map(Json)
++        .map_err(Into::into)
+ }
+ 
+ /// Update channel recipients and the team share after proving database
+@@ -44,7 +45,7 @@ pub async fn update_permissions_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<OwnerAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     Json(request): Json<UpdateSharePermissionRequestV2>,
+-) -> Result<Json<SharePermissionV2>, DatabaseError>
++) -> Result<Json<SharePermissionV2>, DatabaseApiError>
+ where
+     Service: DatabasesService + DatabaseSharingService,
+     EntityAccess: EntityAccessService,
+@@ -55,4 +56,5 @@ where
+         .update_share_permissions(access.entity_access_receipt, request)
+         .await
+         .map(Json)
++        .map_err(Into::into)
+ }
+diff --git a/crates/databases/databases/inbound/src/axum_router/test.rs b/crates/databases/databases/inbound/src/axum_router/test.rs
+index 4c87363d271..5761888b1f2 100644
+--- a/crates/databases/databases/inbound/src/axum_router/test.rs
++++ b/crates/databases/databases/inbound/src/axum_router/test.rs
+@@ -464,7 +464,7 @@ async fn view_access_cannot_move_a_card() {
+ }
+ 
+ async fn error_body(error: DatabaseError) -> (StatusCode, serde_json::Value) {
+-    let response = error.into_response();
++    let response = DatabaseApiError::from(error).into_response();
+     let status = response.status();
+     let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+         .await
+diff --git a/crates/databases/databases/inbound/src/axum_router/transfer.rs b/crates/databases/databases/inbound/src/axum_router/transfer.rs
+index 12ba1dc1f2e..3172f0316c1 100644
+--- a/crates/databases/databases/inbound/src/axum_router/transfer.rs
++++ b/crates/databases/databases/inbound/src/axum_router/transfer.rs
+@@ -15,7 +15,7 @@ pub async fn import_table_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
+     Json(request): Json<ImportTable>,
+-) -> Result<Json<Table>, DatabaseError>
++) -> Result<Json<Table>, DatabaseApiError>
+ where
+     Service: DatabasesService + DatabaseTransferService,
+     EntityAccess: EntityAccessService,
+@@ -26,4 +26,5 @@ where
+         .import_table(access.entity_access_receipt, viewer_of(&user), request)
+         .await
+         .map(Json)
++        .map_err(Into::into)
+ }
+diff --git a/crates/databases/databases/inbound/src/axum_router/views.rs b/crates/databases/databases/inbound/src/axum_router/views.rs
+index 953c7974e0c..85f0d29fdb8 100644
+--- a/crates/databases/databases/inbound/src/axum_router/views.rs
++++ b/crates/databases/databases/inbound/src/axum_router/views.rs
+@@ -33,7 +33,7 @@ pub async fn view_positions_handler<Service, EntityAccess, Authorization>(
+     access: DatabaseAccessLevelExtractor<ViewAccessLevel, EntityAccess, Authorization>,
+     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
+     Path((_database, view_id)): Path<(DatabaseId, ViewId)>,
+-) -> Result<Json<ViewPositionsResponse>, DatabaseError>
++) -> Result<Json<ViewPositionsResponse>, DatabaseApiError>
+ where
+     Service: DatabasesService,
+     EntityAccess: EntityAccessService,
+diff --git a/crates/databases/databases/inbound/src/starter_router.rs b/crates/databases/databases/inbound/src/starter_router.rs
+index e170550adef..cf69736512f 100644
+--- a/crates/databases/databases/inbound/src/starter_router.rs
++++ b/crates/databases/databases/inbound/src/starter_router.rs
+@@ -11,11 +11,8 @@ use macro_authorization::{
+     MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
+ };
+ 
+-use crate::axum_router::viewer_of;
+-use databases_core::{
+-    models::DatabaseError,
+-    starter::{DatabaseStarterService, StarterDatabase},
+-};
++use crate::axum_router::{DatabaseApiError, viewer_of};
++use databases_core::starter::{DatabaseStarterService, StarterDatabase};
+ 
+ /// Starter service and authenticated identity extraction.
+ pub struct DatabaseStarterRouterState<Service, Authorization> {
+@@ -80,7 +77,7 @@ where
+ pub async fn ensure_starter_handler<Service, Authorization>(
+     State(state): State<DatabaseStarterRouterState<Service, Authorization>>,
+     user: MacroAuthorizationExtractor<Authorization, UserOrInternal>,
+-) -> Result<Json<StarterDatabase>, DatabaseError>
++) -> Result<Json<StarterDatabase>, DatabaseApiError>
+ where
+     Service: DatabaseStarterService,
+     Authorization: MacroAuthorizationService,
+@@ -90,4 +87,5 @@ where
+         .ensure_starter(viewer_of(&user))
+         .await
+         .map(Json)
++        .map_err(Into::into)
+ }
+diff --git a/crates/databases/databases/outbound/AGENTS.md b/crates/databases/databases/outbound/AGENTS.md
+index 277db346ca8..0846f50751e 100644
+--- a/crates/databases/databases/outbound/AGENTS.md
++++ b/crates/databases/databases/outbound/AGENTS.md
+@@ -9,6 +9,24 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the outbound a
+ - Depends on: `databases_core`.
+ - Used by: the `databases` facade and composition roots.
+ 
++## Scope
++
++- Owns SQLx stores, liveness publishing, `wiring`, and `backfill` execution.
++- `pg_databases_repo/test/journal/inverse_replay.rs` replays each change's
++  inverse against Postgres through core's `apply_batch_for_test`
++  (`databases_core/test-utils`, dev-only).
++- Core includes no other adapter test suite. Keep SQL and fixture bytes intact
++  when moving source or resources across manifests.
++
++- `pg_databases_repo/sharing.rs` keeps its SQLx access-level codec private and
++  maps reads back to the original domain enum before returning through ports.
++  The existing core regression compiles that same canonical adapter source.
++
++- Existing PostgreSQL test reads use the same adapter codec, then convert to
++  domain permissions before their assertions. Keep SQL aliases and checks intact.
++
+ ## Checks
+ 
+ - `cargo check -p databases_outbound --all-features --tests`
++- `cargo test -p databases_outbound --all-features` with `SQLX_OFFLINE` unset
++  against a verified, dedicated MacroDB instance.
+diff --git a/crates/databases/databases/outbound/Cargo.toml b/crates/databases/databases/outbound/Cargo.toml
+index 81ba9d570ed..a1e636d118f 100644
+--- a/crates/databases/databases/outbound/Cargo.toml
++++ b/crates/databases/databases/outbound/Cargo.toml
+@@ -62,6 +62,7 @@ utoipa = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++databases_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ entity_access = { workspace = true }
+ entity_access_outbound = { workspace = true, default-features = true }
+ macro_db_migrator = { workspace = true }
+diff --git a/crates/databases/databases/outbound/src/entity_access_creators/test.rs b/crates/databases/databases/outbound/src/entity_access_creators/test.rs
+index 85707a14126..ba7e995ab4e 100644
+--- a/crates/databases/databases/outbound/src/entity_access_creators/test.rs
++++ b/crates/databases/databases/outbound/src/entity_access_creators/test.rs
+@@ -48,7 +48,7 @@ async fn the_owner_gets_an_edit_receipt_and_a_stranger_none(pool: PgPool) {
+         .into_owned();
+     let database = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()))
+         .create_database(
+-            databases_types::DatabaseId::new(),
++            databases_types::DatabaseId::generate(),
+             &CreateDatabase {
+                 name: "Offsite".to_string(),
+                 owner_id: owner.clone(),
+diff --git a/crates/databases/databases/outbound/src/entity_access_directory.rs b/crates/databases/databases/outbound/src/entity_access_directory.rs
+index 435db383efa..a131934fcdb 100644
+--- a/crates/databases/databases/outbound/src/entity_access_directory.rs
++++ b/crates/databases/databases/outbound/src/entity_access_directory.rs
+@@ -1,9 +1,6 @@
+ //! Which databases a viewer can reach, asked of the owning `entity_access`
+ //! domain, whose source-id and highest-grant rules are not copied here.
+ 
+-#[cfg(all(test, feature = "postgres"))]
+-mod test;
+-
+ use std::sync::Arc;
+ 
+ use entity_access::domain::models::{AccessError, AccessLevel, EntityType};
+@@ -66,3 +63,6 @@ where
+             .await?)
+     }
+ }
++
++#[cfg(all(test, feature = "postgres"))]
++mod test;
+diff --git a/crates/databases/databases/outbound/src/entity_access_directory/test.rs b/crates/databases/databases/outbound/src/entity_access_directory/test.rs
+index d01c4295319..a0eb7a87217 100644
+--- a/crates/databases/databases/outbound/src/entity_access_directory/test.rs
++++ b/crates/databases/databases/outbound/src/entity_access_directory/test.rs
+@@ -50,7 +50,7 @@ async fn insert_user(pool: &PgPool, user_id: &str) {
+ async fn create_database(pool: &PgPool, owner: &MacroUserIdStr<'static>) -> Database {
+     PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()))
+         .create_database(
+-            databases_types::DatabaseId::new(),
++            databases_types::DatabaseId::generate(),
+             &CreateDatabase {
+                 name: "Offsite".to_string(),
+                 owner_id: owner.clone(),
+diff --git a/crates/databases/databases/outbound/src/gateway_event_publisher.rs b/crates/databases/databases/outbound/src/gateway_event_publisher.rs
+index 84d256200fa..f2daa1bb622 100644
+--- a/crates/databases/databases/outbound/src/gateway_event_publisher.rs
++++ b/crates/databases/databases/outbound/src/gateway_event_publisher.rs
+@@ -10,9 +10,6 @@ use serde::Serialize;
+ use databases_core::models::{Awareness, DatabaseId, TableId, TableVersion};
+ use databases_core::ports::TableEventPublisher;
+ 
+-#[cfg(test)]
+-mod test;
+-
+ /// Message type delivered to gateway subscribers of the database entity.
+ pub const TABLE_CHANGED_MESSAGE_TYPE: &str = "database_table_changed";
+ /// Message type announcing changed database metadata.
+@@ -152,38 +149,6 @@ impl TableEventPublisher for GatewayTableEventPublisher {
+     }
+ }
+ 
+-/// A publisher for hosts with no gateway (AI tool processes, tests): the
+-/// write still commits, clients simply refresh on their own.
+-#[derive(Debug, Clone, Copy, Default)]
+-pub struct NoOpTableEventPublisher;
+-
+-impl TableEventPublisher for NoOpTableEventPublisher {
+-    type Error = std::convert::Infallible;
+-
+-    async fn database_changed(&self, _database_id: DatabaseId) -> Result<(), Self::Error> {
+-        Ok(())
+-    }
+-
+-    async fn table_changed(
+-        &self,
+-        _database_id: DatabaseId,
+-        _table_id: TableId,
+-        _version: TableVersion,
+-    ) -> Result<(), Self::Error> {
+-        Ok(())
+-    }
+-
+-    async fn awareness(
+-        &self,
+-        _database_id: DatabaseId,
+-        _user_id: &MacroUserIdStr<'_>,
+-        _can_edit: bool,
+-        _state: &Awareness,
+-    ) -> Result<(), Self::Error> {
+-        Ok(())
+-    }
+-}
+-
+ /// The publisher for hosts that may or may not have gateway credentials;
+ /// without them the committed write's liveness ping is dropped.
+ #[derive(Debug, Clone)]
+@@ -252,3 +217,37 @@ impl TableEventPublisher for MaybeGatewayTableEventPublisher {
+         }
+     }
+ }
++/// A publisher for hosts with no gateway (AI tool processes, tests): the
++/// write still commits, clients simply refresh on their own.
++#[derive(Debug, Clone, Copy, Default)]
++pub struct NoOpTableEventPublisher;
++
++impl TableEventPublisher for NoOpTableEventPublisher {
++    type Error = std::convert::Infallible;
++
++    async fn database_changed(&self, _database_id: DatabaseId) -> Result<(), Self::Error> {
++        Ok(())
++    }
++
++    async fn table_changed(
++        &self,
++        _database_id: DatabaseId,
++        _table_id: TableId,
++        _version: TableVersion,
++    ) -> Result<(), Self::Error> {
++        Ok(())
++    }
++
++    async fn awareness(
++        &self,
++        _database_id: DatabaseId,
++        _user_id: &MacroUserIdStr<'_>,
++        _can_edit: bool,
++        _state: &Awareness,
++    ) -> Result<(), Self::Error> {
++        Ok(())
++    }
++}
++
++#[cfg(test)]
++mod test;
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo.rs b/crates/databases/databases/outbound/src/pg_databases_repo.rs
+index 0020d0cbda5..4a09346d573 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo.rs
+@@ -245,30 +245,6 @@ pub(crate) async fn insert_column(
+     Ok(())
+ }
+ 
+-/// The databases filed in folders, for a folder trash to return to the root.
+-#[derive(Debug, Clone)]
+-pub struct PgDatabaseFolders {
+-    pool: PgPool,
+-}
+-
+-impl PgDatabaseFolders {
+-    /// Unfile databases over the pool.
+-    pub fn new(pool: PgPool) -> Self {
+-        Self { pool }
+-    }
+-
+-    /// Return the databases filed directly in any of `project_ids` to the
+-    /// root, without the grants those folders passed down. A database is not
+-    /// trashed with its folder, so trashing the folder files it at the root,
+-    /// as purging the folder does.
+-    pub async fn unfile_from_projects(
+-        &self,
+-        project_ids: &[String],
+-    ) -> Result<(), PgDatabasesRepoError> {
+-        folders::unfile_from_projects(&self.pool, project_ids).await
+-    }
+-}
+-
+ /// [`DatabasesRepo`] backed by MacroDB; a new database's title definition is
+ /// written through the properties domain, in the same transaction.
+ #[derive(Debug, Clone)]
+@@ -282,34 +258,6 @@ impl<Properties> PgDatabasesRepo<Properties> {
+     pub fn new(pool: PgPool, properties: Properties) -> Self {
+         Self { pool, properties }
+     }
+-
+-    /// Every table of a live database with a derived column, ordered by
+-    /// database and table.
+-    pub async fn tables_with_derived_columns(
+-        &self,
+-    ) -> Result<Vec<(DatabaseId, TableId)>, PgDatabasesRepoError> {
+-        let rows = sqlx::query!(
+-            r#"
+-            SELECT DISTINCT t.database_id, t.id
+-            FROM database_columns c
+-            JOIN database_tables t ON t.id = c.table_id
+-            JOIN database_entities d ON d.database_id = t.database_id
+-            WHERE c.config ->> 'kind' = 'derived' AND d.trashed_at IS NULL
+-            ORDER BY t.database_id, t.id
+-            "#
+-        )
+-        .fetch_all(&self.pool)
+-        .await?;
+-        Ok(rows
+-            .into_iter()
+-            .map(|row| {
+-                (
+-                    DatabaseId::from_uuid(row.database_id),
+-                    TableId::from_uuid(row.id),
+-                )
+-            })
+-            .collect())
+-    }
+ }
+ 
+ impl<Properties> DatabasesRepo for PgDatabasesRepo<Properties>
+@@ -748,3 +696,57 @@ where
+         Ok(versions)
+     }
+ }
++
++/// The databases filed in folders, for a folder trash to return to the root.
++#[derive(Debug, Clone)]
++pub struct PgDatabaseFolders {
++    pool: PgPool,
++}
++
++impl PgDatabaseFolders {
++    /// Unfile databases over the pool.
++    pub fn new(pool: PgPool) -> Self {
++        Self { pool }
++    }
++
++    /// Return the databases filed directly in any of `project_ids` to the
++    /// root, without the grants those folders passed down. A database is not
++    /// trashed with its folder, so trashing the folder files it at the root,
++    /// as purging the folder does.
++    pub async fn unfile_from_projects(
++        &self,
++        project_ids: &[String],
++    ) -> Result<(), PgDatabasesRepoError> {
++        folders::unfile_from_projects(&self.pool, project_ids).await
++    }
++}
++
++impl<Properties> PgDatabasesRepo<Properties> {
++    /// Every table of a live database with a derived column, ordered by
++    /// database and table.
++    pub async fn tables_with_derived_columns(
++        &self,
++    ) -> Result<Vec<(DatabaseId, TableId)>, PgDatabasesRepoError> {
++        let rows = sqlx::query!(
++            r#"
++            SELECT DISTINCT t.database_id, t.id
++            FROM database_columns c
++            JOIN database_tables t ON t.id = c.table_id
++            JOIN database_entities d ON d.database_id = t.database_id
++            WHERE c.config ->> 'kind' = 'derived' AND d.trashed_at IS NULL
++            ORDER BY t.database_id, t.id
++            "#
++        )
++        .fetch_all(&self.pool)
++        .await?;
++        Ok(rows
++            .into_iter()
++            .map(|row| {
++                (
++                    DatabaseId::from_uuid(row.database_id),
++                    TableId::from_uuid(row.id),
++                )
++            })
++            .collect())
++    }
++}
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/sharing.rs b/crates/databases/databases/outbound/src/pg_databases_repo/sharing.rs
+index 85ffe4dd9c8..9761e96c5f0 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/sharing.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/sharing.rs
+@@ -4,13 +4,51 @@ use databases_core::{
+     sharing::{DatabaseSharingRepo, SharingWrite},
+ };
+ use entity_kind::EntityType;
+-use permissions_types::share_permission::access_level::AccessLevel;
++use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
+ use permissions_types::share_permission::channel_share_permission::{
+     ChannelSharePermission, UpdateChannelSharePermission,
+ };
+ use permissions_types::share_permission::team_share::{AuthorizedTeamShareCommand, TeamShareFacts};
+ use share_permission_db_utils::team_share::{self, TeamShareError};
+ 
++// Preserve SQL aliases while keeping storage codecs local to this adapter.
++pub(super) mod sql_types {
++    use permissions_types::share_permission::access_level::AccessLevel as DomainAccessLevel;
++
++    #[derive(Debug, Clone, Copy, sqlx::Type)]
++    #[sqlx(type_name = "\"AccessLevel\"", rename_all = "lowercase")]
++    pub(crate) enum AccessLevel {
++        View,
++        Comment,
++        Edit,
++        Owner,
++    }
++
++    impl From<AccessLevel> for DomainAccessLevel {
++        fn from(value: AccessLevel) -> Self {
++            match value {
++                AccessLevel::View => Self::View,
++                AccessLevel::Comment => Self::Comment,
++                AccessLevel::Edit => Self::Edit,
++                AccessLevel::Owner => Self::Owner,
++            }
++        }
++    }
++
++    impl From<DomainAccessLevel> for AccessLevel {
++        fn from(value: DomainAccessLevel) -> Self {
++            match value {
++                DomainAccessLevel::View => Self::View,
++                DomainAccessLevel::Comment => Self::Comment,
++                DomainAccessLevel::Edit => Self::Edit,
++                DomainAccessLevel::Owner => Self::Owner,
++            }
++        }
++    }
++}
++
++use sql_types::AccessLevel;
++
+ impl<Properties: Send + Sync + 'static> DatabaseSharingRepo for PgDatabasesRepo<Properties> {
+     type Error = PgDatabasesRepoError;
+ 
+@@ -31,7 +69,7 @@ impl<Properties: Send + Sync + 'static> DatabaseSharingRepo for PgDatabasesRepo<
+     async fn team_share_level(
+         &self,
+         database_id: DatabaseId,
+-    ) -> Result<Option<AccessLevel>, Self::Error> {
++    ) -> Result<Option<DomainAccessLevel>, Self::Error> {
+         Ok(sqlx::query_scalar!(
+             r#"SELECT sp.team_share_access_level AS "level: AccessLevel"
+             FROM database_entities d
+@@ -41,7 +79,8 @@ impl<Properties: Send + Sync + 'static> DatabaseSharingRepo for PgDatabasesRepo<
+         )
+         .fetch_optional(&self.pool)
+         .await?
+-        .flatten())
++        .flatten()
++        .map(DomainAccessLevel::from))
+     }
+ 
+     #[tracing::instrument(err, skip(self))]
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/stored.rs b/crates/databases/databases/outbound/src/pg_databases_repo/stored.rs
+index ccaecb07a0f..ac100db033f 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/stored.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/stored.rs
+@@ -5,9 +5,6 @@
+ //! the same way. The model stays strict: the leniency lives here, where
+ //! stored rows are read.
+ 
+-#[cfg(test)]
+-mod test;
+-
+ use databases_types::views::{Lane, LaneKey, ViewColumn, ViewLayout};
+ use databases_types::{ColumnId, DatabaseOp, OptionId};
+ use serde::Deserialize;
+@@ -194,3 +191,6 @@ fn upgrade_lanes(value: &mut Value) -> Result<(), serde_json::Error> {
+     }
+     Ok(())
+ }
++
++#[cfg(test)]
++mod test;
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test.rs
+index 4bce7803a83..adf798ef591 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/test.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test.rs
+@@ -206,7 +206,7 @@ async fn fixture(pool: &PgPool) -> (PgDatabasesRepo<PropertiesPgRepo>, Table, Uu
+ 
+     let database = repo
+         .create_database(
+-            databases_types::DatabaseId::new(),
++            databases_types::DatabaseId::generate(),
+             &CreateDatabase {
+                 name: "Summer Offsite".to_string(),
+                 owner_id: user(),
+@@ -255,7 +255,7 @@ async fn a_new_database_starts_with_a_title_column_that_infers_its_type(pool: Pg
+     let repo = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
+     let database = repo
+         .create_database(
+-            databases_types::DatabaseId::new(),
++            databases_types::DatabaseId::generate(),
+             &CreateDatabase {
+                 name: "Hiring".to_string(),
+                 owner_id: user(),
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops.rs
+index 83dd145470d..445be10a009 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops.rs
+@@ -1,8 +1,10 @@
+ //! Typed ops through the service as hosts build it, over Postgres: a batch
+ //! commits whole, and a refused op leaves nothing of it behind.
+ 
++mod fixture;
++pub(super) use fixture::{insert_named_user, service};
++
+ use databases_types::OptionId;
+-use std::sync::Arc;
+ 
+ use databases_types::{
+     CellValue, CellWrite, ColumnChange, ColumnKind, ColumnResult, DatabaseOp, NewColumn, NewOption,
+@@ -11,10 +13,7 @@ use databases_types::{
+ use entity_access::domain::models::{
+     AccessLevel, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
+ };
+-use entity_access::domain::service::EntityAccessServiceImpl;
+-use entity_access_outbound::PgAccessRepository;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+-use macro_event_broker::NoopMacroEventBroker;
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+ use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+ use properties_types::service::property_option::PropertyOptionValue;
+@@ -23,11 +22,9 @@ use properties_types::shared::{DataType, EntityReference, EntityType as Property
+ use sqlx::PgPool;
+ use uuid::Uuid;
+ 
+-use crate::gateway_event_publisher::NoOpTableEventPublisher;
+ use crate::pg_cell_store::PgCellStore;
+ use crate::pg_databases_repo::PgDatabasesRepo;
+ use crate::pg_definition_store::PgDefinitionStore;
+-use crate::wiring::{PgDatabasesService, build_service};
+ use databases_core::models::{
+     ColumnId, CreateDatabase, DatabaseError, DatabaseId, OpRefusal, PropertyDefinitionId, RowId,
+     TableId, TableVersion, Viewer,
+@@ -61,20 +58,6 @@ pub(super) async fn insert_user(pool: &PgPool) {
+     insert_named_user(pool, USER).await;
+ }
+ 
+-pub(super) async fn insert_named_user(pool: &PgPool, user: &str) {
+-    let id = macro_uuid::generate_uuid_v7();
+-    sqlx::query!(r#"INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)"#, id, user)
+-        .execute(pool).await.unwrap();
+-    sqlx::query!(
+-        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#,
+-        user,
+-        id
+-    )
+-    .execute(pool)
+-    .await
+-    .unwrap();
+-}
+-
+ /// `Guests(Name TEXT, Status SELECT[Going])` in a new database.
+ pub(super) struct Guests {
+     pub(super) database_id: DatabaseId,
+@@ -144,24 +127,6 @@ pub(super) async fn guests(pool: &PgPool) -> Guests {
+     }
+ }
+ 
+-/// The service as hosts build it, with no liveness or domain events.
+-pub(super) fn service(
+-    pool: &PgPool,
+-) -> PgDatabasesService<
+-    NoOpTableEventPublisher,
+-    NoopMacroEventBroker,
+-    EntityAccessServiceImpl<PgAccessRepository>,
+-> {
+-    build_service(
+-        pool.clone(),
+-        Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
+-            pool.clone(),
+-        ))),
+-        NoOpTableEventPublisher,
+-        NoopMacroEventBroker,
+-    )
+-}
+-
+ pub(super) fn cells(pool: &PgPool) -> PgCellStore<PropertiesPgRepo> {
+     PgCellStore::new(pool.clone(), PropertiesPgRepo::new(pool.clone()))
+ }
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops/fixture.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops/fixture.rs
+new file mode 100644
+index 00000000000..070795ee7ee
+--- /dev/null
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/apply_ops/fixture.rs
+@@ -0,0 +1,41 @@
++//! The service and user fixtures shared by SQL-backed database regressions.
++
++use crate::gateway_event_publisher::NoOpTableEventPublisher;
++use crate::wiring::{PgDatabasesService, build_service};
++use entity_access::domain::service::EntityAccessServiceImpl;
++use entity_access_outbound::PgAccessRepository;
++use macro_event_broker::NoopMacroEventBroker;
++use sqlx::PgPool;
++use std::sync::Arc;
++
++pub(crate) async fn insert_named_user(pool: &PgPool, user: &str) {
++    let id = macro_uuid::generate_uuid_v7();
++    sqlx::query!(r#"INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)"#, id, user)
++        .execute(pool).await.unwrap();
++    sqlx::query!(
++        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#,
++        user,
++        id
++    )
++    .execute(pool)
++    .await
++    .unwrap();
++}
++
++/// The service as hosts build it, with no liveness or domain events.
++pub(crate) fn service(
++    pool: &PgPool,
++) -> PgDatabasesService<
++    NoOpTableEventPublisher,
++    NoopMacroEventBroker,
++    EntityAccessServiceImpl<PgAccessRepository>,
++> {
++    build_service(
++        pool.clone(),
++        Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
++            pool.clone(),
++        ))),
++        NoOpTableEventPublisher,
++        NoopMacroEventBroker,
++    )
++}
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/entity_split.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/entity_split.rs
+index 4b70e71ac74..ccf6b97d1ed 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/test/entity_split.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/entity_split.rs
+@@ -257,7 +257,7 @@ async fn schema_cutover_discards_database_content_and_allows_a_fresh_start(pool:
+     // The owner remains and can immediately create and write a fresh app database.
+     let database = repo
+         .create_database(
+-            databases_types::DatabaseId::new(),
++            databases_types::DatabaseId::generate(),
+             &CreateDatabase {
+                 name: "Fresh start".into(),
+                 owner_id: user(),
+@@ -292,7 +292,7 @@ async fn a_storage_batch_in_the_callers_transaction_commits_or_rolls_back_with_i
+     let repo = PgDatabasesRepo::new(pool.clone(), properties);
+     insert_user(&pool).await;
+     let database = store.create_storage().await.unwrap();
+-    let table = TableId::new();
++    let table = TableId::generate();
+     let writes = batch(
+         database,
+         vec![Write::CreateTable {
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/folders.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/folders.rs
+index dace2ef1706..28653634f9e 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/test/folders.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/folders.rs
+@@ -165,7 +165,7 @@ async fn create_database_in_project_rolls_back_when_the_folder_is_missing(pool:
+     ).fetch_one(&pool).await.unwrap();
+     assert!(
+         repo.create_database_in_project(
+-            DatabaseId::new(),
++            DatabaseId::generate(),
+             &CreateDatabase {
+                 name: "Tasks".into(),
+                 owner_id: user(),
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/journal.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/journal.rs
+index e1091790903..790f4676232 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/test/journal.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/journal.rs
+@@ -2,58 +2,51 @@
+ //! what each committed batch records, a row's history, and that each
+ //! change's inverse puts the table back as it was.
+ 
+-use std::collections::{BTreeMap, HashMap};
++mod fixture;
++mod inverse_replay;
++pub(super) use fixture::{
++    JULIA, WOLF, edit_as, insert_guests, julia_deletes_omar, julia_says_maybe, person, table_state,
++    user, wolf_deletes_plus_ones,
++};
++
++use std::collections::BTreeMap;
+ 
+ use chrono::DateTime;
+-use databases_types::{
+-    CellValue, CellWrite, ColumnChange, ColumnKind, DatabaseOp, NewColumn, NewOption, OpResult,
+-    OptionId, OptionRef, RowChange, RowChanges, RowsChange, RowsResult,
+-};
++use databases_types::{CellValue, OptionRef};
+ use entity_access::domain::models::{
+-    AccessLevel, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
+-    ViewAccessLevel,
++    AccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType, ViewAccessLevel,
+ };
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+-use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+ use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+ use serde_json::json;
+ use sqlx::PgPool;
+ 
+ use super::apply_ops::{insert_named_user, service};
+-use crate::pg_cell_store::PgCellStore;
+ use crate::pg_databases_repo::PgDatabasesRepo;
+-use databases_core::journal::{ChangeInverse, RowChangeKind, RowHistoryEntry};
+-use databases_core::models::{
+-    ChangeId, ColumnId, CreateDatabase, DatabaseId, OpBatch, RowId, TableId, TableVersion, Viewer,
+-};
+-use databases_core::ports::{CellStore, DatabasesRepo, DatabasesService};
++use databases_core::journal::{RowChangeKind, RowHistoryEntry};
++use databases_core::models::{ChangeId, DatabaseId, RowId, TableId, TableVersion};
++use databases_core::ports::{DatabasesRepo, DatabasesService};
+ 
+-pub(super) const WOLF: &str = "macro|wolf@macro.com";
+-pub(super) const JULIA: &str = "macro|julia@macro.com";
+-
+-pub(super) fn user(id: &str) -> MacroUserIdStr<'static> {
+-    MacroUserIdStr::parse_from_str(id).unwrap().into_owned()
++/// The shared fixture plus the definition metadata asserted by adapter tests.
++pub(super) struct Wedding {
++    common: fixture::Wedding,
++    pub(super) plus_ones_definition: uuid::Uuid,
+ }
+ 
+-pub(super) fn person(id: &str) -> Viewer {
+-    Viewer {
+-        user_id: user(id),
+-        acting_bot: None,
++impl std::ops::Deref for Wedding {
++    type Target = fixture::Wedding;
++
++    fn deref(&self) -> &Self::Target {
++        &self.common
+     }
+ }
+ 
+-pub(super) fn edit_as(id: &str, database_id: DatabaseId) -> EntityAccessReceipt<EditAccessLevel> {
+-    EntityAccessReceipt::try_new_authenticated_user(
+-        user(id),
+-        Entity {
+-            entity_id: database_id.to_string(),
+-            entity_type: EntityType::Database,
+-        },
+-        EntityPermission::AccessLevel {
+-            access_level: AccessLevel::Edit,
+-        },
+-    )
+-    .unwrap()
++pub(super) async fn wedding(pool: &PgPool) -> Wedding {
++    let (common, plus_ones_definition) = fixture::seed_wedding(pool).await;
++    Wedding {
++        common,
++        plus_ones_definition,
++    }
+ }
+ 
+ pub(super) fn view_as(id: &str, database_id: DatabaseId) -> EntityAccessReceipt<ViewAccessLevel> {
+@@ -70,225 +63,6 @@ pub(super) fn view_as(id: &str, database_id: DatabaseId) -> EntityAccessReceipt<
+     .unwrap()
+ }
+ 
+-/// Wolf's wedding database: `Guests(Name, RSVP[Yes, No, Maybe], Plus Ones)`,
+-/// its two columns added in one batch, the journal's first change.
+-pub(super) struct Wedding {
+-    pub(super) database_id: DatabaseId,
+-    pub(super) table_id: TableId,
+-    pub(super) name: ColumnId,
+-    pub(super) rsvp: ColumnId,
+-    pub(super) plus_ones: ColumnId,
+-    pub(super) plus_ones_definition: uuid::Uuid,
+-    pub(super) yes: OptionId,
+-    pub(super) no: OptionId,
+-    pub(super) maybe: OptionId,
+-}
+-
+-pub(super) async fn wedding(pool: &PgPool) -> Wedding {
+-    insert_named_user(pool, WOLF).await;
+-    insert_named_user(pool, JULIA).await;
+-    let service = service(pool);
+-    let database = service
+-        .create_database(CreateDatabase {
+-            name: "Wedding".into(),
+-            owner_id: user(WOLF),
+-            acting_bot: None,
+-            first_table: None,
+-        })
+-        .await
+-        .unwrap();
+-    let repo = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
+-    let table_id = repo.get_database(database.id).await.unwrap().unwrap().1[0].id;
+-    let name = repo.columns_for_tables(&[table_id]).await.unwrap()[0].id;
+-    let (rsvp, plus_ones) = (ColumnId::generate(), ColumnId::generate());
+-    let (yes, no, maybe) = (
+-        OptionId::generate(),
+-        OptionId::generate(),
+-        OptionId::generate(),
+-    );
+-    service
+-        .apply_ops(
+-            edit_as(WOLF, database.id),
+-            person(WOLF),
+-            vec![
+-                DatabaseOp::Column {
+-                    table: table_id,
+-                    column: rsvp,
+-                    change: ColumnChange::Create {
+-                        definition: NewColumn::New {
+-                            name: "RSVP".into(),
+-                            kind: ColumnKind::Select { multi: false },
+-                            options: vec![
+-                                NewOption {
+-                                    id: yes,
+-                                    label: "Yes".into(),
+-                                },
+-                                NewOption {
+-                                    id: no,
+-                                    label: "No".into(),
+-                                },
+-                                NewOption {
+-                                    id: maybe,
+-                                    label: "Maybe".into(),
+-                                },
+-                            ],
+-                            infer_type: false,
+-                        },
+-                        after: None,
+-                    },
+-                },
+-                DatabaseOp::Column {
+-                    table: table_id,
+-                    column: plus_ones,
+-                    change: ColumnChange::Create {
+-                        definition: NewColumn::New {
+-                            name: "Plus Ones".into(),
+-                            kind: ColumnKind::Number,
+-                            options: Vec::new(),
+-                            infer_type: false,
+-                        },
+-                        after: None,
+-                    },
+-                },
+-            ]
+-            .into(),
+-        )
+-        .await
+-        .unwrap();
+-    let plus_ones_definition = repo
+-        .columns_for_tables(&[table_id])
+-        .await
+-        .unwrap()
+-        .into_iter()
+-        .find(|column| column.id == plus_ones)
+-        .unwrap()
+-        .property_definition_id;
+-    Wedding {
+-        database_id: database.id,
+-        table_id,
+-        name,
+-        rsvp,
+-        plus_ones,
+-        plus_ones_definition,
+-        yes,
+-        no,
+-        maybe,
+-    }
+-}
+-
+-/// Step 1: Wolf inserts Maria (RSVP Yes, Plus Ones 1) and Omar (RSVP No).
+-pub(super) async fn insert_guests(pool: &PgPool, wedding: &Wedding) -> (RowId, RowId) {
+-    let results = service(pool)
+-        .apply_ops(
+-            edit_as(WOLF, wedding.database_id),
+-            person(WOLF),
+-            vec![DatabaseOp::Rows {
+-                table: wedding.table_id,
+-                change: RowsChange::Insert {
+-                    rows: vec![
+-                        vec![
+-                            CellWrite {
+-                                column: wedding.name,
+-                                value: CellValue::Text("Maria".into()),
+-                            },
+-                            CellWrite {
+-                                column: wedding.rsvp,
+-                                value: CellValue::Options(vec![OptionRef::Id(wedding.yes)]),
+-                            },
+-                            CellWrite {
+-                                column: wedding.plus_ones,
+-                                value: CellValue::Number(1.0),
+-                            },
+-                        ],
+-                        vec![
+-                            CellWrite {
+-                                column: wedding.name,
+-                                value: CellValue::Text("Omar".into()),
+-                            },
+-                            CellWrite {
+-                                column: wedding.rsvp,
+-                                value: CellValue::Options(vec![OptionRef::Id(wedding.no)]),
+-                            },
+-                        ],
+-                    ],
+-                    ids: None,
+-                },
+-            }]
+-            .into(),
+-        )
+-        .await
+-        .unwrap();
+-    let [
+-        OpResult::Rows {
+-            change: RowsResult::Inserted { rows },
+-            ..
+-        },
+-    ] = results.as_slice()
+-    else {
+-        panic!("an insert answers its rows: {results:?}");
+-    };
+-    (rows[0], rows[1])
+-}
+-
+-/// Step 2: Julia sets Maria's RSVP to Maybe.
+-pub(super) async fn julia_says_maybe(pool: &PgPool, wedding: &Wedding, maria: RowId) {
+-    service(pool)
+-        .apply_ops(
+-            edit_as(JULIA, wedding.database_id),
+-            person(JULIA),
+-            vec![DatabaseOp::Rows {
+-                table: wedding.table_id,
+-                change: RowsChange::Update {
+-                    changes: RowChanges::PerRow {
+-                        rows: vec![RowChange {
+-                            row: maria,
+-                            cells: vec![CellWrite {
+-                                column: wedding.rsvp,
+-                                value: CellValue::Options(vec![OptionRef::Id(wedding.maybe)]),
+-                            }],
+-                        }],
+-                    },
+-                },
+-            }]
+-            .into(),
+-        )
+-        .await
+-        .unwrap();
+-}
+-
+-/// Step 3: Julia deletes Omar.
+-pub(super) async fn julia_deletes_omar(pool: &PgPool, wedding: &Wedding, omar: RowId) {
+-    service(pool)
+-        .apply_ops(
+-            edit_as(JULIA, wedding.database_id),
+-            person(JULIA),
+-            vec![DatabaseOp::Rows {
+-                table: wedding.table_id,
+-                change: RowsChange::Delete { rows: vec![omar] },
+-            }]
+-            .into(),
+-        )
+-        .await
+-        .unwrap();
+-}
+-
+-/// Step 4: Wolf deletes the Plus Ones column.
+-pub(super) async fn wolf_deletes_plus_ones(pool: &PgPool, wedding: &Wedding) {
+-    service(pool)
+-        .apply_ops(
+-            edit_as(WOLF, wedding.database_id),
+-            person(WOLF),
+-            vec![DatabaseOp::Column {
+-                table: wedding.table_id,
+-                column: wedding.plus_ones,
+-                change: ColumnChange::Delete,
+-            }]
+-            .into(),
+-        )
+-        .await
+-        .unwrap();
+-}
+-
+ async fn position_of(pool: &PgPool, table: TableId, row: RowId) -> String {
+     PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()))
+         .row_refs(table)
+@@ -697,92 +471,6 @@ async fn a_rows_history_reads_newest_first_even_after_the_row_is_deleted(pool: P
+     );
+ }
+ 
+-/// The table as a reader sees it: its columns in order, each with its
+-/// definition and name, and its rows in order with their cells.
+-#[derive(Debug, PartialEq)]
+-pub(super) struct TableState {
+-    pub(super) columns: Vec<(ColumnId, uuid::Uuid, Option<String>)>,
+-    pub(super) rows: Vec<(RowId, String, BTreeMap<uuid::Uuid, serde_json::Value>)>,
+-}
+-
+-pub(super) async fn table_state(pool: &PgPool, table: TableId) -> TableState {
+-    let repo = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
+-    let columns = repo
+-        .columns_for_tables(&[table])
+-        .await
+-        .unwrap()
+-        .into_iter()
+-        .map(|column| {
+-            (
+-                column.id,
+-                column.property_definition_id,
+-                column.display_name,
+-            )
+-        })
+-        .collect();
+-    let rows = repo.row_refs(table).await.unwrap();
+-    let ids: Vec<RowId> = rows.iter().map(|row| row.id).collect();
+-    let mut cells: HashMap<RowId, HashMap<uuid::Uuid, _>> =
+-        PgCellStore::new(pool.clone(), PropertiesPgRepo::new(pool.clone()))
+-            .cells(&ids)
+-            .await
+-            .unwrap();
+-    TableState {
+-        columns,
+-        rows: rows
+-            .into_iter()
+-            .map(|row| {
+-                let cells = cells
+-                    .remove(&row.id)
+-                    .unwrap_or_default()
+-                    .into_iter()
+-                    .map(|(definition, value)| (definition, serde_json::to_value(value).unwrap()))
+-                    .collect();
+-                (row.id, row.position.to_string(), cells)
+-            })
+-            .collect(),
+-    }
+-}
+-
+-async fn inverse_of(pool: &PgPool, change: i64) -> ChangeInverse {
+-    let inverse = sqlx::query_scalar!("SELECT inverse FROM database_changes WHERE id = $1", change)
+-        .fetch_one(pool)
+-        .await
+-        .unwrap();
+-    serde_json::from_value(inverse).unwrap()
+-}
+-
+-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+-async fn applying_each_inverse_newest_first_puts_the_table_back_as_it_was(pool: PgPool) {
+-    let wedding = wedding(&pool).await;
+-    let empty = table_state(&pool, wedding.table_id).await;
+-    let (maria, omar) = insert_guests(&pool, &wedding).await;
+-    let inserted = table_state(&pool, wedding.table_id).await;
+-    julia_says_maybe(&pool, &wedding, maria).await;
+-    let maybe = table_state(&pool, wedding.table_id).await;
+-    julia_deletes_omar(&pool, &wedding, omar).await;
+-    let without_omar = table_state(&pool, wedding.table_id).await;
+-    wolf_deletes_plus_ones(&pool, &wedding).await;
+-    let service = service(&pool);
+-
+-    let mut restored = Vec::new();
+-    for change in [5, 4, 3, 2] {
+-        let inverse = inverse_of(&pool, change).await;
+-        service
+-            .apply_batch(
+-                &edit_as(WOLF, wedding.database_id),
+-                &person(WOLF),
+-                &OpBatch::from(inverse.ops.clone()),
+-                &inverse.restoration(),
+-            )
+-            .await
+-            .unwrap();
+-        restored.push(table_state(&pool, wedding.table_id).await);
+-    }
+-
+-    assert_eq!(restored, vec![without_omar, maybe, inserted, empty]);
+-}
+-
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn unknown_journal_payload_versions_are_refused_by_every_history_reader(pool: PgPool) {
+     let wedding = wedding(&pool).await;
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/journal/fixture.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/journal/fixture.rs
+new file mode 100644
+index 00000000000..9d0626b141e
+--- /dev/null
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/journal/fixture.rs
+@@ -0,0 +1,315 @@
++//! The existing SQL-backed journal fixture, shared with inverse replay.
++
++use std::collections::{BTreeMap, HashMap};
++
++use databases_types::{
++    CellValue, CellWrite, ColumnChange, ColumnKind, DatabaseOp, NewColumn, NewOption, OpResult,
++    OptionId, OptionRef, RowChange, RowChanges, RowsChange, RowsResult,
++};
++use entity_access::domain::models::{
++    AccessLevel, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
++};
++use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
++use properties::outbound::properties_pg_repo::PropertiesPgRepo;
++use sqlx::PgPool;
++
++use super::{insert_named_user, service};
++use crate::pg_cell_store::PgCellStore;
++use crate::pg_databases_repo::PgDatabasesRepo;
++use databases_core::models::{ColumnId, CreateDatabase, DatabaseId, RowId, TableId, Viewer};
++use databases_core::ports::{CellStore, DatabasesRepo, DatabasesService};
++
++pub(crate) const WOLF: &str = "macro|wolf@macro.com";
++pub(crate) const JULIA: &str = "macro|julia@macro.com";
++
++pub(crate) fn user(id: &str) -> MacroUserIdStr<'static> {
++    MacroUserIdStr::parse_from_str(id).unwrap().into_owned()
++}
++
++pub(crate) fn person(id: &str) -> Viewer {
++    Viewer {
++        user_id: user(id),
++        acting_bot: None,
++    }
++}
++
++pub(crate) fn edit_as(id: &str, database_id: DatabaseId) -> EntityAccessReceipt<EditAccessLevel> {
++    EntityAccessReceipt::try_new_authenticated_user(
++        user(id),
++        Entity {
++            entity_id: database_id.to_string(),
++            entity_type: EntityType::Database,
++        },
++        EntityPermission::AccessLevel {
++            access_level: AccessLevel::Edit,
++        },
++    )
++    .unwrap()
++}
++
++/// Wolf's wedding database: `Guests(Name, RSVP[Yes, No, Maybe], Plus Ones)`,
++/// its two columns added in one batch, the journal's first change.
++pub(crate) struct Wedding {
++    pub(crate) database_id: DatabaseId,
++    pub(crate) table_id: TableId,
++    pub(crate) name: ColumnId,
++    pub(crate) rsvp: ColumnId,
++    pub(crate) plus_ones: ColumnId,
++    pub(crate) yes: OptionId,
++    pub(crate) no: OptionId,
++    pub(crate) maybe: OptionId,
++}
++
++pub(crate) async fn seed_wedding(pool: &PgPool) -> (Wedding, uuid::Uuid) {
++    insert_named_user(pool, WOLF).await;
++    insert_named_user(pool, JULIA).await;
++    let service = service(pool);
++    let database = service
++        .create_database(CreateDatabase {
++            name: "Wedding".into(),
++            owner_id: user(WOLF),
++            acting_bot: None,
++            first_table: None,
++        })
++        .await
++        .unwrap();
++    let repo = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
++    let table_id = repo.get_database(database.id).await.unwrap().unwrap().1[0].id;
++    let name = repo.columns_for_tables(&[table_id]).await.unwrap()[0].id;
++    let (rsvp, plus_ones) = (ColumnId::generate(), ColumnId::generate());
++    let (yes, no, maybe) = (
++        OptionId::generate(),
++        OptionId::generate(),
++        OptionId::generate(),
++    );
++    service
++        .apply_ops(
++            edit_as(WOLF, database.id),
++            person(WOLF),
++            vec![
++                DatabaseOp::Column {
++                    table: table_id,
++                    column: rsvp,
++                    change: ColumnChange::Create {
++                        definition: NewColumn::New {
++                            name: "RSVP".into(),
++                            kind: ColumnKind::Select { multi: false },
++                            options: vec![
++                                NewOption {
++                                    id: yes,
++                                    label: "Yes".into(),
++                                },
++                                NewOption {
++                                    id: no,
++                                    label: "No".into(),
++                                },
++                                NewOption {
++                                    id: maybe,
++                                    label: "Maybe".into(),
++                                },
++                            ],
++                            infer_type: false,
++                        },
++                        after: None,
++                    },
++                },
++                DatabaseOp::Column {
++                    table: table_id,
++                    column: plus_ones,
++                    change: ColumnChange::Create {
++                        definition: NewColumn::New {
++                            name: "Plus Ones".into(),
++                            kind: ColumnKind::Number,
++                            options: Vec::new(),
++                            infer_type: false,
++                        },
++                        after: None,
++                    },
++                },
++            ]
++            .into(),
++        )
++        .await
++        .unwrap();
++    let plus_ones_definition = repo
++        .columns_for_tables(&[table_id])
++        .await
++        .unwrap()
++        .into_iter()
++        .find(|column| column.id == plus_ones)
++        .unwrap()
++        .property_definition_id;
++    (
++        Wedding {
++            database_id: database.id,
++            table_id,
++            name,
++            rsvp,
++            plus_ones,
++            yes,
++            no,
++            maybe,
++        },
++        plus_ones_definition,
++    )
++}
++
++/// Step 1: Wolf inserts Maria (RSVP Yes, Plus Ones 1) and Omar (RSVP No).
++pub(crate) async fn insert_guests(pool: &PgPool, wedding: &Wedding) -> (RowId, RowId) {
++    let results = service(pool)
++        .apply_ops(
++            edit_as(WOLF, wedding.database_id),
++            person(WOLF),
++            vec![DatabaseOp::Rows {
++                table: wedding.table_id,
++                change: RowsChange::Insert {
++                    rows: vec![
++                        vec![
++                            CellWrite {
++                                column: wedding.name,
++                                value: CellValue::Text("Maria".into()),
++                            },
++                            CellWrite {
++                                column: wedding.rsvp,
++                                value: CellValue::Options(vec![OptionRef::Id(wedding.yes)]),
++                            },
++                            CellWrite {
++                                column: wedding.plus_ones,
++                                value: CellValue::Number(1.0),
++                            },
++                        ],
++                        vec![
++                            CellWrite {
++                                column: wedding.name,
++                                value: CellValue::Text("Omar".into()),
++                            },
++                            CellWrite {
++                                column: wedding.rsvp,
++                                value: CellValue::Options(vec![OptionRef::Id(wedding.no)]),
++                            },
++                        ],
++                    ],
++                    ids: None,
++                },
++            }]
++            .into(),
++        )
++        .await
++        .unwrap();
++    let [
++        OpResult::Rows {
++            change: RowsResult::Inserted { rows },
++            ..
++        },
++    ] = results.as_slice()
++    else {
++        panic!("an insert answers its rows: {results:?}");
++    };
++    (rows[0], rows[1])
++}
++
++/// Step 2: Julia sets Maria's RSVP to Maybe.
++pub(crate) async fn julia_says_maybe(pool: &PgPool, wedding: &Wedding, maria: RowId) {
++    service(pool)
++        .apply_ops(
++            edit_as(JULIA, wedding.database_id),
++            person(JULIA),
++            vec![DatabaseOp::Rows {
++                table: wedding.table_id,
++                change: RowsChange::Update {
++                    changes: RowChanges::PerRow {
++                        rows: vec![RowChange {
++                            row: maria,
++                            cells: vec![CellWrite {
++                                column: wedding.rsvp,
++                                value: CellValue::Options(vec![OptionRef::Id(wedding.maybe)]),
++                            }],
++                        }],
++                    },
++                },
++            }]
++            .into(),
++        )
++        .await
++        .unwrap();
++}
++
++/// Step 3: Julia deletes Omar.
++pub(crate) async fn julia_deletes_omar(pool: &PgPool, wedding: &Wedding, omar: RowId) {
++    service(pool)
++        .apply_ops(
++            edit_as(JULIA, wedding.database_id),
++            person(JULIA),
++            vec![DatabaseOp::Rows {
++                table: wedding.table_id,
++                change: RowsChange::Delete { rows: vec![omar] },
++            }]
++            .into(),
++        )
++        .await
++        .unwrap();
++}
++
++/// Step 4: Wolf deletes the Plus Ones column.
++pub(crate) async fn wolf_deletes_plus_ones(pool: &PgPool, wedding: &Wedding) {
++    service(pool)
++        .apply_ops(
++            edit_as(WOLF, wedding.database_id),
++            person(WOLF),
++            vec![DatabaseOp::Column {
++                table: wedding.table_id,
++                column: wedding.plus_ones,
++                change: ColumnChange::Delete,
++            }]
++            .into(),
++        )
++        .await
++        .unwrap();
++}
++
++/// The table as a reader sees it: its columns in order, each with its
++/// definition and name, and its rows in order with their cells.
++#[derive(Debug, PartialEq)]
++pub(crate) struct TableState {
++    pub(crate) columns: Vec<(ColumnId, uuid::Uuid, Option<String>)>,
++    pub(crate) rows: Vec<(RowId, String, BTreeMap<uuid::Uuid, serde_json::Value>)>,
++}
++
++pub(crate) async fn table_state(pool: &PgPool, table: TableId) -> TableState {
++    let repo = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
++    let columns = repo
++        .columns_for_tables(&[table])
++        .await
++        .unwrap()
++        .into_iter()
++        .map(|column| {
++            (
++                column.id,
++                column.property_definition_id,
++                column.display_name,
++            )
++        })
++        .collect();
++    let rows = repo.row_refs(table).await.unwrap();
++    let ids: Vec<RowId> = rows.iter().map(|row| row.id).collect();
++    let mut cells: HashMap<RowId, HashMap<uuid::Uuid, _>> =
++        PgCellStore::new(pool.clone(), PropertiesPgRepo::new(pool.clone()))
++            .cells(&ids)
++            .await
++            .unwrap();
++    TableState {
++        columns,
++        rows: rows
++            .into_iter()
++            .map(|row| {
++                let cells = cells
++                    .remove(&row.id)
++                    .unwrap_or_default()
++                    .into_iter()
++                    .map(|(definition, value)| (definition, serde_json::to_value(value).unwrap()))
++                    .collect();
++                (row.id, row.position.to_string(), cells)
++            })
++            .collect(),
++    }
++}
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/journal/inverse_replay.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/journal/inverse_replay.rs
+new file mode 100644
+index 00000000000..6a39ef83f4e
+--- /dev/null
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/journal/inverse_replay.rs
+@@ -0,0 +1,51 @@
++//! Applying each committed change's inverse, newest first, walks the guest
++//! list back through every state it was in.
++
++use databases_core::journal::ChangeInverse;
++use databases_core::models::OpBatch;
++use macro_db_migrator::MACRO_DB_MIGRATIONS;
++use sqlx::PgPool;
++
++use super::{
++    WOLF, edit_as, insert_guests, julia_deletes_omar, julia_says_maybe, person, service,
++    table_state, wedding, wolf_deletes_plus_ones,
++};
++
++async fn inverse_of(pool: &PgPool, change: i64) -> ChangeInverse {
++    let inverse = sqlx::query_scalar!("SELECT inverse FROM database_changes WHERE id = $1", change)
++        .fetch_one(pool)
++        .await
++        .unwrap();
++    serde_json::from_value(inverse).unwrap()
++}
++
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn applying_each_inverse_newest_first_puts_the_table_back_as_it_was(pool: PgPool) {
++    let wedding = wedding(&pool).await;
++    let empty = table_state(&pool, wedding.table_id).await;
++    let (maria, omar) = insert_guests(&pool, &wedding).await;
++    let inserted = table_state(&pool, wedding.table_id).await;
++    julia_says_maybe(&pool, &wedding, maria).await;
++    let maybe = table_state(&pool, wedding.table_id).await;
++    julia_deletes_omar(&pool, &wedding, omar).await;
++    let without_omar = table_state(&pool, wedding.table_id).await;
++    wolf_deletes_plus_ones(&pool, &wedding).await;
++    let service = service(&pool);
++
++    let mut restored = Vec::new();
++    for change in [5, 4, 3, 2] {
++        let inverse = inverse_of(&pool, change).await;
++        service
++            .apply_batch_for_test(
++                &edit_as(WOLF, wedding.database_id),
++                &person(WOLF),
++                &OpBatch::from(inverse.ops.clone()),
++                &inverse.restoration(),
++            )
++            .await
++            .unwrap();
++        restored.push(table_state(&pool, wedding.table_id).await);
++    }
++
++    assert_eq!(restored, vec![without_omar, maybe, inserted, empty]);
++}
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/sharing.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/sharing.rs
+index 50d3bccb893..8ed66fa3692 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/test/sharing.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/sharing.rs
+@@ -29,7 +29,10 @@ async fn database_channel_grants_can_be_changed_and_revoked_without_touching_own
+         );
+         let grants = repo.channel_grants(table.database_id).await.unwrap();
+         assert_eq!(grants.first().map(|grant| grant.access_level), level);
+-        let owner = sqlx::query_scalar!(r#"SELECT access_level AS "access_level: AccessLevel" FROM entity_access WHERE entity_id = $1 AND source_type = 'user' AND source_id = $2"#, table.database_id.into_uuid(), USER).fetch_one(&pool).await.unwrap();
++        let owner: AccessLevel = {
++            use super::super::sharing::sql_types::AccessLevel;
++            sqlx::query_scalar!(r#"SELECT access_level AS "access_level: AccessLevel" FROM entity_access WHERE entity_id = $1 AND source_type = 'user' AND source_id = $2"#, table.database_id.into_uuid(), USER).fetch_one(&pool).await.unwrap()
++        }.into();
+         assert_eq!(owner, AccessLevel::Owner);
+     }
+     repo.trash_database(table.database_id, chrono::Utc::now())
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/test/team_share.rs b/crates/databases/databases/outbound/src/pg_databases_repo/test/team_share.rs
+index 2a854ad003b..1bb864c787d 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/test/team_share.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/test/team_share.rs
+@@ -351,7 +351,7 @@ async fn create_database_in_project_keeps_shared_folder_access_independent(pool:
+         .unwrap();
+     let database = service
+         .create_database_in_project(
+-            DatabaseId::new(),
++            DatabaseId::generate(),
+             CreateDatabase {
+                 name: "Tasks".into(),
+                 owner_id: owner.user_id.clone(),
+@@ -495,7 +495,7 @@ async fn project_team_link_access_to_filed_databases_and_documents(pool: PgPool)
+         .unwrap();
+     let database = service
+         .create_database_in_project(
+-            DatabaseId::new(),
++            DatabaseId::generate(),
+             CreateDatabase {
+                 name: "Personal database".into(),
+                 owner_id: owner.user_id.clone(),
+diff --git a/crates/databases/databases/outbound/src/pg_databases_repo/views.rs b/crates/databases/databases/outbound/src/pg_databases_repo/views.rs
+index 93739abaadf..57cded35f08 100644
+--- a/crates/databases/databases/outbound/src/pg_databases_repo/views.rs
++++ b/crates/databases/databases/outbound/src/pg_databases_repo/views.rs
+@@ -7,9 +7,6 @@
+ //! boards, so places stored then read the same; a user id never parses as
+ //! a uuid, and the prefix keeps it from ever being taken for one.
+ 
+-#[cfg(test)]
+-mod test;
+-
+ use databases_types::views::LaneKey;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use sqlx::PgExecutor;
+@@ -284,3 +281,6 @@ pub(crate) async fn clear_lane(
+     .await?;
+     Ok(())
+ }
++
++#[cfg(test)]
++mod test;
+diff --git a/crates/databases/databases/outbound/src/pg_definition_store.rs b/crates/databases/databases/outbound/src/pg_definition_store.rs
+index 7c628b6bd45..7e0328b3149 100644
+--- a/crates/databases/databases/outbound/src/pg_definition_store.rs
++++ b/crates/databases/databases/outbound/src/pg_definition_store.rs
+@@ -1,9 +1,6 @@
+ //! The [`ColumnDefinitionStore`] port over the properties domain: a column's
+ //! definition is a `property_definitions` row owned by its database.
+ 
+-#[cfg(test)]
+-mod test;
+-
+ use properties::domain::database_definition_writer::{
+     DatabaseDefinitionWriter, NewDatabaseDefinition,
+ };
+@@ -133,3 +130,6 @@ where
+             .map_err(PgDefinitionStoreError::Properties)
+     }
+ }
++
++#[cfg(test)]
++mod test;
+diff --git a/crates/databases/databases/outbound/src/pg_starter/test.rs b/crates/databases/databases/outbound/src/pg_starter/test.rs
+index 651c1ec7d1a..466d8381e69 100644
+--- a/crates/databases/databases/outbound/src/pg_starter/test.rs
++++ b/crates/databases/databases/outbound/src/pg_starter/test.rs
+@@ -255,7 +255,7 @@ async fn existing_database_skips_seed_even_after_it_is_deleted(pool: PgPool) {
+     let data = PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone()));
+     let database = data
+         .create_database(
+-            databases_types::DatabaseId::new(),
++            databases_types::DatabaseId::generate(),
+             &CreateDatabase {
+                 name: "Already mine".into(),
+                 owner_id: viewer().user_id,
+diff --git a/crates/databases/databases/src/lib.rs b/crates/databases/databases/src/lib.rs
+index 63044a24ad6..e264dba8e28 100644
+--- a/crates/databases/databases/src/lib.rs
++++ b/crates/databases/databases/src/lib.rs
+@@ -17,9 +17,9 @@ pub use databases_inbound as inbound;
+ #[cfg(feature = "outbound")]
+ pub use databases_outbound as outbound;
+ 
+-#[cfg(all(feature = "postgres", any(feature = "outbound")))]
++#[cfg(all(feature = "postgres", feature = "outbound"))]
+ pub use databases_outbound::wiring;
+ 
+ /// The one-off backfill of formula columns' stored cells.
+-#[cfg(all(feature = "postgres", any(feature = "outbound")))]
++#[cfg(all(feature = "postgres", feature = "outbound"))]
+ pub use databases_outbound::backfill;

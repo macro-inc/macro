@@ -7,7 +7,11 @@ import { authServiceClient } from '@service-auth/client';
 import { QueryObserver } from '@tanstack/query-core';
 import { err, ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { pullRequestStatsQueryOptions } from './pull-request-stats';
+import type { PullRequestState } from '../core/pull-request';
+import {
+  lastReportedPullRequestState,
+  pullRequestStatsQueryOptions,
+} from './pull-request-stats';
 
 vi.mock('@queries/auth/account-scope', () => ({
   currentQueryAccount: () => ({ userId: 'viewer', session: 1 }),
@@ -94,6 +98,65 @@ describe('GitHub PR statistics', () => {
     expect(await pullRequestStatsQueryOptions(reference.url).queryFn()).toEqual(
       { title: undefined, counts: undefined }
     );
+  });
+
+  it('reports GitHub state of the PR, and none it does not know', async () => {
+    for (const status of ['open', 'merged', 'closed'] as const) {
+      enrich.mockResolvedValue(
+        ok({ pullRequests: [{ ...reference, status }] })
+      );
+      expect(
+        (await pullRequestStatsQueryOptions(reference.url).queryFn())?.state
+      ).toBe(status);
+    }
+    enrich.mockResolvedValue(
+      ok({ pullRequests: [{ ...reference, status: null }] })
+    );
+    expect(
+      (await pullRequestStatsQueryOptions(reference.url).queryFn())?.state
+    ).toBeUndefined();
+  });
+
+  it('reads the state GitHub last reported in any cached capture of the PR', () => {
+    const report = (
+      state: PullRequestState | undefined,
+      capture: string,
+      updatedAt: number,
+      url = reference.url
+    ) =>
+      queryClient.setQueryData(
+        pullRequestStatsQueryOptions(url, capture).queryKey,
+        { title: undefined, state, counts: undefined },
+        { updatedAt }
+      );
+    report('closed', 'capture-1', 1);
+    report('open', 'capture-2', 2);
+    expect(lastReportedPullRequestState(reference.url)).toBe('open');
+    report('merged', 'capture-3', 3);
+    // A slower read from before the merge, a read without a state, or the
+    // same PR linked in other casing never forgets it.
+    report('open', 'capture-4', 4);
+    const relinked = 'https://github.com/Macro-Inc/Macro/pull/42';
+    report(undefined, 'capture-5', 5, relinked);
+    expect(lastReportedPullRequestState(relinked)).toBe('merged');
+    expect(
+      lastReportedPullRequestState('https://github.com/macro-inc/macro/pull/43')
+    ).toBeUndefined();
+  });
+
+  it('carries the last reported state through a refresh that has none', async () => {
+    const refresh = async (status: PullRequestState | null) => {
+      enrich.mockResolvedValue(
+        ok({ pullRequests: [{ ...reference, status }] })
+      );
+      await queryClient.fetchQuery({
+        ...pullRequestStatsQueryOptions(reference.url, 'capture-1'),
+        staleTime: 0,
+      });
+    };
+    await refresh('merged');
+    await refresh(null);
+    expect(lastReportedPullRequestState(reference.url)).toBe('merged');
   });
 
   it('preserves the PR title when GitHub totals are unavailable', async () => {

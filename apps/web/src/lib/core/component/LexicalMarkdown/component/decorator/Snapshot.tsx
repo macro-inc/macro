@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useMaybeBlockId } from '@core/block';
 import { PopupPreview } from '@core/component/DocumentPreview';
 import {
@@ -10,7 +11,6 @@ import { matches } from '@core/util/match';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { useNativeSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import EyeSlashDuo from '@icon/system/regular/eye-slash.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
 import {
   $isSnapshotNode,
@@ -19,6 +19,7 @@ import {
 import { isAccessiblePreviewItem, useItemPreview } from '@queries/preview';
 import { blockNameToItemType } from '@service-storage/client';
 import { createCallback } from '@solid-primitives/rootless';
+import { Skeleton } from '@ui';
 import { COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND } from 'lexical';
 import type { JSX } from 'solid-js';
 import { createMemo, Suspense, useContext } from 'solid-js';
@@ -41,21 +42,13 @@ function MentionContainer(props: { icon: JSX.Element; text: JSX.Element }) {
   );
 }
 
-function Spinner() {
-  return (
-    <div class="animate-spin">
-      <LoadingSpinner />
-    </div>
-  );
-}
-
 function Loading() {
-  return <MentionContainer icon={<Spinner />} text="Loading" />;
+  return <Skeleton.Chip label={t('documentLoading.snapshot')} />;
 }
 
 export function Snapshot(props: SnapshotDecoratorProps) {
   return (
-    <Suspense>
+    <Suspense fallback={<Loading />}>
       <SnapshotInner {...props} />
     </Suspense>
   );

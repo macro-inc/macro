@@ -29,29 +29,38 @@ export const arrivedWake = ({
 
 /**
  * What the owner is told of mail screened out for a high injection risk:
- * its id, never what it says. No model reads the mail first.
+ * never what it says, and no id of ours. No model reads the mail first.
  */
-export const screenedNotice = ({
-  messageId,
-}: Pick<Arrival, 'messageId'>): string => fill(screenedText, { messageId });
+export const screenedNotice = (): string => fill(screenedText);
+
+/** The message id in the agent's words, with the word that names it: owners never see our ids. */
+const named = (messageId: string): RegExp =>
+  new RegExp(
+    `(?:\\b(?:message|email|mail)(?: id)?:?\\s+)?\`?${messageId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\`?`,
+    'gi'
+  );
 
 /**
  * What the owner is told of mail whose turn sent no email and said nothing
- * to them: the message id, and the agent's own last words on it.
+ * to them: the agent's own last words on it, with the message id the wake
+ * was given taken out of them.
  */
 export const unansweredNotice = (
   { messageId }: Pick<Arrival, 'messageId'>,
   said: string
-): string =>
-  fill(unansweredText, {
-    messageId,
-    said: said.trim() === '' ? 'I had nothing to add.' : said.trim(),
+): string => {
+  const words = said
+    .replace(named(messageId), (_, at: number) =>
+      at === 0 ? 'This email' : 'this email'
+    )
+    .trim();
+  return fill(unansweredText, {
+    said: words === '' ? 'I had nothing to add.' : words,
   });
+};
 
 /**
- * What the owner is told of mail whose turn failed: its id, never the
- * error, which can quote what the mail said.
+ * What the owner is told of mail whose turn failed: never the error, which
+ * can quote what the mail said, and no id of ours.
  */
-export const failedNotice = ({
-  messageId,
-}: Pick<Arrival, 'messageId'>): string => fill(failedText, { messageId });
+export const failedNotice = (): string => fill(failedText);

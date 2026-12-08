@@ -42,7 +42,7 @@ alwaysApply: false
   ([Rust guide](../../../docs/development/rust.md#test-the-affected-packages)).
 - **CS-54** New library crates set `#![deny(missing_docs)]` and document every
   public item; don't mark doc code blocks `ignore` unless directed.
-- **CS-55** AI spans follow the GenAI conventions (`crates/genai_telemetry`).
+- **CS-55** AI spans follow the GenAI conventions (`crates/platform/telemetry/genai_telemetry`).
   The session actor projects every harness's ACP frames onto `invoke_agent` /
   `execute_tool`, so harness runtimes add none (`agent_inmem` disables its own);
   outside sessions the agent loop and `ToolSet::try_tool_call` own them, so

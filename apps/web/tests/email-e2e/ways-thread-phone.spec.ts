@@ -144,7 +144,9 @@ test.describe('the header of a thread on a phone', () => {
     await page.getByRole('button', { name: 'Show details' }).tap();
     did('AL-516');
     const details = page.getByRole('dialog', { name: 'Item details' });
-    await expect(details.getByText('Properties')).toBeVisible();
+    await expect(
+      details.getByText('Properties', { exact: true })
+    ).toBeVisible();
     await expect(details.getByText('Created', { exact: true })).toBeVisible();
   });
 });

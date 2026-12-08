@@ -896,16 +896,22 @@ export function localDraftQueueLifecycle(
       revision = draft.revision;
     }
     if (!draft) return;
-    const attempt: DraftAttempt = {
-      kind: 'email-draft',
-      id: crypto.randomUUID(),
-      draftKey: draft.key,
-      accountId: owner.accountId,
-      generation: draft.generation,
-      revision,
-      operation:
-        mutation.operationName === 'DeleteEmailDraft' ? 'delete' : 'save',
-    };
+    // A queue-preserving cache clear changes the hydration generation. Join
+    // an already-admitted delete instead of orphaning its journal attempt.
+    const attempt: DraftAttempt =
+      mutation.operationName === 'DeleteEmailDraft' &&
+      draft.status === 'deleting'
+        ? await beginDraftAttempt(draft, 'delete')
+        : {
+            kind: 'email-draft',
+            id: crypto.randomUUID(),
+            draftKey: draft.key,
+            accountId: owner.accountId,
+            generation: draft.generation,
+            revision,
+            operation:
+              mutation.operationName === 'DeleteEmailDraft' ? 'delete' : 'save',
+          };
     // The mapping is only for queue records written by an older app version.
     await localDraftStore.recordAttempt(owner, {
       ...attempt,

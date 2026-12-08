@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id\n            FROM hosted_runtime\n            WHERE ($1::uuid IS NULL OR host_id = $1)\n              AND ($2::uuid IS NULL OR team_id = $2)\n              AND ($3::text IS NULL OR agent_user_id = $3)\n              AND ($4::boolean IS NULL OR (hibernated_at IS NOT NULL) = $4)\n            ORDER BY created_at DESC, id DESC\n            LIMIT $5\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "67c8abe53cc0251ff418b10cc2b9f4cab80a1bf6babbbcc25721d350a5db1b4d"
+}

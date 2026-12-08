@@ -15,6 +15,25 @@ Return to the [repository guide](../../AGENTS.md) for other task guides.
   bypass the owning domain's APIs with direct database access.
 - For queries, migrations, or SQLx failures, use [database development](database.md).
 
+## Crates and dependencies
+
+- `crates/` is grouped one level deep by feature (`crates/<group>/<crate>`);
+  [`crates/AGENTS.md`](../../crates/AGENTS.md) lists the groups and the
+  crates that stay at the top level. Put a new crate in its feature's group,
+  with directory, package and lib name all the same snake_case name.
+- Add a new crate to the root `Cargo.toml` `members` list (one per line, sorted),
+  then run `just hakari` (`cargo x deps`). It gives every crate another member
+  depends on a root `[workspace.dependencies]` entry at its current path, drops
+  entries nothing uses, and rewrites relative `path = "../x"` dependencies
+  between members to `x = { workspace = true }`. A crate's first dependent can
+  write a relative path; the command turns it into a root entry. Moving a crate
+  needs only its `members` line changed; the same command updates the root
+  entry. CI fails when the manifests drift from that.
+- hakari owns the `workspace-hack = { version = "0.1", path = "../workspace_hack" }`
+  lines; leave them as it writes them.
+- A root entry with `default-features = false` turns defaults off for every
+  dependent; dependents that need them say `default-features = true`.
+
 ## Environment
 
 Run commands from the repository root inside `nix develop`, unless a guide says
@@ -29,6 +48,10 @@ unit tests. Standalone pure-logic crates need no database setup.
   [running locally](running-locally.md#run-the-local-stack) for the full product.
 - **Cursor Cloud:** use [the Cloud entry points](cursor-cloud.md), not the local
   stack TUI. Run `bash .cursor/infra.sh` before DB-backed tests.
+
+Use the repository's normal Cargo target setup and shared kache/sccache caches; never create per-task Cargo target directories under `~/.cache`, and remove large temporary artifacts when finished.
+
+On hosts with RAM-backed `/tmp`, keep large temporary files on disk without overriding the normal Cargo target setup; delete only files whose ownership you have verified.
 
 ## Build and check
 
@@ -62,6 +85,20 @@ idle `target/` directories instead). kache also deletes the `target/` of a
 worktree that no longer exists. To build without it, `export RUSTC_WRAPPER=`
 (or point it at `sccache`, which CI uses) after entering the shell.
 
+A crate the browser loads keeps its `cdylib` in a thin `<crate>_wasm` wrapper
+(`pub use <crate>::*;`, built with `wasm-pack --out-name <crate>`), never on the
+library itself: a library `cdylib` links an unused `.so` into every native build,
+and two services built in one target dir overwrite each other's copy.
+Wasm-pack uses the wrapper's Cargo package name for the generated npm name and
+`--out-name` for the artifact filenames. Preserve both when reorganizing a
+wrapper. An engine can keep its Rust library name and dependency alias while
+using a distinct Cargo package name.
+
+Gate wasm-only features such as `uuid/js` on
+`[target.'cfg(target_arch = "wasm32")'.dependencies]`: enabled natively, they
+change the feature set of a shared dependency and rebuild everything above it
+whenever you switch between services.
+
 For deployable Lambda artifacts, use `just build_lambdas` or the relevant
 service's build recipe, e.g. `just services/document_text_extractor_service/build`.
 Use `just --show <recipe>` to check prerequisites; do not assume all Lambdas
@@ -91,6 +128,62 @@ transaction; without the second, a connection whose release ping fails over
 TLS keeps its pool slot until the process exits. Drop the copy once the
 workspace is on sqlx 0.9.1 or later and upstream also handles a SAVEPOINT the
 server refuses; the README names the tests that tell.
+
+## Crate layers
+
+Put reusable packages in `crates/<group>/<name>`, or in one optional subgroup,
+`crates/<group>/<subgroup>/<name>`, when a group has related clusters (a
+subgroup holds only crates and families). A hexagonal family keeps
+the domain models, ports, and services in `core/` (`<name>_core`), transport
+adapters in `inbound/` (`<name>_inbound`), and I/O implementations in
+`outbound/` (`<name>_outbound`). Operational binaries live in `cli/`
+(`<name>_cli`). Type exporters live with their schema and OpenAPI exporters
+with their routes. Keep guidance and shared assets at the family root.
+Depend directly on the layers you use. Cargo features switch optional
+behaviour within a layer. Services live at `services/<name>_service`.
+
+Run `python3 checks/run.py` from the repository root to check package
+placement, directory names, split families and their dependency boundaries.
+Its workspace checks read manifests and record why a package is unsplit or
+why a family has only one adapter side. See the
+[repository checks guide](../../checks/README.md).
+
+Core crates use ports and fakes in tests. Inbound and outbound crates from
+any family are forbidden as core dependencies, including dev-dependencies.
+Inbound and outbound crates may use the opposite adapter as a dev-dependency
+within the same family.
+Put integration tests that compose adapters across families in the package
+that owns the wiring.
+
+[`.config/layers.toml`](../../.config/layers.toml) assigns workspace
+packages to dependency layers by directory glob. A crate in `core/`,
+`inbound/`, `outbound/` or `cli/` takes that layer over the group's
+`domain` or `platform` default. The pure `sync_service_bebop_schema`
+wire-model package is explicitly `types` at
+`services/sync_service/bebop_schema`. `cargo x deps` (and CI's
+`cargo x deps --check`) prints the report after regenerating the dependency
+artifacts, and fails on anything it lists below; allowed (baselined) edges
+only print.
+
+- **New crate:** if the report lists it as `unassigned`, add its directory to
+  the layer it belongs in. A crate directory under a group (`crates/types/`,
+  `crates/email/`, …) is placed by that group's glob.
+- **`violation`:** a normal or build dependency from one layer into a layer it
+  may not use. Cut the edge (move the shared types down into a `types` crate,
+  or construct the adapter in the composition root). The `[[allow]]` entries
+  (`from`, `to` package names and a `reason`) are the baseline from before the
+  check became blocking; do not add new ones.
+- **`stale allow`:** the edge is gone; delete the `[[allow]]` entry.
+- **`unmatched path`:** a literal path names a crate that moved or was
+  removed; update it.
+- **`forbidden`:** a `core` crate turns on I/O: a package or feature its
+  `[layer.forbid]` table lists (sqlx, reqwest, AWS SDKs, Redis, Kafka, axum,
+  tokio `net`/`fs`/`process`, …).
+  Move the code into the family's outbound crate behind a port, or depend on
+  the other family's core. There are no allows for these.
+
+Dev-dependencies are exempt, except that only dev-dependencies may point at
+the `testing` layer.
 
 ## Test the affected packages
 

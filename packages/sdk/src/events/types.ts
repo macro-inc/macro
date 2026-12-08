@@ -12,7 +12,10 @@ import type { hydrateCallEvent } from './hydrate/call';
 import type { hydrateCallRecordEvent } from './hydrate/callRecord';
 import type { hydrateChannelEvent } from './hydrate/channel';
 import type { hydrateChatEvent } from './hydrate/chat';
-import type { hydrateCredentialChangedEvent } from './hydrate/credential';
+import type {
+  hydrateCredentialChangedEvent,
+  hydrateCredentialRequestAnsweredEvent,
+} from './hydrate/credential';
 import type { hydrateDatabaseEvent } from './hydrate/database';
 import type { hydrateDocumentEvent } from './hydrate/document';
 import type { hydrateEmailEvent } from './hydrate/email';
@@ -49,6 +52,7 @@ type HydratedEvent =
   | ReturnType<typeof hydrateAgentSessionEvent>
   | ReturnType<typeof hydrateChannelEvent>
   | ReturnType<typeof hydrateCredentialChangedEvent>
+  | ReturnType<typeof hydrateCredentialRequestAnsweredEvent>
   | ReturnType<typeof hydrateCallEvent>
   | ReturnType<typeof hydrateCallRecordEvent>
   | ReturnType<typeof hydrateChatEvent>
