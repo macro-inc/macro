@@ -509,13 +509,36 @@ export function createSoupLiveQuery(
   >();
   const [baselineInputKey, setBaselineInputKey] = createSignal<string>();
   const [errorInputKey, setErrorInputKey] = createSignal<string>();
+  type ContinuationFailure = {
+    inputKey: string;
+    pageIndex: number;
+    error: CombinedError;
+    origin: 'explicit' | 'background';
+  };
+  type ContinuationAttempt = {
+    promise?: Promise<unknown>;
+    hasExplicit: boolean;
+    minPageIndex?: number;
+    sawPageResult: boolean;
+    failure?: {
+      inputKey: string;
+      pageIndex: number;
+      error: CombinedError;
+    };
+  };
+  const [firstPageFailure, setFirstPageFailure] = createSignal<
+    { inputKey: string; error: CombinedError } | undefined
+  >();
+  const [continuationFailure, setContinuationFailure] = createSignal<
+    ContinuationFailure | undefined
+  >();
+  let activeContinuationAttempt: ContinuationAttempt | undefined;
+  let startingContinuationAttempt: ContinuationAttempt | undefined;
   let previousInitialInput: GraphqlSoupInput | undefined;
   let networkAuthorityInput: GraphqlSoupInput | undefined;
   // The server page fetched only to keep the server pages as deep as a local
   // Mail list (fetchNextPage). It never takes over from that list.
   let inStepPageIndex: number | undefined;
-  let explicitServerNextPageInFlight = 0;
-  let backgroundServerNextPageInFlight = 0;
   let staleFallbackStartedAt: number | undefined;
 
   const recordAuthority = (
@@ -716,10 +739,61 @@ export function createSoupLiveQuery(
       inputKey,
       () => {
         setErrorInputKey(undefined);
+        setFirstPageFailure(undefined);
+        setContinuationFailure(undefined);
+        activeContinuationAttempt = undefined;
       },
       { defer: true }
     )
   );
+
+  const currentContinuationAttempt = () =>
+    startingContinuationAttempt ?? activeContinuationAttempt;
+  const backgroundOnlyNextPage = () => {
+    const attempt = currentContinuationAttempt();
+    return attempt !== undefined && !attempt.hasExplicit;
+  };
+  const explicitNextPageInFlight = () =>
+    currentContinuationAttempt()?.hasExplicit === true;
+  const recordPageFailure = (
+    firstInputKey: string,
+    pageIndex: number,
+    pageError: CombinedError | undefined
+  ) => {
+    if (pageIndex === 0) {
+      setFirstPageFailure(
+        pageError ? { inputKey: firstInputKey, error: pageError } : undefined
+      );
+      return;
+    }
+    const attempt = currentContinuationAttempt();
+    const forActiveAttempt =
+      untrack(() => query.isFetchingNextPage) &&
+      attempt !== undefined &&
+      attempt.minPageIndex !== undefined &&
+      pageIndex >= attempt.minPageIndex;
+    if (forActiveAttempt) attempt.sawPageResult = true;
+    const current = untrack(continuationFailure);
+    if (!pageError) {
+      if (forActiveAttempt && attempt.failure?.pageIndex === pageIndex) {
+        attempt.failure = undefined;
+      }
+      if (current?.pageIndex === pageIndex) setContinuationFailure(undefined);
+      return;
+    }
+    const failure = { inputKey: firstInputKey, pageIndex, error: pageError };
+    if (forActiveAttempt) {
+      attempt.failure = failure;
+      setContinuationFailure({
+        ...failure,
+        origin: attempt.hasExplicit ? 'explicit' : 'background',
+      });
+      return;
+    }
+    if (current?.pageIndex === pageIndex) {
+      setContinuationFailure({ ...failure, origin: current.origin });
+    }
+  };
 
   // Without the cache, a committed write reads this list again through its own
   // cursor chain: re-sending each loaded page with its old cursor would repeat
@@ -806,6 +880,7 @@ export function createSoupLiveQuery(
         if (result.error) {
           setErrorInputKey(firstInputKey);
         }
+        recordPageFailure(firstInputKey, page.pageIndex, result.error);
         if (result.error && metadata?.source === 'live-network') {
           // The exchange keeps the rows already shown; a failed response's
           // partial data claims no authority over them or the local rows.
@@ -895,54 +970,117 @@ export function createSoupLiveQuery(
       }
     )
   );
-  // Classify server continuation failures as background catch-up vs explicit
-  // Load More. Background ownership stays sticky across live re-executions and
-  // first-page refreshes while the failed continuation persists, and keeps its
-  // stale error hidden while a subsequent explicit retry is still in flight.
+  createComputed(() => {
+    if (!query.error) setFirstPageFailure(undefined);
+    const attempt = currentContinuationAttempt();
+    if (query.isFetchingNextPage) {
+      if (attempt && attempt.minPageIndex === undefined) {
+        attempt.minPageIndex = untrack(
+          () => query.data?.pageParams.length ?? 0
+        );
+      }
+      return;
+    }
+    if (!query.isFetchNextPageError) {
+      setContinuationFailure(undefined);
+    }
+  });
+  const activeFirstPageError = (): CombinedError | undefined => {
+    const failure = firstPageFailure();
+    return failure && failure.inputKey === inputKey()
+      ? failure.error
+      : undefined;
+  };
+  const activeContinuationFailure = (): ContinuationFailure | undefined => {
+    const failure = continuationFailure();
+    const chain = readChain();
+    if (
+      !failure ||
+      !query.error ||
+      (!query.isFetchNextPageError && !query.isFetchingNextPage) ||
+      !chain ||
+      failure.inputKey !== inputKey()
+    )
+      return;
+    if (chain.direct && !landedDirect()) return;
+    return failure;
+  };
+  const isStaleBackgroundError = (
+    nextError: CombinedError,
+    continuation: ContinuationFailure | undefined,
+    previous: { owned: boolean; staleError?: CombinedError }
+  ) =>
+    (previous.owned && previous.staleError === nextError) ||
+    (continuation?.origin === 'background' && nextError === continuation.error);
+  const isBackgroundOwnedNextPageError = (
+    nextError: CombinedError,
+    page0Error: CombinedError | undefined,
+    continuation: ContinuationFailure | undefined,
+    previous: { owned: boolean; staleError?: CombinedError }
+  ) => {
+    if (continuation?.origin === 'explicit') return false;
+    const recordedBackground = continuation?.origin === 'background';
+    if (
+      page0Error !== undefined &&
+      recordedBackground &&
+      nextError !== continuation.error
+    ) {
+      return false;
+    }
+    if (
+      explicitNextPageInFlight() &&
+      !isStaleBackgroundError(nextError, continuation, previous)
+    ) {
+      return false;
+    }
+    return backgroundOnlyNextPage() || recordedBackground || previous.owned;
+  };
+  // Classify continuation failures as background catch-up vs explicit Load More
+  // using per-page attribution so first-page errors are never hidden during
+  // catch-up, while background continuation failures stay hidden across live
+  // re-executions and in-flight explicit retries.
   const backgroundNextPageFailure = createMemo<{
     owned: boolean;
     staleError?: CombinedError;
   }>(
     (previous) => {
       const nextError = query.error;
-      const isNextPageError = query.isFetchNextPageError;
       const fetchingNext = query.isFetchingNextPage;
+      const page0Error = activeFirstPageError();
+      const continuation = activeContinuationFailure();
+      const recordedBackground = continuation?.origin === 'background';
 
-      if (!nextError) {
-        return {
-          owned:
-            fetchingNext &&
-            explicitServerNextPageInFlight === 0 &&
-            backgroundServerNextPageInFlight > 0,
-        };
+      if (!nextError)
+        return { owned: fetchingNext && backgroundOnlyNextPage() };
+      if (nextError === page0Error) {
+        return recordedBackground
+          ? { owned: true, staleError: continuation.error }
+          : { owned: false };
       }
 
-      if (isNextPageError) {
-        if (explicitServerNextPageInFlight > 0) return { owned: false };
-        if (backgroundServerNextPageInFlight > 0 || previous.owned) {
-          return { owned: true, staleError: nextError };
-        }
-        return { owned: false };
+      if (query.isFetchNextPageError) {
+        return isBackgroundOwnedNextPageError(
+          nextError,
+          page0Error,
+          continuation,
+          previous
+        )
+          ? { owned: true, staleError: nextError }
+          : { owned: false };
       }
 
-      if (fetchingNext) {
-        if (
-          previous.owned &&
-          previous.staleError === nextError &&
-          explicitServerNextPageInFlight > 0
-        ) {
-          return previous;
-        }
-        if (
-          explicitServerNextPageInFlight === 0 &&
-          backgroundServerNextPageInFlight > 0
-        ) {
-          return { owned: true, staleError: nextError };
-        }
-        return { owned: false };
+      if (!fetchingNext) return { owned: false };
+      if (
+        explicitNextPageInFlight() &&
+        isStaleBackgroundError(nextError, continuation, previous)
+      ) {
+        return { owned: true, staleError: nextError };
       }
-
-      return { owned: false };
+      const owned =
+        backgroundOnlyNextPage() &&
+        (!page0Error ||
+          (recordedBackground && nextError === continuation.error));
+      return owned ? { owned: true, staleError: nextError } : { owned: false };
     },
     { owned: false },
     {
@@ -1764,13 +1902,54 @@ export function createSoupLiveQuery(
       });
       return false;
     }
-    if (origin === 'explicit') explicitServerNextPageInFlight += 1;
-    else backgroundServerNextPageInFlight += 1;
+    const previousAttempt = activeContinuationAttempt;
+    const candidate: ContinuationAttempt = {
+      hasExplicit: origin === 'explicit',
+      sawPageResult: false,
+    };
+    startingContinuationAttempt = candidate;
+    let promise: Promise<unknown>;
     try {
-      await query.fetchNextPage();
+      promise = query.fetchNextPage();
     } finally {
-      if (origin === 'explicit') explicitServerNextPageInFlight -= 1;
-      else backgroundServerNextPageInFlight -= 1;
+      startingContinuationAttempt = undefined;
+    }
+    let attempt: ContinuationAttempt;
+    if (previousAttempt && previousAttempt.promise === promise) {
+      attempt = previousAttempt;
+      if (origin === 'explicit') {
+        attempt.hasExplicit = true;
+        if (attempt.failure) {
+          setContinuationFailure({
+            ...attempt.failure,
+            origin: 'explicit',
+          });
+        }
+      }
+    } else {
+      candidate.promise = promise;
+      attempt = candidate;
+      activeContinuationAttempt = attempt;
+      if (origin === 'background' && !attempt.sawPageResult) {
+        setContinuationFailure((current) =>
+          current?.origin === 'explicit' ? undefined : current
+        );
+      }
+    }
+    try {
+      await promise;
+      if (
+        activeContinuationAttempt === attempt &&
+        attempt.hasExplicit &&
+        !attempt.sawPageResult &&
+        query.isFetchNextPageError
+      ) {
+        setContinuationFailure(undefined);
+      }
+    } finally {
+      if (activeContinuationAttempt === attempt) {
+        activeContinuationAttempt = undefined;
+      }
     }
     return true;
   };
@@ -1831,11 +2010,33 @@ export function createSoupLiveQuery(
       !hasRetainedRestoreRows() &&
       localMailPagination()
   );
+  const isFirstPageQueryError = (
+    current: CombinedError | undefined,
+    continuation: ContinuationFailure | undefined
+  ) => {
+    if (!current) return false;
+    const page0Error = activeFirstPageError();
+    return (
+      current === page0Error ||
+      (page0Error !== undefined &&
+        !explicitNextPageInFlight() &&
+        continuation?.origin === 'background' &&
+        current !== continuation.error)
+    );
+  };
   const error = (): CombinedError | undefined => {
+    const continuation = activeContinuationFailure();
+    if (continuation?.origin === 'explicit') return continuation.error;
     const error = activeQueryError();
+    const isFirstPageError = isFirstPageQueryError(error, continuation);
     // A local Mail list pages from the cache; the server page kept in step
     // behind it is retried on the next scroll and must not replace the list.
-    if (error && localMailPagination() && backgroundNextPageFailure().owned)
+    if (
+      error &&
+      !isFirstPageError &&
+      localMailPagination() &&
+      backgroundNextPageFailure().owned
+    )
       return undefined;
     // A background transport failure must not replace usable current-query
     // cache results (including an empty result) with the full-screen error state.
@@ -1846,7 +2047,7 @@ export function createSoupLiveQuery(
       isResponseFreeNetworkError(error) &&
       options().enabled !== false &&
       isSupported() &&
-      !query.isFetchNextPageError &&
+      (!query.isFetchNextPageError || isFirstPageError) &&
       (displayLocalProjection() ||
         (query.data !== undefined &&
           baselineCurrent() &&
@@ -2100,6 +2301,8 @@ export function createSoupLiveQuery(
       pagingGeneration += 1;
       batch(() => {
         query.resetToInitialPage();
+        setContinuationFailure(undefined);
+        activeContinuationAttempt = undefined;
         setLocalMailEdge(null);
         setLocalMailCurrent(false);
         if (mail) {
