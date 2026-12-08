@@ -10311,6 +10311,8 @@ name = "documents_cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "aws-sdk-s3",
+ "aws-sdk-secretsmanager",
  "clap",
  "documents_core",
  "documents_outbound",
@@ -10318,6 +10320,7 @@ dependencies = [
  "lexical_client",
  "macro_aws_config",
  "macro_entrypoint",
+ "macro_env",
  "macro_env_var",
  "macro_event_broker_core",
  "macro_event_broker_inbound",
@@ -10330,6 +10333,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
  "workspace-hack",
 ]
 
