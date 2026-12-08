@@ -8,6 +8,7 @@ import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { enableChatSidebarSectionResize } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
+import { arrayEquals } from '@core/util/compareUtils';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ChannelEntity } from '@entity';
@@ -50,6 +51,7 @@ import { RailListError, RailListSkeleton } from '../ChannelsRailSection';
 import {
   type ChannelRailSectionRows,
   groupChannelRailSections,
+  keepUnchangedSections,
 } from './build-channel-rail-rows';
 import { ChannelFavoriteRow } from './ChannelFavoriteRow';
 import { ChannelLabelEmptyState, ChannelLabelRow } from './ChannelLabelRows';
@@ -397,7 +399,9 @@ function BrowseSection(props: {
   const rowsById = createMemo(
     () => new Map(props.section.rows.map((row) => [row.id, row]))
   );
-  const rowIds = () => [...rowsById().keys()];
+  const rowIds = createMemo(() => [...rowsById().keys()], [], {
+    equals: arrayEquals,
+  });
   const heading = () => props.section.heading;
   const customLabel = () => {
     const row = heading();
@@ -454,7 +458,7 @@ function BrowseSection(props: {
         return [index];
       return [];
     });
-  });
+  }, [], { equals: arrayEquals });
   // Only the rows on screen have their channels fetched by ID.
   onCleanup(() => {
     rail.reportSectionRange(props.sectionKey, undefined);
@@ -650,10 +654,19 @@ function ExpandedBrowse() {
   const scrollSize = createElementSize(scrollRoot);
   const stackSize = createElementSize(stackContent);
   const scrollOffsets = new Map<ChannelSectionKey, number>();
-  const sections = createMemo(() =>
-    groupChannelRailSections(rail.list.items.all())
+  const sections = createMemo<
+    ReadonlyMap<ChannelSectionKey, ChannelRailSectionRows>
+  >(
+    (previous) =>
+      keepUnchangedSections(
+        previous,
+        groupChannelRailSections(rail.list.items.all())
+      ),
+    new Map()
   );
-  const keys = createMemo(() => [...sections().keys()]);
+  const keys = createMemo(() => [...sections().keys()], [], {
+    equals: arrayEquals,
+  });
   const rowSections = createMemo(() => {
     const lookup = new Map<string, ChannelSectionKey>();
     for (const [key, section] of sections()) {
@@ -716,7 +729,7 @@ function ExpandedBrowse() {
       pendingScroll()?.section,
     ]);
     return keys().flatMap((key, index) => (retained.has(key) ? [index] : []));
-  });
+  }, [], { equals: arrayEquals });
   let releaseFrame: number | undefined;
   const releaseGesture = () => {
     if (releaseFrame !== undefined) cancelAnimationFrame(releaseFrame);

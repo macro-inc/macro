@@ -1,4 +1,5 @@
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
+import { deepEqual } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   isMentionsOnlyItem,
@@ -48,6 +49,8 @@ export function useChannelRailItemState(
   const rail = useChannelsRail();
   const notificationSource = useGlobalNotificationSource();
 
+  // Rerun on every live update; a row's own state rarely changes, so keep the
+  // previous state then and leave the row's bindings alone.
   return createMemo(() => {
     const id = channelId();
     const rowId = rowKey();
@@ -75,7 +78,7 @@ export function useChannelRailItemState(
       callStatus: rail.channelActivity.callStatuses().get(id),
       incomingCallId: rail.channelActivity.incomingCallIds().get(id),
     };
-  });
+  }, undefined, { equals: deepEqual });
 }
 
 export function useChannelRailFavoriteItemState(favorite: Accessor<Favorite>) {
@@ -113,7 +116,7 @@ export function useChannelRailFavoriteItemState(favorite: Accessor<Favorite>) {
           ? rail.channelActivity.mentionCount(current.entityId)
           : 0,
     };
-  });
+  }, undefined, { equals: deepEqual });
 }
 
 export function useChannelRailFavoritesState() {
@@ -284,5 +287,5 @@ export function useChannelRailLabelState(label: Accessor<ChannelLabel>) {
         focusedRow.labelId === current.id,
       unreadCount: rail.labelUnreadCount(current),
     };
-  });
+  }, undefined, { equals: deepEqual });
 }

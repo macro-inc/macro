@@ -1,4 +1,5 @@
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
+import { setEquals } from '@core/util/compareUtils';
 import { compareDateDesc, type DateValue } from '@core/util/date';
 import type { ChannelEntity } from '@entity';
 import { notificationIsRead } from '@entity/utils/notification';
@@ -145,6 +146,20 @@ export function useChannelRailActivity(
     };
   });
 
+  // Rows, section filters and counts read these sets. Most live updates
+  // leave them as they were: keep the previous set then, so readers rerun
+  // only when a channel's unread state changes.
+  const unreadChannelIds = createMemo(
+    () => notificationActivity().unreadChannelIds,
+    undefined,
+    { equals: setEquals }
+  );
+  const unreadOrMentionedChannelIds = createMemo(
+    () => notificationActivity().unreadOrMentionedChannelIds,
+    undefined,
+    { equals: setEquals }
+  );
+
   const recordActivity = (
     channel: ChannelEntity,
     source: ChannelActivityTarget['source'] = { type: 'message' }
@@ -275,12 +290,11 @@ export function useChannelRailActivity(
       notificationActivity().mentionCounts.get(channelId) ?? 0,
     targetChannelId,
     targetLabel,
-    unreadChannelIds: () => notificationActivity().unreadChannelIds,
+    unreadChannelIds,
     /** Channels with an unread message, or an unread mention of the viewer in
      * a thread, which leaves the channel's own messages read. What an unread
      * filter keeps: both light Chat's dot in the app rail. */
-    unreadOrMentionedChannelIds: () =>
-      notificationActivity().unreadOrMentionedChannelIds,
+    unreadOrMentionedChannelIds,
     unreadCount: (group: ChannelsGroup) =>
       notificationActivity().unreadCounts[group],
   };

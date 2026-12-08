@@ -36,6 +36,7 @@ import { enableChannelTags } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { createHotkeyGroup, registerHotkey } from '@core/hotkey/hotkeys';
+import { arrayEquals, deepEqual, setEquals } from '@core/util/compareUtils';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import type { ChannelEntity, WithNotification } from '@entity';
 import { createChannelNotificationSettings } from '@notifications/primitives/create-channel-notification-settings';
@@ -116,6 +117,7 @@ import {
   buildChannelSectionRows,
   getChannelRailPaginationScope,
   groupChannelRailSections,
+  keepUnchangedRows,
 } from './next/build-channel-rail-rows';
 import { useCollapsedUnreadChannels } from './next/collapsed-unread-channels';
 import { ExpandedChannelsRail as NextChannelsRail } from './next/ExpandedChannelsRail';
@@ -389,7 +391,9 @@ export function ChannelsRail(props: ChannelsRailProps) {
       props.sources.direct_messages.items(),
       props.sources.recents.items(),
       props.sources.search.items(),
-    ])
+    ]),
+    undefined,
+    { equals: arrayEquals }
   );
 
   const searchResults = () => props.sources.search.items();
@@ -422,7 +426,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
       ? (personalLabelsQuery.data?.labels ?? [])
       : [];
     return resolveChannelLabelMemberships([...shared, ...personal], channels());
-  });
+  }, [], { equals: deepEqual });
   const labelsAvailable = () =>
     channelTagsEnabled() &&
     !labelsQuery.isPending &&
@@ -455,10 +459,13 @@ export function ChannelsRail(props: ChannelsRailProps) {
   };
 
   const favorites = createMemo(() => favoritesData()?.favorites ?? []);
-  const favoriteChannelIds = createMemo(() =>
-    favorites()
-      .filter((favorite) => favorite.entityType === 'channel')
-      .map((favorite) => favorite.entityId)
+  const favoriteChannelIds = createMemo(
+    () =>
+      favorites()
+        .filter((favorite) => favorite.entityType === 'channel')
+        .map((favorite) => favorite.entityId),
+    undefined,
+    { equals: arrayEquals }
   );
 
   // Sections and favorites can reference a whole team's channels. Joined ones
@@ -543,7 +550,9 @@ export function ChannelsRail(props: ChannelsRailProps) {
     builtInSectionCollapsed() ? unreadChannels() : [];
   const loadedChannelIds = createMemo(
     () =>
-      new Set([...channels(), ...unreadChannels()].map((channel) => channel.id))
+      new Set([...channels(), ...unreadChannels()].map((channel) => channel.id)),
+    undefined,
+    { equals: setEquals }
   );
 
   const [sectionRanges, setSectionRanges] = createStore<
@@ -606,7 +615,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
     return referenceWindow
       .retained()
       .filter((channel) => !pool.has(channel.id));
-  });
+  }, undefined, { equals: arrayEquals });
   // Only a label puts a fetched channel in the channel-section lists.
   const labelledChannels = createMemo<ChannelEntity[]>(() => {
     if (!channelTagsEnabled()) return [];
@@ -615,10 +624,13 @@ export function ChannelsRail(props: ChannelsRailProps) {
       referenceWindow.channels(),
       unreadChannels(),
     ]).filter((channel) => labelled.has(channel.id));
-  });
+  }, [], { equals: arrayEquals });
 
-  const allChannels = createMemo(() =>
-    deduplicateChannels([channels(), labelledChannels(), collapsedUnread()])
+  const allChannels = createMemo(
+    () =>
+      deduplicateChannels([channels(), labelledChannels(), collapsedUnread()]),
+    undefined,
+    { equals: arrayEquals }
   );
   // Every channel a row can show: loaded records first, then pool stand-ins.
   const membersById = createMemo(() => {
@@ -640,6 +652,12 @@ export function ChannelsRail(props: ChannelsRailProps) {
       if (!members.has(channel.id)) members.set(channel.id, channel);
     }
     return members;
+    // Its inputs change on every live update and lookup; most leave every
+    // record as it was, and then rows and sections need not be rebuilt.
+  }, undefined, {
+    equals: (previous, next) =>
+      previous.size === next.size &&
+      [...next].every(([id, channel]) => previous.get(id) === channel),
   });
   const channelById = (channelId: string) => membersById().get(channelId);
 
@@ -712,13 +730,19 @@ export function ChannelsRail(props: ChannelsRailProps) {
     return slices;
   }
 
-  const favoriteChannels = createMemo(() =>
-    favoriteChannelIds().flatMap((id) => channelById(id) ?? [])
+  const favoriteChannels = createMemo(
+    () => favoriteChannelIds().flatMap((id) => channelById(id) ?? []),
+    undefined,
+    { equals: arrayEquals }
   );
-  const activityChannels = createMemo(() => {
-    if (!sectionsEnabled()) return allChannels();
-    return deduplicateChannels([allChannels(), favoriteChannels()]);
-  });
+  const activityChannels = createMemo(
+    () => {
+      if (!sectionsEnabled()) return allChannels();
+      return deduplicateChannels([allChannels(), favoriteChannels()]);
+    },
+    undefined,
+    { equals: arrayEquals }
+  );
   const channelActivity = useChannelRailActivity(
     activityChannels,
     channelCalls,
@@ -793,7 +817,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
       channelsById: membersById(),
       isLabelOpen: sectionsEnabled() ? () => true : isLabelOpen,
     });
-  });
+  }, undefined, { equals: deepEqual });
 
   const labelUnreadCount = (label: ChannelLabel) => {
     const unread = channelActivity.unreadChannelIds();
@@ -833,7 +857,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
       else statuses[key] = statusFor(next.ids);
     }
     return statuses;
-  });
+  }, undefined, { equals: deepEqual });
 
   const unreadForCollapsedGroup = (
     group: 'team_channels' | 'channels' | 'direct_messages'
@@ -848,7 +872,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
     return collapsedUnread();
   };
 
-  const visibleRows = createMemo(() => {
+  const buildVisibleRows = (): ChannelRailRow[] => {
     if (props.searchOpen) {
       return searchResults().map(
         (channel, localIndex): ChannelRailRow => ({
@@ -915,7 +939,11 @@ export function ChannelsRail(props: ChannelsRailProps) {
         referenceStatuses: referenceStatuses(),
       }
     );
-  });
+  };
+  const visibleRows = createMemo<readonly ChannelRailRow[]>(
+    (previous) => keepUnchangedRows(previous, buildVisibleRows()),
+    []
+  );
 
   const initialSelectedChannelId = selectedChannel()?.id;
   const list = withSplitPanelOwner(listOwnedSlotName('controller'), () =>
