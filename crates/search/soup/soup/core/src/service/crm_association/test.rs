@@ -257,7 +257,7 @@ fn requested_opt_in_sources_are_constrained() {
             .unwrap()
             .into_owned(),
         company_ids,
-        hidden: None,
+        hidden: crm_core::companies_repo::CrmCompanyHiddenFilter::VisibleOnly,
         search: None,
         sort: crm_core::companies_repo::CrmCompanyListSort::UpdatedAt,
         cursor: None,

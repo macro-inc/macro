@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::CompaniesRepositoryImpl;
 use crm_core::{
-    companies_repo::CrmCompanySoupCursor,
+    companies_repo::{CrmCompanyHiddenFilter, CrmCompanySoupCursor},
     model::{CrmCompany, CrmCompanyForSoup, CrmDomain, CrmError},
 };
 
@@ -78,7 +78,7 @@ impl CompaniesRepositoryImpl {
         team_id: &Uuid,
         user_id: &str,
         company_ids: &[Uuid],
-        hidden: Option<bool>,
+        hidden: CrmCompanyHiddenFilter,
         search: Option<&str>,
         ascending: bool,
         cursor: Option<CrmCompanySoupCursor>,
@@ -87,6 +87,7 @@ impl CompaniesRepositoryImpl {
         let cursor_ts = cursor.as_ref().map(|c| c.last_sort_ts);
         let cursor_id = cursor.as_ref().map(|c| c.last_id.to_string());
         let cursor_name = cursor.and_then(|c| c.last_name);
+        let hidden_param = hidden.as_sql_param();
         // The name of every candidate is read before the page is cut, so the
         // read grows with the team.
         let mut tx = self
@@ -105,7 +106,7 @@ impl CompaniesRepositoryImpl {
             company_ids,
             limit,
             ascending,
-            hidden,
+            hidden_param,
             cursor_ts,
             cursor_id,
             cursor_name,

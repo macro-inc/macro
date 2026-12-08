@@ -1232,7 +1232,7 @@ where
                     user_id: user.clone(),
                     limit: crm_company_ids.len() as i64,
                     company_ids: crm_company_ids,
-                    hidden: None,
+                    hidden: crm_core::companies_repo::CrmCompanyHiddenFilter::VisibleOnly,
                     search: None,
                     sort: CrmCompanyListSort::UpdatedAt,
                     cursor: None,
@@ -1955,6 +1955,12 @@ where
         let call_request = req.build_call_request();
         if let Some(entities) = &favorite_entities {
             crm_company_request = crm_company_request.and_then(|mut request| {
+                // `favorites::apply` cleared `favorites_only` before the CRM
+                // request was built; keep favorites lists visible-only.
+                if request.hidden == crm_core::companies_repo::CrmCompanyHiddenFilter::IncludeHidden
+                {
+                    request.hidden = crm_core::companies_repo::CrmCompanyHiddenFilter::VisibleOnly;
+                }
                 favorites::intersect(
                     &mut request.company_ids,
                     favorites::ids(entities, EntityType::CrmCompany),
@@ -1968,6 +1974,12 @@ where
                 .and_then(|resolved| resolved.get(&record))
         }) {
             crm_company_request = crm_company_request.and_then(|mut request| {
+                // `resolved.apply` cleared `crm_association` before the CRM
+                // request was built; keep association lists visible-only.
+                if request.hidden == crm_core::companies_repo::CrmCompanyHiddenFilter::IncludeHidden
+                {
+                    request.hidden = crm_core::companies_repo::CrmCompanyHiddenFilter::VisibleOnly;
+                }
                 crm_association::intersect_crm_companies(&mut request, entities).then_some(request)
             });
         }
