@@ -1,0 +1,25 @@
+crates/integrations/webhook/core/src/ingestion/test.rs
+  s_f902a7c0b87c45::t_8932841b1b8625 3289-3294
+crates/integrations/webhook/inbound/src/kafka_consumer.rs
+  s_f902a7c0b87c45::t_3dd7e708d5e421 33
+crates/integrations/webhook/inbound/src/kafka_consumer/test.rs
+  s_f902a7c0b87c45::t_8dd1275defacd5 359-361
+crates/platform/events/event_stream/core/src/catalog/test.rs
+  s_f902a7c0b87c45::t_c82f413e192fbf 368-372
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1b280943ecba1cc9463bf140738281a6cf4095f8",
+  "prompts": {},
+  "sessions": {
+    "s_f902a7c0b87c45": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c13e65bf-502a-4805-bc44-3c9e3bad671b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
