@@ -16,7 +16,8 @@ const fixture = vi.hoisted(() => ({
   cursorRollout: false,
 }));
 
-vi.mock('@core/constant/featureFlags', () => ({
+vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
   enableCodexAgents: { key: 'enable-codex-agents' },
   enableCursorAgents: { key: 'enable-cursor-agents' },
 }));

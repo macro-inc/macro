@@ -13,6 +13,8 @@ import { useAgentSession } from '../block-agent/context/AgentSessionContext';
 import { createBrowserChangesActions } from './browser-host';
 import { ChangesProvider } from './changes';
 import type { ChangesHost } from './context/changes-context';
+import { combinePullRequestState } from './core/pull-request';
+import { createStoredPullRequestStateSource } from './queries/pull-request-state';
 import { createPullRequestStatsSource } from './queries/pull-request-stats';
 import { createSessionChangesSource } from './queries/session-changes';
 
@@ -38,13 +40,21 @@ export function AgentChangesProvider(props: ParentProps) {
       toast.failure('The review notes could not be sent');
     }
   };
-  const pullRequestStats = createPullRequestStatsSource(
-    () => (coding() && session.userId() ? pullRequestUrl() : undefined),
-    () => source.summary()?.changeset?.id
+  const { stats: pullRequestStats, state: livePullRequestState } =
+    createPullRequestStatsSource(
+      () => (coding() && session.userId() ? pullRequestUrl() : undefined),
+      () => source.summary()?.changeset?.id
+    );
+  // Every agent kind links its PR by URL, so its state comes from GitHub:
+  // the viewer's live read and the record Macro synced from webhooks.
+  const storedPullRequestState = createStoredPullRequestStateSource(() =>
+    canHaveChanges() && session.userId() ? pullRequestUrl() : undefined
   );
   const host: ChangesHost = {
     pullRequestChangeCounts: () => pullRequestStats()?.counts,
     pullRequestTitle: () => pullRequestStats()?.title,
+    pullRequestState: () =>
+      combinePullRequestState(livePullRequestState(), storedPullRequestState()),
     scopeKey: session.sessionId,
     agent: {
       send: (markdown) => fireAndForget(sendPrompt(markdown), 'changes'),

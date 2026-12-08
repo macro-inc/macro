@@ -148,6 +148,7 @@ export function EmailList(props: EmailListProps) {
     registerListActivationHandler,
     registerListFocus,
     openThread,
+    closeThread,
     recordListOpen,
     requestThreadFocus,
     selectedThread,
@@ -357,6 +358,10 @@ export function EmailList(props: EmailListProps) {
     rowIdOf: (threadId) => swipeRowsByEntityId().get(threadId)?.rowId,
     list,
     focusList: () => grid()?.focus({ preventScroll: true }),
+    closePane: () => {
+      closeThread();
+      grid()?.focus({ preventScroll: true });
+    },
     openInPane: (entity) => {
       if (!props.pane || entity.type !== 'email') return;
       requestThreadFocus(undefined);
@@ -411,6 +416,17 @@ export function EmailList(props: EmailListProps) {
       }
 
       grid()?.focus();
+    },
+    onEmailTrash: paneThread.trashed,
+    restoreRowFocus: (rowId) => {
+      paneThread.restoreRowFocus(rowId);
+      // Restored rows and scroll anchoring settle before focus is revealed.
+      requestAnimationFrame(() => {
+        const handle = virtualizer();
+        if (!disposed && list.focus.key() === rowId && handle) {
+          revealFocusedRow(handle);
+        }
+      });
     },
     openEntity: paneThread.openEntity,
     restoreFocus: restoreListFocus,
@@ -586,6 +602,10 @@ export function EmailList(props: EmailListProps) {
           )
         }
         onCommands={() => {
+          // The menu lists the row's actions only while this list's split is
+          // the active one, and a press activates its split only after a
+          // delay, too late when another split was active.
+          panel.handle.activate();
           focusActionRow(props.row);
           CommandState.openForEntityAction([props.row.entity]);
         }}

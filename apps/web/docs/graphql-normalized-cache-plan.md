@@ -375,8 +375,14 @@ coordinator admission order, except that a typed search (a `search` with a
 query) reaches a new engine first and, inside the engine worker, runs ahead of
 list rereads and past generation checks and operation teardowns. It registers
 nothing and writes nothing, so those fences do not order it; it never passes
-`init` or `clear`. It can run before a write queued ahead of it, returning rows
-that are only older; that write's cache change then refreshes the list.
+`init` or `clear`, nor a change made on this device queued ahead of it, nor a
+permission transition (`transition-authority`) that could retire records. A
+transition that repeats the policy the engine last reported as settled, at the
+generation it expects, changes nothing (a generation keeps a set policy, and
+any other change issues a new one), so a search passes it like a generation
+check: every booting tab sends one. It can
+run before a network write queued ahead of it, returning rows that are only
+older; that write's cache change then refreshes the list.
 The record reads that load the rows a typed search named (`read-records-by-keys`
 with `priority: 'typed-search'`, set by Quick Access through `searchRowHost`)
 rank with it: they run ahead of list rereads and past the same fences, since the
@@ -471,7 +477,11 @@ idempotency protections. Parking never reports an unpersisted enqueue as durable
 
 The read budget never kills an owner, steals a lock, wipes storage, or replays a
 write. A write still queued in the coordinator after 30 s in which some page is
-visible is refused with `write-not-admitted`: no engine ever got it. The exchange
+visible is refused with `write-not-admitted`: no engine ever got it. So is one
+its page has held for 30 s of its own visible time while its host waits for a
+handshake (a first owner, or an owner change that blocks reads): the page never
+sent it (`QUEUED_WRITE_TIMEOUT_MS`, `isRefusableWrite`). A write already sent
+to a coordinator that stops running waits until it runs again. The exchange
 returns that as the mutation's error, whatever else changed meanwhile, and never
 sends it to the API, where it would overtake writes made since. Settlements,
 removals and the queue's own bookkeeping keep waiting. Owner telemetry adds `park-started`, `parked`,
@@ -1418,12 +1428,14 @@ path: CRM email lists can restore independently from native Soup persistence
 before the owner finishes interrupted cleanup. A ready allowed local owner still opens
 native CRM without waiting for a network proof.
 
-The shared owner persists the new policy and generation before selective
-retirement. The application adapter removes CRM records, derived email and
-property content, mixed viewer lists and projection-only orphans. An interrupted
-retirement resumes before cached content is returned. Initial allowed/team-less
-proofs preserve both legacy offline data and the existing generation. Denial or
-a team change retires old content; an unchanged ready policy needs no owner
+A proven denial or change away from a known team clears every cached record and derived table in
+one durable transaction with the new ready policy and generation. Identity
+metadata and queued commands survive; copied overlays retire without decoding
+queued request or normalized-update blobs. A definite rollback leaves the prior cache and authority intact. An uncertain
+COMMIT or durable WAL flush outcome requires storage recovery. Legacy incomplete markers from selective retirement
+finish through this clear before cached content is returned. Initial allowed or
+team-less proofs preserve offline data and the existing generation. A same-team
+regrant keeps data fetched while denied; an unchanged ready policy needs no owner
 transition. Client snapshots may still need cleanup after an earlier failure.
 
 Every request and subscription source captures one owner-issued generation.
@@ -2566,12 +2578,39 @@ whose epoch is superseded returns an error before touching storage. The worker
 owner applies the same rule by rejecting earlier queued hydration within the
 current lifecycle segment. Foreground write order is preserved. An already
 running storage transaction finishes atomically. The browser worker runs a
-hydrate in steps (`prepareHydrate`, one `stepHydrate` per projection pass,
-`stageHydrate`, then `commitHydrate`) and answers the read-only requests that
-arrived between them, the ones its queue would rank ahead of the hydrate's
-write; nothing that writes runs between them. The passes and the stage
-compute the write while they only read, so a read waits for one step and the
-commit that blocks reads is short.
+hydrate or a network query write in steps (`prepareHydrate` or
+`prepareWrite`, one `stepWrite` per projection pass, `stageWrite`, then
+`commitHydrate` or `commitWrite`) and answers the read-only requests that
+arrived between them, the ones its queue would rank ahead of the write were
+it still queued first. Nothing that writes runs between them, and neither
+does a read of an operation the write is about, which lends the write its
+priority, nor a read the queue ranks behind a request that writes (a local
+change queued meanwhile still shows in every read after it). A teardown
+can't run then either, and what waits for it lends only to the write. The reads between two steps run for at most 50 ms, and none runs once
+the WAL owes its 2 s flush, so a stream of reads can't hold the commit or
+the flush back. The passes and the stage compute the write while they only
+read, so a read waits for one step and the commit that blocks reads is
+short. The response itself is written only by the commit; the one write
+before it is the first pass finishing a pending Mail attachment backfill
+for a first page filtered by attachments, which the worker would otherwise
+write as idle work and which holds on its own. A crash, a close or a latched
+reset between steps leaves the cache without the response, and the commit
+writes whole when anything changed since the stage. A write that resets the
+cache for another account forgets the previous account's salvaged queue at
+its commit, not before.
+
+The worker queue ranks, from first to last: local changes (enqueue, claim,
+commit, rollback, `invalidate`, `delete-records`), typed searches and their
+row reads, user-visible reads, other reads, network writes (`write`,
+`calendar-commit`), then background hydration and sync. Authoritative writes
+(network writes, hydrates, sync pages, commits, deletions) keep arrival order
+with each other: one queued behind the first lends it its priority, so a
+local commit behind a network answer pulls that answer ahead of reads. An
+operation's reads never pass a network write about it (`operation-order.ts`):
+a read of X queued after the write waits for it and lends it its priority,
+and a read of X already queued when the write arrives moves behind it. Other
+reads may run before a network answer that arrived earlier; they see the
+cache as it was, and the write's change refreshes them.
 
 Soup backfill treats this supersession as flow control: it refetches the same
 cursor after a short interruptible delay, preserving its checkpoint. Ordinary
