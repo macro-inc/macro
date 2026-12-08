@@ -757,6 +757,7 @@ async fn a_redial_dispatches_the_queue_an_earlier_attach_failed_to_load() {
         client: None,
         prompter: agent_session_core::model::PrompterKind::User,
         created_at: chrono::Utc::now(),
+        cascade: None,
     };
     repo.replace_queued_actions(session, &[waiting.to_stored().unwrap()])
         .await
@@ -1023,6 +1024,7 @@ async fn a_redial_restores_every_session_with_waiting_work_past_its_cap() {
             prompter: agent_session_core::model::PrompterKind::User,
             announced: None,
             created_at: chrono::Utc::now(),
+            cascade: None,
         };
         repo.replace_queued_actions(session, &[entry.to_stored().unwrap()])
             .await

@@ -150,6 +150,9 @@ struct AgentHarnessInner<
     coding_agents: Box<dyn ErasedCodingAgentSource>,
     conversations: Option<Arc<dyn crate::conversations::ConversationPolicy>>,
     conversation_turns: Option<Arc<dyn crate::conversation_turns::ConversationTurnStore>>,
+    /// Where each turn's routine cascade is kept for the session's work to
+    /// sign. Without it a session keeps the cascade it was opened with.
+    session_cascades: Option<Arc<dyn agent_session_core::cascades::SessionCascades>>,
     external_replies: Option<Arc<dyn crate::external_replies::ExternalReplyStore>>,
     notification_store: Option<Arc<dyn agent_session_core::notifications::NotificationStore>>,
     /// Where reviews came from, so a wake the owner's review decision caused
@@ -391,6 +394,7 @@ where
                 coding_agents: Box::new(coding_agents),
                 conversations,
                 conversation_turns: None,
+                session_cascades: None,
                 external_replies: None,
                 notification_store: None,
                 review_origins: None,
@@ -419,6 +423,17 @@ where
             warm_tools: Arc::new(agent_session_core::ports::NoOpToolCatalog),
             warm_reservations: Arc::default(),
         }
+    }
+
+    /// Keep each turn's routine cascade on its session as the turn starts.
+    pub fn with_session_cascades(
+        mut self,
+        cascades: Arc<dyn agent_session_core::cascades::SessionCascades>,
+    ) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure session cascades before cloning the harness")
+            .session_cascades = Some(cascades);
+        self
     }
 
     /// Enable durable conversation admission and recovery before sharing this service.

@@ -239,7 +239,7 @@ where
         // signs carries the run's cascade.
         if let (Some(cascade), Some(cascades)) = (command.cascade, &self.cascades) {
             cascades
-                .record(session.id.as_uuid(), cascade)
+                .record(session.id.as_uuid(), Some(cascade))
                 .await
                 .map_err(session_error)?;
         }

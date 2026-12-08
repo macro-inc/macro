@@ -146,6 +146,7 @@ fn action(action: AgentAction) -> DeliverAction {
         context: None,
         client: None,
         prompter: agent_session_core::model::PrompterKind::User,
+        cascade: None,
     }
 }
 
@@ -798,6 +799,7 @@ async fn rejection_persistence_failure_keeps_work_and_defers_reply_resolution() 
             context: None,
             client: None,
             prompter: agent_session_core::model::PrompterKind::User,
+            cascade: None,
         };
         let stored = entry.to_stored().unwrap();
         let mut sessions = MockAgentSessionService::new();

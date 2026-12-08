@@ -785,6 +785,11 @@ pub struct StoredQueuedAction {
     /// before it was kept read as a person's.
     #[serde(default, skip_serializing_if = "PrompterKind::is_user")]
     pub prompter: PrompterKind,
+    /// The routine run's cascade the turn it opens is part of: set on the
+    /// session when the turn starts, so that turn's work stays in the run's
+    /// chain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cascade: Option<agent_attribution::Cascade>,
 }
 
 impl From<&StoredQueuedAction> for super::ports::QueuedControl {

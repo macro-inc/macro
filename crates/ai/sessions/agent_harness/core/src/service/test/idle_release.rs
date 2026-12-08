@@ -656,6 +656,7 @@ async fn an_idle_session_of_another_runtime_forgets_its_queue_copy() {
             context: None,
             client: None,
             prompter: agent_session_core::model::PrompterKind::User,
+            cascade: None,
         }],
     )
     .await

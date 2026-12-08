@@ -14,6 +14,7 @@ fn prompt_entry(text: &str) -> QueuedEntry {
         context: None,
         client: None,
         prompter: PrompterKind::User,
+        cascade: None,
     }
 }
 
@@ -151,6 +152,7 @@ fn only_prompts_are_editable() {
         context: None,
         client: None,
         prompter: agent_session_core::model::PrompterKind::User,
+        cascade: None,
     };
     queues.enqueue(session, compact.clone()).unwrap();
 

@@ -90,6 +90,8 @@ pub struct InMemoryAgentSessionRepo {
     queues: Arc<Mutex<HashMap<AgentSessionId, Vec<StoredQueuedAction>>>>,
     /// Session -> who prompted its turn, mirroring the `turn_*` columns.
     turn_prompters: Arc<Mutex<HashMap<AgentSessionId, TurnPrompter>>>,
+    /// Each session's routine cascade, as `SessionCascades` keeps it.
+    cascades: Arc<Mutex<HashMap<uuid::Uuid, agent_attribution::Cascade>>>,
     /// People who prompted each session directly, in the order they did.
     followers: Arc<Mutex<HashMap<AgentSessionId, Vec<MacroUserIdStr<'static>>>>>,
     /// Sessions an agent conversation sends its messages to, mirroring the
@@ -1502,5 +1504,28 @@ impl crate::pull_request::SessionPullRequestRepo for InMemoryAgentSessionRepo {
         stored.pull_request_url = Some(url.to_owned());
         stored.modified_at = chrono::Utc::now();
         Ok(true)
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::cascades::SessionCascades for InMemoryAgentSessionRepo {
+    async fn record(
+        &self,
+        session: uuid::Uuid,
+        cascade: Option<agent_attribution::Cascade>,
+    ) -> crate::error::Result<()> {
+        let mut cascades = self.cascades.lock().unwrap();
+        match cascade {
+            Some(cascade) => cascades.insert(session, cascade),
+            None => cascades.remove(&session),
+        };
+        Ok(())
+    }
+
+    async fn cascade(
+        &self,
+        session: uuid::Uuid,
+    ) -> crate::error::Result<Option<agent_attribution::Cascade>> {
+        Ok(self.cascades.lock().unwrap().get(&session).copied())
     }
 }

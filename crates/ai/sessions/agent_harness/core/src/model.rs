@@ -589,6 +589,10 @@ pub struct DeliverAction {
     /// Whether a person or a program for them sent it.
     #[serde(default, skip_serializing_if = "PrompterKind::is_user")]
     pub prompter: PrompterKind,
+    /// The routine run's cascade the change that asked for it was part of:
+    /// the turn it opens keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cascade: Option<agent_attribution::Cascade>,
 }
 
 /// How long a session on an external runtime goes without activity before it
@@ -761,6 +765,7 @@ impl DeliverAction {
             context: None,
             client: None,
             prompter: PrompterKind::User,
+            cascade: None,
         }
     }
 
@@ -779,6 +784,7 @@ impl DeliverAction {
             context: event.context,
             client: event.client,
             prompter: event.prompter,
+            cascade: None,
         }
     }
 }

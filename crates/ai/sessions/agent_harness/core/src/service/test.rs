@@ -1810,6 +1810,7 @@ async fn a_resume_restores_the_persisted_queue() {
             context: None,
             client: None,
             prompter: agent_session_core::model::PrompterKind::User,
+            cascade: None,
         }],
     )
     .await
@@ -4462,4 +4463,47 @@ impl tracing::Subscriber for Undecided {
     fn enter(&self, _span: &tracing::span::Id) {}
 
     fn exit(&self, _span: &tracing::span::Id) {}
+}
+
+/// A run's change asking a live session for a turn sets the session's
+/// cascade for that turn, so what its work signs stays in the run's chain;
+/// a person's next turn clears it.
+#[tokio::test]
+async fn a_turn_keeps_the_cascade_of_the_change_that_asked_for_it() {
+    use agent_session_core::cascades::SessionCascades as _;
+    let ((service, repo, containers, _announcer, _runtimes), mut turns) =
+        harness_with_signals(PromptContextMock::default(), PromptComposerMock::default());
+    let id = AgentSessionId::new();
+    let container = live_session(&service, &containers, id).await;
+    turns.settled(id).await;
+    assert_eq!(repo.cascade(id.as_uuid()).await.unwrap(), None);
+
+    let cascade = agent_attribution::Cascade::root(
+        macro_uuid::generate_uuid_v7(),
+        macro_uuid::generate_uuid_v7(),
+    );
+    service
+        .execute(
+            id,
+            HarnessCommand::Deliver(DeliverAction {
+                cascade: Some(cascade),
+                ..forward_message("post the summary")
+            }),
+        )
+        .await
+        .expect("a run's prompt is delivered");
+    container.agent().wait_for_requests(4).await;
+    assert_eq!(repo.cascade(id.as_uuid()).await.unwrap(), Some(cascade));
+    container.agent().completes_prompt().await;
+    turns.settled(id).await;
+
+    service
+        .execute(
+            id,
+            HarnessCommand::Deliver(forward_message("thanks, and one more thing")),
+        )
+        .await
+        .expect("a person's prompt is delivered");
+    container.agent().wait_for_requests(5).await;
+    assert_eq!(repo.cascade(id.as_uuid()).await.unwrap(), None);
 }

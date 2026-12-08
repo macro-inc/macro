@@ -789,7 +789,7 @@ impl agent_session_core::cascades::SessionCascades for Cascades {
     async fn record(
         &self,
         _: uuid::Uuid,
-        _: agent_attribution::Cascade,
+        _: Option<agent_attribution::Cascade>,
     ) -> agent_session_core::error::Result<()> {
         Ok(())
     }

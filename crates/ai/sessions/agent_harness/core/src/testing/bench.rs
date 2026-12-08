@@ -610,7 +610,8 @@ pub fn harness_with_journal_and_policy(
         crate::pending::PendingCommands::new(),
         notifier.clone(),
     )
-    .with_session_funding(admitting_funding());
+    .with_session_funding(admitting_funding())
+    .with_session_cascades(Arc::new(repo.clone()));
     let service = match journal {
         Some(journal) => service.with_conversation_turns(journal),
         None => service,

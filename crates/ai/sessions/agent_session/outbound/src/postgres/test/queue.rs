@@ -22,6 +22,7 @@ fn stored_prompt(text: &str) -> StoredQueuedAction {
         context: None,
         client: None,
         prompter: agent_session_core::model::PrompterKind::User,
+        cascade: None,
     }
 }
 

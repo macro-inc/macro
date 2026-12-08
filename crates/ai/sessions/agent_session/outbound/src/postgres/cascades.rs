@@ -10,23 +10,25 @@ mod test;
 #[async_trait::async_trait]
 impl<B: BotFacts + 'static> SessionCascades for PgAgentSessionRepo<B> {
     #[tracing::instrument(err, skip(self, cascade), fields(
-        routine_cascade_id = %cascade.id,
-        routine_cascade_depth = cascade.depth(),
+        routine_cascade_id = ?cascade.map(|cascade| cascade.id),
+        routine_cascade_depth = ?cascade.map(|cascade| cascade.depth()),
     ))]
-    async fn record(&self, session: Uuid, cascade: Cascade) -> Result<()> {
+    async fn record(&self, session: Uuid, cascade: Option<Cascade>) -> Result<()> {
         // One row per session, by its primary key through the session's.
+        let path = cascade.map(|cascade| cascade.path.as_slice().to_vec());
         sqlx::query!(
             r#"
             UPDATE agent_session_source source
             SET cascade_id = $2, cascade_run_id = $3, cascade_path = $4
             FROM agent_session session
             WHERE session.id = $1 AND source.id = session.source_id
-              AND source.cascade_id IS NULL
+              AND (source.cascade_run_id IS DISTINCT FROM $3
+                   OR source.cascade_id IS DISTINCT FROM $2)
             "#,
             session,
-            cascade.id,
-            cascade.run_id,
-            cascade.path.as_slice(),
+            cascade.map(|cascade| cascade.id),
+            cascade.map(|cascade| cascade.run_id),
+            path.as_deref(),
         )
         .execute(&self.pool)
         .await

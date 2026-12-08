@@ -197,6 +197,9 @@ pub fn route_agent_trigger(
                     session_id,
                     HarnessCommand::Deliver(DeliverAction {
                         context,
+                        // The turn keeps the chain of the run whose change
+                        // asked for it.
+                        cascade,
                         ..DeliverAction::prompt(
                             AgentAction::prompt_with_attachments(message.content, attachments),
                             sender.clone(),

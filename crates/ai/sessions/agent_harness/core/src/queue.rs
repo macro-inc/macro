@@ -74,6 +74,9 @@ pub struct QueuedEntry {
     pub announced: Option<Uuid>,
     /// When it was accepted.
     pub created_at: DateTime<Utc>,
+    /// The routine run's cascade the turn it opens is part of, when a run's
+    /// change asked for it.
+    pub cascade: Option<agent_attribution::Cascade>,
 }
 
 /// The turn a session is running: what the busy mark remembers once the
@@ -224,6 +227,7 @@ impl QueuedEntry {
             context: self.context.clone(),
             client: self.client,
             prompter: self.prompter,
+            cascade: self.cascade,
         })
     }
 
@@ -239,6 +243,7 @@ impl QueuedEntry {
             client: stored.client,
             prompter: stored.prompter,
             created_at: stored.created_at,
+            cascade: stored.cascade,
         })
     }
 }

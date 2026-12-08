@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_session_source source\n            SET cascade_id = $2, cascade_run_id = $3, cascade_path = $4\n            FROM agent_session session\n            WHERE session.id = $1 AND source.id = session.source_id\n              AND (source.cascade_run_id IS DISTINCT FROM $3\n                   OR source.cascade_id IS DISTINCT FROM $2)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6076cac80524f38c6b49b4b503411b1cddd05c06e3e67ff62b3f1009fdca9c88"
+}

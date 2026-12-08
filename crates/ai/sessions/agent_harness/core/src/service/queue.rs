@@ -436,6 +436,9 @@ where
                             context,
                             client: None,
                             prompter: agent_session_core::model::PrompterKind::User,
+                            // A run's change asking an open session for a
+                            // turn: that turn keeps the run's chain.
+                            cascade: open.cascade,
                         })
                     }
                     Err(AgentSessionError::NotFound(_)) => HarnessCommand::Open(open),
@@ -1136,6 +1139,7 @@ where
             created_at: dm_record
                 .as_ref()
                 .map_or_else(chrono::Utc::now, |record| record.created_at),
+            cascade: command.cascade,
         };
         let enqueued = if dm_record.is_some() {
             self.queues.enqueue_chronological(session_id, entry)
@@ -1258,6 +1262,7 @@ where
                         context: None,
                         client: None,
                         prompter: agent_session_core::model::PrompterKind::User,
+                        cascade: None,
                     },
                 )
                 .await
@@ -1302,6 +1307,7 @@ where
                     context: None,
                     client: None,
                     prompter: agent_session_core::model::PrompterKind::User,
+                    cascade: None,
                 },
             )
             .await
@@ -1767,6 +1773,13 @@ where
                 if let Some(user) = entry.direct_prompter() {
                     self.sessions.add_follower(session_id, user).await?;
                 }
+                // The turn's routine cascade, read by the credentials its
+                // work signs (code mode, the in-process engine's tools).
+                if let Some(cascades) = &self.session_cascades
+                    && let Some(cascade) = turn_cascade(&entry)
+                {
+                    cascades.record(session_id.as_uuid(), cascade).await?;
+                }
                 Ok::<_, AgentSessionError>(())
             };
             if let Err(error) = recorded.await {
@@ -1796,6 +1809,7 @@ where
                 context: None,
                 client: None,
                 prompter: entry.prompter,
+                cascade: entry.cascade,
             };
             flight.announcement_message_id = entry.announced;
             if let Some(store) = conversation_store
@@ -2029,5 +2043,19 @@ pub(super) async fn run_session_worker<
         if retired {
             return;
         }
+    }
+}
+
+/// What a starting turn does to its session's routine cascade: a run's
+/// change sets its chain, a person's prompt clears it (their request starts
+/// no chain), and a program's or system turn without one keeps the
+/// session's (a routine run's own Ask AI session keeps its run's).
+fn turn_cascade(entry: &QueuedEntry) -> Option<Option<agent_attribution::Cascade>> {
+    match (entry.cascade, entry.prompter_kind()) {
+        (Some(cascade), _) => Some(Some(cascade)),
+        (None, agent_session_core::model::PrompterKind::User) if entry.actor.is_some() => {
+            Some(None)
+        }
+        (None, _) => None,
     }
 }

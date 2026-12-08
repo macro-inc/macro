@@ -458,6 +458,7 @@ where
                 announced: None,
                 created_at: chrono::Utc::now(),
                 client: None,
+                cascade: None,
             };
             self.notification_batches.insert(session_id, batch);
             self.queues.requeue_front(session_id, entry);
@@ -620,6 +621,7 @@ where
             context: _,
             client: _,
             prompter: _,
+            cascade: _,
         } = command;
 
         if !matches!(action, AgentAction::Stop)

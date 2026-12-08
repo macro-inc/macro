@@ -33,18 +33,23 @@ async fn a_routine_session_keeps_its_runs_cascade(pool: PgPool) {
     )
     .child(session, routine)
     .unwrap();
-    repo.record(session, cascade).await.unwrap();
+    repo.record(session, Some(cascade)).await.unwrap();
     assert_eq!(repo.cascade(session).await.unwrap(), Some(cascade));
 
+    // Each turn sets its own: another run's, then a person's (none).
     let other = Cascade::root(macro_uuid::generate_uuid_v7(), routine);
-    repo.record(session, other).await.unwrap();
-    assert_eq!(repo.cascade(session).await.unwrap(), Some(cascade));
+    repo.record(session, Some(other)).await.unwrap();
+    assert_eq!(repo.cascade(session).await.unwrap(), Some(other));
+    repo.record(session, None).await.unwrap();
+    assert_eq!(repo.cascade(session).await.unwrap(), None);
 
     // No source row: an unknown origin keeps nothing.
     let unknown = AgentSessionRepo::create(&repo, new_session(bot, None, None))
         .await
         .unwrap();
-    repo.record(unknown.id.as_uuid(), cascade).await.unwrap();
+    repo.record(unknown.id.as_uuid(), Some(cascade))
+        .await
+        .unwrap();
     assert_eq!(repo.cascade(unknown.id.as_uuid()).await.unwrap(), None);
     assert_eq!(
         repo.cascade(macro_uuid::generate_uuid_v7()).await.unwrap(),
