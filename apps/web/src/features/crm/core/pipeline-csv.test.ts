@@ -304,7 +304,7 @@ describe('a generic pipeline', () => {
   });
 });
 
-it('imports phone columns into people, preserving digits and refusing invalid rows', () => {
+it('imports people and valid numbers while counting invalid phone cells', () => {
   const phone: DatabaseViewColumn = {
     id: 'phone-property',
     name: 'Phone',
@@ -315,7 +315,7 @@ it('imports phone columns into people, preserving digits and refusing invalid ro
   };
   const plan = planPipelineImport(
     parseDatabaseCsv(
-      'Email,Name,Phone,Mobile\nfirst@example.com,Example,+1 202 555 (0)143; +12025550144,0012025550143\nsecond@example.com,Other,2025550143,'
+      'Email,Name,Phone,Mobile\nfirst@example.com,Example,+1 202 555 (0)143; +12025550144,0012025550143\nsecond@example.com,Other,2025550143; invalid; +12025550144,+12025550143\nthird@example.com,No number,invalid,'
     )._unsafeUnwrap(),
     { recordType: 'contact', primaryColumnId: 'contact', columns: [phone] }
   )._unsafeUnwrap();
@@ -328,10 +328,20 @@ it('imports phone columns into people, preserving digits and refusing invalid ro
       },
       cells: [],
     },
+    {
+      record: {
+        name: 'Other',
+        key: 'second@example.com',
+        phones: ['+12025550144', '+12025550143'],
+      },
+      cells: [],
+    },
+    { record: { name: 'No number', key: 'third@example.com' }, cells: [] },
   ]);
   expect(plan.columns).toEqual([]);
   expect(plan.ignored).toEqual([]);
-  expect(plan.skipped).toBe(1);
+  expect(plan.skipped).toBe(0);
+  expect(plan.invalidCells).toBe(2);
 });
 
 it('unions imported aliases serially and isolates a refused person', async () => {

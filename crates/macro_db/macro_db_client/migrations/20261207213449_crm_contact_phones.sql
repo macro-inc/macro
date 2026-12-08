@@ -8,4 +8,3 @@ CREATE TABLE crm_contact_phones (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (contact_id, phone)
 );
-CREATE INDEX crm_contact_phones_phone_idx ON crm_contact_phones(phone);

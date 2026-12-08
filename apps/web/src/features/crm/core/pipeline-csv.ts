@@ -39,7 +39,7 @@ export type PipelineImportPlan = {
   columns: string[];
   /** CSV headers that match no column the import can write. */
   ignored: string[];
-  /** Rows without a usable domain or email, or with invalid phone values. */
+  /** Rows without a usable domain or email. */
   skipped: number;
   /** Rows refused because Outcome or currency is unsupported. */
   invalidSystemRows: number;
@@ -79,22 +79,36 @@ const PHONE_HEADERS = new Set([
 ]);
 
 /** Mirror the server's structural validation for the CSV preview; writes validate again. */
-function importedPhones(values: string[]): string[] | undefined {
+function importedPhones(values: string[]): {
+  phones: string[];
+  invalidCells: number;
+} {
   const phones = new Set<string>();
+  let invalidCells = 0;
   for (const cell of values) {
+    let invalid = false;
     for (const part of cell.split(/[;,]/)) {
       const text = importedText(part);
       if (!text) continue;
       const match =
         text.length <= 128 && /^(?:\+|00)([0-9 \u00a0().-]+)$/.exec(text);
-      if (!match) return undefined;
+      if (!match) {
+        invalid = true;
+        continue;
+      }
       const digits = match[1].replace(/[^0-9]/g, '');
-      if (!/^[1-9][0-9]{6,14}$/.test(digits)) return undefined;
+      if (
+        !/^[1-9][0-9]{6,14}$/.test(digits) ||
+        (phones.size === 10 && !phones.has(`+${digits}`))
+      ) {
+        invalid = true;
+        continue;
+      }
       phones.add(`+${digits}`);
-      if (phones.size > 10) return undefined;
     }
+    if (invalid) invalidCells++;
   }
-  return [...phones];
+  return { phones: [...phones], invalidCells };
 }
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -262,15 +276,11 @@ export function planPipelineImport(
       skipped++;
       continue;
     }
-    const phones = importedPhones(
+    const imported = importedPhones(
       [...phoneColumns].map((index) => values[index] ?? '')
     );
-    if (!phones) {
-      skipped++;
-      continue;
-    }
     const cells: CellWrite[] = [];
-    let rowInvalidCells = 0;
+    let rowInvalidCells = imported.invalidCells;
     let invalidSystemField = false;
     targets.forEach((column, index) => {
       const text = importedText(values[index]);
@@ -303,7 +313,7 @@ export function planPipelineImport(
       record: {
         name: (nameIndex >= 0 && importedText(values[nameIndex])) || key,
         key,
-        ...(phones.length ? { phones } : {}),
+        ...(imported.phones.length ? { phones: imported.phones } : {}),
       },
       cells,
     });

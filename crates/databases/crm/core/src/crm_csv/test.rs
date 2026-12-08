@@ -127,12 +127,14 @@ fn accepts_only_bare_domains() {
 }
 
 #[test]
-fn phone_columns_fill_people_instead_of_pipeline_fields_and_bad_rows_are_skipped() {
-    let table = parse_csv("Email,Name,Mobile,Work phone,Stage\nperson@example.com,Person,+1 (202) 555-0143,+12025550144,New\nother@example.com,Other,555-0143,,New\n").unwrap();
+fn phone_columns_keep_people_and_valid_numbers_while_counting_invalid_cells() {
+    let table = parse_csv("Email,Name,Mobile,Work phone,Stage\nperson@example.com,Person,+1 (202) 555-0143,+12025550144,New\nother@example.com,Other,555-0143; invalid; +12025550144,+12025550143,New\nthird@example.com,No number,invalid,,New\n").unwrap();
     let parsed = record_rows(&table, PipelineRecordType::Contact).unwrap();
     assert_eq!(parsed.other_headers, ["Stage"]);
-    assert_eq!(parsed.skipped, 1);
-    assert_eq!(parsed.rows.len(), 1);
+    assert_eq!(parsed.skipped, 0);
+    assert_eq!(parsed.invalid_cells, 2);
+    assert_eq!(parsed.rows.len(), 3);
+    assert!(parsed.rows[2].phones.is_empty());
     assert_eq!(
         parsed.rows[0]
             .phones
@@ -142,4 +144,12 @@ fn phone_columns_fill_people_instead_of_pipeline_fields_and_bad_rows_are_skipped
         ["+12025550143", "+12025550144"]
     );
     assert_eq!(parsed.rows[0].values, [("Stage".into(), "New".into())]);
+    assert_eq!(
+        parsed.rows[1]
+            .phones
+            .iter()
+            .map(|phone| phone.as_str())
+            .collect::<Vec<_>>(),
+        ["+12025550144", "+12025550143"]
+    );
 }

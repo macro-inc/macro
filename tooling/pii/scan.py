@@ -69,7 +69,7 @@ EMAIL_RE = re.compile(
 )
 PHONE_RE = re.compile(
     r"(?<!\w)(?:(?:(?:\+|00|011)[\s.-]*\d{1,3}|1)[\s.-]*)?"
-    r"(?:\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}|\+\d{8,15}|555[\s.-]*\d{4})(?!\w)"
+    r"(?:\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}|\+\d{8,15})(?!\w)"
 )
 ADDRESS_RE = re.compile(
     r"\b\d{1,5}[A-Za-z]?\s+(?:[A-Z][A-Za-z0-9.'-]+\s+){0,3}"
@@ -148,7 +148,7 @@ def is_safe_phone(value: str) -> bool:
         digits = digits[2:]
     if value.startswith(("+", "00")) and not digits.startswith("1"):
         return False
-    return re.fullmatch(r"1?(?:[2-9]\d{2})?55501\d{2}", digits) is not None
+    return re.fullmatch(r"1?[2-9]\d{2}55501\d{2}", digits) is not None
 
 
 def is_excepted(path: str, value: str, exceptions: Exceptions) -> bool:

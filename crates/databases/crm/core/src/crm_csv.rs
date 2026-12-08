@@ -184,8 +184,10 @@ pub struct RecordRow {
 pub struct RecordRows {
     /// Rows with a usable domain or email, in file order.
     pub rows: Vec<RecordRow>,
-    /// Rows with no usable key or with invalid phone values.
+    /// Rows with no usable key.
     pub skipped: usize,
+    /// Phone cells containing a refused number; valid numbers are still kept.
+    pub invalid_cells: usize,
     /// Headers other than the record's name and key, in file order.
     pub other_headers: Vec<String>,
 }
@@ -232,6 +234,7 @@ pub fn record_rows(
         .collect();
     let mut rows = Vec::new();
     let mut skipped = 0;
+    let mut invalid_cells = 0;
     for row in &table.rows {
         let key = match record_type {
             PipelineRecordType::Company => first_domain(&row[key_index]),
@@ -245,16 +248,29 @@ pub fn record_rows(
             .map(|i| imported_text(&row[i]))
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| key.clone());
-        let typed_phones: Vec<String> = phone_columns
-            .iter()
-            .flat_map(|&i| row[i].split([';', ',']))
-            .map(imported_text)
-            .filter(|value| !value.is_empty())
-            .collect();
-        let Ok(phones) = super::contact_phones::parse_contact_phones(&typed_phones) else {
-            skipped += 1;
-            continue;
-        };
+        let mut phones = Vec::new();
+        for &column in &phone_columns {
+            let mut invalid = false;
+            for text in row[column]
+                .split([';', ','])
+                .map(imported_text)
+                .filter(|text| !text.is_empty())
+            {
+                let Some(phone) = phone_number::PhoneNumber::parse(&text) else {
+                    invalid = true;
+                    continue;
+                };
+                if phones.contains(&phone) {
+                    continue;
+                }
+                if phones.len() == super::contact_phones::MAX_CONTACT_PHONES {
+                    invalid = true;
+                    continue;
+                }
+                phones.push(phone);
+            }
+            invalid_cells += usize::from(invalid);
+        }
         let values = other
             .iter()
             .map(|&i| (table.headers[i].clone(), imported_text(&row[i])))
@@ -270,6 +286,7 @@ pub fn record_rows(
     Ok(RecordRows {
         rows,
         skipped,
+        invalid_cells,
         other_headers: other.iter().map(|&i| table.headers[i].clone()).collect(),
     })
 }

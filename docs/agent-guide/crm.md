@@ -904,7 +904,7 @@ Use **Add deal** or **Add contact** to correct and add a refused entry, includin
 second deal for a company whose valid entry was imported. Reimporting skips records
 already present in the pipeline.
 
-Contact CSV imports reserve Phone, Phone number, Mobile, Mobile phone, Work phone, and Telephone (case-insensitive) for the person's numbers. Commas or semicolons separate multiple values; include country codes. Invalid phone values skip the row and increment the skipped count. These columns do not create pipeline fields. Both browser and agent CSV imports append numbers to existing people. The external CRM record import currently receives no phone values.
+Contact CSV imports reserve Phone, Phone number, Mobile, Mobile phone, Work phone, and Telephone (case-insensitive) for the person's numbers. Commas or semicolons separate multiple values; include country codes. Invalid numbers are left out while the person and valid numbers are kept; each affected phone cell increments the invalid-cell count. These columns do not create pipeline fields. Both browser and agent CSV imports append numbers to existing people. The external CRM record import currently receives no phone values.
 
 Agent CSV imports report ambiguous contact emails as unresolved records with an
 actionable reason and continue the valid rows. They never create another contact

@@ -582,6 +582,7 @@ where
             unresolved,
             invalid,
             skipped_rows,
+            invalid_cells: 0,
             filled_fields: fields.iter().map(|(_, field)| field.name.clone()).collect(),
             ignored_columns,
             added_options,
@@ -745,15 +746,18 @@ where
         }
         tracing::info!(rows = parsed.rows.len(), "importing pipeline entries");
         let domains = SharedDomains::new(self.records.company_domains(viewer).await?);
-        self.fill(
-            viewer,
-            &overview,
-            &parsed.rows,
-            &parsed.other_headers,
-            parsed.skipped,
-            &domains,
-        )
-        .await
+        let mut outcome = self
+            .fill(
+                viewer,
+                &overview,
+                &parsed.rows,
+                &parsed.other_headers,
+                parsed.skipped,
+                &domains,
+            )
+            .await?;
+        outcome.invalid_cells = parsed.invalid_cells;
+        Ok(outcome)
     }
 
     #[tracing::instrument(skip_all, fields(pipeline = %pipeline), err)]

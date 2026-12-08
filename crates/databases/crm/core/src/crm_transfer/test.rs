@@ -881,12 +881,14 @@ async fn csv_phones_are_added_to_existing_people_without_becoming_entry_fields()
             &viewer(),
             pipeline,
             CsvInput::Text(
-                "Email,Phone,Mobile\nperson@example.com,+1 (202) 555-0143,+12025550144\n".into(),
+                "Email,Phone,Mobile\nperson@example.com,+1 (202) 555-0143; invalid,+12025550144\n"
+                    .into(),
             ),
         )
         .await
         .unwrap();
     assert_eq!(outcome.added, 1);
+    assert_eq!(outcome.invalid_cells, 1);
     assert!(outcome.ignored_columns.is_empty());
     assert_eq!(
         *service.records.phones.lock().unwrap(),

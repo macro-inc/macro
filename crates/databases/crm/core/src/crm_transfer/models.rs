@@ -78,6 +78,8 @@ pub struct PipelineImportOutcome {
     pub skipped_rows: usize,
     /// Pipeline fields the CSV filled.
     pub filled_fields: Vec<String>,
+    /// Phone cells containing a refused number, left out without losing the row.
+    pub invalid_cells: usize,
     /// CSV columns that match no field the import can fill.
     pub ignored_columns: Vec<String>,
     /// Options added to select fields so the CSV's values fit: field, labels.
