@@ -7,8 +7,6 @@ crates:
   - "docs"
   - "web"
 paths:
-  - "apps/web/src/features/scheduling/browser-test/booking-link-editor.browser.e2e.ts"
-  - "apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts"
   - "apps/web/src/features/scheduling/components/event-types-panel.tsx"
   - "apps/web/src/features/scheduling/components/insights-panel.tsx"
   - "apps/web/src/features/scheduling/core/types.ts"
@@ -41,7 +39,7 @@ A dev walk of the booking link editor deleted a throwaway link and read the conf
 
 ## Prevention
 
-`booking.browser.e2e.ts` opens a link's Delete and checks the confirmation's wording, then reads Booking links, Bookings and Insights, with their filters open, and fails on any visible text, label, placeholder or title that says "event type"; its search test checks "No matching booking links". `booking-link-editor.browser.e2e.ts` checks the editor's missing-title and taken-link errors.
+No copy-asserting unit test is added (per repo testing rules, unit tests do not assert UI copy and the unwired scheduling browser-test suite was removed in #14543). Verified in the running app across Booking links (delete confirmation and empty search), Bookings, Insights, link editor validation, and schedule deletion.
 
 ## Prior art
 
