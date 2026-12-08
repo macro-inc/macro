@@ -43,10 +43,10 @@ impl Subscriber for RecipientSpans {
 async fn channel_message_spans_expose_counts_without_recipient_ids() -> anyhow::Result<()> {
     let spans = Arc::new(Mutex::new(Vec::new()));
     let subscriber = RecipientSpans(spans.clone());
-    // A malformed URL exercises both spans without contacting a service.
+    // An unreachable loopback endpoint exercises both spans.
     let gateway = ConnectionGatewayImpl::new(ConnectionGatewayClient::new(
         "test-key".into(),
-        "invalid-url".into(),
+        "http://127.0.0.1:0".into(),
     ));
     let service = ConnectionServiceImpl::new(Arc::new(NoOpEntityAccessService), Arc::new(gateway));
     let user = MacroUserIdStr::parse_from_str("macro|recipient@example.test")?;

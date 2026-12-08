@@ -2,8 +2,15 @@
 //!
 //! This is the non-streaming API layer: routing only resolves a model, and the
 //! actual prompting lives here.
+mod finished;
 #[cfg(test)]
 mod test;
+
+use finished::TrackFinish;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 use crate::model::metering::{MeteringContext, WireProtocol};
 use crate::model::router::{ModelRouter, RoutedModel};
@@ -45,6 +52,30 @@ pub async fn complete<M: ToString>(
         false,
         recorder,
         ctx,
+        false,
+    )
+    .await
+}
+
+/// A one-shot answer that must finish naturally before it replaces user content.
+/// Token-limited, filtered, or otherwise incomplete answers are rejected.
+#[tracing::instrument(skip_all)]
+pub async fn complete_without_truncation<M: ToString>(
+    model: M,
+    system_prompt: &str,
+    user_message: &str,
+    recorder: &dyn UsageRecorder,
+    ctx: UsageContext,
+) -> anyhow::Result<String> {
+    complete_once(
+        model,
+        system_prompt,
+        user_message,
+        None,
+        false,
+        recorder,
+        ctx,
+        true,
     )
     .await
 }
@@ -71,11 +102,13 @@ pub async fn complete_with_params<M: ToString>(
         suppress_content_telemetry,
         recorder,
         ctx,
+        false,
     )
     .await
 }
 
-/// The body of [`complete`] and [`complete_with_params`], under each one's own span.
+/// The body of the one-shot completions above, under each one's own span.
+#[allow(clippy::too_many_arguments)]
 async fn complete_once<M: ToString>(
     model: M,
     system_prompt: &str,
@@ -84,6 +117,7 @@ async fn complete_once<M: ToString>(
     suppress_content_telemetry: bool,
     recorder: &dyn UsageRecorder,
     ctx: UsageContext,
+    require_complete: bool,
 ) -> anyhow::Result<String> {
     MeteringContext::require_usage(&ctx)?;
     let metering = MeteringContext::for_operation(recorder, &ctx);
@@ -92,10 +126,14 @@ async fn complete_once<M: ToString>(
         let routed = ModelRouter::shared()?.route_or_default(&model)?;
         let telemetry = telemetry_for(&ctx, &routed, suppress_content_telemetry);
         let protocol = routed.protocol();
+        let finished = Arc::new(AtomicBool::new(false));
         let response = match routed {
             RoutedModel::Anthropic(m) => {
                 prompt_once(
-                    TracedModel::new(m.completion(), telemetry.clone()),
+                    TracedModel::new(
+                        TrackFinish::new(m.completion(), finished.clone()),
+                        telemetry.clone(),
+                    ),
                     system_prompt,
                     user_message,
                     telemetry,
@@ -105,7 +143,10 @@ async fn complete_once<M: ToString>(
             }
             RoutedModel::Gemini(m) => {
                 prompt_once(
-                    TracedModel::new(m.completion(), telemetry.clone()),
+                    TracedModel::new(
+                        TrackFinish::new(m.completion(), finished.clone()),
+                        telemetry.clone(),
+                    ),
                     system_prompt,
                     user_message,
                     telemetry,
@@ -115,7 +156,10 @@ async fn complete_once<M: ToString>(
             }
             RoutedModel::OpenAiChatCompletions(m) => {
                 prompt_once(
-                    TracedModel::new(m.completion(), telemetry.clone()),
+                    TracedModel::new(
+                        TrackFinish::new(m.completion(), finished.clone()),
+                        telemetry.clone(),
+                    ),
                     system_prompt,
                     user_message,
                     telemetry,
@@ -125,7 +169,10 @@ async fn complete_once<M: ToString>(
             }
             RoutedModel::OpenAiResponses(m) => {
                 prompt_once(
-                    TracedModel::new(m.completion(), telemetry.clone()),
+                    TracedModel::new(
+                        TrackFinish::new(m.completion(), finished.clone()),
+                        telemetry.clone(),
+                    ),
                     system_prompt,
                     user_message,
                     telemetry,
@@ -134,8 +181,14 @@ async fn complete_once<M: ToString>(
                 .await?
             }
         };
-        record(recorder, ctx, model, protocol, &response);
-        Ok(response.output)
+        record_and_finish(
+            recorder,
+            ctx,
+            model,
+            protocol,
+            response,
+            require_complete.then(|| finished.load(Ordering::Relaxed)),
+        )
     })
     .await
 }
@@ -289,6 +342,23 @@ fn record(
     response: &PromptResponse,
 ) {
     recorder.record(ctx.into_event(model, usage_amount(protocol, &response.usage)));
+}
+
+// Record consumed usage even when a partial answer cannot replace user content.
+fn record_and_finish(
+    recorder: &dyn UsageRecorder,
+    ctx: UsageContext,
+    model: String,
+    protocol: WireProtocol,
+    response: PromptResponse,
+    finished: Option<bool>,
+) -> anyhow::Result<String> {
+    record(recorder, ctx, model, protocol, &response);
+    anyhow::ensure!(
+        finished != Some(false),
+        "the model did not finish its answer"
+    );
+    Ok(response.output)
 }
 
 /// Build a toolless agent and prompt it with a single user message.

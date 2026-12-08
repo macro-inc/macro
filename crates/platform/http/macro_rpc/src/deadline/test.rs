@@ -1,10 +1,13 @@
+use std::convert::Infallible;
 use std::time::Duration;
 
 use futures::StreamExt;
 use pretty_assertions::assert_eq;
 use tokio::time::Instant;
 
-use super::{bounded, parse_grpc_timeout};
+use tower::ServiceExt;
+
+use super::{ServerDeadlineLayer, bounded, caller_deadline, parse_grpc_timeout};
 
 #[test]
 fn grpc_timeouts_parse_in_every_unit() {
@@ -77,4 +80,62 @@ async fn a_bounded_stream_read_after_its_deadline_yields_nothing_more() {
 
     assert_eq!(first, Some(Ok(1)));
     assert_eq!(rest, vec![Err("expired")]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unread_bounded_stream_is_dropped_at_its_deadline() {
+    let (sender, receiver) = tokio::sync::mpsc::unbounded_channel::<Result<u8, &str>>();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let bounded = bounded(tokio_stream_from(receiver), Some(deadline), || "expired");
+
+    tokio::time::timeout_at(deadline + Duration::from_secs(1), sender.closed())
+        .await
+        .unwrap();
+    let items: Vec<Result<u8, &str>> = bounded.collect().await;
+
+    assert_eq!(items, vec![Err("expired")]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_callers_deadline_counts_from_the_calls_arrival() {
+    let arrived = Instant::now();
+    let service = tower::service_fn(|request: http::Request<()>| async move {
+        tokio::time::advance(Duration::from_secs(3)).await;
+        let deadline = caller_deadline(&tonic::Request::from_http(request));
+        Ok::<_, Infallible>(http::Response::new(deadline))
+    });
+    let service = tower::Layer::layer(&ServerDeadlineLayer::new(Duration::from_secs(600)), service);
+    let request = http::Request::builder()
+        .header("grpc-timeout", "10S")
+        .body(())
+        .unwrap();
+
+    let answer = service.oneshot(request).await.unwrap();
+
+    assert_eq!(answer.into_body(), Some(arrived + Duration::from_secs(10)));
+}
+
+#[tokio::test]
+async fn zero_timeouts_are_rejected_before_dispatch() {
+    for (cap, header) in [
+        (Duration::from_secs(600), Some("0n")),
+        (Duration::ZERO, Some("10S")),
+        (Duration::ZERO, None),
+    ] {
+        let dispatched = std::cell::Cell::new(false);
+        let service = tower::service_fn(|_: http::Request<()>| {
+            dispatched.set(true);
+            std::future::ready(Ok::<_, Infallible>(http::Response::new(())))
+        });
+        let service = tower::Layer::layer(&ServerDeadlineLayer::new(cap), service);
+        let mut request = http::Request::builder();
+        if let Some(header) = header {
+            request = request.header("grpc-timeout", header);
+        }
+
+        let answer = service.oneshot(request.body(()).unwrap()).await.unwrap();
+
+        assert!(!dispatched.get());
+        assert_eq!(answer.headers()["grpc-status"], "4");
+    }
 }

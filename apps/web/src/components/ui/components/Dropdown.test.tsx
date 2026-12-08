@@ -6,10 +6,13 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
+import { Dialog } from './Dialog';
 import { Dropdown } from './Dropdown';
-import { Layer } from './Layer';
+import { EntityComposer } from './EntityComposer';
+import { Layer, LayerScope } from './Layer';
+import { Panel } from './Panel';
 
 afterEach(cleanup);
 
@@ -249,3 +252,176 @@ it('keeps portaled menus one layer above a changing opener and honors overrides'
   await waitFor(() => expect(menuDepth('Layered actions')).toBe('2'));
   expect(menuDepth('More layered actions')).toBe('3');
 });
+
+it('measures nested layers from a LayerScope without marking its subtree', async () => {
+  render(() => (
+    <LayerScope depth={2}>
+      <span data-scope-probe />
+      <Layer offset={1}>
+        <span data-nested-probe />
+      </Layer>
+      <Dropdown open modal={false}>
+        <Dropdown.Trigger>Scoped</Dropdown.Trigger>
+        <Dropdown.Content aria-label="Scoped">
+          <Dropdown.Item>Item</Dropdown.Item>
+        </Dropdown.Content>
+      </Dropdown>
+    </LayerScope>
+  ));
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole('menu', { name: 'Scoped', hidden: true })
+        .closest('[data-layer]')
+        ?.getAttribute('data-depth')
+    ).toBe('3')
+  );
+  expect(
+    document
+      .querySelector('[data-nested-probe]')
+      ?.closest('[data-layer]')
+      ?.getAttribute('data-depth')
+  ).toBe('3');
+  expect(
+    document.querySelector('[data-scope-probe]')?.closest('[data-layer]')
+  ).toBeNull();
+});
+
+// Each composer is hosted at a different depth: a split panel (1), the
+// popover split's depthless Panel in a dialog (0), a project composer dialog
+// opened from a pill menu (2), and the template editor dialog inside the
+// popover split. Hosts that pin the composer at a split's depth get standard
+// menus (depth 2) everywhere in it: the pill row and the rest (editor menus,
+// the template selector). The command menu composer (depth 2) omits the pin
+// and keeps its menus one step above it. Nothing inside the composer changes
+// depth, so nothing changes colour.
+const COMPOSER_HOSTS: {
+  name: string;
+  composerDepth?: 1;
+  menuDepth: string;
+  surfaceDepth: string;
+  host: (composer: () => JSX.Element) => JSX.Element;
+}[] = [
+  {
+    name: 'split panel',
+    composerDepth: 1,
+    menuDepth: '2',
+    surfaceDepth: '1',
+    host: (composer) => <Panel depth={1}>{composer()}</Panel>,
+  },
+  {
+    name: 'task composer popover',
+    composerDepth: 1,
+    menuDepth: '2',
+    surfaceDepth: '0',
+    host: (composer) => (
+      <Dialog open aria-label="New task">
+        <Panel>{composer()}</Panel>
+      </Dialog>
+    ),
+  },
+  {
+    name: 'project composer opened from a pill menu',
+    composerDepth: 1,
+    menuDepth: '2',
+    // Portaled out of the opener's DOM Layer, the dialog paints at depth 0.
+    surfaceDepth: '0',
+    host: (composer) => (
+      <Layer depth={2}>
+        <Dialog open aria-label="New project">
+          {composer()}
+        </Dialog>
+      </Layer>
+    ),
+  },
+  {
+    name: 'template composer',
+    composerDepth: 1,
+    menuDepth: '2',
+    surfaceDepth: '0',
+    // The popover split's Panel around the template editor dialog; the outer
+    // popover dialog adds no Layer context, and jsdom can't nest modal dialogs.
+    host: (composer) => (
+      <Panel>
+        <Dialog open aria-label="New task template">
+          {composer()}
+        </Dialog>
+      </Panel>
+    ),
+  },
+  {
+    name: 'CRM dialog',
+    composerDepth: 1,
+    menuDepth: '2',
+    surfaceDepth: '0',
+    host: (composer) => (
+      <Dialog open aria-label="New contact">
+        <Panel hideBorder>{composer()}</Panel>
+      </Dialog>
+    ),
+  },
+  {
+    name: 'command menu composer',
+    menuDepth: '3',
+    surfaceDepth: '2',
+    host: (composer) => <Panel depth={2}>{composer()}</Panel>,
+  },
+];
+
+for (const {
+  name,
+  composerDepth,
+  menuDepth: expectedMenuDepth,
+  surfaceDepth,
+  host,
+} of COMPOSER_HOSTS) {
+  it(`opens every composer menu at the host's standard depth in a ${name}`, async () => {
+    // A thunk, so the composer is created inside the host's Layer context.
+    render(() =>
+      host(() => (
+        <EntityComposer.Root depth={composerDepth}>
+          <EntityComposer.Body>
+            <span data-surface-probe />
+            <Dropdown open modal={false}>
+              <Dropdown.Trigger>Insert</Dropdown.Trigger>
+              <Dropdown.Content aria-label="Insert">
+                <Dropdown.Item>Heading</Dropdown.Item>
+              </Dropdown.Content>
+            </Dropdown>
+          </EntityComposer.Body>
+          <EntityComposer.Properties>
+            <Dropdown open modal={false}>
+              <Dropdown.Trigger>Status</Dropdown.Trigger>
+              <Dropdown.Content aria-label="Status">
+                <Dropdown.Sub open>
+                  <Dropdown.SubTrigger>More statuses</Dropdown.SubTrigger>
+                  <Dropdown.SubContent aria-label="More statuses">
+                    <Dropdown.Item>Blocked</Dropdown.Item>
+                  </Dropdown.SubContent>
+                </Dropdown.Sub>
+              </Dropdown.Content>
+            </Dropdown>
+          </EntityComposer.Properties>
+        </EntityComposer.Root>
+      ))
+    );
+    const menuDepth = (label: string) =>
+      screen
+        .getByRole('menu', { name: label, hidden: true })
+        .closest('[data-layer]')
+        ?.getAttribute('data-depth');
+    await waitFor(() =>
+      expect(menuDepth('Status'), name).toBe(expectedMenuDepth)
+    );
+    expect(menuDepth('More statuses'), name).toBe(
+      String(Number(expectedMenuDepth) + 1)
+    );
+    expect(menuDepth('Insert'), name).toBe(expectedMenuDepth);
+
+    // Inside the composer, the host's depth (and colour) is unchanged.
+    const around = document
+      .querySelector('[data-surface-probe]')
+      ?.closest('[data-layer]');
+    expect(around?.getAttribute('data-depth') ?? '0', name).toBe(surfaceDepth);
+  });
+}

@@ -6,7 +6,7 @@ description: "Contact and company records built automatically from your team's e
 
 <GuideGraphic kind="crm" label="A customer record stays connected to the team conversation." />
 
-Customers stays off until a team admin turns on **Team CRM** in **Settings → CRM**. **Backfill existing emails** builds records from mail the team already has. **Start from now** uses only mail that arrives after you turn it on. If you are not an admin, Customers says a team owner or admin has to enable it. Once it is on, each person decides whether their own mailbox feeds it. To take one mailbox's records back out, see [Stop sharing a mailbox](#stop-sharing-a-mailbox).
+Team members start with CRM access. Each person decides whether their own mailbox feeds Customers; using company and person records does not require sharing email. In **Settings → CRM**, review **Blocked domains** and **My blocked domains**, then choose **Share my emails with CRM**. This shares eligible past and future email from your primary mailbox. The **Review and opt in** banner opens the same controls. To take one mailbox's records back out, see [Stop sharing a mailbox](#stop-sharing-a-mailbox).
 
 Watch a 1:26 walkthrough of Macro CRM.
 
@@ -14,11 +14,13 @@ Watch a 1:26 walkthrough of Macro CRM.
 
 ## How email fills the CRM
 
-CRM reads the account marked **Primary** in **Settings → Email**. A second account you connect does not. Mail you send from the primary account to someone outside that account's domain creates a contact, and everyone at that domain shares one company. Mail you only receive does not create a company. Once the company exists, later mail moves **Last Interaction**, including replies and other people at that domain. Generic tool and vendor domains are left out.
+After you opt in, CRM reads the account marked **Primary** in **Settings → Email**. A second account you connect does not. Mail you send from the primary account to someone outside that account's domain creates a contact, and everyone at that domain shares one company. Mail you only receive does not create a company. Once the company exists, later mail moves **Last Interaction**, including replies and other people at that domain. Generic tool and vendor domains are left out.
 
-On a team, every member's **Primary** account feeds the same Customers. Two people emailing someone at one company produce one company and one contact. The name saved first stays. **Sync Emails** controls whether teammates can open those threads. The company remains either way.
+Members who opt in feed the same Customers. Two people emailing someone at one company produce one company and one contact. The name saved first stays. Teammates with CRM access can read eligible shared threads. Blocking email leaves existing company and person records in place.
 
 ## Companies and people
+
+Companies show their website logo when available, with a building icon when it is missing or cannot load.
 
 **Companies** lists every visible company and its **Last Interaction**. A company's deals, each with its stage, owner, and revenue, are its entries in [pipelines](#pipelines). Earlier company deal values move into your team's **Company deals** pipeline. Until copied, you can still read them on the company. Archived companies keep those values private until you restore them.
 
@@ -31,6 +33,10 @@ Open a company to see its deals on its **Pipelines** card. **Add property** adds
 A company's or person's page has **Ask Macro**, **Share**, and **Copy link** in the top bar, and **Email** and **Task** beside the name. **Email** writes to the person, or to everyone with an address on the company's **Team** page. **Task** starts a task linked to the record. **Ask Macro** opens an agent with the record attached. **Share** sends the record to a channel or a person with an optional note, without changing who can open it. **Recent emails** above the discussion shows the newest five threads, and **View all** opens **Emails**. In a wide window, the details panel opens beside the record. To archive a record, open its details and press **Archive company** or **Archive person** under **Record details**. To bring it back, press **Restore** beside its name, or **Restore company** or **Restore person** where Archive was. Archiving a company archives its people too, and restoring it brings them all back. A person archived with their company comes back with the company. Only an owner or admin can archive or restore. While a record is archived, **Recent emails** and **Emails** say its emails are hidden. Restoring a person shows them again, unless their company's email sync is off. Restoring a company turns its email sync back on unless one of its domains is blocked for the team. Its emails and its people's emails become available again, and earlier mail is gathered using each person's existing email-sharing choices.
 
 To keep a person's LinkedIn profile with them, open the person and press **Add LinkedIn** under **Record details**, then paste their profile link, such as `linkedin.com/in/name`. The **LinkedIn** button at the top of their page then opens the profile, and so does **Open LinkedIn** when you hover their name or email address elsewhere in Macro. Only profile links are accepted, not company pages or other sites. **Edit LinkedIn** and **Remove LinkedIn** are beside the link.
+
+To add a phone number, open **Record details** and press **Add phone**. Include the country code. You can add up to ten numbers, edit them, or remove them. **Call** beside a number in the person's header or hover card opens your device's calling app. On a phone, open **Show details** to edit numbers. Merging people keeps their distinct phone numbers.
+
+Contact CSV imports recognize **Phone**, **Phone number**, **Mobile**, **Mobile phone**, **Work phone**, and **Telephone**. These columns fill the person's numbers; separate several numbers with semicolons. Include country codes. An invalid number is left out.
 
 A company or contact's **Projects** tab lists the [projects](/product/projects) linked to it. A project links through its **Companies** or **Contacts** property, or when its discussion @mentions the record. A company's tab also includes projects linked to its contacts. **New project** starts one already linked. From a contact, it links the contact's company too.
 
@@ -78,19 +84,27 @@ A sales pipeline moves companies from a first conversation to a demo to a custom
 
 **Pipelines** in the sidebar lists the ones you can open. **New pipeline** sets the name, whether it tracks **Companies** or **Contacts**, and **Share with my team**. **Create pipeline** adds it. **Add deal** adds a company. **Add contact** adds a person. **Table** is the other layout. Cells, columns, and views work the same way as in a database.
 
+Use **Sort** or a table column's menu to choose the order. **All records** keeps your filters and sort for that pipeline in the current browser when you leave and come back, including after a reload. Named views save their settings for everyone who can open the pipeline.
+
+Company pipelines include **Last Interaction**, matching the Companies list. It tracks the latest eligible incoming or outgoing email interaction recorded by CRM. A manually created company starts with its creation time until a later email updates it. This does not track pipeline edits, tasks, notes, or calls. Choose **Sort → Last Interaction → Descending** for newest first, or use the field in **Filter**.
+
+Existing company pipelines gain this column when opened. Its values are read-only; you can rename or delete the column. Deleting it keeps it removed. When you cannot open a company record, its value is blank and sorting and filtering treat it as empty.
+
 To tell apart several deals for the same company, add a **Projects** column: **Add column**, then **Change type → Projects**. Each deal's **Project** then picks one of your task projects, and the company's **Pipelines** card shows it too. The project lists the deal under **Referenced by**. No pipeline gets the column until someone adds it.
 
 ## Team sharing
 
-A company is on the team's lists when **Visible in CRM** is checked. An admin unchecks it to hide the company, and its contacts, from lists and search. Admins can show hidden companies again.
+Company and person headers show **Team**: everyone on your team with CRM access can use active records. Only admins and owners can open archived records. Putting a record in a private pipeline does not make the record private.
 
-**Sync Emails** starts on. Everyone on the team can then read the team's email with that company. Turn it off and those threads stay with the people on them. Only an admin can change **Visible in CRM** or **Sync Emails**. Hiding a company also turns **Sync Emails** off.
+An admin or owner can **Archive** a company or person. Archived records leave members' lists and search; admins and owners can find them with the **Archived** filter. Archiving a company also archives its people and stops its email sharing. **Restore** brings back the company and all its people, including people archived individually. Email sharing resumes unless a company domain is blocked for the team.
+
+**Blocked domains** in **Settings → CRM** keeps threads with those domains or their subdomains out of everyone's shared email. Any member can add a domain; only admins and owners can remove one. An archived company's domain offers **Open company** so an admin can restore it first. A company with blocked email shows **Email blocked**; select it to open CRM settings. A person with a legacy email exclusion also shows **Email blocked**. That exclusion stays scoped to the person’s addresses and does not block everyone using the same email provider. **My blocked domains** applies only to your mailbox; a teammate's copy can still be shared. One blocked participant excludes the whole thread, including past and future messages.
 
 @mentioning a company or contact does not share it. See [Mentions](/concepts/mentions#what-happens-when-you-mention).
 
 A pipeline starts private. Check **Share with my team** to share it when you create it. Later, the owner uses **Share** and sets **Team access** to **Can edit**, or to **No team access** to keep it private.
 
-A team admin or owner can turn off a member's CRM access. That member keeps **Customers** while a pipeline is shared with them, directly or in a channel or DM, and it opens on the pipeline they opened last, or on the first one listed when they haven't opened one or it's no longer shared with them. Companies, people, lists, and CRM search stay closed to them. With no pipeline shared, **Customers** leaves their navigation.
+When CRM access controls are available, a team admin or owner can turn off a member's **CRM access** in **Team → Members** or **Settings → CRM → Who can use CRM**. Admins and owners always retain access. That member keeps **Customers** while a pipeline is shared with them, directly or in a channel or DM, and it opens on the pipeline they opened last, or on the first one listed when they haven't opened one or it's no longer shared with them. Companies, people, lists, and CRM search stay closed to them. With no pipeline shared, **Customers** leaves their navigation.
 
 ## Keep one thread out
 
@@ -100,7 +114,7 @@ To keep one conversation out of Customers while your mailbox keeps sharing, open
 
 To stop your mailbox feeding Customers, press **Stop sharing my emails** in **Settings → CRM**. Sharing stops at once. If your mailbox added companies or people no one else's did, Macro then asks whether to also remove them, with their counts. **Remove** takes them out of Customers. **Keep** leaves them. When nothing qualifies, or you don't have access to Customers, Macro asks nothing.
 
-Only your mailbox added a person when your mailbox is the only place Customers found them. It added a company when every person at it is such a person. Anything someone worked on stays, along with its people: a record anyone edited, commented on, put in a pipeline, or created by hand, and a company in Customers that someone turned **Email sync** off for. So does anything another mailbox also found. An archived company stays too, with its people: archiving is how a team keeps a company out of Customers, and only an owner or admin can undo it. Archived people without a company follow the same rules as everyone else.
+Only your mailbox added a person when your mailbox is the only place Customers found them. It added a company when every person at it is such a person. Anything someone worked on stays, along with its people: a record anyone edited, commented on, put in a pipeline, or created by hand, and a company in Customers whose email sharing was disabled. So does anything another mailbox also found. An archived company stays too, with its people: archiving is how a team keeps a company out of Customers, and only an owner or admin can undo it. Archived people without a company follow the same rules as everyone else.
 
 If the counts change before you press **Remove**, Macro shows the new counts and asks again. Nothing goes until you confirm what you see.
 

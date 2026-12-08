@@ -152,7 +152,6 @@ members = [
   "crates/ai/teammates/agent_egress/core",
   "crates/ai/teammates/agent_egress/inbound",
   "crates/ai/teammates/agent_egress/outbound",
-  "crates/ai/teammates/agent_git/cli",
   "crates/ai/teammates/agent_git/core",
   "crates/ai/teammates/agent_git/inbound",
   "crates/ai/teammates/agent_git/outbound",
@@ -509,6 +508,7 @@ members = [
   "crates/search/soup/soup_realtime/inbound",
   "crates/search/soup/soup_realtime/outbound",
   "crates/search/source_items",
+  "crates/testing/agent_git_integration_tests",
   "crates/testing/agent_mailbox_fake_vendor",
   "crates/testing/backend_integration_tests",
   "crates/testing/capsolver_emulator",
@@ -557,6 +557,7 @@ members = [
   "crates/types/primitives/cowlike",
   "crates/types/primitives/maybe_send",
   "crates/types/primitives/natural_time",
+  "crates/types/primitives/phone_number",
   "crates/types/primitives/subsequence_match",
   "crates/workspace_hack",
   "services/agent_harness_service",
@@ -789,6 +790,7 @@ opentelemetry-otlp = { version = "0.31.0", default-features = false, features = 
 ] }
 opentelemetry_sdk = { version = "0.31.0", default-features = false }
 ordered-float = "5"
+p256 = { version = "0.13.2", default-features = false, features = ["ecdsa", "pem", "pkcs8", "std"] }
 paste = "1"
 pdfium-render = { version = "0.8.37", default-features = false, features = [
   "pdfium_7543",
@@ -1438,6 +1440,7 @@ passwords_inbound = { path = "crates/passwords/passwords/inbound", default-featu
 passwords_outbound = { path = "crates/passwords/passwords/outbound", default-features = false }
 permissions_types = { path = "crates/types/models/permissions_types" }
 pg_conflict_retry = { path = "crates/platform/db/pg_conflict_retry" }
+phone_number = { path = "crates/types/primitives/phone_number" }
 pinned_tls = { path = "crates/platform/http/pinned_tls" }
 pptx_engine = { package = "pptx_native_engine", path = "crates/engines/pptx/pptx_engine", default-features = false }
 predicate-index = { path = "crates/local_cache/predicate_index" }

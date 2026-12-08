@@ -12,6 +12,100 @@ const SCHEMA_DROP_VERSION: i64 = 20261002150422;
 const EMAIL_DELIVERY_VERSION: i64 = 20261015141405;
 
 #[sqlx::test(migrations = false)]
+async fn contact_email_team_backfill_retries_committed_pages_and_preserves_legacy_writes(
+    pool: PgPool,
+) {
+    sqlx::raw_sql(EMPTY_PUBLIC_SCHEMA)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // This historical fixture deliberately predates the alias team column.
+    // Use the deployed alias DDL and primary-address trigger, not a test copy.
+    sqlx::raw_sql(
+        "CREATE TABLE crm_contacts (id UUID PRIMARY KEY, team_id UUID NOT NULL, email TEXT);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../macro_db_client/migrations/20261110150962_crm_contact_emails.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!("test/contact_email_team_before.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let mut bridge = Migrator {
+        migrations: Cow::Owned(
+            MACRO_DB_MIGRATIONS
+                .iter()
+                .filter(|migration| migration.version == 20261208072135)
+                .cloned()
+                .collect(),
+        ),
+        ..Migrator::DEFAULT
+    };
+    bridge.run(&pool).await.unwrap();
+    // Old writers omit team_id, including the primary-email trigger. Alias
+    // reassignment must take the destination contact's team, not its old one.
+    sqlx::raw_sql(include_str!("test/contact_email_team_legacy.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let mut writer = pool.begin().await.unwrap();
+    sqlx::raw_sql(
+        "SELECT 1 FROM crm_contact_emails WHERE email='person-1500@example.com' FOR UPDATE",
+    )
+    .execute(&mut *writer)
+    .await
+    .unwrap();
+    bridge.migrations.to_mut().extend(
+        MACRO_DB_MIGRATIONS
+            .iter()
+            .filter(|migration| migration.version == 20261208072232)
+            .cloned(),
+    );
+    let mut connection = pool.acquire().await.unwrap();
+    let error = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        bridge.run(&mut *connection),
+    )
+    .await
+    .expect("a blocked page must honor its lock timeout")
+    .expect_err("the second page is held by the writer");
+    assert!(error.to_string().contains("lock timeout"), "{error}");
+    connection.close().await.unwrap();
+    sqlx::raw_sql(include_str!("test/contact_email_team_partial.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    writer.rollback().await.unwrap();
+
+    let completed = Migrator {
+        migrations: Cow::Owned(
+            MACRO_DB_MIGRATIONS
+                .iter()
+                .filter(|migration| (20261208072135..=20261208072311).contains(&migration.version))
+                .cloned()
+                .collect(),
+        ),
+        ..Migrator::DEFAULT
+    };
+    completed.run(&pool).await.unwrap();
+    completed.run(&pool).await.unwrap();
+    // The assertions span the upgrade boundary, so these are runtime fixture
+    // statements rather than macros compiled against only the final schema.
+    sqlx::raw_sql(include_str!("test/contact_email_team_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrations = false)]
 async fn email_delivery_upgrade_preserves_existing_schedules_and_attachments(pool: PgPool) {
     sqlx::raw_sql(EMPTY_PUBLIC_SCHEMA)
         .execute(&pool)

@@ -463,11 +463,14 @@ export type CrmCompanyDomain = {
 export type CrmCompanyEntity = EntityBase & {
   type: 'crm_company';
   teamId: string;
+  iconUrl?: string | null;
   description?: string;
   /** Whether team-wide email visibility is enabled for this company.
    * `undefined` means not loaded — search results don't carry it; the
    * full value arrives with the soup row or the company detail query. */
   emailSync?: boolean;
+  /** Team domain exclusions, supplied by the company detail response. */
+  emailBlocked?: boolean;
   /** Whether the company has been hidden from the CRM listings. Only
    * admin/owner team members can see `hidden: true` rows from the soup
    * endpoint. */

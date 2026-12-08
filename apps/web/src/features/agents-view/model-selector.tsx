@@ -1,4 +1,5 @@
 import { startUiOperation } from '@app/observability/ui-operation';
+import { selectionChannel } from '@core/component/AI/constant/model-channels';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createMemo, mergeProps, Show } from 'solid-js';
@@ -11,6 +12,14 @@ import {
 } from './components/unified-model-selector/root';
 import { MobileModelSelector } from './views/mobile/model-selector';
 import { DesktopModelSelector } from './views/model-selector/desktop-model-selector';
+
+/** A channel pick records the channel, and the model id stays the picked value. */
+function pickAttributes(id: string): Record<string, string> {
+  const channel = selectionChannel(id);
+  return channel
+    ? { 'model.id': id, 'model.channel': channel }
+    : { 'model.id': id };
+}
 
 /** Hosts still own preferences and mutations; this boundary owns selection telemetry. */
 export function UnifiedModelSelector(props: {
@@ -65,8 +74,10 @@ export function UnifiedModelSelector(props: {
     }
   };
   const state = mergeProps(() => props.state, {
+    // A saved default leads with the release channels: its picker lists no
+    // recent models above them.
     get recentModelIds() {
-      return recentModels().ids();
+      return props.state.openOnList ? [] : recentModels().ids();
     },
     get recentAgentIds() {
       return recentAgents().ids();
@@ -74,14 +85,14 @@ export function UnifiedModelSelector(props: {
     onModel: (id: string) =>
       track(
         'agents.model_selector.pick',
-        { 'model.id': id },
+        pickAttributes(id),
         () => props.state.onModel(id),
         () => recentModels().remember(id)
       ),
     onSuggestedModel: (id: string) =>
       track(
         'agents.model_selector.pick',
-        { 'model.id': id },
+        pickAttributes(id),
         () => (props.state.onSuggestedModel ?? props.state.onModel)(id),
         () => recentModels().remember(id)
       ),
@@ -124,6 +135,23 @@ export function UnifiedModelSelector(props: {
         { 'model.id': props.state.model ?? '', 'speed.value': value },
         () => props.state.onSpeed(value)
       ),
+    get defaults() {
+      const defaults = props.state.defaults;
+      if (!defaults) return undefined;
+      return {
+        ...defaults,
+        onSetDefault: () =>
+          track(
+            'agents.model_selector.set_default',
+            {
+              'agent.id': props.state.agent?.id ?? '',
+              'model.id': props.state.model ?? '',
+              'default.mode': defaults.mode,
+            },
+            () => defaults.onSetDefault()
+          ),
+      };
+    },
     onOpenChange: (open: boolean) => {
       if (!open) {
         props.state.onOpenChange?.(false);

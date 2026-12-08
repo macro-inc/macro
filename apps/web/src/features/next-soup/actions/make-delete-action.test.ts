@@ -459,11 +459,12 @@ describe('deleted task history', () => {
     },
   });
 
-  it('removes both desktop task routes and standalone entries while preserving other history', async () => {
+  it('removes all desktop task routes and standalone entries while preserving other history', async () => {
     mocks.splitManager = { settled: async () => {} };
     const kept = [
       taskEntry('tasks-task', 'surviving-task'),
       taskEntry('tasks-project-task', 'surviving-task'),
+      taskEntry('tasks-time-task', 'surviving-task'),
       taskEntry('tasks-project', deleted.id),
       taskEntry('tasks-task', 42),
       { type: 'component', id: 'tasks' },
@@ -478,6 +479,7 @@ describe('deleted task history', () => {
       ...kept,
       taskEntry('tasks-task', deleted.id),
       taskEntry('tasks-project-task', deleted.id),
+      taskEntry('tasks-time-task', deleted.id),
       { type: 'document', id: deleted.id },
     ];
     const removed = Promise.withResolvers<void>();

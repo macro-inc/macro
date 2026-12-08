@@ -27,6 +27,7 @@ pub mod invitation_resolution;
 pub mod invitations;
 #[cfg(feature = "mailbox")]
 pub mod mailbox;
+pub mod markdown_body;
 /// Current, authorized stored bodies for one email message.
 pub mod message_body;
 /// Optimistic message-label batches and provider-write compensation.
@@ -74,6 +75,10 @@ pub mod signature_settings;
 /// Backfill-job access, cancellation, and initialization publication.
 #[cfg(feature = "mailbox")]
 pub mod backfill_jobs;
+
+/// CRM contact population on its own queue, one population per mailbox at a time.
+#[cfg(feature = "mailbox")]
+pub mod crm_population;
 
 /// Nightly CRM candidate cleanup and delivery disposition.
 #[cfg(feature = "mailbox")]

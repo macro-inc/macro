@@ -979,6 +979,7 @@ impl CalendarMutationProvider for FakeProvider {
         _access_token: &str,
         target: &ProviderCalendarTarget,
         master_provider_event_id: &str,
+        _stand_in_provider_event_id: Option<&str>,
         actor: &ActorInboxes,
         _response: AttendeeResponseStatus,
         scope: &CalendarRsvpScope,
