@@ -41,6 +41,9 @@ export const RESOURCE_PAGES = [
 export const DEMO_BOOKING_URL =
   'https://macro.com/app/book/6de4003c-15e4-549f-b5a9-0e930bbf56e4/macro-demo';
 
+export const DEMO_REQUEST_URL =
+  'https://macro.com/app/form/01a25258-3fe6-7267-8c8a-8eb015c51852/respond';
+
 function readOnboardingFlowStep(): string | null {
   // Resolve each store inside the try: reading `window.localStorage` itself
   // throws when the browser blocks it.
