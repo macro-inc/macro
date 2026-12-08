@@ -464,6 +464,7 @@ where
                 &access_token,
                 &target.provider_target(OccurrenceRange::maintenance_horizon(Utc::now())),
                 target.master_provider_event_id(),
+                target.stand_in_provider_event_id(),
                 selected_actor.as_ref().unwrap_or(actor),
                 response,
                 &scope,

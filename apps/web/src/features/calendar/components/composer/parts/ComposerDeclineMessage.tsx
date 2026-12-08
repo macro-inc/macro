@@ -1,16 +1,11 @@
 import { t } from '@app/lib/i18n';
-import { cn, TextField } from '@ui';
+import { TextField } from '@ui';
 import { Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { ComposerRowIconSlot, useComposerRowIcon } from '../rows/ComposerRow';
 
-/**
- * The out-of-office decline message. On desktop the field takes its row's
- * icon, so its fill and hover span the row as the decline menu above does.
- */
+/** The out-of-office decline message: a box in its row's value column. */
 export function ComposerDeclineMessage(props: { sheet?: boolean }) {
   const model = useCalendarComposer();
-  const icon = props.sheet ? undefined : useComposerRowIcon();
   const textArea = () => (
     <TextField.TextArea
       autoResize
@@ -33,7 +28,7 @@ export function ComposerDeclineMessage(props: { sheet?: boolean }) {
     >
       <Show when={!props.sheet} fallback={textArea()}>
         <TextField.Surface
-          // A press on the icon or the box's edge keeps the caret in the field.
+          // A press on the box's edge keeps the caret in the field.
           onMouseDown={(event) => {
             const field = event.currentTarget.querySelector('textarea');
             if (!field || event.target === field) return;
@@ -41,14 +36,8 @@ export function ComposerDeclineMessage(props: { sheet?: boolean }) {
             event.preventDefault();
             field.focus();
           }}
-          class={cn(
-            'flex min-h-0 items-start gap-2 px-3 py-2 keyboard:has-focus-visible:border-transparent not-touch:has-enabled:hover:overlay-button-tertiary-hover',
-            icon && '-ml-3 w-[calc(100%+--spacing(3))]'
-          )}
+          class="flex min-h-0 items-start gap-2 px-3 py-2 keyboard:has-focus-visible:border-transparent not-touch:has-enabled:hover:overlay-button-tertiary-hover"
         >
-          <Show when={icon}>
-            {(icon) => <ComposerRowIconSlot icon={icon()()} />}
-          </Show>
           {textArea()}
         </TextField.Surface>
       </Show>

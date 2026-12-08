@@ -97,6 +97,9 @@ async function openPrivacy(page: Page, mailbox: Mailbox) {
   await settings.getByRole('searchbox').fill('blocked');
   await settings.getByRole('button', { name: /^Blocked domains/ }).click();
   await expect(
+    settings.getByRole('button', { name: 'Close navigation backdrop' })
+  ).toHaveCount(0);
+  await expect(
     settings.locator('[data-settings-target="blocked-domains"]')
   ).toBeFocused();
 }
@@ -162,28 +165,65 @@ for (const provider of PROVIDERS) {
         phones: [{ phone: '+12025550143' }],
       });
 
-      await page.getByText('+1 202-555-0143', { exact: true }).hover();
       await page
-        .getByRole('button', { name: 'Edit phone', exact: true })
+        .getByRole('button', { name: 'Add phone', exact: true })
         .click();
-      await input.fill('+1 202 555 0144');
+      await input.fill('+1 202 555 0192');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
-      const changed = page.getByRole('link', {
-        name: 'Call +1 202-555-0144',
+      const phoneGroup = page.getByRole('group', {
+        name: 'Phone',
         exact: true,
       });
-      await expect(changed).toHaveAttribute('href', 'tel:+12025550144');
+      const firstRow = phoneGroup.locator('a[href="tel:+12025550143"]');
+      const secondRow = phoneGroup.locator('a[href="tel:+12025550192"]');
+      await expect(secondRow).toBeVisible();
+      const labelBox = await page
+        .getByText('Phone', { exact: true })
+        .first()
+        .boundingBox();
+      const firstBox = await firstRow.boundingBox();
+      const secondBox = await secondRow.boundingBox();
+      if (!labelBox || !firstBox || !secondBox)
+        throw new Error('Phone row elements did not render');
+      expect(Math.abs(labelBox.y - firstBox.y)).toBeLessThan(12);
+      expect(labelBox.y + labelBox.height).toBeLessThan(secondBox.y + 4);
+
+      await firstRow.hover();
+      await page
+        .getByRole('button', { name: 'Edit phone', exact: true })
+        .first()
+        .click();
+      await input.fill('+1 202 555 0195');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      const changed = page.getByRole('link', {
+        name: 'Call +1 202-555-0195',
+        exact: true,
+      });
+      await expect(changed).toHaveAttribute('href', 'tel:+12025550195');
       expect(
         await crm(mailbox, `/contacts/${contact.id}/phones`)
       ).toMatchObject({
-        phones: [{ phone: '+12025550144' }],
+        phones: [{ phone: '+12025550195' }, { phone: '+12025550192' }],
       });
+      await expect(
+        phoneGroup.locator('a[href^="tel:"]').nth(0)
+      ).toHaveAttribute('href', 'tel:+12025550195');
+      await expect(
+        phoneGroup.locator('a[href^="tel:"]').nth(1)
+      ).toHaveAttribute('href', 'tel:+12025550192');
 
-      await page.getByText('+1 202-555-0144', { exact: true }).hover();
+      await phoneGroup.locator('a[href="tel:+12025550195"]').hover();
       await page
         .getByRole('button', { name: 'Remove phone', exact: true })
+        .first()
         .click();
       await expect(changed).toHaveCount(0);
+      await phoneGroup.locator('a[href="tel:+12025550192"]').hover();
+      await page
+        .getByRole('button', { name: 'Remove phone', exact: true })
+        .first()
+        .click();
+      await expect(phoneGroup.locator('a[href^="tel:"]')).toHaveCount(0);
       expect(
         await crm(mailbox, `/contacts/${contact.id}/phones`)
       ).toMatchObject({
@@ -431,6 +471,42 @@ for (const provider of PROVIDERS) {
         await expect(
           settings.locator('[data-settings-target="blocked-domains"]')
         ).toBeFocused();
+      });
+
+      test('phone label aligns with the first number in the details sheet', async ({
+        page,
+        mailbox,
+      }) => {
+        const { contact } = await teamWithContact(mailbox);
+        await crm(mailbox, `/contacts/${contact.id}/phones`, {
+          method: 'PUT',
+          body: { phones: ['+1 202 555 0143', '+1 202 555 0192'] },
+        });
+        await mailbox.open(`/app/companies/contact/${contact.id}`);
+        await page.getByRole('button', { name: /^Show details/ }).tap();
+        const details = page.getByRole('dialog', {
+          name: 'Item details',
+          exact: true,
+        });
+        await expect(details).toBeInViewport({ ratio: 1 });
+        await expect(details).not.toHaveAttribute('data-transitioning');
+        const phoneGroup = details.getByRole('group', {
+          name: 'Phone',
+          exact: true,
+        });
+        const firstRow = phoneGroup.locator('a[href="tel:+12025550143"]');
+        const secondRow = phoneGroup.locator('a[href="tel:+12025550192"]');
+        await expect(secondRow).toBeVisible();
+        const labelBox = await details
+          .getByText('Phone', { exact: true })
+          .first()
+          .boundingBox();
+        const firstBox = await firstRow.boundingBox();
+        const secondBox = await secondRow.boundingBox();
+        if (!labelBox || !firstBox || !secondBox)
+          throw new Error('Phone sheet elements did not render');
+        expect(Math.abs(labelBox.y - firstBox.y)).toBeLessThan(12);
+        expect(labelBox.y + labelBox.height).toBeLessThan(secondBox.y + 4);
       });
     });
 

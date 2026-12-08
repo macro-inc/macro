@@ -476,6 +476,11 @@ fn api_router(state: ApiContext) -> Router {
                 github_pull_requests_inbound::changes_router::github_pull_request_changes_router(
                     state.github_pull_request_changes_state.clone(),
                 ),
+            )
+            .merge(
+                github_pull_requests_inbound::images_router::github_pull_request_images_router(
+                    state.github_pull_request_images_state.clone(),
+                ),
             ),
         )
         .nest(

@@ -1,3 +1,4 @@
+import { ThrownResultError } from '@core/util/result';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { ThreadQueryData, ThreadQueryResult } from '@queries/email/thread';
 import type { ApiMessage, ApiThread } from '@service-email/generated/schemas';
@@ -278,6 +279,71 @@ it('exposes cached data when the first observed query result is an error', () =>
         createEmailThreadSource(() => 'thread', query).thread()?.messages[0]
           .db_id
       ).toBe('cached');
+    } finally {
+      dispose();
+    }
+  }));
+
+it('retires its retained server snapshot on structural access errors across a pending replacement read', () =>
+  createRoot((dispose) => {
+    try {
+      const initial = thread([message('initial')]);
+      const recovered = thread([message('recovered')]);
+      const [state, setState] = createSignal<{
+        isSuccess: boolean;
+        isError: boolean;
+        error: Error | null;
+        data: ThreadQueryData | undefined;
+      }>({
+        isSuccess: true,
+        isError: false,
+        error: null,
+        data: { thread: initial, hasMore: false },
+      });
+      const source = createEmailThreadSource(() => 'thread', {
+        resolvedThreadId: 'thread',
+        get isSuccess() {
+          return state().isSuccess;
+        },
+        get isError() {
+          return state().isError;
+        },
+        get error() {
+          return state().error;
+        },
+        get data() {
+          return state().data;
+        },
+      } as ThreadQueryResult<ThreadQueryData>);
+      expect(source.thread()?.messages[0].db_id).toBe('initial');
+
+      setState({
+        isSuccess: false,
+        isError: true,
+        error: new ThrownResultError([
+          { code: 'FORBIDDEN', message: 'Access denied' },
+        ]),
+        data: { thread: initial, hasMore: false },
+      });
+      expect(source.thread()).toBeUndefined();
+
+      // While a replacement read is pending after revocation, the revoked
+      // snapshot must not reappear.
+      setState({
+        isSuccess: false,
+        isError: false,
+        error: null,
+        data: undefined,
+      });
+      expect(source.thread()).toBeUndefined();
+
+      setState({
+        isSuccess: true,
+        isError: false,
+        error: null,
+        data: { thread: recovered, hasMore: false },
+      });
+      expect(source.thread()?.messages[0].db_id).toBe('recovered');
     } finally {
       dispose();
     }

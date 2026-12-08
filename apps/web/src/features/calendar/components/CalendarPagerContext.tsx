@@ -1,7 +1,7 @@
 import { beginInteraction } from '@app/observability/flow';
-import { createAssertedContextProvider } from '@core/context/createContext';
 import { isMobile } from '@core/mobile/isMobile';
 import type { Calendar } from '@fullcalendar/core';
+import type { TraceContext } from '@macro-inc/observability';
 import { createSnapPager } from '@ui/components/SnapPager/SnapPager';
 import {
   differenceInCalendarDays,
@@ -12,6 +12,7 @@ import {
   type Accessor,
   batch,
   createComputed,
+  createContext,
   createEffect,
   createMemo,
   createSignal,
@@ -19,6 +20,7 @@ import {
   onCleanup,
   onMount,
   type ParentProps,
+  useContext,
 } from 'solid-js';
 import {
   type CalendarPageDateInfo,
@@ -72,18 +74,20 @@ const shiftedDateForView = (
   return shifted;
 };
 
-interface CalendarPagerContextProps extends ParentProps {
+export interface CalendarPagerContextProps extends ParentProps {
   [key: string]: unknown;
   initialView: CalendarGridPeriodView;
   initialDate?: Date;
   initialScrollTop?: number;
+  /** View-change trace started before this pager mounted (e.g. leaving Agenda). */
+  initialViewTrace?: { view: CalendarGridPeriodView; trace: TraceContext };
   showWeekends: Accessor<boolean>;
   weekStartsOn: Accessor<number>;
   onNavigate: () => void;
   onViewChange: (view: CalendarGridPeriodView) => void;
 }
 
-function createCalendarPagerContext(props: CalendarPagerContextProps) {
+export function createCalendarPagerContext(props: CalendarPagerContextProps) {
   const [anchor, setAnchor] = createSignal<DateAnchor>({
     date: props.initialDate ?? new Date(),
     position: 0,
@@ -112,6 +116,9 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
   let scrollViewportSize: { width: number; height: number } | undefined;
   let todayTarget: Date | undefined;
   let todayFrame: number | undefined;
+  let viewChange:
+    | { view: CalendarGridPeriodView; trace: TraceContext }
+    | undefined = props.initialViewTrace;
 
   const pager = createSnapPager({
     onSettle() {
@@ -316,14 +323,26 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
   };
   const changeView = (view: CalendarGridPeriodView) => {
     if (periodView() === view) return;
-    const date = navigationDate();
-    todayTarget = undefined;
-    batch(() => {
-      setAnchor({ date, position: 0 });
-      pager.reset();
+    const interaction = beginInteraction('calendar.view', {
+      attributes: {
+        'calendar.view.from': periodView(),
+        'calendar.view.to': view,
+      },
     });
-    props.onNavigate();
-    props.onViewChange(view);
+    try {
+      const date = navigationDate();
+      todayTarget = undefined;
+      viewChange = { view, trace: interaction.span };
+      props.onNavigate();
+      // One update, so no grid moves to the new dates in the old view first.
+      batch(() => {
+        setAnchor({ date, position: 0 });
+        pager.reset();
+        props.onViewChange(view);
+      });
+    } finally {
+      interaction.end();
+    }
   };
   createEffect(() => {
     activePage()?.api();
@@ -339,6 +358,9 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
     pager,
     now,
     periodView,
+    /** The trace of the view change that showed this view, if one did. */
+    viewTrace: () =>
+      viewChange?.view === periodView() ? viewChange.trace : undefined,
     activePageId,
     activePage,
     activeData,
@@ -384,8 +406,37 @@ function createCalendarPagerContext(props: CalendarPagerContextProps) {
   };
 }
 
-export const [CalendarPagerContextProvider, useCalendarPager] =
-  createAssertedContextProvider<
-    ReturnType<typeof createCalendarPagerContext>,
-    CalendarPagerContextProps
-  >('CalendarPagerContext', createCalendarPagerContext);
+export type CalendarPagerContextValue = ReturnType<
+  typeof createCalendarPagerContext
+>;
+
+const CalendarPagerContext = createContext<CalendarPagerContextValue>();
+
+export function CalendarPagerValueProvider(
+  props: ParentProps<{ value: CalendarPagerContextValue }>
+) {
+  return (
+    <CalendarPagerContext.Provider value={props.value}>
+      {props.children}
+    </CalendarPagerContext.Provider>
+  );
+}
+
+export function CalendarPagerContextProvider(props: CalendarPagerContextProps) {
+  const value = createCalendarPagerContext(props);
+  return (
+    <CalendarPagerContext.Provider value={value}>
+      {props.children}
+    </CalendarPagerContext.Provider>
+  );
+}
+
+export function useCalendarPager(): CalendarPagerContextValue {
+  const context = useContext(CalendarPagerContext);
+  if (!context) {
+    throw new Error(
+      'CalendarPagerContext must be used within <CalendarPagerContextProvider />'
+    );
+  }
+  return context;
+}

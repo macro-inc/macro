@@ -195,7 +195,6 @@ export default {
     one: 'Email: {{email}} and {{count}} more',
     other: 'Email: {{email}} and {{count}} more',
   },
-  primaryEmail: 'Primary',
   makePrimaryContactEmail: 'Make primary',
   makeContactEmailPrimaryNamed: 'Make {{email}} primary',
   removeContactEmail: 'Remove',
@@ -247,7 +246,6 @@ export default {
   domains: 'Domains',
   addDomain: 'Add domain',
   manageCompanyDomain: 'Domain options for {{domain}}',
-  primaryDomain: 'Primary',
   companyDomainLabel: 'Domain: {{domain}}',
   companyDomainSummary: {
     one: 'Domain: {{domain}} and {{count}} more',
@@ -656,4 +654,9 @@ export default {
   // The foot of a contact chip's hover card, which only a pointer opens.
   mentionContactCardHint: 'Click to view contact details',
   mentionCompanyCardHint: 'Click to view company details',
+  // Uncopied legacy Stage, Owner, or Revenue rows still shown on a company.
+  legacyCompanyDealFieldsNote: {
+    one: 'Deals now live on pipeline entries. This value is read-only.',
+    other: 'Deals now live on pipeline entries. These values are read-only.',
+  },
 };

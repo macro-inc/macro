@@ -10,10 +10,11 @@ use std::sync::atomic::AtomicBool;
 
 use agent_api_keys_core::SessionFunding;
 use agent_client_protocol::schema::v1::SessionId;
+use agent_loop::current_model;
 use agent_runtime_protocol_core::channel::Channel;
 use agent_runtime_protocol_core::schema::v0::SystemEvent;
 use agent_session_core::model::AgentSessionId;
-use ai_chat_core::models::current_model;
+use ai_chat_core::models::CHAT_MODELS;
 use dashmap::DashMap;
 use model_owner::Owner;
 use {
@@ -331,7 +332,7 @@ fn rebuilt_state(
     >,
 ) -> SessionState {
     // The session resumes on this model, so its settings carry over to it.
-    let model = current_model(&facts.model);
+    let model = current_model(&facts.model, CHAT_MODELS);
     let restored_effort = replay_reasoning_effort(&frames);
     let reasoning_effort =
         if agent_loop::ReasoningEffort::supported(model).contains(&restored_effort) {
