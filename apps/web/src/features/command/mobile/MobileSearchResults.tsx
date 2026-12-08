@@ -149,8 +149,10 @@ export function channelNameSearch(search: NameSearch): NameSearch {
 
 /** How long typing pauses before the name results follow the field. Ranking
  * and listing them, and the cache and contact reads they start, cost more
- * than a keystroke can carry on a phone, so the field echoes each key first. */
-export const NAME_SEARCH_DEBOUNCE_MS = 100;
+ * than a keystroke can carry on a phone, so the field echoes each key first.
+ * Longer than the gap between keys in steady typing, so that typing skips the
+ * search instead of running it after every key. */
+export const NAME_SEARCH_DEBOUNCE_MS = 250;
 
 const NAME_ROW_WIDTHS: readonly SkeletonWidth[] = [
   '3/5',
