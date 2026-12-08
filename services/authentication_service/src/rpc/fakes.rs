@@ -123,7 +123,8 @@ impl SubscriptionPeriods for FakePayments {
             .unwrap()
             .push((customer_id.to_owned(), scope));
         match (customer_id, scope) {
-            ("cus_broken", _) => Err(BillingError::Payment(anyhow::anyhow!("stripe down"))),
+            ("cus_broken", _) => Err(BillingError::Payment(anyhow::anyhow!("invalid response"))),
+            ("cus_down", _) => Err(BillingError::Payment(stripe::StripeError::Timeout.into())),
             (_, SubscriptionScope::Personal) => Ok(Some(period())),
             (_, SubscriptionScope::Team { .. }) => Ok(None),
         }

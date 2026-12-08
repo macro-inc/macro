@@ -28,6 +28,10 @@ fn a_declined_card_or_a_payer_without_stripe_is_not_the_callers_error() {
         settle_error(BillingError::Payment(anyhow::anyhow!("card declined"))),
         None
     );
+    assert_eq!(
+        settle_error(BillingError::Payment(stripe::StripeError::Timeout.into())),
+        None
+    );
     assert_eq!(settle_error(BillingError::NoStripeCustomer), None);
 }
 
@@ -47,6 +51,10 @@ fn other_settlement_failures_keep_the_rest_status_table() {
     );
     assert_eq!(
         settle_error(BillingError::PurchaseInProgress),
+        Some(ErrorCode::Conflict)
+    );
+    assert_eq!(
+        settle_error(BillingError::CreditGrantPayerMismatch),
         Some(ErrorCode::Conflict)
     );
     assert_eq!(
@@ -102,7 +110,7 @@ async fn a_subscription_period_is_read_in_the_scope_asked() {
 }
 
 #[tokio::test]
-async fn a_payment_provider_failure_reading_a_period_is_internal() {
+async fn an_unclassified_payment_failure_reading_a_period_is_internal() {
     let (rpc, _) = fakes::rpc(fakes::unreachable_fusionauth(), true);
 
     let error = rpc
@@ -114,4 +122,34 @@ async fn a_payment_provider_failure_reading_a_period_is_internal() {
         .unwrap_err();
 
     assert_eq!(error.code, ErrorCode::Internal);
+}
+
+#[tokio::test]
+async fn a_stripe_outage_reading_a_period_is_unavailable() {
+    let (rpc, _) = fakes::rpc(fakes::unreachable_fusionauth(), true);
+
+    let error = rpc
+        .subscription_period(
+            StripeCustomerId::try_new("cus_down").unwrap(),
+            SubscriptionScope::Personal,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::Unavailable);
+}
+
+#[test]
+fn stripe_http_outages_keep_their_classification() {
+    for (status, expected) in [
+        (503, ErrorCode::Unavailable),
+        (429, ErrorCode::Unavailable),
+        (402, ErrorCode::Internal),
+    ] {
+        let error = stripe::StripeError::Stripe(stripe::RequestError {
+            http_status: status,
+            ..Default::default()
+        });
+        let response = billing_error(BillingError::Payment(error.into()));
+        assert_eq!(response.code, expected);
+    }
 }

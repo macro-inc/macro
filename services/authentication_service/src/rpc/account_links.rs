@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
@@ -17,7 +18,8 @@ use fusionauth::identity_provider::{IdentityProviderLink, Link, LinkUserRequest}
 use github_core::models::GithubError;
 use sqlx::PgPool;
 use std::time::Duration;
-use tokio_util::task::TaskTracker;
+use tokio::time::{Instant, timeout};
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument;
 use uuid::Uuid;
 
@@ -28,6 +30,30 @@ use crate::outbound::google_identity_links::{RemoveIdentityLinkError, remove_ide
 
 #[cfg(test)]
 mod test;
+
+// A move can need three writes (unlink, link, rollback) and two reads to
+// resolve ambiguous answers. Reserve time for all five before unlinking.
+const RELOCATION_WRITE_TIMEOUT: Duration = Duration::from_secs(2);
+const RELOCATION_READ_TIMEOUT: Duration = Duration::from_secs(1);
+const RELOCATION_CLEANUP_TIMEOUT: Duration = Duration::from_secs(2);
+const RELOCATION_LOCK_RELEASE_TIMEOUT: Duration = Duration::from_secs(1);
+pub(crate) const RELOCATION_FINISH_RESERVE: Duration = RELOCATION_WRITE_TIMEOUT
+    .saturating_mul(3)
+    .saturating_add(RELOCATION_READ_TIMEOUT.saturating_mul(2))
+    .saturating_add(RELOCATION_CLEANUP_TIMEOUT)
+    .saturating_add(RELOCATION_LOCK_RELEASE_TIMEOUT);
+// Both clients normally wait 15 seconds. Leave time to return the answer.
+const RELOCATION_PREPARE_BUDGET: Duration =
+    Duration::from_secs(14).saturating_sub(RELOCATION_FINISH_RESERVE);
+const RELOCATION_WINDOW_ELAPSED: RelocateInboxGrantError =
+    RelocateInboxGrantError::Unavailable("relocation can no longer start");
+
+async fn relocation_step<T>(
+    limit: Duration,
+    request: impl Future<Output = Result<T, FusionAuthClientError>>,
+) -> anyhow::Result<T> {
+    Ok(timeout(limit, request).await??)
+}
 
 /// Why a shared mailbox's grant was not relocated.
 #[derive(Debug, thiserror::Error)]
@@ -79,7 +105,11 @@ async fn relocate_inbox_grant(
     email: &str,
     owner_fusionauth_user_id: &str,
     desired_user_id: Option<&str>,
+    can_move: &(impl Fn() -> bool + Sync),
 ) -> Result<String, RelocateInboxGrantError> {
+    if !can_move() {
+        return Err(RELOCATION_WINDOW_ELAPSED);
+    }
     let idp_id = auth
         .get_identity_provider_id_by_name(GMAIL_IDP_NAME)
         .await
@@ -96,6 +126,9 @@ async fn relocate_inbox_grant(
     let shared_user_id = match auth.get_user_id_by_email(email).await {
         Ok(id) => id,
         Err(FusionAuthClientError::UserDoesNotExist) => {
+            if !can_move() {
+                return Err(RELOCATION_WINDOW_ELAPSED);
+            }
             let user = fusionauth::user::create::User {
                 data: None,
                 email: Cow::Borrowed(email),
@@ -131,6 +164,7 @@ async fn relocate_inbox_grant(
         email,
         owner_fusionauth_user_id,
         &shared_user_id,
+        can_move,
     )
     .await;
 
@@ -139,7 +173,15 @@ async fn relocate_inbox_grant(
     // break token resolution for the inbox, whereas an active stub merely retains the
     // pre-deactivation security posture until the next relocation converges it. After a
     // failure the stub must not stay active either: it squats the mailbox email.
-    ensure_deactivated(auth, &shared_user_id).await;
+    if timeout(
+        RELOCATION_CLEANUP_TIMEOUT,
+        ensure_deactivated(auth, &shared_user_id),
+    )
+    .await
+    .is_err()
+    {
+        tracing::warn!("relocate_inbox_grant: timed out deactivating mailbox stub");
+    }
 
     moved.map(|()| shared_user_id)
 }
@@ -180,6 +222,7 @@ async fn move_grant(
     email: &str,
     owner_fusionauth_user_id: &str,
     shared_user_id: &str,
+    can_move: &(impl Fn() -> bool + Sync),
 ) -> Result<(), RelocateInboxGrantError> {
     let shared_grant = grant_of(auth, idp_id, shared_user_id, email)
         .await
@@ -203,6 +246,9 @@ async fn move_grant(
         tracing::error!("relocate_inbox_grant: owner holds no grant for mailbox");
         return Err(RelocateInboxGrantError::NoOwnerGrant);
     };
+    if !can_move() {
+        return Err(RELOCATION_WINDOW_ELAPSED);
+    }
     let sub = owner_link.identity_provider_user_id;
     let token = owner_link.token;
 
@@ -234,16 +280,29 @@ async fn move_grant(
         },
     };
 
+    // This is the last cancellation point. Once unlink starts, complete
+    // the bounded move or attempt rollback even if the caller goes away.
+    if !can_move() {
+        return Err(RELOCATION_WINDOW_ELAPSED);
+    }
+
     // A failed unlink may still have happened (the answer was lost), so the owner's links
     // decide: a grant still there was not unlinked and nothing moved; a grant gone was
     // unlinked and moves on. When even that read fails the owner is re-linked: the owner
     // holds the grant afterwards whether or not the unlink happened.
-    if let Err(e) = auth
-        .unlink_user(owner_fusionauth_user_id, idp_id, &sub)
-        .await
+    if let Err(e) = relocation_step(
+        RELOCATION_WRITE_TIMEOUT,
+        auth.unlink_user(owner_fusionauth_user_id, idp_id, &sub),
+    )
+    .await
     {
         tracing::warn!(error=?e, "relocate_inbox_grant: unlinking the owner grant failed; checking whether it happened");
-        match grant_of(auth, idp_id, owner_fusionauth_user_id, email).await {
+        match relocation_step(
+            RELOCATION_READ_TIMEOUT,
+            grant_of(auth, idp_id, owner_fusionauth_user_id, email),
+        )
+        .await
+        {
             Ok(Some(_)) => {
                 return Err(RelocateInboxGrantError::Failed(
                     "unable to unlink owner grant",
@@ -252,7 +311,12 @@ async fn move_grant(
             Ok(None) => {}
             Err(read) => {
                 tracing::error!(error=?read, "relocate_inbox_grant: failed to read owner links after a failed unlink; re-linking the owner");
-                if let Err(relink) = auth.link_user(link_to(owner_fusionauth_user_id)).await {
+                if let Err(relink) = relocation_step(
+                    RELOCATION_WRITE_TIMEOUT,
+                    auth.link_user(link_to(owner_fusionauth_user_id)),
+                )
+                .await
+                {
                     tracing::error!(error=?relink, "relocate_inbox_grant: re-linking the owner failed");
                 }
                 return Err(RelocateInboxGrantError::Failed(
@@ -262,15 +326,30 @@ async fn move_grant(
         }
     }
 
-    if let Err(e) = auth.link_user(link_to(shared_user_id)).await {
+    if let Err(e) = relocation_step(
+        RELOCATION_WRITE_TIMEOUT,
+        auth.link_user(link_to(shared_user_id)),
+    )
+    .await
+    {
         // The link may have happened with its answer lost: then the grant has moved.
-        if let Ok(Some(_)) = grant_of(auth, idp_id, shared_user_id, email).await {
+        if let Ok(Some(_)) = relocation_step(
+            RELOCATION_READ_TIMEOUT,
+            grant_of(auth, idp_id, shared_user_id, email),
+        )
+        .await
+        {
             return Ok(());
         }
         tracing::error!(error=?e, "relocate_inbox_grant: failed to link grant to shared user; rolling back to owner");
         // Roll back so the inbox keeps syncing on the owner's grant rather than ending up
         // with the grant attached to no one.
-        if let Err(rollback) = auth.link_user(link_to(owner_fusionauth_user_id)).await {
+        if let Err(rollback) = relocation_step(
+            RELOCATION_WRITE_TIMEOUT,
+            auth.link_user(link_to(owner_fusionauth_user_id)),
+        )
+        .await
+        {
             tracing::error!(error=?rollback, "relocate_inbox_grant: rollback re-link to owner also failed; grant is detached");
         }
         return Err(RelocateInboxGrantError::Failed(
@@ -292,6 +371,7 @@ pub(crate) struct InboxGrantRelocations {
     db: Option<(PgPool, Arc<tokio::sync::Semaphore>)>,
     tasks: TaskTracker,
     admission: Arc<Mutex<()>>,
+    shutdown: CancellationToken,
     /// One lock per mailbox address, lowercased, while a relocation holds or awaits it.
     mailboxes: Arc<Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>>,
 }
@@ -303,6 +383,7 @@ impl InboxGrantRelocations {
             db: Some((db, Arc::new(tokio::sync::Semaphore::new(4)))),
             tasks: TaskTracker::new(),
             admission: Arc::default(),
+            shutdown: CancellationToken::new(),
             mailboxes: Arc::default(),
         }
     }
@@ -318,6 +399,8 @@ impl InboxGrantRelocations {
         let (answer, answered) = tokio::sync::oneshot::channel();
         let mailbox = self.mailbox(&email);
         let db = self.db.clone();
+        let shutdown = self.shutdown.clone();
+        let start_by = Instant::now() + RELOCATION_PREPARE_BUDGET;
         {
             let _admission = self
                 .admission
@@ -331,15 +414,21 @@ impl InboxGrantRelocations {
                     // Queue locally first so requests for this mailbox share one
                     // database connection per replica while waiting across replicas.
                     let _relocating = mailbox.lock_owned().await;
+                    let can_move = || {
+                        Instant::now() < start_by && !shutdown.is_cancelled() && !answer.is_closed()
+                    };
                     let result = relocate_with_lock(
                         db,
                         &auth,
                         &email,
                         &owner_user_id,
                         desired_user_id.as_deref(),
+                        &can_move,
                     )
                     .await;
-                    let _ = answer.send(result);
+                    if let Err(Ok(_)) = answer.send(result) {
+                        tracing::warn!("relocate_inbox_grant: result could not reach caller");
+                    }
                 }
                 .in_current_span(),
             );
@@ -366,15 +455,19 @@ impl InboxGrantRelocations {
         lock
     }
 
-    /// Stop taking relocations and wait for the ones in flight.
+    /// Close admission and stop queued and preparing requests before unlink.
+    fn close(&self) {
+        let _admission = self
+            .admission
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.shutdown.cancel();
+        self.tasks.close();
+    }
+
+    /// Close admission and wait for the tracked work to finish.
     pub(crate) async fn finish(&self) {
-        {
-            let _admission = self
-                .admission
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            self.tasks.close();
-        }
+        self.close();
         self.tasks.wait().await;
     }
 }
@@ -386,9 +479,13 @@ async fn relocate_with_lock(
     email: &str,
     owner_user_id: &str,
     desired_user_id: Option<&str>,
+    can_move: &(impl Fn() -> bool + Sync),
 ) -> Result<String, RelocateInboxGrantError> {
+    if !can_move() {
+        return Err(RELOCATION_WINDOW_ELAPSED);
+    }
     let Some((db, connections)) = db else {
-        return relocate_inbox_grant(auth, email, owner_user_id, desired_user_id).await;
+        return relocate_inbox_grant(auth, email, owner_user_id, desired_user_id, can_move).await;
     };
     let acquire = async {
         let slot = connections.acquire().await?;
@@ -414,9 +511,13 @@ async fn relocate_with_lock(
         tracing::error!(%error, "relocate_inbox_grant: unable to lock mailbox");
         RelocateInboxGrantError::Failed("unable to lock mailbox")
     })?;
-    let result = relocate_inbox_grant(auth, email, owner_user_id, desired_user_id).await;
-    if let Err(error) = lock.rollback().await {
-        tracing::warn!(%error, "relocate_inbox_grant: unable to release mailbox lock");
+    let result = relocate_inbox_grant(auth, email, owner_user_id, desired_user_id, can_move).await;
+    match timeout(RELOCATION_LOCK_RELEASE_TIMEOUT, lock.rollback()).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            tracing::warn!(%error, "relocate_inbox_grant: unable to release mailbox lock");
+        }
+        Err(_) => tracing::warn!("relocate_inbox_grant: timed out releasing mailbox lock"),
     }
     // Preserve success when the move committed so the caller saves the owner.
     result
@@ -485,11 +586,16 @@ async fn delete_inbox_grant_user(
 
 impl From<RemoveIdentityLinkError> for ErrorResponse {
     fn from(error: RemoveIdentityLinkError) -> Self {
-        let code = match error {
+        let code = match &error {
             RemoveIdentityLinkError::NoIdentityProvider => ErrorCode::NotFound,
-            RemoveIdentityLinkError::LookupProvider(_)
-            | RemoveIdentityLinkError::FetchLinks(_)
-            | RemoveIdentityLinkError::Unlink(_) => ErrorCode::Internal,
+            RemoveIdentityLinkError::LookupProvider(cause)
+            | RemoveIdentityLinkError::FetchLinks(cause)
+            | RemoveIdentityLinkError::Unlink(cause) => {
+                if let Some(upstream) = cause.upstream() {
+                    return ErrorResponse::new(ErrorCode::Unavailable, upstream.to_string());
+                }
+                ErrorCode::Internal
+            }
         };
         ErrorResponse::new(code, error.to_string())
     }

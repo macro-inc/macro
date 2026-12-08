@@ -233,7 +233,7 @@ impl AccountLinks for AuthRpcClient {
     ) -> Result<(), AuthRpcError> {
         unary(
             method(ACCOUNT_LINKS, "RemoveLink"),
-            Idempotency::Idempotent,
+            Idempotency::Once,
             self.timeout,
             proto::RemoveLinkRequest {
                 fusionauth_user_id: fusionauth_user_id.into_inner(),

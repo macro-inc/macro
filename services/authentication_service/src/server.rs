@@ -1219,15 +1219,6 @@ async fn run_server() -> anyhow::Result<()> {
             rpc_drain,
         );
 
-        if tokio::time::timeout(
-            INBOX_GRANT_RELOCATION_DRAIN_TIMEOUT,
-            inbox_grant_relocations.finish(),
-        )
-        .await
-        .is_err()
-        {
-            tracing::warn!("timed out waiting for inbox grant relocations to finish");
-        }
         server_result
     };
 
@@ -1243,6 +1234,16 @@ async fn run_server() -> anyhow::Result<()> {
             sweep.abort();
         }
         tokio::join!(
+            async {
+                // Start this wait at shutdown even when both listeners
+                // drain immediately and a caller has already disconnected.
+                if tokio::time::timeout(AUTH_WORKER_DRAIN_TIMEOUT, inbox_grant_relocations.finish())
+                    .await
+                    .is_err()
+                {
+                    tracing::warn!("timed out waiting for inbox grant relocations to finish");
+                }
+            },
             drain_auth_tasks(
                 "stripe inbox",
                 &stripe_inbox_tasks,
@@ -1290,17 +1291,17 @@ async fn drain_auth_tasks(name: &'static str, tasks: &TaskTracker, timeout: Dura
     }
 }
 
-// Listeners and background workers drain in parallel. Relocations get an
-// extra window after both listeners stop admitting requests, and the broker
-// drains last. The total budget is 35s against the registered task's 40s.
+// The first 25 seconds cover concurrent listener, worker and relocation
+// drains. The broker drains last, leaving the registered task 5s of headroom.
 const AUTH_LISTENER_DRAIN_TIMEOUT: Duration = Duration::from_secs(20);
-const INBOX_GRANT_RELOCATION_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
-const AUTH_WORKER_DRAIN_TIMEOUT: Duration =
-    AUTH_LISTENER_DRAIN_TIMEOUT.saturating_add(INBOX_GRANT_RELOCATION_DRAIN_TIMEOUT);
+const AUTH_WORKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(25);
 const INVITE_REMINDER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 const _: () = assert!(
-    AUTH_WORKER_DRAIN_TIMEOUT.as_secs() >= INVITE_REMINDER_DRAIN_TIMEOUT.as_secs()
+    AUTH_WORKER_DRAIN_TIMEOUT.as_secs() >= AUTH_LISTENER_DRAIN_TIMEOUT.as_secs()
+        && AUTH_WORKER_DRAIN_TIMEOUT.as_secs() >= INVITE_REMINDER_DRAIN_TIMEOUT.as_secs()
+        && AUTH_WORKER_DRAIN_TIMEOUT.as_secs()
+            >= crate::rpc::account_links::RELOCATION_FINISH_RESERVE.as_secs()
         && AUTH_WORKER_DRAIN_TIMEOUT.as_secs() + EVENT_BROKER_DRAIN_TIMEOUT.as_secs() <= 35
 );
 /// Stripe reads per replica for the inbox: its 20 req/s share of the live

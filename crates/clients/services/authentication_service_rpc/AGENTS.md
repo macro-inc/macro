@@ -20,8 +20,8 @@ HTTP on the service. Adding an RPC: [Typed RPC services](../../../../docs/develo
   row there.
 - Proto fields stay wire compatible: add fields with new numbers, never reuse
   one.
-- Every RPC is idempotent and retried while the service is unreachable; a new
-  RPC that is not must use `Idempotency::Once`.
+- RPCs with replacement-safe effects may use `Idempotency::Idempotent`.
+  `RemoveLink` uses `Idempotency::Once` because a reconnect may replace the grant.
 - Keep tokens out of spans and logs. `GithubLink` omits its token from
   `Debug`. Never format a Google access token.
 - `DeleteGithubLink` deletes only the link id `GetGithubLink` answered, so a

@@ -379,10 +379,10 @@ fn team_relocation() -> InboxGrantRelocation {
     }
 }
 
-/// A stub reactivated for the relink is deactivated again when the relink
-/// fails, and the grant goes back to the owner.
+/// A detached move rolls back during shutdown if the shared-mailbox link
+/// times out after the caller disconnects.
 #[tokio::test]
-async fn a_failed_relink_rolls_back_and_deactivates_the_stub_again() {
+async fn a_timed_out_relink_rolls_back_and_deactivates_the_stub_during_shutdown() {
     let server = fusionauth_with_mailbox_user().await;
     Mock::given(method("GET"))
         .and(path("/api/identity-provider/link"))
@@ -421,10 +421,17 @@ async fn a_failed_relink_rolls_back_and_deactivates_the_stub_again() {
         .expect(1)
         .mount(&server)
         .await;
+    let unlinked = Arc::new(Notify::new());
     Mock::given(method("DELETE"))
         .and(path("/api/identity-provider/link"))
         .and(query_param("userId", "owner"))
-        .respond_with(ResponseTemplate::new(200))
+        .respond_with({
+            let unlinked = unlinked.clone();
+            move |_: &Request| {
+                unlinked.notify_one();
+                ResponseTemplate::new(200)
+            }
+        })
         .expect(1)
         .mount(&server)
         .await;
@@ -433,7 +440,7 @@ async fn a_failed_relink_rolls_back_and_deactivates_the_stub_again() {
         .and(body_partial_json(
             json!({ "identityProviderLink": { "userId": "shared" } }),
         ))
-        .respond_with(ResponseTemplate::new(500))
+        .respond_with(ResponseTemplate::new(500).set_delay(RELOCATION_WRITE_TIMEOUT * 2))
         .expect(1)
         .mount(&server)
         .await;
@@ -455,9 +462,18 @@ async fn a_failed_relink_rolls_back_and_deactivates_the_stub_again() {
         .await;
     let (rpc, _) = fakes::rpc(fusionauth_fixture::client(&server), true);
 
-    let result = rpc.relocate_inbox_grant(team_relocation()).await;
+    tokio::select! {
+        _ = rpc.relocate_inbox_grant(team_relocation()) => {
+            panic!("relocation completed before the caller disconnected");
+        }
+        notified = timeout(Duration::from_secs(5), unlinked.notified()) => {
+            notified.expect("unlink starts before the caller disconnects");
+        }
+    }
 
-    assert_eq!(code(result), ErrorCode::Internal);
+    timeout(Duration::from_secs(5), rpc.relocations.finish())
+        .await
+        .expect("rollback and stub cleanup finish during shutdown");
 }
 
 /// An unlink that failed after it happened is read back from the owner's
@@ -627,4 +643,60 @@ async fn relocating_after_drain_starts_returns_unavailable() {
         code(rpc.relocate_inbox_grant(team_relocation()).await),
         ErrorCode::Unavailable
     );
+}
+
+#[tokio::test]
+async fn a_closed_relocation_window_keeps_the_owner_grant_in_place() {
+    let server = fusionauth_with_mailbox_user().await;
+    Mock::given(method("GET"))
+        .and(path("/api/identity-provider/link"))
+        .and(query_param("userId", "shared"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "identityProviderLinks": []
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/identity-provider/link"))
+        .and(query_param("userId", "owner"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(owner_grant()))
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path("/api/identity-provider/link"))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
+        .mount(&server)
+        .await;
+
+    let error = move_grant(
+        &fusionauth_fixture::client(&server),
+        "gmail-idp",
+        "team@example.com",
+        "owner",
+        "shared",
+        &|| false,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(ErrorResponse::from(error).code, ErrorCode::Unavailable);
+}
+
+#[tokio::test]
+async fn a_fusionauth_outage_removing_a_link_is_unavailable() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/identity-provider/search"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    let (rpc, _) = fakes::rpc(fusionauth_fixture::client(&server), true);
+    let result = rpc
+        .remove_link(
+            fusionauth_user("owner"),
+            LinkedEmail::try_new("team@example.com").unwrap(),
+            IdentityProviderName::try_new(fusionauth_fixture::GMAIL_IDP_NAME).unwrap(),
+        )
+        .await;
+    assert_eq!(code(result), ErrorCode::Unavailable);
 }
