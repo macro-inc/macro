@@ -182,7 +182,7 @@ export function AgentSessionProvider(
     if (!id) return;
     live.dismissUndelivered(prompt.actionId);
     const sent = await sendAgain(prompt);
-    if (!sent) AgentSession.get(id)?.restoreUndelivered(prompt);
+    if (!sent) await AgentSession.get(id)?.restoreUndelivered(prompt);
   };
   const sendAgain = async (prompt: UndeliveredPrompt): Promise<boolean> => {
     try {

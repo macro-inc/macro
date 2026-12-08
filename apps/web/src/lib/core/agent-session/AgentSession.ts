@@ -265,7 +265,7 @@ export class AgentSession {
   private readonly delivery = new PromptDelivery({
     snapshot: () => this.foldedMessages(),
     refresh: () => this.refresh(),
-    retract: (actionId) => this.enqueue({ kind: 'retracted', actionId }),
+    retract: (actionId) => this.retractNow(actionId),
     closed: () => this.closed,
   });
 
@@ -432,7 +432,21 @@ export class AgentSession {
       ? await this.sendPrompt(trace, actionId, request)
       : await agentHarnessServiceClient.control(this.id, request);
 
-    if (!speculated) return result;
+    // A prompt that was never speculated - the turn read as open - can still
+    // be answered as sent, and lost the same way.
+    if (!speculated) {
+      if (
+        action.type === 'prompt' &&
+        result.isOk() &&
+        result.value.status === 'sent'
+      ) {
+        fireAndForget(
+          this.delivery.follow(result.value.actionId, action, trace),
+          'agent-session'
+        );
+      }
+      return result;
+    }
     if (result.isErr()) {
       fireAndForget(
         this.enqueue({ kind: 'retracted', actionId }),
@@ -486,6 +500,20 @@ export class AgentSession {
   }
 
   /**
+   * Take a speculation back at once, even while a refetch holds inputs back.
+   * A retraction only removes, so it cannot fold out of order; one still
+   * held back is simply dropped, and before any snapshot there is no fold
+   * to retract from.
+   */
+  private retractNow(actionId: string): Promise<void> {
+    this.buffered = this.buffered.filter(
+      (input) => !(input.kind === 'speculated' && input.actionId === actionId)
+    );
+    if (!this.settled) return Promise.resolve();
+    return this.apply([{ kind: 'retracted', actionId }]);
+  }
+
+  /**
    * The fold's messages, or none before a snapshot has opened it: a prompt
    * can be answered, and a create deliver one, before the log has loaded.
    */
@@ -503,8 +531,8 @@ export class AgentSession {
   }
 
   /** Show an undelivered prompt again: sending it again failed. */
-  restoreUndelivered(prompt: UndeliveredPrompt): void {
-    this.delivery.restore(prompt);
+  restoreUndelivered(prompt: UndeliveredPrompt): Promise<void> {
+    return this.delivery.restore(prompt);
   }
 
   /**

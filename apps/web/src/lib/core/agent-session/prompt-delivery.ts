@@ -50,7 +50,7 @@ export type DeliverySession = {
   snapshot: () => Promise<{ messages: FoldedMessage[] }>;
   /** Refetch the log and fold it; resolves even when the fetch fails. */
   refresh: () => Promise<void>;
-  /** Take a speculation back. */
+  /** Take a speculation back at once, even while a refetch is out. */
   retract: (actionId: string) => Promise<void>;
   /** The session was released: nothing is shown any more. */
   closed: () => boolean;
@@ -71,6 +71,9 @@ type AwaitedPrompt = {
   timer: ReturnType<typeof setTimeout>;
   trace: PromptTrace | undefined;
 };
+
+/** How long the final reread of the log may hold up giving a prompt up. */
+const REREAD_MAX_MS = 10_000;
 
 /** Whether the log has confirmed the row sent under `actionId`. */
 function confirms(messages: FoldedMessage[], actionId: string): boolean {
@@ -191,9 +194,16 @@ export class PromptDelivery {
     if (!this.#awaited.has(awaited)) return;
     this.#stop(awaited);
 
-    // Awaited in full: the reread holds rows back until it lands, so a
-    // retraction sent while it runs would wait behind it anyway.
-    await this.#session.refresh();
+    // Bounded: a reread that never answers must not hold the turn open in
+    // the prompt's place. A confirmation it brings late clears the row.
+    let bound: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      this.#session.refresh(),
+      new Promise((resolve) => {
+        bound = setTimeout(resolve, REREAD_MAX_MS);
+      }),
+    ]);
+    clearTimeout(bound);
     if (this.#session.closed()) return;
 
     await this.#session.retract(awaited.actionId);
@@ -236,8 +246,13 @@ export class PromptDelivery {
     if (remaining.length !== this.#undelivered.length) this.#set(remaining);
   }
 
-  /** Show an undelivered prompt again: sending it again failed. */
-  restore(prompt: UndeliveredPrompt): void {
+  /**
+   * Show an undelivered prompt again: sending it again failed. Not if the log
+   * confirmed it meanwhile - it was delivered after all.
+   */
+  async restore(prompt: UndeliveredPrompt): Promise<void> {
+    const { messages } = await this.#session.snapshot();
+    if (this.#session.closed() || confirms(messages, prompt.actionId)) return;
     if (this.#undelivered.some((shown) => shown.actionId === prompt.actionId))
       return;
     this.#set([...this.#undelivered, prompt]);

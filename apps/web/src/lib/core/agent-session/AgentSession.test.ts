@@ -1518,6 +1518,36 @@ describe('AgentSession', () => {
       live.release();
     });
 
+    it('gives up a prompt sent while the turn read as open, which never showed', async () => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      fold.readSession.mockResolvedValue({
+        messages: [reply(0)],
+        metadata: { turn: 'running' },
+      });
+      const live = AgentSession.acquire(SESSION);
+      await live.load();
+      let undelivered: readonly UndeliveredPrompt[] = [];
+      live.subscribeUndelivered((prompts) => {
+        undelivered = prompts;
+      });
+
+      // The server had finished the turn: it answers sent, not queued.
+      await live.issue({ type: 'prompt', prompt: 'pick up the new task' });
+      await vi.advanceTimersByTimeAsync(PROMPT_STALL_MS);
+
+      expect(undelivered).toEqual([
+        {
+          actionId: sentId(),
+          action: { type: 'prompt', prompt: 'pick up the new task' },
+          message: undefined,
+        },
+      ]);
+      live.release();
+    });
+
     it('gives it up once a later turn is confirmed, and takes that back if it lands late', async () => {
       const live = AgentSession.acquire(SESSION);
       await live.load();

@@ -40,9 +40,9 @@ confirmed row and its turn stayed `starting`.
 
 ## Fix
 
-`PromptDelivery` follows each prompt answered as sent until the log confirms
-it. It gives the prompt up when a later non-control turn is confirmed or the
-stall window passes: it rereads the log, retracts the speculation, and shows
+`PromptDelivery` follows each prompt answered as sent, speculated or not,
+until the log confirms it. It gives the prompt up when a later non-control turn is confirmed or the
+stall window passes: it rereads the log (bounded), retracts the speculation, and shows
 the prompt at the transcript's foot as not delivered, with Retry and Dismiss.
 A late confirmation clears it. The server-side drop is fixed separately.
 

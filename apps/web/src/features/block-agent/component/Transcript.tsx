@@ -8,6 +8,7 @@ import {
 import { FloatRegions } from '@components/app/mobile/float-regions/float-region-state';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import type { AgentAction } from '@service-agent-harness/generated/schemas';
 import {
   createEffect,
   createMemo,
@@ -27,6 +28,11 @@ import { timelineNotifications } from '../state/session-notifications';
 import { WorkingLine } from '../ui/WorkingLine';
 import { Message } from './AgentMessage';
 import { ReplyToSelection } from './ReplyToSelection';
+
+/** What a prompt action says, for a prompt the fold never showed. */
+function promptText(action: AgentAction): string | undefined {
+  return 'prompt' in action ? action.prompt : undefined;
+}
 
 export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
   const {
@@ -212,7 +218,20 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
             <Show when={undeliveredById().get(id)}>
               {(prompt) => (
                 <div class="macro-message-width mx-auto flex min-w-0 flex-col items-end gap-1 px-4 pb-4">
-                  <Show when={prompt().message}>
+                  {/* Never folded - lost before the log loaded - so its text
+                    is all there is to tell one from another. */}
+                  <Show
+                    when={prompt().message}
+                    fallback={
+                      <Show when={promptText(prompt().action)}>
+                        {(text) => (
+                          <p class="max-w-[85%] truncate text-sm text-ink-muted">
+                            {text()}
+                          </p>
+                        )}
+                      </Show>
+                    }
+                  >
                     {(message) => (
                       <Message
                         message={{ ...message(), pending: false }}
