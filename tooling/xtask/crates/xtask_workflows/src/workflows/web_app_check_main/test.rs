@@ -713,7 +713,8 @@ fn web_jobs_restore_the_nix_seed() {
     for (id, next) in [
         ("typescript", "generated-code"),
         ("generated-code", "biome-check"),
-        ("biome-check", "ios-native-check"),
+        ("biome-check", "test-changed"),
+        ("test-changed", "ios-native-check"),
     ] {
         let job = job(&yaml, id, next);
         assert!(
@@ -722,6 +723,33 @@ fn web_jobs_restore_the_nix_seed() {
         );
     }
     assert!(!yaml.contains("aws-access-key-id"), "{yaml}");
+}
+
+/// Namespace keeps a tag's volume on the nodes that ran its jobs, so a tag
+/// with one job per run is missing from many nodes: on `web-ci-vitest`, about
+/// one `Test (changed files)` run in five started from an empty volume. Every
+/// web PR check shares `web-ci`, except generated-code, whose kept cargo
+/// target needs a volume of its own (`generated_code_alone_keeps_a_cargo_target`).
+#[test]
+fn web_checks_share_the_web_ci_volume() {
+    let yaml = web_app_check_main().to_string().expect("workflow yaml");
+    let root: serde_yaml::Value = serde_yaml::from_str(&yaml).expect("workflow parses");
+    let mut tagged = 0;
+    for (id, job) in root["jobs"].as_mapping().expect("jobs") {
+        let id = id.as_str().unwrap_or_default();
+        let runs_on = job["runs-on"].as_str().unwrap_or_default();
+        let Some((_, tag)) = runs_on.split_once("overrides.cache-tag=") else {
+            continue;
+        };
+        tagged += 1;
+        let expected = if id == "generated-code" {
+            vars::WEB_CODEGEN_CACHE_TAG
+        } else {
+            vars::WEB_CI_CACHE_TAG
+        };
+        assert_eq!(tag, expected, "web job {id} runs on {runs_on}");
+    }
+    assert!(tagged >= 4, "the web checks name their cache tags: {yaml}");
 }
 
 /// Typecheck and Biome build no wasm, so a manifest or toolchain change alone
