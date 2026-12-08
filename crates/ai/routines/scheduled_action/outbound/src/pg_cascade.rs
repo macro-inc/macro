@@ -219,8 +219,8 @@ fn blocked_run(blocked: &BlockedTrigger, count: u32) -> BlockedRun {
 }
 
 /// Record a refused trigger: with a parent run, one lineage row per parent
-/// run, routine and reason, folding later refusals (a redelivered event is
-/// counted once) and one history record with that row's id; with none, one
+/// run, routine and reason, folding later refusals (an event no newer than
+/// the last one folded, a redelivery, is counted once) and one history record with that row's id; with none, one
 /// history record per routine per hour that counts them.
 pub(crate) async fn record_blocked(
     pool: &PgPool,
@@ -239,23 +239,36 @@ pub(crate) async fn record_blocked(
             blocked.at,
             blocked_run(&blocked, 1),
         );
+        // Event ids are UUIDv7: an event no newer than the last one folded
+        // in is a redelivery (or arrived out of order), and isn't counted
+        // again.
         let inserted = sqlx::query_scalar!(
             r#"
             INSERT INTO action_execution_record
                 (id, action_id, resource_id, start_time, end_time, is_success, result, created_at)
-            VALUES ($1, $2, NULL, $3, $3, false, $4, $3)
+            VALUES ($1, $2, NULL, $3, $3, false,
+                    CASE WHEN $5::uuid IS NULL THEN $4
+                         ELSE jsonb_set($4, '{blocked,last_event_id}', to_jsonb($5::uuid)) END,
+                    $3)
             ON CONFLICT (id) DO UPDATE SET
                 end_time = EXCLUDED.end_time,
                 result = jsonb_set(
-                    action_execution_record.result, '{blocked,count}',
-                    to_jsonb(COALESCE((action_execution_record.result #>> '{blocked,count}')::int, 1) + 1))
+                    jsonb_set(
+                        action_execution_record.result, '{blocked,count}',
+                        to_jsonb(COALESCE((action_execution_record.result #>> '{blocked,count}')::int, 1) + 1)),
+                    '{blocked,last_event_id}',
+                    COALESCE(to_jsonb($5::uuid), action_execution_record.result #> '{blocked,last_event_id}', 'null'::jsonb))
             WHERE action_execution_record.action_id = EXCLUDED.action_id
+              AND ($5::uuid IS NULL
+                   OR (action_execution_record.result #>> '{blocked,last_event_id}') IS NULL
+                   OR $5::uuid > (action_execution_record.result #>> '{blocked,last_event_id}')::uuid)
             RETURNING (xmax = 0) AS "inserted!"
             "#,
             id,
             blocked.action_id,
             blocked.at,
             without_nul(record.result),
+            event_id,
         )
         .fetch_optional(&mut *tx)
         .await?;
@@ -275,8 +288,9 @@ pub(crate) async fn record_blocked(
         ON CONFLICT (parent_run_id, action_id, outcome) WHERE outcome <> 'admitted'
         DO UPDATE SET blocked_count = scheduled_action_cascade_run.blocked_count + 1,
                       last_event_id = EXCLUDED.last_event_id
-        WHERE scheduled_action_cascade_run.last_event_id IS DISTINCT FROM EXCLUDED.last_event_id
-           OR EXCLUDED.last_event_id IS NULL
+        WHERE EXCLUDED.last_event_id IS NULL
+           OR scheduled_action_cascade_run.last_event_id IS NULL
+           OR EXCLUDED.last_event_id > scheduled_action_cascade_run.last_event_id
         RETURNING id, blocked_count, (xmax = 0) AS "inserted!"
         "#,
         generate_uuid_v7(),
