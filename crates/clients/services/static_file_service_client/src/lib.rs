@@ -14,6 +14,8 @@ pub static INTERNAL_ACCESS_HEADER: &str = "x-internal-auth-key";
 /// the owner of files it reserves.
 pub static INTERNAL_MACRO_USER_ID_HEADER: &str = "x-internal-macro-user-id";
 
+const GUARDED_CLIENT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 #[derive(Clone)]
 pub struct StaticFileServiceClient {
     url: String,
@@ -26,7 +28,8 @@ impl StaticFileServiceClient {
     }
 
     /// Build a credentialed client that sends requests directly to the
-    /// configured origin without following HTTP redirects or ambient proxies.
+    /// configured origin with a finite request timeout and without following
+    /// HTTP redirects or ambient proxies.
     pub fn try_new_without_redirects(
         internal_auth_key: String,
         url: String,
@@ -40,7 +43,8 @@ impl StaticFileServiceClient {
             url.trim_end_matches('/').to_owned(),
             reqwest::Client::builder()
                 .redirect(Policy::none())
-                .no_proxy(),
+                .no_proxy()
+                .timeout(GUARDED_CLIENT_TIMEOUT),
         )
     }
 
