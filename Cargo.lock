@@ -26242,16 +26242,24 @@ dependencies = [
 name = "source_items"
 version = "0.1.0"
 dependencies = [
+ "aws-sdk-secretsmanager",
+ "base64 0.22.1",
  "clap",
  "entity_kind",
+ "macro_aws_config",
  "macro_db_migrator",
- "macro_entrypoint",
- "macro_env_var",
+ "macro_env",
  "rand 0.9.4",
  "rootcause",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "tokio",
  "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
  "workspace-hack",
 ]
 

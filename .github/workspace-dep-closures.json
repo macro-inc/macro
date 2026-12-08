@@ -26507,9 +26507,9 @@
       "crates/workspace_hack"
     ],
     "source_items": [
+      "crates/aws/macro_aws_config",
       "crates/platform/config/macro_env",
       "crates/platform/config/macro_env_var",
-      "crates/platform/macro_entrypoint",
       "crates/search/source_items",
       "crates/types/models/entity_kind",
       "crates/types/primitives/cowlike",
