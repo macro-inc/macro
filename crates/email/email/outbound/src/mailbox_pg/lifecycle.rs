@@ -105,6 +105,45 @@ impl InboxLifecycleRepository for PgMailboxSync {
         let link = current.link_id;
         sqlx::query!("DELETE FROM macro_user_links WHERE link_id = $1 AND primary_macro_id = $2 AND child_macro_id = $3",link,actor.macro_id.as_ref(),current.owner)
             .execute(&mut *tx).await.map_err(failed)?;
+        // If detaching this delegate left any team with zero live delegates on
+        // an enrolled promoted shared inbox, revoke that team's shared consent
+        // immediately so reconnecting later cannot silently reactivate it.
+        sqlx::query!(
+            r#"WITH orphaned AS (
+                   UPDATE crm_email_consent c
+                   SET enabled = FALSE, selected_enabled = FALSE, updated_at = now()
+                   WHERE c.link_id = $1
+                     AND c.owner_kind = 'shared'
+                     AND (c.enabled OR c.selected_enabled)
+                     AND NOT EXISTS (
+                         SELECT 1 FROM macro_user_links mul
+                         JOIN team_user tu
+                           ON tu.team_id = c.team_id AND tu.user_id = mul.primary_macro_id
+                         WHERE mul.link_id = c.link_id AND mul.child_macro_id = c.user_id
+                     )
+                   RETURNING c.team_id, c.link_id
+               ),
+               cleared_outbox AS (
+                   DELETE FROM crm_email_backfill_outbox o
+                   USING orphaned
+                   WHERE o.team_id = orphaned.team_id AND o.mailbox_link_id = orphaned.link_id
+               ),
+               cleared_work AS (
+                   DELETE FROM crm_email_policy_work w
+                   USING orphaned
+                   WHERE w.team_id = orphaned.team_id AND w.link_id = orphaned.link_id
+               )
+               UPDATE crm_email_policy_previews p
+               SET status = 'stale'
+               FROM orphaned
+               WHERE p.team_id = orphaned.team_id
+                 AND p.request_hash IS NOT NULL
+                 AND p.status IN ('pending', 'running', 'complete', 'partial')"#,
+            link
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(failed)?;
         // Emit the leaving viewer's refresh outside the link-scoped projection
         // queue, which deliberately stops processing after mailbox removal.
         enqueue(

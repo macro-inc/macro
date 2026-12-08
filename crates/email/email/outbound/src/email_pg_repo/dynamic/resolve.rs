@@ -288,21 +288,43 @@ pub(super) async fn resolve_filters_on(
                 limit_statement_time(connection, deadline).await?;
             }
             // `contributing` restates crm_email_thread_allowed's mailbox
-            // conditions; the team-scoped CRM query reads only these inboxes.
+            // conditions; the team-scoped CRM query reads only these inboxes
+            // (member primaries + opted-in secondaries + enrolled promoted shared inboxes).
             let links = sqlx::query!(
                 r#"
-            SELECT el.id,
-                   (el.deleting_at IS NULL AND COALESCE(
-                       consent.enabled OR consent.selected_enabled, FALSE
-                   )) AS "contributing!",
-                   COALESCE(consent.selected_enabled, FALSE) AS "selected!"
-            FROM email_links el
-            JOIN team_user tu ON tu.user_id = el.macro_id
-            LEFT JOIN crm_email_consent consent
-              ON consent.team_id = $1 AND consent.user_id = el.macro_id
-             AND consent.link_id = el.id
-            WHERE tu.team_id = $1 AND el.is_primary
-            "#,
+                SELECT id AS "id!", contributing AS "contributing!", selected AS "selected!"
+                FROM (
+                    SELECT el.id,
+                           (el.deleting_at IS NULL AND COALESCE(
+                               consent.enabled OR consent.selected_enabled, FALSE
+                           )) AS contributing,
+                           COALESCE(consent.selected_enabled, FALSE) AS selected
+                    FROM email_links el
+                    JOIN team_user tu ON tu.user_id = el.macro_id
+                    LEFT JOIN crm_email_consent consent
+                      ON consent.team_id = $1 AND consent.link_id = el.id
+                     AND consent.user_id = el.macro_id AND consent.owner_kind = 'member'
+                    WHERE tu.team_id = $1
+                      AND (el.is_primary OR COALESCE(consent.enabled OR consent.selected_enabled, FALSE))
+                    UNION
+                    SELECT el.id,
+                           (el.deleting_at IS NULL
+                            AND (consent.enabled OR consent.selected_enabled)) AS contributing,
+                           consent.selected_enabled AS selected
+                    FROM crm_email_consent consent
+                    JOIN email_links el
+                      ON el.id = consent.link_id AND el.macro_id = consent.user_id
+                    JOIN promoted_shared_mailboxes p ON p.macro_id = el.macro_id
+                    WHERE consent.team_id = $1 AND consent.owner_kind = 'shared'
+                      AND (consent.enabled OR consent.selected_enabled)
+                      AND EXISTS (
+                          SELECT 1 FROM macro_user_links mul
+                          JOIN team_user tu
+                            ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
+                          WHERE mul.link_id = el.id AND mul.child_macro_id = el.macro_id
+                      )
+                ) team_links
+                "#,
                 team_id,
             )
             .fetch_all(&mut *connection)

@@ -92,17 +92,23 @@ where
         // upcoming `purge_link` deletes the link row, so the link-scoped source rows go
         // away regardless), so we log and continue rather than bailing.
         let macro_id_str = link.macro_id.to_string();
-        match self.crm.get_team_id_for_user(&macro_id_str).await {
-            Ok(Some(team_id)) => {
-                if let Err(e) = self.crm.depopulate_link_in_team(&team_id, &link.id).await {
-                    tracing::error!(error=?e, team_id=%team_id, link_id=%link.id, "Failed to depopulate CRM rows before link delete; orphan crm_contacts/crm_companies may remain");
+        match self
+            .crm
+            .get_team_ids_for_link(&link.id, &macro_id_str, false)
+            .await
+        {
+            Ok(teams) if !teams.is_empty() => {
+                for team_id in teams {
+                    if let Err(e) = self.crm.depopulate_link_in_team(&team_id, &link.id).await {
+                        tracing::error!(error=?e, team_id=%team_id, link_id=%link.id, "Failed to depopulate CRM rows before link delete; orphan crm_contacts/crm_companies may remain");
+                    }
                 }
             }
-            Ok(None) => {
-                tracing::debug!("User has no team; skipping CRM teardown before link delete");
+            Ok(_) => {
+                tracing::debug!("Link has no associated team; skipping CRM teardown before link delete");
             }
             Err(e) => {
-                tracing::error!(error=?e, link_id=%link.id, "Failed to look up team for CRM teardown before link delete");
+                tracing::error!(error=?e, link_id=%link.id, "Failed to look up teams for CRM teardown before link delete");
             }
         }
 

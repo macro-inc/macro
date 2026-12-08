@@ -86,6 +86,22 @@ pub trait CleanupCrm: Send + Sync + 'static {
         &self,
         user: &str,
     ) -> impl Future<Output = Result<Option<Uuid>, CrmError>> + Send;
+    /// Resolve every team associated with `link` (member team, enrolled shared-inbox
+    /// teams, and teams holding source rows from `link`).
+    fn get_team_ids_for_link(
+        &self,
+        _link: &Uuid,
+        owner: &str,
+        _active_only: bool,
+    ) -> impl Future<Output = Result<Vec<Uuid>, CrmError>> + Send {
+        async move {
+            Ok(self
+                .get_team_id_for_user(owner)
+                .await?
+                .into_iter()
+                .collect())
+        }
+    }
     /// Return source-backed pairs using the CRM repository's existing normalization.
     fn link_contact_pairs_with_sources(
         &self,

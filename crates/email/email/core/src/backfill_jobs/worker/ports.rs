@@ -81,6 +81,21 @@ pub trait BackfillRepository:
         owner: &str,
         email: &str,
     ) -> impl Future<Output = Result<Option<Link>, Self::Err>> + Send;
+    /// Read every link owned by `owner` (primary and secondary) for team teardown.
+    fn link_ids_for_owner(
+        &self,
+        owner: &str,
+        primary_email: &str,
+    ) -> impl Future<Output = Result<Vec<Uuid>, Self::Err>> + Send {
+        async move {
+            Ok(self
+                .link_by_email(owner, primary_email)
+                .await?
+                .into_iter()
+                .map(|link| link.id)
+                .collect())
+        }
+    }
     /// Read the attachment's existing document mapping.
     fn attachment_document(
         &self,
@@ -266,6 +281,29 @@ pub trait BackfillCrm: Send + Sync + 'static {
         &self,
         user: &str,
     ) -> impl Future<Output = Result<Option<Uuid>, CrmError>> + Send;
+    /// Every team associated with `link` (member team, enrolled shared-inbox teams,
+    /// and when `active_only` is false also teams with source rows from `link`).
+    fn get_team_ids_for_link(
+        &self,
+        _link: &Uuid,
+        owner: &str,
+        _active_only: bool,
+    ) -> impl Future<Output = Result<Vec<Uuid>, CrmError>> + Send {
+        async move {
+            Ok(self
+                .get_team_id_for_user(owner)
+                .await?
+                .into_iter()
+                .collect())
+        }
+    }
+    /// Revoke any enrolled promoted shared inbox in `team` left without a live delegate.
+    fn revoke_orphaned_shared_inboxes_in_team(
+        &self,
+        _team: &Uuid,
+    ) -> impl Future<Output = Result<Vec<Uuid>, CrmError>> + Send {
+        async { Ok(Vec::new()) }
+    }
     /// The legacy, uninitialized all-mail consented mailbox, if any.
     fn contribution_mailbox(
         &self,

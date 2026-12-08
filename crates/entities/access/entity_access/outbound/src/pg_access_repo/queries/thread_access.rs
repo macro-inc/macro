@@ -239,19 +239,34 @@ async fn thread_access(
     let crm_fut = sqlx::query_scalar!(
         r#"
         WITH thread_owner AS (
-            SELECT el.macro_id
+            SELECT el.id AS link_id, el.macro_id
             FROM email_threads t
             JOIN email_links el ON el.id = t.link_id
             WHERE t.id = $1::uuid
         ),
         shared_teams AS (
-            -- Shared teams with an eligible contribution from this mailbox.
+            -- Shared teams with an eligible contribution from this mailbox
+            -- (either a team member's mailbox or a promoted shared inbox enrolled in the team).
             SELECT requester.team_id, requester.team_role
             FROM team_user requester
-            JOIN team_user owner_member ON owner_member.team_id = requester.team_id
-            JOIN thread_owner o ON o.macro_id = owner_member.user_id
+            JOIN thread_owner o ON TRUE
             WHERE requester.user_id = $2
               AND (requester.crm_access OR requester.team_role <> 'member')
+              AND (
+                  EXISTS (
+                      SELECT 1 FROM team_user owner_member
+                      WHERE owner_member.team_id = requester.team_id
+                        AND owner_member.user_id = o.macro_id
+                  )
+                  OR EXISTS (
+                      SELECT 1 FROM crm_email_consent sc
+                      WHERE sc.team_id = requester.team_id
+                        AND sc.link_id = o.link_id
+                        AND sc.user_id = o.macro_id
+                        AND sc.owner_kind = 'shared'
+                        AND (sc.enabled OR sc.selected_enabled)
+                  )
+              )
               AND crm_email_thread_allowed(requester.team_id, $1::uuid)
         ),
         participants AS (
@@ -654,7 +669,7 @@ async fn threads_crm_granted(
         FROM unnest($1::uuid[]) AS ids(thread_id)
         WHERE (
             WITH thread_owner AS (
-                SELECT el.macro_id
+                SELECT el.id AS link_id, el.macro_id
                 FROM email_threads t
                 JOIN email_links el ON el.id = t.link_id
                 WHERE t.id = ids.thread_id
@@ -662,10 +677,24 @@ async fn threads_crm_granted(
             shared_teams AS (
                 SELECT requester.team_id, requester.team_role
                 FROM team_user requester
-                JOIN team_user owner_member ON owner_member.team_id = requester.team_id
-                JOIN thread_owner o ON o.macro_id = owner_member.user_id
+                JOIN thread_owner o ON TRUE
                 WHERE requester.user_id = $2
                   AND (requester.crm_access OR requester.team_role <> 'member')
+                  AND (
+                      EXISTS (
+                          SELECT 1 FROM team_user owner_member
+                          WHERE owner_member.team_id = requester.team_id
+                            AND owner_member.user_id = o.macro_id
+                      )
+                      OR EXISTS (
+                          SELECT 1 FROM crm_email_consent sc
+                          WHERE sc.team_id = requester.team_id
+                            AND sc.link_id = o.link_id
+                            AND sc.user_id = o.macro_id
+                            AND sc.owner_kind = 'shared'
+                            AND (sc.enabled OR sc.selected_enabled)
+                      )
+                  )
                   AND crm_email_thread_allowed(requester.team_id, ids.thread_id)
             ),
             participants AS (
@@ -915,7 +944,7 @@ async fn explain_thread_crm(
     let rows = sqlx::query!(
         r#"
         WITH thread_owner AS (
-            SELECT el.macro_id
+            SELECT el.id AS link_id, el.macro_id
             FROM email_threads t
             JOIN email_links el ON el.id = t.link_id
             WHERE t.id = $1::uuid
@@ -923,10 +952,24 @@ async fn explain_thread_crm(
         shared_teams AS (
             SELECT requester.team_id, requester.team_role
             FROM team_user requester
-            JOIN team_user owner_member ON owner_member.team_id = requester.team_id
-            JOIN thread_owner o ON o.macro_id = owner_member.user_id
+            JOIN thread_owner o ON TRUE
             WHERE requester.user_id = $2
               AND (requester.crm_access OR requester.team_role <> 'member')
+              AND (
+                  EXISTS (
+                      SELECT 1 FROM team_user owner_member
+                      WHERE owner_member.team_id = requester.team_id
+                        AND owner_member.user_id = o.macro_id
+                  )
+                  OR EXISTS (
+                      SELECT 1 FROM crm_email_consent sc
+                      WHERE sc.team_id = requester.team_id
+                        AND sc.link_id = o.link_id
+                        AND sc.user_id = o.macro_id
+                        AND sc.owner_kind = 'shared'
+                        AND (sc.enabled OR sc.selected_enabled)
+                  )
+              )
               AND crm_email_thread_allowed(requester.team_id, $1::uuid)
         ),
         participants AS (

@@ -186,23 +186,119 @@ where
                 return Handled::retry("lookup_failed", backoff::wait(FAILED, receive_count), None);
             }
         };
-        let team = match self.crm.get_team_id_for_user(link.macro_id.as_ref()).await {
-            Ok(Some(team)) => team,
-            Ok(None) => return self.discard(message, "no_team").await,
+        let teams = match self
+            .crm
+            .get_team_ids_for_link(&link.id, link.macro_id.as_ref(), true)
+            .await
+        {
+            Ok(teams) if !teams.is_empty() => teams,
+            Ok(_) => return self.discard(message, "no_team").await,
             Err(error) => {
                 tracing::warn!(error = ?error, "could not read the team of a CRM population");
                 return Handled::retry("lookup_failed", backoff::wait(FAILED, receive_count), None);
             }
         };
-        tracing::Span::current().record("team_id", tracing::field::display(team));
+        tracing::Span::current().record("team_id", tracing::field::display(teams[0]));
 
-        match self.admit(team, receive_count).await {
-            Ok(slot) => {
-                slot.hold(self.populate(team, &link, message, receive_count))
-                    .await
-            }
-            Err(refused) => refused,
+        if teams.len() == 1 {
+            let team = teams[0];
+            return match self.admit(team, receive_count).await {
+                Ok(slot) => {
+                    slot.hold(self.populate(team, &link, message, receive_count))
+                        .await
+                }
+                Err(refused) => refused,
+            };
         }
+
+        // Shared inbox enrolled in multiple teams: claim pending hints once, then
+        // populate every enrolled team under its own concurrency slot before settling.
+        let contact = &message.contact;
+        let pending = if message.uncoalesced {
+            Ok(PendingContact::Missing)
+        } else {
+            self.requests
+                .pending
+                .take(link.id, contact, message.claim)
+                .await
+        };
+        let (request, recover_hints) = match pending {
+            Ok(PendingContact::Claimed(hints)) => (hints.apply(contact), false),
+            Ok(PendingContact::Superseded) if contact.live_mail => (contact.clone(), true),
+            Ok(PendingContact::Superseded) => return self.superseded(link.id, contact).await,
+            Ok(PendingContact::Missing) => {
+                (contact.clone(), contact.live_mail && !message.uncoalesced)
+            }
+            Err(error) => {
+                tracing::warn!(error = ?error, "could not read a pending CRM population");
+                return Handled::retry(
+                    "pending_unavailable",
+                    backoff::wait(FAILED, receive_count),
+                    None,
+                );
+            }
+        };
+        let mut any_populated = false;
+        for team in teams {
+            let slot = match self.admit(team, receive_count).await {
+                Ok(slot) => slot,
+                Err(refused) => return refused,
+            };
+            let result = slot
+                .hold(async {
+                    if recover_hints {
+                        self.crm
+                            .populate_contact_without_hints(&team, &link, &request)
+                            .await
+                    } else {
+                        self.crm.populate_contact(&team, &link, &request).await
+                    }
+                })
+                .await;
+            match result {
+                Ok(()) => any_populated = true,
+                Err(error) => {
+                    let Some(reason) = retry_reason(&error) else {
+                        tracing::warn!(error = ?error, %team, "the CRM refused a population; skipping team");
+                        continue;
+                    };
+                    let counted = if message.uncoalesced {
+                        Ok(None)
+                    } else {
+                        self.requests
+                            .pending
+                            .fail(link.id, contact, message.claim)
+                            .await
+                    };
+                    let (attempt, limit) = match counted {
+                        Ok(Some(attempt)) => (attempt, MAX_ATTEMPTS),
+                        Ok(None) => (receive_count, MAX_DELIVERIES),
+                        Err(count_error) => {
+                            tracing::warn!(error = ?count_error, "could not count a failed CRM population");
+                            (receive_count, MAX_DELIVERIES)
+                        }
+                    };
+                    if attempt >= limit {
+                        tracing::error!(error = ?error, %team, reason, attempt, "giving up on a CRM population");
+                        return self
+                            .settle(link.id, message, "gave_up")
+                            .await
+                            .with_attempt(attempt);
+                    }
+                    return Handled::retry(reason, backoff::wait(FAILED, attempt), Some(attempt));
+                }
+            }
+        }
+        self.settle(
+            link.id,
+            message,
+            if any_populated {
+                "populated"
+            } else {
+                "rejected"
+            },
+        )
+        .await
     }
 
     /// Ends a population that has nothing to do, with its pending entry:

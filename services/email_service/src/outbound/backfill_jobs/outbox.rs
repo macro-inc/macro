@@ -133,11 +133,28 @@ impl CrmOutboxTransaction for PgOutboxTransaction {
             return Ok(sqlx::query_scalar!(
                 r#"SELECT EXISTS (
                     SELECT 1 FROM crm_email_consent c
-                    JOIN email_links l ON l.id = c.link_id AND l.macro_id = c.user_id AND l.is_primary AND l.deleting_at IS NULL
-                    JOIN team_user member ON member.team_id = c.team_id AND member.user_id = c.user_id
+                    JOIN email_links l ON l.id = c.link_id AND l.macro_id = c.user_id AND l.deleting_at IS NULL
+                    LEFT JOIN team_user member
+                      ON c.owner_kind = 'member' AND member.team_id = c.team_id AND member.user_id = c.user_id
                     JOIN crm_email_policy_work w ON w.team_id = c.team_id AND w.link_id = c.link_id AND w.user_id = c.user_id
                     WHERE c.team_id = $1 AND c.link_id = $3 AND c.user_id = $2
                       AND c.consent_incarnation = $4 AND (c.enabled OR c.selected_enabled)
+                      AND (
+                          (c.owner_kind = 'member' AND member.user_id IS NOT NULL)
+                          OR (
+                              c.owner_kind = 'shared'
+                              AND EXISTS (
+                                  SELECT 1 FROM promoted_shared_mailboxes p
+                                  WHERE p.macro_id = l.macro_id
+                              )
+                              AND EXISTS (
+                                  SELECT 1 FROM macro_user_links mul
+                                  JOIN team_user tu
+                                    ON tu.team_id = c.team_id AND tu.user_id = mul.primary_macro_id
+                                  WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id
+                              )
+                          )
+                      )
                       AND w.consent_incarnation = $4 AND w.policy_version = $5 AND w.work_id = $6
                 ) AS "enabled!""#,
                 row.team_id, row.user_id, row.link_id, incarnation, row.policy_version, row.work_id

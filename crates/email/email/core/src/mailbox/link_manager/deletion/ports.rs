@@ -76,6 +76,22 @@ pub trait LinkDeletionCrm: Send + Sync + 'static {
         &self,
         owner: &str,
     ) -> impl Future<Output = Result<Option<Uuid>, CrmError>> + Send;
+    /// Every team associated with `link` (member team, enrolled shared-inbox teams,
+    /// and teams holding source rows from `link`).
+    fn get_team_ids_for_link(
+        &self,
+        _link: &Uuid,
+        owner: &str,
+        _active_only: bool,
+    ) -> impl Future<Output = Result<Vec<Uuid>, CrmError>> + Send {
+        async move {
+            Ok(self
+                .get_team_id_for_user(owner)
+                .await?
+                .into_iter()
+                .collect())
+        }
+    }
     /// Remove only this link's contributions within that team.
     fn depopulate_link_in_team(
         &self,
@@ -87,6 +103,14 @@ pub trait LinkDeletionCrm: Send + Sync + 'static {
 impl<T: CrmService> LinkDeletionCrm for T {
     async fn get_team_id_for_user(&self, owner: &str) -> Result<Option<Uuid>, CrmError> {
         CrmService::get_team_id_for_user(self, owner).await
+    }
+    async fn get_team_ids_for_link(
+        &self,
+        link: &Uuid,
+        owner: &str,
+        active_only: bool,
+    ) -> Result<Vec<Uuid>, CrmError> {
+        CrmService::get_team_ids_for_link(self, link, owner, active_only).await
     }
     async fn depopulate_link_in_team(&self, team: &Uuid, link: &Uuid) -> Result<(), CrmError> {
         CrmService::depopulate_link_in_team(self, team, link).await

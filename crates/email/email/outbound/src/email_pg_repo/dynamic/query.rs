@@ -195,10 +195,41 @@ fn push_source_scope(
                         SELECT el.id
                         FROM email_links el
                         JOIN team_user tu ON tu.user_id = el.macro_id
+                        LEFT JOIN crm_email_consent c
+                          ON c.team_id = "#,
+                );
+                builder.push_bind(team_id);
+                builder.push(
+                    r#" AND c.link_id = el.id
+                         AND c.user_id = el.macro_id AND c.owner_kind = 'member'
                         WHERE tu.team_id = "#,
                 );
                 builder.push_bind(team_id);
-                builder.push(" AND el.is_primary)");
+                builder.push(
+                    r#" AND (el.is_primary OR COALESCE(c.enabled OR c.selected_enabled, FALSE))
+                        UNION
+                        SELECT c.link_id
+                        FROM crm_email_consent c
+                        JOIN email_links el ON el.id = c.link_id AND el.macro_id = c.user_id
+                        JOIN promoted_shared_mailboxes p ON p.macro_id = el.macro_id
+                        WHERE c.team_id = "#,
+                );
+                builder.push_bind(team_id);
+                builder.push(
+                    r#" AND c.owner_kind = 'shared'
+                          AND (c.enabled OR c.selected_enabled)
+                          AND EXISTS (
+                              SELECT 1 FROM macro_user_links mul
+                              JOIN team_user tu
+                                ON tu.team_id = "#,
+                );
+                builder.push_bind(team_id);
+                builder.push(
+                    r#" AND tu.user_id = mul.primary_macro_id
+                              WHERE mul.link_id = el.id AND mul.child_macro_id = el.macro_id
+                          )
+                    )"#,
+                );
             }
         },
         ThreadCandidateSource::Shared => {
