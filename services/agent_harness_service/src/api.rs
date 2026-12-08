@@ -100,7 +100,6 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     preview: Router,
     agent_git: Router,
     sharing: Router,
-    routine_sessions: Router,
     coding_agents: Router,
     claude_access: Router,
     capabilities: Router,
@@ -168,7 +167,6 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             preview: Router::new(),
             agent_git: Router::new(),
             sharing: Router::new(),
-            routine_sessions: Router::new(),
             coding_agents: Router::new(),
             claude_access: Router::new(),
             capabilities: Router::new(),
@@ -301,12 +299,6 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
 
     pub fn with_code_executions(mut self, router: Router) -> Self {
         self.code_executions = router;
-        self
-    }
-
-    /// Attach internal-only routine routes with their independent domain service.
-    pub fn with_routine_sessions(mut self, router: Router) -> Self {
-        self.routine_sessions = router;
         self
     }
 
@@ -524,7 +516,6 @@ where
         .merge(states.auto_archive)
         .merge(agent_models_router(states.models))
         .merge(agent_repositories_router(states.repositories))
-        .merge(states.routine_sessions)
         .merge(states.coding_agents)
         .merge(states.claude_access)
         .merge(states.capabilities)
